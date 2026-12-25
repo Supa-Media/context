@@ -16,6 +16,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, Mutex};
 
+mod nodes;
+
 /// A sign-in from the app waiting for its code, by tool: its id and where the code goes.
 type SignIns = HashMap<Tool, (String, oneshot::Sender<String>)>;
 
@@ -23,6 +25,8 @@ pub struct Inner {
     pub rules: Rules,
     pub ledger: Ledger,
     pub running: HashMap<String, mpsc::Sender<RunInput>>,
+    /// The turns and helpers among them, by run id: the `jobId` a newer part of which replaces them.
+    pub nodes: HashMap<String, String>,
     pub facts: MachineFacts,
     pub slots: SlotCounts,
     pub utc_offset_minutes: i32,
@@ -75,6 +79,7 @@ impl Machine {
                 rules,
                 ledger,
                 running: HashMap::new(),
+                nodes: HashMap::new(),
                 facts,
                 slots,
                 utc_offset_minutes: utc,
@@ -202,8 +207,10 @@ impl Machine {
             ServerMsg::Rules(r) => self.set_rules(r.rules).await,
             ServerMsg::Assign(a) => self.assign(*a).await,
             ServerMsg::Message(m) => {
-                let run_id = m.run_id.clone();
-                self.input(&run_id, RunInput::Mail(m)).await;
+                let (run_id, id, ack) = (m.run_id.clone(), m.message_id.clone(), m.ack);
+                if !self.input(&run_id, RunInput::Mail(m)).await && ack == Some(true) {
+                    self.nobody_reads(run_id, id).await;
+                }
             }
             ServerMsg::Mail(m) => {
                 // Held for the session on this machine; the note already has the line.
@@ -212,8 +219,10 @@ impl Machine {
                 }
             }
             ServerMsg::Interrupt(i) => {
-                let run_id = i.run_id.clone();
-                self.input(&run_id, RunInput::Interrupt(i)).await;
+                let (run_id, id, ack) = (i.run_id.clone(), i.message_id.clone(), i.ack);
+                if !self.input(&run_id, RunInput::Interrupt(i)).await && ack == Some(true) {
+                    self.nobody_reads(run_id, id).await;
+                }
             }
             ServerMsg::Cancel(c) => {
                 if !self.input(&c.run_id, RunInput::Cancel).await {
@@ -221,6 +230,7 @@ impl Machine {
                     self.forget_run(&c.run_id);
                 }
             }
+            ServerMsg::CheckRun(c) => self.check_run(c).await,
             ServerMsg::SignIn(s) => self.sign_in(s).await,
             ServerMsg::Install(i) => self.install(i).await,
             ServerMsg::Goodbye(g) => return Stop::Goodbye(g.reason),
@@ -357,10 +367,7 @@ impl Machine {
         for h in held {
             if keep.contains(&h.run_id) {
                 if !h.alive {
-                    if let Some(r) = std::fs::read(run::result_path(&self.state, &h.run_id))
-                        .ok()
-                        .and_then(|b| serde_json::from_slice::<RunResult>(&b).ok())
-                    {
+                    if let Some(r) = self.kept_result(&h.run_id) {
                         let _ = self.out.send(RunnerMsg::Result(r)).await;
                     }
                 }
@@ -409,6 +416,7 @@ impl Machine {
     }
 
     async fn assign(&self, a: Assign) {
+        let replaced = !a.is_node() || self.replace(&a.job_id).await;
         let presence = self.presence_for_assign().await;
         // Somebody else's bot starts only where it can be held to a folder of its own (`confine.rs`).
         let unheld = if crate::confine::needed(&a) {
@@ -440,6 +448,12 @@ impl Machine {
             },
         );
         let checked = checked.and_then(|root| {
+            if !replaced {
+                return Err(Refused {
+                    code: RefusalCode::Busy,
+                    until: None,
+                });
+            }
             if !crate::confine::needed(&a) {
                 return Ok(root);
             }
@@ -476,6 +490,9 @@ impl Machine {
         }
         let (tx, rx) = mpsc::channel(32);
         inner.running.insert(a.run_id.clone(), tx);
+        if a.is_node() {
+            inner.nodes.insert(a.run_id.clone(), a.job_id.clone());
+        }
         let local = self.state.local();
         let ctx = RunContext {
             state: self.state.clone(),
@@ -501,7 +518,12 @@ impl Machine {
         eprintln!(
             "run {}: {} {} part {} started with {}",
             a.run_id,
-            if a.is_bot() { "bot run" } else { "job" },
+            match a.kind {
+                Some(AssignKind::Bot) => "bot run",
+                Some(AssignKind::Turn) => "turn",
+                Some(AssignKind::Helper) => "helper",
+                _ => "job",
+            },
             a.job_id,
             a.part,
             a.tool.name()
@@ -535,7 +557,11 @@ impl Machine {
         if let Ok(bytes) = serde_json::to_vec(&result) {
             let _ = write_private(&run::result_path(&self.state, &run_id), &bytes);
         }
-        self.inner.lock().await.running.remove(&run_id);
+        {
+            let mut inner = self.inner.lock().await;
+            inner.running.remove(&run_id);
+            inner.nodes.remove(&run_id);
+        }
         eprintln!("run {run_id}: ended {:?}", result.outcome);
         let failed = result.outcome == Outcome::Failed;
         let _ = self.out.send(RunnerMsg::Result(result)).await;

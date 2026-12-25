@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Platform } from "react-native";
 import type { Side } from "./dragTrackContract";
 import type { PhoneShellApi, ToolsPane } from "./PhoneShellContext";
 
@@ -20,23 +19,16 @@ export interface PhoneShellState extends PhoneShellApi {
 }
 
 /**
- * The browser only, for now. The app's half of the swipes (`DragTrack.tsx`, `PushedPage.tsx`) is written and has not
- * been run on a phone, and a layout that could leave the app unusable is not one to turn on unseen. Tried on a device,
- * this becomes `true` and goes.
- */
-const HERE = Platform.OS === "web";
-
-/**
  * Where the shell is held back to its own screen: a fixture build (`EXPO_PUBLIC_E2E_FIXTURE`) and a test run
  * (`jest.setup.js` sets `EXPO_PUBLIC_PHONE_SHELL` to `off`). Their other screens are what the specs and suites of the
- * phone before this one drive, and that phone is still what the apps, a visitor and the demo get.
+ * phone before this one drive, and that phone is still what a visitor and the demo get.
  */
 const HELD = process.env.EXPO_PUBLIC_E2E_FIXTURE === "1" || process.env.EXPO_PUBLIC_PHONE_SHELL === "off";
 
 export function usePhoneShellState({ phone, signedIn, page }: { phone: boolean; signedIn: boolean; page: string }): PhoneShellState {
   const forced = useContext(PhoneShellForced);
   // No flag: only staff use Context on a phone, so there is nobody to keep it from (Dev2, 2026-12-24).
-  const on = HERE && phone && (forced || (signedIn && !HELD));
+  const on = phone && (forced || (signedIn && !HELD));
 
   const [side, setSide] = useState<Side>("page");
   const [pane, setPane] = useState<ToolsPane>("tex");

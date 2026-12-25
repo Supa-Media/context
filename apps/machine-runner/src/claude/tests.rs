@@ -21,6 +21,18 @@ fn reads_the_session_id_from_init() {
 }
 
 #[test]
+fn a_session_that_is_not_here_is_told_from_an_interruption() {
+    // What Claude Code 2.1.358 printed for `--resume` with an id this computer never had, fields it does not need cut.
+    let gone = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"startup_failure_reason":"resume_target_not_found","errors":["No conversation found with session ID: 0"],"usage":{}}"#;
+    let error = |line| match parse(line).pop() {
+        Some(CliEvent::TurnDone { error, .. }) => error,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(error(gone).as_deref(), Some("sessionGone"));
+    assert_eq!(error(INTERRUPTED).as_deref(), Some("interrupted"));
+}
+
+#[test]
 fn a_shell_step_names_only_the_program() {
     let ev = parse(TOOL);
     assert_eq!(
