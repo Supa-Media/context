@@ -34,7 +34,8 @@ const opensPlain = (address: MailAddress | undefined): boolean =>
 export function MailFrame({ route, onClose }: AgentMailPageProps) {
   const on = useFlagOnceKnown(NO_EMPTY_FRAME_FLAG) === true;
   if (!on) return <View style={{ flex: 1, alignSelf: "stretch" }} testID="lazy-view-placeholder" />;
-  return <Frame plain={opensPlain(route.address)} onClose={onClose} />;
+  // Another workspace is another mailbox: a New press kept for the last one is not for it.
+  return <Frame key={route.workspaceId} plain={opensPlain(route.address)} onClose={onClose} />;
 }
 
 function Frame({ plain, onClose }: { plain: boolean; onClose: () => void }) {

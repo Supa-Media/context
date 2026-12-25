@@ -15,7 +15,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { act, createElement } from "react";
+import { act, createElement, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AgentMailPage } from "../../features/console/agentMail/AgentMailPage";
 import { keepNewPress, takeNewPress } from "../../features/console/agentMail/data/pressedNew";
@@ -63,9 +63,9 @@ const wide = (width: number) => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
   act(() => void window.dispatchEvent(new Event("resize")));
 };
-function open(width: number, address = MAIL_HOME): void {
+function open(width: number, address = MAIL_HOME, workspaceId = "w1"): void {
   wide(width);
-  const route = { open: true, workspaceId: "w1", address } as unknown as MailRoute;
+  const route = { open: true, workspaceId, address } as unknown as MailRoute;
   const page = createElement(AgentMailPage, { route, compact: width < 600, onOpen: () => {}, onClose });
   const shell = { setMailList } as unknown as PhoneShellApi;
   act(() => root.render(width < 600 ? createElement(PhoneShellProvider, { value: shell }, page) : page));
@@ -92,9 +92,39 @@ test("2: on a phone, the page's name, and the bar of tabs stays", () => {
   expect(listNow()).not.toBeNull();
 });
 
+test("2: the bar is asked for before the frame is drawn, so it never blinks off", () => {
+  wide(390);
+  let asked = -1;
+  // Beside the page, and after it: what had been said by the time the browser may draw.
+  const Drawn = () => {
+    useLayoutEffect(() => void (asked = setMailList.mock.calls.length), []);
+    return null;
+  };
+  const route = { open: true, workspaceId: "w1", address: MAIL_HOME } as unknown as MailRoute;
+  const page = createElement(AgentMailPage, { route, compact: true, onOpen: () => {}, onClose });
+  act(() => root.render(createElement(PhoneShellProvider, { value: { setMailList } as unknown as PhoneShellApi }, page, createElement(Drawn))));
+  expect(asked).toBe(1);
+});
+
 test("3: a phone opening straight on a chat has a way back and no bar", () => {
   open(390, { ...MAIL_HOME, note: "inbox/mail/direct/a.md" });
   expect(part("agent-mail-back")).not.toBeNull();
+  expect(setMailList).not.toHaveBeenCalled();
+});
+
+// The last test lands the page for good, so every other one is before it.
+test("4: a New press is dropped if another workspace's mail is opened instead", () => {
+  open(390);
+  listNow()!("message");
+  open(390, MAIL_HOME, "w2");
+  expect(takeNewPress()).toBeNull();
+});
+
+test("5: with the switch off, the slot is empty and the bar goes, as today", () => {
+  mockOn = false;
+  open(390);
+  expect(part("lazy-view-placeholder")).not.toBeNull();
+  expect(part("agent-mail-frame")).toBeNull();
   expect(setMailList).not.toHaveBeenCalled();
 });
 
@@ -110,10 +140,4 @@ test("4: New message pressed meanwhile waits for the page, and is dropped if Mai
   keepNewPress("message");
   act(() => void jest.advanceTimersByTime(1));
   expect(takeNewPress()).toBeNull();
-});
-
-test("5: with the switch off, the slot is empty, as before", () => {
-  mockOn = false;
-  open(1440);
-  if (part("agent-mail-frame") !== null) throw new Error("the frame was drawn with the switch off");
 });

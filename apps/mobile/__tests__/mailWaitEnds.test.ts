@@ -9,7 +9,7 @@
  *  3. A tab of the phone's bar, Notes included, which is the one on screen.
  *
  * SABOTAGE: drop `beside` from the effect in `useConsoleMailRoute` and 1 fails; drop `stopWaitingForMail` from
- * `leaveFullPages` and 2 fails; from `go` in `PhoneShell.tsx` and 3 fails.
+ * `leaveFullPages` or `activate` in `useTabs.ts` and 2 fails; from `go` in `PhoneShell.tsx` and 3 fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ComponentProps } from "react";
@@ -27,6 +27,7 @@ jest.mock("../features/console/phoneShell/PhoneTexEntry", () => ({ PhoneTex: () 
 jest.mock("../features/console/phoneShell/PhoneYou", () => ({ PhoneYou: () => null }));
 jest.mock("../features/console/mailPage/useNewMail", () => ({ useNewMail: () => 0 }));
 
+import { useTabs } from "../features/console/files/useTabs";
 import { drawArrivedViewsAtOnce } from "../features/console/files/workspaceViewsNow";
 import { leaveFullPages } from "../features/console/layout/leaveFullPage";
 import type { ConsoleRouter } from "../features/console/layout/types";
@@ -74,16 +75,12 @@ test("Mail alone opens after the wait", () => {
   expect(push).toHaveBeenCalledWith("/mail/supa");
 });
 
-test("the console settling on its workspace as it starts takes no press back, and another note does", () => {
-  draw({ note: null });
-  mail.toggle();
-  draw({ note: "" });
-  waitItOut();
-  expect(push).toHaveBeenCalledTimes(1);
+test("another note chosen after Mail stays", () => {
+  draw();
   mail.toggle();
   draw({ note: "other.md" });
   waitItOut();
-  expect(push).toHaveBeenCalledTimes(1);
+  expect(push).not.toHaveBeenCalled();
 });
 
 const BESIDE = ["mapOpen", "trashOpen", "orgOpen", "vaultOpen", "meetingsOpen", "texOpen", "openSettingsSection", "openSettingsHome"] as const;
@@ -99,6 +96,17 @@ test("2: the row already selected, pressed after Mail, stays", () => {
   draw();
   mail.toggle();
   leaveFullPages({ mail });
+  waitItOut();
+  expect(push).not.toHaveBeenCalled();
+});
+
+test("2: so does the tab of the note already open", () => {
+  let tabs = null as ReturnType<typeof useTabs> | null;
+  const files = { contextId: "w1", selectedPath: "plan.md", select: () => true, listings: {}, editor: { path: "plan.md" }, history: [] };
+  const Strip = () => ((tabs = useTabs(files as never, "w1", false)), createElement(Console));
+  act(() => root.render(createElement(Strip)));
+  mail.toggle();
+  act(() => tabs!.activate("plan.md"));
   waitItOut();
   expect(push).not.toHaveBeenCalled();
 });

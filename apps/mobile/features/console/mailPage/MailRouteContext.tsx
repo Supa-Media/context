@@ -201,10 +201,8 @@ export function useConsoleMailRoute(
   );
   const old = asked === true ? route?.go : undefined;
   useEffect(() => void old?.(MAIL_HOME, "replace"), [old]);
-  // Another note, another workspace, another page or panel, or Mail itself: a wait for it is over. No note and the
-  // workspace's top are one place: the console moves from the first to the second as it starts, and nobody chose it.
-  const note = selectedPath ?? "";
-  useEffect(() => () => void stopWaitingForMail(), [note, workspaceId, open, beside]);
+  // Another note, another workspace, another page or panel, or Mail itself: a wait for it is over.
+  useEffect(() => () => void stopWaitingForMail(), [selectedPath, workspaceId, open, beside]);
   const last = useRef(selectedPath);
   const close = route?.closeMail;
   useEffect(() => {
