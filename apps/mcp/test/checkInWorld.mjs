@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { callToolForSession } from "../src/tools/session.js";
+import { PRE_PARSED_RULES } from "../src/privacy/engine.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
@@ -104,13 +106,14 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   );
   const reading = { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: "acct-ada" };
   /** One request from Ada's connection, as `botCheckAnswer` answers it; `full` stands for the full orient. */
-  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null, toldOnRead = false, failFull = false } = {}) => {
+  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null, toldOnRead = false, failFull = false, session = null } = {}) => {
     const took = [];
     ops.length = 0;
     statements = 0;
     bodies.length = 0;
     lose = lost;
     const store = {
+      get: async () => ({ etag: "m.1", [PRE_PARSED_RULES]: { rules: [], overrides: new Map() } }),
       ...(oneTrip ? { orientOneTripCheck: true } : {}),
       ...(held ? { orientHeldBinding: true } : {}),
       ...(cut ? { orientCheckOnce: true } : {}),
@@ -121,7 +124,8 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
       objectBots: objectFirstBots({ ...reading, log: () => {} }),
       treeFacts: async (request) => await client.facts({ ...request, scope: "team", groups: [], audience: "member" }),
     };
-    const result = await botCheckAnswer(store, asked, async (since) => {
+    // With `session`, the call comes in as a connected app's does: through the tool entry, its flags from that session.
+    const result = session ? await callToolForSession({ name: "orient", arguments: { for: asked, check: true, ...hold } }, store, session) : await botCheckAnswer(store, asked, async (since) => {
       if (failFull) throw new Error("full orient failed");
       return { content: [{ type: "text", text: `FULL ORIENT since ${since === null ? "never" : "before"}` }] };
     }, Date.now(), undefined, hold);
@@ -134,7 +138,7 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   const checks = () => raw.areaRoutines.inbox.checks().map((each) => each.bot);
   /** Whether each handover notice has been marked told. */
   const told = () => raw.sql.exec("SELECT told_at FROM ws_bot_handovers ORDER BY id").toArray().map((row) => row.told_at !== null);
-  return { raw, client, checkIn, handOver, bind, ask, checks, told };
+  return { workspaceId: WS, raw, client, checkIn, handOver, bind, ask, checks, told };
 }
 
 /** Forge, bound, past its first check-in and past the one that tells it its seat is new. */

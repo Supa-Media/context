@@ -214,7 +214,9 @@ export async function callTool(name, args, store, scope, options = {}) {
       oriented.orientCardAnswerOff = true;
     }
     // On for everyone too: off, a check-in marks a handover notice told as it reads it, shown or not (SUPA-380).
-    if (name === "orient" && !flagOn(options.session, "mcp.handover-told-after")) {
+    // `noticeFlags` is the caller's session (`session.js`). `orient` is handed no `options.session` from there, so
+    // the other flags read here are off over MCP; passing this one alone leaves them as they are.
+    if (name === "orient" && !flagOn(options.noticeFlags ?? options.session, "mcp.handover-told-after")) {
       oriented = Object.create(oriented);
       oriented.orientToldOnRead = true;
     }

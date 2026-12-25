@@ -113,3 +113,16 @@ test("one bot cannot mark another bot's notice told", { skip }, async () => {
   await w.client.botsTold({ ...call, bot: "forge", ids: [id] });
   assert.deepEqual(w.told(), [true]);
 });
+
+// The check-ins above hand `botCheckAnswer` a marked store; this one comes in through the tool entry, where the flag is read.
+test("case 2 through the tool entry: the caller's own flags decide", { skip }, async () => {
+  const block = { id: "none", version: "none", on: "Ada", until: Date.now() + 3_600_000 };
+  const caller = (flags) => ({ workspaceId: "w", scope: "team", grantId: "g1", clientId: "claude", flags });
+  for (const [flags, kept] of [[["mcp.handover-told-after"], true], [[], false]]) {
+    const w = await settled();
+    w.handOver();
+    const session = { ...caller(flags), workspaceId: w.workspaceId };
+    assert.match((await w.checkIn({ session, hold: { work: true, block } })).text, /^Stale/);
+    assert.deepEqual(w.told(), [!kept]);
+  }
+});
