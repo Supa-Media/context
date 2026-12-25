@@ -19,6 +19,7 @@ import { armChatLook } from "./lib/textGroupLooks";
 import { muteChat, setSpeaksUp, speaksUpOf, unmuteChat } from "./lib/texChatRules";
 import { ensureGroupClient } from "./lib/textGroupClient";
 import { ensureChatHome } from "./lib/textGroupHome";
+import { applyGone, applyList, namesOnTurn, type Found } from "./lib/chatRoster";
 import { keepEarlierToken } from "./lib/controlPlane/earlierTokens";
 import { sponsorOf } from "./lib/textGroupUsage";
 import { chatPerson, handleOf, linkedUser } from "./lib/textGroupAccounts";
@@ -96,7 +97,20 @@ const commandValidator = v.union(
   v.object({ kind: v.literal("unshare_mail"), address: v.optional(v.string()) }),
 );
 
+/** The app's own word on who is in the chat (`lib/chatRoster.ts`): its whole list and when it was read, or who it said went. */
+const rosterValidator = v.union(
+  v.object({ readAt: v.number(), listed: v.array(v.string()), look: v.optional(v.boolean()) }),
+  v.object({ gone: v.array(v.object({ address: v.string(), at: v.number() })) }),
+);
+
 export const groupAnswerValidator = v.union(
+  /** The roster form alone: how many names and kept numbers came off, or would (`look`). */
+  v.object({
+    status: v.literal("roster"),
+    outcome: v.union(v.literal("applied"), v.literal("unsure"), v.literal("older"), v.literal("off"), v.literal("none")),
+    people: v.number(),
+    numbers: v.number(),
+  }),
   v.object({ status: v.literal("refused") }),
   v.object({ status: v.literal("muted") }),
   v.object({ status: v.literal("stopped") }),
@@ -139,6 +153,8 @@ export const groupAnswerValidator = v.union(
      */
     guests: v.optional(v.array(v.object({ phone: v.string(), label: v.string() }))),
     guestTagger: v.optional(v.string()),
+    /** The sender has no account and may be told they can text Tex on their own (`lib/ownChatLine.ts`). */
+    ownChatLine: v.optional(v.literal(true)),
     /** When Tex speaks up here, absent until someone in it chose (`engagementChosen` false); the chat's own instructions and updates. */
     engagement: v.optional(engagementValidator),
     engagementChosen: v.boolean(),
@@ -157,6 +173,7 @@ export const groupAnswerValidator = v.union(
 
 export type GroupAnswer =
   | { status: "refused" | "muted" | "stopped" | "started" | "no_shared" }
+  | { status: "roster"; outcome: "applied" | "unsure" | "older" | "off" | "none"; people: number; numbers: number }
   | { status: "speaks_up"; level: Engagement; by: string }
   | { status: "not_allowed"; slug: string }
   | { status: "invited"; slug: string; count: number; role: string }
@@ -178,6 +195,7 @@ export type GroupAnswer =
       names: { phone: string; handle: string; name?: string }[];
       guests?: { phone: string; label: string }[];
       guestTagger?: string;
+      ownChatLine?: true;
       devPeople?: { userId: Id<"users">; name: string; team: boolean }[];
     } & ChatSettings);
 
@@ -212,9 +230,15 @@ export const applyGroupTurn = internalMutation({
     expiresAt: v.number(),
     /** Staging Tex's simulated group: its row is created marked staging (`lib/stagingPersona.ts`). */
     staging: v.optional(v.literal(true)),
+    /** The roster form: only this is applied, muted or not, however many people the chat has, and no turn is answered. */
+    roster: v.optional(rosterValidator),
+    /** The app's member list this turn read, as the app gave it, and when the read began (`lib/chatRoster.ts`). */
+    listed: v.optional(v.array(v.string())),
+    readAt: v.optional(v.number()),
   },
   returns: groupAnswerValidator,
   handler: async (ctx, args): Promise<GroupAnswer> => {
+    if (args.roster !== undefined) return await rosterAnswer(ctx, args.groupKey, args.roster);
     if (!isPhoneNumber(args.line) || !isPhoneNumber(args.sender) || !/^[0-9a-f]{64}$/.test(args.groupKey)) {
       return { status: "refused" };
     }
@@ -225,7 +249,12 @@ export const applyGroupTurn = internalMutation({
     if (!others.includes(args.sender)) return { status: "refused" };
 
     const now = Date.now();
-    const group = await groupRow(ctx, args.groupKey, now, args.routine !== true, args.staging === true);
+    let group = await groupRow(ctx, args.groupKey, now, args.routine !== true, args.staging === true);
+    // Before anything is answered, a muted chat's turn included.
+    if (args.listed !== undefined && args.readAt !== undefined && args.listed.length > 0) {
+      await applyList(ctx, group, args.listed, args.readAt);
+      group = (await ctx.db.get(group._id)) ?? group;
+    }
     const senderUser = await linkedUser(ctx, args.sender);
 
     // Anyone in the chat may stop Tex, start it again, or name a level: it cannot leave a group. Who, as `setGroupEngagement` keeps it.
@@ -309,6 +338,14 @@ export const applyGroupTurn = internalMutation({
   },
 });
 
+/** The roster form's answer. A chat with no row yet names nobody, and none is made for it. */
+async function rosterAnswer(ctx: MutationCtx, groupKey: string, roster: Infer<typeof rosterValidator>): Promise<GroupAnswer> {
+  const chat = await ctx.db.query("textGroups").withIndex("by_key", (q) => q.eq("groupKey", groupKey)).unique();
+  if (chat === null) return { status: "roster", outcome: "none", people: 0, numbers: 0 };
+  const answer = "gone" in roster ? await applyGone(ctx, chat, roster.gone) : await applyList(ctx, chat, roster.listed, roster.readAt, roster.look === true);
+  return { status: "roster", ...answer };
+}
+
 type TurnArgs = {
   groupKey: string;
   sender: string;
@@ -379,7 +416,7 @@ async function singleWorkspaceTurn(
       workspaceId: workspace._id,
       tagger: senderUser,
       coViewerIds: users.filter((userId) => userId !== senderUser),
-      people: users,
+      found: [...phones].map(([userId, phone]) => ({ userId, phone })),
       hashedAccessToken: args.hashedAccessToken,
       hashedRefreshToken: args.hashedRefreshToken,
       expiresAt: args.expiresAt,
@@ -433,7 +470,7 @@ async function invitedTurn(
       workspaceId: workspace._id,
       tagger: actor,
       coViewerIds: [...new Set(invited.members.values())].filter((userId) => userId !== actor),
-      people: [...invited.members.values()],
+      found: [...invited.members].map(([phone, userId]) => ({ userId, phone })),
       hashedAccessToken: args.hashedAccessToken,
       hashedRefreshToken: args.hashedRefreshToken,
       expiresAt: args.expiresAt,
@@ -480,8 +517,8 @@ async function mintGroupGrant(
     workspaceId: Id<"workspaces">;
     tagger: Id<"users">;
     coViewerIds: Id<"users">[];
-    /** Everyone in the chat with an account, the tagger included: whom the chat's home names (`textGroupHome.ts`). */
-    people: Id<"users">[];
+    /** Everyone in the chat with an account and the number each was found by: whom the home may name (`chatRoster.ts`). */
+    found: Found[];
     hashedAccessToken: string;
     hashedRefreshToken: string;
     expiresAt: number;
@@ -548,7 +585,7 @@ async function mintGroupGrant(
     await ctx.db.patch(reusable._id, token);
   }
   if (fresh.sponsorId === undefined) await ctx.db.patch(input.group._id, { sponsorId: sponsor });
-  await ensureChatHome(ctx, input.group, input.people, input.tagger);
+  await ensureChatHome(ctx, (await ctx.db.get(input.group._id)) ?? input.group, await namesOnTurn(ctx, input.group._id, input.found), input.tagger);
   await recordAudit(ctx, {
     workspaceId: input.workspaceId,
     actorUserId: input.tagger,

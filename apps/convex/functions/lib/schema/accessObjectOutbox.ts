@@ -8,6 +8,7 @@ export const objectTableValidator = v.union(
   v.literal("reach"),
   v.literal("connections"),
   v.literal("sharedToMe"),
+  v.literal("grantFacts"),
 );
 
 /**

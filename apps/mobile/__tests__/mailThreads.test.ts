@@ -290,4 +290,15 @@ describe("the page", () => {
     await press(one("mail-thread-back"));
     expect(all("mail-thread")).toHaveLength(1);
   });
+
+  test("clearing the search puts the cursor back in it", async () => {
+    windowOf(1440);
+    await mountPage(false);
+    await typeSearch("merged");
+    act(() => one("mail-search-clear").focus());
+    await press(one("mail-search-clear"));
+    await settle();
+    expect((one("mail-search") as HTMLInputElement).value).toBe("");
+    expect(document.activeElement).toBe(one("mail-search"));
+  });
 });

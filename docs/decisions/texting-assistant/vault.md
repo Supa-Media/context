@@ -130,7 +130,7 @@ Decided by the owner, 2026-10-21: "add cards to the vault please". A card is an 
 
 - **Saving.** Only on the add link, typed by the person. The control plane checks the number and expiry and the security code, and refuses a card that carries a login, extra fields or an AI pin. A listing is told only the brand, the last four digits and the expiry. A card is never edited piecemeal: a rename or a site may change, and anything else means delete and save again.
 - **Where it fills.** A card saved for a site fills there and beneath it. A card saved with no site fills on any https checkout, which is why the yes below names the site.
-- **The yes is asked by text, every payment.** Before a card is typed, the gateway asks the person in its own words, naming the total, the card and the site the browser is on. Only a plain yes answers. "ok" or "sure" sets the ask aside, and a no drops it. The ask lives ten minutes. Any other AI, and a card in a workspace other than the turn's own, is asked in the app instead. There is never a "from now on", because a payment cannot be taken back.
+- **The yes is asked by text, every payment.** Before a card is typed, the gateway asks the person in its own words, naming the total, the card and the site the browser is on. Only a plain yes answers. "ok" or "sure" sets the ask aside, and a no drops it. The ask lives ten minutes. Any other AI, and a card in a workspace other than the turn's own, is asked in the app instead. Tex then says that a text cannot approve it and where in the app to do so. The app shows and answers every payment ask raised for it, Tex's included, and never one sent by text. There is never a "from now on", because a payment cannot be taken back.
 - **A yes is one purchase** (decided 2026-10-26). It lasts for refills of that purchase while the card and the total stay the same, for thirty minutes and at most three fills, each spent with a conditional write before the card is typed. A different total asks again. Dropping the total from the match lets a yes for $12 fill a $120 cart.
 - **Nothing is opened before the yes.** A site the card is not for, a page that is not https, and a box the card has nothing for are refused before anyone is asked. A page can make Tex ask, which is why the ask names the site and the card in the gateway's words, not the model's.
 - **What the model sees.** The card's label and which parts were filled, never a digit. The model fills and never pays. The browser types each part only into a box of that kind, and blanks the filled boxes before every screenshot.
@@ -139,6 +139,21 @@ Decided by the owner, 2026-10-21: "add cards to the vault please". A card is an 
 **What a simplification would cost:** a yes that is not tied to the total and site lets one answer pay for something else. An ask that lasts twelve hours lets a stale yes pay later. A card typed without the yes is a payment nobody agreed to.
 
 Tests: `apps/mcp/test/agentFillCard.test.mjs` ("one yes is one purchase", "a different total asks again", "any yes taken as a payment's" is refused), `apps/mcp/test/vaultCard.test.mjs`, `apps/convex/__tests__/vaultCards.test.ts`, `infra/site-shots/src/paymentFrames.test.ts`, `infra/site-shots/src/cardMenus.test.ts`.
+
+## In a group chat, only the asker's own yes pays
+
+Everyone in a group chat steers the same Tex, so a payment there is the yes of the person who asked for it, said in that chat (SUPA-390, 2026-12-24). This holds for every kind of card: shared with the chat, its group or the workspace, or the asker's own.
+
+- **Who and where come from the server.** The question keeps the chat and the person from the turn's grant (`texChatId`, `texTaggerId`), never from the call or the model, and the yes keeps the same. They are checked before the question is taken, when the yes is written into the card, and at every fill. If either is missing, nothing is paid. One-to-one chats and other AIs keep the account check alone.
+- **Who can't.** A guest without an account runs on somebody else's, so the server can't tell whose yes it is. They can ask someone there who has an account.
+- **Somebody else's answer changes nothing.** Their yes, no or tapback leaves the question open. It closes when its ten minutes end, when the asker answers it, or when Tex asks that chat something else. What the asker is asked in another chat leaves it open. A question in the app closes only when answered or out of time.
+- **One yes, one purchase.** A newer question in the chat replaces that person's earlier one there. A texted yes with two open pays nothing. An Allow in the app answers only the question it names. A question's id is kept beside its yes, so a second answer finds it taken.
+- **What Tex may learn.** `tex_asks` `pay_state` says how the asker's own last question stands, and of anybody else's only that one is open: never whose, nor the card, shop or total. An accepted yes is read from the card itself, and a yes that was cut short answers `unclear`, so nobody is told nothing was paid when it might have been.
+- **The switch.** `tex.group-chat-cards`, off by default, holds the cards whose yes was always refused before: shared only with the chat, or the asker's own. It is read when asking, on the yes and on the fill. The check on who answers has no switch.
+
+**What a simplification would cost:** checking the account alone lets one person's yes pay for another's request. Checking after the question is taken lets anyone in the chat close it. Leaving the chat out of the yes lets one given in one chat pay in another.
+
+Tests: `apps/mcp/test/groupPayAsker.test.mjs`, `apps/mcp/test/payOwnTurn.test.mjs` and `apps/mcp/test/answerOnce.test.mjs`.
 
 ## Later, not now
 

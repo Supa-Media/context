@@ -19,6 +19,10 @@ import { openVault, otherVaultNames } from "../vault/reach.js";
 import { toolError, toolText } from "./results.js";
 
 const NO_LINKS = "The vault is not available on this deployment.";
+/** Bug report 4ed86655: thirteen tries in one group chat, each told "try again in a minute", for a link it can never have. */
+const CHAT_CANNOT_SAVE =
+  "A save link can't be made from this group chat for that workspace, and trying again won't change it. " +
+  "Ask the person to text you in their own chat with you, where you can send them the link, or name a shared workspace this chat reaches with context.";
 const EMPTY = "Nothing saved here yet. vault_add_link gives the person a private link to save a login, a secret or a card.";
 
 /** "OPENAI_API_KEY [dev, prod]", "Account number": names and where they are set, never values. */
@@ -101,6 +105,7 @@ function describe(minted, what) {
 export async function toolVaultAddLink(store, args) {
   const calls = store?.vaultLinks;
   if (!calls) return toolError(NO_LINKS);
+  if (calls.chatCannot === true) return toolError(CHAT_CANNOT_SAVE);
   const type = args?.type === "secret" || args?.type === "card" ? args.type : args?.type === undefined || args?.type === "login" ? "login" : null;
   if (type === null) return toolError('type is not one of the three: pass "login", "secret" or "card".');
   const fields = Array.isArray(args?.fields) ? args.fields.map((name) => (typeof name === "string" ? name.trim() : "")) : [];

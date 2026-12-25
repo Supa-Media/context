@@ -11,7 +11,7 @@ const DAY = 86_400_000;
 const on = (day: string, hour = 12) => Date.parse(`${day}T00:00:00Z`) + hour * 3_600_000;
 
 const totals: GrowthTotals = {
-  week: { from: "2026-12-17", to: "2026-12-23", people: 22, before: 12, firstDay: { count: 9, of: 22 }, firstDayBefore: { count: 6, of: 12 }, cameBack: { count: 9, of: 20 }, cameBackBefore: null },
+  week: { from: "2026-12-17", to: "2026-12-23", people: 22, before: 12, firstDay: { from: "2026-12-16", to: "2026-12-22", count: 9, of: 21 }, firstDayBefore: { from: "2026-12-09", to: "2026-12-15", count: 6, of: 12 }, cameBack: { count: 9, of: 20 }, cameBackBefore: null },
   weeks: [3, 5, 4, 6, 3, 8, 11, 12].map((people, i) => ({ from: `2026-12-0${i + 1}`, to: "2026-12-20", people })),
   stay: [
     { from: "2026-12-14", to: "2026-12-20", people: 12, firstDay: { is: "count", count: 6 }, secondWeek: { is: "early" } },
@@ -38,16 +38,23 @@ describe("the numbers", () => {
   it("says whether we grew, with the dates and the week before", () => {
     const page = draw();
     expect(page).toContain("New people 22 signed up Dec 17 to 23 · 12 the week before");
-    expect(page).toContain("Active on their first day 41% 9 of the 22 new people · 50% the week before");
+    expect(page).toContain("Active on their first day 43% 9 of the 21 new people from Dec 16 to 22 · 50% the week before");
     expect(page).toContain("Came back 9 of the 20 people active Dec 17 to 23 ");
   });
 
   it("an empty week says so, and its first day is no percentage", () => {
-    const week = { ...totals.week, people: 0, firstDay: { count: 0, of: 0 } };
+    const week = { ...totals.week, people: 0, firstDay: { ...totals.week.firstDay!, count: 0, of: 0 } };
     const page = draw({ totals: { is: "here", value: { ...totals, week } } });
     expect(page).toContain("New people 0 No sign-ups in these 7 days. 12 the week before");
-    expect(page).toContain("Active on their first day — No sign-ups in these 7 days.");
+    expect(page).toContain("Active on their first day — No sign-ups Dec 16 to 22.");
     expect(page).not.toContain("NaN");
+  });
+
+  it("the first day keeps its own week: a quiet one says so though the others have sign-ups, and the other way round", () => {
+    const quiet = { ...totals.week, firstDay: { ...totals.week.firstDay!, count: 0, of: 0 } };
+    expect(draw({ totals: { is: "here", value: { ...totals, week: quiet } } })).toContain("New people 22 signed up Dec 17 to 23 · 12 the week before Active on their first day — No sign-ups Dec 16 to 22.");
+    const early = { ...totals.week, people: 0, firstDay: { ...totals.week.firstDay!, count: 1, of: 1 } };
+    expect(draw({ totals: { is: "here", value: { ...totals, week: early } } })).toContain("Active on their first day 100% 1 of the 1 new person from Dec 16 to 22");
   });
 
   it("activity that can't be read says so in words, never 0", () => {
@@ -83,7 +90,7 @@ describe("the panels", () => {
     const count = { is: "count" as const, count: n };
     const big: GrowthTotals = {
       ...totals,
-      week: { ...totals.week, people: n, before: n, firstDay: { count: n, of: n }, cameBack: { count: n, of: n }, cameBackBefore: { count: n, of: n } },
+      week: { ...totals.week, people: n, before: n, firstDay: { ...totals.week.firstDay!, count: n, of: n }, cameBack: { count: n, of: n }, cameBackBefore: { count: n, of: n } },
       weeks: totals.weeks.map((w) => ({ ...w, people: n })),
       stay: totals.stay.map((w) => ({ ...w, people: n, firstDay: count, secondWeek: count })),
       sources: { ...totals.sources, people: n, tex: n, direct: n },

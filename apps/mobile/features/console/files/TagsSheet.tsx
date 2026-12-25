@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { DialogActions } from "../../design/components/Dialog";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, type TextInput, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { Button } from "../../design/components/Button";
 import { FieldBox } from "../../design/components/FieldBox";
@@ -44,6 +44,7 @@ export function TagsSheet({
   const styles = useThemedStyles(makeStyles);
   const [tags, setTags] = useState<readonly string[]>(initial);
   const [typed, setTyped] = useState("");
+  const field = useRef<TextInput>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const sheet = densityFor(useWindowDimensions().width) === "compact";
@@ -64,6 +65,7 @@ export function TagsSheet({
     <Shell title={`Tag ${name}`} onClose={onCancel} sheet={sheet}>
       <FieldBox
         label="Add a tag"
+        ref={field}
         wraps
         before={tags.map((tag) => (
           <Pressable
@@ -71,12 +73,18 @@ export function TagsSheet({
             accessibilityRole="button"
             accessibilityLabel={`Remove ${tag}`}
             hitSlop={6}
-            onPress={() => setTags((current) => current.filter((one) => one !== tag))}
+            onPress={() => {
+              setTags((current) => current.filter((one) => one !== tag));
+              field.current?.focus();
+            }}
+            style={sheet ? styles.tagTouch : styles.tag}
             testID="tag-chip"
           >
             <SketchBox look="tape" color={colors.text} seed={`tags-sheet:${tag}`} style={sheet ? styles.chipTouch : styles.chip}>
-              <Text style={styles.chipText}>{tag}</Text>
-              <Icon name="close" size={14} />
+              <Text style={styles.chipText} numberOfLines={1}>
+                {tag}
+              </Text>
+              <Icon name="close" size={14} style={styles.chipClose} />
             </SketchBox>
           </Pressable>
         ))}
@@ -154,10 +162,15 @@ export function TagsSheet({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    // A long tag is cut with an ellipsis; its × stays in the box.
+    tag: { maxWidth: "100%" },
+    // The tape stays 28 tall; the press is a finger's 44.
+    tagTouch: { maxWidth: "100%", minHeight: 44, justifyContent: "center" },
     chip: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 24, paddingHorizontal: space.x3 },
     chipTouch: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 28, paddingHorizontal: space.x3 },
     // A tag is a strip of paper tape (owner, 2026-11-04, `design/components/sketch`).
-    chipText: { fontFamily: fonts.body, fontSize: touchType.meta + 1, color: colors.text, fontWeight: "500" },
+    chipText: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.meta + 1, color: colors.text, fontWeight: "500" },
+    chipClose: { flexShrink: 0 },
     list: {
       maxHeight: 280,
       borderRadius: radii.lg,

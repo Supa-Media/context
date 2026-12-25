@@ -446,6 +446,8 @@ function membershipClient(ask) {
       setHome: async (home) => await ask("ws.access.home", { home }),
       flushReach: async () => await ask("ws.reach.flush"),
     },
+    // Who the groups and addresses on this workspace's rows are (`workspaceStore/grantFacts.js`).
+    grantFacts: { put: async (rows, at) => await ask("ws.grantFacts.put", { rows, at }) },
     invites: { ...table("invites", "ids"), find: async (tokenHash) => await ask("ws.invites.find", { tokenHash }) },
   };
 }
