@@ -47,6 +47,7 @@ export function accountLeaving(options: { keep: boolean }): void {
     try {
       listener(options);
     } catch {
+      // One listener failing must not stop the others, or the clear that follows.
     }
   }
 }
