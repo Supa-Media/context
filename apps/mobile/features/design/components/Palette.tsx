@@ -17,6 +17,7 @@ import { mergeRanked } from "./paletteMerge";
 import { SEE_ALL_ID, seeAllItem } from "./paletteHandoffs";
 import { reducedRecallMessage } from "../../console/files/useContextSearch";
 import { useColors, useThemedStyles } from "../theme";
+import { FocusReturn } from "./FocusReturn";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 import { makeStyles } from "./PaletteStyles";
@@ -236,6 +237,8 @@ export function Palette({
   const [cursor, setCursor] = useState(0);
   const [look, setLook] = useState("all");
   const input = useRef<TextInput | null>(null);
+  /** Closing because something was opened, rather than because search was put away: see `FocusReturn`. */
+  const wentSomewhere = useRef(false);
 
   /**
    * Native is always the sheet; the browser decides on width. A desktop
@@ -354,6 +357,7 @@ export function Palette({
    */
   const open = useCallback(
     (item: PaletteItem) => {
+      wentSomewhere.current = item.kind !== "filter";
       if (item.id === SEE_ALL_ID) onSeeAll?.(query);
       else if (item.kind === "filter" && filters !== undefined) {
         // A filter is picked into the field, which keeps the caret.
@@ -598,7 +602,7 @@ export function Palette({
 
   if (touch) {
     return (
-      <PaletteSheet field={<><FilterTokens filters={filters} />{field}</>} onDismiss={onDismiss} top={findOrCreate !== undefined}>
+      <PaletteSheet field={<><FilterTokens filters={filters} />{field}</>} onDismiss={onDismiss} top={findOrCreate !== undefined} wentSomewhere={wentSomewhere}>
         {fieldAccessory}
         {scopeBar}
         {findOrCreate === undefined ? looked?.chips : null}
@@ -620,6 +624,7 @@ export function Palette({
 
   return (
     <Modal aria-label={placeholder} transparent animationType="fade" visible onRequestClose={onDismiss}>
+      <FocusReturn wentSomewhere={wentSomewhere} />
       <Pressable
         tabIndex={-1}
         style={[styles.scrim, { paddingTop: top }]}

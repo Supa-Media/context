@@ -55,7 +55,7 @@ const EXE: &str = "/opt/context-machine/bin/context-machine";
 
 #[test]
 fn the_system_service_starts_the_guard_at_boot() {
-    let unit = guard_unit(Path::new(EXE), "sam").unwrap();
+    let unit = guard_unit(Path::new(EXE), "sam", false).unwrap();
     assert!(
         unit.contains("\nExecStart=/opt/context-machine/bin/context-machine guard --for sam\n"),
         "{unit}"
@@ -66,7 +66,7 @@ fn the_system_service_starts_the_guard_at_boot() {
     assert!(unit.contains("After=network-online.target"));
     // With it, sudo answers nothing, and bots are off. The two halves set it on themselves (`become_account`).
     assert!(!unit.contains("NoNewPrivileges"));
-    let plist = guard_plist(Path::new(EXE), "sam").unwrap();
+    let plist = guard_plist(Path::new(EXE), "sam", false).unwrap();
     assert!(plist.contains("<string>lc.context.machine.system</string>"));
     assert!(
         plist.contains(&format!(
@@ -89,12 +89,15 @@ fn nothing_that_ends_a_line_gets_into_the_system_service() {
         "%i",
         "sam\r",
     ] {
-        assert!(guard_unit(Path::new(EXE), user).is_err(), "{user:?}");
-        assert!(guard_plist(Path::new(EXE), user).is_err(), "{user:?}");
+        assert!(guard_unit(Path::new(EXE), user, false).is_err(), "{user:?}");
+        assert!(
+            guard_plist(Path::new(EXE), user, false).is_err(),
+            "{user:?}"
+        );
     }
     for exe in ["/opt/x\nExecStartPre=/bin/sh", "relative/context-machine"] {
-        assert!(guard_unit(Path::new(exe), "sam").is_err());
-        assert!(guard_plist(Path::new(exe), "sam").is_err());
+        assert!(guard_unit(Path::new(exe), "sam", false).is_err());
+        assert!(guard_plist(Path::new(exe), "sam", false).is_err());
     }
 }
 
@@ -162,4 +165,44 @@ fn is_installed_follows_the_unit_file() {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, "x").unwrap();
     assert!(is_installed(dir.path()));
+}
+
+// Threat: "a server's runs reach its own network": only root's service file says a computer is one.
+#[test]
+fn a_server_is_said_in_the_service_file() {
+    let exe = Path::new("/opt/context-machine/bin/context-machine");
+    let said = |server| {
+        (
+            guard_unit(exe, "sam", server).unwrap(),
+            guard_plist(exe, "sam", server).unwrap(),
+        )
+    };
+    let (unit, plist) = said(true);
+    assert!(unit.contains("guard --for sam --server\n"), "{unit}");
+    assert!(plist.contains("<string>--server</string>"), "{plist}");
+    assert!(
+        says_server(&unit) && says_server(&plist),
+        "an install over it keeps it"
+    );
+    let (unit, plist) = said(false);
+    assert!(!unit.contains("--server") && !plist.contains("--server"));
+    assert!(!says_server(&unit) && !says_server(&plist));
+}
+
+// Whose kept conversations go when the service is removed.
+#[test]
+fn the_service_file_says_whose_account_the_runs_work_in() {
+    let exe = Path::new("/opt/context-machine/bin/context-machine");
+    for server in [true, false] {
+        for body in [
+            guard_unit(exe, "sam", server).unwrap(),
+            guard_plist(exe, "sam", server).unwrap(),
+        ] {
+            assert_eq!(says_person(&body).as_deref(), Some("sam"), "{body}");
+        }
+    }
+    let odd = "ExecStart=/opt/x guard --for ../sam";
+    for none in ["", "ExecStart=/opt/x run", odd] {
+        assert_eq!(says_person(none), None, "{none}");
+    }
 }

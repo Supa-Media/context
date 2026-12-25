@@ -4,6 +4,7 @@ import { sendCodex, transportFetch, server } from "../src/codexTransport.js";
 import { injectFetch } from "../src/egressPlan.js";
 import { runInNewContext } from "node:vm";
 import { PassThrough } from "node:stream";
+import { register } from "node:module";
 
 const base = "https://chatgpt.com/backend-api/";
 const headers = { authorization: "Bearer fake-test", "chatgpt-account-id": "example" };
@@ -97,4 +98,31 @@ test("the container pins TLS destination, drops cookies and streams without foll
   let body="";
   for await (const chunk of res) body+=chunk;
   assert.equal(body,"hello");
+});
+
+test("a newer Codex's own headers go with a request the gateway chose them for, and with no other", () => {
+  let handle, options;
+  const http = {createServer(fn) { handle=fn; return {listen(){}}; }};
+  const https = {request(opts) { options=opts; return Object.assign(new PassThrough(),{setTimeout(){}}); }};
+  runInNewContext(server,{require: name => name==="node:http" ? http : https});
+  const own = {"session-id":"n","x-openai-internal-codex-responses-lite":"true","x-codex-exclude":"tools","x-forwarded-for":"192.0.2.1",cookie:"private"};
+  const sent = more => {
+    handle(Object.assign(new PassThrough(),{method:"POST",url:"/backend-api/codex/responses",headers:{...headers,...own,...more}}), new PassThrough());
+    return Object.keys(options.headers).sort();
+  };
+  assert.deepEqual(sent({}), ["authorization","chatgpt-account-id"]);
+  assert.deepEqual(sent({"x-context-chosen":"1"}), ["authorization","chatgpt-account-id","session-id","x-codex-exclude","x-openai-internal-codex-responses-lite"]);
+});
+
+test("the gateway may ask a model through the binding, and reach nothing else of ChatGPT's", async () => {
+  register("./stubs/loader.mjs", import.meta.url);
+  const worker = (await import("../src/index.js")).default;
+  const sent = [];
+  const env = { BOT_RUNNER_DO: { idFromName: name => name, get: () => ({ fetch: async req => (sent.push(await req.text()), new Response("answer")) }) } };
+  const ask = (path, method = "POST") => worker.fetch(new Request(base+path,{method,headers,...(method==="GET"?{}:{body:"question"})}), env, {});
+  assert.equal(await (await ask("codex/responses")).text(), "answer");
+  assert.equal((await ask("codex/responses/compact")).status, 200);
+  for (const [path, method] of [["me","GET"],["conversations","POST"],["codex/models","POST"],["wham/accounts/check","POST"]]) assert.equal((await ask(path,method)).status, 400, path);
+  assert.equal((await worker.fetch(new Request("http://chatgpt.com/backend-api/codex/responses",{method:"POST",headers,body:"x"}), env, {})).status, 400);
+  assert.deepEqual(sent, ["question","question"]);
 });

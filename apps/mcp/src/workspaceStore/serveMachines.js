@@ -14,7 +14,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
-import { memoryOf } from "./machineRoom.js";
+import { memoryOf, pairedByService } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
 import { serveLogins } from "./loginRuns.js";
 import { serveMacCall } from "./macSockets.js";
@@ -62,7 +62,7 @@ function mintRunId() {
 function shown(store, machine) {
   const { publicKey: _key, ...rest } = machine;
   // What its runner can do, for the panel: "When I'm away" and bot runs need a runner that says so.
-  return { ...rest, canAway: machine.facts?.whenRule === true, canBots: machine.facts?.botRuns === true, asks: store.machines.pendingAsks(machine.id), online: store.machineSockets.online(machine.id), used: store.machines.used(machine.id), running: store.machines.liveRuns(machine.id).map((run) => ({ runId: run.runId, jobId: run.jobId, chat: run.chat, fromOwner: run.fromOwner, title: run.title ?? null, state: run.state, startedAt: run.startedAt })) };
+  return { ...rest, canAway: machine.facts?.whenRule === true, canBots: pairedByService(machine) && machine.facts?.botRuns === true, asks: store.machines.pendingAsks(machine.id), online: store.machineSockets.online(machine.id), used: store.machines.used(machine.id), running: store.machines.liveRuns(machine.id).map((run) => ({ runId: run.runId, jobId: run.jobId, chat: run.chat, fromOwner: run.fromOwner, title: run.title ?? null, state: run.state, startedAt: run.startedAt })) };
 }
 
 /** The settings an assignment carries, or null when there are none (`machines/jobSettings.js` `computerJobSettingsOf`). */
@@ -119,7 +119,7 @@ function assign(store, fields) {
     return refused(waiting.state === "no" ? "declined" : "ask_first", { askId: waiting.id, ...(waiting.fresh === true ? { fresh: true } : {}) });
   }
   if (held !== null) return refused(held.code, held.until ? { until: held.until } : {});
-  if (node && !takesNode(machine.facts, fields.kind)) return refused("runnerTooOld");
+  if (node && !takesNode(machine, fields.kind)) return refused("runnerTooOld");
   const powers = machines.powers(machineId, ask);
   const now = machines.now();
   // A part never runs past the machine's longest job, whatever the caller asked.
@@ -345,7 +345,7 @@ export async function serveMachineCall(store, op, fields) {
       case MACHINE_OPS.RUNNERS:
         // The computers a bot's card lets it use, each with what it can do (`machineRunners.js`).
         store.machineSockets.prune?.();
-        return Response.json({ ok: true, runners: machineRunners(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId }) });
+        return Response.json({ ok: true, runners: machineRunners(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, environment: fields.environment, version: fields.version, logins: fields.logins === true, loginTools: fields.loginTools }) });
       case MACHINE_OPS.NOTES:
         // Where each computer's generated note now is, as the gateway just wrote it (`machines/machineNotes.js`), and
         // the disconnected ones whose note is still to be put away.

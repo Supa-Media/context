@@ -503,6 +503,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
 - [Each unfinished feature has its own flag, and every flag expires](./app-and-console/feature-flags.md#each-unfinished-feature-has-its-own-flag-and-every-flag-expires-2026-11-08) (2026-11-08)
 - [Vault key use is launched, and the old switches are gone](./app-and-console/feature-flags.md#vault-key-use-is-launched-and-the-old-switches-are-gone-2026-11-08) (2026-11-08)
+- [An AI connection staff allowed can set a flag](./app-and-console/feature-flags.md#an-ai-connection-staff-allowed-can-set-a-flag-2026-12-25) (2026-12-25)
 - [The phone's account sheet is its own sheet, not the file menu](./app-and-console/native-app-shell.md#the-phones-account-sheet-is-its-own-sheet-not-the-file-menu-2026-11-06)
 - The note count is measured, stamped, and allowed to be a floor
 - One runtime version, pinned, and native deps gated behind it
@@ -701,6 +702,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
   were one build
 - A resumed meeting is a new part spliced into the note it already has
 - A homepage visitor can record a two-minute demo meeting, into their tab
+- The Tauri desktop app records meetings in Rust ([native-recorder](./meetings/native-recorder.md))
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer
@@ -784,6 +786,13 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The band's other two payers, and the shell half finally wired
 - The band moves into the bar
 - The desktop app never shows the phone layout
+- The Rust shell
+- The Rust app keeps the offline copy in a file of its own
+- How the Rust app starts fast
+- What the Rust app holds in memory
+- The meeting queue in Rust, and where it differs from Electron's
+- The runner stays its own program
+- Releasing the Rust app, and the way back to Electron
 - The Mac app draws the console in WebKit
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)

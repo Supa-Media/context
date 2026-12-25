@@ -18,7 +18,7 @@
     "apps/convex/functions/emailRecovery.ts": 1,
     "apps/convex/functions/emojiMeaning.ts": 1,
     "apps/convex/functions/encryptionKeys.ts": 6,
-    "apps/convex/functions/featureFlags.ts": 15,
+    "apps/convex/functions/featureFlags.ts": 12,
     "apps/convex/functions/forms.ts": 1,
     "apps/convex/functions/googleClients.ts": 1,
     "apps/convex/functions/googleClientsAccess.ts": 1,

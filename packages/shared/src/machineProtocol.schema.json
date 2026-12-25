@@ -135,7 +135,7 @@
                                             "url": {"type": "string", "minLength": 1, "maxLength": 300},
                                             "hosts": {"description": "Exact names.", "type": "array", "minItems": 1, "maxItems": 40, "items": {"type": "string", "minLength": 3, "maxLength": 253}},
                                             "claude": {"description": "What Claude Code is to believe it runs on: a sign-in or an API key. Absent: neither is saved.", "enum": ["sign-in", "key"]},
-                                            "codex": {"description": "The same for Codex.", "enum": ["key"]}
+                                            "codex": {"description": "The same for Codex: a ChatGPT sign-in or an API key.", "enum": ["sign-in", "key"]}
                                           }
                           },
             "RunSettings": {
@@ -786,7 +786,11 @@
                                                         "pattern": "^[A-Za-z0-9_-]{43}$"
                                                       },
                                           "name": {"type": "string", "minLength": 1, "maxLength": 100},
-                                          "facts": {"$ref": "#/$defs/MachineFacts"}
+                                          "facts": {"$ref": "#/$defs/MachineFacts"},
+                                          "service": {
+                                                      "description": "Sent only when the runner's own system service pairs. Read once, as it is paired: a computer paired without it gets no bot's run, turn or helper and no login.",
+                                                      "const": true
+                                                    }
                                         }
                         },
             "PairStarted": {
