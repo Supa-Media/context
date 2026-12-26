@@ -21,7 +21,11 @@ const LAUNCHD: &str = "system/lc.context.machine.system";
 /// share it can be somebody else's, and then this app goes on as before. The file alone does not say that the
 /// service runs: an install or an uninstall that stopped half way can leave it.
 pub fn service_works_for_me() -> bool {
-    let Some(person) = person_in(Path::new(FILE)) else {
+    set_up_for_me(Path::new(FILE))
+}
+
+fn set_up_for_me(file: &Path) -> bool {
+    let Some(person) = person_in(file) else {
         return false;
     };
     let me = output(
@@ -33,7 +37,13 @@ pub fn service_works_for_me() -> bool {
 
 /// The same, and the system has it too. A test build asks this (`app/src/machine.rs`).
 pub fn service_runs_for_me() -> bool {
-    service_works_for_me() && loaded()
+    runs(Path::new(FILE), loaded)
+}
+
+/// [`service_runs_for_me`], with the file and the system's answer given. For `tests/service.rs`.
+#[doc(hidden)]
+pub fn runs(file: &Path, loaded: impl FnOnce() -> bool) -> bool {
+    set_up_for_me(file) && loaded()
 }
 
 /// Asked without an administrator. No answer counts as not loaded.

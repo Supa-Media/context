@@ -18,5 +18,5 @@ mod status;
 pub use computer::{login_path, runner_path, Computer, ThisComputer};
 pub use host::{restart_after, Config, GrantStore, MachineHost, Program};
 pub use register::Connection;
-pub use service::{service_runs_for_me, service_works_for_me};
+pub use service::{runs as service_runs, service_runs_for_me, service_works_for_me};
 pub use status::{MachineStatus, RunState};
