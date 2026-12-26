@@ -197,11 +197,14 @@ describe("a report kept while signing out is still under way", () => {
     expect(mockSteps).toEqual(stepsBefore);
     expect(await queue.submit(REPORT, { online: false })).toEqual({ kind: "offline" });
     expect(await queue.queuedCount()).toBe(1);
+    // As in the app: the session ending takes the account with it.
+    setCurrentAccount(null);
     finish();
     await settle();
   }
 
   async function expectNoneWaitingOrSent() {
+    setCurrentAccount("account1");
     expect(await queue.queuedCount()).toBe(0);
     setCurrentAccount("account2");
     await queue.drainQueue();
