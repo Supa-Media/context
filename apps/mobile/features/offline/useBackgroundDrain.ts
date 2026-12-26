@@ -9,6 +9,7 @@ import { isFolderOp } from "./outboxPaths";
 import type { PendingOp } from "./outbox";
 import { neededEtags } from "./mirrorHolds";
 import { openSavedCopies } from "./savedCopies";
+import { useFlagOnceKnown } from "../flags/useFlag";
 
 /**
  * One pass over every context's queue except the open one, on reconnection.
@@ -96,8 +97,14 @@ export function useBackgroundDrain(options: {
 
   const running = useRef(false);
 
+  // The first pass waits for the answer: it is the one that races the console's.
+  const singleSend = useFlagOnceKnown("files.offline-single-send");
+  const flagKnown = singleSend !== undefined;
+  const singleSendRef = useRef(singleSend);
+  singleSendRef.current = singleSend;
+
   useEffect(() => {
-    if (reachability === "offline") return;
+    if (reachability === "offline" || !flagKnown) return;
     if (running.current) return;
     running.current = true;
 
@@ -125,6 +132,7 @@ export function useBackgroundDrain(options: {
         })().catch(() => {});
       },
       now: () => Date.now(),
+      singleSend: singleSendRef.current === true,
       mine: () => typingRef.current === currentTypingEpoch(),
       onSent: (workspaceId, body) => {
         if (!mine()) return;
@@ -149,5 +157,5 @@ export function useBackgroundDrain(options: {
       .finally(() => {
         running.current = false;
       });
-  }, [mine, reachability, store]);
+  }, [flagKnown, mine, reachability, store]);
 }

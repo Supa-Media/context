@@ -1,8 +1,12 @@
 import type { Dispatch, SetStateAction } from "react";
-import { isEmpty, localPathOf, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
+import { isEmpty, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
 import { drainOutbox, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
 import type { OpenNote, Visibility } from "../../console/files/types";
-import { newOpId, reconcile } from "./reconcile";
+import { reconcile } from "./reconcile";
+import { applyPass, rememberLanded } from "./applyPass";
+import { getOutbox, putOutbox } from "../cache";
+import { claimQueue } from "../queuePasses";
+import type { KeyValueStore } from "../memory";
 
 /** Everything `useOfflineNotes`'s `drain` reads, handed in from the hook. */
 export interface DrainInputs {
@@ -10,6 +14,11 @@ export interface DrainInputs {
   /** Is the account this queue is filed under the one signed in? Asked before every request. */
   maySend: () => boolean;
   mine: () => boolean;
+  /** `files.offline-single-send`: one sender per queue (`queuePasses.ts`). */
+  singleSend: boolean;
+  store: KeyValueStore;
+  /** Whether the device still files typing under this account. */
+  typing: () => boolean;
   commit: (next: Outbox, immediate: boolean) => void;
   rememberCreated: (note: OpenNote) => void;
   rememberOpDone: (done: OpSent) => void;
@@ -37,6 +46,9 @@ export function drainLiveQueue({
   workspaceId,
   maySend,
   mine,
+  singleSend,
+  store,
+  typing,
   commit,
   rememberCreated,
   rememberOpDone,
@@ -65,6 +77,9 @@ export function drainLiveQueue({
   if (draining.current || workspaceId === null || !mine() || !maySend()) return;
   const current = outboxRef.current;
   if (isEmpty(current)) return;
+  // `null`: `drainAll` has this queue. Its release calls back here.
+  const release = singleSend ? claimQueue(workspaceId) : undefined;
+  if (release === null) return;
   draining.current = true;
 
   const send = opRef.current;
@@ -78,65 +93,25 @@ export function drainLiveQueue({
       rememberOpDone(done);
     },
   })
-    .then(({ outbox: next, report }) => {
+    .then(async ({ outbox: next, report }) => {
+      const pass = { from: current, next, report };
       /*
-        Anything queued *while* the drain was running is in `outboxRef` and
-        not in `next`, which was derived from the snapshot the drain started
-        with. Re-applying the drain's result over the newer state — rather
-        than replacing it — is what stops a save made mid-drain from being
-        silently dropped.
+        The person switched context mid-pass, so the live queue is another
+        context's. The result goes to this queue's own record instead, or
+        what was just sent would be sent again on the way back.
       */
-      // Keep aliases before completed moves leave the queue. The editor may
-      // already show the destination while this write used the source name.
-      const shownPaths = new Map(report.sent.map((sent) => [
-        sent.path, localPathOf(outboxRef.current, sent.path),
-      ]));
-      commit(
-        reconcile(outboxRef.current, next, report, { id: newOpId, now: Date.now() }),
-        true,
+      if (singleSend && outboxRef.current.workspaceId !== workspaceId) {
+        if (!typing()) return;
+        const latest = reconcile(await getOutbox(store, workspaceId), next, report);
+        if (!typing()) return;
+        await putOutbox(store, latest);
+        rememberLanded({ folderDefaultRef, rememberCreated, rememberSent }, pass);
+        return;
+      }
+      applyPass(
+        { commit, outboxRef, onWrittenRef, onOpDoneRef, setLastDrain, folderDefaultRef, rememberCreated, rememberSent },
+        pass,
       );
-      // Reconcile first. The editor needs to know whether a newer write was
-      // queued while this request was in flight before it marks a create
-      // settled or upgrades it to a canonical collaboration generation.
-      for (const sent of report.sent) {
-        onWrittenRef.current?.({ path: sent.path, etag: sent.etag, shownAt: shownPaths.get(sent.path) });
-      }
-      // Writes land before moves. Deliver their acknowledgements in that
-      // order so a move can advance the version the write just established.
-      for (const done of report.ops.done) onOpDoneRef.current?.(done);
-      setLastDrain(report);
-      /*
-        What was sent is in the bucket now, at the etag the write returned,
-        so the device's copy moves onto it — the same thing a Save that lands
-        does (`rememberBody`). Without it, an edit made offline and drained
-        reads back offline as the version it replaced until the next sync.
-      */
-      for (const sent of report.sent) {
-        const entry = current.writes.find((write) => write.path === sent.path);
-        if (entry === undefined) continue;
-        if (sent.sentBaseEtag === null) {
-          /*
-            A note created offline is in the bucket now, and in nothing on
-            the device: the queue has let it go and the mirror never held it,
-            so the tree drawn offline would lose it until the next sync
-            fetched it. It goes into the mirror as what was written, drawn
-            with its folder's default for a badge — the next complete sync
-            replaces that with the server's own answer.
-          */
-          const visibility = folderDefaultRef.current?.(sent.path) ?? "private";
-          rememberCreated({
-            path: sent.path,
-            text: entry.text,
-            etag: sent.etag,
-            visibility,
-            inherited: visibility,
-            exception: false,
-            readOnly: false,
-          });
-          continue;
-        }
-        rememberSent({ path: sent.path, text: entry.text, etag: sent.etag });
-      }
     })
     .catch(() => {
       // `drainOutbox` does not throw; an injected `write` that rejects rather
@@ -145,5 +120,6 @@ export function drainLiveQueue({
     })
     .finally(() => {
       draining.current = false;
+      release?.();
     });
 }
