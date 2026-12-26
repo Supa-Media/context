@@ -18,7 +18,9 @@ bots; what differs is `service install --system --server`, which root writes in 
 - **A server is filled by memory, not by a count of slots** (`boxes/room.rs`). Some room is kept for quick turns, 2 GB
   for each 16 GB of the server up to eight, so long work never makes a person wait for an answer. Each run counts as 2 GB
   whatever its size, because over a day of ten bots 41 tasks at once used 45 GB between them, and 67 used 61. A long run
-  starts only while its whole 6 GB is free and the system's 8 GB too. A computer's usual
+  starts only while its whole 6 GB is free and the system's 8 GB too. A box takes its memory after it starts, so for
+  its first five minutes a long run is also counted as 6 GB of what reads as free (2026-12-26): without that, two long
+  starts on one reading both passed. A computer's usual
   limits of 4 hours a day and 20 a week don't count here, because many runs at once would use them up in minutes. A limit
   the owner chose does. The computer's page is told the same (`used.dayCounts`), so it doesn't call such a server paused.
 - **If the server itself runs out, a long run goes first,** then a quick turn, and the runner last (`oom-score-adj`). That
