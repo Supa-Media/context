@@ -3,15 +3,15 @@ import { StyleSheet, View } from "react-native";
 import { TextField } from "../../../design/components/Input";
 import { problemWith } from "../edits";
 import type { OrgSeat } from "../model";
-import { useOrg } from "../orgUi";
 import { mark } from "./cardParts";
+import { useCardOrg } from "./still";
 
 /**
  * A position's name, written where it stands after two presses on its card (Seyi, 2026-12-25). Enter or a press elsewhere
  * keeps it, Escape or an empty name leaves it as it was. The keyboard is then back on the card, unless it went elsewhere.
  */
 export function SeatNameField({ seat }: { seat: OrgSeat }) {
-  const ui = useOrg();
+  const ui = useCardOrg();
   const [title, setTitle] = useState(seat.title);
   useEffect(
     () => () =>

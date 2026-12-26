@@ -10,13 +10,14 @@ import { leading, pointerType, radii, space } from "../../../design/tokens";
 import { useHoverTitle } from "../../../design/useHoverTitle";
 import { HolderFace } from "../HolderFace";
 import type { OrgHolder } from "../model";
-import { holderWords, useOrg } from "../orgUi";
+import { holderWords, type OrgUi } from "../orgUi";
 import { counted } from "../readingWords";
 import type { CardRow } from "./cardRows";
 import { AreaButton, mark, MetricLine, ringed, waitSaid, WaitLine } from "./cardParts";
 import type { ChartCard } from "./forest";
 import type { Placed } from "./plan";
 import { SeatNameField } from "./SeatNameField";
+import { StillCard, useCardOrg, type StillOrg } from "./still";
 import { FACE, FOOT, HEAD, INSET, LINE } from "./sizes";
 
 /** What is held over the chart: which card or pill was picked up, and what it would land on. */
@@ -26,6 +27,11 @@ export interface Hauled {
   readonly over: string | null;
 }
 
+interface ChartCardProps extends CardProps {
+  still: StillOrg;
+  open: OrgUi["open"];
+  naming: string | null;
+}
 interface CardProps {
   node: Placed;
   rows: readonly CardRow[];
@@ -36,11 +42,13 @@ interface CardProps {
 /** With no pointer to rest on a card, its buttons are always shown. */
 const HOVERS = Platform.OS === "web";
 
-export const ChartCardView = memo(function ChartCardView(props: CardProps) {
+export const ChartCardView = memo(function ChartCardView({ still, open, naming, ...props }: ChartCardProps) {
   const { card } = props.node;
-  if (card.kind === "rest") return <RestLine node={props.node} card={card} />;
-  if (card.kind === "loose") return <LooseCard {...props} />;
-  return <SeatCard {...props} card={card} />;
+  return (
+    <StillCard still={still} open={open} naming={naming}>
+      {card.kind === "rest" ? <RestLine node={props.node} card={card} /> : card.kind === "loose" ? <LooseCard {...props} /> : <SeatCard {...props} card={card} />}
+    </StillCard>
+  );
 });
 
 function Rows({ rows, seat, hauled }: { rows: readonly CardRow[]; seat: string | null; hauled: Hauled | null }) {
@@ -61,7 +69,7 @@ function Rows({ rows, seat, hauled }: { rows: readonly CardRow[]; seat: string |
 }
 
 function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card: Extract<ChartCard, { kind: "seat" }> }) {
-  const ui = useOrg();
+  const ui = useCardOrg();
   const styles = useThemedStyles(makeStyles);
   const [near, setNear] = useState(false);
   const [focused, setFocused] = useState<"card" | "more" | "fold" | null>(null);
@@ -145,7 +153,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
 
 /** The positions under one manager with no area of their own share a line until it is pressed. */
 function RestLine({ node, card }: { node: Placed; card: Extract<ChartCard, { kind: "rest" }> }) {
-  const ui = useOrg();
+  const ui = useCardOrg();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   const holders = [...new Map(card.seats.flatMap((seat): [string, OrgHolder][] => (seat.holder === null ? [] : [[seat.holder.id, seat.holder]]))).values()].slice(0, 3);

@@ -5,6 +5,7 @@ import { useOrg } from "../orgUi";
 import { ChartCardView } from "./ChartCards";
 import { ChartKey } from "./ChartKey";
 import { ChartLines } from "./ChartLines";
+import { openOn, useStill } from "./still";
 import { usePlan } from "./usePlan";
 
 /** Two presses this close together are one double press. */
@@ -16,6 +17,7 @@ const DOUBLE_MS = 350;
  */
 export function ChartCanvas() {
   const ui = useOrg();
+  const still = useStill(ui);
   const [box, setBox] = useState<{ width: number; height: number } | null>(null);
   const made = usePlan(box);
   const last = useRef({ id: "", at: 0 });
@@ -33,7 +35,7 @@ export function ChartCanvas() {
           <ScrollView horizontal contentContainerStyle={styles.pad}>
             <View style={{ width: made.plan.w, height: made.plan.h }}>
               <ChartLines plan={made.plan} />
-              {made.plan.nodes.map((node) => <ChartCardView key={node.key} node={node} rows={made.rowsOf(node.key)} hauled={null} onPressSeat={press} />)}
+              {made.plan.nodes.map((node) => <ChartCardView key={node.key} node={node} rows={made.rowsOf(node.key)} hauled={null} onPressSeat={press} still={still} open={openOn(ui, node.card)} naming={null} />)}
             </View>
           </ScrollView>
         </ScrollView>

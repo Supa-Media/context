@@ -7,7 +7,8 @@ import { space } from "../../../design/tokens";
 import { AccessoryGlyph } from "../../files/AccessoryGlyph";
 import { HolderFace } from "../HolderFace";
 import { areaName, seatIn } from "../model";
-import { holderWords, useOrg } from "../orgUi";
+import { useOpenNow, useStillOrg } from "../chart/still";
+import { holderWords } from "../orgUi";
 import { isOpen, metricOpens } from "../panel/panelParts";
 import { nowSaid } from "../panel/panelWords";
 import { barOf, counted, waitedWords } from "../readingWords";
@@ -18,7 +19,7 @@ const FACE = 28;
 
 /** A phone opens on the list, so it says where the chart and the office are. */
 export function OpenWhole() {
-  const ui = useOrg();
+  const ui = useStillOrg();
   const colors = useColors();
   return (
     <>
@@ -30,7 +31,7 @@ export function OpenWhole() {
 }
 
 export function Teams() {
-  const ui = useOrg();
+  const ui = useStillOrg();
   const { model, top, team } = ui;
   const picked = team?.id ?? null;
   const rows = useMemo(() => teamRows(model, top, picked), [model, top, picked]);
@@ -60,7 +61,8 @@ export function Teams() {
 
 /** The few things most worth opening in the picked team. */
 export function NeedsALook() {
-  const ui = useOrg();
+  const ui = useStillOrg();
+  const open = useOpenNow();
   const styles = useThemedStyles(makeStyles);
   const { model, inTeam, load, usual, now, reading } = ui;
   const look = useMemo(() => needsLook({ model, inTeam, load, usual, now, reading }), [model, inTeam, load, usual, now, reading]);
@@ -74,7 +76,7 @@ export function NeedsALook() {
           lead={<HolderFace holder={holder} size={FACE} />}
           name={holder.name}
           sub={`${pile.open} waiting${pile.oldestAt === null ? "" : `, oldest ${waitedWords(pile.oldestAt, now)}`}`}
-          on={isOpen(ui, { kind: "seat", id: seat.id })}
+          on={isOpen({ open }, { kind: "seat", id: seat.id })}
           onPress={() => ui.openPanel({ kind: "seat", id: seat.id })}
           testID={`org-look-${seat.id}`}
         />
@@ -85,7 +87,7 @@ export function NeedsALook() {
           lead={<HolderFace holder={seatIn(model, area.seat)?.holder ?? null} size={FACE} />}
           name={metric.name}
           sub={`${nowSaid(read)}, target ${barOf(metric.target ?? "")}`}
-          on={isOpen(ui, metricOpens(area, metric))}
+          on={isOpen({ open }, metricOpens(area, metric))}
           onPress={() => ui.openPanel(metricOpens(area, metric))}
           testID={`org-look-${metric.id}`}
         />
@@ -95,7 +97,7 @@ export function NeedsALook() {
           lead={<HolderFace holder={null} size={FACE} />}
           name={look.vacant.title}
           sub="Nobody holds this"
-          on={isOpen(ui, { kind: "seat", id: look.vacant.id })}
+          on={isOpen({ open }, { kind: "seat", id: look.vacant.id })}
           onPress={() => ui.openPanel({ kind: "seat", id: look.vacant!.id })}
           testID={`org-look-${look.vacant.id}`}
         />
@@ -106,7 +108,8 @@ export function NeedsALook() {
 }
 
 export function SearchResults({ query }: { query: string }) {
-  const ui = useOrg();
+  const ui = useStillOrg();
+  const open = useOpenNow();
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const { model } = ui;
@@ -118,17 +121,17 @@ export function SearchResults({ query }: { query: string }) {
     <>
       {found.seats.length === 0 ? null : <SideHead>Positions</SideHead>}
       {found.seats.map((seat) => (
-        <SideRow key={seat.id} lead={<HolderFace holder={seat.holder} size={FACE} />} name={seat.title} sub={holderWords(seat.holder)} on={isOpen(ui, { kind: "seat", id: seat.id })} onPress={() => ui.openPanel({ kind: "seat", id: seat.id })} testID={`org-found-${seat.id}`} />
+        <SideRow key={seat.id} lead={<HolderFace holder={seat.holder} size={FACE} />} name={seat.title} sub={holderWords(seat.holder)} on={isOpen({ open }, { kind: "seat", id: seat.id })} onPress={() => ui.openPanel({ kind: "seat", id: seat.id })} testID={`org-found-${seat.id}`} />
       ))}
       {found.areas.length === 0 ? null : <SideHead>Areas</SideHead>}
       {found.areas.map((area) => (
-        <SideRow key={area.id} lead={<AccessoryGlyph name="org" size={20} color={colors.accent} />} name={areaName(model, area, ui.workspace.name)} sub={area.metrics[0]?.name ?? "No metric yet"} on={isOpen(ui, { kind: "area", id: area.id })} onPress={() => ui.openPanel({ kind: "area", id: area.id })} testID={`org-found-${area.id}`} />
+        <SideRow key={area.id} lead={<AccessoryGlyph name="org" size={20} color={colors.accent} />} name={areaName(model, area, ui.workspace.name)} sub={area.metrics[0]?.name ?? "No metric yet"} on={isOpen({ open }, { kind: "area", id: area.id })} onPress={() => ui.openPanel({ kind: "area", id: area.id })} testID={`org-found-${area.id}`} />
       ))}
       {found.metrics.length === 0 ? null : <SideHead>Metrics</SideHead>}
       {found.metrics.map(({ area, metric }) => {
         const read = ui.reading(metric);
         return (
-          <SideRow key={metric.id} lead={<HolderFace holder={seatIn(model, area.seat)?.holder ?? null} size={FACE} />} name={metric.name} sub={areaName(model, area, ui.workspace.name)} {...(read?.status === "ok" && read.value !== null ? { right: read.value } : {})} on={isOpen(ui, metricOpens(area, metric))} onPress={() => ui.openPanel(metricOpens(area, metric))} testID={`org-found-${metric.id}`} />
+          <SideRow key={metric.id} lead={<HolderFace holder={seatIn(model, area.seat)?.holder ?? null} size={FACE} />} name={metric.name} sub={areaName(model, area, ui.workspace.name)} {...(read?.status === "ok" && read.value !== null ? { right: read.value } : {})} on={isOpen({ open }, metricOpens(area, metric))} onPress={() => ui.openPanel(metricOpens(area, metric))} testID={`org-found-${metric.id}`} />
         );
       })}
     </>

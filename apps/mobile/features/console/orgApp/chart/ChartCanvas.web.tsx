@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Mous
 import { View } from "react-native";
 import { useColors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
-import { seatIn } from "../model";
+import { areaIn, metricIn, seatIn, type OrgModel } from "../model";
 import { useOrg } from "../orgUi";
 import { ChartCardView, type Hauled } from "./ChartCards";
 import { ChartKey } from "./ChartKey";
@@ -10,7 +10,9 @@ import { ChartLines } from "./ChartLines";
 import { ChartPeek } from "./ChartPeek.web";
 import { ChartTools } from "./ChartTools";
 import { canLift, dropOf } from "./drops";
+import type { ChartCard } from "./forest";
 import { PANEL } from "./sizes";
+import { openOn, useStill } from "./still";
 import { usePaper } from "./usePaper.web";
 import { usePlan } from "./usePlan";
 import { usePointer } from "./usePointer.web";
@@ -32,6 +34,7 @@ const PRESSES = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"] as
 export function ChartCanvas() {
   const ui = useOrg();
   const colors = useColors();
+  const still = useStill(ui);
   const now = useRef(ui);
   now.current = ui;
   const { box, wide, measure } = useRoom(ui.open !== null);
@@ -131,7 +134,16 @@ export function ChartCanvas() {
           <>
             <div data-lines=""><ChartLines plan={made.plan} /></div>
             {made.plan.nodes.map((node) => (
-              <ChartCardView key={node.key} node={node} rows={made.rowsOf(node.key)} hauled={concerns(hauled, node.key)} onPressSeat={press} />
+              <ChartCardView
+                key={node.key}
+                node={node}
+                rows={made.rowsOf(node.key)}
+                hauled={concerns(hauled, node.card, ui.model)}
+                onPressSeat={press}
+                still={still}
+                open={openOn(ui, node.card)}
+                naming={node.key === `seat:${ui.naming}` ? ui.naming : null}
+              />
             ))}
           </>
         )}
@@ -150,10 +162,12 @@ export function ChartCanvas() {
 }
 
 /** Only the cards something is carried from or over draw again as it moves. */
-function concerns(hauled: Hauled | null, key: string): Hauled | null {
-  if (hauled === null) return null;
-  if (hauled.kind !== "seat") return hauled;
-  return key === `seat:${hauled.id}` || key === `seat:${hauled.over}` ? hauled : null;
+function concerns(hauled: Hauled | null, card: ChartCard, model: OrgModel): Hauled | null {
+  if (hauled === null || card.kind === "rest") return null;
+  const seatOf = (kind: Hauled["kind"], id: string): string | null => (kind === "seat" ? id : ((kind === "area" ? areaIn(model, id) : metricIn(model, id)?.area)?.seat ?? null));
+  const own = card.kind === "seat" ? card.id : null;
+  const over = hauled.over !== null && seatOf(hauled.kind === "metric" ? "area" : "seat", hauled.over) === own;
+  return over || seatOf(hauled.kind, hauled.id) === own ? hauled : null;
 }
 
 /**

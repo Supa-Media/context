@@ -120,7 +120,15 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
     () => (chart === null || areaNotes.kind === "loading" ? null : buildModel({ positions, root, notes, metrics: metrics ?? [], people, live })),
     [chart, areaNotes.kind, positions, root, notes, metrics, people, live],
   );
-  const reading = useCallback((metric: OrgMetric) => readingOf(areas, root, notes, metric), [areas, root, notes]);
+  // Asked for by every card each time it is drawn, so each is worked out once for what was read.
+  const reading = useMemo(() => {
+    const made = new Map<string, Reading>();
+    return (metric: OrgMetric): Reading => {
+      const key = `${metric.id}|${metric.target ?? ""}|${metric.proposed}`;
+      if (!made.has(key)) made.set(key, readingOf(areas, root, notes, metric));
+      return made.get(key)!;
+    };
+  }, [areas, root, notes]);
 
   const holders = useMemo(() => {
     const out = new Map<string, OrgHolder>();

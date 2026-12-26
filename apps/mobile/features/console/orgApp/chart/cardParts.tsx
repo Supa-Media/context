@@ -10,10 +10,11 @@ import { layout, pointerType, radii, space, touchType } from "../../../design/to
 import { useHoverTitle } from "../../../design/useHoverTitle";
 import { AreaPill } from "../AreaPill";
 import { areaName, isBusy, seatsHeldBy, type OrgArea, type OrgHolder, type OrgMetric } from "../model";
-import { useOrg, type OrgUi } from "../orgUi";
+import type { OrgUi } from "../orgUi";
 import { hasNumber, numberWords, readingLabel, waitedWords } from "../readingWords";
 import { StandingMark } from "../StandingMark";
 import { INSET, SUB, TAPE_TALL } from "./sizes";
+import { useCardOrg } from "./still";
 
 /** Names an element for the pointer (`usePointer.web.ts`); React Native drops it. */
 export const mark = (data: Record<string, string>): object => ({ dataSet: data });
@@ -22,7 +23,7 @@ export const mark = (data: Record<string, string>): object => ({ dataSet: data }
 export const ringed: object = { outlineStyle: "none" };
 
 export function AreaButton({ area, short = true, touch = false, drop = false, gone = false }: { area: OrgArea; short?: boolean; touch?: boolean; drop?: boolean; gone?: boolean }) {
-  const ui = useOrg();
+  const ui = useCardOrg();
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -52,7 +53,7 @@ export function AreaButton({ area, short = true, touch = false, drop = false, go
 
 /** A metric that supports an area's main one: a plain line under its tape. */
 export function MetricLine({ metric, touch = false, gone = false }: { metric: OrgMetric; touch?: boolean; gone?: boolean }) {
-  const ui = useOrg();
+  const ui = useCardOrg();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   const reading = ui.reading(metric);
@@ -104,7 +105,7 @@ export function waitSaid(ui: Pick<OrgUi, "model" | "load" | "now" | "usual">, se
 }
 
 export function WaitLine({ seat, holder, touch = false }: { seat: string; holder: OrgHolder; touch?: boolean }) {
-  const ui = useOrg();
+  const ui = useCardOrg();
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const { count, rest } = waitWords(ui, seat, holder);
