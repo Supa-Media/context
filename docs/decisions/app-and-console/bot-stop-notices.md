@@ -23,3 +23,11 @@ stubbed that step, passed.
 `apps/mcp/test/botRunnerNotices.test.mjs` runs the real mail step from notes nobody has joined, and fails if a notice
 goes back to naming its person, to a plain note for a manager, or to leaving out `used`.
 `infra/bot-runner/test/health.test.mjs` and `runnerNotices.test.mjs` hold the wait and the retries.
+
+## A busy Context is never a refusal
+
+2026-12-25: a 503 `connection_not_kept` on the run's grant mailed a bot's
+person to check their access and its card. The gateway reads "no grant" only from an answer that refuses one. A grant
+answered 5xx, or a call that never got through, is tried twice more (0.5 s, then 1.5 s), and a timeout not at all;
+still unanswered, or a session or bot sign-in the workspace could not be reached for, is "workspace busy": the runner
+keeps the queue and tries again with backoff.

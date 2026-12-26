@@ -54,6 +54,10 @@ async fn fake(answer: &'static [(&'static str, &'static str)]) -> Fake {
                     });
                     let mut r = Response::new(StreamBody::new(stream));
                     for (k, v) in answer {
+                        if *k == ":status" {
+                            *r.status_mut() = v.parse().unwrap();
+                            continue;
+                        }
                         r.headers_mut().append(*k, HeaderValue::from_static(v));
                     }
                     Ok::<_, hyper::Error>(r)
@@ -599,6 +603,21 @@ async fn an_answer_that_is_not_contexts_is_never_shown_as_the_websites() {
     assert_eq!(r.text().await.unwrap(), r#"{"error":"unreachable"}"#);
 }
 
+#[tokio::test]
+async fn only_a_busy_context_is_asked_again() {
+    const BUSY: &[(&str, &str)] = &[("x-context-out", "refused"), (":status", "503")];
+    const NO: &[(&str, &str)] = &[("x-context-out", "refused"), (":status", "403")];
+    for (answer, status, again) in [(BUSY, 503, true), (NO, 403, false)] {
+        let fake = fake(answer).await;
+        let f = open(spec(&fake.url)).await.unwrap();
+        fake.piece("{}");
+        let to = format!("https://{HOST}/");
+        let r = client(f.opened()).get(to).send().await.unwrap();
+        assert_eq!(r.status(), status);
+        assert_eq!(!r.headers().contains_key("x-should-retry"), again);
+    }
+}
+
 // Threat: "an assignment sends the machine's grant to somebody else's address".
 #[tokio::test]
 async fn the_machines_grant_goes_to_its_own_context_only() {
@@ -666,6 +685,7 @@ async fn any_other_website_passes_through_unopened() {
     assert!(fake.seen.lock().unwrap().is_empty());
 }
 
+mod pieces;
 mod real;
 
 #[cfg(target_os = "linux")]

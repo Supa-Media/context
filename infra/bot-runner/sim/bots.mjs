@@ -8,6 +8,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { luckOf } from "./clock.mjs";
 
 /** Tokens one turn reports, and how they are weighed as one number: a cached token costs a tenth of a fresh one. */
 export const TURN = {
@@ -63,6 +64,9 @@ export function stagehands(world) {
   /** One process's go at one piece of mail: its turns count as finished work only if it is the one that closes it. */
   const trying = (id) => ({ thread: context.find(id), finished: false });
 
+  /** The piece of work behind a row: a piece of mail, or the change a project the bot holds is on. */
+  const jobOf = (row) => context.find(row.thread) ?? context.changeOf(row.note);
+
   /** Answers every person's message on the list, one at a time; true when there was one. */
   async function answerPeople(box, model, rows) {
     const people = rows.filter((row) => row.disposition === "actionable" && row.status === "unclaimed" && String(row.from).startsWith("@"));
@@ -106,7 +110,7 @@ export function stagehands(world) {
         const recorded = status === "done" ? await box.work("verified", claim, "checked the helper's evidence") : null;
         if (recorded && !recorded.error) continue;
         if ((tries.get(claim) ?? 0) < 3 || recorded?.error) await box.work("retry", claim, "the helper stopped before it finished; carry on from its worktree");
-        else await box.work("blocked", claim, "owner", "the work can be finished", context.dayAfter(), "three helpers stopped on it");
+        else await box.work("blocked", claim, "person", "@owner", context.dayAfter(), "three helpers stopped on it");
       }
     }
     return groups.filter((group) => group.status === "running").length;
@@ -202,7 +206,7 @@ export function stagehands(world) {
       return 1;
     }
     if (!conversation(box, child.scope.env, input)) return 1;
-    for (const thread of tasks.map((task) => context.find(task.thread)).filter(Boolean)) {
+    for (const thread of tasks.map(jobOf).filter(Boolean)) {
       context.read(thread.id);
       thread.workers.add(child);
       // A silent helper that went with its box is dealt with once its work is taken up again.
@@ -236,6 +240,7 @@ export function stagehands(world) {
           thread.left -= HELPER_TURN_SECONDS / 60;
         }
       }
+      if (thread.held) child.thread?.opened?.(`example/project#${Number(thread.id.slice(2))}`);
       attempt.finished = context.answer(thread.id, host.bot.mail, "helper");
     }
     model.end("Did the work and replied in its thread.");
@@ -322,12 +327,14 @@ export function stagehands(world) {
       else if (keys.every((key) => (tries.get(key) ?? 0) < 3)) {
         for (const key of keys) tries.set(key, (tries.get(key) ?? 0) + 1);
         await tool("restart_thread", { thread: id, change: "The last thread stopped before it finished; carry on from its worktree." });
-      } else for (const key of keys) await tool("settle_work", { key, outcome: "blocked", evidence: "three threads stopped on it", waits_on: "owner", until: "the work can be finished", deadline: context.dayAfter() });
+      } else for (const key of keys) await tool("settle_work", { key, outcome: "blocked", evidence: "three threads stopped on it", waits_on: "person", which: "@owner", deadline: context.dayAfter() });
     }
-    const job = (row) => context.find(row.thread);
+    const job = jobOf;
+    // With `starts` under 1 it takes only that share of the work by itself, however often it is shown the rest.
+    const takes = (row) => world.starts >= 1 || luckOf(`${world.seed} starts ${job(row)?.id}`).next() < world.starts;
     const quick = waiting.filter((row) => job(row)?.kind !== "work").slice(0, 6);
     const starts = [...(quick.length ? [{ name: "Answer the bots' questions", description: "Questions from other bots.", size: "small", keys: quick.map((row) => row.key) }] : []),
-      ...waiting.filter((row) => job(row)?.kind === "work").map((row) => ({ name: "Do the work asked for", description: "One piece of the day's work.", size: job(row).size, keys: [row.key] }))];
+      ...waiting.filter((row) => job(row)?.kind === "work" && !row.with && takes(row)).map((row) => ({ name: "Do the work asked for", description: "One piece of the day's work.", size: job(row).size, keys: [row.key] }))];
     for (const start of starts.slice(0, free)) await tool("start_thread", { ...start, brief: "Do what the ask says and reply in its thread." });
     await model.turn(3, 6);
     model.end("Answered who was waiting and handed out the work.");

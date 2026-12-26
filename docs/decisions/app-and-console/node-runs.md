@@ -27,9 +27,8 @@ the kind, the person, the bot and the caller's id. A thread called `bot_b` never
 ## A bot's own helpers
 
 A bot that runs on Tex starts helpers itself, on the same five routes, with its own run grant as the bearer. Until now
-they took a person's texting grant alone. `bots.own-computers`, `bots.on-tex` and `bots.grant-per-run` must all be on
-for the bot's person; otherwise `notOn` (the last because, without a grant for each run, making the helper's would end
-the run that asks).
+they took a person's texting grant alone. `bots.own-computers` must be on for the bot's person;
+otherwise `notOn`.
 
 - **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`,
   and either `runs_on: computer` or, for a bot on our own models, a `computer:` line; not be paused; and pick no environment that needs a secret.

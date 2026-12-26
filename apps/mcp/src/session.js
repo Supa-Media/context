@@ -49,7 +49,9 @@ import { ControlPlaneError } from "./controlPlane.js";
 import { RESERVED_FIRST_SEGMENTS, SLUG_PATTERN } from "./workspacePath.js";
 import { ROW_NAME_PATTERN } from "./privacy/rowAccess.js";
 import { SessionRefusal, normalizeSession } from "./sessionPayload.js";
-import { READS_AS_CHAT, READS_AS_GUEST } from "./privacy/engine.js";
+import { ownFolderName, READS_AS_CHAT, READS_AS_GUEST } from "./privacy/engine.js";
+import { botOfClient, helperOfClient } from "./botRunner/runClient.js";
+import { flagOn } from "./flags.js";
 import { PINNED_CONTEXT_NAME } from "./orient/globalNote.js";
 import { SCOPE_READ, SCOPE_WRITE, SCOPE_CAPTURE, SCOPE_PRIVATE, hasScope } from "../../../packages/shared/src/texContract/scopes.cjs";
 import { effectiveScopes, reachForRole, visibilityTierForGrant } from "../../../packages/shared/src/texContract/scopeClamp.cjs";
@@ -134,9 +136,9 @@ export function bearerToken(request) {
  * Returns `{ workspaceId, scope, actorUserId, actorClientId, scopes, ... }`.
  * Throws `SessionRefusal` for everything else — there is no third outcome, and
  * in particular no "carry on with a default". `transport` says how the token
- * came (`http/presentedToken.js`) and changes nothing about the answer.
+ * came (`http/presentedToken.js`) and changes nothing about the answer. `ownFolder` is `sessionFromPayload`'s.
  */
-export async function resolveSession(token, slug, controlPlane, transport = null) {
+export async function resolveSession(token, slug, controlPlane, transport = null, { ownFolder = false } = {}) {
   if (!token) {
     throw new SessionRefusal(401, "invalid_token", "An OAuth access token is required.");
   }
@@ -166,15 +168,19 @@ export async function resolveSession(token, slug, controlPlane, transport = null
   if (resolved === null) {
     throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
   }
-  return sessionFromPayload(resolved, slug, token);
+  return sessionFromPayload(resolved, slug, token, { ownFolder });
 }
 
 /**
  * The session for a control plane's answer about a token (`resolveSession`'s second half): the payload checked, the
  * workspace selected and clamped, the token carried non-enumerable. Also how a Lab test chat serves its turn on a
  * chat's grant read without its token (`labSandbox/harness.js`), with the caller's token carried instead.
+ *
+ * `ownFolder` lets a bot's own run hold its own folder's name (`ownFolderNames`). Only the agents' door (`/mcp`, Tex's)
+ * and the start of a run ask for it. The app's routes and sockets take any grant, a run's included, and write to a note
+ * its caller can see, so a session there never holds it.
  */
-export function sessionFromPayload(resolved, slug, token) {
+export function sessionFromPayload(resolved, slug, token, { ownFolder = false } = {}) {
   const session = normalizeSession(resolved);
 
   if (typeof session.expiresAt === "number" && session.expiresAt <= Date.now()) {
@@ -189,6 +195,8 @@ export function sessionFromPayload(resolved, slug, token) {
   const room = roomReading(workspace, session.actorUserId, session.scopes);
   const scopes = room?.scopes ?? effectiveScopes(session.scopes, workspace.role);
   const grantedGroups = room?.grantedGroups ?? (workspace.askerOwn === true ? askerOwnNames() : grantedGroupsOf(workspace.grantedNames));
+  // A bot's own run reads its own folder where it is private, in its person's personal workspace alone.
+  if (ownFolder && (room === null || room === undefined)) for (const name of ownFolderNames(session, workspace)) grantedGroups.add(name);
   const resolvedSession = {
     grantId: session.grantId,
     workspaceId: workspace.workspaceId,
@@ -520,6 +528,21 @@ export function grantedGroupsOf(names) {
   const all = (names || []).map((name) => `@${name}`);
   if (!all.includes(READS_AS_CHAT)) return new Set(all);
   return new Set(all.filter((name) => name === READS_AS_CHAT || !name.startsWith("@#")));
+}
+
+/**
+ * The name that opens a bot's own private folder to its own run or its helper's (`privacy/engine.js` `ownFolderName`;
+ * `docs/decisions/privacy-and-sharing/bots-own-folder.md`): only on a run's grant, only in the workspace the grant was
+ * minted for, only where that is its person's own personal workspace, and only `bots/<person>/<bot>`. The bot is the
+ * grant's own client id, which the control plane wrote as it minted, never anything a call says. A run addressing
+ * another workspace gets none (`sessionForContext` does not ask), so a bot of the same name elsewhere opens nothing.
+ */
+export function ownFolderNames(session, workspace) {
+  if (workspace.workspaceId !== session.defaultWorkspaceId || workspace.kind !== "personal" || workspace.role !== "owner") return [];
+  if (workspace.askerOwn === true || !flagOn(session, "bots.own-folder")) return [];
+  const bot = botOfClient(session.clientId) ?? helperOfClient(session.clientId);
+  if (bot === null) return [];
+  return [workspace.slug, ...(workspace.aliases ?? [])].map((person) => ownFolderName(`bots/${person}/${bot}`)).filter((name) => name !== null);
 }
 
 /**

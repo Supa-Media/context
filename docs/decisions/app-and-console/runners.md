@@ -35,11 +35,11 @@ first and to the environment when the computer can't take it. No line means no c
 ## Who says what
 
 Tex states its own Worker and box. `tex_bot { op: "runners" }` answers for the rest, to the bot's person or its own run
-(`apps/mcp/src/botRunner/botRunners.js`), behind `bots.on-tex`, with computers only behind `bots.own-computers`.
+(`apps/mcp/src/botRunner/botRunners.js`), with computers only behind `bots.own-computers`.
 
 - **Only computers the card lets the bot use are listed.** One nobody lent to it is left out, as one that doesn't exist is.
 - **A bot's own box is `off` to Tex unless its card says `system: tex` with our own models** (`cardOnTex`) and
-  `bots.grant-per-run` is on, the gate [`tex_bot_box`](./bot-box-helpers.md) holds a start to. Any other card's box still
+  `bots.helpers-box` is on, the gate [`tex_bot_box`](./bot-box-helpers.md) holds a start to. Any other card's box still
   belongs to the runner, and two systems must not work one bot. The box names only the tools its card gives it.
 - **What couldn't be read is an error, never a shorter list.** A vault that is briefly out of reach must not read as a bot
   with nowhere to run.
@@ -58,12 +58,15 @@ from 590 real runs (`server-as-empty-box.md` in @supa). They are calculated, not
 A computer its owner marked as kept for their own bots (`dedicated`) is counted by memory
 (`apps/mcp/src/workspaceStore/machineRoom.js`). Any other computer keeps its slots and today's order.
 
-- **Each run is kept with the most it may use:** 2 GB for a quick turn or light work, 6 GB for heavy work. Work that
-  doesn't say is heavy.
+- **A run may use 2 GB for a quick turn or light work, 6 GB for heavy work.** Work that doesn't say is heavy.
+- **Its runner says what it keeps for each run** (`keepsMb`, 2 GB), whatever the run may use. A runner that doesn't say
+  has each run counted as the most it may use. Seyi, 2026-12-25: "lets be as efficient as possible".
 - **Room is the computer's memory less 8 GB for the system** (a quarter on a small one) **less what its runs hold,** and
   never more than its runner says is free. So work that has only just started is already counted.
 - **One 2 GB turn for every 16 GB, up to eight, is kept for quick turns.** Long work never takes it, so a full server still
-  answers. That gives 8, 17 and 28 heavy runs on 64, 128 and 192 GB.
+  answers. That gives 24, 52 and 84 heavy runs on 64, 128 and 192 GB, or 8, 17 and 28 where each counts as its most.
+- **Heavy work starts only where its whole 6 GB is really free, and the system's share besides.** So a server whose runs
+  have grown takes no more until some end.
 - **A small computer with nothing running takes one heavy run,** or it would never take any.
 - **A start that doesn't fit is refused as `busy`,** which means "wait", never "failed". `admit` decides as the run starts.
 - **A thread goes to a server before a person's own computer,** first to one that already has the bot's threads.
@@ -71,7 +74,8 @@ A computer its owner marked as kept for their own bots (`dedicated`) is counted 
   says so yet, so until one does its slots, eight at most, hold too. The usual limits on a day's and a week's run time are
   left out there, because they add up every run going at once. One its owner changed still holds.
 
-**What replacing it costs.** Counting only what is free now lets five builds start together on room for one. Counting bots
+**What replacing it costs.** Counting only what is free now lets five builds start together on room for one. Keeping 6 GB for every run
+leaves most of a server unused: ten bots' 67 tasks at once used 61 GB. Counting bots
 instead of tasks gives one busy bot a whole server's limit. Without the room kept for turns, long work stops people's bots
 from answering. Tests: `machineRoom.test.mjs`, `nodeRunner.test.mjs`.
 

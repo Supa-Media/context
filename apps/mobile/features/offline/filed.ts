@@ -55,6 +55,10 @@ export function filedStore(device: KeyValueStore, opened: string | null = curren
       const value = await device.get(deviceKey(key));
       return hidden(key) ? null : value;
     },
+    getOrThrow: async (key) => {
+      const value = await (device.getOrThrow ?? device.get)(deviceKey(key));
+      return hidden(key) ? null : value;
+    },
     set: async (key, value) => {
       if (!hidden(key)) await device.set(deviceKey(key), value);
     },

@@ -19,6 +19,7 @@
 #
 # It asks GitHub for the newest release whose tag starts with machine-runner-v,
 # because "latest" belongs to whichever release was made last in this repository.
+# A prerelease is never picked: name it with --version.
 # CONTEXT_MACHINE_VERSION (or --version) pins one; CONTEXT_MACHINE_DIR changes the
 # install root (default: $HOME/.context-machine); CONTEXT_RELEASE_REPO (owner/name)
 # reads another repository's releases (default: Supa-Media/context).
@@ -107,11 +108,18 @@ if [ -n "$VERSION" ]; then
     *) TAG="${TAG_PREFIX}${VERSION}" ;;
   esac
 else
+  # GitHub lists drafts and prereleases beside releases, and says which each is after its tag. One of those installs
+  # only when it is named: a prerelease is how a version is tried on our own computers first.
   TAG="$(curl -q -fsSL "https://api.github.com/repos/$REPO/releases?per_page=30" \
-    | grep '"tag_name"' \
-    | sed -e 's/.*"tag_name": *"\([^"]*\)".*/\1/' \
-    | grep "^$TAG_PREFIX" \
-    | head -n 1 || true)"
+    | tr ',{' '\n\n' \
+    | sed -n -e 's/^ *"tag_name": *"\([^"]*\)".*/tag \1/p' \
+        -e 's/^ *"draft": *\([a-z]*\).*/draft \1/p' \
+        -e 's/^ *"prerelease": *\([a-z]*\).*/prerelease \1/p' \
+    | awk -v prefix="$TAG_PREFIX" '
+        $1 == "tag" { tag = $2; draft = "" }
+        $1 == "draft" { draft = $2 }
+        $1 == "prerelease" && $2 == "false" && draft == "false" && index(tag, prefix) == 1 && !found { print tag; found = 1 }
+      ' || true)"
   [ -n "$TAG" ] || die "no machine-runner release found in the last 30 releases"
 fi
 

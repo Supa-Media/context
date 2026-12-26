@@ -15,7 +15,6 @@ import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/run
 import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
 import type { Bot } from "../console/files/folderPage/areas/bots";
 import { BotLookupsScope, botLookups } from "../console/files/folderPage/areas/botHealth";
-import { BotsOnTexPreview } from "../console/files/folderPage/areas/botsOnTex";
 import { workItemsOf } from "../console/files/folderPage/areas/botWork";
 import type { HookRow } from "../console/files/folderPage/areas/PanelBotHook";
 
@@ -63,6 +62,7 @@ const param = (name: string) => (typeof window === "undefined" ? null : new URLS
  * `&logins=ask|changed|approved`: its environment's logins reach that computer, and Ada's approval is asked for, asked for
  * again, or given (docs/decisions/app-and-console/computer-logins.md); `none|many` asks with no saved login, or eight;
  * `bare` asks for a bot with no environment; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
+ * `server` asks for a server somebody else runs, kept for every bot (server-boxes.md).
  * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
  */
 const COMPUTERS: RunComputer[] = [
@@ -96,7 +96,7 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
     logins: async () => {
       if (which === "checking") return new Promise(() => undefined);
       if (which === "unread") return { error: "Check your connection, then try again." };
-      return { version: "a".repeat(64), approved, changed, approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
+      return { version: "a".repeat(64), approved, changed, theirServer: which === "server", approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
     },
     loginsApprove: set(true),
     loginsWithdraw: set(false),
@@ -141,7 +141,7 @@ function fakeWork(): Pick<BotRunIO, "computers" | "work" | "workAct"> {
 const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
 
 const HOUR = 3_600_000;
-/** `?tex=first`: one kind of bot (`bots.on-tex`), with bots in every place one can run; `?tex=only`: nobody's bots yet. */
+/** `?tex=first`: one kind of bot, with bots in every place one can run; `?tex=only`: nobody's bots yet. */
 const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
 const PLACES: Record<string, Record<string, string>> = {
   architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
@@ -405,9 +405,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
 export function BotsPageFixture() {
   const { host, lookups } = useBotsFixtureHost(param("tex") === "only" ? [] : CARDS);
   return (
-    <BotsOnTexPreview.Provider value={TEX !== null}>
-      <BotsFixturePage host={host} lookups={lookups} />
-    </BotsOnTexPreview.Provider>
+    <BotsFixturePage host={host} lookups={lookups} />
   );
 }
 

@@ -91,7 +91,6 @@ test("another bot's or workspace's grant reaches only its own box, whatever the 
 
 test("a flag off, a bot not on Tex, one with its own engine and a paused one start nothing; what runs can still be stopped", async () => {
   for (const [lines, flags, error] of [
-    [{}, FLAGS.filter((each) => each !== "bots.on-tex"), "off"], [{}, FLAGS.filter((each) => each !== "bots.grant-per-run"), "off"],
     // What a person who isn't staff holds with nothing set in the console: our cloud's box is not theirs.
     [{}, ANYONE, "off"], [{}, FLAGS.filter((each) => each !== "bots.helpers-box"), "off"],
     [{ system: null }, FLAGS, "not_on_tex"], [{ harness: "claude-code" }, FLAGS, "not_on_tex"], [{ paused: "true" }, FLAGS, "paused"],
@@ -250,7 +249,6 @@ test("a box for helpers opens on Claude Code for a bot on Tex, and for no other 
   const only = (...off) => ["bots.runner", ...FLAGS].filter((each) => !off.includes(each));
   for (const [lines, options] of [
     [{ harness: "claude-code" }], [{ harness: "pi" }], [{ system: "tex", harness: "claude-code" }],
-    [{ system: "tex", harness: "pi" }, { flags: only("bots.on-tex") }], [{ system: "tex", harness: "pi" }, { flags: only("bots.grant-per-run") }],
     [{ system: "tex", harness: "pi" }, { flags: only("bots.helpers-box") }], [{ system: "tex", harness: "pi" }, { flags: ANYONE }],
   ]) {
     const said = await gate(lines, options);

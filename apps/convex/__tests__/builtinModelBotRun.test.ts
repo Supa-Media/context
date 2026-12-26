@@ -11,10 +11,10 @@ import { createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } 
 /**
  * A bot's run on Tex spends the built-in model on its own person (SUPA-367): their personal workspace's meter,
  * whichever workspace the bot works in. What must not: a run whose grant ended or expired, a grant asked for as another
- * workspace's, and any bot at all while `bots.on-tex` is off for its person. Every value is fake.
+ * workspace's, and a helper's. Every value is fake.
  *
  * Sabotage record (2026-12-24, temporary local edits, reverted): charging `turn.workspaceId` fails "counted once on the
- * person's own workspace"; dropping the flag check fails "off, a bot's run is refused".
+ * person's own workspace"; dropping the helper check fails "a helper of the bot's starts nothing".
  * 2026-12-25: giving `botRun` a cap of 500, or counting it as `assistant`, fails "is stopped by no count of turns".
  */
 
@@ -24,13 +24,12 @@ afterEach(() => {
 });
 
 /** Nora, staff, whose bot works in the shared `supa`; Ana edits there with a bot of her own and is not staff. */
-async function world({ on = true } = {}) {
+async function world() {
   vi.stubEnv(ADMIN_EMAILS_ENV_VAR, "nora@example.invalid");
   const t = setupTest();
   const nora = await createUser(t, "nora@example.invalid");
   const noraHome = await createWorkspace(t, nora, "nora", { kind: "personal" });
   const supa = await createWorkspace(t, nora, "supa", { kind: "shared" });
-  if (!on) await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: "bots.on-tex", mode: "off", updatedAt: 0, updatedBy: nora }));
   return { t, nora, noraHome, supa };
 }
 async function runOf(t: TestConvex, workspaceId: string, owner = "@nora", extra: Record<string, unknown> = {}) {
@@ -99,12 +98,6 @@ describe("a bot's run on Tex", () => {
     for (const extra of [{}, { round: true }, { background: true }, { tryIt: true }, { noteRun: true }]) {
       expect(await start(t, helper, supa, extra)).toEqual({ allowed: false, reason: "not_texts" });
     }
-    expect([await calls(t, noraHome), await calls(t, supa)]).toEqual([0, 0]);
-  });
-
-  test("off, a bot's run is refused as it was before", async () => {
-    const { t, noraHome, supa } = await world({ on: false });
-    expect(await start(t, await runOf(t, supa), supa)).toEqual({ allowed: false, reason: "not_texts" });
     expect([await calls(t, noraHome), await calls(t, supa)]).toEqual([0, 0]);
   });
 });
