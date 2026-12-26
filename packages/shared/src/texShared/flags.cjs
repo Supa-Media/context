@@ -372,6 +372,13 @@ const FLAGS = Object.freeze({
     expires: "2026-12-31",
     defaultOn: false,
   },
+  "files.offline-single-send": {
+    label: "Offline changes are sent once",
+    description: "Only one pass at a time sends a device's waiting changes, so an accepted note is not sent again and flagged as needing you.",
+    added: "2026-12-26",
+    expires: "2027-01-02",
+    defaultOn: false,
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

@@ -548,6 +548,24 @@ two tests rather than one — the cross-tenant assertion *and* the exclusion,
 which sees it in the calls it was handed even though the queues taken were
 right.
 
+#### One sender per queue (SUPA-445, 2026-12-26)
+
+The exclusion above is not enough by itself. The open context is not known
+while the context list is loading, when the background pass takes every queue,
+and it moves on a switch. Both passes could then send one queue: the second
+create of a new note found it there and was parked as a conflict, so a note that
+had been saved said it needed the person.
+
+Behind `files.offline-single-send` (off by default), each pass claims its queue
+before reading or sending it (`queuePasses.ts`). The one refused sends nothing.
+When the background pass lets go, the console folds its result into the live
+queue and editor, then sends what is left. That pass writes back over the record
+as it is by then, and a console pass that outlives a context switch writes to its
+own queue's record, so neither drops typing nor leaves a sent entry behind.
+
+The claim is in memory: two tabs or two windows on one device are not covered.
+Replayed in `__tests__/offlineSingleSend.test.ts`.
+
 ### Sign out counts meetings and feedback reports too (2026-12-25)
 
 The Sign out question used to count only changes and meeting audio. It now also
