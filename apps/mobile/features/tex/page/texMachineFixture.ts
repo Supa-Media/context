@@ -52,15 +52,10 @@ function macbook(): Machine {
     running: [{ job: "upload-test", title: "Fix the flaky upload test", for: "Bo", startedAt: now - 24 * min }],
     usedMin: 100,
     limitMin: 240,
-    othersPerDay: 5,
     pauseNearPlan: true,
     tools: { claude: "signedIn", codex: "missing" },
     folders: ["~/code/context", "~/code/supa-framework"],
     computerUse: false,
-    chats: [
-      { key: "me", name: "Just you", who: "me", askFirst: true, slots: 4 },
-      { ...TEAM, who: ["Bo"], askFirst: true, slots: 2 },
-    ],
     when: "away",
     bots: "mine",
     canAway: true,
@@ -83,12 +78,10 @@ function vm(): Machine {
     lastEndedAt: today(13, 52),
     usedMin: 20,
     limitMin: 120,
-    othersPerDay: 5,
     pauseNearPlan: true,
     tools: { claude: "signedIn", codex: "signedIn" },
     folders: ["~/work"],
     computerUse: false,
-    chats: [{ key: "me", name: "Just you", who: "me", askFirst: true, slots: 2 }],
     when: "always",
     bots: "none",
     canAway: true,
@@ -118,7 +111,6 @@ function machinesFor(scenario: MachineScenario): MachinesPage {
             canSignIn: ["claude", "codex"],
             canInstall: ["claude", "codex"],
             folders: [],
-            chats: [{ key: "me", name: "Just you", who: "me", askFirst: true, slots: 2 }],
             slots: 2,
           },
         ],
@@ -247,7 +239,6 @@ export function machineFixtureSource(
           Object.assign(m, rest);
           if (claude !== undefined && m.tools.claude !== "missing" && m.tools.claude !== "installed") m.tools.claude = claude ? "signedIn" : "off";
           if (codex !== undefined && m.tools.codex !== "missing" && m.tools.codex !== "installed") m.tools.codex = codex ? "signedIn" : "off";
-          for (const c of m.chats) c.slots = Math.min(c.slots, m.slots);
           break;
         }
         case "machine.disconnect":
@@ -267,25 +258,6 @@ export function machineFixtureSource(
           if (action.approve) {
             page.machines.push({ ...vm(), id: `m-${p.code}`, name: p.name, connectedAt: now, usedMin: 0, slots: 2, limitMin: 120, lastEndedAt: undefined });
           }
-          break;
-        }
-        case "machine.chat": {
-          const c = find(action.id)?.chats.find((x) => x.key === action.chat);
-          if (!c) return { ok: false, error: "not_found" };
-          Object.assign(c, action.values);
-          break;
-        }
-        case "machine.chat.add": {
-          const m = find(action.id);
-          if (!m) return { ok: false, error: "not_found" };
-          if (!m.chats.some((c) => c.key === action.chat)) {
-            m.chats.push({ key: action.chat, name: action.chat === TEAM.key ? TEAM.name : action.chat, who: "me", askFirst: true, slots: Math.ceil(m.slots / 2) });
-          }
-          break;
-        }
-        case "machine.chat.remove": {
-          const m = find(action.id);
-          if (m) m.chats = m.chats.filter((c) => c.key !== action.chat);
           break;
         }
         case "machine.signIn": {

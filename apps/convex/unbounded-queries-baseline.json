@@ -120,7 +120,7 @@
     "apps/convex/functions/texChatHomePeople.ts": 1,
     "apps/convex/functions/texFolderEditGrants.ts": 3,
     "apps/convex/functions/texFolderEditRevoke.ts": 1,
-    "apps/convex/functions/texMachineChats.ts": 2,
+    "apps/convex/functions/texMachineChats.ts": 1,
     "apps/convex/functions/texMachineDevices.ts": 2,
     "apps/convex/functions/texMachines.ts": 5,
     "apps/convex/functions/texMachineTexts.ts": 1,

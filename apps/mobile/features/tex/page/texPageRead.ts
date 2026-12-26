@@ -191,8 +191,8 @@ function readSlots(v: unknown, places?: SlotPlace[]): Slot[] {
 
 /**
  * The places the slots need: the ones already known, then any machine a busy
- * slot names that is not among them (a group's lent machine, or one the list
- * has not answered for yet), with as many slots as it holds jobs. Undefined
+ * slot names that is not among them (one the list has
+ * not answered for yet), with as many slots as it holds jobs. Undefined
  * while every slot is in Tex's cloud and no place is known, so a person
  * without machines sees the pool as it always was.
  */

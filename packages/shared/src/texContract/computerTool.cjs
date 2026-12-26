@@ -2,13 +2,12 @@
  * Tex's tools for a person's own computers, as Tex and the gateway both name them
  * (docs/decisions/texting-assistant/machines.md, computer-setup.md).
  *
- * The work is the gateway's (`apps/mcp/src/machines/texActions.js`, `forJobs.js`, `forTurn.js`, `groupAsk.js`),
+ * The work is the gateway's (`apps/mcp/src/machines/texActions.js`, `forJobs.js`, `forTurn.js`),
  * reached by Tex over MCP like any tool (in Tex's repository):
  *
  *  - `tex_computers`: the tool the model calls, `send` action `computers`;
  *  - `tex_machines`: the computers a chat turn may name (`list`), how a job picks one (`pick`), and the turn's
- *    words about them (`words`). Not offered to any model;
- *  - `tex_machine_thumb`: a computer owner's tapback on the chat's ask to run a job there. Not offered to any model.
+ *    words about them (`words`). Not offered to any model.
  *
  * Only Tex's own texting clients may call any of them (`TEX_MACHINE_TOOLS`, `apps/mcp/src/machines/texTools.js`).
  */
@@ -17,32 +16,19 @@ const { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } = require("./texClients.cjs");
 
 const COMPUTER_TOOL = "tex_computers";
 const MACHINE_TOOL = "tex_machines";
-const MACHINE_THUMB_TOOL = "tex_machine_thumb";
 /** Every tool here: answered by the gateway for Tex's texting clients only, and never listed. */
-const TEX_MACHINE_TOOLS = Object.freeze(new Set([COMPUTER_TOOL, MACHINE_TOOL, MACHINE_THUMB_TOOL]));
+const TEX_MACHINE_TOOLS = Object.freeze(new Set([COMPUTER_TOOL, MACHINE_TOOL]));
 
 /** The argument Tex lays its own facts under (the person's words, the judge's answer); never the model's. */
 const TEX_FACTS = "_tex";
 
-/**
- * The Context flag that ends lending a computer to a group chat (SUPA-367, Seyi, 2026-12-24): a group's long work runs
- * in Tex's cloud. The control plane decides it (`apps/convex/functions/texMachineChats.ts`); everyone else only words it.
- */
-const NO_GROUP_LENDING_FLAG = "tex.no-group-lending";
-
-const COMPUTER_DOES = Object.freeze(["list", "setup_prompt", "pair", "lend", "unlend", "rename", "limits", "more_time", "bots", "install", "sign_in", "sign_in_code", "disconnect"]);
+const COMPUTER_DOES = Object.freeze(["list", "setup_prompt", "pair", "unlend", "rename", "limits", "more_time", "bots", "install", "sign_in", "sign_in_code", "disconnect"]);
 const SETUP_SYSTEMS = Object.freeze(["mac", "linux", "headless"]);
 /** When bots and other people's jobs may start on a computer, and whose bots may run there (`do: "bots"`). */
 const COMPUTER_WHEN = Object.freeze(["never", "away", "always"]);
 const COMPUTER_BOTS = Object.freeze(["none", "mine", "workspace"]);
 const CODING_TOOLS = Object.freeze({ claude: "Claude Code", codex: "Codex" });
 const CHAT_KEY = /^[0-9a-f]{64}$/;
-
-/** What lending adds to the tool, left out of it once lending has ended (`computerToolDefinition`). */
-const LENDING_DOES = Object.freeze(["lend", "unlend"]);
-const LENDING_ARGS = Object.freeze(["who", "ask_first"]);
-const LENDING_WORDS =
-  "lend / unlend (lend it to this group chat or take it back, who: everyone, me, or @handles, ask_first true or false; a group only), ";
 
 const BOTS_WORDS =
   "bots (when bots and other people's jobs may start on it: when never, away (only while they are not using it) or always; " +
@@ -54,7 +40,7 @@ const COMPUTER_TOOL_DEFINITION = Object.freeze({
     "Set up and run the person's own computers yourself, instead of sending them to buttons: never tell them to do in the app what this does. " +
     "do: list (their computers and how each is set), setup_prompt (the prompt for Claude Code or Codex on a computer that isn't paired yet; pass system mac, linux or headless), " +
     "pair (approve the code its runner shows, passed exactly as they texted it; their own texts only), " +
-    LENDING_WORDS +
+    "unlend (take back one lent to this group chat before; a group only), " +
     "rename (name), limits (slots, day_hours, week_hours, others_day_hours), " +
     "more_time (hours, today only), " +
     BOTS_WORDS +
@@ -68,8 +54,6 @@ const COMPUTER_TOOL_DEFINITION = Object.freeze({
       computer: { type: "string" },
       system: { type: "string", enum: SETUP_SYSTEMS },
       code: { type: "string" },
-      who: { type: "string" },
-      ask_first: { type: "boolean" },
       name: { type: "string" },
       tool: { type: "string", enum: Object.keys(CODING_TOOLS) },
       hours: { type: "number" },
@@ -84,21 +68,9 @@ const COMPUTER_TOOL_DEFINITION = Object.freeze({
   },
 });
 
-/** The tool as a turn is offered it: whole, or without lending where `tex.no-group-lending` is on (`lending: false`). */
-function computerToolDefinition({ lending = true } = {}) {
-  if (lending) return COMPUTER_TOOL_DEFINITION;
-  const { properties, ...schema } = COMPUTER_TOOL_DEFINITION.inputSchema;
-  const kept = Object.fromEntries(Object.entries(properties).filter(([name]) => !LENDING_ARGS.includes(name)));
-  return {
-    ...COMPUTER_TOOL_DEFINITION,
-    description: COMPUTER_TOOL_DEFINITION.description.replace(LENDING_WORDS, ""),
-    inputSchema: { ...schema, properties: { ...kept, do: { ...properties.do, enum: COMPUTER_DOES.filter((each) => !LENDING_DOES.includes(each)) } } },
-  };
-}
-
 /** The `send` action the tool is shown as (`sixTools.js`). */
 const COMPUTER_SEND_ACTIONS = Object.freeze({
-  computers: { tool: COMPUTER_TOOL, summary: "Set up and run their own computers yourself: list, setup prompt, pair by texted code, lend to this group, rename, limits, more time, install, sign in, disconnect." },
+  computers: { tool: COMPUTER_TOOL, summary: "Set up and run their own computers yourself: list, setup prompt, pair by texted code, rename, limits, more time, install, sign in, disconnect." },
 });
 
 /**
@@ -131,10 +103,8 @@ function codeComputers(machines) {
 module.exports = {
   COMPUTER_TOOL,
   MACHINE_TOOL,
-  MACHINE_THUMB_TOOL,
   TEX_MACHINE_TOOLS,
   TEX_FACTS,
-  NO_GROUP_LENDING_FLAG,
   COMPUTER_DOES,
   COMPUTER_WHEN,
   COMPUTER_BOTS,
@@ -142,7 +112,6 @@ module.exports = {
   CODING_TOOLS,
   CHAT_KEY,
   COMPUTER_TOOL_DEFINITION,
-  computerToolDefinition,
   COMPUTER_SEND_ACTIONS,
   computerToolOffered,
   COMPUTER_AGENTS,

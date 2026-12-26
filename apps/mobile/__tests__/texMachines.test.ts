@@ -17,7 +17,6 @@ import {
   MAX_MACHINE_SLOTS,
   readAsk,
   readMachine,
-  readMachineChat,
   readMachinesPage,
   readPairing,
   readPlaces,
@@ -31,11 +30,9 @@ import {
   rowLine,
   rowRight,
   runningLine,
-  sharedLine,
   toolLine,
-  whoLabel,
 } from "../features/tex/page/texMachineFormat";
-import type { Machine, MachineChat, MachinesPage } from "../features/tex/page/texMachineTypes";
+import type { Machine, MachinesPage } from "../features/tex/page/texMachineTypes";
 import { placeHref, readPlace } from "../features/tex/page/texPlace";
 import { readJob, readOverview } from "../features/tex/page/texPageRead";
 import { machineFixtureSource } from "../features/tex/page/texMachineFixture";
@@ -54,12 +51,10 @@ function machine(over: Partial<Machine> = {}): Machine {
     running: [],
     usedMin: 100,
     limitMin: 240,
-    othersPerDay: 5,
     pauseNearPlan: true,
     tools: { claude: "signedIn", codex: "missing" },
     folders: [],
     computerUse: false,
-    chats: [],
     when: "always",
     bots: "none",
     canAway: true,
@@ -101,26 +96,6 @@ describe("texMachineRead: readMachine", () => {
   test("an unknown tool state reads as missing", () => {
     const m = readMachine({ ...good, tools: { claude: "bogus", codex: "signedIn" } });
     expect(m?.tools).toEqual({ claude: "missing", codex: "signedIn" });
-  });
-});
-
-describe("texMachineRead: chats and who", () => {
-  test("askFirst defaults to true when the gateway does not say", () => {
-    expect(readMachineChat({ key: "g", name: "G" })?.askFirst).toBe(true);
-    expect(readMachineChat({ key: "g", name: "G", askFirst: false })?.askFirst).toBe(false);
-  });
-
-  test("who reads 'everyone' and a string array, and anything else as 'me'", () => {
-    const who = (w: unknown) => readMachineChat({ key: "g", who: w })?.who;
-    expect(who("everyone")).toBe("everyone");
-    expect(who(["Bo", "Cy"])).toEqual(["Bo", "Cy"]);
-    expect(who("Bo")).toBe("me");
-    expect(who(5)).toBe("me");
-    expect(who(null)).toBe("me");
-    expect(who({})).toBe("me");
-    expect(who(undefined)).toBe("me");
-    expect(who([])).toBe("me");
-    expect(who([1, 2])).toBe("me");
   });
 });
 
@@ -198,22 +173,6 @@ describe("texMachineFormat", () => {
     expect(poolFoot(page([machine({ state: "offline" })]))).toBe(
       "None of your machines can take a job right now, so coding jobs go to Tex's cloud.",
     );
-  });
-
-  test("sharedLine: me, picked people with ask first, and everyone", () => {
-    const m = machine({ slots: 4 });
-    const chat = (c: Partial<MachineChat>): MachineChat => ({ key: "g-team", name: "Team", who: ["Bo"], askFirst: true, slots: 2, ...c });
-    expect(sharedLine({ key: "me", name: "Just you", who: "me", askFirst: true, slots: 4 }, m)).toBe("All 4 slots");
-    expect(sharedLine(chat({}), m)).toBe("Up to 2 slots · Bo can send it work · Ask me first");
-    expect(sharedLine(chat({ who: ["Bo", "Cy"], slots: 1 }), m)).toBe("Up to 1 slot · Bo, Cy can send it work · Ask me first");
-    expect(sharedLine(chat({ who: "everyone", askFirst: false }), m)).toBe("Up to 2 slots · Everyone can send it work");
-    expect(sharedLine(chat({ who: "me", slots: 2 }), m)).toBe("Up to 2 slots");
-  });
-
-  test("whoLabel", () => {
-    expect(whoLabel("me")).toBe("Only you");
-    expect(whoLabel("everyone")).toBe("Everyone here");
-    expect(whoLabel(["Bo", "Cy"])).toBe("Bo, Cy");
   });
 
   test("runningLine: nothing, the last finished, and running", () => {

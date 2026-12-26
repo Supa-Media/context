@@ -17,15 +17,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { callToolForSession } from "../src/tools/session.js";
 import { MACHINE_DOOR, machineDoorFor } from "../src/machines/texTools.js";
-import { MACHINE_ASK_OPENING, machineAskLine } from "../src/machines/groupAsk.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { opOf } from "../src/texStore/move.js";
 import { FACTS, machineWorld } from "./machineWorld.mjs";
 
 const CHAT = "c".repeat(64);
-
-/** The ask a job's report reads as the gateway's own (the value Tex's job report matches the ask by). */
-const MACHINE_ASK = /Give this a 👍 and I'll start/u;
 
 function world() {
   const w = machineWorld({ workspaceId: "ws_personal" });
@@ -68,7 +64,7 @@ async function setup() {
 test("an AI client's grant is told Tex's machine tools don't exist", async () => {
   const { store } = await setup();
   const claude = ownTexts({ actorClientId: "some_ai_client", scopes: ["context:read", "context:write", "context:private"] });
-  for (const [name, args] of [["tex_machines", { do: "list" }], ["tex_machine_thumb", { quoted: { tapback: "Liked", words: MACHINE_ASK_OPENING } }], ["tex_computers", { do: "list" }]]) {
+  for (const [name, args] of [["tex_machines", { do: "list" }], ["tex_computers", { do: "list" }]]) {
     const answer = await callToolForSession({ name, arguments: args }, store, claude);
     assert.equal(answer.isError, true, name);
     // Answered as an invented name is, by the same routing, so the answer tells nothing of the tool.
@@ -112,16 +108,4 @@ test("a change waits for Tex's judge: the first call changes nothing and asks, a
   const refused = await machineCall(store, ownTexts(), "tex_computers", { do: "rename", name: "Box", _tex: { words: "rename my computer to Box", judged: true, consent: false } });
   assert.equal(refused.isError, true);
   assert.equal(w.machines.get("mch_1").name, "Dev Box");
-});
-
-test("a group chat's tapback that isn't an owner's ask answers nothing", async () => {
-  const { store } = await setup();
-  const group = { actorClientId: "context_texts_group", actorUserId: "user_owner", texChatId: CHAT, workspaceId: "ws_personal", workspaces: [] };
-  assert.deepEqual((await machineCall(store, group, "tex_machine_thumb", { quoted: { tapback: "Liked", words: "nice" } })).structuredContent, { answered: null });
-});
-
-test("a job's report reads the gateway's ask by its opening", () => {
-  assert.ok(MACHINE_ASK.test(MACHINE_ASK_OPENING));
-  assert.ok(MACHINE_ASK.test(machineAskLine({ title: "Fix it", machineName: "Studio Mac", ownerHandle: "maya" })));
-  assert.ok(!MACHINE_ASK.test("Give this a look and I'll start"));
 });

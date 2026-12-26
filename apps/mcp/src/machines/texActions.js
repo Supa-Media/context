@@ -5,9 +5,8 @@
  * the things that only they can do but do the other things themselves. OR
  * give them a prompt to hand an agent working on their computer").
  *
- * In Tex Devs on 2026-11-05, "Tex add my computer for community compute" got
- * "Connect it on your own Tex page first. Then you can lend it to this chat
- * from the machines page": every step was a button in the app
+ * In Tex Devs on 2026-11-05, "Tex add my computer" got "Connect it on your
+ * own Tex page first": every step was a button in the app
  * (`appRoutes.js`, console-only), and Tex had no tool for any of it. This is
  * that tool, `send` action `computers`, for a person's own texts and a group
  * chat's turn:
@@ -17,10 +16,9 @@
  *  - `pair` approves the code it shows when they text it to Tex, in their own
  *    1:1 only (`texMachineTexts.ts`): read out in a group, anyone there could
  *    approve it into their own account and run jobs on it;
- *  - `lend` / `unlend` lend it to the group chat the turn is in, with who may
- *    use it and Ask me first, as the app's lend does. Where
- *    `tex.no-group-lending` is on for them (SUPA-367) neither is offered or
- *    mentioned, `lend` is refused, and `unlend` still takes one back;
+ *  - `unlend` takes back a computer lent to the group chat the turn is in,
+ *    from when they could be. Nothing lends one any more (SUPA-367, Seyi,
+ *    2026-12-24): a group's long work runs in Tex's cloud;
  *  - `bots` sets when bots and other people's jobs may start on it (`when`)
  *    and whose bots may run there (`bots`), as the Computers panel's two
  *    questions do; the object is told who is acting (`by`), and lets only the
@@ -45,12 +43,11 @@
 
 import { workspaceStub } from "../workspaceStore/api.js";
 import { callTexStore } from "../texStore/wire.js";
-import { flagOn } from "../flags.js";
-import { groupChatId, LENDING_OFF, lentToChat, TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "./reach.js";
+import { groupChatId, TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "./reach.js";
 import { setupPrompt, SETUP_SYSTEMS } from "./setupPrompt.js";
 import { namesOrAnswers } from "../../../../packages/shared/src/texContract/consentYes.cjs";
 import { syncComputerNotes } from "./machineNotes.js";
-import { CHAT_KEY, CODING_TOOLS as TOOLS, COMPUTER_BOTS, COMPUTER_DOES as DOES, COMPUTER_WHEN, COMPUTER_SEND_ACTIONS, COMPUTER_TOOL, computerToolDefinition, computerToolOffered, NO_GROUP_LENDING_FLAG } from "../../../../packages/shared/src/texContract/computerTool.cjs";
+import { CHAT_KEY, CODING_TOOLS as TOOLS, COMPUTER_BOTS, COMPUTER_DOES as DOES, COMPUTER_WHEN, COMPUTER_SEND_ACTIONS, COMPUTER_TOOL, COMPUTER_TOOL_DEFINITION, computerToolOffered } from "../../../../packages/shared/src/texContract/computerTool.cjs";
 
 export { COMPUTER_SEND_ACTIONS, COMPUTER_TOOL };
 const HOUR_MS = 60 * 60 * 1000;
@@ -61,7 +58,6 @@ const SIGN_IN_WAIT_MS = 8000;
 const COMPUTER_WORDS = /\b(computers?|machines?|laptops?|mac(?:book)?s?|imacs?|pcs?|desktops?|servers?|vms?|boxe?s?|minis?|studios?|compute|runners?|bots?|agents?|away|never|always|claude|codex|lend\w*|lent|pair\w*|connect\w*|add|share|unshare|rename|call it|name it|limits?|hours?|minutes?|slots?|time|install\w*|sign\w*|log\w*|disconnect\w*|remove|unpair\w*|stop|take (?:it )?back|community)\b/i;
 
 const JUDGED = {
-  lend: "lend the person's own computer to this group chat, so jobs from the chat can run on it",
   unlend: "stop lending the person's own computer to this group chat",
   rename: "rename the person's own computer",
   limits: "change how much Tex may use the person's own computer",
@@ -137,7 +133,7 @@ const hours = (ms) => {
 const WHEN_WORDS = { never: "nothing may start on it", away: "only while they are away from it", always: "at any time" };
 const BOTS_WORDS = { none: "none may run on it", mine: "only their own", workspace: "every bot of its workspace" };
 
-function describe({ machine }, here) {
+function describe({ machine }) {
   const tools = (machine.tools ?? []).map((tool) => TOOLS[tool] ?? tool).join(", ") || "no coding tool yet";
   const limits = machine.limits ?? {};
   const parts = [
@@ -150,10 +146,6 @@ function describe({ machine }, here) {
     machine.signIn ? `sign-in ${machine.signIn.state}${machine.signIn.url ? `: ${machine.signIn.url}` : ""}${machine.signIn.userCode ? ` (code ${machine.signIn.userCode})` : ""}` : null,
     machine.install ? `install of ${TOOLS[machine.install.tool] ?? machine.install.tool} ${machine.install.state}${machine.install.error ? ` (${machine.install.error})` : ""}` : null,
   ];
-  if (here !== null) {
-    const rule = machine.chats?.[here];
-    parts.push(rule ? `lent here: ${rule.who === "everyone" ? "anyone here may use it" : Array.isArray(rule.who) ? "named people may use it" : "only its owner may use it"}, Ask me first ${rule.askFirst === false ? "off" : "on"}` : "not lent to this chat");
-  }
   return parts.filter(Boolean).join("; ");
 }
 
@@ -169,8 +161,6 @@ export function computerTools({ env, session, controlPlane, group, words, offere
   const own = session.actorClientId === TEXTS_CLIENT_ID && group === null;
   const groupKey = session.actorClientId === TEXTS_GROUP_CLIENT_ID && CHAT_KEY.test(session.texChatId ?? "") ? session.texChatId : null;
   const here = groupKey === null ? null : groupChatId(groupKey);
-  // The control plane decides whether anything is lent (`texMachineChats.ts`); this is only what the turn is told.
-  const lending = !flagOn(session, NO_GROUP_LENDING_FLAG);
   const consent = computerConsent(words, judge, offered);
   const asked = async (action) => {
     try {
@@ -194,7 +184,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
     text(
       "They have no computer paired with Tex yet. Set it up: call this with do setup_prompt and the system (mac, linux or headless; ask only if you can't tell), " +
         "text them the prompt to paste into Claude Code or Codex on that computer" +
-        (own ? ", and say to text you the code it shows, which you approve with do pair." : ", and say to text you the code it shows in their own texts with Tex (never here), or open the link it prints." + (lending ? " Once it's paired they say \"Tex, lend my computer here\"." : "")),
+        (own ? ", and say to text you the code it shows, which you approve with do pair." : ", and say to text you the code it shows in their own texts with Tex (never here), or open the link it prints."),
       true,
     );
 
@@ -227,16 +217,14 @@ export function computerTools({ env, session, controlPlane, group, words, offere
         `Text them this prompt, as it is, in its own message, to paste into Claude Code or Codex on that computer:\n\n${setupPrompt(system)}\n\n` +
           (own
             ? "Then say: text me the code it shows and I'll approve it. When they do, call this with do pair and that code."
-            : "Then say: text me the code it shows in your own texts with Tex, not here (anyone here could approve it into their own account), or open the link it prints." + (lending ? " Once it's paired, say \"Tex, lend my computer here\"." : "")),
+            : "Then say: text me the code it shows in your own texts with Tex, not here (anyone here could approve it into their own account), or open the link it prints."),
       );
     }
 
     if (does === "list") {
       const mine = await owned();
       if (mine.length === 0) return noneYet();
-      const lent = groupKey === null || !lending ? null : await lentToChat(controlPlane, session);
-      const others = lent === null ? "" : lent.filter((entry) => entry.ownerId !== session.actorUserId).length;
-      return text(`Their computers: ${mine.map((entry) => describe(entry, lending ? here : null)).join(". ")}.${lent !== null && others > 0 ? ` ${others} other ${others === 1 ? "computer is" : "computers are"} lent here by other people.` : ""}`);
+      return text(`Their computers: ${mine.map(describe).join(". ")}.`);
     }
 
     if (does === "pair") {
@@ -247,7 +235,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
       if (answer?.approved) {
         return text(
           `Paired: "${answer.approved.name}" (${answer.approved.os}) is now one of their computers. Its runner picks it up within a few seconds and the prompt's next steps keep it running. ` +
-            "Code and heavy jobs can go to it from now on." + (lending ? " To use it in a group chat they say there \"Tex, lend my computer here\"." : ""),
+            "Code and heavy jobs can go to it from now on.",
         );
       }
       const why = {
@@ -259,9 +247,8 @@ export function computerTools({ env, session, controlPlane, group, words, offere
       return text(`Not paired: ${why}. Nothing was changed.`, true);
     }
 
-    if (does === "lend" && !lending) return text(`${LENDING_OFF} Nothing was changed.`, true);
-    if ((does === "lend" || does === "unlend") && groupKey === null) {
-      return text(`A computer is lent to a group chat from that chat: they say there "Tex, ${does === "lend" ? "lend my computer here" : "stop lending my computer here"}". Nothing was changed.`, true);
+    if (does === "unlend" && groupKey === null) {
+      return text('A computer lent to a group chat is taken back from that chat: they say there "Tex, stop lending my computer here". Nothing was changed.', true);
     }
     if ((does === "sign_in" || does === "sign_in_code") && !own) {
       return text("A coding tool is signed in from their own texts with Tex, never in a group: the link signs an account in. Tell them to text you there. Nothing was changed.", true);
@@ -276,27 +263,6 @@ export function computerTools({ env, session, controlPlane, group, words, offere
     const { found, error } = await picked(args);
     if (error) return error;
     const { workspaceId, machine } = found;
-
-    if (does === "lend") {
-      const lent = await controlPlane.texMachineChatAttach(session.actorUserId, machine.id, groupKey).catch(() => null);
-      if (lent?.refused === 410) return text(`${LENDING_OFF} Nothing was changed.`, true);
-      if (lent?.attached !== true) return text(lent?.refused === 409 ? "This chat already has as many computers as it can take. Nothing was changed." : "It couldn't be lent here. Nothing was changed; say so plainly.", true);
-      let who = "owner";
-      if (args?.who === "everyone") who = "everyone";
-      else if (typeof args?.who === "string" && args.who.trim() !== "" && args.who !== "me") {
-        const people = (await controlPlane.texMachineChatPeople(session.actorUserId, groupKey).catch(() => null)) ?? [];
-        const handles = args.who.split(/[\s,]+/).map((handle) => handle.replace(/^@/, "").toLowerCase()).filter(Boolean);
-        const ids = people.filter((person) => handles.includes(String(person.handle).toLowerCase())).map((person) => person.userId);
-        if (ids.length === 0) return text(`Lent, but none of ${args.who} is one of this chat's people, so only its owner may use it for now. Name them by their handle.`, true);
-        who = [...new Set([session.actorUserId, ...ids])];
-      }
-      const rule = { ...(machine.chats?.[here] ?? {}), who, askFirst: args?.ask_first !== false };
-      const answer = await objectCall(env, workspaceId, "ws.machine.set", { id: machine.id, patch: { chats: { ...machine.chats, [here]: rule } } });
-      return changed(answer, () =>
-        `Lent "${machine.name}" to this chat: ${who === "everyone" ? "anyone here may send it work" : Array.isArray(who) ? "the people they named may send it work" : "only they may send it work"}, ` +
-          `Ask me first ${rule.askFirst ? "on (their 👍 here lets each job start)" : "off"}. Say so in one line.`,
-      );
-    }
 
     if (does === "unlend") {
       if ((await controlPlane.texMachineChatDetach(session.actorUserId, machine.id, groupKey).catch(() => null)) === null) return text("It couldn't be taken back just now. Nothing was changed.", true);
@@ -325,7 +291,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
       if (JSON.stringify(limits) === JSON.stringify(machine.limits ?? {})) return text("Pass slots, day_hours, week_hours or others_day_hours. Nothing was changed.", true);
       const answer = await objectCall(env, workspaceId, "ws.machine.set", { id: machine.id, patch: { limits } });
       if (answer?.ok === true) await noted(workspaceId);
-      return changed(answer, (saved) => `Saved. ${describe({ machine: saved.machine }, null)}.`);
+      return changed(answer, (saved) => `Saved. ${describe({ machine: saved.machine })}.`);
     }
 
     if (does === "bots") {
@@ -403,7 +369,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
 
   return [
     {
-      tool: computerToolDefinition({ lending }),
+      tool: COMPUTER_TOOL_DEFINITION,
       call: async (args) => {
         try {
           return await call(args);

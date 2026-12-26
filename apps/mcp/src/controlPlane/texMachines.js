@@ -62,33 +62,22 @@ export function createTexMachineMethods({ post }) {
       const answer = await call("/gateway/machines/run-grant", { parentToken, machineId, runId, ...(typeof jobId === "string" ? { jobId } : {}), expiresAt });
       return answer.ok && typeof answer.value?.accessToken === "string" ? answer.value : null;
     },
-    /** `{attached, workspaceId}` when the machine's own owner, a person in the chat, lends it there; else `{refused}`, 410 once lending has ended. */
-    async texMachineChatAttach(userId, machineId, groupKey) {
-      const answer = await call("/gateway/machines/chat/attach", { userId, machineId, groupKey });
-      return answer.ok ? answer.value : { refused: answer.status };
-    },
     /** `{detached}`, or null when it is not this person's computer. */
     async texMachineChatDetach(userId, machineId, groupKey) {
       const answer = await call("/gateway/machines/chat/detach", { userId, machineId, groupKey });
       return answer.ok ? answer.value : null;
     },
     /**
-     * The computers lent to a group chat grant's own chat, `[{machineId, workspaceId, ownerId}]`: live, their owner
-     * still in the chat, and only while the grant's person is one of its people. Only the hash of the token the
-     * session presented is sent: the control plane resolves the chat and the person from the grant, so no caller can
-     * name another chat's key here (Patrick, 2026-11-30). A session with no token gets none. None either once lending
-     * has ended for them (`tex.no-group-lending`), unless `started`: a run already going there.
+     * The computers once lent to a group chat grant's own chat, `[{machineId, workspaceId, ownerId}]`, for a run already
+     * going on one: live, their owner still in the chat, and only while the grant's person is one of its people. Only
+     * the hash of the token the session presented is sent: the control plane resolves the chat and the person from the
+     * grant, so no caller can name another chat's key here (Patrick, 2026-11-30). A session with no token gets none.
      */
-    async texMachinesForChat(session, { started = false } = {}) {
+    async texMachinesForChat(session) {
       const token = session?.accessToken;
       if (typeof token !== "string" || token === "") return [];
-      const answer = await call("/gateway/machines/for-chat", { hashedAccessToken: await sha256Hex(token), ...(started ? { started: true } : {}) });
+      const answer = await call("/gateway/machines/for-chat", { hashedAccessToken: await sha256Hex(token), started: true });
       return answer.ok && Array.isArray(answer.value?.machines) ? answer.value.machines : [];
-    },
-    /** A chat's people `[{userId, handle}]` for one of them, or null when `userId` is not in it. */
-    async texMachineChatPeople(userId, groupKey) {
-      const answer = await call("/gateway/machines/chat/people", { userId, groupKey });
-      return answer.ok && Array.isArray(answer.value?.people) ? answer.value.people : null;
     },
     /**
      * A session approving the code its own computer shows, with this connection's own token (`pair_device`): the

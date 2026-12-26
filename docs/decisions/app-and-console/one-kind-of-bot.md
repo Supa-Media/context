@@ -204,22 +204,18 @@ attacks and that rule, and `texLimits.test.mjs` the limit's.
 
 ## Lending a computer to a group chat ends
 
-Behind `tex.no-group-lending`. Seyi, 2026-12-24: "same tex, except let's get rid of the lending computer for long work stuff".
+Seyi, 2026-12-24: "same tex, except let's get rid of the lending computer for long work stuff". It was behind
+`tex.no-group-lending`, on for staff, until 2026-12-26; now it is simply how it works, for everyone.
 
-- **The control plane decides, in one place** (`apps/convex/functions/texMachineChats.ts`). With the flag on for the person
-  asking or for a computer's owner, that computer is not listed for the chat, so no job starts there, and lending it is
-  refused (`LENDING_OFF`). Either person is enough: in a chat where only one of them is staff, the flag still holds for
-  whatever touches that person. Between two people without the flag, lending works as before.
-- **A part already running is finished or stopped, not abandoned.** Reading, stopping or messaging a run asks with
-  `started: true`, which leaves the flag out. Otherwise the job would lose sight of the run and start the same work again
-  in the cloud while the computer carried on.
-- **The rows stay.** Nothing is deleted, so turning the flag off brings back what each person lent. An owner can still
-  take a computer back. Emptying the table and dropping it is a later step that needs the owner's own yes.
-- **The words follow the asker's own flag**: the computers tool drops lending. A stale answer there changes only what is
-  said. In the app, a group's settings have no Machines, and a computer's page has no "Shared with" and no limit on jobs
-  others start.
-- **Turning it off goes in one order: this flag first, then Tex's `TEX_NO_GROUP_LENDING`.** Tex's own flag is what moves a
-  refused part to the cloud, so with only this one on, a group job whose next part was due on a lent computer ends refused.
+- **A group chat reaches no computer** (`apps/mcp/src/machines/reach.js`). No job starts on one, the turn is told of none,
+  and there is no route, tool or screen that lends one. An app from before then that still asks is answered `lending_off`,
+  with the words to show.
+- **A part that was already running is finished or stopped, not abandoned.** Reading, stopping or messaging a run is the
+  one time the gateway asks the control plane what was lent to the chat, and it says so (`started: true`); asked any other
+  way, the control plane lists nothing (`apps/convex/functions/texMachineChats.ts`). Otherwise the job would lose sight of
+  the run and start the same work again in the cloud while the computer carried on.
+- **The rows stay until the owner says to empty the table.** They open nothing new. A computer's owner takes one back by
+  telling Tex in that chat, or by disconnecting the computer, and `texChatHomeCensus` counts the chats that still have one.
 
 The tests are `apps/convex/__tests__/noGroupLending.test.ts`, `apps/mcp/test/machineNoLending.test.mjs` and
 `apps/mobile/__tests__/texNoGroupLending.test.ts`.
@@ -235,12 +231,13 @@ removed, never extended.
   `TEX_BOT_TURNS`, with no deploy.
 - **Removed, because nothing read them:** `bots.one-home` and `bots.engine-choice`. Tex's own switch holds choosing an engine.
 - **A rule in place of a flag:** our cloud's box for a bot's coding helpers (`bots.helpers-box` until 2026-12-26) opens for
-  bots whose person edits `@context-lc`, and for nobody else ([bot-box-helpers](./bot-box-helpers.md)). It was only ever for our
-  own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
+  bots whose person edits `@context-lc`, and for nobody else ([bot-box-helpers](./bot-box-helpers.md)). It is only for
+  our own bots, so everyone else's helpers run on a computer of their own. It stays (Seyi, 2026-12-26, in place of the day
+  before's "going away"): a bot that watches the shared server has to run somewhere else.
 - **Launched, its flag removed:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), 2026-12-26, with a
   bot's own turns there (`bots.turns-on-computers`), a server only for bots (`bots.dedicated-computers`) and its
   [logins](./computer-logins.md) (`bots.computer-logins`), all removed the same day.
-- **On for staff:** `tex.no-group-lending`.
+- **Removed, now how it works for everyone:** `tex.no-group-lending`, 2026-12-26 ([above](#lending-a-computer-to-a-group-chat-ends)).
 
 A Durable Object can't read a flag, so the gateway passes the answer in with the call.
 

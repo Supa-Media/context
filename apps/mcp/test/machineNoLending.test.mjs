@@ -1,34 +1,28 @@
 /**
- * Lending a computer to a group chat has ended (`tex.no-group-lending`, SUPA-367, Seyi, 2026-12-24;
- * docs/decisions/app-and-console/one-kind-of-bot.md), on the gateway's side.
- *
- * The control plane decides what is lent (`apps/convex/__tests__/noGroupLending.test.ts`); its fake here answers as it
- * does with the flag on: nothing, except for a run already going there.
+ * A group chat's work starts on no person's computer (SUPA-367, Seyi, 2026-12-24;
+ * docs/decisions/app-and-console/one-kind-of-bot.md), on the gateway's side: no job, no tool and no page lends one, and
+ * a run that began on one before is still found by its asker alone.
  *
  * Sabotage (applied by hand, the named test observed failing, reverted):
  *  - `assign` asking with `started: true` → "a group's job starts on no person's computer";
- *  - `run`, `cancel` or `deliver` asking without it → "a part already running there can still be read, messaged and stopped";
- *  - `lend` leaving out its flag check → "with the flag on, the computers tool neither lends nor mentions it".
+ *  - `run`, `cancel` or `deliver` asking without it → "a part already running there can still be read, messaged and stopped".
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { handleMachineApp } from "../src/machines/appRoutes.js";
 import { machinesFor } from "../src/machines/forJobs.js";
 import { handleMachineJob } from "../src/machines/jobRoutes.js";
 import { computerTools } from "../src/machines/texActions.js";
 import { texMachineCall } from "../src/machines/texTools.js";
-import { createTexMachineMethods } from "../src/controlPlane/texMachines.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { opOf } from "../src/texStore/move.js";
-import { COMPUTER_TOOL_DEFINITION, computerToolDefinition, NO_GROUP_LENDING_FLAG } from "../../../packages/shared/src/texContract/computerTool.cjs";
-import { isFlagId } from "../../../packages/shared/src/flags.cjs";
+import { COMPUTER_TOOL_DEFINITION } from "../../../packages/shared/src/texContract/computerTool.cjs";
 import { machineWorld } from "./machineWorld.mjs";
 
 const ORIGIN = "https://mcp.example.test";
 const CHAT = "a".repeat(64);
 const LENT = [{ machineId: "mch_1", workspaceId: "ws_a", ownerId: "user_owner" }];
 
-/** One computer, already lent to the chat, and a control plane whose lending ends when `state.ended` is set. */
+/** One computer, lent to the chat from before lending ended, with a part of the group's already running on it. */
 async function setup() {
   const w = machineWorld({ workspaceId: "ws_a" });
   const env = {
@@ -39,11 +33,9 @@ async function setup() {
       }),
     },
   };
-  const state = { ended: false, minted: 0, revoked: [], attached: 0, detached: 0 };
+  const state = { minted: 0, revoked: [], detached: 0 };
   const controlPlane = {
-    async texMachinesForChat(session, { started = false } = {}) {
-      return state.ended && !started ? [] : LENT;
-    },
+    texMachinesForChat: async () => LENT,
     async texMachineRunGrant({ expiresAt }) {
       state.minted += 1;
       return { accessToken: `cat_run_${state.minted}_000000000000`, expiresAt };
@@ -53,22 +45,15 @@ async function setup() {
       return { revoked: 1 };
     },
     texMachinesOwned: async (userId) => (userId === "user_owner" ? [{ machineId: "mch_1", workspaceId: "ws_a" }] : []),
-    async texMachineChatAttach() {
-      if (state.ended) return { refused: 410 };
-      state.attached += 1;
-      return { attached: true, workspaceId: "ws_a" };
-    },
     async texMachineChatDetach() {
       state.detached += 1;
       return { detached: true };
     },
-    texMachineChatPeople: async () => [{ userId: "user_owner", handle: "nora" }],
   };
   const machine = await w.add("mch_1", { name: "Studio Mac" });
   const server = await w.connect(machine);
-  const flags = () => (state.ended ? [NO_GROUP_LENDING_FLAG] : []);
   const group = (userId = "user_owner") => {
-    const session = { actorClientId: "context_texts_group", actorUserId: userId, scopes: ["context:read", "context:write"], texChatId: CHAT, workspaceId: "ws_team", workspaces: [], flags: flags() };
+    const session = { actorClientId: "context_texts_group", actorUserId: userId, scopes: ["context:read", "context:write"], texChatId: CHAT, workspaceId: "ws_team", workspaces: [] };
     Object.defineProperty(session, "accessToken", { value: "cat_group_token_000000", enumerable: false });
     return session;
   };
@@ -87,27 +72,31 @@ async function setup() {
   return { w, env, state, controlPlane, server, group, own, job, assign, computers };
 }
 
-test("the flag's name is one on the list", () => {
-  assert.equal(isFlagId(NO_GROUP_LENDING_FLAG), true);
-});
+/** A part of the group's, as the computer's own store holds one that began before lending ended. */
+async function begun(w) {
+  const runId = `run_${"b".repeat(24)}`;
+  const at = w.clock.at;
+  const answer = await w.call("ws.machine.assign", {
+    runId, machineId: "mch_1", jobId: "job_1", part: 1, title: "Fix it", tool: "claude", folder: "/srv/code", permission: "edits", brief: "Fix the flaky test.", doneWhen: "It passes.",
+    deadline: at + 3_600_000, chat: `group-${CHAT.slice(0, 58)}`, askerId: "user_owner", fromOwner: true, grant: { token: "cat_run_0_000000000000", expiresAt: at + 3_600_000, mcpUrl: `${ORIGIN}/mcp` },
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  return runId;
+}
 
 test("a group's job starts on no person's computer, its owner's own ask included", async () => {
   const { env, state, controlPlane, group, own, assign } = await setup();
-  assert.equal((await assign(group())).ok, true);
-  const minted = state.minted;
-  state.ended = true;
   for (const who of ["user_owner", "user_ade"]) assert.deepEqual(await assign(group(who), { jobId: "job_2" }), { ok: false, code: "unknown_machine" }, who);
   // No run grant was made for the refused ones, and the turn is told of no computer.
-  assert.equal(state.minted, minted);
-  assert.deepEqual(await machinesFor(env, group(), controlPlane), []);
+  assert.equal(state.minted, 0);
+  assert.deepEqual(await machinesFor(env, group()), []);
   // Their own texts still run on their own computer.
   assert.equal((await assign(own(), { jobId: "job_3" })).ok, true);
 });
 
 test("a part already running there can still be read, messaged and stopped, by its asker alone", async () => {
-  const { state, group, job, assign } = await setup();
-  const { runId } = await assign(group());
-  state.ended = true;
+  const { w, state, group, job } = await setup();
+  const runId = await begun(w);
   const run = { workspaceId: "ws_a", runId };
   assert.equal((await job("/agent/machine/run", run)).ok, true);
   assert.equal((await job("/agent/machine/deliver", { ...run, messageId: "msg_1", text: "Use the other branch." })).ok, true);
@@ -117,67 +106,29 @@ test("a part already running there can still be read, messaged and stopped, by i
   assert.deepEqual(state.revoked, [runId]);
 });
 
-test("the control plane is told `started` only when it is asked for", async () => {
-  const bodies = [];
-  const methods = createTexMachineMethods({ post: async (path, body) => (bodies.push(body), { machines: LENT }) });
-  const session = { accessToken: "cat_group_token_000000" };
-  await methods.texMachinesForChat(session);
-  await methods.texMachinesForChat(session, { started: true });
-  assert.deepEqual(bodies.map((body) => body.started), [undefined, true]);
-});
-
-test("with the flag on, the computers tool neither lends nor mentions it, and a computer can still be taken back", async () => {
-  const { state, group, own, computers } = await setup();
-  state.ended = true;
-  const refused = await computers(group(), "Tex lend my computer here", { do: "lend", who: "everyone" });
-  assert.equal(refused.error, true);
-  assert.match(refused.said, /Lending a computer to a group is going away/);
-  assert.equal(state.attached, 0);
-  // In their own texts too, where they were sent to the group to lend it.
-  assert.match((await computers(own(), "lend my computer", { do: "lend" })).said, /Lending a computer to a group is going away/);
-  assert.deepEqual(refused.tool, computerToolDefinition({ lending: false }));
-  for (const [session, args] of [[group(), { do: "list" }], [group(), { do: "setup_prompt", system: "mac" }], [group("user_ade"), { do: "list" }], [own(), { do: "list" }]]) {
-    assert.doesNotMatch((await computers(session, "my computer", args)).said, /\b(lend|lent)\b/i, `${session.actorClientId} ${args.do}`);
+test("the computers tool lends nothing, and a computer lent before can still be taken back", async () => {
+  const { w, state, group, own, computers } = await setup();
+  const key = `group-${CHAT.slice(0, 58)}`;
+  await w.call("ws.machine.set", { id: "mch_1", patch: { chats: { [key]: { who: "everyone" } } } });
+  for (const session of [group(), own()]) {
+    const refused = await computers(session, "Tex lend my computer here", { do: "lend", who: "everyone" });
+    assert.equal(refused.error, true);
+    assert.match(refused.said, /^Say what to do: /);
   }
+  const { do: does, who, ask_first: askFirst } = COMPUTER_TOOL_DEFINITION.inputSchema.properties;
+  assert.equal(does.enum.includes("lend"), false);
+  assert.deepEqual([who, askFirst], [undefined, undefined]);
+  // In their own texts there is no group to take it back from.
+  assert.equal((await computers(own(), "Tex stop lending my computer", { do: "unlend" })).error, true);
+  assert.equal(state.detached, 0);
   assert.equal((await computers(group(), "Tex stop lending my computer here", { do: "unlend" })).error, false);
   assert.equal(state.detached, 1);
+  assert.equal(w.machines.get("mch_1").chats[key], undefined);
 });
 
-test("a session that hasn't heard of the flag yet is still refused by the control plane, in the same words", async () => {
-  const { state, group, computers } = await setup();
-  const behind = group();
-  state.ended = true;
-  const refused = await computers(behind, "Tex lend my computer here", { do: "lend" });
-  assert.equal(refused.error, true);
-  assert.match(refused.said, /Lending a computer to a group is going away/);
-});
-
-test("the app's lend is refused as lending_off, and leaves the computer's rules alone", async () => {
-  const { w, env, state, controlPlane } = await setup();
-  state.ended = true;
-  const session = { actorClientId: "context_console", actorUserId: "user_owner", scopes: ["context:read", "context:write"], workspaceId: "ws_a", workspaces: [{ workspaceId: "ws_a", role: "owner", kind: "personal" }] };
-  const before = (await w.call("ws.machine.get", { id: "mch_1" })).machine.chats;
-  const path = "/machines/app/lend";
-  const response = await handleMachineApp(new Request(`${ORIGIN}${path}`, { method: "POST", body: JSON.stringify({ workspaceId: "ws_a", machineId: "mch_1", chat: CHAT, who: "everyone" }) }), env, session, { path, controlPlane });
-  assert.deepEqual(await response.json(), { ok: false, code: "lending_off", message: "Lending a computer to a group is going away. A group's long work runs in Tex's cloud, with nothing to set up." });
-  assert.deepEqual((await w.call("ws.machine.get", { id: "mch_1" })).machine.chats, before);
-});
-
-test("a group's job that names a computer is sent to the cloud, and told to lend one only while that is possible", async () => {
-  const { group, state } = await setup();
-  const pick = async () => (await texMachineCall("tex_machines", { do: "pick", machines: [], ask: { group: true } }, {}, group())).structuredContent.error;
-  assert.match(await pick(), /lend my computer here/);
-  state.ended = true;
-  assert.match(await pick(), /in the cloud/);
-  assert.doesNotMatch(await pick(), /lend/);
-});
-
-test("the tool without lending differs only by lending, and the whole tool is unchanged", () => {
-  assert.equal(computerToolDefinition(), COMPUTER_TOOL_DEFINITION);
-  const without = computerToolDefinition({ lending: false });
-  assert.doesNotMatch(JSON.stringify(without), /lend|ask_first|"who"/);
-  const whole = COMPUTER_TOOL_DEFINITION.inputSchema.properties;
-  assert.deepEqual(whole.do.enum.filter((does) => !without.inputSchema.properties.do.enum.includes(does)), ["lend", "unlend"]);
-  assert.deepEqual(Object.keys(whole).filter((name) => !(name in without.inputSchema.properties)), ["who", "ask_first"]);
-  assert.match(without.description, /their own texts only\), rename \(name\)/);
+test("a group's job that names a computer is sent to the cloud", async () => {
+  const { group } = await setup();
+  const { error } = (await texMachineCall("tex_machines", { do: "pick", machines: [], ask: { group: true } }, {}, group())).structuredContent;
+  assert.match(error, /in the cloud/);
+  assert.doesNotMatch(error, /lend/);
 });
