@@ -442,3 +442,24 @@ test("a change is named only to members who opened its document", async () => {
   await notice("committed", { documentId, etag: "e2", actor });
   assert.equal(socket.frames().at(-1).agent.name, "@bo");
 });
+
+/** A note at `path` with no id: its row names no key, as a note the layout has not keyed does. */
+async function unkeyedNote(id, path) {
+  const held = object.rows.byPath(path);
+  if (held !== null) object.rows.put([{ ...held, path: `areas/was-${id}.md` }]);
+  object.rows.put([{ id: `f-${id}`, path, kind: "file", at: 2, storageKey: `notes/${id}.md`, etag: `e-${id}` }]);
+  await object.objects.put(`notes/${id}.md`, "own words\n");
+}
+
+test("SUPA-484: a new unkeyed note at a name the last one just left is not replayed its words", async () => {
+  await unkeyedNote("0199a000-0000-7000-8000-000000000011", NOTE);
+  assert.equal(object.rows.byPath(NOTE).noteId ?? null, null, "precondition: the row names no id");
+  const first = await join();
+  await type(first.socket);
+  await leave(first.socket);
+  await unkeyedNote("0199a000-0000-7000-8000-000000000012", NOTE);
+
+  const second = await join();
+  assert.deepEqual(second.replay, [], "a different note's words must not be replayed");
+  assert.deepEqual(await room.readLog(), []);
+});
