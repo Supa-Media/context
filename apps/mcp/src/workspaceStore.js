@@ -107,6 +107,7 @@ import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceSto
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { unopenedApprovals } from "./workspaceStore/unopenedApprovals.js";
 import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
+import { projectLadderHere } from "./workspaceStore/projectLadder.js";
 import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
@@ -375,7 +376,7 @@ export class WorkspaceStore {
         personwake: { gap: PERSON_WAKE_GAP_MS, wake: () => store.personWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         unopened: { wake: () => store.unopenedApprovals?.wake() ?? null },
-        // Projects an offline bot holds, moved to its manager (`workspaceStore/projectLimits.js`).
+        // Projects an offline bot holds, moved up (`workspaceStore/projectLimits.js`).
         projectlimits: { wake: () => store.projectLimits?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
         forms: { wake: () => store.formRows?.wake() ?? null },
@@ -614,6 +615,7 @@ export class WorkspaceStore {
         return card === null ? null : botFolders.cardMailName(card) ?? null;
       },
     });
+    Object.assign(store, projectLadderHere(store));
     store.projectLimits = projectLimitsHere(store, { arm: () => this.armFor("projectlimits") });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;

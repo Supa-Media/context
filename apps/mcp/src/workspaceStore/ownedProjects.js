@@ -18,7 +18,7 @@
  *   - **Never without a holder** (SUPA-473; Seyi, 2026-12-25: "every single project should have an assignee on the hook
  *     for moving it forward"). A project being worked on with no `assignee:` line is held by the first bot its
  *     `builder:` names, else the first its `owner:` names (`actingHolder`). One put off, or with no status, is not.
- *   - **Not for long without moving.** One that stood still goes to its holder's manager (`projectLimits.js`).
+ *   - **Not for long without moving.** One that stood still goes up to its owner, its area's, or the org lead (`projectLimits.js`).
  *   - **What is asked.** The `ask:` line says what the holder is to do next; only the holder is shown it.
  *   - **Look again.** A backlog project whose page says `look_again: YYYY-MM-DD` is marked `later` until that day
  *     starts in Eastern Time, so the work list shows it without offering it for review (`orient/workList.js`). A
@@ -100,7 +100,7 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     const owns = namesIn(props.owner).some((name) => isBot(name, bot));
     const builds = namesIn(props.builder).some((name) => isBot(name, bot));
     const named = assigneeOf(props) ?? actingHolder(props, isKnown);
-    // One nobody moved is its holder's manager's until its note is saved (`projectLimits.js`).
+    // One nobody moved is held by the next one up until its note is saved (`projectLimits.js`).
     const raised = named === null ? null : raisedFor(row.noteId, named);
     const assignee = raised?.to ?? named;
     const holds = assignee !== null && isBot(assignee, bot);
