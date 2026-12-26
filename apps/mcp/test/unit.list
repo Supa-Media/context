@@ -753,6 +753,7 @@ test/decisionDelegation.test.mjs
 test/authorityBinding.test.mjs
 test/organizationFiles.test.mjs
 test/orgChartFromNotes.test.mjs
+test/orgTables.test.mjs
 test/positionActorLinks.test.mjs
 test/positionPaths.test.mjs
 test/organizationPermission.test.mjs

@@ -354,7 +354,7 @@ test("a reader who may not open a note is not counted its clears, though another
   w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
   const closed = (more) => read(w, more).positions.find((p) => p.id === "pos-2").obligations.closed7d;
   assert.equal(closed({}), 1);
-  assert.equal(closed({ sees: () => false }), 0);
+  assert.equal(closed({ sees: (path) => path !== PATHS["note-open"] }), 0);
 });
 
 test("the object answers a replay only for a window it can rebuild", () => {
@@ -395,4 +395,30 @@ test("an assistant seat names the people's seats it holds an acting power for; a
   const by = new Map(live.positions.map((p) => [p.id, p]));
   assert.deepEqual(by.get("pos-2").assists, ["pos-1"]);
   for (const id of ["pos-1", "pos-3", "pos-4", "pos-5", "pos-6"]) assert.equal(by.get(id).assists, undefined, id);
+});
+
+test("a position or an area the reader may not open is left out everywhere, live and in a replay", () => {
+  const sql = sqlite();
+  const seats = [
+    seat("pos-1", "human", "user-chief", null, { title: "Chief", path: "private/chief/about.md" }),
+    seat("pos-2", "bot", "planner", "pos-1", { title: "Planner", areas: ["ops", "secret"] }),
+    seat("pos-3", "bot", "builder", "pos-2", { title: "Hidden builder", path: "private/builder/about.md" }),
+  ];
+  const links = [{ from: "pos-2", to: "pos-1", powers: ["mail", "routine"], grantedBy: "pos-1" }];
+  assert.equal(seedChart(sql, { mailSeats: seats, links }).ok, true);
+  const events = botEvents(sql, { now: () => NOW });
+  events.record({ bot: "builder", event: "asked", noteKey: "note-open", note: PATHS["note-open"], mailKind: "ask", from: "planner", at: NOW - 5 * MIN });
+  const mine = (path) => sees(path) && path !== "areas/secret/about.md";
+  const ask = (reader) => ({ sees: reader, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS });
+  const all = orgLive(sql, { ...ask(() => true), now: NOW });
+  assert.deepEqual(all.positions.map((p) => [p.id, p.areas, p.parent]), [["pos-1", ["ops"], null], ["pos-2", ["ops", "secret"], "pos-1"], ["pos-3", ["ops"], "pos-2"]], "who may open everything sees everything");
+  assert.deepEqual(all.positions[1].assists, ["pos-1"]);
+  assert.deepEqual(all.mail, [{ from: "pos-2", to: "pos-3", at: NOW - 5 * MIN }]);
+  for (const read of [orgLive(sql, { ...ask(mine), now: NOW }), orgReplay(sql, { ...ask(mine), from: NOW - 60 * MIN, to: NOW })]) {
+    assert.deepEqual(read.positions.map((p) => [p.id, p.areas, p.parent, p.assists]), [["pos-2", ["ops"], null, undefined]]);
+    assert.deepEqual(read.bots.find((b) => b.handle === "builder").positions, []);
+    assert.equal(read.bots.find((b) => b.handle === "builder").position, null);
+    const said = JSON.stringify(read);
+    for (const word of ["Chief", "user-chief", "Hidden builder", "secret", "pos-1", "pos-3"]) assert.equal(said.includes(word), false, word);
+  }
 });

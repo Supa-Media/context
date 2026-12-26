@@ -10,6 +10,7 @@
  */
 
 import { forgetCardsLeft } from "./actorLinks.js";
+import { orgRowsReplaced } from "./orgTables.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
 import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
 import { rowsWithin } from "./levelRows.js";
@@ -460,6 +461,7 @@ export function workspaceRows(sql) {
       sql.exec("DELETE FROM ws_stage");
       // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
       forgetCardsLeft(sql);
+      orgRowsReplaced(sql);
       return { staged: page.length, swapped: true, rows: staged.length };
     },
     /** Live rows counted, and a SHA-256 over them in id order, so a copy can be compared without pulling every row. */
