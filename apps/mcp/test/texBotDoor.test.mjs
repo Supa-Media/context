@@ -15,7 +15,7 @@ import { sha256Hex } from "../src/controlPlane.js";
 import { texMcpTestChatActionRefusal } from "../src/http/texMcpReadOnly.js";
 import { texBotAction } from "../src/tools/texBot.js";
 import { callToolForSession } from "../src/tools/session.js";
-import { card, FLAGS, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
+import { card, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
 
 const RUN_TOKEN = `cat_${"b".repeat(64)}`;
 const HASH = "c".repeat(64);

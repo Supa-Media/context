@@ -337,7 +337,6 @@ const FLAGS = Object.freeze({
     staff: true,
   },
   // One kind of bot (SUPA-367; Seyi, 2026-12-25): what a person texting Tex could notice is on for staff until it has worked for real once. docs/decisions/app-and-console/one-kind-of-bot.md
-  "bots.helpers-box": { guarded: true, label: "Our cloud's box for bots on Tex", description: "A bot on Tex's system may run its coding helpers in our cloud. For our own bots only, and going away: everyone else's helpers run on a computer of their own. Off: Tex starts none there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },

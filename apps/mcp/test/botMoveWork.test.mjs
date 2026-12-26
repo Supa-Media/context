@@ -14,7 +14,7 @@ import { askOfBody, runAct } from "../src/botRunner/appRoute.js";
 import { runnerCard } from "../src/botRunner/cards.js";
 import { forgetPlaces, personPlace } from "../src/botRunner/texBotCard.js";
 import { callTool } from "../src/tools/dispatch.js";
-import { card, FLAGS, NORA, sessionOf, world, WS } from "./texBotWorld.mjs";
+import { card, NORA, sessionOf, world, WS } from "./texBotWorld.mjs";
 
 const PATH = "bots/nora/ledger/about.md";
 beforeEach(forgetPlaces);

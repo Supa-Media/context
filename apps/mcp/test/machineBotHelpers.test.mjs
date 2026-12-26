@@ -19,15 +19,14 @@ import { opOf } from "../src/texStore/move.js";
 import { readNoteForGateway } from "../src/tools/dispatch.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { FACTS, machineWorld, protocol } from "./machineWorld.mjs";
-import { card, FLAGS, KIM, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
+import { ANYONE, card, KIM, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
 
 const ORIGIN = "https://mcp.example.test";
 const NODE_FACTS = { ...FACTS, whenRule: true, botRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true };
-const ON = FLAGS;
 const NO_RUN = `run_${"0".repeat(24)}`;
 const onComputer = (lines = {}) => card({ runs_on: "computer", ...lines });
-const bot = (name = "ledger", over = {}) => runOf(name, { flags: ON, workspaces: [{ workspaceId: WS, slug: "nora", role: "owner", kind: "personal" }], ...over });
-const texts = (over = {}) => sessionOf({ flags: ON, workspaces: [{ workspaceId: WS, slug: "nora", role: "owner", kind: "personal" }], ...over });
+const bot = (name = "ledger", over = {}) => runOf(name, { workspaces: ANYONE, ...over });
+const texts = (over = {}) => sessionOf({ workspaces: ANYONE, ...over });
 beforeEach(forgetPlaces);
 
 /** Nora's Mac, lent to her own bots, and Kim's, lent to nobody unless `kim` says otherwise. */
@@ -346,7 +345,7 @@ test("a coordinator's turn and a light helper run on the card's small model, and
   const [SONNET, HAIKU] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
   const ranOn = async (lines, body) => {
     const s = await setup({ facts: { ...NODE_FACTS, runSettings: true }, notes: { "bots/nora/ledger/about.md": onComputer({ harness: "claude-code", model: SONNET, ...lines }) } });
-    const as = bot("ledger", { flags: ON });
+    const as = bot("ledger");
     const said = await s.ask("assign", body.kind === "turn" ? turnOf() : s.helper(body), as);
     assert.equal(said.ok, true, JSON.stringify(said));
     return s.sent().at(-1).settings?.claudeModel;
@@ -460,14 +459,14 @@ test("an end is said only once the helper's grant is gone, flags off or the card
 });
 
 // A bot's own turn (`kind: "turn"`).
-const turnBot = (name = "ledger", over = {}) => bot(name, { flags: ON, ...over });
+const turnBot = (name = "ledger", over = {}) => bot(name, over);
 const START = { name: "start_thread", description: "Start a thread.", inputSchema: { type: "object", properties: {}, additionalProperties: false } };
 const turnOf = (fields = {}) => ({ workspaceId: WS, machineId: "any", kind: "turn", turnId: "bot_0123456789abcdef", attempt: 1, tool: "claude", permission: "full", system: "Who you are.", brief: "Ana asks for the total.", workTools: [START], ...fields });
 
 /** The run's own connection, on the grant its computer was sent. */
-function connectionOf(w, said, { tex = async () => ({ ok: true, text: "Started t-1." }), flags = ON, client = "context_bot_runner_ledger.helper", token = w.live.get(said.grant)?.accessToken } = {}) {
+function connectionOf(w, said, { tex = async () => ({ ok: true, text: "Started t-1." }), client = "context_bot_runner_ledger.helper", token = w.live.get(said.grant)?.accessToken } = {}) {
   const asked = [];
-  const session = { ...bot("ledger", { accessToken: token, flags }), actorClientId: client };
+  const session = { ...bot("ledger", { accessToken: token }), actorClientId: client };
   const store = {};
   attachTurnTools(store, session, { ...w.env, TEXTING: { botTurnWork: async (call) => (asked.push(call), await tex(call)) } });
   return { asked, tools: store.turnTools };
@@ -540,7 +539,7 @@ test("a turn is refused off the card's own lines, and on anybody else's computer
   const said = await w.ask("assign", turnOf(), turnBot());
   const itself = turnBot("ledger", { accessToken: w.live.get(said.grant).accessToken });
   assert.equal((await w.ask("assign", turnOf({ turnId: "bot_next" }), itself)).error, "forbidden");
-  for (const who of [turnBot("scout"), texts({ flags: ON })]) assert.equal((await w.ask("run", { workspaceId: WS, runId: said.runId }, who)).code, "unknown_run");
+  for (const who of [turnBot("scout"), texts()]) assert.equal((await w.ask("run", { workspaceId: WS, runId: said.runId }, who)).code, "unknown_run");
 });
 
 test("a turn's thread tools are checked before anything starts", async () => {

@@ -3,9 +3,9 @@
 A bot that runs on Tex ([one kind of bot](./one-kind-of-bot.md)) thinks in Tex's Worker and hands long work to helpers.
 Tex's own box has no internet, on purpose, so a coding helper there can't push code. Such a helper runs where the bot's
 helpers always have: in the bot's environment, with its sign-in, repositories and network. Tex asks for it through one
-action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver` and `cancel`. It needs
-`bots.helpers-box`, for staff alone: the box
-was only ever for our own bots and is going away (Seyi, 2026-12-25). For anyone else the action answers `off`, the runner's
+action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver` and `cancel`. It is
+for our own bots alone, whose person is an owner or editor of `@context-lc` (`helpersBoxOn`): the box was only ever for
+them and is going away (Seyi, 2026-12-25). It was behind `bots.helpers-box`, for staff, until 2026-12-26. For anyone else the action answers `off`, the runner's
 gate opens no box, and Tex is told the box is closed. No other bot's runs change.
 
 ## Who may ask
@@ -15,7 +15,7 @@ call that names one is refused, so there is nothing to name somebody else's bot 
 of the same bot that is [marked as a helper's](./bot-door.md#a-runs-grant-and-its-end), so the action refuses it, and the
 action is on Tex's private door only.
 
-`status` and `cancel` ask for no card and no flag. A bot paused in the middle of a job, or a flag turned off, must not
+`status` and `cancel` ask for no card, nor whose bot it is. A bot paused in the middle of a job, or a person who left our team, must not
 leave a helper that nobody can stop.
 
 ## The box is a second one, beside the bot's own

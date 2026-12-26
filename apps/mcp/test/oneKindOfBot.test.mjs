@@ -26,7 +26,7 @@ const card = (...lines) => noteProperties(["---", ...lines, "---", "# Worker"].j
 const read = (...lines) => engineLinesOf(card(...lines), "bot");
 
 test("what a person texting Tex could notice is on for staff", () => {
-  const staff = ["bots.helpers-box", "tex.no-group-lending"];
+  const staff = ["tex.no-group-lending"];
   // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
   for (const id of staff.filter(flags.isFlagId)) {
     assert.equal(flags.FLAGS[id].staff, true, id);
