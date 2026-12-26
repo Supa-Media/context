@@ -38,11 +38,13 @@
  *    (`projectSheets.js` `lifecycleOf`); in shadow, `lifecycleCheck` names up to `LIFECYCLE_CHECKS` lifecycles it
  *    would have served, for the gateway to compare with the sheets as stored.
  *    With `sheets: false` an answer from the index carries no lifecycle and none is looked for: the projects alone.
+ *  - `{ask: "areaProjects", area}` → `{paths}`: the projects that serve one area, from the projects table.
  *  - `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held}`: which sheets `projectList` tells the reader of, at which save.
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
 import { projectIndexMode } from "./projectIndex.js";
+import { areaKey } from "../projects/areaKey.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { positionNumber } from "../projects/positionIds.js";
 import { positionSlugOf } from "../projects/positionPaths.js";
@@ -226,8 +228,22 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
      * The projects table's rows the reader may see, for code in this object (`projectRows.js`): `open` leaves the
      * finished ones out, and `page` keeps only the pages under the projects folder whose path it takes. Null when the table cannot answer for certain, and the caller reads the notes instead.
      */
-    projectRows({ open = true, page = null, label } = {}, sees) {
-      return table === null ? null : table.rows({ open, page, own: isOwn(ownLabels(label)), sees });
+    projectRows({ open = true, page = null, area = null, label } = {}, sees) {
+      return table === null ? null : table.rows({ open, page, area, own: isOwn(ownLabels(label)), sees });
+    },
+
+    /**
+     * `{ask: "areaProjects", area}` → `{paths}`: every project the reader may see whose page's `area:` could be this folder
+     * or one inside it, finished ones too, from the projects table. A list is kept joined there and its first item is the
+     * area, so a name with a comma may come too: the caller reads the lines themselves (`orient/areaProjects.js`). Not
+     * served when the table cannot answer for certain.
+     */
+    areaProjects({ area } = {}, sees) {
+      const asked = typeof area === "string" && area.length <= PATH_LENGTH ? areaKey(area) : "";
+      if (asked === "") return { served: false };
+      const under = (said) => said === asked || said.startsWith(`${asked}/`) || said.startsWith(`${asked},`);
+      const rows = this.projectRows({ open: false, area: (said) => under(areaKey(said)) }, sees);
+      return rows === null ? { served: false } : { served: true, paths: rows.map((row) => row.path) };
     },
 
     /** The rows of the projects `ids` or `paths` name, finished ones too; null as `projectRows` is. */

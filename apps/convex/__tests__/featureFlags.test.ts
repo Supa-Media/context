@@ -169,7 +169,6 @@ describe("a flag on for staff in code", () => {
       "app.browser-copy",
       "bots.helpers-box",
       "bots.own-computers",
-      "bots.turns-on-computers",
       "files.privacy-from-object",
       "files.share-cards-in-objects",
       "mcp.orient-bound-held",

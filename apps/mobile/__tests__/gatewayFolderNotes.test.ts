@@ -223,10 +223,36 @@ test("a level read keeps its lifecycle sheets, and the rows with none as missing
   expect(cachedBody(source, "work/lifecycle.csv")).toEqual({ kind: "missing" });
 });
 
+test("a level read says it draws from the project index; a whole-subtree one never does", async () => {
+  const sent: { url: string; init: RequestInit }[] = [];
+  const ask = (depth?: number) =>
+    folderPageThroughGateway({ url: URL_, token, folder: "p", subfolders: true, cursor: undefined, ...(depth === undefined ? {} : { depth }), indexed: true, fetchImpl: fakeFetch([{ status: 200, body: PAGE }], sent) });
+  await ask(2);
+  await ask();
+  expect(sent.map((each) => JSON.parse(String(each.init.body)))).toEqual([{ folder: "p", subfolders: true, depth: 2, indexed: true }, { folder: "p", subfolders: true }]);
+});
+
+/**
+ * SUPA-476, 2026-12-26: a sheet the project index tells of is named, not carried. Its row draws from the index, and an
+ * older copy kept here goes, or the row would read its file by name at every change.
+ * Sabotage, confirmed: drop `forgetBody` → the old copy stays; keep nothing named → it is kept as missing.
+ */
+test("a sheet the project index tells of is kept neither as its old words nor as missing", async () => {
+  const notes = [{ path: "work/a/about.md", properties: {} }];
+  let sheet: { path: string; text: string | null; indexed?: true } = { path: "work/a/lifecycle.csv", text: "id,step\n1,brief\n" };
+  const source = { load: async () => ({ notes, complete: true, sheets: [sheet] }) } as never;
+  await readFolder(source, "work", true);
+  expect(cachedBody(source, "work/a/lifecycle.csv")).toEqual({ kind: "text", text: "id,step\n1,brief\n" });
+  sheet = { path: "work/a/lifecycle.csv", text: null, indexed: true };
+  await readFolder(source, "work", true);
+  expect(cachedBody(source, "work/a/lifecycle.csv")).toBeUndefined();
+});
+
 test("the gateway's sheets are read as words, or null where it named one unread", () => {
   const page = folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", unread: true }, { nope: 1 }] });
   expect(page?.sheets).toEqual([{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", text: null }]);
   expect(folderNotesAnswer(PAGE)?.sheets).toBeUndefined();
+  expect(folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", indexed: true, etag: "e1" }] })?.sheets).toEqual([{ path: "p/lifecycle.csv", text: null, indexed: true, etag: "e1" }]);
 });
 
 /**
