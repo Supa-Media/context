@@ -3,6 +3,7 @@
 // and answers the runner's pairing calls, writing down every request.
 import { createServer } from "node:http";
 import { appendFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 const port = Number(process.argv[2] ?? 48731);
 const log = process.argv[3] ?? "/tmp/supa345-server.log";
@@ -29,7 +30,7 @@ async function tick() {
 tick();
 </script></body></html>`;
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", () => {
@@ -51,3 +52,14 @@ createServer((req, res) => {
     res.writeHead(404, { "content-type": "application/json" }).end("{}");
   });
 }).listen(port, "127.0.0.1", () => note(`LISTENING ${port}`));
+
+// Hold the runner's socket open, so a runner that starts stays connected.
+server.on("upgrade", (req, socket) => {
+  const key = req.headers["sec-websocket-key"] ?? "";
+  const accept = createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+  note(`UPGRADE ${req.url} auth=${req.headers.authorization ? "bearer" : "none"}`);
+  socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+  socket.on("data", () => {});
+  socket.on("error", () => {});
+  socket.on("close", () => note(`SOCKET CLOSED ${req.url}`));
+});
