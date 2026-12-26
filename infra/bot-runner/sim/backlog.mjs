@@ -18,8 +18,8 @@ const HOUR = 60;
 /**
  * `today`: only a project its bot already started moves, and its next pull request starts after the wait fitted in
  * `PRACTICE.betweenPulls`. `pull`: a bot goes straight on to the next pull request, and one with a free helper takes
- * the next project nobody started or holds, most urgent first. `assign`: as `pull`, but its manager hands the project out,
- * `GUESSED.assign` after a bot has room, so what waiting on the manager costs can be read off beside `pull`.
+ * the next project nobody started or holds, most urgent first. `assign`: as `pull`, but the project's owner hands it out,
+ * `GUESSED.assign` after a bot has room, so what waiting on the owner costs can be read off beside `pull`.
  */
 export const RULES = Object.freeze(["today", "pull", "assign"]);
 
@@ -27,14 +27,14 @@ export const RULES = Object.freeze(["today", "pull", "assign"]);
 export const GUESSED = Object.freeze({
   size: "M", // for a project with none written
   helperMinutes: 205, // of helpers for one pull request, its reviews and checks included
-  assign: Object.freeze({ medianMinutes: 20, p90Minutes: 90 }), // from a bot having room to its manager giving it a project
+  assign: Object.freeze({ medianMinutes: 20, p90Minutes: 90 }), // from a bot having room to an owner giving it a project
 });
 
 /** What a day from a list rests on, in words. */
 export const guessedWords = () => [
   `A project from the list: ${ASSUMED.pulls.S}, ${ASSUMED.pulls.M} or ${ASSUMED.pulls.L} pull requests for S, M or L, all still to do, and ${GUESSED.size} when no size is written; ${ASSUMED.together} of them at a time`,
   `A pull request: about ${GUESSED.helperMinutes} minutes of helpers, one after another, reviews and checks included`,
-  `With the rule "assign", its manager gives a bot with room the next project after about ${GUESSED.assign.medianMinutes} minutes, and within ${GUESSED.assign.p90Minutes} nine times in ten`,
+  `With the rule "assign", an owner gives a bot with room its next project after about ${GUESSED.assign.medianMinutes} minutes, and within ${GUESSED.assign.p90Minutes} nine times in ten`,
 ];
 
 /** The pieces of one pull request, one after another, up to `GUESSED.helperMinutes`. */
@@ -59,7 +59,7 @@ export function handOut(world, backlog, { rule = RULES[0], seed, open }) {
     const from = bots.find(({ mail }) => mail !== project.holder).mail;
     pull.thread = world.context.send({ from, to: project.holder, kind: "work", ...pull.pieces.shift(), project: project.name });
   };
-  /** When its manager gets to each bot that has room, by its mail name. */
+  /** When an owner gets to each bot that has room, by its mail name. */
   const answers = new Map();
   const told = (mail, minute) => {
     if (rule !== "assign") return true;

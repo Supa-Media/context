@@ -268,13 +268,3 @@ test("a bot's owned projects include unfinished projects under projects/backlog"
   assert.ok(!paths.includes("projects/backlog/shipped/about.md"));
   assert.ok(!paths.includes("projects/backlog/about.md"));
 });
-
-test("every project note the reader may open is listed with its front matter, the backlog's too (`assignWork.js`)", () => {
-  const w = world();
-  w.write("n1", "projects/one/about.md", "Builder", "in progress", []);
-  w.write("n2", "projects/backlog/two/about.md", "Builder", "backlog", []);
-  w.write("n3", "projects/one/brief.md", "Builder", "backlog", []);
-  w.write("n4", "projects/hidden/about.md", "Builder", "backlog", []);
-  const listed = w.watch.projects((path) => !path.includes("hidden"));
-  assert.deepEqual(listed.map(({ path, props }) => [path, props.status]), [["projects/one/about.md", "in progress"], ["projects/backlog/two/about.md", "backlog"]]);
-});

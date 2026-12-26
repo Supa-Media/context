@@ -11,7 +11,6 @@ function holderSaved(store, path, noteId, { written }) {
   try {
     const change = store.projectHolders?.saved(path, noteId);
     // The one it was passed to starts now, not at its next hourly look (`projectHandoff.js`, SUPA-473).
-    if (change?.to && change.to !== change.from) store.assignWork?.given(change.to);
     if (change?.to && change.to !== change.from && store.projectHandoff === true) store.workWake?.soon(change.to);
     // A save ends its time with the manager (`projectLimits.js`). A row alone landing after its bytes is no second save.
     if (written || change) store.projectLimits?.saved(noteId, change);

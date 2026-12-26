@@ -68,8 +68,6 @@ export const REST_MS = 6 * 60 * 60 * 1000;
 export const WAITED_MS = 30 * 60 * 1000;
 /** A bot that has not checked in for this long is not taken up when the list is first made. */
 const SEED_MS = 7 * 24 * 60 * 60 * 1000;
-/** A bot found running is looked at again this soon, so one that has just ended is not taken for busy for an hour (`assignWork.js`). */
-export const AGAIN_MS = 10 * 60 * 1000;
 /** Looks at two bots are at least this far apart. */
 const APART_MS = 60 * 1000;
 /** The runner answers within this, or the bot is looked at next time: the alarm has other jobs to do. */
@@ -159,13 +157,12 @@ export function wakesFor(work, { work: was = null, still = 0, wokeAt = null, res
  * `{noted, wake, run}` over the object's SQL. `cardOf(bot)` is the bot's card when the runner runs it here, else null;
  * `statusOf(bot)` the runner's own answer; `workOf(bot, card, at)` its open rows as `[[id, version]]`, how many it can move itself, and
  * the plan the run is shown; `recent(since)`
- * the bots that checked in since then; `tell(message)` the object's one bot call; `idle(bot, isIdle, at)` is told after
- * each look whether the bot is free with nothing it can move (`assignWork.js`), or is null where nobody asks.
+ * the bots that checked in since then; `tell(message)` the object's one bot call.
  *
  * @param {any} sql
- * @param {{cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, workOf: (bot: string, card: any, at: number) => Promise<{work: string[][], moves?: number, plan?: object}>, recent?: (since: number) => string[], tell: (message: object) => any, atRest?: (bot: string, projects: string[]) => void, idle?: ((bot: string, isIdle: boolean, at: number) => void) | null, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
+ * @param {{cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, workOf: (bot: string, card: any, at: number) => Promise<{work: string[][], moves?: number, plan?: object}>, recent?: (since: number) => string[], tell: (message: object) => any, atRest?: (bot: string, projects: string[]) => void, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
  */
-export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tell, atRest = () => {}, idle = null, enabled = () => true, arm = () => {}, now = Date.now }) {
+export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tell, atRest = () => {}, enabled = () => true, arm = () => {}, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const known = new Set(all(sql.exec("SELECT bot FROM ws_work_wakes")).map((row) => row.bot)); // full-scan-ok: one row for each managed bot, once per object start
   let seeded = false;
@@ -241,7 +238,7 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
       // A wait that left is dropped from the list, so it counts as new if it comes back.
       const left = onlyOldWaits && work.length < prior.work.length;
       if (work.length === 0 || left || (rested && Number(row.rested) !== 1)) keep(work.length === 0 ? null : row.woke_at);
-      return { bot, woke: false, why: work.length === 0 ? "no_work" : "left", work: work.length, idle: moves === 0 && status.health?.why !== FAILING, soonestDue: due };
+      return { bot, woke: false, why: work.length === 0 ? "no_work" : "left", work: work.length, soonestDue: due };
     }
     const answer = await tell({ type: "work", bot, plan });
     // A wake the runner never took is no try: the next look sends it again.
@@ -282,18 +279,6 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
       if (dueWithinHour(seen?.soonestDue, at)) {
         sql.exec("UPDATE ws_work_wakes SET look_at = ? WHERE bot = ?", seen.soonestDue, row.bot);
       }
-      if (idle !== null) {
-        if (seen.why === "running") sql.exec("UPDATE ws_work_wakes SET look_at = MIN(look_at, ?) WHERE bot = ?", at + AGAIN_MS, row.bot);
-        // A runner that gave no answer says nothing either way.
-        if (seen.why !== "no_answer") {
-          try {
-            idle(row.bot, seen.idle === true, at);
-          } catch (error) {
-            // Who is idle is for their manager's row alone: it never costs this look its own answer.
-            console.log(JSON.stringify({ event: "idle_note_failed", reason: String(error?.name ?? "Error") }));
-          }
-        }
-      }
       console.log(JSON.stringify({ event: "work_wake", trigger: "timer", reason: seen.woke ? (seen.moves === 0 ? "waiting" : "movable") : seen.why, ...seen }));
       return seen;
     },
@@ -326,7 +311,7 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const projects = store.projectStalls?.owned?.(bot, sees, at) ?? [];
   const blocks = inbox.taskBlocks(bot, at);
   const sent = sentNeedingLook(store, bot, sees, at);
-  const tasks = (await workTasks(bot, { items: left, projects, sent, forPeople, assign: store.assignWork?.rowFor(bot, sees, at) ?? null })).map((task) => withTaskBlock(task, blocks));
+  const tasks = (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
   const moves = tasks.filter((task) => movable(task, at));
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
   const open = [...moves, ...waits];
@@ -370,7 +355,6 @@ export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
     statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
     workOf: (bot, card, at) => openWork(store, bot, card, at),
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
-    idle: store.assignWork ? (bot, isIdle, at) => store.assignWork.idle(bot, isIdle, at) : null,
     enabled: () => workWakeOn(env),
     atRest: (bot, projects) => store.projectLimits?.left(bot, projects),
     tell,

@@ -7,8 +7,17 @@ the project off its holder's list for up to a day and put it on nobody else's; a
 its next hourly look.
 
 - **An active project always has a holder** (`apps/mcp/src/workspaceStore/ownedProjects.js` `actingHolder`). With no
-  `assignee:` line it is held by the first bot its `builder:` names, else the first its `owner:` names. One that is in the
-  backlog, parked, to do or without a status is held by nobody: nobody has started it. `open_project` writes the line.
+  `assignee:` line it is held by the first bot its `builder:` names, else the first its `owner:` names. `open_project`
+  writes the line.
+- **Any other project with no assignee is in its lowest owner's inbox** (2026-12-26). Seyi: "if something doesnt have an
+  assignee, we tell the owner to assign it based on the lifecycle steps, if it doesnt have an owner, it goes in the inbox
+  of the area owner, if no area , to org owner". So the backlog and projects with no status are held too, by the first
+  bot of the project's ladder (`projectLadder.js`), asked to name whoever does its open lifecycle step (`ownedProjects.js`
+  `triageAsk`). This replaced two plans: idle bots taking projects, and managers handing them to idle bots. One put off
+  (paused, parked, on hold, deferred, an idea) is asked about by nobody, and `look_again:` still quiets a backlog one.
+- **A bot holds at most 1.5 projects per helper** (Seyi, 2026-12-25: "lets limit to 1.5x helper count"). Whoever assigns
+  is shown each bot's room, most first (`projectRoom.js`), beside the row and not in its version, so it changing wakes
+  nobody. It is shown, not enforced: a save past the limit lands, because a full bot is better than no holder.
 - **Waiting on another bot is a handoff, not a block** (`projectHandoff.js` `refusedFor`). The holder's block is refused,
   with the bot to pass it to, found by its name or the position it holds. The runner keeps the claim and shows those
   words. A wait on a person, a date or a check is still a block, because no bot could go on.
@@ -27,4 +36,4 @@ its next hourly look.
   no bot's inbox.
 
 On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look and the move to a manager.
-`apps/mcp/test/projectHandoff.test.mjs`, `apps/mcp/test/projectLimits.test.mjs` and `infra/bot-runner/test/workReconcile.test.mjs` fail if any of it is reversed.
+`apps/mcp/test/projectHandoff.test.mjs`, `apps/mcp/test/projectLimits.test.mjs`, `apps/mcp/test/projectTriage.test.mjs` and `infra/bot-runner/test/workReconcile.test.mjs` fail if any of it is reversed.

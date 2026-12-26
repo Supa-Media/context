@@ -254,7 +254,7 @@ test("a simulated card starts helpers on the class its helper_models line allows
   assert.equal(code.modelFor({ ...opus, helper_models: "sonnet or less" }, "large"), "claude-sonnet-5-5");
 });
 
-test("a day from a list of projects: only what is started moves today, and a bot with room takes the rest when it pulls, or later when its manager assigns it", async () => {
+test("a day from a list of projects: only what is started moves today, and a bot with room takes the rest when it pulls, or later when its owner assigns it", async () => {
   const { RULES, listDay } = await import("../sim/backlog.mjs");
   const list = {
     bots: [{ mail: "harbor", helpers: 2 }, { mail: "quill", helpers: 4 }, { mail: "maple", helpers: 1 }],
@@ -275,7 +275,7 @@ test("a day from a list of projects: only what is started moves today, and a bot
   }
   assert.deepEqual(taken.today, ["going:harbor"]);
   assert.deepEqual(taken.pull, ["going:harbor", "nobody:quill", "waiting:quill"]);
-  assert.deepEqual(taken.assign, taken.pull, "managers hand out the same projects");
-  assert.ok(first.assign > first.pull + 1, `later, by the manager's own delay: ${first.assign} against ${first.pull}`);
+  assert.deepEqual(taken.assign, taken.pull, "owners hand out the same projects");
+  assert.ok(first.assign > first.pull + 1, `later, by the owner's own delay: ${first.assign} against ${first.pull}`);
   assert.throws(() => listDay(code, list, { rule: "other", seed: 1, hours: 1 }), /no rule called "other"/);
 });

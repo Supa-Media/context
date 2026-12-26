@@ -39,19 +39,15 @@ const SCHEMA = [
 ];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/**
- * The mail name of the bot in the seat above `bot`'s, or null when there is no such seat, or no bot in it. A bot in
- * several seats may hold the one above another of them: it is not its own manager, so its next seat is asked.
- */
+/** The mail name of the bot in the seat above `bot`'s, or null when there is no such seat, or no bot in it. */
 export function managerOf(bot, { seats, managerBot }) {
   const chart = seats();
-  for (const seat of chart) {
-    if (seat.kind !== "bot" || !seat.actor || mailJoinName(seat.actor) !== bot || !seat.parent) continue;
-    const parent = chart.find((each) => each.id === seat.parent);
-    const manager = parent?.actor ? managerBot(parent) : null;
-    if (typeof manager === "string" && manager !== "" && mailJoinName(manager) !== bot) return mailJoinName(manager);
-  }
-  return null;
+  const seat = chart.find((each) => each.kind === "bot" && each.actor && mailJoinName(each.actor) === bot);
+  if (!seat?.parent) return null;
+  const parent = chart.find((each) => each.id === seat.parent);
+  if (!parent?.actor) return null;
+  const manager = managerBot(parent);
+  return typeof manager === "string" && manager !== "" && manager !== bot ? mailJoinName(manager) : null;
 }
 
 /**
