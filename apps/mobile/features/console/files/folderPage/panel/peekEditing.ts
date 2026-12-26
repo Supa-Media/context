@@ -21,7 +21,7 @@ export interface PeekEditing {
   /** Take it out again as the peek closes or moves on (the autosave flushed, the guard asked). */
   close(path: string): boolean;
   /** The editor's note, as the console holds it. */
-  readonly editor: Pick<EditorState, "path" | "draft" | "status" | "readOnly" | "encrypted">;
+  readonly editor: Pick<EditorState, "path" | "draft" | "status" | "readOnly" | "encrypted"> & Partial<Pick<EditorState, "baseline">>;
   /** Whether this console may write at all (`FileBrowser.canEdit`): false for a member. */
   readonly canEdit: boolean;
   /** The live room for the editor's note, when there is one: shared typing, carets and saving. */

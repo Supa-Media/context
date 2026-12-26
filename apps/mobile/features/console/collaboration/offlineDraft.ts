@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { fromBase64 } from "../presence/sharedDoc";
+import { fromBase64, toBase64 } from "../presence/sharedDoc";
 
 /**
  * Typing into a shared note before this device holds its shared document.
@@ -79,6 +79,12 @@ export function keptOver<R extends { documentId: string | null; snapshot: string
   return { ...stored, documentId: held.documentId, recovery: held.recovery };
 }
 
+/** What was typed on a held draft since the editor's own words it began as, or `null`. */
+export function typedOver(held: Recovery): { from: string; text: string } | null {
+  const from = held.adopt?.text ?? held.baseline;
+  return from === held.desired ? null : { from, text: held.desired };
+}
+
 /**
  * Whether carrying `draft` onto `note` loses none of the note's words. Only its
  * opening heading may be replaced, since that is the title a person retitles.
@@ -86,6 +92,22 @@ export function keptOver<R extends { documentId: string | null; snapshot: string
 export function keepsEveryWord(draft: string, note: string): boolean {
   const body = note.replace(/^\s*#[^\n]*(\n|$)/, "").trim();
   return body === "" || draft.includes(body);
+}
+
+/**
+ * Whether `update` holds exactly what `snapshot` does. Both go through Yjs: server history keeps deleted structures,
+ * while browser documents may garbage-collect them, and equal text alone cannot say the same operations were committed.
+ */
+export function isSnapshotOf(update: string, snapshot: string): boolean {
+  const confirmed = new Y.Doc();
+  try {
+    Y.applyUpdate(confirmed, fromBase64(update));
+    return toBase64(Y.encodeStateAsUpdate(confirmed)) === snapshot;
+  } catch {
+    return false;
+  } finally {
+    confirmed.destroy();
+  }
 }
 
 const C2 = /^c2\.([A-Za-z0-9-]+)\.([A-Za-z0-9-]+)$/;

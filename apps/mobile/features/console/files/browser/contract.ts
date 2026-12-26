@@ -242,8 +242,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
 
   editor: EditorState;
   setDraft: (text: string) => void;
-  /** Mark an open prose note as owned by the durable collaboration controller. */
-  setCollaborationOwned?: (path: string, owned: boolean) => void;
+  /** Mark an open prose note as owned by the durable collaboration controller, which is handed what `setDraft` still gets through `take`. */
+  setCollaborationOwned?: (path: string, owned: boolean, take?: (text: string) => void) => void;
   /** Update the editor from the durable controller without creating a legacy draft. */
   setCollaborationDraft?: (text: string) => void;
   setCollaborationState?: (state: {

@@ -286,7 +286,6 @@ export function buildOfflineNotesApi({
 
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
     // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
-    // Shown to the account they are filed under alone: to nobody while none is known, or if another signs in during the read.
     keptTyping: async (path) => {
       if (copies === null || !maySend(store)) return null;
       const held = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);

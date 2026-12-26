@@ -42,7 +42,7 @@ export function useNoteRoom(options: {
   durable?: boolean;
   canEdit?: boolean;
   scope?: CacheScope;
-  onCollaborationOwned?: (path: string, owned: boolean) => void;
+  onCollaborationOwned?: (path: string, owned: boolean, take?: (text: string) => void) => void;
   /** The last rename this console started; see `useCollaboration`. */
   renamed?: { id: number; from: string; to: string } | null;
   onCollaborationText?: (text: string) => void;

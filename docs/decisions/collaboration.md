@@ -400,6 +400,33 @@ fails if either person's sentence is cut.
 the screen or are typed over, on the web, with the browser copy, or with a
 device copy.
 
+## Text put over the editor keeps what was typed since (2026-12-25)
+
+The app draws a keystroke a moment after it is typed. So a text it hands back
+to the editor, or fills a live room with, can be some letters behind, and
+written in as it was it took them off the screen with the cursor still in
+place (SUPA-455). It happened in three places as a new note went live: when
+the room was filled, at live sync's first read, and when the stored text came
+back.
+
+- **Only what was typed since the last text both sides had is put in**
+  (`files/liveEditorWeb/lateWords.ts`). The editor is never compared with the
+  text that arrives: words only the other side has would read as deleted here,
+  and letting the editor win would undo somebody else's edit. With no common
+  text known, both are kept.
+- **A late word travels one way.** From the moment live sync owns a note,
+  `setDraft` hands typing to it (`take` in `useCollaboration.ts`) and to
+  nothing else, without waiting for the page to be drawn. A key typed between
+  the last draw and that moment is handed over with it.
+- **It is in the note's record on this device before it is sent**, in the
+  fields that were already there, so an older app can still read the record.
+- A discarded draft, a settled conflict and another note still replace the
+  text.
+
+Tests: `newNoteTypedAsItSyncs.test.ts`, `lateWords.test.ts`,
+`durableLateWords.test.ts` and, in `liveEditorMount/`,
+`storedTextBehind.test.ts` and `liveSyncBehind.test.ts`.
+
 ## A closed shared note's unsent typing is sent without opening it
 
 A shared note's unsent typing (Yjs updates the bucket has not confirmed, or an

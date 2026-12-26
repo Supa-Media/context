@@ -26,7 +26,8 @@ export interface UseCollaborationOptions {
   enabled?: boolean;
   onText: (text: string) => void;
   onState?: (state: { text: string; etag: string | null; status: DurableStatus; pending: number; unsynced?: Unsynced; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
-  onOwned?: (path: string, owned: boolean) => void;
+  /** `take` gives the controller typing that still goes to the old save path, until the page is drawn with this one. */
+  onOwned?: (path: string, owned: boolean, take?: (text: string) => void) => void;
   /**
    * The last rename this console started, set on the press and set again the
    * other way round when it is refused. The note keeps its controller across
@@ -129,6 +130,10 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     controller.
   */
   const builtFor = useRef<number | null>(null);
+
+  const take = (live: DurableCollaborationController) => (text: string) => {
+    if (callbacks.current.editable) live.changeForHook(text);
+  };
 
   const active =
     options.enabled !== false &&
@@ -245,7 +250,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     setState(emptyState);
     setGeneration((value) => value + 1);
     unshared.current = null;
-    options.onOwned?.(path, true);
+    options.onOwned?.(path, true, take(next));
     void next.start();
     // Online again, and also focus: a rollout can briefly return 404 while
     // the gateway route is being promoted. Retry when the app becomes usable
@@ -285,7 +290,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     const from = live.path;
     live.retarget(path);
     callbacks.current.onOwned?.(from, false);
-    callbacks.current.onOwned?.(path, true);
+    callbacks.current.onOwned?.(path, true, take(live));
   }, [options.path]);
 
   // Only the controller made for the note in `options.path`; see `builtFor`.

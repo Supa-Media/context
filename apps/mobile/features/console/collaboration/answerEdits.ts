@@ -59,7 +59,7 @@ function read(parts: Piece[], baseline: string, sent?: string): Reading[] | "non
   const at: [number, number][] = [[0, 0]];
   const choices: Reading[][] = [];
   let steps = 0;
-  for (;;) {
+  while (true) {
     const index = chosen.length;
     const [inBase, inSent] = at[index]!;
     if (index === parts.length && inBase === baseline.length && (sent === undefined || inSent === sent.length)) return chosen;

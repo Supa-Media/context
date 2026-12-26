@@ -77,6 +77,7 @@ export function PeekEditor({
     <View style={[styles.body, { height: editorHeight(text, width) }]} testID="task-panel-body">
       <LiveEditor
         value={editor.draft}
+        savedText={editor.baseline}
         editable={editable}
         presence={presence}
         onChange={(next) => (shared?.onChange ?? editing.onChange)(next)}

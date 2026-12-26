@@ -66,7 +66,7 @@ export function runsAround(before: string, after: string, at: number | null): Ru
   return kept > 0 && kept * 2 >= Math.max(before.length, after.length) ? runs : null;
 }
 
-export function refreshNote(view: EditorView, given: string, shared?: SharedDoc | null): void {
+export function refreshNote(view: EditorView, given: string, shared?: Pick<SharedDoc, "placeOf"> | null): void {
   // As the editor holds it: its lines end in `\n` alone, whatever the file's do.
   const drawn = (part: string) => view.state.toText(part).toString();
   const text = drawn(given);

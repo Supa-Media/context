@@ -48,7 +48,7 @@ import { followShowMarkdown } from "./showMarkdown";
 import { pageStyleNonce } from "./styleNonce";
 
 /** A cap on `reported`, for an app that never draws what it is handed. */
-const REPORTS_KEPT = 16;
+const REPORTS_KEPT = 64;
 
 export function mountEditor({
   host,
@@ -136,7 +136,8 @@ export function mountEditor({
           keeps a note nobody else is in behaving exactly as it always did.
         */
         if (!mayPersist({ bound: bound.current, canWrite: presenceRef.current?.canWrite === true })) return;
-        reported.current = [...reported.current.slice(1 - REPORTS_KEPT), text];
+        // The first is what the app last drew, which is where late words are told from (`lateWords.ts`).
+        reported.current = [...reported.current.slice(0, 1), ...reported.current.slice(1).slice(2 - REPORTS_KEPT), text];
         handlers.current.onChange(text);
       },
       onSave: () => {
