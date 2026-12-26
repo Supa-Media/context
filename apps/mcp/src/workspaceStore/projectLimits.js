@@ -36,6 +36,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_project_raised (note_id TEXT PRIMARY KEY, holder TEXT NOT NULL, manager TEXT NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS ws_project_passes (note_id TEXT NOT NULL, pair TEXT NOT NULL, at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS ws_project_passes_note ON ws_project_passes (note_id, at)",
+  "CREATE INDEX IF NOT EXISTS ws_project_passes_at ON ws_project_passes (at)",
 ];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
