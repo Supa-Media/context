@@ -50,10 +50,10 @@ const MEANT = /\/\/\s*note-walk-ok\s*:\s*\S+/i;
 const EVERY_FILE = /^SCAN .*INDEX ws_rows_live_files(?:_at|_id)?\b/;
 
 const LISTING = /\b(?:filesUnder|filesWithin)\s*\(/g;
-/** The projects folder by its name, as the whole first argument: a folder inside it is one project's, and fine. */
-const PROJECTS_LITERAL = /^\s*(["'`])(?:1-)?projects\/?\1\s*(?:,|$)/;
-/** A name as the whole first argument: `name`, `name + "/"`, `${name}/`. */
-const WHOLE_NAME = /^\s*(?:`\$\{\s*([A-Za-z_$][\w$]*)\s*\}\/?`|([A-Za-z_$][\w$]*)(?:\s*\+\s*(["'`])\/\3)?)\s*(?:,|$)/;
+/** The projects folder by its name, as the whole argument: a folder inside it is one project's, and fine. */
+const PROJECTS_LITERAL = /^\s*(["'`])(?:1-)?projects\/?\1$/;
+/** A name as the whole argument: `name`, `name + "/"`, `${name}/`. */
+const WHOLE_NAME = /^\s*(?:`\$\{\s*([A-Za-z_$][\w$]*)\s*\}\/?`|([A-Za-z_$][\w$]*)(?:\s*\+\s*(["'`])\/\3)?)$/;
 /** What gives a name the workspace's projects folder. */
 const GIVES_ROOT = /projectsRoot|jobs\b[^;\n]*\bprojects\b/;
 
@@ -75,10 +75,30 @@ function isProjectsRoot(name, src, at) {
   return given !== null && GIVES_ROOT.test(given);
 }
 
+/** The first of a call's arguments, without brackets around it or an empty string joined to it: the same folder either way. */
+function firstArgument(words) {
+  const { code } = scanSource(words);
+  let depth = 0;
+  let end = 0;
+  for (; end < code.length; end++) {
+    if ("([{".includes(code[end])) depth++;
+    else if (")]}".includes(code[end])) depth--;
+    else if (code[end] === "," && depth === 0) break;
+  }
+  let first = words.slice(0, end).trim();
+  for (let before = null; before !== first; ) {
+    before = first;
+    first = first.replace(/^(["'`])\1\s*\+\s*|\s*\+\s*(["'`])\2$/g, "").trim();
+    if (first.startsWith("(") && closing(scanSource(first).code, 0) === first.length - 1) first = first.slice(1, -1).trim();
+  }
+  return first;
+}
+
 /** Whether `words`, a call's arguments that start at `at`, name the projects folder itself: `${root}/`, `projectsRoot`, or "projects/". */
 function namesProjects(words, src, at) {
-  if (PROJECTS_LITERAL.test(words)) return true;
-  const whole = WHOLE_NAME.exec(words);
+  const first = firstArgument(words);
+  if (PROJECTS_LITERAL.test(first)) return true;
+  const whole = WHOLE_NAME.exec(first);
   return whole !== null && isProjectsRoot(whole[1] ?? whole[2], src, at);
 }
 
@@ -200,6 +220,8 @@ function selfTest() {
     ["the list with its index off", 'facts.projectList({ index: "off" }, sees);\nfacts.projectList({ index: "shadow" }, sees);\nfacts.projectList({ index: undefined }, sees);\nclient.facts({ ask: "projectList", index: "off" });', "list,list,list,list"],
     ["one project's own folder", 'rows.filesUnder("projects/one/");\nrows.filesUnder(`${projectsRoot}/one/`);\nrows.filesUnder(projectsRoot + "/" + name);\nkeys.filter((key) => key.startsWith(`${projectsRoot}/${name}/`));', ""],
     ["the folder and where to start", 'rows.filesUnder(`${projectsRoot}/`, cursor);\nrows.filesUnder(projectsRoot);\nrows.filesUnder("projects/", cursor);', "folder,folder,folder"],
+    ["the folder dressed up", 'rows.filesUnder(("projects/"));\nrows.filesUnder("projects/" + "");\nrows.filesUnder((`${projectsRoot}/`), cursor);\nrows.filesUnder("" + (projectsRoot + "/"));', "folder,folder,folder,folder"],
+    ["one project's folder, dressed up", 'rows.filesUnder(("projects/one/"));\nrows.filesUnder(("projects/") + name);\nrows.filesUnder((projectsRoot + "/") + (name));', ""],
     ["two in one file", 'rows.filesUnder("projects/");\nfacts.projectList({ label }, sees);', "folder,list"],
     ["the whole tree", 'rows.filesUnder("", cursor);\nrows.filesUnder();\nawait listAllKeys(store, "");\nawait listAllNoteKeys(store)', "every,every,every,every"],
     ["every entry a reader sees", "const entries = await visibleEntries(store, scope, rules, overrides);", "every"],
