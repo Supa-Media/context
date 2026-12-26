@@ -6,8 +6,7 @@
  * - **Positions** come from the position notes (`orgChart.js`): id, title, areas, parent and holder. A position's
  *   obligations are its open rows in `ws_obligations` (`obligations.js`): `open`, `overdue` (past
  *   `due_at`), and `working` / `waiting` once obligations carry a claim (`isWorking`, when `obligations.js` exports it;
- *   until then every open one is waiting), `closed7d`, cleared in the last week, and `oldestAt`, when the oldest open
- *   one was asked.
+ *   until then every open one is waiting), and `closed7d`, cleared in the last week.
  * - **Bots** are the cards this reader may open. Status is the card and check-in presence (`botPresence.cjs`:
  *   `online`, `paused`, `offline`, `never`), plus `idle`: online, nothing owed, and no read, answer or close of its own
  *   for `IDLE_AFTER_MS`.
@@ -55,7 +54,7 @@ export const MAX_REPLAY_EVENTS = 5000;
 export const ORG_LIVE_OP = "ws.org.live";
 /** The live office counts obligations cleared this far back (`closed7d`). */
 export const CLOSED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0, oldestAt: null });
+const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0 });
 /** A bot's own acts that count as activity (`botEvents.js`); its check-ins do not. */
 const ACTIVITY_EVENTS = ["read", "answered", "closed"];
 
@@ -155,8 +154,6 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
       else if (workingOf(row, now)) counts.working += 1;
       else counts.waiting += 1;
       if (finite(row.due_at) !== null && Number(row.due_at) < now) counts.overdue += 1;
-      const opened = finite(row.opened_at);
-      if (opened !== null && (counts.oldestAt === null || opened < counts.oldestAt)) counts.oldestAt = opened;
       owed.set(position, counts);
     }
     // Cleared in the last week, for the office's bottleneck card (a done rate).

@@ -22,7 +22,6 @@ import { atName } from "./format";
 import { isOwnWorkspace, railGroup } from "./rail";
 import { useTrashRoute } from "./trash/TrashRouteContext";
 import { useMailRoute } from "./mailPage/MailRouteContext";
-import { useOrgRoute } from "./orgPage/OrgRouteContext";
 import { useVaultRoute } from "./vault/route";
 import { selectedContext, type ConsoleData } from "./types";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
@@ -93,7 +92,6 @@ export type SwitcherMenuId =
   | "shared"
   | "trash"
   | "mail"
-  | "org"
   | "vault"
   | "chaos";
 
@@ -189,7 +187,6 @@ export function SwitcherMenu({
   const colors = useColors();
   const trash = useTrashRoute();
   const mail = useMailRoute();
-  const org = useOrgRoute();
   const vault = useVaultRoute();
   const chaosView = useChaosView();
   const triggerRef = useRef<View>(null);
@@ -347,7 +344,6 @@ export function SwitcherMenu({
     ...(vault !== undefined ? [{ id: "vault", label: "Vault", leading: glyph("key"), testID: "switcher-vault" }] : []),
     // Mail, which a pointer layout opens from under the map on the right rail (the owner's boards, 2026-11-25).
     ...(phone && mail !== undefined ? [{ id: "mail", label: "Agent Mail", leading: glyph("robot"), testID: "switcher-mail" }] : []),
-    ...(phone && org !== undefined ? [{ id: "org", label: "Organization", leading: glyph("people"), testID: "switcher-org" }] : []),
     /*
       The phone's Folders page lost its Trash and Chaos lines to board 2 of
       meeting-2026-10-17/phone-inbox (Dev2: "EXACTLY like the mockups"), so
@@ -456,7 +452,6 @@ export function SwitcherMenu({
     else if (id === "settings") onOpenSettings?.();
     else if (id === "trash") trash?.openTrash();
     else if (id === "mail") mail?.openMail();
-    else if (id === "org") org?.openOrg();
     else if (id === "vault") vault?.openVault();
     else if (id === "chaos") chaosView?.openPanel("sheet");
     else if (id === "invite") onInviteFriends?.();

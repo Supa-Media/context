@@ -549,7 +549,7 @@ describe("names a service must not hand out", () => {
 
   test("spellings of the official context pinned into every account's list", () => {
     // `mail`: Agent Mail's own address is `/mail/…`, where a website of that name would be.
-    for (const name of ["mail", "org", "contextlc", "contexts", "the-context", "getcontext", "context-team", "context-support", "context-official"]) {
+    for (const name of ["mail", "contextlc", "contexts", "the-context", "getcontext", "context-team", "context-support", "context-official"]) {
       refuses(name);
     }
   });

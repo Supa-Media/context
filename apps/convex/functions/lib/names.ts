@@ -157,9 +157,6 @@ const TOP_LEVEL_ONLY_NAMES: readonly string[] = [
   // same domain: a workspace called this would publish over everyone's mail. `mail@` the apex reads as ours too.
   "mail",
 
-  // The Organization app's own address, `context.lc/org/<workspace>`, for the same reason.
-  "org",
-
   // The plural of a reserved word. `brain`/`brains` and `workspace`/
   // `workspaces` are reserved as pairs above; `context` was not, and
   // `@contexts` reads as the product's own index of them.

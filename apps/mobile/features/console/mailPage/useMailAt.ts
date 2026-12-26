@@ -17,7 +17,7 @@ export function useMailAt(pathname: string): MailAddress | null {
 /** Pages the console draws where a note would be. Each is a word in the note's own address, so mail's is left for it. */
 const PAGES = ["map", "trash", "org"] as const;
 
-/** The console's router. From an address of Agent Mail's or the Organization app's, opening the map, the trash or the org chart goes back to the console first. */
+/** The console's router. From a mail address, opening the map, the trash or the org chart goes back to the console first. */
 export function useMailRouter(router: ConsoleRouter, slug: string | null, behind: string | null, cleanUrls: boolean): ConsoleRouter {
   return useMemo(() => {
     if (slug === null) return router;

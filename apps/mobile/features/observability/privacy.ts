@@ -36,10 +36,10 @@ const CONTEXT_PATH = /(\/console\/)[^/?#\s]+/gi;
 // `/tex/group/<words>`, the words that name a group chat's home, as one.
 const TEX_HANDLE = /(\/tex\/)(?:group\/)?[^/?#\s]+/gi;
 // `/note/@slug/<path>` — everything after the keyword, not just the handle.
-// Agent Mail's `/mail/<slug>/<path>` and the Organization app's `/org/<slug>?area=` are the same, and a query can hold a search.
+// Agent Mail's `/mail/<slug>/<path>` is the same, and its query can hold a search.
 // This route carries a whole note path, which `CONTEXT_PATH`'s one-segment
 // shape would leave standing from the second segment on.
-const NOTE_ADDRESS = /(\/(?:note|mail|org)\/)[^\s"'`)\]}>]*/gi;
+const NOTE_ADDRESS = /(\/(?:note|mail)\/)[^\s"'`)\]}>]*/gi;
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 /*
   A URL fragment's value, whatever it is named.
@@ -108,7 +108,7 @@ export function telemetryRoute(pathname: string): string {
   // else — including every segment after these — falls to the allowlist below,
   // which is what actually decides.
   const named = [...parts];
-  if ((named[0] === "console" || named[0] === "mail" || named[0] === "org" || named[0] === "note") && named.length >= 2) {
+  if ((named[0] === "console" || named[0] === "mail" || named[0] === "note") && named.length >= 2) {
     named[1] = ":context";
   }
   if (named[0] === "tex" && named[1] === "group" && named.length >= 3) named[2] = ":context";

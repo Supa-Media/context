@@ -77,9 +77,7 @@ export function positionOfNote({ path, properties: props }, numbered) {
   }
   // Who a person-held seat says holds it, for a page to name them: `actor` is their account, which no page shows.
   const handle = props.kind === "human" && actor ? [field(props.holder), actor].find((name) => HANDLE.test(name ?? "")) : undefined;
-  // Its place among the positions beside it, where somebody put them in order (the Organization app). Nothing decides by it.
-  const order = Number.parseFloat(props.order);
-  return { id, title: field(props.title) ?? id, kind: props.kind, actor, parent, areas: [], metrics: [], path, ...(handle ? { handle } : {}), ...(Number.isFinite(order) ? { order } : {}), ...(pos ? { aliases: [named] } : {}) };
+  return { id, title: field(props.title) ?? id, kind: props.kind, actor, parent, areas: [], metrics: [], path, ...(handle ? { handle } : {}), ...(pos ? { aliases: [named] } : {}) };
 }
 
 /**

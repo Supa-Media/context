@@ -51,7 +51,7 @@ import { MapPage } from "../../map/live/ui/MapPageEntry";
 import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { useMailSlot } from "../../mailPage/MailSlot";
-import { useOrgAppSlot } from "../../orgApp/OrgAppSlot";
+import { useOrgSlot } from "../../orgPage/OrgSlot";
 import { useVaultPage } from "../../vault/VaultPage";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
@@ -260,7 +260,7 @@ export function BrowseDocument({
   const mapRoute = useMapRoute();
   const trashRoute = useTrashRoute();
   const mailSlot = useMailSlot(compact, files.select, { presence, folderLists }); // The Mail page, in this slot
-  const orgSlot = useOrgAppSlot(compact, { ...(folderPage === undefined ? {} : { host: folderPage }), listings: folderNesting, onSelect: files.select }); // The Organization app, in this slot
+  const orgSlot = useOrgSlot(compact, { ...(folderPage === undefined ? {} : { host: folderPage }), listings: folderNesting, onSelect: files.select }); // `?org=1`: the Org chart page, in this slot
   const vaultPage = useVaultPage();
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();

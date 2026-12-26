@@ -54,8 +54,6 @@ export interface MetricNote {
   readonly empty: string;
   /** `hold: last`: a current period with no rows reads as the newest earlier period with a value (the engine's `held`). */
   readonly hold: boolean;
-  /** `short:`, the few words it goes by beside its number on the org chart ("Active" for Active humans), or "". */
-  readonly short?: string;
   readonly parsed: ParsedFormula;
 }
 
@@ -81,7 +79,6 @@ export function metricOf(note: ListNote): MetricNote {
     on: textOf(note.properties.on),
     empty: textOf(note.properties.empty).slice(0, 40),
     hold: textOf(note.properties.hold).toLowerCase() === "last",
-    short: textOf(note.properties.short).slice(0, 24),
     parsed: parse(formula),
   };
 }

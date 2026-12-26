@@ -10,10 +10,8 @@ The right rail is one column of buttons split by a rule:
 
 - **Above the rule** (after the panel toggle, which is the panel's own control
   and not an app): **full-page apps**, drawn where the note is: search, the live
-  map, Agent Mail and the Organization app (`/org/<workspace>`, Seyi,
-  2026-12-25; [organization-app](./organization-app.md)). The older org page was
-  taken off the rail on 2026-12-16, and the app is back on it because it is now
-  used every day beside Mail. A click in the left sidebar leaves them
+  map, Agent Mail, and the org chart (`?org=1`, added for Supa HQ by Dev2,
+  2026-12-16). A click in the left sidebar leaves them
   (`layout/leaveFullPage.ts`).
 - **Below the rule**: **side-panel apps**, opened in the panel beside the page,
   never replacing it: Calendar (Meetings), Tex, the vault, Computers, an area's

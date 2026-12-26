@@ -10,7 +10,7 @@ import { useReadNote } from "../../files/useReadNote";
 import { useWriteNote } from "../../files/useWriteNote";
 import { positionName, type Position } from "./projectAuthority";
 
-export type PositionNote = Position & { path?: string; etag?: string; noteWritable?: boolean; handle?: string; order?: number };
+export type PositionNote = Position & { path?: string; etag?: string; noteWritable?: boolean };
 export type EditablePositionNote = PositionNote & { path: string; etag: string };
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // A position is a folder whose about.md is its note; a flat `<slug>.md` not yet moved still edits in place.

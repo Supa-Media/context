@@ -6,7 +6,7 @@ import { ASIDE_TABS, type AsideTab } from "./tabs";
  * **Above the rail's rule, full-page apps; below it, side-panel apps** (Dev,
  * 2026-11-26, a standing rule: "above the line these should be full page apps,
  * below the line side panel apps"). A full-page app is drawn where the note is
- * (the map, Agent Mail, the Organization app) and a click in the left sidebar leaves it
+ * (the map, Agent Mail) and a click in the left sidebar leaves it
  * (`layout/leaveFullPage.ts`). A side-panel app opens in the panel beside the
  * page and never replaces it (Calendar, Tex, Computers, the vault, an area's
  * bot, the map's Activity and Note).
@@ -30,9 +30,8 @@ export const RAIL_PAGE_APPS = [
   "search",
   "map",
   "mail",
-  // The Organization app, on its own address beside Mail's (Seyi, 2026-12-25, who had taken the old org page off the rail
-  // on 2026-12-16).
-  "org",
+  // The org is no longer a rail app: it opens with the organization folder (Dev2, 2026-12-16: "I don't think it should be
+  // an app on the right side").
 ] as const;
 
 export type RailPageApp = (typeof RAIL_PAGE_APPS)[number];

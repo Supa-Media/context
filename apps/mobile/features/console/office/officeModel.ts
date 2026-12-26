@@ -20,8 +20,6 @@ export interface OrgLivePosition {
     overdue: number;
     /** Obligations this seat closed in the last seven days, when the read carries it. */
     closed7d?: number;
-    /** When the oldest open one was asked (epoch ms), when the read carries it. */
-    oldestAt?: number | null;
   };
   /** The people's seats this seat holds an acting assistant power for, when it holds any. */
   assists?: readonly string[];

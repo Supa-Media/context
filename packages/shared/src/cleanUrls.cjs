@@ -40,7 +40,6 @@ const PROTECTED_TOP_LEVEL_SEGMENTS = Object.freeze(
     // Core app & platform routes
     "console",
     "mail",
-    "org",
     "s",
     "note",
     "p",

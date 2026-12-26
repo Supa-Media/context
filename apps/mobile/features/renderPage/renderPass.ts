@@ -12,8 +12,8 @@
  */
 
 export const RENDER_PASS_PROVIDER = "render-pass";
-/** The console, and Agent Mail and the Organization app over it. */
-const OURS = /^\/(?:console|mail|org)\//;
+/** The console, and Agent Mail over it. */
+const OURS = /^\/(?:console|mail)\//;
 const PASS_SHAPE = /^[0-9a-f]{64}$/;
 
 export interface RenderPass {

@@ -64,7 +64,6 @@ export const ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   "not-me",
   "note",
   "onboarding",
-  "org",
   "preview",
   "privacy",
   "render",

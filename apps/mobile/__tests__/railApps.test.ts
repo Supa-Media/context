@@ -103,10 +103,8 @@ describe("the rail's rule: full pages above, side panels below", () => {
     expect(r.onUnfold).not.toHaveBeenCalled();
     expect(r.map.toggle).toHaveBeenCalledTimes(1);
     expect(r.mail.toggle).toHaveBeenCalledTimes(1);
-    // The Organization app is on the rail beside Mail (Seyi, 2026-12-25).
-    r.press("aside-strip-org");
-    expect(r.org.toggle).toHaveBeenCalledTimes(1);
-    expect(r.onUnfold).not.toHaveBeenCalled();
+    // The org is not a rail app: it opens with the organization folder (Dev2, Dec 16).
+    expect(r.order).not.toContain("aside-strip-org");
     expect(r.onSearch).toHaveBeenCalledTimes(1);
     r.press("aside-tab-tex");
     expect(r.onUnfold).toHaveBeenCalledWith("tex");
@@ -115,7 +113,7 @@ describe("the rail's rule: full pages above, side panels below", () => {
   test("no app is on both sides, and every full page but search is one a sidebar click leaves", () => {
     for (const app of RAIL_PAGE_APPS) expect(RAIL_PANEL_APPS).not.toContain(app);
     // `leaveFullPages` closes these; search is the ⌘K palette, which closes itself.
-    const left: Record<Exclude<(typeof RAIL_PAGE_APPS)[number], "search">, keyof FullPages> = { map: "map", mail: "mail", org: "org" };
+    const left: Record<Exclude<(typeof RAIL_PAGE_APPS)[number], "search">, keyof FullPages> = { map: "map", mail: "mail" };
     expect(Object.keys(left).sort()).toEqual(RAIL_PAGE_APPS.filter((app) => app !== "search").sort());
   });
 });

@@ -69,22 +69,18 @@ const decoded = (value: string): string => {
  * are the address's alone; before the router can say it, the path says whether a note is named at all.
  */
 export function mailParamsAt(pathname: string, merged: MailParams, focused?: HeldRoute): MailParams {
-  const own = paramsUnder("mail", merged, focused);
-  if (pathname.split("/").filter(Boolean).length > 2) return own;
-  const { note: _, ...rest } = own;
-  return rest;
-}
-
-/** The params of the route on screen when it is one of `root`'s, else `merged`. */
-export function paramsUnder(root: string, merged: MailParams, focused?: HeldRoute): MailParams {
   let { name, params } = focused ?? {};
   while (params !== undefined && "screen" in params && typeof params.screen === "string") {
     name = params.screen;
     params = "params" in params && typeof params.params === "object" ? (params.params ?? undefined) : undefined;
   }
-  return name?.startsWith(`${root}/`) === true && params !== undefined
-    ? Object.fromEntries(Object.entries(params as MailParams).map(([key, value]) => [key, Array.isArray(value) ? value.map(decoded) : typeof value === "string" ? decoded(value) : undefined]))
-    : merged;
+  const own =
+    name?.startsWith("mail/") === true && params !== undefined
+      ? Object.fromEntries(Object.entries(params as MailParams).map(([key, value]) => [key, Array.isArray(value) ? value.map(decoded) : typeof value === "string" ? decoded(value) : undefined]))
+      : merged;
+  if (pathname.split("/").filter(Boolean).length > 2) return own;
+  const { note: _, ...rest } = own;
+  return rest;
 }
 
 /** What an address asks for. Anything in it that isn't one of these is dropped, never guessed at. */

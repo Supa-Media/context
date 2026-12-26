@@ -79,8 +79,8 @@ test("each position carries its holder and what it owes, in notes the reader may
   w.owed.open({ source: "review", noteId: "note-b", thread: "r1", owedBy: "pos-1", at: NOW - 10 * MIN });
   const live = read(w);
   const byId = Object.fromEntries(live.positions.map((p) => [p.id, p]));
-  assert.deepEqual(byId["pos-2"].obligations, { open: 2, working: 0, waiting: 2, blocked: 0, overdue: 1, closed7d: 0, oldestAt: NOW - 60 * MIN });
-  assert.deepEqual(byId["pos-1"].obligations, { open: 1, working: 0, waiting: 1, blocked: 0, overdue: 0, closed7d: 0, oldestAt: NOW - 10 * MIN });
+  assert.deepEqual(byId["pos-2"].obligations, { open: 2, working: 0, waiting: 2, blocked: 0, overdue: 1, closed7d: 0 });
+  assert.deepEqual(byId["pos-1"].obligations, { open: 1, working: 0, waiting: 1, blocked: 0, overdue: 0, closed7d: 0 });
   assert.deepEqual(byId["pos-2"].holder, { handle: "planner", kind: "bot", status: "online" });
   assert.deepEqual(byId["pos-1"].holder, { handle: "user-chief", kind: "human" });
   assert.equal(byId["pos-6"].holder, null);
@@ -94,7 +94,7 @@ test("a note the reader cannot open is not counted", () => {
   const w = world();
   w.owed.open({ source: "mail", noteId: "note-secret", thread: "t1", position: "pos-3", owedBy: "builder", at: NOW - MIN });
   const live = read(w);
-  assert.deepEqual(live.positions.find((p) => p.id === "pos-3").obligations, { open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0, oldestAt: null });
+  assert.deepEqual(live.positions.find((p) => p.id === "pos-3").obligations, { open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0 });
   // And it does not keep its handler from reading idle.
   assert.equal(live.bots.find((b) => b.handle === "builder").status, "idle");
 });

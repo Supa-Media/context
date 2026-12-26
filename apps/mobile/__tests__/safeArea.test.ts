@@ -435,8 +435,6 @@ const ROUTES: Record<string, Coverage> = {
   "(app)/(workspace)/console/[slug]/[...note].tsx": { kind: "framed" },
   "(app)/(workspace)/mail/index.tsx": { kind: "gate", mount: () => createElement(requireRoute("(app)/(workspace)/mail/index.tsx")) },
   "(app)/(workspace)/mail/[slug]/index.tsx": { kind: "framed" },
-  "(app)/(workspace)/org/index.tsx": { kind: "gate", mount: () => createElement(requireRoute("(app)/(workspace)/org/index.tsx")) },
-  "(app)/(workspace)/org/[slug]/index.tsx": { kind: "framed" },
   "(app)/(workspace)/mail/[slug]/[...note].tsx": { kind: "framed" },
   /*
     A `<Redirect>` and nothing else since settings became an overlay — which

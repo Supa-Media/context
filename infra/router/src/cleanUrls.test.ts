@@ -224,16 +224,6 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       for (const kept of ["/mail/lumio", "/mail/lumio/Projects/Plan.md?view=asks", "/mail/@lumio/Plan%20B.md", "/mail", "/console/lumio?mail=0"]) expect([kept, route(makeUrl(kept), null, null, { cleanUrls: true }).kind]).toEqual([kept, "proxy"]);
     });
 
-    it("moves the org chart's old address to the Organization app's, and writes the workspace one way", () => {
-      for (const [from, to] of [
-        ["/console/@lumio?org=1", `${ORIGIN}/org/lumio`],
-        ["/org/@Lumio/?view=office", `${ORIGIN}/org/lumio?view=office`],
-        ["/org/%40lumio/anything", `${ORIGIN}/org/lumio`],
-      ] as const)
-        expect(route(makeUrl(from), null, null, { cleanUrls: true })).toEqual({ kind: "redirect", location: to });
-      for (const kept of ["/org/lumio", "/org/lumio?seat=pos-3", "/org", "/console/lumio?org=0"]) expect([kept, route(makeUrl(kept), null, null, { cleanUrls: true }).kind]).toEqual([kept, "proxy"]);
-    });
-
     it("leaves the path to the app with the flag off", () => {
       expect(route(makeUrl("/console/@lumio/settings"))).toEqual({
         kind: "proxy",
