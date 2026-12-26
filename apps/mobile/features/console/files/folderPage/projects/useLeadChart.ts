@@ -1,8 +1,8 @@
 /**
- * The org chart behind the Projects List's Lead menu (`projectLeads.ts`): the read the Org page makes. The
- * chart last read is kept, so coming back draws the menu at once, and is asked for again when it is over five minutes
+ * The org chart behind the Projects page's Leads and Areas (`projectFocus.ts`): the read the Org page makes. The
+ * chart last read is kept, so coming back draws them at once, and is asked for again when it is over five minutes
  * old. It is forgotten with the page cache, so signing out leaves nothing for the next account. A
- * workspace with no chart, or a reader it is not shown to, has no Lead menu.
+ * workspace with no chart, or a reader it is not shown to, has the ranked List instead.
  */
 
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -77,7 +77,7 @@ export function useLeadChart(read: LeadChartRead | undefined, workspaceId: strin
           kept.set(workspaceId, { chart, at: Date.now(), generation });
           if (current) landed();
         },
-        // The last chart read stands; with none, the list is drawn whole and offers no Lead menu.
+        // The last chart read stands; with none, the page is the ranked List.
         () => undefined,
       )
       .finally(settle);

@@ -111,7 +111,7 @@ export interface FixtureParams {
   skip?: string | string[];
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
-  /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
+  /** `screen=projects`: `list`, `board`, `lanes` or `areas` opens the page in that view (with `redesign=1`, Lanes is there). */
   /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. `screen=rail-frame&at=computers`: the computer whose row starts open, or `add`. */
   open?: string | string[];
   /** `screen=rail-frame&at=computers`: the panel's state, `empty`, `failed`, `states` or `long` (`ComputersPanelFixture.tsx`). */
@@ -159,6 +159,8 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
+  /** `screen=projects` with `redesign=1`: `1` gives it an org chart, so its views are Leads, Areas and Board. */
+  leads?: string | string[];
   /** `screen=projects`: `1` draws the project panel's Comments over the Harbor refit's threads (`projects.comments`). */
   comments?: string | string[];
   failed?: string | string[];
@@ -167,7 +169,7 @@ export interface FixtureParams {
   surface?: string | string[];
   /** `screen=tex-page`: which chat, sub-page or job it opens on. */
   chat?: string | string[];
-  /** `screen=tex-page`: a view; `screen=projects`: `list`, `board` or `lanes`, the view the page opens in. */
+  /** `screen=tex-page`: a view; `screen=projects`: `list`, `board`, `lanes` or `areas`, the view the page opens in. */
   view?: string | string[];
   job?: string | string[];
 }
@@ -222,11 +224,12 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
+        leads={first(params.leads) === "1"}
         comments={first(params.comments) === "1"}
         lifecycle={first(params.lifecycle) === "1"}
         noInbox={first(params.noinbox) === "1"}
         parked={first(params.parked) === "1"}
-        {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
+        {...(view === "list" || view === "board" || view === "lanes" || view === "areas" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />
     );
