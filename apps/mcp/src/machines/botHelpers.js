@@ -77,8 +77,8 @@ async function usable(id, { env, workspaceId, bot, onlyMine }) {
 }
 
 /** A computer of the bot's own person that would take it now, or null. */
-async function anyOwn(body, { env, workspaceId, bot, dedicated, whole }) {
-  const free = await call(env, workspaceId, "ws.machine.forBot", { bot, machineId: ANY, tool: body.tool, folder: body.folder, dedicated, kind: body.kind, weight: body.weight, ...whole });
+async function anyOwn(body, { env, workspaceId, bot, dedicated, whole, turn }) {
+  const free = await call(env, workspaceId, "ws.machine.forBot", { bot, machineId: ANY, tool: body.tool, folder: body.folder, dedicated, kind: body.kind, weight: body.weight, ...(turn ? { starting: true } : {}), ...whole });
   return (free?.machines ?? []).find((machine) => machine.ownerId === bot.ownerId)?.id ?? null;
 }
 
@@ -175,7 +175,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     run: { kind: "helper", ...key, bot },
     deadline: partDeadline(body.deadline, now()),
     // Picked only once a repeat has found its own run: the computer it is on may have no room for another.
-    place: machineId === ANY ? () => anyOwn(body, { env, workspaceId, bot, dedicated: needs, whole }) : async () => machineId,
+    place: machineId === ANY ? () => anyOwn(body, { env, workspaceId, bot, dedicated: needs, whole, turn }) : async () => machineId,
     kept,
     mint: ({ long }) => helperGrant({ env, session, controlPlane, card, owner: card.owner.replace(/^@/, ""), bot: name, long }, deps),
     fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, ...boxed, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { owner: card.owner.replace(/^@/, ""), repos: environment.repos ?? [] } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
