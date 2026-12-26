@@ -6,7 +6,7 @@ export type WhyKind = "card" | "budget" | "limit" | "stopped" | "sign-in" | "acc
 export interface BotWork {
   thread: string;
   /** A reply on its way beside the run, the run it was started for, a claim the run holds, or a run that ended badly. */
-  how: "quick" | "run" | "main" | "stopped";
+  how: "quick" | "run" | "main" | "stopped" | "waiting";
   since: number;
   until: number;
   /** What it says it is doing. */

@@ -46,6 +46,11 @@ export function asksTaken(json) {
 /** What the run going now is for. */
 export const asksOn = (json) => read(json).filter((each) => each.on === 1).map(place);
 
+/** All the people's threads still in the queue, including a run being retried. */
+export function asksWaiting(json) {
+  return read(json).map(place).filter((each, index, list) => list.findIndex((one) => same(one, each)) === index);
+}
+
 /** What came since it started, for the run after it. */
 export const asksLeft = (json) => JSON.stringify(read(json).filter((each) => each.on === 0));
 

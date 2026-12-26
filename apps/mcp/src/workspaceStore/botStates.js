@@ -76,13 +76,13 @@ export function botStates(store, { now = Date.now } = {}) {
      * A bot's run on a computer: `since` when it started and the `on` threads it is for, or `since` null once it is
      * over, with the threads it left `stopped`. False for a bot whose card is not a computer's: another says how it is.
      */
-    atComputer({ bot, since = null, on = [], stopped = [] }) {
+    atComputer({ bot, since = null, on = [], stopped = [], waiting = [], waitingSince = null }) {
       const card = store.areaRoutines?.bots?.cardOfMail?.(bot) ?? null;
       if (card === null || !runsOnComputer(card.props)) return false;
       const name = cardMailName(card);
       const at = now();
       const work = placed(since === null
-        ? stopped.map((each) => ({ ...each, how: "stopped", since: at, until: at + STOPPED_KEPT_MS }))
+        ? [...stopped.map((each) => ({ ...each, how: "stopped", since: at, until: at + STOPPED_KEPT_MS })), ...waiting.map((each) => ({ ...each, how: "waiting", since: waitingSince ?? at, until: at + AT_COMPUTER_KEPT_MS }))]
         : on.map((each) => ({ ...each, how: "run", since, until: at + AT_COMPUTER_KEPT_MS })));
       // What earlier runs left stays until a run takes that thread up.
       const before = JSON.parse(rowOf(name)?.work ?? "[]").filter((each) => each.how === "stopped" && each.until > at && !work.some((one) => one.thread === each.thread));
