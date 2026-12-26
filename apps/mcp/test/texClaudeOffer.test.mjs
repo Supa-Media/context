@@ -17,4 +17,8 @@ assert.equal(await read({ access: { claudeOffer: { ...store.access.claudeOffer, 
 assert.equal(await read({ access: { claudeOffer: { ...store.access.claudeOffer, connection: async () => "unknown" } } }), false);
 assert.equal(await read({ access: { claudeOffer: { ...store.access.claudeOffer, get: async () => { throw Error("unavailable"); } } } }), false);
 assert.equal(await read({}), false);
+// Exercise the real person client: a malformed response is not an empty history.
+const { personAccessClient } = await import("../src/workspaceStore/personClient.js");
+const access = personAccessClient(async (op) => op.endsWith("connection") ? { connection: "none" } : {}, "team-person");
+assert.equal(await read({ access }), false);
 console.log("Tex Claude offer read checks passed");

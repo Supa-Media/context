@@ -49,7 +49,9 @@ export function personAccessClient(ask, personalWorkspaceId) {
   // Only a trusted gateway action that established the event's source may
   // write this record. Never pass model-supplied event claims through here.
   access.claudeOffer = {
-    get: async () => (await call(CLAUDE_OFFER_OPS.GET)).record ?? null,
+    // Only an explicit null from the person object proves there is no record.
+    // A missing field must remain unknown and cannot authorize another offer.
+    get: async () => (await call(CLAUDE_OFFER_OPS.GET))?.record,
     connection: async () => (await call(CLAUDE_OFFER_OPS.CONNECTION)).connection ?? "unknown",
     record: async (event) => (await call(CLAUDE_OFFER_OPS.RECORD, { event })).record ?? null,
   };
