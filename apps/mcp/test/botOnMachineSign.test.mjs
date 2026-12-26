@@ -55,6 +55,21 @@ test("a thread it is on is told only to someone who may read that note", async (
   assert.doesNotMatch(JSON.stringify(s.see("lin")), new RegExp(HR_NOTE));
 });
 
+test("an offline computer tells the sender after ten minutes and clears the notice when it reconnects", async () => {
+  const s = await signed();
+  await s.w.away(s.server);
+  await s.send(HR);
+  assert.equal(s.see().work, undefined);
+  s.clock.at += 10 * MINUTE;
+  await s.w.computers.run();
+  assert.deepEqual(s.see().work.map(({ thread, how }) => [thread, how]), [[HR_THREAD, "waiting"]]);
+  assert.equal(s.see("lin").work, undefined, "a reader without the note cannot see the thread");
+  const back = await s.w.connect(s.machine);
+  assert.deepEqual(s.see().work.map(({ thread, how }) => [thread, how]), [[HR_THREAD, "run"]]);
+  await s.end(back, "finished");
+  assert.equal(s.see().work, undefined);
+});
+
 test("a run that failed leaves Stopped on the thread, until a run takes it up again", async () => {
   const s = await signed();
   await s.send(TEAM);

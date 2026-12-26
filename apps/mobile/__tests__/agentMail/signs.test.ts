@@ -84,6 +84,13 @@ describe("at work", () => {
 });
 
 describe("not at work", () => {
+  test("a computer waiting notice belongs only to the unanswered sender's thread", () => {
+    const waiting = { work: [work({ how: "waiting" })] };
+    expect(sign([mine], waiting)).toEqual({ words: "Waiting for a computer", kind: "waiting", marked: false, until: ms(27) });
+    expect(sign([mine, theirs], waiting).words).toBeNull();
+    expect(sign([mine], waiting, ms(27)).words).toBeNull();
+    expect(sign([mine], { work: [work({ how: "waiting", thread: "n:t_2" })] }).words).toBeNull();
+  });
   test("Stopped, until it is answered or asked again", () => {
     const stopped = { here: true, work: [work({ how: "stopped", since: ms(18), until: ms(59) })] };
     expect(sign([mine], stopped, ms(20))).toEqual({ words: "Stopped", kind: "stopped", marked: true, until: ms(59) });

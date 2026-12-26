@@ -12,7 +12,7 @@ import { nameOf, messageTime } from "./words";
 export type BotNow = Partial<Pick<BotSign, "here" | "word" | "until" | "work">>;
 
 export interface ThreadSign {
-  kind: "working" | "paused" | "stopped" | "late";
+  kind: "working" | "paused" | "stopped" | "late" | "waiting";
   words: string;
   /** The bot it is about. */
   party: MailParty;
@@ -60,7 +60,7 @@ export function threadSign({ thread, closed, talk, me, bots, now }: { thread: st
     if (work === undefined) continue;
     again(work.until);
     // Its answer ends what was only for the answer; "on it" is not one.
-    if (work.how === "stopped" || (work.how !== "main" && last.from === party.id && last.kind !== "ack")) continue;
+    if (work.how === "stopped" || work.how === "waiting" || (work.how !== "main" && last.from === party.id && last.kind !== "ack")) continue;
     // A run can be older than the message it is on: the time counts from whichever came last.
     const asked = [...talk].reverse().find((each) => each.from !== party.id);
     const since = Math.max(work.since, asked === undefined ? 0 : Date.parse(asked.at));
@@ -70,6 +70,7 @@ export function threadSign({ thread, closed, talk, me, bots, now }: { thread: st
   const asked = last.from === me && last.unsent === undefined ? of.find((each) => each.party.id === last.to) : undefined;
   if (asked === undefined) return { sign: null, until };
   const { party, work, now: bot } = asked;
+  if (work?.how === "waiting") return { sign: { kind: "waiting", words: "Waiting for a computer", party, marked: false }, until };
   if (work?.how === "stopped" && work.since >= Date.parse(last.at)) return { sign: { kind: "stopped", words: "Stopped", party, marked: true }, until };
   if (bot.word === "paused") {
     // A used-up budget or limit says when it ends; a pause somebody pressed does not.

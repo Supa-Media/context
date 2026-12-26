@@ -25,7 +25,7 @@ const PROBLEMS = Object.freeze({ limit: "paused", stopped: "stopped", "sign-in":
 const MAX_WORK = 20;
 const MAX_STEP = 80;
 /** How a bot is on a thread (`infra/bot-runner/src/workSignal.js`). */
-const WORK_HOW = Object.freeze(["quick", "run", "main", "stopped"]);
+const WORK_HOW = Object.freeze(["quick", "run", "main", "stopped", "waiting"]);
 
 const time = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
 const words = (value, max) => (typeof value === "string" && value.trim() !== "" && value.length <= max ? value.trim() : null);
