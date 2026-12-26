@@ -495,6 +495,24 @@ test("a bot's own turn starts on its owner's computer, on a grant of its own, an
   assert.deepEqual([await tools.list(), await tools.call("start_thread", {})], [[], null]);
 });
 
+test("a bot's own turn starts on a server whose long work has all its places, and takes none of them", async () => {
+  // Four threads: three long runs at once. A bot's own turn reaches the runner as a helper, and is no long work.
+  const s = await approve(await setup({ mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, memoryMb: 131_072, sizedRuns: true, keepsMb: 2048, cores: 4 } }), "ledger");
+  const own = (n, machineId) => s.ask("assign", turnOf({ turnId: `bot_${String(n).padStart(16, "0")}`, machineId }), turnBot());
+  assert.equal((await own(1, "any")).ok, true);
+  const helpers = [];
+  for (let n = 0; n < 3; n += 1) helpers.push(await s.ask("assign", s.helper({ jobId: `t_${n}` })));
+  assert.deepEqual(helpers.map(({ ok }) => ok), [true, true, true]);
+  assert.equal((await s.ask("assign", s.helper({ jobId: "t_4" }))).code, "busy");
+  assert.equal((await own(2, "any")).ok, true);
+  assert.equal((await own(3, "mac_nora")).ok, true);
+  assert.equal((await s.ask("assign", s.helper({ jobId: "t_5" }))).code, "busy");
+  s.w.machines.end(helpers[0].runId, { outcome: "finished" });
+  assert.equal((await s.ask("assign", s.helper({ jobId: "t_6" }))).ok, true);
+  // It may still use as much memory as heavy work.
+  assert.equal(s.w.machines.liveRuns("mac_nora").filter((run) => run.turn !== undefined).every((run) => run.memoryMb === 6144), true);
+});
+
 test("nobody else is shown a turn's thread tools or has a call taken", async () => {
   const w = await setup();
   const said = await w.ask("assign", turnOf(), turnBot());

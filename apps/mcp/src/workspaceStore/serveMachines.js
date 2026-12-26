@@ -122,8 +122,8 @@ function assign(store, fields) {
     : node
       ? { ...asked, fromOwner: true, tool: fields.tool, folder: fields.kind === "turn" ? WORK_FOLDER : (fields.folder ?? WORK_FOLDER), computerUse: false }
       : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
-  // Whatever asks, a turn is light and work that says nothing is heavy (`machineRoom.js`).
-  const size = { kind: fields.kind, weight: fields.weight };
+  // Whatever asks, a person's turn is light and work that says nothing is heavy; a bot's own turn has the turns' room (`machineRoom.js`).
+  const size = { kind: fields.kind, weight: fields.weight, turn: fields.turn };
   const held = machines.admit(machineId, { ...ask, ...size }, machineSockets.online(machineId));
   if (held?.code === "ask_first") {
     const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName, chatKey: fields.chatKey });

@@ -68,6 +68,8 @@ A computer its owner marked as kept for their own bots (`dedicated`) is counted 
 - **Long work, everything but a turn, stops at three for every four threads** (2026-12-26), so 12 on 16 threads. A server
   ran out of processor long before memory: 90% busy with 12 long tasks at once, 15 of 125 GB used. What is over waits, as
   for memory. A computer whose threads aren't known has no such limit.
+- **A bot's own turn is a turn here,** though its runner is sent it as a helper, with 6 GB as its most. It has the quick
+  turns' room and takes none of the long work's places.
 - **Heavy work starts only where its whole 6 GB is really free, and the system's share besides.** So a server whose runs
   have grown takes no more until some end.
 - **A small computer with nothing running takes one heavy run,** or it would never take any.
