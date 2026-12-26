@@ -38,7 +38,7 @@ export interface FolderNotesPage {
   cursor: string | null;
   missing: string[];
   /** A level listing's lifecycle sheets with their words; absent from a server that does not carry them. */
-  sheets?: { path: string; text: string | null; indexed?: true }[];
+  sheets?: { path: string; text: string | null; indexed?: true; etag?: string }[];
 }
 
 /** Pages of a folder read from the table, at most: a bound on a loop, not on a folder. */
@@ -54,7 +54,7 @@ const MAX_TABLE_PAGES = 50;
 export async function tableListNotes(io: ServerListIO, folder: string, subfolders: boolean, depth?: number): Promise<ListSource> {
   const notes: ListNote[] = [];
   const missing: string[] = [];
-  let sheets: { path: string; text: string | null; indexed?: true }[] | undefined;
+  let sheets: { path: string; text: string | null; indexed?: true; etag?: string }[] | undefined;
   let cursor: string | undefined;
   for (let page = 0; page < MAX_TABLE_PAGES; page += 1) {
     const answer = await io.folderNotes(folder, subfolders, cursor, depth);

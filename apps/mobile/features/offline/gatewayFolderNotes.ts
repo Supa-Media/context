@@ -71,11 +71,11 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   // A level listing's lifecycle sheets (`folderNotesRoute.js`); a malformed list is dropped, never the page.
   // Each sheet listed: its words, or `null` where the gateway named it `unread`, or `indexed` (below).
   const sheetRows = Array.isArray(sheets)
-    ? sheets.flatMap((sheet): { path: string; text: string | null; indexed?: true }[] => {
+    ? sheets.flatMap((sheet): { path: string; text: string | null; indexed?: true; etag?: string }[] => {
         if (!sheet || typeof sheet !== "object") return [];
-        const { path, text, indexed } = sheet as { path?: unknown; text?: unknown; indexed?: unknown };
+        const { path, text, indexed, etag } = sheet as { path?: unknown; text?: unknown; indexed?: unknown; etag?: unknown };
         if (typeof path !== "string") return [];
-        return [{ path, text: typeof text === "string" ? text : null, ...(indexed === true ? { indexed } : {}) }];
+        return [{ path, text: typeof text === "string" ? text : null, ...(indexed === true ? { indexed, ...(typeof etag === "string" ? { etag } : {}) } : {}) }];
       })
     : undefined;
   return { available, notes: rows, cursor, missing: missing as string[], ...(sheetRows === undefined ? {} : { sheets: sheetRows }) };

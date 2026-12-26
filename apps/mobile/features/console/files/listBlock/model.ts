@@ -247,9 +247,9 @@ export interface ListSource {
    * A level listing's lifecycle sheets (`lifecycle.csv`, kept in the files bucket), every one listed: its words, read
    * by the gateway in the same answer so no row reads its own, or `null` where it could not read it (read as before).
    * Absent where the server did not carry them.
-   * `indexed`: the project index tells the reader of it (`loadProjects`), so its file was not opened.
+   * `indexed`: the project index tells the reader of it (`loadProjects`), so its file was not opened; `etag` is the save it tells of.
    */
-  readonly sheets?: readonly { readonly path: string; readonly text: string | null; readonly indexed?: true }[];
+  readonly sheets?: readonly { readonly path: string; readonly text: string | null; readonly indexed?: true; readonly etag?: string }[];
   /**
    * The device holds every note this clearance may see. `false` while a first
    * sync is still arriving, so the list can say it may be missing some rather

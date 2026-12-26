@@ -252,7 +252,7 @@ test("the gateway's sheets are read as words, or null where it named one unread"
   const page = folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", unread: true }, { nope: 1 }] });
   expect(page?.sheets).toEqual([{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", text: null }]);
   expect(folderNotesAnswer(PAGE)?.sheets).toBeUndefined();
-  expect(folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", indexed: true }] })?.sheets).toEqual([{ path: "p/lifecycle.csv", text: null, indexed: true }]);
+  expect(folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", indexed: true, etag: "e1" }] })?.sheets).toEqual([{ path: "p/lifecycle.csv", text: null, indexed: true, etag: "e1" }]);
 });
 
 /**
