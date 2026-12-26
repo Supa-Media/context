@@ -3,7 +3,7 @@
  * most every `AGAIN_AFTER`: the chart only needs whose projects are whose. What was read last is kept while the source
  * lives, so opening the app again draws at once.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FolderListSource, ListNote } from "../files/listBlock/model";
 import type { OrgHolder } from "./model";
 import { NO_PROJECTS, projectsOf, type OrgProjects } from "./orgProjects";
@@ -12,8 +12,14 @@ export const AGAIN_AFTER = 60_000;
 
 const kept = new WeakMap<FolderListSource, readonly ListNote[] | null>();
 
-export function useOrgProjects(source: FolderListSource | undefined, holders: readonly OrgHolder[]): OrgProjects {
+export function useOrgProjects(source: FolderListSource | undefined, holders: readonly OrgHolder[]): { readonly projects: OrgProjects; readonly again: () => void } {
   const [, setLanded] = useState(0);
+  const [round, setRound] = useState(0);
+  const again = useCallback(() => {
+    if (source === undefined) return;
+    kept.delete(source);
+    setRound((n) => n + 1);
+  }, [source]);
   useEffect(() => {
     if (source === undefined) return;
     let current = true;
@@ -36,7 +42,8 @@ export function useOrgProjects(source: FolderListSource | undefined, holders: re
       current = false;
       stop?.();
     };
-  }, [source]);
+  }, [source, round]);
   const notes = source === undefined ? null : kept.get(source);
-  return useMemo(() => (notes === undefined ? NO_PROJECTS : projectsOf(notes, holders)), [notes, holders]);
+  const projects = useMemo(() => (notes === undefined ? NO_PROJECTS : projectsOf(notes, holders)), [notes, holders]);
+  return { projects, again };
 }

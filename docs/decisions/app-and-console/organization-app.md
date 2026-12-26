@@ -104,6 +104,6 @@ Projects and Project names, both off at first.
   minute after a change. No project's own note is opened.
 - **News still moves nothing.** The line is there before the count comes. While names are shown, projects that would
   make a card taller or shorter wait until the reader changes what is shown (`sameProjectLines`).
-- **An index that could not be read says so.** It never reads as "No projects".
+- **An index that could not be read says so**, and the panel offers Try again. It never reads as "No projects".
 
 `orgAppProjects.test.ts` holds whose is whose, and `orgAppChartView.test.ts` that nothing moves.

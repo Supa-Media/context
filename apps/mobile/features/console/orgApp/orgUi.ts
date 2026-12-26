@@ -45,6 +45,8 @@ export interface OrgUiInput {
   readonly holders: readonly OrgHolder[];
   /** Whose open projects are whose (`orgProjects.ts`). */
   readonly projects: OrgProjects;
+  /** Asks for them again after a read that failed. */
+  readonly readProjects?: () => void;
   readonly reading: (metric: OrgMetric) => Reading;
   readonly metricNames: readonly string[];
   readonly workspace: { readonly id: string; readonly name: string };

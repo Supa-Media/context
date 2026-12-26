@@ -39,6 +39,7 @@ export function OrgAppFixture({ at, address: first = {} }: { at?: string; addres
               holders={COMPANY_HOLDERS}
               reading={reading}
               projects={at === "projects-fail" ? { kind: "failed" } : at === "projects-wait" || landed < 3 ? { kind: "loading" } : COMPANY_PROJECTS}
+              readProjects={() => undefined}
               metricNames={COMPANY.areas.flatMap((area) => area.metrics.map((metric) => metric.name))}
               workspace={{ id: "ws-fixture", name: "Lumio" }}
               me="acct-ada"
