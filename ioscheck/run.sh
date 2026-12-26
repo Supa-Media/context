@@ -6,6 +6,14 @@ xcrun simctl list devices available | grep -B3 "$ID"
 xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b > /dev/null
 for i in $(seq 24); do sysctl -n vm.loadavg | awk '{exit !($2 < 5)}' && break; sleep 10; done
 cd /tmp/out
+collect() {
+  cp ~/Library/Logs/DiagnosticReports/Context*.ips /tmp/out/ 2>/dev/null
+  # The reason a crash gives for itself, and the app's own errors.
+  for f in /tmp/out/Context*.ips; do [ -f "$f" ] && { echo "== $f"; node "$HERE/crash.js" "$f"; }; done
+  grep -iE "error|exception|fatal|terminating" /tmp/out/app.log | head -60
+}
+trap collect EXIT
+xcrun simctl spawn "$ID" log stream --level default --predicate 'process == "Context"' > /tmp/out/app.log 2>&1 &
 dump() { maestro --device "$ID" hierarchy > "$1.json"; echo "== $1"; node "$HERE/labels.js" "$1.json"; }
 said=0
 pass() {
