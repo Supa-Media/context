@@ -28,6 +28,7 @@ import {
 } from "../src/botRunner/environmentSignIns.js";
 import { environmentSignInAct, validEnvironmentSignInAsk } from "../src/botRunner/environmentSignInAct.js";
 import { askOfBody } from "../src/botRunner/appRoute.js";
+import { disconnectClaude } from "../src/botRunner/ownSignIn.js";
 import { newEntryId, writeEntry } from "../src/vault/entries.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
@@ -507,4 +508,18 @@ test("the operations refuse another person's bot, an environment not in the bots
     assert.equal(askOfBody(ask), null, JSON.stringify(ask));
   }
   assert.deepEqual(askOfBody({ op: "environment-login-start", bot: "ledger", environment: "web", harness: "codex" }), { op: "environment-login-start", bot: "ledger", environment: "web", harness: "codex" });
+});
+
+// ── A card's environment name is read as a run reads it ──
+
+test("removing a bot's own Claude sign-in: an environment typed with a capital is the same environment", async () => {
+  const store = vaultStore();
+  assert.deepEqual(await saveEnvironmentClaude(store, "web", ENV_CLAUDE), { ok: true, account: "account-1" });
+  // Nothing of its own to remove, so the answer is "removed: false", not the refusal for no shared sign-in.
+  assert.deepEqual(await disconnectClaude(store, {}, { bot: "ledger", props: { environment: "web" } }), { ok: true, removed: false });
+  assert.deepEqual(await disconnectClaude(store, {}, { bot: "ledger", props: { environment: "Web" } }), { ok: true, removed: false });
+  assert.deepEqual(await disconnectClaude(store, {}, { bot: "ledger", props: { environment: " WEB " } }), { ok: true, removed: false });
+  // No environment, or one that can't be a name, still refuses.
+  assert.match((await disconnectClaude(store, {}, { bot: "ledger", props: { environment: null } })).error, /no Claude sign-in ready/);
+  assert.match((await disconnectClaude(store, {}, { bot: "ledger", props: { environment: 7 } })).error, /no Claude sign-in ready/);
 });
