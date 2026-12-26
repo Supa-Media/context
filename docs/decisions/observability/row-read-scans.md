@@ -27,6 +27,20 @@ never which statement. It is removed, with `src/observability/rowReadAlert.js`.
   `GATEWAY_ROWS`), whatever the cap. A higher limit is a line in the pull
   request, with its reason. It does not cover text search, saves, alarms or
   open sockets.
+- **After every production deploy: an alarm that names the query** (Dev2,
+  2026-12-26). `deploy-production.yml` starts `row-read-alarm.yml`, which waits
+  20 minutes and compares each op's last 15 minutes with its own usual, the
+  median hour of the 7 days before (`scripts/row-read-alarm.mjs`). At 3 times
+  the usual and 20 million rows over it, it opens an issue labelled
+  `row-read-alarm` with the op, its calls, its rows a call, and the statements
+  with their file and function; the next clean check closes it. Replayed over
+  Dec 22 to 26 those limits fire on the Dec 25 night and on nothing else. It
+  sees what the check before merge cannot: a real workspace's size, and a
+  request made far more often. It runs per deploy, not on a clock, and a failed
+  read fails the run. A `workflow_run` trigger does not work here: production
+  is started with GITHUB_TOKEN, whose runs start no other workflow, so the
+  after-deploy half of `MCP Speed Budgets` runs only when a person starts the
+  deploy (4 times by Dec 26).
 - **After merge: once a day, the top readers.** `scripts/mcp-row-reads.mjs` runs
   in the existing `MCP Speed Budgets` workflow with its existing secrets, and
   lists the ops (`cost` points) and statement shapes (`stmt` points) in
