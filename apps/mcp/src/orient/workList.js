@@ -118,6 +118,7 @@ async function taskOf(bot, item, kind = item.kind) {
     "reason",
     "assignee",
     "holds",
+    "unassigned",
     "group",
   ]) {
     if (item[field] != null) task[field] = item[field];
@@ -136,6 +137,7 @@ async function taskOf(bot, item, kind = item.kind) {
     version,
     ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}),
     ...(kind === "project" && item.since != null ? { since: item.since } : {}),
+    ...(kind === "project" && item.room?.length > 0 ? { room: item.room } : {}),
     ...(item.blocker?.until != null ? { until: item.blocker.until } : {}),
   };
 }

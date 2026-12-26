@@ -88,3 +88,48 @@ test("the created project's holder handed on is fulfilled for them and opened fo
     w.restore();
   }
 });
+
+test("a project its offline bot holds goes to its owner, then its area's, then the lead's assistant, read from the workspace's own notes", async () => {
+  const w = await world();
+  try {
+    const NOTES = {
+      "bots/ada/worker/about.md": '---\nkind: agent\nholder: Worker\nmail_name: worker\nbelongs_to: "@ada"\n---\n',
+      "bots/ada/aide/about.md": '---\nkind: agent\nholder: Aide\nmail_name: aide\nbelongs_to: "@ada"\n---\n',
+      "areas/people/ada.md": '---\nkind: person\nholder: "@ada"\ndelegate: Aide\n---\n',
+      "areas/people/ben.md": '---\nkind: person\nholder: "@ben"\ndelegate: Tex\n---\n',
+      "organization/positions/lead/about.md": '---\nid: lead\nkind: human\nholder: "@ada"\nactor: user-ada\n---\n',
+      "organization/positions/growth/about.md": '---\nid: growth\nkind: human\nholder: "@ben"\nactor: user-ben\nreports_to: lead\n---\n',
+      "organization/positions/builder/about.md": '---\nid: builder\nkind: bot\nholder: Worker\nactor: worker\nreports_to: growth\n---\n',
+      "organization/positions/keeper/about.md": '---\nid: keeper\nkind: bot\nholder: Keeper\nactor: keeper\nreports_to: lead\n---\n',
+      "bots/ada/keeper/about.md": '---\nkind: agent\nholder: Keeper\nmail_name: keeper\nbelongs_to: "@ada"\n---\n',
+      "bots/ada/boss/about.md": '---\nkind: agent\nholder: Boss\nmail_name: boss\nbelongs_to: "@ada"\n---\n',
+      "areas/ops/about.md": "---\nposition: keeper\nowner: Keeper\n---\n",
+      "projects/fake/about.md": about("Worker", "in progress").replace("---\n\n", "owner: Boss\narea: ops/Metrics\n---\n\n"),
+    };
+    const folders = new Set(Object.keys(NOTES).flatMap((path) => path.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"))));
+    w.store.rows.put([...folders].map((path, i) => ({ id: `made-${i}`, path, kind: "folder", at: 1 })));
+    let n = 0;
+    for (const [path, text] of Object.entries(NOTES)) {
+      const id = `0199a000-0000-7000-8000-0000000001${String((n += 1)).padStart(2, "0")}`;
+      const answer = await w.call("ws.create", { workspaceId: "ws_fake", path, noteId: id, key: `notes/${id}.md`, text, tier: "team", at: 5 });
+      assert.equal(answer.served, true, `${path}: ${JSON.stringify(answer)}`);
+    }
+    await w.settle();
+    assert.deepEqual(w.store.projectLadder({ owner: "Boss", area: "ops/Metrics" }, "projects/fake/about.md"), ["boss", "keeper", "aide"]);
+    const { inbox } = w.store.areaRoutines;
+    const real = inbox.lastCheck;
+    const later = Date.now() + 86_400_000;
+    const checked = { worker: 1, boss: later, keeper: later, aide: later };
+    inbox.lastCheck = (bot) => checked[bot] ?? real(bot);
+    const [{ noteId }] = w.store.projectHolders.held();
+    const holder = () => w.store.projectLimits.raisedNow()(noteId, "worker")?.to;
+    for (const [i, who] of ["boss", "keeper", "aide"].entries()) {
+      w.store.projectLimits.run(later + i * 3 * 3_600_000);
+      assert.equal(holder(), who);
+      for (const name of ["boss", "keeper", "aide"]) checked[name] = name === who ? 1 : later + 86_400_000;
+      if (who === "keeper") checked.boss = 1;
+    }
+  } finally {
+    w.restore();
+  }
+});
