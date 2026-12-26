@@ -36,6 +36,7 @@
  * `__tests__/offlineSync.test.ts`, not an assumption made here.
  */
 
+import { isUntouchedLink } from "./linkedCreate";
 import { claimedPaths, claimsWithin, folderOpBlocked, isFolderOp, serverPathOf } from "./outboxPaths";
 
 /** What a queued write is waiting on. */
@@ -57,6 +58,11 @@ export interface PendingWrite {
    * a conflict-checked write rather than a blind one.
    */
   baseEtag: string | null;
+  /**
+   * Set on a link's new note (`linkedCreate.ts`): when the link was pressed. Sent with every send of the create, and
+   * it never changes while the entry is this create.
+   */
+  pressedAt?: number;
   /** When the first still-unsent edit to this note was queued. */
   queuedAt: number;
   /** When the text last changed. */
@@ -193,7 +199,7 @@ export function find(outbox: Outbox, path: string): PendingWrite | undefined {
  */
 export function enqueue(
   outbox: Outbox,
-  save: { path: string; text: string; baseEtag: string | null; now: number },
+  save: { path: string; text: string; baseEtag: string | null; now: number; pressedAt?: number },
 ): Outbox {
   const existing = find(outbox, save.path);
   if (existing === undefined) {
@@ -205,6 +211,7 @@ export function enqueue(
           path: save.path,
           text: save.text,
           baseEtag: save.baseEtag,
+          ...(save.pressedAt === undefined ? {} : { pressedAt: save.pressedAt }),
           queuedAt: save.now,
           updatedAt: save.now,
           state: "pending",
@@ -225,6 +232,31 @@ export function enqueue(
       conflict turns into an overwrite without anybody deciding to.
     */
   });
+}
+
+/**
+ * A link's press that was sent from the page has been answered (`linkedCreate.ts`): `landed` with the version it was
+ * made at, or `null` where the server settled that this send saves nothing. Words typed into the entry meanwhile are
+ * never let go: they stay, to be sent over that version or judged by the next pass.
+ */
+export function answerLinked(outbox: Outbox, pressedAt: number, landed: { etag: string } | null): Outbox {
+  const held = outbox.writes.find((write) => write.pressedAt === pressedAt);
+  if (held === undefined) return outbox;
+  const typed = !isUntouchedLink(held.path, held.text);
+  if (landed === null) return typed ? outbox : discard(outbox, held.path);
+  // Anything asked of the note while it was on the way follows it onto the version it was made at.
+  const behind = opsOf(outbox).find((op) => op.path === held.path && op.baseEtag === null);
+  const { pressedAt: _old, ...ordinary } = held;
+  const next = replace(outbox, held.path, typed ? { ...ordinary, baseEtag: landed.etag } : null);
+  return behind === undefined ? next : rebaseOp(next, behind.id, landed.etag);
+}
+
+/** Whether a press may be kept under `path`: never over somebody's waiting words. */
+export function linkedSlot(outbox: Outbox, path: string): { free: boolean; pressedAt?: number } {
+  const waiting = find(outbox, path);
+  if (waiting === undefined) return { free: true };
+  const same = waiting.pressedAt !== undefined && waiting.state === "pending" && isUntouchedLink(path, waiting.text);
+  return same ? { free: true, pressedAt: waiting.pressedAt } : { free: false };
 }
 
 /** The write landed. Nothing is left to say about this note. */
@@ -315,9 +347,24 @@ export function discard(outbox: Outbox, path: string): Outbox {
  * A `rejected` entry cannot be forced this way — there is nothing to re-base
  * onto and the refusal was not about a version. `retry` is its route back.
  */
-export function forceMine(outbox: Outbox, path: string): Outbox {
+export function forceMine(outbox: Outbox, path: string, now: number = Date.now()): Outbox {
   const existing = find(outbox, path);
   if (existing === undefined || existing.state !== "conflicted") return outbox;
+  /*
+    A link's new note: with a note there to save over, this is an ordinary save from here on. With none, "mine" is a
+    new note, so it takes a new press, or a first note since deleted would answer it as a repeat for ever.
+  */
+  if (existing.pressedAt !== undefined) {
+    const { pressedAt: _old, ...rest } = existing;
+    const currentEtag = existing.conflict?.currentEtag;
+    return replace(outbox, path, {
+      ...rest,
+      ...(currentEtag === undefined ? { pressedAt: now } : {}),
+      state: "pending",
+      baseEtag: currentEtag ?? existing.baseEtag,
+      conflict: undefined,
+    });
+  }
   return replace(outbox, path, {
     ...existing,
     state: "pending",
@@ -561,7 +608,8 @@ export function queueMove(outbox: Outbox, input: QueueOpInput & { to: string }):
 
   if (opOn(outbox, from) !== undefined) return null;
   const write = find(outbox, from);
-  if (write !== undefined && write.baseEtag === null && input.coalesce) {
+  // Never into a link's create: its path is part of its id, and it may already have landed.
+  if (write !== undefined && write.baseEtag === null && write.pressedAt === undefined && input.coalesce) {
     return {
       ...replace(outbox, from, {
         ...write,
@@ -627,7 +675,7 @@ export function queueRemoval(
 
   if (opOn(outbox, path) !== undefined) return null;
   const write = find(outbox, path);
-  if (write !== undefined && write.baseEtag === null && input.kind === "trash" && input.coalesce) {
+  if (write !== undefined && write.baseEtag === null && write.pressedAt === undefined && input.kind === "trash" && input.coalesce) {
     return { outbox: replace(outbox, path, null), dropped: write };
   }
   const baseEtag = write !== undefined ? write.baseEtag : input.etag;

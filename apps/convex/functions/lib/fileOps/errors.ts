@@ -15,6 +15,10 @@ export type FileErrorCode =
   | "PATH_INVALID"
   | "DESTINATION_EXISTS"
   | "CONFLICT"
+  /** A link's new note was already made by an earlier send of the same press. Says nothing about the note. */
+  | "LINKED_REPEAT"
+  /** A link's new note could not be settled now. The device keeps it and sends it again. */
+  | "LINKED_RETRY"
   | "PRIVACY_MANIFEST_READ_ONLY"
   | "PRIVACY_MANIFEST_MISSING"
   | "PRIVACY_MANIFEST_INVALID"

@@ -1,6 +1,8 @@
+import { linkedSending } from "../linkedCreate";
 import {
   clearDraft,
   clearNote,
+  putOutbox,
   getDraft,
   getListing,
   getNote,
@@ -25,7 +27,9 @@ import { deviceFirst } from "../deviceFirst";
 import { keptServerTree, serverTree } from "../serverTree";
 import type { KeyValueStore } from "../memory";
 import {
+  answerLinked,
   claimedPaths,
+  linkedSlot,
   counts,
   discard,
   dropOp as dropOpFrom,
@@ -348,6 +352,27 @@ export function buildOfflineNotesApi({
         }),
         false,
       ),
+    holdLinked: async (save) => {
+      const path = serverPathOf(outboxRef.current, save.path);
+      const slot = linkedSlot(outboxRef.current, path);
+      const pressedAt = slot.pressedAt ?? Date.now();
+      // With no queue loaded, or other words waiting under this name, there is nowhere to keep it: it is only sent.
+      if (!slot.free || !ready || workspaceId === null || !typing()) return pressedAt;
+      linkedSending.add(pressedAt);
+      const next = enqueue(outboxRef.current, { path, text: save.text, baseEtag: null, pressedAt, now: Date.now() });
+      commit(next, true);
+      // On the device before it is sent. A store that refuses keeps the queue in memory, as for any save.
+      await putOutbox(store, next).catch(() => {});
+      return pressedAt;
+    },
+    releaseLinked: (pressedAt, how) => {
+      linkedSending.delete(pressedAt);
+      // Another workspace is open now: its queue is on the device, and the next pass there settles it as a repeat.
+      if (outboxRef.current.workspaceId !== workspaceId) return;
+      // Committed even when nothing changed, so a press kept for later is drawn as waiting.
+      const next = how === "keep" ? outboxRef.current : answerLinked(outboxRef.current, pressedAt, how === "discard" ? null : how);
+      commit({ ...next }, true);
+    },
     // The three below all take work *out* of the queue or change what it will
     // do, so they are written through rather than debounced.
     dropQueued: (path) =>

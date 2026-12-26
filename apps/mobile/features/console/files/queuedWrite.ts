@@ -57,6 +57,7 @@ export type WriteNoteAction = (args: {
   path: string;
   text: string;
   expectedEtag?: string;
+  pressedAt?: number;
 }) => Promise<{ etag: string; conflictCheck: ConflictCheck }>;
 
 export function queuedWriteSender(writeNote: WriteNoteAction): QueuedWriteSender {
@@ -76,6 +77,7 @@ export function queuedWriteSender(writeNote: WriteNoteAction): QueuedWriteSender
         workspaceId: workspaceId as Id<"workspaces">,
         path: pending.path,
         text: pending.text,
+        ...(pending.pressedAt === undefined ? {} : { pressedAt: pending.pressedAt }),
         /*
           `?? undefined`, never omitted and never replaced. A queued write with
           no base etag is one typed against a note that did not exist, and the
@@ -201,6 +203,21 @@ export function queuedOpSender(actions: OpActions): QueuedOpSender {
       */
       if (op.kind === "folder" && failure.code === "DESTINATION_EXISTS") return { kind: "done" };
       return classifyOpFailure(failure);
+    }
+  };
+}
+
+/** The read a link's repeated press asks for (`offline/sync.ts` `DrainDeps.read`): `null` for no note this person can see. */
+export function linkedReader(
+  readNote: (args: { workspaceId: Id<"workspaces">; path: string }) => Promise<{ text: string; etag: string }>,
+): (workspaceId: string, path: string) => Promise<{ text: string; etag: string } | null> {
+  return async (workspaceId, path) => {
+    try {
+      const { text, etag } = await readNote({ workspaceId: workspaceId as Id<"workspaces">, path });
+      return { text, etag };
+    } catch (error) {
+      if (toFileError(error).code === "FILE_NOT_FOUND") return null;
+      throw error;
     }
   };
 }

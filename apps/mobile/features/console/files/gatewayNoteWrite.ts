@@ -77,6 +77,8 @@ export async function writeNoteThroughGateway(options: {
   path: string;
   text: string;
   expectedEtag?: string;
+  /** A link's new note: when it was pressed (`offline/linkedCreate.ts`). */
+  pressedAt?: number;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<GatewayWritten | null> {
@@ -88,6 +90,7 @@ export async function writeNoteThroughGateway(options: {
     text: options.text,
     // Never dropped and never replaced: no version is a create, and the gateway refuses it over an existing note.
     ...(options.expectedEtag === undefined ? {} : { expectedEtag: options.expectedEtag }),
+    ...(options.pressedAt === undefined ? {} : { pressedAt: options.pressedAt }),
   });
   const send = async (token: string): Promise<{ status: number; body: unknown }> => {
     const abort = typeof AbortController === "function" ? new AbortController() : null;
@@ -138,6 +141,10 @@ export async function writeNoteThroughGateway(options: {
       message: typeof fields.message === "string" ? fields.message : "That file changed somewhere else while you were editing it.",
       ...(typeof fields.currentEtag === "string" ? { currentEtag: fields.currentEtag } : {}),
     });
+  }
+  // A link's press that an earlier send already saved: its own answer, never an ordinary save.
+  if (answer.status === 409 && fields.code === "LINKED_REPEAT") {
+    throw new ConvexError({ code: "LINKED_REPEAT", message: "That note was already made." });
   }
   // A read-only memo the person may not post in (`mail/memo.js`): the control plane would refuse it the same way.
   if (answer.status === 403 && fields.code === "MAIL_READ_ONLY" && typeof fields.message === "string") {

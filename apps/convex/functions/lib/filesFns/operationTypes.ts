@@ -140,7 +140,7 @@ export type FileOperation =
   | { kind: "folderNotes"; folder: string; subfolders: boolean; cursor?: string }
   /** The chaos score for this reader, and one folder's own. See `chaosOps.ts`. */
   | { kind: "chaosScore"; folder?: string }
-  | { kind: "write"; path: string; text: string; expectedEtag?: string }
+  | { kind: "write"; path: string; text: string; expectedEtag?: string; pressedAt?: number; sentPath?: string }
   | {
       kind: "importVault";
       files: Array<{ path: string; bytes: ArrayBuffer; contentType: string }>;

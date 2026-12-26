@@ -5,6 +5,7 @@
  * the rules every operation keeps.
  */
 
+import { isPressTime } from "../../../../mcp/src/store/noteIdKeys.js";
 import { canReplaceEncryptedNote, isEncryptedNote } from "../noteEncryption";
 import { PRIVACY_KEY, canSee, foldPath, isPlumbing, visibilityOf } from "../privacy";
 import { type Clearance } from "../clearance";
@@ -64,6 +65,52 @@ export interface WriteResult {
 
 
 /**
+ * A link's new note, by the workspace object's once-only create. The same checks as any create, then the object
+ * answers. It never becomes an ordinary create: where the object cannot settle it, the device is told to send it
+ * again, and nothing is written.
+ */
+async function createLinkedFile(
+  store: FileStore,
+  options: { text: string; expectedEtag?: string; clearance: Clearance; now: number; actorName?: string | null; linked: { pressedAt: number; sentPath: string } },
+  path: string,
+  state: Awaited<ReturnType<typeof loadPrivacyState>>,
+): Promise<WriteResult> {
+  const { pressedAt, sentPath } = options.linked;
+  if (!isPressTime(pressedAt) || options.expectedEtag !== undefined || !isNotePath(path)) {
+    throw new FileOpError("PATH_INVALID", "That is not a new note.");
+  }
+  const inherited = visibilityOf(path, state.rules);
+  if (options.clearance.scope !== "private" && inherited !== "team" && !options.clearance.names.has(inherited)) throw notFound();
+  // A twin by case stops a new note, never a repeat: the object is told, and answers a repeat first.
+  let twin: FileOpError | null = null;
+  await assertNoNameTwin(store, path, options.clearance, "file").catch((error: unknown) => {
+    if (!(error instanceof FileOpError)) throw error;
+    twin = error;
+  });
+  await assertMemoAllows(store, { path, stored: null, next: options.text, actorName: options.actorName });
+
+  const unsettled = () => new FileOpError("LINKED_RETRY", "That note is not saved yet. It will be sent again.");
+  const create = (store as LinkedStore).createLinked;
+  // A folder held back to a group keeps its access on the path, which this once-only create does not write.
+  if (create === undefined || (inherited !== "private" && inherited !== "team")) throw unsettled();
+  const answer = await create({ path, identityPath: sentPath, pressedAt, text: options.text, tier: inherited, at: options.now, ...(twin === null ? {} : { twinned: true }) });
+  if (answer.outcome === "twin" && twin !== null) throw twin;
+  if (answer.outcome === "repeat") throw new FileOpError("LINKED_REPEAT", "That note was already made.");
+  if (answer.outcome === "taken") throw new FileOpError("CONFLICT", "A file already exists at that path. Reload to see it.", answer.etag);
+  if (answer.outcome === "refused") throw new FileOpError("MAIL_READ_ONLY", answer.message ?? "You can't post here.");
+  if (answer.outcome !== "created" || answer.etag === undefined) throw unsettled();
+  return { path, etag: answer.etag, bytes: byteLength(options.text), conflictCheck: "conditional" };
+}
+
+type LinkedStore = FileStore & {
+  createLinked?: (fields: { path: string; identityPath: string; pressedAt: number; text: string; tier: "private" | "team"; at: number; twinned?: boolean }) => Promise<{
+    outcome: "created" | "repeat" | "taken" | "twin" | "refused" | "retry";
+    etag?: string;
+    message?: string;
+  }>;
+};
+
+/**
  * Save a note.
  *
  * `expectedEtag` is the etag the editor read. A mismatch is a **conflict**,
@@ -97,6 +144,8 @@ export async function writeFile(
     startsNoDocument?: boolean;
     /** The person saving, as a handle, for a read-only mail note (`memoMail.ts`); absent or null is nobody's. */
     actorName?: string | null;
+    /** A link's new note (SUPA-416): made once however often it is sent (`workspaceStore/linkedCreate.js`). */
+    linked?: { pressedAt: number; sentPath: string };
   },
 ): Promise<WriteResult> {
   const path = requirePath(options.path);
@@ -116,6 +165,9 @@ export async function writeFile(
   // they immediately could not read. Refuse with the same not-found as a note
   // that is not theirs, so the folder's default is not an oracle either.
   if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
+
+  // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
+  if (options.linked !== undefined) return await createLinkedFile(store, { ...options, linked: options.linked }, path, state);
 
   const existing = await store.get(path);
 

@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { isEmpty, localPathOf, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
-import { drainOutbox, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
+import { linkedSending } from "../linkedCreate";
+import { drainOutbox, type DrainDeps, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
 import type { OpenNote, Visibility } from "../../console/files/types";
 import { newOpId, reconcile } from "./reconcile";
 
@@ -20,6 +21,7 @@ export interface DrainInputs {
   writeRef: { readonly current: (write: PendingWrite) => Promise<WriteOutcome> };
   shouldWriteRef: { readonly current: ((write: PendingWrite) => boolean) | undefined };
   opRef: { readonly current: ((op: PendingOp) => Promise<OpOutcome>) | undefined };
+  readRef?: { readonly current: DrainDeps["read"] };
   onWrittenRef: {
     readonly current: ((result: { path: string; etag: string; shownAt?: string }) => void) | undefined;
   };
@@ -47,6 +49,7 @@ export function drainLiveQueue({
   writeRef,
   shouldWriteRef,
   opRef,
+  readRef,
   onWrittenRef,
   onOpDoneRef,
   folderDefaultRef,
@@ -70,7 +73,8 @@ export function drainLiveQueue({
   const send = opRef.current;
   void drainOutbox(current, {
     write: (write) => writeRef.current(write),
-    shouldWrite: (write) => !collaborationOwnedRef.current.has(write.path) && (shouldWriteRef.current?.(write) ?? true),
+    shouldWrite: (write) => !linkedSending.has(write.pressedAt) && !collaborationOwnedRef.current.has(write.path) && (shouldWriteRef.current?.(write) ?? true),
+    ...(readRef?.current === undefined ? {} : { read: readRef.current }),
     ...(send === undefined ? {} : { op: (op: PendingOp) => send(op) }),
     now: () => Date.now(),
     maySend,

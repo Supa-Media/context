@@ -294,6 +294,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // Up to fifty of those reads, by path, in one call (`collabRead.js` `serveCollabReadMany`).
       readMany: async (fields) => await ask("ws.collab.readMany", fields),
       create: async (fields) => await ask("ws.create", fields),
+      // A link's new note, once however often it is sent (`workspaceStore/linkedCreate.js`).
+      createLinked: async (fields) => await ask("ws.createLinked", fields),
     },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
     botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
