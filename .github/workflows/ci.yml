@@ -510,8 +510,9 @@ jobs:
           restore-keys: |
             convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
 
+      # The deploy's own command (deploy-convex.yml), from the root: another `tsc` there broke a deploy that this passed.
       - name: Typecheck what the Convex deploy would push
-        run: pnpm exec convex typecheck
+        run: pnpm exec tsc --project apps/convex
 
   # The Messages extension (`apps/mobile/targets/context-messages`) is built
   # only by a native release, which is a separate, hand-run step; a Swift
