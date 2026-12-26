@@ -9,7 +9,8 @@ import { test } from "node:test";
 
 import { allowedAddress } from "../src/botRunner/computerLogins.js";
 import { askOfBody, runAct } from "../src/botRunner/appRoute.js";
-import { ADES, CARD, CLAUDE, FLAGS, KEPT, loginWorld, PROD, SITE } from "./loginOutWorld.mjs";
+import { takesLogins } from "../src/workspaceStore/machineRoom.js";
+import { ADES, CARD, CLAUDE, KEPT, loginWorld, PROD, SITE } from "./loginOutWorld.mjs";
 import { protocol } from "./machineWorld.mjs";
 
 const reason = (w) => w.row()?.reason;
@@ -40,16 +41,10 @@ test("an API key is said as one, and a sign-in goes before it", async () => {
   for (const host of ["mcp.context.lc", "context.lc", "x.context.lc", "github.com", "api.github.com", "raw.githubusercontent.com", "chatgpt.com", "www.chatgpt.com", "*.example.org", "localhost", "127.0.0.1", "169.254.169.254"]) assert.equal(await of([meta(host, "Authorization")]), null, host);
 });
 
-test("with the switch off nothing changes: no logins, no approval asked, nothing written", async () => {
-  const w = await loginWorld({ flags: FLAGS.filter((flag) => flag !== "bots.computer-logins"), approved: false });
-  const assign = await w.start();
-  assert.equal(assign.logins, undefined);
-  assert.equal(w.machines.get("mch_nora").loginEnvironment, undefined);
-  assert.deepEqual(await w.app({ op: "logins-status" }), [{ on: false }, 200]);
-});
-
 // SABOTAGE: ask `dedicatedTo` in place of `takesLogins` in `admit` → the Mac starts it with the login.
 test("a Mac, or a Windows computer, is sent no run that needs a login, approved or not", async () => {
+  // One that never said which system it runs is no Linux computer either.
+  for (const os of [undefined, null, "", "Linux", "macos"]) assert.equal(takesLogins({ ownerId: "user_nora", bots: "mine", dedicated: true, service: true, os }, "user_nora"), false, String(os));
   for (const os of ["macos", "windows"]) {
     const w = await loginWorld({ facts: { os } });
     assert.equal(w.machines.get("mch_nora").os, os);
@@ -127,7 +122,7 @@ test("only the person approves, in the app, and only what they were shown", asyn
   // Through the MCP door, and through the app's by anything that is not the app: a bot's own run, and a connected app.
   for (const [client, consoleDoor] of [["context_bot_runner_ledger", false], ["some_app", false], ["context_bot_runner_ledger", true], ["context_console", false]]) {
     const store = { actor: { userId: "user_nora", workspaceId: "ws_team", name: "@nora" }, treeEntries: async () => [], list: async () => ({ objects: [] }) };
-    const [, code] = await runAct({ op: "logins-approve", bot: "ledger", version: status.version }, store, { actorUserId: "user_nora", actorClientId: client, workspaceId: "ws_team", scopes: ["context:read", "context:write"], scope: "team", flags: FLAGS }, { WORKSPACE_STORE: {} }, { consoleDoor });
+    const [, code] = await runAct({ op: "logins-approve", bot: "ledger", version: status.version }, store, { actorUserId: "user_nora", actorClientId: client, workspaceId: "ws_team", scopes: ["context:read", "context:write"], scope: "team" }, { WORKSPACE_STORE: {} }, { consoleDoor });
     assert.notEqual(code, 200, client);
   }
 });
@@ -160,7 +155,7 @@ test("the yes is taken back while the workspace's cards can't be read, and nothi
   const env = { WORKSPACE_STORE: { idFromName: (name) => name, get: () => stub } };
   const down = async () => { throw new Error("the listing failed"); };
   const store = { actor: { userId: "user_nora", workspaceId: "ws_team", name: "@nora" }, treeEntries: down, list: down };
-  const session = { actorUserId: "user_nora", actorClientId: "context_console", workspaceId: "ws_team", scopes: ["context:read", "context:write"], scope: "team", flags: FLAGS };
+  const session = { actorUserId: "user_nora", actorClientId: "context_console", workspaceId: "ws_team", scopes: ["context:read", "context:write"], scope: "team" };
   const ask = (op, over = {}) => runAct({ op, bot: "ledger" }, store, { ...session, ...over }, env, { consoleDoor: true });
   assert.deepEqual(await ask("logins-withdraw"), [{ ok: true }, 200]);
   assert.equal(sent.length, 1);

@@ -10,11 +10,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
 
+import { readForLogins } from "../src/botRunner/computerLogins.js";
 import { forgetPlaces } from "../src/botRunner/texBotCard.js";
 import { sha256Hex } from "../src/controlPlane.js";
 import { attachTurnTools } from "../src/machines/turnTools.js";
 import { handleMachineJob } from "../src/machines/jobRoutes.js";
 import { opOf } from "../src/texStore/move.js";
+import { readNoteForGateway } from "../src/tools/dispatch.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { FACTS, machineWorld, protocol } from "./machineWorld.mjs";
 import { card, FLAGS, KIM, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
@@ -29,6 +31,13 @@ const texts = (over = {}) => sessionOf({ flags: ON, workspaces: [{ workspaceId: 
 beforeEach(forgetPlaces);
 
 /** Nora's Mac, lent to her own bots, and Kim's, lent to nobody unless `kim` says otherwise. */
+/** What Nora is asked to approve for one of her bots, and her yes to it: a computer kept for them takes none without. */
+const wordsOf = async (s, name) => await readForLogins({ path: `bots/nora/${name}/about.md` }, { store: s.notesWorld.as(bot(name)), session: bot(name), env: s.env, readNote: readNoteForGateway });
+async function approve(s, ...names) {
+  for (const name of names) assert.equal(s.w.machines.logins.approve(NORA, name, (await wordsOf(s, name)).version), true);
+  return s;
+}
+
 async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NODE_FACTS, given = null } = {}) {
   const notesWorld = await world({ notes: { "bots/nora/ledger/about.md": onComputer(), "bots/nora/scout/about.md": onComputer({ name: "scout", holder: "Scout" }), "bots/kim/money/about.md": onComputer({ owner: "kim", name: "money", holder: "Money" }), ...notes } });
   const w = machineWorld({ workspaceId: WS });
@@ -295,39 +304,36 @@ test("the card is read as the start is asked for: off Tex, off computers, paused
 
 test("a bot that needs secrets starts a helper only on a computer kept for its person's bots", async () => {
   const web = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: none\nrepos: [acme/app]\n---\n" };
-  const flags = [...ON, "bots.dedicated-computers"];
-  const start = async (options, body = {}, on = flags) => {
+  const start = async (options, body = {}) => {
     forgetPlaces();
-    const s = await setup({ notes: web, ...options });
-    return { s, said: await s.ask("assign", s.helper(body), bot("ledger", { flags: on })) };
+    const s = await approve(await setup({ notes: web, ...options }), "ledger");
+    return { s, said: await s.ask("assign", s.helper(body), bot("ledger")) };
   };
   const kept = { mac: { bots: "mine", dedicated: true } };
   for (const machineId of ["mac_nora", "any"]) {
     const { s, said } = await start(kept, { machineId });
     assert.equal(said.ok, true, JSON.stringify(said));
-    for (const [options, on] of [[{}, flags], [kept, ON]]) {
-      const refused = await start(options, { machineId }, on);
-      assert.deepEqual(refused.said, { ok: false, code: "needsSecrets" });
-      assert.deepEqual([refused.s.sent(), refused.s.calls], [[], []]);
-    }
+    const refused = await start({}, { machineId });
+    assert.deepEqual(refused.said, { ok: false, code: "needsSecrets" });
+    assert.deepEqual([refused.s.sent(), refused.s.calls], [[], []]);
   }
   // Somebody else's is not there, kept or not.
   const kims = await start({ kim: { bots: "mine", dedicated: true } }, { machineId: "mac_kim" });
   assert.deepEqual(kims.said, { ok: false, code: "unknown_machine" });
   // Turned off as the helper starts: nothing is sent, and its grant is ended.
   forgetPlaces();
-  const s = await setup({ notes: web, ...kept });
+  const s = await approve(await setup({ notes: web, ...kept }), "ledger");
   const mint = s.controlPlane.botRunGrant;
   s.controlPlane.botRunGrant = async function (...args) {
     s.w.machines.set("mac_nora", { dedicated: false });
     return await mint.apply(this, args);
   };
-  assert.deepEqual(await s.ask("assign", s.helper(), bot("ledger", { flags })), { ok: false, code: "needsSecrets" });
+  assert.deepEqual(await s.ask("assign", s.helper(), bot("ledger")), { ok: false, code: "needsSecrets" });
   assert.deepEqual([s.sent(), s.live.size], [[], 0]);
 });
 
 test("light work a bot asks for is counted as light, and anything else it says as heavy", async () => {
-  const { ask, helper, w } = await setup({ mac: { bots: "mine", dedicated: true, limits: { slots: 4 } } });
+  const { ask, helper, w } = await approve(await setup({ mac: { bots: "mine", dedicated: true, limits: { slots: 4 } } }), "ledger");
   const start = async (jobId, more) => (await ask("assign", helper({ jobId, ...more }))).code ?? "started";
   // 8 GB: 6 once the system has its share, with nothing kept for turns on one this small.
   assert.deepEqual([await start("t_1", { weight: "light" }), await start("t_2", { weight: "tiny" }), await start("t_3", {}), await start("t_4", { weight: "light" })], ["started", "busy", "busy", "started"]);
@@ -558,13 +564,12 @@ test("a turn's thread tools are checked before anything starts", async () => {
 
 test("a helper lasts two hours only on a computer kept for its person's bots, its grant and logins as long", async () => {
   const HOUR = 60 * 60_000;
-  const flags = [...ON, "bots.dedicated-computers"];
   const kept = { bots: "mine", dedicated: true };
-  const start = async (mac, make, on = flags, ttl = 2 * HOUR) => {
+  const start = async (mac, make, ttl = 2 * HOUR) => {
     forgetPlaces();
-    const s = await setup({ mac });
+    const s = await approve(await setup({ mac }), "ledger");
     s.controlPlane.grantSays = { expiresAt: s.w.clock.at + ttl };
-    const said = await s.ask("assign", make(s), bot("ledger", { flags: on }));
+    const said = await s.ask("assign", make(s), bot("ledger"));
     assert.equal(said.ok, true, JSON.stringify(said));
     const [assign] = s.sent();
     const { deadline } = s.w.machines.run(said.runId);
@@ -577,29 +582,24 @@ test("a helper lasts two hours only on a computer kept for its person's bots, it
   for (const machineId of ["mac_nora", "any"]) {
     assert.deepEqual(await start(kept, helper({ machineId })), { minutes: 120, long: true });
     assert.deepEqual(await start({ bots: "mine" }, helper({ machineId })), { minutes: 30, long: false }, "a computer she also uses");
-    assert.deepEqual(await start(kept, helper({ machineId }), ON), { minutes: 30, long: false }, "with the switch off");
   }
   assert.deepEqual(await start(kept, (s) => s.helper({ deadline: s.w.clock.at + 5 * 60_000 })), { minutes: 5, long: true });
   assert.deepEqual(await start({ ...kept, limits: { longestRunMs: 45 * 60_000 } }, helper()), { minutes: 45, long: true }, "never past its owner's longest run");
-  assert.deepEqual(await start(kept, helper(), flags, HOUR), { minutes: 60, long: true }, "never past its grant");
+  assert.deepEqual(await start(kept, helper(), HOUR), { minutes: 60, long: true }, "never past its grant");
   assert.deepEqual(await start(kept, (s) => turnOf({ deadline: s.w.clock.at + 9 * HOUR })), { minutes: 30, long: false }, "a turn is short anywhere");
 });
 
 for (const kind of ["helper", "turn"]) for (const boxed of [false, true]) test(`a ${kind} ${boxed ? "in a box" : "on a kept computer"} has its own run's logins, by the bot's approved version and its own grant`, async () => {
   const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: full\nrepos: [acme/app]\n---\n" };
-  const flags = [...ON, "bots.dedicated-computers", "bots.computer-logins"];
   const saved = (createdBy, host) => ({ meta: { createdBy, runnerNetwork: { environment: "web", host, header: "Authorization", scheme: "Bearer" } } });
   const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, environments: boxed, memoryMb: 65_536 } });
   s.deps.listVault = async () => [saved(NORA, "api.example.org"), saved(KIM, "api.kims.example")];
-  const start = (body = {}, on = flags) => s.ask("assign", kind === "turn" ? turnOf(body) : s.helper(body), bot("ledger", { flags: on }));
+  const start = (body = {}) => s.ask("assign", kind === "turn" ? turnOf(body) : s.helper(body), bot("ledger"));
   // Nobody approved the bot yet, or somebody changed it since.
   for (const machineId of ["mac_nora", "any"]) assert.equal((await start({ machineId })).ok, false);
   assert.deepEqual([s.sent(), s.live.size], [[], 0]);
-  const { readForLogins } = await import("../src/botRunner/computerLogins.js");
-  const readNow = async () => await readForLogins({ path: "bots/nora/ledger/about.md" }, { store: s.notesWorld.as(bot("ledger")), session: bot("ledger"), env: s.env, readNote: s.deps.readNote ?? (await import("../src/tools/dispatch.js")).readNoteForGateway });
+  const readNow = async () => await wordsOf(s, "ledger");
   const read = await readNow();
-  // With logins off, the same card is refused for what it needs, on a computer that isn't kept for its bots.
-  assert.equal((await start({}, ON)).code, "needsSecrets");
   s.w.machines.logins.approve(NORA, "ledger", "a".repeat(64));
   // A turn goes where its card says, here any computer of its person's, and none would take it.
   assert.equal((await start({ machineId: "mac_nora" })).code, kind === "turn" ? "noComputer" : "loginApproval");
@@ -638,14 +638,8 @@ async function keptForTwo() {
   const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/scout/about.md": onComputer({ name: "scout", holder: "Scout", environment: "dev" }), "bots/nora/environments/web.md": environment, "bots/nora/environments/dev.md": environment };
   const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, runSettings: true, sizedRuns: true } });
   s.deps.listVault = async () => [{ meta: { createdBy: NORA, runnerNetwork: { environment: "web", host: "api.example.org", header: "Authorization", scheme: "Bearer" } } }];
-  const { readForLogins } = await import("../src/botRunner/computerLogins.js");
-  const { readNoteForGateway } = await import("../src/tools/dispatch.js");
-  const as = (name) => bot(name, { flags: [...ON, "bots.dedicated-computers", "bots.computer-logins"] });
-  for (const name of ["ledger", "scout"]) {
-    const read = await readForLogins({ path: `bots/nora/${name}/about.md` }, { store: s.notesWorld.as(as(name)), session: as(name), env: s.env, readNote: readNoteForGateway });
-    s.w.machines.logins.approve(NORA, name, read.version);
-  }
-  return { ...s, readNoteForGateway, start: (name, body = {}) => s.ask("assign", s.helper({ jobId: `thread_${name}`, weight: "light", ...body }), as(name)) };
+  await approve(s, "ledger", "scout");
+  return { ...s, readNoteForGateway, start: (name, body = {}) => s.ask("assign", s.helper({ jobId: `thread_${name}`, weight: "light", ...body }), bot(name)) };
 }
 
 test("no run with logins starts beside another environment's run", async () => {

@@ -237,7 +237,8 @@ removed, never extended.
 - **On for staff and staying so:** `bots.helpers-box`, our cloud's box for a bot's coding helpers. It was only ever for our
   own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
 - **Launched, its flag removed:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), 2026-12-26, with a
-  bot's own turns there (`bots.turns-on-computers`, removed the same day).
+  bot's own turns there (`bots.turns-on-computers`), a server only for bots (`bots.dedicated-computers`) and its
+  [logins](./computer-logins.md) (`bots.computer-logins`), all removed the same day.
 - **On for staff:** `tex.no-group-lending`.
 
 A Durable Object can't read a flag, so the gateway passes the answer in with the call.

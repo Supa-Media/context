@@ -1,5 +1,5 @@
 /**
- * A computer kept for its owner's own bots (`dedicated`, behind `bots.dedicated-computers`; SUPA-316,
+ * A computer kept for its owner's own bots (`dedicated`; SUPA-316,
  * docs/decisions/app-and-console/computers.md, "A server only for your bots"). A bot that needs a repository or a saved
  * secret may run there, on the computer's own sign-ins, for two hours. The attacks: a secret on its way to it, a
  * colleague's bot let in, such a run or its longer grant landing on any other computer, and anybody but its owner
@@ -10,22 +10,29 @@ import { test } from "node:test";
 
 import { handleMachineApp } from "../src/machines/appRoutes.js";
 import { computerNote } from "../src/machines/machineNotes.js";
-import { COMPUTER, MINUTE, SECRET, TOKEN, world } from "./botOnMachineWorld.mjs";
+import { readForLogins } from "../src/botRunner/computerLogins.js";
+import { COMPUTER, ENV, MINUTE, SECRET, TOKEN, world, WS } from "./botOnMachineWorld.mjs";
 import { FACTS, machineWorld } from "./machineWorld.mjs";
 import { dedicatedTo } from "../src/workspaceStore/machines.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { opOf } from "../src/texStore/move.js";
 
-const ON = ["bots.dedicated-computers"];
 const KEPT = { bots: "mine", dedicated: true };
 const NOTE = "---\nnetwork: allowlist\nhosts: [api.example.invalid]\nrepos: [acme/app, acme/site]\n---\n";
-const VAULT = [{ id: "v1", meta: { createdBy: "user_nora", runnerNetwork: { environment: "prod", host: "api.example.invalid", header: "Authorization", scheme: "Bearer" }, value: SECRET } }];
+/** Saved by a colleague, so it is no login of Nora's that Context would add there (`loginRuns.test.mjs`). */
+const VAULT = [{ id: "v1", meta: { createdBy: "user_kim", runnerNetwork: { environment: "prod", host: "api.example.invalid", header: "Authorization", scheme: "Bearer" }, value: SECRET } }];
 const card = (more = {}) => ({ ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod", ...more } } });
-const secretive = (options = {}) => world({ flags: ON, cards: card(options.card), environmentNote: NOTE, vault: VAULT, ...options });
+/** Nora's yes to her bot as its card and environment are now, which a kept computer takes no bot without (`loginRuns.test.mjs`). */
+const approved = async (w) => {
+  const { version } = await readForLogins(w.cards.ledger, { store: { actor: { workspaceId: WS } }, session: {}, env: ENV, readNote: w.gate.readNote });
+  assert.equal(w.machines.logins.approve("user_nora", "ledger", version), true);
+  return w;
+};
+const secretive = async (options = {}) => await approved(world({ cards: card(options.card), environmentNote: NOTE, vault: VAULT, ...options }));
 const reason = (w) => w.row().reason;
 
 test("a bot that needs a repository and a secret runs on its person's kept computer, for two hours, and is sent neither", async () => {
-  const w = secretive();
+  const w = await secretive();
   const server = await w.connect(await w.add("mch_nora", "user_nora", KEPT));
   await w.deliver();
   const [assign] = w.assigns(server);
@@ -48,24 +55,17 @@ test("a bot that needs a repository and a secret runs on its person's kept compu
   assert.equal(w.live.size, 0);
 });
 
-test("with the switch off it stays in the cloud, and nothing about it changes", async () => {
-  const off = secretive({ flags: ON.filter((flag) => flag !== "bots.dedicated-computers") });
-  const kept = await off.connect(await off.add("mch_nora", "user_nora", KEPT));
-  await off.deliver();
-  assert.equal(off.assigns(kept).length, 0);
-  assert.equal(reason(off), "needsSecrets");
-  assert.equal(off.live.size, 0);
-  // A bot that needs nothing runs there as on any computer: an hour, and today's words.
-  const w = world({ flags: [] });
+test("a bot that needs nothing has the two hours there too", async () => {
+  const w = await approved(world());
   const server = await w.connect(await w.add("mch_nora", "user_nora", KEPT));
   await w.deliver();
-  assert.equal(w.assigns(server)[0].deadline, w.clock.at + 60 * MINUTE);
-  assert.match(w.assigns(server)[0].settings.systemPrompt, /It holds no secrets for you/);
+  assert.equal(w.assigns(server)[0].deadline, w.clock.at + 120 * MINUTE);
+  assert.match(w.assigns(server)[0].settings.systemPrompt, /kept for your person.s own bots/);
 });
 
 test("it never lands on a computer that is not kept for its bots, named or any", async () => {
   // Only a laptop: refused, as ever.
-  const laptop = secretive();
+  const laptop = await secretive();
   const only = await laptop.connect(await laptop.add("mch_nora", "user_nora"));
   await laptop.deliver();
   assert.equal(laptop.assigns(only).length, 0);
@@ -74,14 +74,14 @@ test("it never lands on a computer that is not kept for its bots, named or any",
   assert.equal(laptop.live.size, 0);
 
   // Both there, the laptop first by id: the kept one takes it.
-  const both = secretive();
+  const both = await secretive();
   const a = await both.connect(await both.add("mch_a", "user_nora"));
   const b = await both.connect(await both.add("mch_b", "user_nora", KEPT));
   await both.deliver();
   assert.deepEqual([both.assigns(a).length, both.assigns(b).length], [0, 1]);
 
   // The kept one away: it waits for it, and never settles for the laptop.
-  const away = secretive();
+  const away = await secretive();
   const near = await away.connect(await away.add("mch_a", "user_nora"));
   await away.add("mch_b", "user_nora", KEPT);
   await away.deliver();
@@ -90,7 +90,7 @@ test("it never lands on a computer that is not kept for its bots, named or any",
   assert.equal(away.live.size, 0);
 
   // Named, and it is the laptop.
-  const named = secretive({ card: { computer: "mch_a" } });
+  const named = await secretive({ card: { computer: "mch_a" } });
   const there = await named.connect(await named.add("mch_a", "user_nora"));
   await named.connect(await named.add("mch_b", "user_nora", KEPT));
   await named.deliver();
@@ -106,7 +106,7 @@ test("a kept computer is its own owner's by user id, and nobody else's", () => {
 
 test("a colleague's bot is refused on it, whether it needs a secret or not", async () => {
   for (const needs of [true, false]) {
-    const w = world({ flags: ON, cards: card({ computer: "mch_ade", ...(needs ? {} : { environment: undefined }) }), environmentNote: NOTE, vault: VAULT });
+    const w = world({ cards: card({ computer: "mch_ade", ...(needs ? {} : { environment: undefined }) }), environmentNote: NOTE, vault: VAULT });
     const server = await w.connect(await w.add("mch_ade", "user_ade", KEPT));
     await w.deliver();
     assert.equal(w.assigns(server).length, 0);
@@ -116,7 +116,7 @@ test("a colleague's bot is refused on it, whether it needs a secret or not", asy
 });
 
 test("turned off while a start is under way, nothing is sent and both grants are ended", async () => {
-  const w = secretive();
+  const w = await secretive();
   const server = await w.connect(await w.add("mch_nora", "user_nora", KEPT));
   const bind = w.gate.bind;
   w.gate.bind = async (...args) => {
@@ -129,7 +129,7 @@ test("turned off while a start is under way, nothing is sent and both grants are
   assert.equal(w.calls.minted.length, 2);
   assert.equal(w.live.size, 0);
   // The same for a bot that needs no secret: the longer grant it was given is for no other computer.
-  const plain = world({ flags: ON });
+  const plain = await approved(world());
   const other = await plain.connect(await plain.add("mch_nora", "user_nora", KEPT));
   plain.gate.bind = async () => (plain.machines.set("mch_nora", { dedicated: false }), { ok: true });
   await plain.deliver();
@@ -138,7 +138,7 @@ test("turned off while a start is under way, nothing is sent and both grants are
 });
 
 test("a run lost with its computer is not done again there once its owner has turned it off", async () => {
-  const w = secretive();
+  const w = await secretive();
   const machine = await w.add("mch_nora", "user_nora", KEPT);
   const server = await w.connect(machine);
   await w.deliver();
@@ -152,7 +152,7 @@ test("a run lost with its computer is not done again there once its owner has tu
 });
 
 test("a longer grant that can't be had costs nothing", async () => {
-  const w = secretive();
+  const w = await secretive();
   const mint = w.gate.controlPlane.botRunGrant;
   w.gate.controlPlane.botRunGrant = async (workspaceId, fields) => (fields.long === true ? null : await mint(workspaceId, fields));
   const there = await w.connect(await w.add("mch_nora", "user_nora", KEPT));
@@ -162,7 +162,7 @@ test("a longer grant that can't be had costs nothing", async () => {
 });
 
 test("a vault that can't be read still refuses", async () => {
-  const w = secretive({ vaultThrows: true });
+  const w = await secretive({ vaultThrows: true });
   const server = await w.connect(await w.add("mch_nora", "user_nora", KEPT));
   await w.deliver();
   assert.equal(w.assigns(server).length, 0);
@@ -199,25 +199,24 @@ test("neither a pairing nor the runner's own report makes a computer a kept one"
   assert.ok(keys);
 });
 
-test("only its owner says so, in the app, and only while the switch is on for them", async () => {
+test("only its owner says so, in the app", async () => {
   const w = machineWorld({ workspaceId: "ws_team" });
   await w.add("mch_1", { ownerId: "user_owner" });
   w.machines.set("mch_1", { bots: "mine" });
   const env = { WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: async (request) => await serveMachineCall({ machines: w.machines, machineSockets: w.sockets }, opOf(request), JSON.parse(await request.text())) }) } };
-  const who = (actorUserId, role, flags = ON, actorClientId = "context_console") => ({ actorUserId, actorClientId, flags, scopes: ["context:read", "context:write"], scope: "team", workspaces: [{ workspaceId: "ws_team", role, slug: "team", kind: "shared" }] });
+  const who = (actorUserId, role, actorClientId = "context_console") => ({ actorUserId, actorClientId, scopes: ["context:read", "context:write"], scope: "team", workspaces: [{ workspaceId: "ws_team", role, slug: "team", kind: "shared" }] });
   const set = async (patch, session) => {
     const response = await handleMachineApp(new Request("https://mcp.example.test/machines/app/set", { method: "POST", body: JSON.stringify({ workspaceId: "ws_team", machineId: "mch_1", patch }) }), env, session, { path: "/machines/app/set", controlPlane: {}, syncNotes: async () => {} });
     return await response.json();
   };
   assert.equal((await set({ dedicated: true }, who("user_boss", "owner"))).code, "not_allowed");
   assert.equal((await set({ dedicated: true }, who("user_editor", "editor"))).code, "unknown_machine");
-  assert.equal((await set({ dedicated: true }, who("user_owner", "member", []))).code, "notOn");
-  assert.equal((await set({ dedicated: true }, who("user_owner", "member", ON, "context_bot_runner_ledger"))).error, "forbidden");
+  assert.equal((await set({ dedicated: true }, who("user_owner", "member", "context_bot_runner_ledger"))).error, "forbidden");
   assert.equal(w.machines.get("mch_1").dedicated, undefined);
   assert.equal((await set({ dedicated: true }, who("user_owner", "member"))).machine.dedicated, true);
-  // Off needs no switch, and still only its owner.
-  assert.equal((await set({ dedicated: false }, who("user_boss", "owner", []))).code, "not_allowed");
-  assert.equal((await set({ dedicated: false }, who("user_owner", "member", []))).machine.dedicated, undefined);
+  // Off is only its owner's too.
+  assert.equal((await set({ dedicated: false }, who("user_boss", "owner"))).code, "not_allowed");
+  assert.equal((await set({ dedicated: false }, who("user_owner", "member"))).machine.dedicated, undefined);
   // The object asks who is acting too.
   for (const by of [undefined, "user_boss"]) assert.equal((await w.call("ws.machine.set", { id: "mch_1", patch: { dedicated: true }, by })).code, "not_allowed");
 });

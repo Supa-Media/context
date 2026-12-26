@@ -247,9 +247,9 @@ What holds it:
 - **It is decided for the computer that takes the run.** `admit` asks again as the run is assigned, so such a run, or its
   longer grant, goes to no other computer: a laptop refuses it with `needsSecrets`, and a run waiting for a server that is
   away says `offline`.
-- **Behind `bots.dedicated-computers`,** off for everyone, staff too.
+- **For everyone, with no switch,** since 2026-12-26. It was behind `bots.dedicated-computers` until then.
 
-With `bots.computer-logins` on, Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
+Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
 on the computer's own: [computer-logins](./computer-logins.md).
 
 What it costs, said plainly: the owner's own bots are not held to a folder. They run as the runner's user, so each can read

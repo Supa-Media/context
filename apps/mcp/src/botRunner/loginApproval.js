@@ -18,7 +18,6 @@
  * neither who last saved a note nor whose connection asks can stand for their yes.
  */
 
-import { computerLoginsOn } from "../machines/ownComputers.js";
 import { call } from "../machines/jobCalls.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { LOGIN_VERSION } from "../workspaceStore/loginRuns.js";
@@ -55,7 +54,6 @@ async function serverOf(props, owner, { env, workspaceId, callWorkspace }) {
 /** `card` is the asking person's own; `person` says the ask came from them, in the app. */
 export async function loginsAct(ask, store, session, env, card, { person, computers, readNote = readNoteForGateway, callWorkspace = call, list }) {
   const withdraws = ask.op === "logins-withdraw";
-  if (!withdraws && !computerLoginsOn(session)) return [{ on: false }, 200];
   if (!withdraws && card === null) return refused("Add the bot first.");
   if (ask.op !== "logins-status" && !person) return refused(`Only the person themselves can ${withdraws ? "take this back" : "approve this"}, in Context's app. Give them a link to the bot's page.`);
   const owner = store?.actor?.userId;

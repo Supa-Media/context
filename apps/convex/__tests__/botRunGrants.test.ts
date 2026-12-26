@@ -180,11 +180,6 @@ describe("a bot's run grant", () => {
   });
 });
 
-/** A flag for everyone, or off for everyone, by its console row. */
-async function setFlag(t: TestConvex, by: Id<"users">, mode: "everyone" | "off", flagId: string) {
-  await t.run((ctx) => ctx.db.insert("featureFlags", { flagId, mode, updatedAt: 0, updatedBy: by }));
-}
-
 describe("a grant for each run of a bot", () => {
   const run = (supa: Id<"workspaces">) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance" });
   const endOf = async (t: TestConvex, supa: Id<"workspaces">, tokens?: string[], bot = "finance", owner = "@nora") =>
@@ -251,16 +246,14 @@ describe("a grant for each run of a bot", () => {
 });
 
 describe("a longer grant, for a computer kept for the person's bots", () => {
-  const NEEDED = ["bots.dedicated-computers"];
   const run = (supa: Id<"workspaces">, extra: Record<string, unknown> = {}) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance", long: true, ...extra });
   const hours = async (t: TestConvex, body: Record<string, unknown>) => {
     const before = Date.now();
     return Math.round(((await json(await mint(t, body))).grant.expiresAt - before) / HOUR);
   };
 
-  test("lasts two hours with every switch on, ends by its own token, and only the word true asks for one", async () => {
-    const { t, nora, supa } = await world();
-    for (const flag of NEEDED) await setFlag(t, nora, "everyone", flag);
+  test("lasts two hours, ends by its own token, and only the word true asks for one", async () => {
+    const { t, supa } = await world();
     expect(await hours(t, run(supa))).toBe(2);
     for (const long of ["true", 1, false]) expect(await hours(t, run(supa, { long }))).toBe(1);
     const { accessToken } = (await json(await mint(t, run(supa)))).grant;
@@ -268,14 +261,8 @@ describe("a longer grant, for a computer kept for the person's bots", () => {
     expect(await sessionFor(t, accessToken)).toBeNull();
   });
 
-  test("is an hour with any switch off, for a run and for a helper; on, a helper has the two hours too", async () => {
-    for (const off of NEEDED) {
-      const { t, nora, supa } = await world();
-      for (const flag of NEEDED) await setFlag(t, nora, flag === off ? "off" : "everyone", flag);
-      for (const helper of [false, true]) expect(await hours(t, run(supa, { helper })), off).toBe(1);
-    }
-    const { t, nora, supa } = await world();
-    for (const flag of NEEDED) await setFlag(t, nora, "everyone", flag);
+  test("a helper has the two hours too, and an hour when it does not ask", async () => {
+    const { t, supa } = await world();
     expect(await hours(t, run(supa, { helper: true }))).toBe(2);
     expect(await hours(t, run(supa, { helper: true, long: undefined }))).toBe(1);
   });

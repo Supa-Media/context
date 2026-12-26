@@ -34,6 +34,7 @@ async function office(t, { lines = {}, at = NOON, ...options } = {}) {
   const sockets = [];
   const w = gateway({ card: { props }, flags: [], status: async () => ({ state: "idle" }), ...options });
   w.deps.computers = async (_env, id, fields) => await w.objects.get(id).call(BOT_COMPUTER_OP, fields);
+  w.deps.readNote = async () => ({ opened: { text: cardText(props), noteId: "card" } });
   w.deps.machines = async (_env, id, op, fields) => await w.objects.get(id).call(op, fields);
   const TexBotGate = { fetch: async (_url, init) => await serveTexBotMessage(new Request("https://tex-bots/message", init), w.env, w.deps) };
   const space = await objectOf(WS, { lines: props, exports: { TexBotGate }, env: { TEXTING: w.env.TEXTING }, sockets });
@@ -173,7 +174,7 @@ test("a computer that reports does not end another wait early", async (t) => {
 });
 
 test("a bot whose logins its person has not approved for that computer waits, untold, until they press Approve", async (t) => {
-  const o = await office(t, { flags: ["bots.dedicated-computers", "bots.computer-logins"] });
+  const o = await office(t);
   o.store.machines.set("srv", { dedicated: true });
   let text = cardText(LINES);
   const readNote = async () => ({ opened: { text, noteId: o.space.botId } });
