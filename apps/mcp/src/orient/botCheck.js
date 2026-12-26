@@ -30,6 +30,7 @@ import { wordAsked } from "./judgeBotCard.js";
 import { orgCheckIn } from "./orgGuide.js";
 import { forPeopleLines, unansweredLines } from "./forPeople.js";
 import { handOverLine } from "../workspaceStore/projectHandoff.js";
+import { logBlock } from "./blockLog.js";
 
 /** A gap this long between check-ins starts a new working session, answered in full. */
 export const FULL_AFTER_MS = 6 * 60 * 60 * 1000;
@@ -408,9 +409,11 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       const { id, version, on, until } = hold.block ?? {};
       const found = typeof id === "string" && typeof version === "string" && Array.isArray(answer?.items) ? await taskItem(boundMail, answer.items, id, version) : null;
       let target = found !== null && Array.isArray(found.workKey) ? { workKey: found.workKey, task: id, version } : null;
+      let row = found?.kind;
       if (target === null && typeof id === "string" && typeof version === "string") {
         // A project, a lifecycle step or a decision: kept by task id and version, if it's in this work list as it was.
         const task = (await workTasks(boundMail, answer, reviews)).find((each) => each.id === id);
+        row = task?.kind;
         if (task && task.version === version && task.disposition !== "info") target = { task: id, version, ...(task.kind === "project" && task.holds === true ? { project: true } : {}) };
       }
       if (target === null) return toolError("Stale: that task isn't in your work list at that version. Run overview again.");
@@ -421,6 +424,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
         after = null;
       }
       if (after === null) return toolError("Work list unavailable. The blocker wasn't saved; try again.");
+      // Only a runner's: its bots pick from a list, and another client's words are its own.
+      if (managed) logBlock({ bot: boundMail, task: id, row, on, until, result: after.handTo ? "handed_over" : after.blocked === true ? "kept" : "not_kept" });
       if (after.handTo) return toolError(handOverLine(after.handTo));
       return workList(boundMail, after, { reviews, managed, blocked: after.blocked === true });
     }

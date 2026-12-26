@@ -54,14 +54,14 @@ test("a long list keeps every project the bot holds, and what is asked is shown 
 });
 
 /** A bot's check-in through the gateway and the object's own check, over one project it holds. */
-function held({ on = true, props = { status: "in progress", builder: "Worker" } } = {}) {
+function held({ on = true, props = { status: "in progress", builder: "Worker" }, actor } = {}) {
   const { sql } = durableSqlite();
   seedSeats(sql, [{ id: "pos-4", name: "QA lead", title: "QA lead", kind: "bot", actor: "Checker" }]);
   const inbox = botInbox(sql, { now: () => T0 });
   const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, projectStalls: { owned: (bot) => owned({ "projects/p/about.md": props }, bot) } };
   const client = { botsState() {}, botsCheck: (fields) => serveBotCheck(object, fields, () => true, { now: () => T0 }) };
   const objectBots = objectFirstBots({ client, home: "object", workspaceId: "ws_fake", scope: "team", names: [] });
-  const store = { treeFacts: noCard, objectBots };
+  const store = { treeFacts: noCard, objectBots, actor };
   const call = async (options = {}) => {
     const answer = await botCheckAnswer(store, "worker", null, T0, async () => [{ bot: "worker", name: "Worker" }], { work: true, ...options });
     return answer.isError ? answer.content[0].text : JSON.parse(answer.content[0].text);
@@ -94,6 +94,25 @@ test("a wait on a person, a date or itself is still a block, and so is one on a 
   assert.equal((await held({ on: false }).block("Checker")).answer.blocked, true, "switched off");
   assert.equal((await held({ props: { status: "in progress", owner: "Worker", assignee: "Lead" } }).block("Checker")).answer.blocked, true);
   assert.deepEqual(["off", "0", undefined, "on"].map((value) => projectHandoffOn({ CONTEXT_PROJECT_HANDOFF: value })), [false, false, true, true]);
+});
+
+test("a runner's block is logged with what it waits on and what became of it, another client's is not", async () => {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(line);
+  const blocks = () => lines.splice(0).filter((line) => String(line).includes('"work_block"')).map((line) => JSON.parse(line));
+  try {
+    const actor = { clientId: "context_bot_runner_worker" };
+    const { task } = await held({ actor }).block("@nora");
+    const kept = { event: "work_block", bot: "worker", task: task.id, row: "project", waitsOn: "person", name: "@nora", until: T0 + HOUR, result: "kept" };
+    assert.deepEqual(blocks(), [kept]);
+    await held({ actor }).block("Checker");
+    assert.deepEqual(blocks(), [{ ...kept, waitsOn: "bot", name: "Checker", result: "handed_over" }]);
+    await held().block("@nora");
+    assert.deepEqual(blocks(), []);
+  } finally {
+    console.log = log;
+  }
 });
 
 test("the bot a project is passed to is looked at now, and saving it again wakes nobody", () => {

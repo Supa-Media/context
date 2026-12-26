@@ -90,7 +90,9 @@ on the afternoon of 2026-12-25 about 12% of the helpers the bots may run were ru
   in the bot's own reason, and Seyi turned that down the same night: "we have to limit the options and make the llm
   choose from a list of valid options". No free helper isn't on the list, so there is no wording to get past. Naming
   itself, a date gone by, or a pull request or run that is over is refused too. A name's form is checked, not that
-  somebody has it.
+  somebody has it. The gateway logs each block that reaches it from a runner's bot as `work_block`: which
+  choice, the name, until when, and whether it was kept or handed over (`apps/mcp/src/orient/blockLog.js`). One the list
+  refuses never leaves the box, so only the run's session note has it.
 - **A wake says how many threads the box has room for** (`room`) when that is fewer than the limit leaves free. With none,
   the loop spends no turn asking for starts: it tries again every minute and when a thread ends.
 
