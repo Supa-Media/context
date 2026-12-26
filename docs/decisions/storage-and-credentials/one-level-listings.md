@@ -116,3 +116,11 @@ paths the caller already judged with `canSee` are named, and the object judges e
 **What a simplification would cost.** Reading the facts for every caller hands the console an etag its save would
 be refused on. Dropping the fallback loses a sealed position from the chart. `test/organizationFiles.test.mjs` holds
 both, and that the chart is the same either way (each confirmed by sabotage).
+
+## The notes beside a note: one level (2026-12-25)
+
+SUPA-203. A group chat's `read_note` names the notes beside the one it opened (`tools/notes/namedAlike.js`). It listed
+the note's whole folder, every file below it, to keep the ones directly in it. It now asks `folderEntries(store,
+folder, { depth: 1 })`, the folder's first level, and keeps what `canSee` allows as before. The names are the same;
+`test/namedAlike.test.mjs` holds that the ask is at depth 1. Search's index census (`search/shards/listing.js`) still
+lists every folder when the index is behind; narrowing it is a separate change.

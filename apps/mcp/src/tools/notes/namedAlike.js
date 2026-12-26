@@ -7,7 +7,9 @@
  * listing at the caller's own scope, so nothing it could not already list is named.
  */
 
-import { listVisibleNoteKeys } from "../../notes/visibleKeys.js";
+import { noteUnderPrefix } from "../../moves/jobs.js";
+import { canSee, isPlumbing } from "../../privacy/engine.js";
+import { folderEntries } from "../../tree/level.js";
 import { isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 
 /** The header key the fact is given under. */
@@ -71,7 +73,11 @@ export async function readWithNamedAlike(result, store, scope, rules, overrides)
   if (folder === "") return result;
   let keys;
   try {
-    keys = await listVisibleNoteKeys(store, scope, rules, overrides, folder, isTextFilePath);
+    // One level: the notes beside this one are the folder's own files, so nothing below it is read or judged
+    // (`docs/decisions/storage-and-credentials/one-level-listings.md`). The narrowing is a saving, never a filter.
+    keys = (await folderEntries(store, folder, { depth: 1 })).filter(
+      ({ key }) => noteUnderPrefix(key, folder) && isTextFilePath(key) && !isPlumbing(key) && canSee(key, scope, rules, overrides)
+    );
   } catch {
     // A listing that fails costs the fact, never the read.
     return result;
