@@ -36,6 +36,8 @@ import { countedBody } from "./planUsage.js";
 
 export const LOGIN_OUT_PATH = "/machines/out";
 const STATE = "x-context-out";
+const ENDING = "x-context-ending";
+const PIECES = "pieces";
 const MAX_ADDRESS = 8192;
 /** A sign-in's request is held, since it may be sent on a second one, at Anthropic's own ceiling; any other body is streamed through. */
 const MAX_HELD_BYTES = 32 * 1024 * 1024;
@@ -247,6 +249,30 @@ function ofLength(body, length) {
   return fixed.readable;
 }
 
+/**
+ * `body` in pieces, each after its length in four bytes, and a length of nothing once it ended by itself: for an answer
+ * whose website gave no length. The runner (`forwarder/pieces.rs`) takes one without that end for the cut one it is.
+ */
+function inPieces(body) {
+  const reader = body.getReader();
+  return new ReadableStream({
+    async pull(controller) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (!done && value.length === 0) continue;
+        const piece = new Uint8Array(4 + (done ? 0 : value.length));
+        if (!done) {
+          new DataView(piece.buffer).setUint32(0, value.length);
+          piece.set(value, 4);
+        }
+        controller.enqueue(piece);
+        return done ? controller.close() : undefined;
+      }
+    },
+    cancel: async (why) => await reader.cancel(why),
+  });
+}
+
 /** The request's body: none, a sign-in's whole within the ceiling, or the stream as it is; false when it is too long. */
 async function bodyOf(request, url) {
   if (request.body === null || request.method === "GET" || request.method === "HEAD") return null;
@@ -312,5 +338,9 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   // The length of an answer that came packed is not the length of what is passed on.
   const length = response.headers.has("content-encoding") ? "" : (response.headers.get("content-length") ?? "");
   const known = !events && /^[0-9]{1,15}$/.test(length) && typeof FixedLengthStream === "function";
-  return new Response(known ? ofLength(passed, Number(length)) : passed, { status: response.status, headers });
+  if (known) return new Response(ofLength(passed, Number(length)), { status: response.status, headers });
+  // Only a runner that asks for pieces can read them.
+  if (events || request.headers.get(ENDING) !== PIECES) return new Response(passed, { status: response.status, headers });
+  headers.set(ENDING, PIECES);
+  return new Response(inPieces(passed), { status: response.status, headers });
 }

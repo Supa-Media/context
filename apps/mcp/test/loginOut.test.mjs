@@ -314,10 +314,10 @@ test("an answer still streaming is cut when its run ends, its computer is unmark
 });
 
 /** An answer cut by a taken back yes after its first piece, read to its end: its text, and whether that was an error. */
-async function cutAnswer(headers) {
+async function cutAnswer(headers, options = {}) {
   const { w, assign } = await started();
   const site = (_url, { signal }) => new Response(new ReadableStream({ start: (controller) => (controller.enqueue(bytes("first")), signal.addEventListener("abort", () => controller.error(new Error("aborted")))) }), { headers });
-  const out = await w.out(assign, {}, { site, read: false, deps: { lookAgainMs: 10 } });
+  const out = await w.out(assign, options, { site, read: false, deps: { lookAgainMs: 10 } });
   setTimeout(() => w.machines.logins.withdraw("user_nora", "ledger"), 50);
   return await readAll(out.response.body);
 }
@@ -336,6 +336,23 @@ test("an event stream that is cut ends with an error event, and one that ended b
 test("a login found in an event stream is not in what it ends with", async () => {
   const last = bytes("error");
   assert.deepEqual(await readAll(withoutLogins(streamOf([`before ${SITE.slice(0, 5)}`, `${SITE.slice(5)} after`]), spellingsOf([SITE]), { last })), { text: "before error", cut: false });
+});
+
+test("an answer with no length goes in pieces to a runner that asks, and only one that ended has their end", async () => {
+  const asks = { over: { "x-context-ending": "pieces" } };
+  const { w, assign } = await started();
+  const answered = async (parts, options, headers = {}) => {
+    const { response } = await w.out(assign, options, { site: () => new Response(streamOf(parts), { headers }), read: false });
+    return [(await readAll(response.body)).text, response.headers.get("x-context-ending")];
+  };
+  assert.deepEqual(await answered(["one", "", " two"], asks), ["\0\0\0\u0003one\0\0\0\u0004 two\0\0\0\0", "pieces"]);
+  // A runner that doesn't ask, or a program in the run that does, gets the answer as it is; and so does an event stream.
+  assert.deepEqual(await answered(["one"], {}), ["one", null]);
+  assert.deepEqual(await answered(["one"], { headers: { "x-context-ending": "pieces" } }), ["one", null]);
+  assert.deepEqual(await answered(["data: 1\n\n"], asks, { "content-type": "text/event-stream" }), ["data: 1\n\n", null]);
+  // A website can't say it for Context.
+  assert.deepEqual(await answered(["one"], {}, { "x-context-ending": "pieces" }), ["one", null]);
+  assert.deepEqual(await cutAnswer({}, asks), { text: "\0\0\0\u0005first", cut: true });
 });
 
 test("an answer keeps the length its website gave it, so a cut one comes up short", async (t) => {

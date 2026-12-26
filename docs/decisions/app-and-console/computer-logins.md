@@ -49,7 +49,8 @@ resolves the run's grant itself, and it must be that person's and that bot's.
 **Access ends with the run.** While an answer streams, the object is asked without a break, each question held until the answer
 is no (`loginRuns.js` `live`), and the answer is cut within a second or two once the run is over, the mark is gone or the
 approval was taken back (every 15 seconds until 2026-12-25). At the run's deadline it is cut at once. The program is told: an
-event stream ends with an error event, and an answer of a known length comes up short of it. Any other stream still looks whole. **Stop ends the
+event stream ends with an error event, and an answer of a known length comes up short of it. One of no known length goes to the runner in pieces with an end of
+their own (`forwarder/pieces.rs`, from runner 0.3.1), and one without that end is an error to the program. **Stop ends the
 logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
 ## Where a login may go, and what comes back
