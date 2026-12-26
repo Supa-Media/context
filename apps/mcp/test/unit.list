@@ -1,4 +1,5 @@
 test/blockLog.test.mjs
+test/browserGeneration.test.mjs
 test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs

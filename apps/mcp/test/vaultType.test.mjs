@@ -38,11 +38,20 @@ const SECRET = "test-gateway-secret";
 function siteShots(at = "https://www.netflix.com") {
   const posted = [];
   const typed = {};
+  /** The owner's generation, as the Worker's ledger keeps it. `readable` and `stops` false: it can't be read, or a browser would not stop. */
+  const kept = { generation: 0, at: 0, readable: true, stops: true };
   return {
     posted,
     typed,
-    async fetch(_url, init) {
+    kept,
+    async fetch(url, init) {
       const body = JSON.parse(init.body);
+      const path = new URL(url).pathname;
+      if (path === "/browse/generation" || path === "/browse/retire") {
+        if (!kept.readable) return Response.json({ error: "down" }, { status: 503 });
+        if (path === "/browse/retire") Object.assign(kept, { generation: kept.generation + 1, at: Date.now() });
+        return Response.json({ generation: kept.generation, at: kept.at, ...(path === "/browse/retire" ? { closed: kept.stops } : {}) });
+      }
       posted.push(body);
       const ran = body.steps.map((step) => {
         if (step.do !== "fill") return { do: step.do, ok: true };

@@ -88,6 +88,22 @@ describe("a page with a card typed on it", () => {
     }
   });
 
+  it("a card call after the browser was signed out is refused, and types nothing on a fresh browser", async () => {
+    const w = await world();
+    await w.browse([OPEN]);
+    const kept = (await w.book.recall(OWNER)) as OwnedSession;
+    expect(kept.payment).toBeUndefined();
+    // The vendor refuses the stop, so the retired browser is kept, marked, to be stopped later.
+    w.state.stopFails = true;
+    expect((await browseOnBrowserUse(w.env, "/browse/retire", { owner: OWNER }, w.fetcher, w.drive)).status).toBe(200);
+    expect((await w.book.recall(OWNER))?.retired).toBe(true);
+    expect(await w.book.claimPayment(OWNER, kept.id, ONE)).toBe(false);
+    const answer = await w.browse([CARD], { payment: ONE });
+    expect(answer.status).not.toBe(200);
+    expect(w.ran.flatMap((run) => run.steps)).not.toContain("fill");
+    expect((await w.book.recall(OWNER))?.payment).toBeUndefined();
+  });
+
   it("keeps its payment through later calls, and through one that read the browser before the card was typed", async () => {
     const w = await filled();
     const before = (await w.book.recall(OWNER)) as OwnedSession;
