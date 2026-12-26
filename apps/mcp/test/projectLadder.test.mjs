@@ -5,6 +5,7 @@
 //  1. only the area itself looked at, not those above it → "the nearest area up" fails.
 //  2. the org lead dropped → "a person's step" fails. 3. the first seat with no parent taken → "several tops" fails.
 //  4. `isPerson` always false → "a person's step" fails. 5. `area: false` ignored → "the nearest area up" fails.
+//  7. `standInOf` or the lead's seats not pushed → "stands in for the lead" fails.
 //  6. `reads` dropped → "may not open" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,34 +29,35 @@ const AREAS = {
   "org/areas/ops/Books": { owner: "Counter" },
 };
 const BOTS = { stray: 1, chief: 1, maker: 1, helper: 1, seller: 1, counter: 1, aide: 1, ben: 1 };
-const ladder = (props, { seats = SEATS, areasRoot = "org/areas", areas = AREAS, assistants = { ada: "aide" }, reads, path } = {}) =>
+const ladder = (props, { seats = SEATS, areasRoot = "org/areas", areas = AREAS, assistants = { ada: "aide" }, standIns = {}, reads, path } = {}) =>
   projectLadder({
     seats, areasRoot, reads,
     areaProps: (folder) => areas[folder] ?? null,
     botOf: (name) => (BOTS[String(name).toLowerCase()] ? String(name).toLowerCase() : null),
     assistantOf: (handle) => assistants[String(handle).replace("@", "")] ?? null,
+    standInOf: (handle) => standIns[String(handle).replace("@", "")] ?? null,
   })(props, path);
 
 test("the project's owner, then the nearest area up that has one, then the org lead, each once", () => {
   assert.deepEqual(ladder({ owner: "Maker", area: "ops/Books" }), ["maker", "counter", "chief", "aide"]);
   assert.deepEqual(ladder({ owner: "chief", area: "ops/Metrics/Daily" }), ["chief", "aide"], "past an empty seat");
   assert.deepEqual(ladder({ owner: "maker", area: "ops/Old" }), ["maker", "chief", "aide"], "a folder that is no area");
-  assert.deepEqual(ladder({ owner: "Maker, Seller", area: "product" }), ["maker", "seller", "aide"]);
+  assert.deepEqual(ladder({ owner: "Maker, Seller", area: "product" }), ["maker", "seller", "aide", "chief"]);
 });
 
 test("no area, or one that is nowhere, goes to the org lead, and no owner to the area's", () => {
-  for (const area of [undefined, "", "SEO and more", false, 7]) assert.deepEqual(ladder({ owner: "maker", area }), ["maker", "aide"], String(area));
+  for (const area of [undefined, "", "SEO and more", false, 7]) assert.deepEqual(ladder({ owner: "maker", area }), ["maker", "aide", "chief"], String(area));
   assert.deepEqual(ladder({ area: "ops" }), ["chief", "aide"]);
-  assert.deepEqual(ladder({}), ["aide"]);
-  assert.deepEqual(ladder(null), ["aide"]);
+  assert.deepEqual(ladder({}), ["aide", "chief"]);
+  assert.deepEqual(ladder(null), ["aide", "chief"]);
   assert.deepEqual(ladder({ owner: "nobody here" }, { seats: [], areasRoot: null }), [], "nothing to read: nobody");
   assert.deepEqual(ladder({ area: "ops/Books" }, { seats: [] }), ["counter", "aide"], "no chart: the areas' own owner lines");
 });
 
 test("a person's step is the bot acting for them there, else their assistant, else the next step; never the bot that shares their name", () => {
-  assert.deepEqual(ladder({ owner: "@ada", area: "growth" }), ["aide", "seller"]);
+  assert.deepEqual(ladder({ owner: "@ada", area: "growth" }), ["aide", "seller", "chief"]);
   assert.deepEqual(ladder({ owner: "@ben", area: "ops" }), ["chief", "aide"], "ben's assistant is Tex or nobody");
-  assert.deepEqual(ladder({ area: "growth" }, { areas: {} }), ["aide"]);
+  assert.deepEqual(ladder({ area: "growth" }, { areas: {} }), ["aide", "chief"]);
 });
 
 test("an owner is found by the position it holds, however it is written", () => {
@@ -65,6 +67,11 @@ test("an owner is found by the position it holds, however it is written", () => 
 test("an area is read from the workspace, from where the areas were, or from the areas folder, in any case", () => {
   for (const area of ["ops/Metrics", "org/areas/ops/Metrics", "areas/OPS/metrics", "/org/areas/ops/Metrics/about.md"]) assert.deepEqual(ladder({ area }), ["chief", "aide"], area);
   assert.deepEqual(areasUp("areas/a/b", "org/areas"), ["a/b", "a", ""]);
+});
+
+test("who stands in for the lead: the bot their card names for what goes unanswered, then the bots that report to them", () => {
+  assert.deepEqual(ladder({}, { standIns: { ada: "counter" } }), ["aide", "counter", "chief"]);
+  assert.deepEqual(ladder({}, { assistants: {}, areas: {} }), ["chief"], "a lead with no assistant");
 });
 
 test("a bot whose person may not open the project is passed over, and of several tops the one with most under it leads", () => {
