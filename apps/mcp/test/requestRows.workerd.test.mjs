@@ -218,7 +218,7 @@ export class WorkspaceStore extends Real {
     for (let index = 0; index < MAIL_NOTES; index++) {
       let text = "# Mail\\n";
       for (let n = 0; n < ASKS_EACH; n++) {
-        const made = mail.appendMail(text, { from: bots[(index + 1) % BOTS], to: "role:pos-" + (index % 2 === 0 ? 1 : 2), at: new Date((minute += 30_000)).toISOString(), mailKind: "ask", text: "[topic: T" + n + "] Is BIG-" + (n + 1) + " done?" });
+        const made = mail.appendMail(text, { from: bots[(index + 1) % BOTS], to: "role:pos-" + (index % 2 === 0 ? 1 : 2), at: new Date((minute += 30_000)).toISOString(), mailKind: "ask", text: "[topic: BIG-" + (n + 1) + " T" + n + "] Is BIG-" + (n + 1) + " done?" });
         for (const change of made.changes) text = text.slice(0, change.from) + change.insert + text.slice(change.to);
       }
       const path = "bots/p0/bot0/mail/n" + index + ".md";
