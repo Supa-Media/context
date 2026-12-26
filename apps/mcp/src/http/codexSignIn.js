@@ -85,6 +85,26 @@ function restFor(text, now) {
   return left > 0 ? Math.min(Math.max(left, 60_000), 8 * 24 * 60 * 60_000) : ENVIRONMENT_ACCOUNT_REST_MS;
 }
 
+/**
+ * Why ChatGPT was busy, for the log: its own code words, the numbers it gave and how large the request was. Never its
+ * sentence, which names the account.
+ */
+export function busyWhy(text, response, bytes) {
+  let error;
+  let shape;
+  try {
+    const said = JSON.parse(text);
+    error = said?.error;
+    shape = Object.keys(said ?? {}).slice(0, 5).filter((key) => /^[a-z_]{1,40}$/.test(key)).join(" ");
+  } catch {
+    // Not its usual answer: the size and the wait still say something.
+  }
+  const word = (value) => (typeof value === "string" && /^[a-z_]{1,40}$/.test(value) ? value : undefined);
+  const count = (value) => (/^\d{1,12}$/.test(value ?? "") ? Number(value) : undefined);
+  const said = (name) => count(new RegExp(`\\b${name}:? (\\d[\\d,]*)`, "i").exec(typeof error?.message === "string" ? error.message : "")?.[1].replaceAll(",", ""));
+  return { shape, type: word(error?.type), code: word(error?.code), limit: said("limit"), used: said("used"), requested: said("requested"), retryAfter: count(response.headers.get("retry-after")), bytes };
+}
+
 /** How often a request that came at a busy minute is sent again, and how long one wait may be. Codex waits for a first byte. */
 const BUSY_TRIES = 3;
 const BUSY_WAIT_MS = 65_000;
@@ -113,7 +133,7 @@ const waitOr = (signal) => (ms) => new Promise((resolve) => {
  * `{response, secrets}`, or null when no sign-in could be used. `send(headers)` sends the request once with them, and
  * throws as it does. A request ChatGPT refused to sign in never ran, so it alone is sent a second time, on a renewed one.
  */
-export async function withCodexSignIn(store, environment, { env, bot, now, given, fetcher, send, signal, wait = waitOr(signal) }) {
+export async function withCodexSignIn(store, environment, { env, bot, now, given, bytes, fetcher, send, signal, wait = waitOr(signal) }) {
   const open = () => openEnvironmentCodex(store, environment, withKeptAccounts(codexFetch(env, fetcher), now), undefined, { bot, now: now() });
   let busy = 0;
   let again = false;
@@ -151,7 +171,7 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
     // Refused before it ran, so nothing is done twice. The sign-in is opened again: the wait may have outlived it.
     if (durationMs === null && busy < BUSY_TRIES && !signal?.aborted) {
       busy += 1;
-      console.log(JSON.stringify({ event: "codex_busy", bot, tries: busy }));
+      console.log(JSON.stringify({ event: "codex_busy", bot, tries: busy, ...busyWhy(text, response, bytes) }));
       await wait(busyWait(response, now()));
       signal?.throwIfAborted();
       continue;
