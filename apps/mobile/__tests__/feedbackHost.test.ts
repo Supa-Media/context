@@ -17,7 +17,7 @@ const mockDrain = jest.fn();
 let mockReachability = "online";
 let mockCanReport = true;
 
-jest.mock("../features/feedback/queue", () => ({ drainQueue: () => mockDrain() }));
+jest.mock("../features/feedback/queue", () => ({ drainQueue: () => mockDrain(), setKeepOtherReports: () => {} }));
 jest.mock("../features/feedback/transport", () => ({
   useCanSendFeedback: () => mockCanReport,
   useFeedbackTransport: () => {},

@@ -42,6 +42,8 @@ jest.mock("@context/convex/_generated/api", () => {
 jest.mock("../features/offline/store", () => ({ openStore: () => mockStore }));
 jest.mock("../features/offline/mailStore", () => ({ openMailStore: () => mockStore }));
 jest.mock("../features/feedback/transport", () => ({
+  // Stays signed in as the writer, so a report that survived a sign-out would be sent.
+  feedbackAccount: () => "account1",
   sendFeedbackReport: async (report: { clientReportId: string }) => {
     mockSent.push(report.clientReportId);
     return { kind: "sent", eventId: "7f2c9a1b00112233445566778899aabb" };
@@ -61,7 +63,7 @@ const { filedKey, filedStore } = require("../features/offline/filed") as typeof 
 const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
 
 const NONE = { pending: 0, conflicted: 0, rejected: 0 };
-const REPORT = { clientReportId: "a", message: "It jumped back", source: "menu" as const, screen: "/console/:context" };
+const REPORT = { clientReportId: "a", account: "account1", message: "It jumped back", source: "menu" as const, screen: "/console/:context" };
 
 type Flow = ReturnType<typeof useSignOutFlow>;
 

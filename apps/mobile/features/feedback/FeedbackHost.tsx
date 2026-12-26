@@ -1,7 +1,8 @@
 import { useEffect } from "react";
+import { useFlagWhereConnected } from "../flags/useFlag";
 import { useReachability } from "../offline/reachability";
 import { FeedbackDialog } from "./FeedbackDialog";
-import { drainQueue } from "./queue";
+import { drainQueue, setKeepOtherReports } from "./queue";
 import { useCanSendFeedback, useFeedbackTransport } from "./transport";
 import { closeFeedback, useOpenFeedback } from "./request";
 import { useAccountTelemetrySync } from "./useAccountTelemetrySync";
@@ -36,6 +37,12 @@ export function FeedbackHost() {
   const canReport = useCanSendFeedback();
   const report = useOpenFeedback();
   const reachability = useReachability();
+  const keepOthers = useFlagWhereConnected("feedback.keep-others-on-sign-out");
+
+  // Only while someone is signed in: signing out clears the flags before the last clear runs.
+  useEffect(() => {
+    if (account !== null) setKeepOtherReports(keepOthers);
+  }, [account, keepOthers]);
 
   useEffect(() => {
     if (reachability === "offline" || !canReport) return;

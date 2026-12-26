@@ -110,7 +110,10 @@ The design was approved on the private-beta artboard (2026-09-29).
   the person choosing to, and is sent when the app opens, when the device
   reconnects, or on a retry every fifteen minutes while the app is open. It
   keeps the account it was written in, on the device only, and is sent while
-  that account is signed in; until then it waits. The dialog offers to delete it. A report the server refuses on shape is not
+  that account is signed in; until then it waits. Signing out deletes what is
+  waiting. With the `feedback.keep-others-on-sign-out` flag on (off by
+  default), it deletes only the signed-out account's reports: another account's
+  wait for its own sign-in, and one naming no account stays unsent. The dialog offers to delete it. A report the server refuses on shape is not
   kept: it would fail every time.
 - The switches (crash reports, screen counts, web recordings) follow the
   account: `telemetryPreferences` in the control plane holds three booleans
