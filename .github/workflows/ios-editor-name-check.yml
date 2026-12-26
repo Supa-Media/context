@@ -3,7 +3,7 @@
 name: iPhone editor name check
 on:
   push:
-    branches: [closer/supa-344-ios-editor-name]
+    branches: [closer/supa-344-fixture-location]
 permissions:
   contents: read
 concurrency:
