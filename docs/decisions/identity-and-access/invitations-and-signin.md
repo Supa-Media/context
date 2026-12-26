@@ -626,3 +626,14 @@ private review form, not with issued codes. This account may connect Google
   same size, border and radius, so declining is as easy to hit and only the
   fill marks the way forward. The OAuth consent screen keeps two plain
   `decision`s. `__tests__/inviteScreens.test.ts` pins the order and the fill.
+
+### A sign-in refresh the network lost is asked again
+
+Convex stops its socket when the server says a sign-in has expired, and starts it again only when `fetchAccessToken`
+answers. The library threw when the refresh request itself failed, so one lost request, after sleep or a change of
+network, left the app "Offline" until it was relaunched, with the network back. The patch
+(`patches/@convex-dev__auth.patch`) waits up to 16 seconds, or for the browser's `online` event, and asks again. Only
+the server's own answer of no tokens ends a session. It retries every failure rather than a list of known network
+errors, because WebKit's wording is not in the library's list.
+
+`apps/mobile/__tests__/authRefreshRetry.test.ts` fails if a lost refresh throws again.

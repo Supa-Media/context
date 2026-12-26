@@ -1,5 +1,5 @@
 diff --git a/dist/react/client.js b/dist/react/client.js
-index 818636ce0729004ac3c61e45b491f8b53695046a..c789f82781503db8091aa21265717f95e413a4a9 100644
+index 818636ce0729004ac3c61e45b491f8b53695046a..eb1dcad16ea8657ab6b782b57d7561098a2afaf0 100644
 --- a/dist/react/client.js
 +++ b/dist/react/client.js
 @@ -172,6 +172,10 @@ export function AuthProvider({ client, serverState, onChange, shouldHandleCode,
@@ -13,10 +13,14 @@ index 818636ce0729004ac3c61e45b491f8b53695046a..c789f82781503db8091aa21265717f95
      const fetchAccessToken = useCallback(async ({ forceRefreshToken }) => {
          if (forceRefreshToken) {
              const tokenBeforeLockAquisition = token.current;
-@@ -185,10 +189,32 @@ export function AuthProvider({ client, serverState, onChange, shouldHandleCode,
+@@ -185,10 +189,57 @@ export function AuthProvider({ client, serverState, onChange, shouldHandleCode,
                  }
                  const refreshToken = (await storageGet(REFRESH_TOKEN_STORAGE_KEY)) ?? null;
                  if (refreshToken !== null) {
+-                    setIsRefreshingToken(true);
+-                    await verifyCodeAndSetToken({ refreshToken }).finally(() => {
+-                        setIsRefreshingToken(false);
+-                    });
 +                    // PATCH(context.lc): every cold load force-rotates the
 +                    // single-use refresh token; a navigation that interrupts
 +                    // the localStorage save leaves the old one behind, and
@@ -38,15 +42,40 @@ index 818636ce0729004ac3c61e45b491f8b53695046a..c789f82781503db8091aa21265717f95
 +                        });
 +                        return storedJwt;
 +                    }
-                     setIsRefreshingToken(true);
-                     await verifyCodeAndSetToken({ refreshToken }).finally(() => {
-                         setIsRefreshingToken(false);
-                     });
++                    // PATCH(context.lc): a refresh that throws was lost on the
++                    // way and says nothing about the session (a refused one
++                    // answers with no tokens). Convex has stopped its socket
++                    // and restarts it only when this answers, so throwing here
++                    // left the app offline until it was relaunched. Wait for
++                    // the network and ask again instead.
++                    for (let failures = 0;; failures++) {
++                        setIsRefreshingToken(true);
++                        try {
++                            await verifyCodeAndSetToken({ refreshToken });
++                            break;
++                        }
++                        catch (e) {
++                            // The new token came and only saving it failed: the
++                            // old one is spent, so never offer it again.
++                            if (token.current !== tokenAfterLockAquisition) {
++                                break;
++                            }
++                            logVerbose(`token refresh failed, will ask again: ${e}`);
++                        }
++                        finally {
++                            setIsRefreshingToken(false);
++                        }
++                        await networkBackOr(Math.min(1000 * 2 ** failures, REFRESH_RETRY_MAX_MS));
++                        // Signed out, or signed in again, while waiting.
++                        if (((await storageGet(REFRESH_TOKEN_STORAGE_KEY)) ?? null) !== refreshToken) {
++                            return token.current;
++                        }
++                    }
 +                    lastForcedToken.current = token.current;
                      logVerbose(`returning retrieved token, is null: ${tokenAfterLockAquisition === null}`);
                      return token.current;
                  }
-@@ -200,7 +226,7 @@ export function AuthProvider({ client, serverState, onChange, shouldHandleCode,
+@@ -200,7 +251,7 @@ export function AuthProvider({ client, serverState, onChange, shouldHandleCode,
              });
          }
          return token.current;
@@ -55,10 +84,26 @@ index 818636ce0729004ac3c61e45b491f8b53695046a..c789f82781503db8091aa21265717f95
      const signingInWithCodeFromURL = useRef(false);
      useEffect(() => {
          // Has to happen in useEffect to avoid SSR.
-@@ -307,6 +333,22 @@ function useInMemoryStorage() {
+@@ -307,6 +358,38 @@ function useInMemoryStorage() {
          },
      });
  }
++// PATCH(context.lc): the longest wait between two tries of a refresh the
++// network lost. Convex's own reconnect waits no longer than this either.
++const REFRESH_RETRY_MAX_MS = 16000;
++// PATCH(context.lc): resolves after `ms`, or as soon as the browser says the
++// network is back. React Native has no such event and waits the time out.
++function networkBackOr(ms) {
++    return new Promise((resolve) => {
++        const done = () => {
++            clearTimeout(timer);
++            browserRemoveEventListener("online", done);
++            resolve();
++        };
++        const timer = setTimeout(done, ms);
++        browserAddEventListener("online", done);
++    });
++}
 +// PATCH(context.lc): a stored JWT must have at least this long to live before
 +// a forced fetch will reuse it instead of rotating the refresh token.
 +const REUSE_MIN_VALIDITY_MS = 60000;
