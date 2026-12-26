@@ -18,6 +18,7 @@
  *   the census keyed by path instead of note id             → "a renamed note is re-pathed from its stored vectors…" fails
  *   one pass to a listing, or the first pass's counts alone → "until nothing is left…" fails
  *   the rules read once for a whole run                    → "rules changed during a run…" fails
+ *   the barrier handing a run the rules it opened with     → "a folder made private during a run…" fails
  *   no end to a run but its last note                      → "until its time is up…" fails
  */
 
@@ -30,7 +31,7 @@ import { effectiveVisibility, PRIVACY_KEY } from "../functions/lib/privacy";
 import { loadPrivacyState, type PrivacyState } from "../functions/lib/fileOps/privacyState";
 import type { FileStore } from "../functions/lib/fileOps";
 import { meaningTierFor } from "../../mcp/src/search/meaning/project.js";
-import { MEANING_STATE_KEY } from "../../mcp/src/search/meaning/catchup.js";
+import { MEANING_PASS_NOTE_CAP, MEANING_STATE_KEY } from "../../mcp/src/search/meaning/catchup.js";
 import {
   FAKE_D1,
   FAKE_STORAGE,
@@ -313,8 +314,10 @@ describe("one listing serves a run of passes", () => {
       existingIds: async () => new Set<string>(),
       getByIds: async () => [],
     };
-    const pass = await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock, ...(rules ? { rules } : {}) });
-    return { pass, listings, tiers };
+    const link = async () => await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock, ...(rules ? { rules } : {}) });
+    const pass = await link();
+    const again = async () => ({ embedded: (await link()).embedded, listings });
+    return { pass, listings, tiers, again };
   }
 
   test("until nothing is left, counting what every pass did", async () => {
@@ -323,10 +326,13 @@ describe("one listing serves a run of passes", () => {
     expect(listings).toBe(1);
   });
 
-  test("until its time is up, leaving the rest to the next link of the chain", async () => {
+  test("until its time is up, and the next link of the chain lists again", async () => {
     let at = 0;
-    const { pass } = await run(() => (at += MEANING_CENSUS_MS / 2));
+    const { pass, listings, again } = await run(() => (at += MEANING_CENSUS_MS / 2));
     expect(pass).toMatchObject({ embedded: 10, ready: false, moved: true, notesPending: 12 });
+    expect(listings).toBe(1);
+    // The next link is a run of its own, over a listing of its own.
+    expect(await again()).toEqual({ embedded: 10, listings: 2 });
   });
 
   const projects = (vis: "team" | "private"): PrivacyState => ({ rules: [{ prefix: "1-projects", vis }], overrides: new Map(), text: null, etag: "r", invalid: false });
@@ -410,6 +416,30 @@ describe("through the barrier", () => {
     );
     expect(links).toHaveLength(0);
   }, 30_000); // the tree's first copy runs before the pass, which takes longer than the default five seconds
+
+  test("a folder made private during a run is written private by the run's next pass", async () => {
+    // One pass takes `MEANING_PASS_NOTE_CAP` notes, so these take two over one listing.
+    const { t, workspaceId, cf } = await workspace({ notes: MEANING_PASS_NOTE_CAP + 10 });
+    await copyTree(t, workspaceId);
+    const setTo = async (base: "team" | "private") => {
+      const done = await t.mutation(internal.functions.nodesAccess.setOperationTier, { workspaceId, path: "1-projects", base, kind: "folder" });
+      expect(done).toMatchObject({ ok: true });
+    };
+    await setTo("team");
+    const send = cf.fetchImpl;
+    let hidden = false;
+    vi.stubGlobal("fetch", async (input: URL | RequestInfo, init?: RequestInit) => {
+      if (!hidden && String(input).includes("/ai/run/")) {
+        hidden = true;
+        await setTo("private");
+      }
+      return await send(input, init);
+    });
+    expect(await pass(t, workspaceId, 5)).toMatchObject({ ready: true, embedded: MEANING_PASS_NOTE_CAP + 12 });
+    const tiers = cf.upserted.filter((vector) => vector.metadata.path.startsWith("1-projects/")).map((vector) => vector.metadata.tier);
+    expect(tiers.filter((tier) => tier === "team")).toHaveLength(MEANING_PASS_NOTE_CAP);
+    expect(tiers.filter((tier) => tier === "private")).toHaveLength(10);
+  }, 60_000);
 
   test("a row turned off is handed nothing, and no bucket is opened", async () => {
     const { t, workspaceId, bucket } = await workspace({ enabled: false, status: "releasing" });
