@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import testWorkers from "../../../scripts/test-workers.cjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The `node --test` files, one path per line. They lived on one line of
@@ -29,7 +30,8 @@ const TS = ["--experimental-transform-types", "--disable-warning=ExperimentalWar
 // test/isolated.mjs's suites, split across this many processes (see its header).
 const ISOLATED_SHARDS = 3;
 // Every `node --test` run, the whole unit list or the `--only` files, takes the same flags from here.
-const unitArgs = (files, extra = []) => [...TS, "--test", "--test-timeout=120000", ...extra, ...files];
+const boxed = testWorkers.boxedTestWorkers();
+const unitArgs = (files, extra = []) => [...TS, "--test", "--test-timeout=120000", ...(boxed === undefined ? [] : [`--test-concurrency=${boxed}`]), ...extra, ...files];
 // The integration entries load gateway code too, so they take the hook that loads a `.wasm` import as Wrangler does
 // (`test/tsHook.mjs`, `src/search/grepEngine.js`).
 const HOOK = ["--import", "./test/tsRegister.mjs"];
