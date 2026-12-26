@@ -1,4 +1,5 @@
 // `node --import <path>/apps/mcp/test/wasmRegister.mjs`: registers `wasmHook.mjs` (see its header).
-import { register } from "node:module";
+import { registerHooks } from "node:module";
+import { load } from "./wasmHook.mjs";
 
-register("./wasmHook.mjs", import.meta.url);
+registerHooks({ load });

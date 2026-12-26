@@ -59,6 +59,8 @@ export const RUN_EVERYTHING = [
   "apps/convex/_generated/**",
   "apps/convex/test.setup.ts",
   "apps/convex/testImpact.setup.ts",
+  "apps/convex/__tests__/cleanup.setup.ts",
+  "apps/convex/__tests__/loadBackend.setup.ts",
   "apps/convex/vitest.config.ts",
   "apps/convex/package.json",
   "apps/convex/tsconfig.json",

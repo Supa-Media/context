@@ -56,6 +56,7 @@ import { useOutsideProjectsState } from "./projects/useOutsideProjects";
 import { useDetailsHold } from "./projects/detailsHold";
 import { useFlagOrDefaultWhereConnected } from "../../../flags/useFlag";
 import { INSTANT_PAGES_FLAG } from "../prefetchWorkspaceViews";
+import { useLeadChart } from "./projects/useLeadChart";
 import { useSheetIndex } from "./projects/sheetPrs";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
@@ -252,6 +253,7 @@ export function FolderPage({
   const outsideProjects = outside.notes;
   // The pull requests sheet, so a row's "N PRs" counts what its panel lists (`projects/sheetPrs.ts`).
   const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
+  const leads = useLeadChart(host?.leadChart, host?.workspaceId ?? null, projectsList);
   // While the folder listing is still on its way, draw from the notes already loaded (e.g. from preload or mirror)
   // rather than throwing them away and rendering an empty Projects List.
   const effectiveRows = useMemo(
@@ -811,7 +813,7 @@ export function FolderPage({
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
-                couldNotLoad ?? (waiting ? (
+                couldNotLoad ?? (waiting || (projectLook.look.filter.lead !== undefined && !leads.known) ? (
                   <Loading place="pane" words="Loading projects" style={styles.waiting} testID="projects-waiting" />
                 ) : (
                 <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
@@ -831,6 +833,7 @@ export function FolderPage({
                     onOpen={openItem}
                     pageWidth={pageWidth}
                     sheet={prSheet}
+                    leadChart={leads.chart}
                     statusWords={GROUPS.flatMap((group) => list[group])}
                     doneWords={list.done.map((word) => word.toLowerCase())}
                     openPath={panel.path}

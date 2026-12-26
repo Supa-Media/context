@@ -422,6 +422,7 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   const ci = read(".github/workflows/ci.yml");
   const mergeCheck = read(".github/workflows/merge-check.yml");
   assert.ok(ci.includes(`run: pnpm ${CONVEX_TYPECHECK.join(" ")}\n`), "ci.yml runs another command");
+  assert.ok(read(".github/workflows/deploy-convex.yml").includes(`run: pnpm ${CONVEX_TYPECHECK.join(" ")}\n`), "the deploy runs another command");
   assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
   const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
@@ -474,4 +475,11 @@ test("the quick check picks the Convex tests that name a changed module", () => 
 test("the native compiler's errors in our files count, and a package's do not", () => {
   const ours = "features/a.ts(1,2): error TS2322: no";
   assert.deepEqual(ownErrors(`${ours}\n../../node_modules/x/src/b.ts(1,2): error TS2345: no\n  detail\n`), [ours]);
+});
+
+test("no second TypeScript at the root, where it takes over the tsc that the production deploy runs", () => {
+  // context#2327 installed version 7 there under another name; `.bin/tsc` became version 7 and the next deploy failed.
+  const { dependencies, devDependencies } = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
+  const compilers = Object.entries({ ...dependencies, ...devDependencies }).filter(([name, spec]) => name === "typescript" || /^npm:typescript@/.test(spec));
+  assert.deepEqual(compilers.map(([name]) => name), ["typescript"]);
 });
