@@ -357,6 +357,22 @@ test("comments: a mention and a reply in a thread they wrote in alert, a comment
   assert.equal((await w.later()).length, 2);
 });
 
+test("a person who sends is shown by their name, and by their handle where no name is kept", { skip }, async (t) => {
+  const w = await world(t, { names: { u_ada: "Ada Park", u_cy: "   " } });
+  await w.withPhone("bo");
+  const id = "0199c000-0000-7000-8000-0000000000b1";
+  await w.write(id, "projects/plan.md", "# Plan\n");
+  const comment = async (from, thread) => {
+    w.store.commentPings.ping({ who: "@bo", noteId: id, thread, commentKey: `${thread}|${from}|x`, from, at: NOW, reason: "mention" });
+    w.store.phoneAlerts.commented({ who: "@bo", noteId: id, at: NOW, thread, reason: "mention", wrote: false });
+    return (await w.later()).at(-1).title;
+  };
+  assert.equal(await comment("@ada", "aaaa"), "Ada Park");
+  assert.equal(await comment("@cy", "bbbb"), "@cy");
+  await w.write(DIRECT, PAIR, noteOf([line("@ada", "bo", "hello")]));
+  assert.equal((await w.later()).at(-1).title, "Ada Park");
+});
+
 test("somebody else signed in on the phone ends the first person's alerts, though the sign-out never reached us", { skip }, async (t) => {
   const w = await world(t);
   await w.withPhone("ada", "shared", "a1");

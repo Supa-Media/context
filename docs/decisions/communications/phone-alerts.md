@@ -46,6 +46,8 @@ person.
   a message's words, a note's path or a workspace's name. A tap asks the gateway where the id goes
   (`POST /files/phones`), and the workspace's object judges the reader again. Another person's alert, a closed note and a
   missing one get the same empty answer.
+- **A person is named by their own name** (`phoneAlertWatch.js`). The workspace knows them by `@handle`, so just before
+  telling it asks the control plane for the sender's name, members only. No name, or no answer, leaves the handle.
 - **One alert per thread.** The next message replaces it, silently, until the thread is read.
 - **Encrypted notes alert nobody.** Their mail can't be read here, so nothing knows who it is for.
 - **The sender is written here**, one call to Expo's push service, as the Supa framework's `sendPushNotification` makes
