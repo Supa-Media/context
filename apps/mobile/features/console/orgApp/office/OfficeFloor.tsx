@@ -10,7 +10,7 @@ import { wallPaths } from "./floorDrawing";
 import { ROOM, type FloorPlan, type PlacedRoom } from "./floorPlan";
 
 /** A room's floor, its name, which picks its team, and what waits in it. The desks are drawn over it by the office. */
-export function RoomHead({ room, phone, first, onTeam }: { room: PlacedRoom; phone: boolean; first: boolean; onTeam: (lead: string) => void }) {
+export function RoomHead({ room, phone, first, past, onTeam }: { room: PlacedRoom; /** A day is played again. */ past: boolean; phone: boolean; first: boolean; onTeam: (lead: string) => void }) {
   const styles = useThemedStyles(makeStyles);
   const name = <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.name, phone && styles.touchName]}>{room.name}</Text>;
   const people = room.desks.filter(({ seat }) => seat.holder !== null).length;
@@ -25,7 +25,8 @@ export function RoomHead({ room, phone, first, onTeam }: { room: PlacedRoom; pho
             {name}
           </PressRow>
         )}
-        {room.waiting > 0 ? <Text variant="rowSub" style={[styles.waiting, phone && styles.touchWaiting]}>{`${room.waiting} waiting`}</Text> : null}
+        {room.waiting > 0 && !room.rest ? <Text variant="rowSub" style={[styles.waiting, phone && styles.touchWaiting]}>{`${room.waiting} waiting`}</Text> : null}
+        {room.rest ? <Text variant="rowSub" numberOfLines={1} style={[styles.waiting, phone && styles.touchWaiting]}>{past ? "On a break now" : "Nothing waiting or under way"}</Text> : null}
       </View>
     </View>
   );
