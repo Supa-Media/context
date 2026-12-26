@@ -1,0 +1,109 @@
+// A project that waits on a person with a mailbox is given to them, and comes back to the bot that passed it
+// (`src/workspaceStore/projectHandoff.js`, `projectLimits.js`, `assigneeRoutes.js`; Seyi, 2026-12-26). Fake values only.
+//
+// Sabotage: return null from `reachedPerson` → "a block on a person" fails; `[passer, …]` dropped from `above` in
+// `projectLimits.js` → "a quiet day" fails; the "answered" line dropped from `standsStill` → "once they answer" fails;
+// `r.by != 'note'` dropped from `assigneeAnswer` → "moving the line" fails; `projectAsk` dropped → "says what" fails.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { durableSqlite } from "./durableSqlite.mjs";
+import { seedSeats } from "./orgSeats.mjs";
+import { aboutSaved } from "../src/workspaceStore/aboutSaved.js";
+import { assigneeAnswer } from "../src/workspaceStore/assigneeRoutes.js";
+import { askOf } from "../src/workspaceStore/mailRows/asks.js";
+import { obligations } from "../src/workspaceStore/obligations.js";
+import { handOverLine, refusedFor } from "../src/workspaceStore/projectHandoff.js";
+import { projectHolders } from "../src/workspaceStore/projectHolders.js";
+import { AWAY_MS, LOOK_MS, projectLimits } from "../src/workspaceStore/projectLimits.js";
+
+const T0 = Date.parse("2026-12-26T14:00:00Z");
+const PATH = "projects/p/about.md";
+const BOTS = ["worker", "lead"];
+const factsOf = (notes) => ({ props: ({ paths }) => ({ props: paths.filter((path) => notes[path]).map((path) => ({ path, props: JSON.stringify({ properties: notes[path] }) })) }) });
+
+function world() {
+  const { sql } = durableSqlite();
+  const w = { clock: T0, at: T0, soon: [], props: { status: "in progress", assignee: "worker" } };
+  const now = () => w.clock;
+  const isBot = (name) => BOTS.includes(name);
+  const holders = projectHolders(sql, { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
+  const limits = projectLimits(sql, {
+    held: () => [{ noteId: "n1", path: PATH, holder: w.props.assignee }],
+    passedAt: holders.since, passedBy: holders.passedBy, answered: (noteId, since) => assigneeAnswer(sql, noteId, since),
+    savedAt: () => w.at, isBot, lastCheck: () => w.clock, ladder: () => ["lead"], soon: (bot) => w.soon.push(bot), now,
+  });
+  const store = { projectHandoff: true, projectHolders: holders, projectLimits: limits, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
+  const save = (assignee) => {
+    w.props.assignee = assignee;
+    w.at = w.clock;
+    aboutSaved(store, "notes/n1.md");
+  };
+  save("worker");
+  return Object.assign(w, { sql, save, tick: (ms) => (w.clock += ms), run: () => limits.run(), raised: () => limits.raisedNow()("n1", w.props.assignee) });
+}
+
+test("a block on a person with a mailbox is refused, by handle, card name or position, with how to hand it over", () => {
+  const { sql } = durableSqlite();
+  seedSeats(sql, [{ id: "pos-8", name: "Sales lead", title: "Sales lead", kind: "human", actor: "acct-nora", handle: "nora" }]);
+  const store = {
+    sql, projectHandoff: true, areasRootNow: () => "areas", areaRoutines: { bots: { cardOf: () => null } },
+    facts: factsOf({ "areas/people/nora.md": { kind: "person", name: "Nora Quill" }, "areas/people/ben.md": { kind: "person" } }),
+    rows: { filesUnder: () => [{ path: "areas/people/nora.md" }, { path: "areas/people/ben.md" }] },
+    lifecycleAsks: { unreached: (names) => names.filter((name) => name !== "@nora") },
+  };
+  for (const on of ["@nora", "Nora Quill (the sign-up test)", "Sales lead", "pos-8"]) assert.equal(refusedFor(store, "worker", on), "@nora", on);
+  for (const on of ["@ben", "an outside site", "Friday"]) assert.equal(refusedFor(store, "worker", on), null, on);
+  assert.match(handOverLine("@nora"), /^Hand it over: .*set assignee: nora and ask:/);
+});
+
+test("a person's project comes back to the bot that passed it once they answer, with their words", () => {
+  const w = world();
+  w.save("nora");
+  const owed = obligations(w.sql);
+  owed.open({ source: "comment", noteId: "n1", thread: "assignee", owedBy: "@nora", at: w.clock });
+  w.tick(LOOK_MS);
+  w.run();
+  assert.equal(w.raised(), null, "still theirs");
+  const [{ id }] = w.sql.exec("SELECT id FROM ws_obligations").toArray();
+  owed.settle(id, { by: "acct-nora", kind: "close", at: w.clock });
+  w.sql.exec("UPDATE ws_obligation_receipts SET reason = 'Worked first time'");
+  w.tick(LOOK_MS);
+  w.run();
+  assert.deepEqual([w.raised().to, w.soon.at(-1)], ["worker", "worker"]);
+  assert.match(w.raised().ask, /^nora settled what this waited on: "Worked first time"\. Take it on/);
+  w.save("worker");
+  assert.equal(w.raised(), null, "a save ends it");
+});
+
+test("after a quiet day it goes to the bot that passed it, before anyone above it, also through a second person", () => {
+  const w = world();
+  w.save("nora");
+  w.save("ben");
+  w.tick(AWAY_MS);
+  w.run();
+  assert.equal(w.raised(), null, "not at a day");
+  w.tick(LOOK_MS);
+  w.run();
+  assert.equal(w.raised().to, "worker");
+});
+
+test("moving the line to someone else is nobody's answer", () => {
+  const w = world();
+  w.save("nora");
+  const owed = obligations(w.sql);
+  owed.open({ source: "comment", noteId: "n1", thread: "assignee", owedBy: "@nora", at: w.clock });
+  w.tick(1);
+  owed.receipt({ source: "comment", noteId: "n1", thread: "assignee", by: "note", kind: "resolve", at: w.clock });
+  assert.equal(assigneeAnswer(w.sql, "n1", T0), null);
+});
+
+test("the ask says what the person is asked, after the project's title", () => {
+  const notes = { [PATH]: { title: "Sign-up", ask: "Connect a real Gmail\n and say if it worked" } };
+  const { sql } = durableSqlite();
+  const ctx = { sql, store: { facts: factsOf(notes) }, judge: { sees: () => true }, comments: new Map([["n1", []]]), reader: { actors: ["@nora"], botNamed: () => null }, uses: () => PATH, id: (value) => value };
+  const row = { ref: 1, source: "comment", note_id: "n1", thread: "assignee", owed_by: "@nora", power: null, via: "holder", opened_at: T0, due_at: null };
+  const topic = () => askOf(ctx, { path: PATH, seat: null }, row, T0).topic;
+  assert.equal(topic(), "Sign-up: Connect a real Gmail and say if it worked");
+  delete notes[PATH].ask;
+  assert.equal(topic(), "Sign-up");
+});
