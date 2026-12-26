@@ -17,7 +17,10 @@
  *    never reaches the client. See `consoleRenderLoop.test.ts` for why a
  *    string renderer cannot catch those.
  */
-const { boxedTestWorkers, testWorkers } = require("../../scripts/test-workers.cjs");
+const { boxedTestWorkers, refuseWholeSuite, testWorkers } = require("../../scripts/test-workers.cjs");
+
+// Jest's workers load this file too, with their own arguments.
+if (process.argv[1]?.endsWith("jest.js")) refuseWholeSuite(process.argv.slice(2), "pnpm exec jest __tests__/<file>");
 
 module.exports = {
   maxWorkers: testWorkers(),

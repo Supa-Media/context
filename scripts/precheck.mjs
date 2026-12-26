@@ -35,11 +35,12 @@
  * `env:` has to be set by whoever runs precheck. merge-check.yml sets them all,
  * and `--self-test` fails when one is missing there.
  *
+ * In a bot's box on the shared server it runs scripts/quick-check.mjs instead, unless `--full` is given.
+ *
  *   pnpm check              (`pnpm precheck` is an alias)
  *   node scripts/precheck.mjs --self-test
  */
-import { spawn } from "node:child_process";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
@@ -47,6 +48,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { architectureCommand, assertArchitectureException, newLockfileOnly } from "./precheck-architecture.mjs";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
 import { assertCheckScriptsDrift, assertMergeCheckDrift } from "./precheck-merge-check.mjs";
+import testWorkers from "./test-workers.cjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const GUARDS = join(ROOT, ".github/workflows/fast-guards.yml");
@@ -575,7 +577,7 @@ function assertCiDrift() {
   assertCi(readFileSync(CI, "utf8"));
 }
 
-function baseRef() {
+export function baseRef() {
   for (const ref of ["origin/main", "main"]) {
     try {
       execFileSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: ROOT, stdio: "ignore" });
@@ -587,7 +589,7 @@ function baseRef() {
   return null;
 }
 
-function description() {
+export function description() {
   if (process.env.TEX_PR_BODY != null && process.env.TEX_PR_BODY !== "") return process.env.TEX_PR_BODY;
   try {
     return execFileSync("gh", ["pr", "view", "--json", "body", "--jq", ".body"], {
@@ -601,7 +603,7 @@ function description() {
   }
 }
 
-function runShell(name, command, env) {
+export function runShell(name, command, env) {
   return new Promise((resolve) => {
     const child = spawn("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
       cwd: ROOT,
@@ -642,6 +644,10 @@ if (process.argv.includes("--self-test")) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   }
+} else if (isDirectRun(import.meta.url, process.argv[1]) && testWorkers.boxedTestWorkers() !== undefined && !process.argv.includes("--full")) {
+  // A bot's box on the shared server runs the one-minute check; GitHub runs this whole one on the pull request.
+  console.log("precheck: a shared server, so this is the one-minute check (scripts/quick-check.mjs). `pnpm check --full` runs all of it here.");
+  process.exitCode = spawnSync(process.execPath, [join(ROOT, "scripts/quick-check.mjs")], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
 } else if (isDirectRun(import.meta.url, process.argv[1])) {
   const ref = baseRef();
   if (!ref) {

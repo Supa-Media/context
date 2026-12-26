@@ -525,3 +525,23 @@ worker afresh once it has grown past 1 GB, and then 3 workers held 3.6 GB in the
 the same, so this stops false failures and does not make room for more bots. So `scripts/test-workers.cjs` gives one
 worker for each 2 GB, for the app's tests, Convex's and the gateway's (chosen by Dev2). Outside a box the last two keep
 their own number. Test: `apps/mobile/__tests__/testWorkers.test.js`.
+
+## The server runs a one-minute check
+
+Decided by Dev2, 2026-12-26: a bot's box on the shared server runs only light checks that steer the change being
+written, for a minute at most. In such a box `pnpm check` runs `scripts/quick-check.mjs`; `pnpm check:quick` runs it
+anywhere. It runs the fast guards four at a time, the architecture check, the typecheck of what the change reaches and
+the nearest tests, which stop at the limit. A test that failed before the limit still fails the check.
+
+- **The typecheck uses TypeScript 7**, the native compiler (`typescript-native`), with its own build info. On four cores
+  the app took 9 to 20 seconds, against 83 with TypeScript 5. It reports errors in our files only, because one package
+  ships source that TypeScript 7 refuses. TypeScript 5 stays the compiler that decides, on GitHub.
+- **Nothing it leaves out is lost.** GitHub isn't a box, so `Merge check` still runs the whole `pnpm check`, and
+  `Full checks` every suite before a deploy. The cost is that some failures show a few minutes later.
+- **A whole suite doesn't start in a box** (`refuseWholeSuite` in `scripts/test-workers.cjs`): two boxes running whole
+  suites were 77% of all test time in one half hour. `pnpm check --full` and `FULL_TESTS=1` run them on purpose.
+
+Measured on the change that broke `askThreadOwed` (context#2102), in a 6 GB box with nothing saved: the whole check took
+293 seconds and 764 processor seconds, the quick one 58 and 166. Both failed on that test. 50 gateway tests is the
+fewest tried that includes it (25 did not), and a test holds it. Of 300 failed merge checks in the 29 hours before, 33
+had a failing test. Tests: `scripts/precheck-tests.test.mjs`, `apps/mobile/__tests__/testWorkers.test.js`.
