@@ -149,6 +149,20 @@ position and report.
   and a pass follows each link by it, in moved notes and big folders too
   ([moved-note-links](./moved-note-links.md)). The two rules above then hold only for a workspace not served from its
   object, and go with the switch.
+- **A pass looks up what it needs** (2026-12-26, SUPA-476). It used to list
+  every file in the workspace, to know whether a bare name could mean another
+  note, and to open every front note when one moved, in case its `area:` line
+  named the folder. On 2026-12-26 one busy workspace's moves opened 43,000
+  notes in fifty minutes and quadrupled its file listings. Now the workspace
+  object answers all of it in one ask, `moveLinks`
+  (`apps/mcp/src/workspaceStore/moveLinks.js`): the notes linking to what
+  moved, the notes whose name a bare link could read as one that moved, and
+  the notes whose `area:` or `works_in` names a folder that moved, each from
+  an index. Only names that moved, old or new, matter: a bare link to any
+  other note is left as it is. The answers are supersets and the pass judges
+  each path and reads each note as before. Where the object cannot be sure
+  (its facts are behind, a name SQLite cannot fold, too many names, a
+  workspace not on its object) it says so and the pass lists.
 - **Why not paths filled in on read.** That was the first plan for this
   stage. A note's text is a collaboration document that every editor, the
   search index, the website and the export all read; showing other text than
@@ -172,7 +186,8 @@ What a "simplification" would cost: rewriting links in the request again
 makes a move's time grow with the notes that point into it, and an agent's
 move time out. `apps/convex/__tests__/nodes/linkRepair.test.ts` fails for the
 queueing, the narrowing rule, the notes left for the next pass, and the queue's
-lease and attempts, and
+lease and attempts, `inboundLinks.test.ts` for a looked-up pass that lists,
+`apps/mcp/test/moveLinks.test.mjs` for a lookup that answers short, and
 `apps/mcp/test/keyedFolderMove.test.mjs` for a gateway move writing a note.
 
 ## Every row's parent and name are its path

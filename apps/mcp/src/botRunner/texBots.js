@@ -1,7 +1,7 @@
 /**
  * Bots on Tex's system (SUPA-367, `docs/decisions/app-and-console/one-kind-of-bot.md`): how a message for a bot whose
  * card says `system: tex` reaches Tex, and how such a bot is woken when its own helper finishes. The shapes are the
- * contract's (`texContract/botRun.cjs`). All of it is behind `bots.on-tex`, on for the bot's own person or not at all.
+ * contract's (`texContract/botRun.cjs`). A bot is on Tex by its card's `system:` line.
  *
  * **A message** (`deliver.js` `texFirst`, in the workspace object; `serveTexBotMessage`, in the gateway). The object that heard of it
  * holds no grant and can't read a flag, so it hands the message to this deployment's own `TexBotGate` entrypoint. That
@@ -28,6 +28,7 @@ import { sessionFacts } from "../http/noteRunDoor.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { SCOPE_WRITE, hasScope, resolveSession, storeForSession } from "../session.js";
+import { readNoteForGateway } from "../tools/dispatch.js";
 import { toolError, toolText } from "../tools/results.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { callToolForSession } from "../tools/session.js";
@@ -35,8 +36,10 @@ import { runnerCard } from "./cards.js";
 import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
 import { noticeToPerson } from "./notices.js";
 import { call as callMachines } from "../machines/jobCalls.js";
+import { computerLoginsOn } from "../machines/ownComputers.js";
+import { readForLogins } from "./computerLogins.js";
 import { callComputers } from "./machineRun.js";
-import { cardOnOurModels, flagOnTex, onlyComputerOf, onTexFor, texRunsBots } from "./onTex.js";
+import { cardOnOurModels, cardOnTex, onlyComputerOf, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
@@ -86,24 +89,15 @@ function dependencies(env, deps) {
 async function openTexBot(env, who, tools) {
   const { controlPlane, bind, wait } = tools;
   const owner = who.owner.replace(/^@/, "").toLowerCase();
-  // The control plane mints only with the flags on for this person, so nothing of today's is touched for anybody else.
-  let off = false;
-  const minting = Object.create(controlPlane);
-  minting.botRunGrant = async (...args) => {
-    const answer = await controlPlane.botRunGrant(...args);
-    off = answer?.off === true;
-    return answer;
-  };
-  const opened = await openForBot({ workspaceId: who.workspaceId, bot: who.bot, botName: who.botName }, owner, { owner: `@${owner}`, bot: who.bot, onTex: true }, env, { ...tools, controlPlane: minting });
-  if (opened.skipped) return { why: off ? "off" : "not_opened" };
+  const opened = await openForBot({ workspaceId: who.workspaceId, bot: who.bot, botName: who.botName }, owner, { owner: `@${owner}`, bot: who.bot }, env, tools);
+  if (opened.skipped) return { why: "not_opened" };
   const { store, session, card, mine } = opened;
   const end = () => controlPlane.botRunEnd(who.workspaceId, mine).catch(() => null);
   const refuse = async (why) => {
     await end();
     return { why };
   };
-  if (!flagOnTex(session)) return refuse("off");
-  if (!onTexFor(card, session)) return refuse("runner");
+  if (!cardOnTex(card)) return refuse("runner");
   if (String(card.props?.paused) === "true") return refuse("paused");
   if (who.userId !== undefined && session.actorUserId !== who.userId) return refuse("not_their_run");
   if (who.path !== undefined && card.path !== who.path) return refuse("another_bot");
@@ -149,7 +143,8 @@ function inTime(asked, ms) {
  * `"held"` for one past its day's limit, with `until`: the object keeps the message till then, and its person was told.
  * `human` marks a person's urgent line, which may start a run past the limit. `"held"` too, with `computerFor` (the
  * bot's person), for a card held to its person's computers while none can take it: nothing was tried, so nothing is lost
- * and nothing can be done twice. Answers `{answer, until?, computerFor?}`.
+ * and nothing can be done twice. `"held"` with neither is one whose person has yet to approve its logins there: their
+ * Approve lets it go (`machineRun.js` `serve`). Answers `{answer, until?, computerFor?}`.
  */
 export async function giveToTex(call, env, deps = {}) {
   const { workspaceId, bot, message } = call;
@@ -170,17 +165,23 @@ export async function giveToTex(call, env, deps = {}) {
   if (asked.why !== undefined) return say(TODAYS_PATH.includes(asked.why) ? "today" : asked.why === "paused" ? "taken" : "not_taken", asked.why);
   const { opened, end } = asked;
   // The same for a run its computer had going the old way when the bot moved.
-  if (!cardOnOurModels(opened.card) && (await computerAtWork(deps.computers ?? callComputers, env, workspaceId, bot))) {
+  if (!cardOnOurModels(opened.card) && (await computerAtWork(deps.computers ?? callComputers, env, workspaceId, { bot, owner: opened.card.owner }))) {
     await end();
     return say("not_taken", "computer_at_work");
   }
   const only = onlyComputerOf(opened.card);
   if (only !== null) {
     const { actorUserId } = opened.session;
-    const free = await computerFree(deps.machines ?? callMachines, env, workspaceId, { bot: { ownerId: actorUserId, name: bot }, ...only });
-    if (free !== true) {
+    const machines = deps.machines ?? callMachines;
+    const want = { bot: { ownerId: actorUserId, name: bot }, ...only };
+    const free = await computerFree(machines, env, workspaceId, want);
+    // A turn it would refuse is over with its message read, so what its person has not approved is not started at all.
+    const theirs = free === true ? await approvedNow(opened, env, (asked) => computerFree(machines, env, workspaceId, { ...want, ...asked }), deps) : null;
+    if (theirs !== true) {
       await end();
-      return free === null ? say("not_taken", "computer_unread") : say("held", "computer_away", (deps.now ?? Date.now)() + COMPUTER_LOOK_MS, { computerFor: actorUserId });
+      if (free === null || (free && theirs === null)) return say("not_taken", "computer_unread");
+      const look = (deps.now ?? Date.now)() + COMPUTER_LOOK_MS;
+      return free ? say("held", "login_approval", look) : say("held", "computer_away", look, { computerFor: actorUserId });
     }
   }
   if (call.wait === true && (await nothingGoing(env, workspaceId, bot, deps.timeoutMs ?? TEX_TIMEOUT_MS))) {
@@ -250,8 +251,8 @@ async function boxAtWork(env, workspaceId, bot) {
 }
 
 /** Whether a computer has a run of this bot going that Tex did not start, or can't say. */
-async function computerAtWork(ask, env, workspaceId, bot) {
-  const answer = await Promise.resolve(ask(env, workspaceId, { action: "status", bot })).catch(() => null);
+async function computerAtWork(ask, env, workspaceId, whose) {
+  const answer = await Promise.resolve(ask(env, workspaceId, { action: "status", ...whose })).catch(() => null);
   return answer?.ok !== true || answer.status?.state === "running";
 }
 
@@ -259,6 +260,16 @@ async function computerAtWork(ask, env, workspaceId, bot) {
 async function computerFree(ask, env, workspaceId, want) {
   const answer = await Promise.resolve(ask(env, workspaceId, "ws.machine.forBot", want)).catch(() => null);
   return answer?.ok === true && Array.isArray(answer.machines) ? answer.machines.length > 0 : null;
+}
+
+/**
+ * Whether that computer would take the bot as its card and environment are now (`loginApproval.js`): `free` asks again with
+ * the version of both. Null when they can't be read. A computer that needs no approval says the same as before.
+ */
+async function approvedNow({ card, store, session }, env, free, { readNote = readNoteForGateway } = {}) {
+  if (!computerLoginsOn(session)) return true;
+  const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
+  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: read.environment?.name ?? null });
 }
 
 /**
@@ -279,7 +290,7 @@ function limitsOf(tools, env, workspaceId, bot, opened) {
       if (said?.first !== true) return;
       const owner = mine.owner.replace(/^@/, "");
       const mailed = await (limit === "bot_limit"
-        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner, env) }, tools)
+        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner) }, tools)
         : noticeToPerson({ store, session, callTool: tools.callTool }, card, owner, CAP_NOTICE).then((refused) => refused === null)
       ).catch(() => false);
       if (!mailed) await ask({ act: "untold", who: said.who });
@@ -320,7 +331,7 @@ export async function helperAction(args, session, door = {}, { openWorkspace = w
   if (call === null) return toolError("tex_bot_helper takes op (started or settled) and helper.");
   const bot = botOfClient(session?.actorClientId);
   const token = typeof door.token === "string" ? door.token : "";
-  if (bot === null || token === "" || typeof session.actorUserId !== "string" || !hasScope(session, SCOPE_WRITE) || !flagOnTex(session)) {
+  if (bot === null || token === "" || typeof session.actorUserId !== "string" || !hasScope(session, SCOPE_WRITE)) {
     return toolError("Only a bot's own run on Tex's system can say this.");
   }
   const answer = await openWorkspace(door.env, session.workspaceId)

@@ -197,3 +197,16 @@ export function goalWords(target: string): string {
   if (/^(at least|>=|≥)$/.test(w)) return `aim ${bar}+`;
   return `over ${bar}`;
 }
+
+/**
+ * How far a value off its target has come, 0 to 1, whichever way is good: `20` of `at least 100` is 0.2, and `8 h`
+ * against `at most 4 h` is 0.5. Null where either side has no number.
+ */
+export function alongOf(value: string | null, target: string | null, now: number): number | null {
+  if (value === null || target === null) return null;
+  const goal = goalOf(target, now);
+  const both = goal === null ? null : onOneScale(value, goal.bar);
+  if (goal === null || both === null) return null;
+  const [part, whole] = goal.direction.up ? [both.have, both.limit] : [both.limit, both.have];
+  return whole <= 0 ? 0 : Math.min(1, Math.max(0, part / whole));
+}

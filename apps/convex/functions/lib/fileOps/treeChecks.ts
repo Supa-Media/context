@@ -43,8 +43,22 @@ export interface TreeNames extends Pick<FileStore, "list"> {
    * their links were read (`nodeFacts.candidates`); `null` where the facts are not whole. Unfiltered.
    */
   links?(ask: { sources: string[]; names: string[] }): Promise<{ pointing: string[]; unparsed: string[] } | null>;
+  /**
+   * All a move's link rewrite looks up, without the list of every file (`apps/mcp/src/workspaceStore/moveLinks.js`):
+   * the two answers of `links`, the notes whose names loosely match one of `shared`, and the notes whose `area:` or
+   * `works_in` names one of `folders`. `null` where it cannot be sure, and the rewrite lists. Unfiltered.
+   */
+  moveLinks?(ask: { sources: string[]; names: string[]; shared: string[]; folders: string[] }): Promise<MoveLinks | null>;
   /** Which of `paths` hold links of their own (`nodeLinkSources.linking`). Unfiltered. */
   linking?(paths: string[]): Promise<string[]>;
+}
+
+/** `moveLinks`'s answer: note paths, each list a superset of what the rewrite needs. */
+export interface MoveLinks {
+  pointing: string[];
+  unparsed: string[];
+  shared: string[];
+  areas: string[];
 }
 
 /** `nodesGateway.folderJobs`'s answer. */

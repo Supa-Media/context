@@ -17,6 +17,7 @@ import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
 import { positionCards } from "./positionCards.js";
 import { orgRouting } from "../workspaceStore/positionMail.js";
 import { simulateOrganization } from "./orgSim/action.js";
+import { factJobs } from "../tree/facts.js";
 
 function seatOf(files, asked) {
   // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same seat, read from the position notes.
@@ -203,6 +204,8 @@ export async function authorityAction({ store, session, args, markdownReads = fa
     // review pass) read notes' stored Markdown, no editing history (`markdownRead.js`). Never an argument's to set,
     // and never for an action that writes or hands a note's etag to a client to write with.
     markdownReads: markdownReads === true && (action === "chart" || action === "runner_reviews"),
+    // A call that only shows the chart takes the areas from the object's table; one that votes, opens or publishes reads the notes.
+    tables: action === "chart",
     ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
@@ -257,6 +260,13 @@ export async function authorityAction({ store, session, args, markdownReads = fa
       if (reviews) view.positionReviews = reviews;
     }
     if (action === "chart" && args.forDelivery) view.deliverySeat = seatOf(files, args.forDelivery);
+    if (action === "chart" && args.seats === true) {
+      // Where the Areas folder is, which each position's `areas` are under, or nothing where this reader can't see it.
+      // The app learns a folder's job from its parent's listing, so one kept inside a folder nobody has opened was read
+      // as `areas`, and every position was drawn with none.
+      const jobs = await factJobs(store).catch(() => null);
+      if (typeof jobs?.jobs?.areas === "string") view.areasRoot = jobs.jobs.areas;
+    }
     if (action === "chart" && args.seats === true && !principal.observer) {
       // The seat settings panel (Supa HQ): the positions held on today's route, which it shows but never edits, and
       // where each bot position's card is, so it can pause a bot or change how it runs.

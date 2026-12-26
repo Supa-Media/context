@@ -8,6 +8,9 @@
  * failed "a paused, offline or never-checked loop bot can't be woken". Reading the card's cadence as 5 always failed
  * "the object reads runtime, cadence and presence from the card". Reading a bot Context runs as a loop bot, or its private
  * card as readable, failed "a bot Context runs is woken by its mail, unless its card is private".
+ *
+ * Ignoring `texStarted` failed "a line to tex that started no run says so, and names the position as the way to reach
+ * it"; not passing it in `tools/notes/mail.js` failed "Tex sends without joining and keeps a mailbox" in `noteMail.test.mjs`.
  */
 
 import assert from "node:assert/strict";
@@ -99,4 +102,13 @@ test("the object reads runtime, cadence and presence from the card", () => {
   assert.deepEqual([tally.runtime, tally.checksEvery, tally.presence], ["loop", 15, "offline"], "50 min is three missed 15-minute checks");
   assert.deepEqual([pager.runtime, pager.checksEvery, pager.presence], ["webhook", 15, "online"], "no checks_every: the 15-minute default");
   assert.equal(sleepy.presence, "paused");
+});
+
+test("a line to tex that started no run says so, and names the position as the way to reach it", async () => {
+  const told = (fields) => readersLine({ to: "tex", root: null, events: [], from: "tally", readersOf: async () => null, now: NOW, ...fields });
+  const missed = await told({ texStarted: false });
+  assert.match(missed, /^told: nobody\. NOTHING STARTED TEX/);
+  assert.match(missed, /role:<pos-N>/);
+  assert.equal(await told({ texStarted: true }), "told: tex");
+  assert.equal(await told({ to: "tally", from: "nora-bot", texStarted: false }), "told: tally", "only a line to tex");
 });

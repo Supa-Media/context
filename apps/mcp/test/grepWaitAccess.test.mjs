@@ -130,6 +130,22 @@ test("first line: a reader no longer a member is not answered from here", { skip
   assert.equal(await waiting, null);
 });
 
+/** Starts a search and answers once it is in the second line: a pause of a fixed length was too short on a busy machine. */
+async function inLine(start) {
+  const real = globalThis.setTimeout;
+  let waiting;
+  await new Promise((resolve, reject) => {
+    globalThis.setTimeout = (run, ms, ...rest) => {
+      // The one timer of this length is the limit on a wait, set as the wait begins.
+      if (ms === WIDE_GREP_WAIT_MS) resolve();
+      return real(run, ms, ...rest);
+    };
+    waiting = start();
+    waiting.then(() => reject(new Error("it never waited")), reject);
+  }).finally(() => { globalThis.setTimeout = real; });
+  return { waiting };
+}
+
 test("second line: rules that changed are the ones it answers by", { skip }, async () => {
   for (const fields of [{}, { folder: "deal" }]) {
     const { store, ws, search } = await workspace(300);
@@ -138,8 +154,7 @@ test("second line: rules that changed are the ones it answers by", { skip }, asy
       assert.equal((await search(fields)).total, 301);
     }
     const free = holdSecond(store);
-    const waiting = search(fields);
-    await pause(60);
+    const { waiting } = await inLine(() => search(fields));
     await changeRules(ws);
     await free();
     const answer = await waiting;
@@ -152,8 +167,7 @@ test("second line: rules that changed are the ones it answers by", { skip }, asy
 test("second line: a moved note is taken where it is now", { skip }, async () => {
   const { store, ws, search } = await workspace(300);
   const free = holdSecond(store);
-  const waiting = search();
-  await pause(60);
+  const { waiting } = await inLine(() => search());
   await ws.rows.put([row(1, "sealed/0000.md", 20)]);
   await free();
   const paths = (await waiting).notes.map((note) => note.path);
@@ -164,8 +178,7 @@ test("second line: a moved note is taken where it is now", { skip }, async () =>
 test("second line: a change still coming is not answered from here", { skip }, async () => {
   const { store, search } = await workspace(300);
   const free = holdSecond(store);
-  const waiting = search();
-  await pause(60);
+  const { waiting } = await inLine(() => search());
   store.marks.open("a-change-is-coming");
   await free();
   assert.equal(await waiting, null);
@@ -174,8 +187,7 @@ test("second line: a change still coming is not answered from here", { skip }, a
 test("second line: a reader no longer a member is not answered from here", { skip }, async () => {
   const { store, search } = await workspace(300);
   const free = holdSecond(store);
-  const waiting = search();
-  await pause(60);
+  const { waiting } = await inLine(() => search());
   store.members.remove("members", ["u1"], 2);
   await free();
   assert.equal(await waiting, null);

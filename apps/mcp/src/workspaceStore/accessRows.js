@@ -5,7 +5,7 @@
  *
  * Until the access writers move onto the object, the control plane still decides every access change and sends
  * the result with its push (`ws.apply` `access`): the whole set of rows that carry a setting, each as its base and
- * its grantees in the `nodeAccess` shape (`{kind, id, role}`, and `grantedBy` on a person's grant), at the workspace's
+ * its grantees in the `nodeAccess` shape (`{kind, id, role}`, and `grantedBy` and `grantedAt` on a person's grant), at the workspace's
  * access version. The object keeps the set, renders the rules from it exactly as
  * `apps/convex/functions/lib/nodes/readerRules.ts` does (the same
  * `renderAccess`, `privacy/rowAccess.js`, and the same overlays: private pending paths, `accounts` only in the pinned
@@ -41,6 +41,9 @@ const SCHEMA = [
     grantees TEXT NOT NULL,
     PRIMARY KEY (token, kind)
   )`,
+  // The rows that grant somebody, for `judgedNaming`: most rows are only a base, and it read them all, 16,000 a person
+  // on every check-in (SUPA-474).
+  `CREATE INDEX IF NOT EXISTS ws_access_granted ON ws_access (token) WHERE grantees <> '[]'`,
 ];
 
 /** How long a private path asked for before its row exists closes it (`lib/nodes/pendingAccess.ts` `PENDING_TTL_MS`). */
@@ -66,12 +69,15 @@ function checkGrantee(grantee) {
   if (!text(grantee.id, 320)) throw new WorkspaceRowRefused("a grantee names who it is");
   if (!ROLES.has(grantee.role)) throw new WorkspaceRowRefused("a grant is to view or to edit");
   const checked = { kind: grantee.kind, id: grantee.id, role: grantee.role };
-  // Who wrote a `user` or `email` grant (`nodeAccess.grantedBy`), kept for the block rule an outsider's grants are
-  // resolved by (SUPA-93 step 2). Absent when the grant names no writer, and on any other kind of grantee.
-  if (grantee.grantedBy === undefined || grantee.grantedBy === null) return checked;
   if (grantee.kind !== "user" && grantee.kind !== "email") return checked;
-  if (!text(grantee.grantedBy, 64)) throw new WorkspaceRowRefused("a grant's writer is an account id");
-  return { ...checked, grantedBy: grantee.grantedBy };
+  // Who wrote a `user` or `email` grant (`nodeAccess.grantedBy`), kept for the block rule an outsider's grants are
+  // resolved by (SUPA-93 step 2), and when (`nodeAccess.at`), which Shared with me sorts by. Absent when the grant
+  // names no writer or carries no date, and on any other kind of grantee.
+  const by = grantee.grantedBy ?? null;
+  const at = grantee.grantedAt ?? null;
+  if (by !== null && !text(by, 64)) throw new WorkspaceRowRefused("a grant's writer is an account id");
+  if (at !== null && !(Number.isFinite(at) && at > 0)) throw new WorkspaceRowRefused("a grant's date is a time");
+  return { ...checked, ...(by !== null ? { grantedBy: by } : {}), ...(at !== null ? { grantedAt: at } : {}) };
 }
 
 function checkAccessRow(row) {
@@ -141,6 +147,8 @@ export function checkAccessSet(set) {
     // Whether every person's grant here carries who wrote it, where its grant names a writer (`accessSet.ts`
     // `granters`). An older control plane's set says nothing, and is taken as carrying none.
     granters: set.granters === true,
+    // The same for when each was given (`accessSet.ts` `dated`).
+    dated: set.dated === true,
   };
 }
 
@@ -300,9 +308,9 @@ export function workspaceAccess(sql) {
   const held = () => {
     const header = meta("access:set");
     if (header === null) return null;
-    const { version, pending, accounts, sealsChats, moving, granters } = JSON.parse(header);
+    const { version, pending, accounts, sealsChats, moving, granters, dated } = JSON.parse(header);
     const rows = all(sql.exec("SELECT * FROM ws_access ORDER BY kind, token")).map(recordOf);
-    return { version, rows, pending, accounts, sealsChats, moving, granters: granters === true };
+    return { version, rows, pending, accounts, sealsChats, moving, granters: granters === true, dated: dated === true };
   };
 
   return {
@@ -492,8 +500,8 @@ export function workspaceAccess(sql) {
       if (header === null) return null;
       const { accounts } = JSON.parse(header);
       const rows = all(
-        // full-scan-ok: one pass over the access rows, where `judged` read and parsed them all; only the matches are parsed
-        sql.exec("SELECT * FROM ws_access WHERE instr(grantees, ?) > 0 OR instr(grantees, ?) > 0", JSON.stringify(String(userId)), '"members"'),
+        // A row that grants nobody holds neither text, so leaving those out changes nothing.
+        sql.exec("SELECT * FROM ws_access INDEXED BY ws_access_granted WHERE grantees <> '[]' AND (instr(grantees, ?) > 0 OR instr(grantees, ?) > 0)", JSON.stringify(String(userId)), '"members"'),
       ).map(recordOf);
       // Pending paths carry no grantee, so they name nobody.
       return judgedAccessRows({ rows, pending: [], accounts }, rows.length > ONE_BY_ONE ? livePaths() : livePath, now);

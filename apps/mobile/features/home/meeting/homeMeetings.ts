@@ -69,7 +69,7 @@ export function homeMeetingsGateway(put: (path: string, text: string) => boolean
 
 /** A random id for this tab, which the demo transcription budget is kept by. */
 export function newVisitorId(
-  random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes),
+  random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array = (bytes) => crypto.getRandomValues(bytes),
 ): string {
   return Array.from(random(new Uint8Array(16)))
     .map((byte) => byte.toString(16).padStart(2, "0"))

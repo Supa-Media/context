@@ -1,5 +1,7 @@
 /** Names one tree touch carries per kind; more is sent as `dirty`. */
 const TREE_TOUCH_NAMES = 50;
+/** A save waits this long to hear its reminder is scheduled: the scan and its two short waits (`confirmRoutines`). */
+const ROUTINE_CONFIRM_TIMEOUT_MS = 10_000;
 
 /**
  * Fire-and-forget reporting calls: usage counters, search-index progress,
@@ -60,7 +62,8 @@ export function createReportingMethods({ post }) {
      * exactly `workspaceId`, `answeredBy`, `found` and `ms`.
      *
      * @param {{workspaceId: string, answeredBy: string, found: boolean, ms: number,
-     *          surface?: string, who?: string, actor?: string, hits?: string[]}} timing
+     *          surface?: string, who?: string, actor?: string, hits?: string[],
+     *          refresh?: string, refreshWork?: object}} timing
      */
     async reportSearchTiming(timing) {
       if (!timing || typeof timing.workspaceId !== "string" || !timing.workspaceId) return null;
@@ -69,6 +72,8 @@ export function createReportingMethods({ post }) {
         answeredBy: timing.answeredBy,
         found: Boolean(timing.found),
         ms: timing.ms,
+        ...(timing.refresh !== undefined ? { refresh: timing.refresh } : {}),
+        ...(timing.refreshWork !== undefined ? { refreshWork: timing.refreshWork } : {}),
         ...(timing.surface !== undefined ? { surface: timing.surface } : {}),
         ...(timing.who !== undefined ? { who: timing.who } : {}),
         ...(timing.actor !== undefined ? { actor: timing.actor } : {}),
@@ -270,15 +275,17 @@ export function createReportingMethods({ post }) {
      * @param {string} workspaceId
      * @param {string | null} userId
      * @param {string[]} paths
+     * @param {{confirm?: boolean}} [options] `confirm`: scan before answering, and answer `taken`, when each next runs.
      */
-    async reportRoutineChange(workspaceId, userId, paths) {
+    async reportRoutineChange(workspaceId, userId, paths, { confirm = false } = {}) {
       if (typeof workspaceId !== "string" || !workspaceId) return null;
       if (!Array.isArray(paths) || paths.length === 0) return null;
       return await post("/gateway/routines", {
         workspaceId,
         ...(typeof userId === "string" && userId ? { userId } : {}),
         paths,
-      });
+        ...(confirm ? { confirm: true } : {}),
+      }, confirm ? { timeoutMs: ROUTINE_CONFIRM_TIMEOUT_MS } : {});
     },
 
     /**

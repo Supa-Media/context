@@ -5,8 +5,8 @@ bots needs a third: work that something in the cloud drives step by step, on the
 That is a **turn** (one reply in a person's chat) and a **helper** (one thread of a bot's work). The protocol calls them
 `Assign.kind: "turn" | "helper"`; the code calls either a node run.
 
-Everything here is behind `bots.own-computers` (staff only). With it off, a turn or a helper is refused `notOn`, and a
-job's or a bot's frames, answers and rows are what they were (`machineNodeRuns.test.mjs`, "with the flag off").
+Everyone has this, with no switch, since 2026-12-26. A job's frames, answers and rows are what they were
+(`machineNodeRuns.test.mjs`, "a job's frame").
 
 ## Only on the asking person's own computer
 
@@ -27,9 +27,7 @@ the kind, the person, the bot and the caller's id. A thread called `bot_b` never
 ## A bot's own helpers
 
 A bot that runs on Tex starts helpers itself, on the same five routes, with its own run grant as the bearer. Until now
-they took a person's texting grant alone. `bots.own-computers`, `bots.on-tex` and `bots.grant-per-run` must all be on
-for the bot's person; otherwise `notOn` (the last because, without a grant for each run, making the helper's would end
-the run that asks).
+they took a person's texting grant alone.
 
 - **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`,
   and either `runs_on: computer` or, for a bot on our own models, a `computer:` line; not be paused; and pick no environment that needs a secret.
@@ -58,8 +56,7 @@ reading or cancelling it, that grant runs out by itself.
 ## A bot's own turn
 
 A bot on Tex whose card says `runs_on: computer` has its messages read by the coding tool there, and our own models are
-its backup (Dev2, 2026-12-25). Tex starts it on the same route with the bot's run grant and `kind: "turn"`, behind
-`bots.turns-on-computers` (staff). The tool answers on that computer's own sign-in, as a run the bot runner starts there
+its backup (Dev2, 2026-12-25). Tex starts it on the same route with the bot's run grant and `kind: "turn"`. The tool answers on that computer's own sign-in, as a run the bot runner starts there
 does, and a card moves only by asking for a computer itself. It is a bot's helper in
 every way above, its marked grant included, so it starts, messages and ends nothing itself. It is held closer in three:
 
@@ -71,9 +68,9 @@ every way above, its marked grant included, so it starts, messages and ends noth
   the workspace object on every list and call: a helper, an ended run and any other client have none
   (`machines/turnTools.js`). A tool with the name of one of Context's is refused at the start.
 
-To the runner it is a helper, so no new runner is needed. `onTex.js` `onTexFor` is the one place that says whose bot it
-is: with the switch on, the old start on a computer refuses it (`onTex`); with any switch off, the gate answers "today"
-and the runner starts it as before. A message that comes while an old run of the bot is still going waits for its end.
+To the runner it is a helper, so no new runner is needed. `onTex.js` `cardOnTex` is the one place that says whose bot it
+is: the old start on a computer refuses it (`onTex`); with Tex's own switch off, the gate answers "today" and the runner
+starts it as before. A message that comes while an old run of the bot is still going waits for its end.
 
 ## One attempt is one run
 

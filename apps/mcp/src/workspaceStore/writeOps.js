@@ -29,7 +29,7 @@ const text = (value) => typeof value === "string" && value !== "" && value.lengt
 const optionalText = (value) => value === undefined || text(value);
 const NOT_FOUND = Object.freeze({ answer: Object.freeze({ ok: false, code: "NOT_FOUND" }), change: null, narrows: false });
 
-/** `ws.write.wrote`: a file's bytes were written to storage; its row takes the new etag and size. */
+/** `ws.write.wrote`: a file's bytes were written to storage; its row takes the new etag, size and time. */
 function wrote(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("a write names its path");
   if (!text(body.key)) throw new WriteOpRefused("a write names its storage key");
@@ -43,7 +43,11 @@ function wrote(ctx, body) {
   if (found === null || found.kind !== "file") return { ...NOT_FOUND };
   // A write to another key than the row's (the row moved on to a new key since) is the control plane's to judge.
   if (typeof found.storageKey === "string" && found.storageKey !== body.key) return { ...NOT_FOUND };
-  const row = ctx.rows.originate({ id: found.id, fields: { etag: body.etag, ...(body.size !== undefined ? { size: body.size } : {}) } }, ctx.now);
+  // The write is when the note changed, as the control plane's rows say it (`observeRows.ts`), at the same clock. Without
+  // it a listing kept a saved note's old time, so nothing asking "changed since" saw the save.
+  const changed = found.etag !== body.etag || (body.size !== undefined && found.size !== body.size);
+  const fields = { etag: body.etag, ...(body.size !== undefined ? { size: body.size } : {}), ...(changed ? { uploaded: body.at ?? ctx.now } : {}) };
+  const row = ctx.rows.originate({ id: found.id, fields }, ctx.now);
   if (row === null) return { ...NOT_FOUND };
 
   const record = {
@@ -129,7 +133,7 @@ function adopt(ctx, body) {
   }
 
   const row = ctx.rows.originateNew(
-    { id: ctx.mintId(), noteId, path, kind: "file", storageKey: key, etag: body.etag, ...(body.size !== undefined ? { size: body.size } : {}) },
+    { id: ctx.mintId(), noteId, path, kind: "file", storageKey: key, etag: body.etag, uploaded: body.at, ...(body.size !== undefined ? { size: body.size } : {}) },
     ctx.now,
   );
   // Its bytes were written a moment ago: its links are read from here, whatever moved in between (`moveLog.js`).

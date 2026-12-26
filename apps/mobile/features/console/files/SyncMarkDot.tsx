@@ -6,7 +6,7 @@ import { radii } from "../../design/tokens/radii";
 /**
  * The mark on a row whose note has not reached the bucket.
  *
- * Drawn on the tree, the folder page and the Recent sheet — every list a
+ * Drawn on the tree, the folder page and the sync sheet — every list a
  * person picks a note from — so "which three?" has an answer on the surface
  * they are already looking at rather than only in a sentence in the strip.
  *

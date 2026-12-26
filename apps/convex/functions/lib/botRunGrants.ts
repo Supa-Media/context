@@ -7,9 +7,8 @@
  * rotate each other's token. The grant carries a normal connector's scopes (read and write, clamped to the person's
  * role there; never private notes) and lives an hour at most, or two on a computer kept for the person's bots (`long`).
  *
- * With `bots.grant-per-run` on for the bot's person, one run is one row, as a Tex job's is (`applyTexJobGrant`, SB-105):
- * a row whose token is still live belongs to a run still going, so only an expired row is used again, and an end that
- * names its tokens ends those alone. Off, a bot has one row: its next grant replaces the last, and any end ends it.
+ * One run is one row, as a Tex job's is (`applyTexJobGrant`, SB-105): a row whose token is still live belongs to a run
+ * still going, so only an expired row is used again, and an end that names its tokens ends those alone.
  *
  * Every reason a grant is not handed out (unknown handle, unknown workspace, not a member, a plain member) is the
  * same `null`, so the answer says nothing about which it was.
@@ -49,12 +48,8 @@ export const BOT_MAIL_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const MAX_BOT_NAME_LENGTH = 64;
 /** The most tokens one end names: a run's first and each its refreshes brought. */
 export const MAX_ENDED_GRANTS = 8;
-/** On for the bot's person: a grant row for each run. */
-const GRANT_PER_RUN_FLAG = "bots.grant-per-run";
-/** Both on for the bot's person: they may keep a computer for their own bots. */
-const DEDICATED_FLAGS = ["bots.own-computers", "bots.dedicated-computers"];
-/** On for the bot's person: their bots may run on Tex's system (SUPA-367). */
-const BOTS_ON_TEX_FLAG = "bots.on-tex";
+/** On for the bot's person: they may keep a computer for their own bots. */
+const DEDICATED_FLAG = "bots.dedicated-computers";
 
 /** A normal connector's scopes (`apps/mcp/src/oauth/policy.js` `DEFAULT_REQUESTED_SCOPE`), before the role's clamp. */
 const RUN_SCOPES = [SCOPE_READ, SCOPE_WRITE];
@@ -131,31 +126,23 @@ async function ensureRunnerClient(ctx: MutationCtx, clientId: string, clientName
 }
 
 /**
- * `onTex` asks for a run on Tex's system, and answers `{ off: true }` with nothing written unless `bots.on-tex` and
- * `bots.grant-per-run` are both on for the person. Asked before minting: with one row for a bot, a grant minted only to
- * read the flag off its session would replace the token of a run the box has going.
- *
  * `helper` mints for a helper of the bot's, under a client of its own, so the mark is the grant's and no call can drop it.
  *
- * `long` asks for two hours, for a run or a helper. Given only with a grant for each run and `bots.dedicated-computers`
- * on for the person; any other ask gets the hour.
+ * `long` asks for two hours, for a run or a helper. Given only with `bots.dedicated-computers` on for the person; any other ask gets the hour.
  */
 export async function mintBotRunGrantHandler(
   ctx: MutationCtx,
-  args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken; onTex?: boolean; helper?: boolean; long?: boolean },
+  args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken; helper?: boolean; long?: boolean },
   options: { behind?: boolean } = {},
-): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number; workspaceId: Id<"workspaces"> } | { off: true } | null> {
+): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number; workspaceId: Id<"workspaces"> } | null> {
   const seat = await runSeat(ctx, args);
   if (seat === null) return null;
   if (options.behind === true) await requireSwitched(ctx, seat.userId);
-  const perRun = await flagOnFor(ctx, seat.userId, GRANT_PER_RUN_FLAG);
-  if (args.onTex === true && !(perRun && (await flagOnFor(ctx, seat.userId, BOTS_ON_TEX_FLAG)))) return { off: true };
   const helper = args.helper === true;
   const clientId = botRunnerClientId(args.bot, helper);
   const scopes = clampScopes(RUN_SCOPES, seat.role);
   const now = Date.now();
-  let long = args.long === true && perRun;
-  for (const flag of DEDICATED_FLAGS) long = long && (await flagOnFor(ctx, seat.userId, flag));
+  const long = args.long === true && (await flagOnFor(ctx, seat.userId, DEDICATED_FLAG));
   const expiresAt = now + (long ? LONG_BOT_RUN_GRANT_TTL_MS : BOT_RUN_GRANT_TTL_MS);
   await ensureRunnerClient(ctx, clientId, helper ? `${args.botName}'s helper` : `${args.botName} on Cloudflare`);
   const fields = {
@@ -164,13 +151,13 @@ export async function mintBotRunGrantHandler(
     hashedRefreshToken: args.token.hashedRefreshToken,
     accessTokenExpiresAt: expiresAt,
   };
-  // Only ever this bot's own rows; a live one is another run's when each run has its own.
+  // Only ever this bot's own rows; a live one is another run's.
   const grants = await ctx.db
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", seat.workspaceId).eq("userId", seat.userId))
     .collect();
   const reusable = grants.find(
-    (grant) => grant.clientId === clientId && grant.status === "active" && (!perRun || (grant.accessTokenExpiresAt ?? 0) <= now),
+    (grant) => grant.clientId === clientId && grant.status === "active" && (grant.accessTokenExpiresAt ?? 0) <= now,
   );
   let grantId: Id<"oauthGrants">;
   if (reusable === undefined) {
@@ -202,7 +189,7 @@ export type RunEnd = { status: "ended" | "none" | "unknown"; grantIds: Id<"oauth
 
 /**
  * End a run's grant now. `hashedAccessTokens` names the run's own tokens, and only their rows end; without it (a gateway
- * that does not say), or with `bots.grant-per-run` off, every live one of the bot's ends, its helpers' too. By token and never by row id: an
+ * that does not say), every live one of the bot's ends, its helpers' too. By token and never by row id: an
  * expired row is used again, so a late end naming the row could end the run that has it now. `unknown`: no such person or
  * workspace; `none`: nothing live to end. `grantIds` are the rows ended, for the route to hand a switched person's object.
  */
@@ -217,7 +204,7 @@ export async function endBotRunGrantHandler(
   if (userId === null) return { status: "unknown", grantIds: [] };
   if (options.behind === true) await requireSwitched(ctx, userId);
   const clientIds = [botRunnerClientId(args.bot), botRunnerClientId(args.bot, true)];
-  const only = args.hashedAccessTokens !== undefined && (await flagOnFor(ctx, userId, GRANT_PER_RUN_FLAG)) ? args.hashedAccessTokens : null;
+  const only = args.hashedAccessTokens ?? null;
   const now = Date.now();
   const grants = await ctx.db
     .query("oauthGrants")

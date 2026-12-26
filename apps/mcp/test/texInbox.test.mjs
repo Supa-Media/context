@@ -13,6 +13,9 @@
 //  9. The due time kept on a hand-back → "leaves two hours" fails; Tex's rows counted by `overdueIn` → "passes on" fails.
 // 10. Tex's rows left in `owedList.js` → "leaves two hours" fails.
 // 11. Any routed ask waking in `positionMail.js` (`handler === TEX` dropped), or an approval → "wakes nobody" fails.
+// 12. The `human` side dropped from `visible` in `positionMail.js` → "a bot of its person's began" fails; its handle not compared → "attack: a thread somebody else's bot began" fails.
+// 13. `awaitOpening` dropped from `positionMail.js` or called for any ask, `hasTex` made always true, the busy wait dropped, `isOpen` dropped,
+//     another person's line skipped as the person's own is, or their own not skipped, the switch not asked, `hasOpened` made always false, or the row kept after a wake → an "approval" case fails for each.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -28,6 +31,8 @@ import { sameChats } from "../src/workspaceStore/mailRows/sameChat.js";
 import { obligations, obligationsDue } from "../src/workspaceStore/obligations.js";
 import { owedList } from "../src/workspaceStore/owedList.js";
 import { indexPositionLine, positionAsks, preparePositions } from "../src/workspaceStore/positionMail.js";
+import { mailSeen } from "../src/workspaceStore/mailRows/seen.js";
+import { BUSY_MS, RAISE_AFTER_MS, unopenedApprovals } from "../src/workspaceStore/unopenedApprovals.js";
 import { setTexInbox, tellHandedBack, TEX_MAIL_DUE_MS, texInboxOn, texWake } from "../src/workspaceStore/texInbox.js";
 
 const ME = "acct-reader-01";
@@ -44,7 +49,9 @@ const SEATS = [
 const OWN = "inbox/mail/direct/pos-4--pos-6.md";
 const TEXS = "inbox/mail/direct/pos-6--pos-9.md";
 const AREA = "areas/fair/mail/fair.md";
-const ID = Object.fromEntries([OWN, TEXS, AREA].map((path, n) => [path, `0199a000-0000-7000-8000-00000000000${n + 1}`]));
+const RHEAS = "inbox/mail/direct/pos-1--pos-6.md";
+const PEOPLE = "inbox/mail/direct/pos-1--pos-4.md";
+const ID = Object.fromEntries([OWN, TEXS, AREA, RHEAS, PEOPLE].map((path, n) => [path, `0199a000-0000-7000-8000-00000000000${n + 1}`]));
 const ALL = { sees: () => true, clearance: "team" };
 const ask = (minute, topic, more = {}) => line(at(minute, 21), more.from ?? "planner", more.to ?? "role:pos-9", `${topic === null ? "" : `[topic: ${topic}] `}${more.text ?? "Which one?"}`, { kind: "ask", ...more });
 
@@ -251,6 +258,64 @@ test("a new ask to it wakes its person's Tex, by account and nothing else; what 
   assert.deepEqual(w.woken, [ME]);
 });
 
+test("an approval they have not opened in an hour wakes their Tex, once, and their list says whether they opened it", async () => {
+  const w = office();
+  const watch = unopenedApprovals(w.space.sql);
+  const opened = (topic) => w.texList().find((each) => each.topic === topic).facts.opened;
+  await w.send(TEXS, ask(2, "Spend", { text: "[approval] Buy the tent?" }));
+  await w.send(OWN, ask(3, "Stall", { to: "role:pos-4", text: "[approval] Book the stall?" }));
+  await w.send(OWN, ask(4, "Seen", { to: "role:pos-4", text: "[approval] Order the pegs?" }));
+  await w.send(OWN, ask(5, "Plain", { to: "role:pos-4" }));
+  assert.equal(w.space.all("SELECT COUNT(*) AS n FROM ws_unopened_approvals")[0].n, 3, "to Tex's position and to their own, and no plain ask");
+  assert.equal(watch.wake(), ms(2, 21) + RAISE_AFTER_MS);
+  mailSeen(w.space.sql, { now: () => ms(9, 21) }).mark(ME, w.texList().find((each) => each.topic === "Seen").thread, ms(9, 21));
+  assert.deepEqual([opened("Spend"), opened("Stall"), opened("Seen"), opened("Plain")], [false, false, true, undefined]);
+  assert.equal(watch.run(ms(2, 21) + RAISE_AFTER_MS - 1), 0, "not before the hour");
+  assert.equal(watch.run(ms(9, 21) + RAISE_AFTER_MS), 1);
+  assert.deepEqual([w.woken, watch.wake()], [[ME], null], "one wake for both, and none is left to tell again");
+  await w.send(TEXS, ask(20, null, { re: at(2, 21), text: "[approval] Still: buy the tent?" }));
+  assert.equal(watch.wake(), ms(20, 21) + RAISE_AFTER_MS, "asked again, it waits again");
+});
+
+test("their list says what each ask says, and one Tex has does not", async () => {
+  const w = office();
+  await w.send(OWN, ask(2, "Deposit", { to: "role:pos-4", text: `[approval] The booking ends tonight at 8 PM. Pay it? ${"x".repeat(700)}` }));
+  await w.send(TEXS, ask(3, "Booth", { text: "Which booth?" }));
+  const [booth, deposit] = ["Booth", "Deposit"].map((topic) => w.texList().find((each) => each.topic === topic));
+  assert.match(deposit.facts.asked, /^The booking ends tonight at 8 PM\. Pay it\? x+…$/);
+  assert.equal(deposit.facts.asked.length, 600);
+  assert.deepEqual([booth.with_tex, "asked" in booth.facts], [true, false]);
+});
+
+test("an approval another person asks for is raised like a bot's, and one they write themselves is not", async () => {
+  const w = office();
+  const watch = unopenedApprovals(w.space.sql);
+  await w.send(TEXS, ask(1, "Mine", { from: "@ada", text: "[approval] Buy the tent?" }), { person: ME });
+  assert.equal(watch.wake(), null, "their own line to their Tex's position");
+  await w.send(PEOPLE, ask(2, "Deposit", { from: "@rhea", to: "role:pos-4", text: "[approval] Pay the deposit?" }), { person: "acct-rhea" });
+  assert.equal(watch.wake(), ms(2, 21) + RAISE_AFTER_MS);
+  assert.deepEqual([watch.run(ms(2, 21) + RAISE_AFTER_MS), w.woken], [1, [ME]]);
+});
+
+test("an approval waits while Tex has mail of its own, and wakes nobody once answered, switched off, or for somebody with no Tex", async () => {
+  const w = office();
+  const watch = unopenedApprovals(w.space.sql);
+  const due = ms(2, 21) + RAISE_AFTER_MS;
+  await w.send(TEXS, ask(2, "Spend", { text: "[approval] Buy the tent?" }));
+  await w.send(RHEAS, ask(2, "Rent", { to: "role:pos-1", text: "[approval] Pay the rent?" }));
+  assert.equal(w.space.all("SELECT COUNT(*) AS n FROM ws_unopened_approvals")[0].n, 1, "nobody else's approval is kept");
+  await w.send(TEXS, ask(3, "Tent"));
+  assert.deepEqual([watch.run(due), watch.wake()], [0, due + BUSY_MS]);
+  w.leave(w.texList().find((each) => each.topic === "Tent").ask);
+  w.woken.length = 0;
+  w.flag.on = false;
+  assert.deepEqual([watch.run(due + BUSY_MS), watch.wake(), w.woken], [0, null, []], "switched off");
+  w.flag.on = true;
+  await w.send(TEXS, ask(6, "Pole", { text: "[approval] Buy a pole?" }));
+  await w.send(TEXS, line(at(7, 21), "@ada", "planner", "Yes.", { re: at(6, 21) }), { person: ME });
+  assert.deepEqual([watch.run(ms(7, 21) + RAISE_AFTER_MS), w.woken], [0, []], "answered");
+});
+
 test("the wake carries an account id, and a Tex that is away or refuses never fails the save", async () => {
   const calls = [];
   const works = [];
@@ -260,4 +325,30 @@ test("the wake carries an account id, and a Tex that is away or refuses never fa
   texWake({}, (work) => works.push(work))(ME);
   await Promise.all(works);
   assert.deepEqual([calls, works.length], [[{ userId: ME }], 2]);
+});
+
+/** `w`, with an answered ask to pos-9 from when a bot of `owner`'s held it; Tex holds it now. */
+async function afterBot(owner) {
+  const w = office();
+  w.bots.cardOfMail = () => ({ props: { belongs_to: owner } });
+  seedSeats(w.space.sql, SEATS.map((each) => (each.id === "pos-9" ? { ...each, actor: "courier" } : each)));
+  assert.deepEqual(await w.send(TEXS, ask(1, "Tent")), ["courier"]);
+  await w.send(TEXS, line(at(2, 21), "courier", "planner", "The blue one.", { re: at(1, 21) }));
+  seedSeats(w.space.sql, SEATS);
+  await w.send(TEXS, ask(3, null, { re: at(1, 21), text: "And the poles?" }));
+  return w;
+}
+
+test("a new ask in a thread a bot of its person's began, before Tex held the position, is Tex's", async () => {
+  const w = await afterBot("@ada");
+  assert.deepEqual(w.woken, [ME]);
+  assert.deepEqual([w.row().owed_by, w.row().handled_by, w.needsYou()], [ME, "tex", []]);
+  assert.deepEqual(w.texList().map((each) => [each.topic, each.with_tex]), [["Tent", true]]);
+  await w.send(TEXS, line(at(4, 21), "tex", "planner", "Steel.", { re: at(1, 21) }));
+  assert.equal(w.owed.get(w.row().id).receipt.by, "tex");
+});
+
+test("attack: a thread somebody else's bot began in that position does not become Tex's", async () => {
+  const w = await afterBot("@eve");
+  assert.deepEqual([w.woken, w.space.all("SELECT handled_by FROM ws_obligations").map((each) => each.handled_by)], [[], ["courier"]]);
 });

@@ -90,7 +90,7 @@ describe("which computers are offered", () => {
     expect(computerRefusal(COMPUTERS[0]!, true)).toBeNull();
     expect(computerRefusal(COMPUTERS[0]!, false)).toBe("Not lent to bots");
     expect(computerRefusal({ ...COMPUTERS[0]!, mine: false }, true)).toBe("Not lent to bots");
-    expect(computerRefusal({ ...COMPUTERS[1]!, canBots: false }, true)).toBe("Needs an update");
+    expect(computerRefusal({ ...COMPUTERS[1]!, canBots: false }, true)).toBe("Not set up for bots");
   });
 
   test("Add a bot offers a computer only to someone with one that takes their bots", () => {
@@ -134,7 +134,6 @@ describe("the status the gateway gives", () => {
     expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: { since: 1, reason: "wentAway" } }, true)).toEqual({ tone: "waiting", words: "Waiting for Studio Mac", short: "Waiting", more: "That computer went offline while the bot was working. If its work was lost, the bot starts it again" });
     expect(waitingReason("inUse")).toBe("That computer is in use");
     expect(waitingReason("cloudRun")).toBe("Its last run in Context's cloud is still finishing");
-    expect(waitingReason("notOn")).toBe("Bots on computers aren't switched on for you yet");
     expect(waitingReason("tool")).toBe("That computer can't run its coding tool for it");
     expect(waitingReason("cardPrivate")).toBe("Its card is private, so its runs can't read it. Share the card with this workspace");
     expect(waitingReason(undefined)).toBe("No computer has room right now");

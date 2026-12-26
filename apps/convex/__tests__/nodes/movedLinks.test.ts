@@ -2,7 +2,7 @@
  * Links follow a move by the object's log of moves, through the real queue, control plane and object
  * (`lib/nodes/movedLinks.ts`, `lib/nodes/movedNames.ts`,
  * `docs/decisions/storage-and-credentials/moved-note-links.md`, SUPA-378). The object's own half is
- * `apps/mcp/test/moveLinks.test.mjs`; random orders are `movedLinksOrders.helpers.ts`.
+ * `apps/mcp/test/moveLog.test.mjs`; random orders are `movedLinksOrders.helpers.ts`.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";

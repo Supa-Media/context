@@ -127,3 +127,44 @@ test("a routing suggestion's audit entry lands before the answer even with defer
   host.release();
   await assert.rejects(recordChange(host.store, "route_suggestion", "private", [], {}), /audit store down/);
 });
+
+test("a transient S3 audit PUT failure is retried with the same key and activity follows", async () => {
+  const host = storeWith();
+  const put = host.store.put;
+  const keys = [];
+  host.store.put = async (key, body) => {
+    if (key.startsWith(AUDIT)) {
+      keys.push(key);
+      if (keys.length === 1) throw new Error(`S3 PUT ${key} failed with 500`);
+    }
+    return put(key, body);
+  };
+  await recordChange(host.store, "update_note", "private", ["notes/a.md"], {});
+  host.release();
+  await host.settle();
+  assert.equal(keys.length, 2);
+  assert.equal(keys[0], keys[1]);
+  assert.equal(audits(host.objects).length, 1);
+  assert.ok(host.writes.some((key) => key.endsWith("activity.md")));
+});
+
+test("a persistent S3 500 is attempted twice and remains visible", async () => {
+  const host = storeWith();
+  let attempts = 0;
+  const put = host.store.put;
+  host.store.put = async (key, body) => {
+    if (key.startsWith(AUDIT)) { attempts++; throw new Error(`S3 PUT ${key} failed with 500`); }
+    return put(key, body);
+  };
+  const lines = [];
+  const warn = console.warn;
+  console.warn = (line) => lines.push(String(line));
+  try {
+    await recordChange(host.store, "update_note", "private", ["notes/a.md"], {});
+    host.release();
+    await host.settle();
+  } finally { console.warn = warn; }
+  assert.equal(attempts, 2);
+  assert.equal(audits(host.objects).length, 0);
+  assert.equal(lines.filter((line) => JSON.parse(line).event === "bookkeeping_behind_failed").length, 1);
+});

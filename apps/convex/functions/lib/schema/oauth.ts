@@ -371,6 +371,20 @@ export const oauthTables = {
     grantId: v.id("oauthGrants"),
     hashedAccessToken: v.string(),
     expiresAt: v.number(),
+    /**
+     * A seat run's bounded token (SUPA-254, `lib/controlPlane/seatRunGrants.ts`): a texting token that is never the
+     * grant's own and never an earlier one, resolved only as a session that reads what the team can open in this one
+     * shared workspace and answers these asks on this note. `earlierTextsToken` never takes a row that has it.
+     */
+    seatRun: v.optional(
+      v.object({
+        workspaceId: v.id("workspaces"),
+        path: v.string(),
+        mailboxId: v.string(),
+        asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.optional(v.id("users")), attempt: v.optional(v.number()) })),
+        person: v.optional(v.array(v.string())),
+      }),
+    ),
   })
     .index("by_access_token", ["hashedAccessToken"])
     .index("by_grant", ["grantId"]),

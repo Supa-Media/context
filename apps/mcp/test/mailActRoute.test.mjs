@@ -322,3 +322,18 @@ test("an AI client on the same account never says its person typed it, whatever 
   assert.equal(call.bot, "atlas");
   assert.equal(call.typed, undefined);
 });
+
+// What fails if this is undone: a slow reply is one number in the log again, and nobody can say which step was slow.
+test("a reply's log line times each step, after what the request had already waited for", async (t) => {
+  const w = await actWorld();
+  const pair = await w.put(PAIR, mailNote("Mail", [{ at: ago(10), from: "atlas", to: "role:pos-1", text: "[topic: Budget] Approve?" }]));
+  const ask = w.lines(PAIR)[0];
+  const said = [];
+  const log = t.mock.method(console, "log", (line) => said.push(line));
+  const answered = await w.act("nora", { reply: { thread: `${pair}:${ask.thread}`, text: "Approved" } });
+  log.mock.restore();
+  assert.equal(answered.status, 200, JSON.stringify(answered));
+  const line = said.map((each) => JSON.parse(each)).find((each) => each.event === "mail_act");
+  for (const step of ["open", "find", "note", "ready", "checks", "write", "after", "row"]) assert.equal(typeof line.parts[step], "number", step);
+  assert.doesNotMatch(JSON.stringify(line), /Budget|Approved|pos-/);
+});

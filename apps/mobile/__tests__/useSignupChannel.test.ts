@@ -85,6 +85,6 @@ describe("a new account's first touch", () => {
       const at = layout.indexOf(gate);
       expect(at).toBeGreaterThan(call);
     }
-    expect(layout.indexOf("return null;")).toBeGreaterThan(call);
+    expect(layout.indexOf('if (decision.action === "wait") return')).toBeGreaterThan(call);
   });
 });

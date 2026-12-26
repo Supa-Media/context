@@ -124,6 +124,10 @@ USAGE_WORKSPACE = "supa"
 # production since its tests and Bug Basher's gate were green; anything but "on"
 # turns it off. Self-hosting: leave it out unless you run the usage source.
 CONTEXT_BUG_ROUTING = "on"
+# The mail when main's full checks fail (docs/decisions/testing/red-main-mail.md, `src/redMain/door.js`): this
+# repository's revert-red-main.yml, by its GitHub run token, may have the bots that merged told. Production only;
+# anything but "on" closes the door. Self-hosting: leave it out.
+CONTEXT_RED_MAIN_MAIL = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
@@ -171,6 +175,9 @@ CONTEXT_BATCH_READS = "on"
 # from it, "build" keeps it while today's grep still answers, anything else drops it and leaves saves as they were.
 # Built in production first, from December 24, 2026.
 CONTEXT_GREP_INDEX = "on"
+# Ordered SQLite trigger outbox for SearchStore (SUPA-461, src/workspaceStore/searchOutbox.js): "on" keeps it,
+# anything else drops its triggers and tables. Off by default until shadow starts.
+CONTEXT_SEARCH_OUTBOX = "off"
 # Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
 # backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
 # off. @supa first, then every workspace once its QA passed (Steve Jobs, 2026-12-09).
@@ -371,6 +378,17 @@ class_name = "BotStore"
 [[migrations]]
 tag = "v18-bot-store"
 new_sqlite_classes = ["BotStore"]
+
+# Each workspace's search copy: note text plus the word, grep and meaning indexes, one SQLite-backed object per
+# workspace (src/searchStore.js, SUPA-461). It pulls WorkspaceStore's trigger outbox in shadow only while
+# `search.split-shadow` and CONTEXT_SEARCH_OUTBOX are on, both off by default, and answers no search.
+[[durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
+
+[[migrations]]
+tag = "v19-search-store"
+new_sqlite_classes = ["SearchStore"]
 
 # Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind
 # and an outcome per turn, never words, a person or a workspace. Read with the
@@ -610,6 +628,8 @@ workers_dev = true
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
+# Ordered SQLite trigger outbox for SearchStore (SUPA-461): off by default.
+CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
@@ -730,6 +750,10 @@ class_name = "SearchTestSet"
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
 
+[[env.staging.durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
+
 [[env.staging.analytics_engine_datasets]]
 binding = "TEX_TIMING"
 dataset = "tex_timing_staging"
@@ -812,6 +836,8 @@ workers_dev = true
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
+# Ordered SQLite trigger outbox for SearchStore (SUPA-461): off by default.
+CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
@@ -911,6 +937,10 @@ class_name = "SearchTestSet"
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
+
+[[env.preview.durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
 
 # Analytics Engine datasets, each the staging name with `_preview` in place of `_staging`.
 [[env.preview.analytics_engine_datasets]]

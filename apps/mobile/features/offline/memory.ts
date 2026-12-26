@@ -42,6 +42,8 @@ export interface KeyValueStore {
    */
   readonly durable: boolean;
   get(key: string): Promise<string | null>;
+  /** `get`, but a read that fails rejects. Absent where the store cannot tell a failed read from an empty one. */
+  getOrThrow?(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
   remove(key: string): Promise<void>;
   /** Every key this store holds, in no particular order. */

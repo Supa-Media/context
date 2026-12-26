@@ -11,9 +11,9 @@ export interface JoinableWorkspace {
   domain: string;
 }
 
-/** The workspace slug a console address names: `/console/@pw/settings` or `/mail/pw` → `pw`. */
+/** The workspace slug a console address names: `/console/@pw/settings` `/mail/pw` or `/org/pw` → `pw`. */
 export function slugInPath(pathname: string): string | null {
-  const match = /^\/(?:console\/@|mail\/@?)([^/?#]+)/.exec(pathname);
+  const match = /^\/(?:console\/@|(?:mail|org)\/@?)([^/?#]+)/.exec(pathname);
   return match === null ? null : decodeURIComponent(match[1]).toLowerCase();
 }
 

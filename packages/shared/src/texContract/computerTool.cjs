@@ -44,9 +44,6 @@ const LENDING_ARGS = Object.freeze(["who", "ask_first"]);
 const LENDING_WORDS =
   "lend / unlend (lend it to this group chat or take it back, who: everyone, me, or @handles, ask_first true or false; a group only), ";
 
-/** What bots on people's own computers add to it, left out while `bots.own-computers` is off for the person. */
-const BOTS_DOES = Object.freeze(["bots"]);
-const BOTS_ARGS = Object.freeze(["when", "bots"]);
 const BOTS_WORDS =
   "bots (when bots and other people's jobs may start on it: when never, away (only while they are not using it) or always; " +
   "and whose bots may run on it: bots none, mine (their own) or workspace (every bot of its workspace)), ";
@@ -87,21 +84,15 @@ const COMPUTER_TOOL_DEFINITION = Object.freeze({
   },
 });
 
-/**
- * The tool as a turn is offered it: whole, or without lending where `tex.no-group-lending` is on (`lending: false`),
- * and without whose bots may use a computer where `bots.own-computers` is off (`bots: false`).
- */
-function computerToolDefinition({ lending = true, bots = true } = {}) {
-  if (lending && bots) return COMPUTER_TOOL_DEFINITION;
-  const gone = [...(lending ? [] : [[LENDING_DOES, LENDING_ARGS, LENDING_WORDS]]), ...(bots ? [] : [[BOTS_DOES, BOTS_ARGS, BOTS_WORDS]])];
-  const does = gone.flatMap(([each]) => each);
-  const args = gone.flatMap(([, each]) => each);
+/** The tool as a turn is offered it: whole, or without lending where `tex.no-group-lending` is on (`lending: false`). */
+function computerToolDefinition({ lending = true } = {}) {
+  if (lending) return COMPUTER_TOOL_DEFINITION;
   const { properties, ...schema } = COMPUTER_TOOL_DEFINITION.inputSchema;
-  const kept = Object.fromEntries(Object.entries(properties).filter(([name]) => !args.includes(name)));
+  const kept = Object.fromEntries(Object.entries(properties).filter(([name]) => !LENDING_ARGS.includes(name)));
   return {
     ...COMPUTER_TOOL_DEFINITION,
-    description: gone.reduce((words, [, , each]) => words.replace(each, ""), COMPUTER_TOOL_DEFINITION.description),
-    inputSchema: { ...schema, properties: { ...kept, do: { ...properties.do, enum: COMPUTER_DOES.filter((each) => !does.includes(each)) } } },
+    description: COMPUTER_TOOL_DEFINITION.description.replace(LENDING_WORDS, ""),
+    inputSchema: { ...schema, properties: { ...kept, do: { ...properties.do, enum: COMPUTER_DOES.filter((each) => !LENDING_DOES.includes(each)) } } },
   };
 }
 

@@ -74,6 +74,9 @@ fn codexs_sign_in() -> Value {
     })
 }
 
+/// A file with nothing in it.
+const NOWHERE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+
 /// What a program reaches without a proxy: this computer.
 const HERE: &str = "localhost,127.0.0.1,::1";
 
@@ -99,6 +102,17 @@ const CODEXS: &[&str] = &[
     "CODEX_REFRESH_TOKEN_URL_OVERRIDE",
     "OPENAI_API_KEY",
     "OPENAI_BASE_URL",
+];
+/// The ways git and `gh` are given this computer's own GitHub, or sent to another.
+const GITHUBS: &[&str] = &[
+    "GH_ENTERPRISE_TOKEN",
+    "GH_HOST",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "GITHUB_TOKEN",
+    "GIT_ASKPASS",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_SSH",
+    "SSH_ASKPASS",
 ];
 /// Proxy settings that would send the tool round the forwarder.
 const PROXIES: &[&str] = &["ALL_PROXY", "all_proxy"];
@@ -232,8 +246,33 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
     ];
     let file = certificates.display().to_string();
     set.extend(CERTIFICATES.iter().map(|name| (*name, file.clone())));
-    let already = std::env::var("GIT_CONFIG_COUNT").ok();
-    let gits = gits(opened.port, already.as_deref());
+    let mut already = std::env::var("GIT_CONFIG_COUNT").ok();
+    let mut keys = vec![(
+        format!("credential.http://127.0.0.1:{}.helper", opened.port),
+        String::new(),
+    )];
+    if logins.hosts.iter().any(|h| h == "github.com") {
+        unset.extend(GITHUBS);
+        // `gh` won't start without one.
+        set.push(("GH_TOKEN", MADE_UP.into()));
+        // The person's own git settings can send GitHub's addresses over ssh, on their key, or answer with their
+        // password. So none are read, given in a file or in the environment.
+        already = None;
+        set.push(("GIT_CONFIG_GLOBAL", NOWHERE.into()));
+        set.push(("GIT_CONFIG_NOSYSTEM", "1".into()));
+        set.push(("GIT_TERMINAL_PROMPT", "0".into()));
+        // The two usual ways to write an address for ssh go the forwarder's way. Every other is refused: there are more
+        // than can be listed, the names in the person's own `~/.ssh/config` among them.
+        set.push(("GIT_ALLOW_PROTOCOL", "https:file".into()));
+        set.push(("GIT_SSH_COMMAND", "false".into()));
+        // A folder's own git settings are still read. This clears the password helpers they name.
+        keys.push(("credential.helper".into(), String::new()));
+        let hub = "github.com";
+        for ssh in [format!("git@{hub}:"), format!("ssh://git@{hub}/")] {
+            keys.push((format!("url.https://{hub}/.insteadOf"), ssh));
+        }
+    }
+    let gits = gits(keys, already.as_deref());
     set.extend(
         gits.iter()
             .map(|(name, value)| (name.as_str(), value.clone())),
@@ -266,17 +305,15 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
 
 /// Tells git to keep the forwarder's password from its credential helpers. After a proxy takes a password, git hands it
 /// to them to store: in a file, or on a Mac in the Keychain, which can also stop to ask. An empty helper clears the
-/// list, for the forwarder's address alone. It goes after whatever settings the computer already gives git this way.
-fn gits(port: u16, already: Option<&str>) -> [(String, String); 3] {
+/// list, for the forwarder's address alone. `keys` go after the `already` many settings the computer gives git this way.
+fn gits(keys: Vec<(String, String)>, already: Option<&str>) -> Vec<(String, String)> {
     let n: usize = already.and_then(|n| n.parse().ok()).unwrap_or(0);
-    [
-        ("GIT_CONFIG_COUNT".into(), (n + 1).to_string()),
-        (
-            format!("GIT_CONFIG_KEY_{n}"),
-            format!("credential.http://127.0.0.1:{port}.helper"),
-        ),
-        (format!("GIT_CONFIG_VALUE_{n}"), String::new()),
-    ]
+    let mut set = vec![("GIT_CONFIG_COUNT".into(), (n + keys.len()).to_string())];
+    for (i, (key, value)) in keys.into_iter().enumerate() {
+        set.push((format!("GIT_CONFIG_KEY_{}", n + i), key));
+        set.push((format!("GIT_CONFIG_VALUE_{}", n + i), value));
+    }
+    set
 }
 
 /// This computer's own trusted certificates with the run's added, as PEM.

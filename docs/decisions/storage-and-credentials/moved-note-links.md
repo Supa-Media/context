@@ -69,6 +69,6 @@ Turn the switch off rather than rolling the gateway back alone.
 
 ## What fails if it is reversed
 
-`apps/mcp/test/moveLinks.test.mjs` (each rule, on a real object), `moveLinksOrders*.test.mjs` (400 random orders),
+`apps/mcp/test/moveLog.test.mjs` (each rule, on a real object), `moveLinksOrders*.test.mjs` (400 random orders),
 `apps/convex/__tests__/nodes/movedLinks.test.ts` and `movedLinksOrders*.test.ts` (the same through the queue), and
 `movedLinksRules.test.ts` (each rule of the repair, against an object that answers as told).

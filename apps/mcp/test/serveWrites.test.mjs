@@ -280,3 +280,19 @@ test("ws.write.adopt takes a member's Tex key in a personal Tex folder and in a 
   const member = await (await serveWrites(pin, "ws.write.adopt", { workspaceId: "ws_pin", path: `${HOME}/b.md`, noteId: NOTE3, key: `tex/chat:${KEY}/notes/${NOTE3}.md`, etag: "e-1", at: 500, tier: "private" }, 5_000, mint)).json();
   assert.deepEqual(member, { ok: true, adopted: true, at: 5_000 });
 });
+
+// @supa, 2026-12-26: policies saved that morning were missing from "Rules changed", because a save left the row's
+// `uploaded` at its old time and every listing gives that as when the note changed.
+// Sabotage: drop `uploaded` from `wrote`'s fields, or `etag` from `liveRowByPath` → fails.
+test("a save moves the time the note's row says it changed, and saving the same bytes again does not", async () => {
+  const { store } = objectStore();
+  store.rows = workspaceRows(store.sql);
+  const [path, at] = ["organization/policies/merge.md", 1_700_000_000_000];
+  store.rows.put([{ id: "row-2", path, kind: "file", at: 1, storageKey: "files/n2.md", etag: "e-1", size: 4, uploaded: 1 }]);
+  const changedAt = () => store.sql.exec("SELECT uploaded FROM ws_rows WHERE id = 'row-2'").toArray()[0].uploaded;
+  const save = { ...WRITE, path, key: "files/n2.md" };
+  assert.equal((await (await call(store, "ws.write.wrote", { ...save, at })).json()).ok, true);
+  assert.equal(changedAt(), at);
+  assert.equal((await (await call(store, "ws.write.wrote", { ...save, at: at + 60_000 })).json()).ok, true);
+  assert.equal(changedAt(), at);
+});

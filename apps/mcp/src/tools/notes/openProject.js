@@ -15,7 +15,9 @@
 import { toolError, toolText } from "../results.js";
 import { toolWriteNote } from "./write.js";
 import { noteProperties } from "../../lists/properties.js";
+import { isResting } from "../../workspaceStore/projectSteps.js";
 import { projectRootsOf } from "../../projects/projectIds.js";
+import { hasNoInbox } from "../../projects/assigneeInbox.js";
 import { FRONT_NOTES } from "../../lists/grammar.js";
 
 /** A single-note project's suffix, built from the front note name so no extension is hard-coded here. */
@@ -77,13 +79,16 @@ export function readOpenProject(args) {
 }
 
 /** The front note `open_project` writes. */
-export function projectAboutNote({ title, priority, builder, owner, area, status, goal }) {
+export function projectAboutNote({ title, priority, builder, owner, area, status, goal, held = true }) {
   return [
     "---",
     `title: ${frontMatterValue(title)}`,
     `status: ${frontMatterValue(status)}`,
     `priority: ${priority}`,
     `builder: ${frontMatterValue(builder)}`,
+    // Its builder holds it from the start, unless it is put off (`workspaceStore/ownedProjects.js` One holder, SUPA-473)
+    // or no mail reaches them (`held` false): its lowest owner is then asked to assign it.
+    ...(!held || isResting(status) ? [] : [`assignee: ${frontMatterValue(builder)}`]),
     ...(owner ? [`owner: ${frontMatterValue(owner)}`] : []),
     ...(area ? [`area: ${frontMatterValue(area)}`] : []),
     "---",
@@ -123,7 +128,8 @@ export async function toolOpenProject(store, scope, rules, overrides, args, opti
         "Nothing was written: open_project never overwrites a project. Read it, and change it with write on that path.",
     );
   }
-  const result = await toolWriteNote(store, scope, rules, overrides, { path, content: projectAboutNote(fields) }, { ...options, guardShrink: true });
+  const held = !(await hasNoInbox(store, fields.builder));
+  const result = await toolWriteNote(store, scope, rules, overrides, { path, content: projectAboutNote({ ...fields, held }) }, { ...options, guardShrink: true });
   if (result?.isError) return result;
   const saved = await existingText(store, path);
   const id = saved === null ? null : idOf(saved);
@@ -135,6 +141,7 @@ export async function toolOpenProject(store, scope, rules, overrides, args, opti
     `opened project: ${path}${id ? ` (${id})` : ""}`,
     `project: ${root}/${fields.slug}${id ? ` · ${id}` : ""}`,
     `Link pull requests to it: put "${id ?? `${root}/${fields.slug}`}" in the PR title or body.`,
+    ...(held ? [] : [`No assignee was set: ${fields.builder} has no mailbox here, so its nearest owner is asked to assign it. Set assignee to the bot that will carry it on.`]),
     ...rest.filter((line) => !line.startsWith("written: ")),
   ];
   // Kept as a `written: <path>` first line so the app link is added exactly as for a save (`notes/appLink.js`).

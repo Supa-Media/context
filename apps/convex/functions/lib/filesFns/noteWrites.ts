@@ -43,6 +43,7 @@ export async function writeNoteHandler(
     scope,
     grantedNames,
     actorName,
+    actorUserId,
     operation: {
       kind: "write",
       path: args.path,

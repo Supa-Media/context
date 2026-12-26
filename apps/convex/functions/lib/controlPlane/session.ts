@@ -10,7 +10,7 @@
  */
 
 import { v } from "convex/values";
-import type { ObjectType } from "convex/values";
+import type { Infer, ObjectType } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { TOKEN_HASH_PATTERN } from "../crypto";
@@ -28,6 +28,7 @@ import {
 import { TEX_MACHINE_RUN_CLIENT_ID } from "../texMachineRules";
 import { askerOf } from "../textGroupReach";
 import { resolveHelperGrant, type HelperInfo } from "./helperGrants";
+import { resolveSeatRunGrant, seatRunScopes, seatRunWorkspaces, type SeatRunGrant } from "./seatRunGrants";
 import { userIsStaff } from "../admin";
 
 export const resolveLivePresenceGrantsArgs = {
@@ -180,6 +181,20 @@ export const resolveGrantByAccessTokenReturns = v.union(
         note: v.string(),
       }),
     ),
+    /**
+     * A seat run's bounded token (`seatRunGrants.ts`, SUPA-254): the note and mailbox it answers on and the asks it
+     * answers. The gateway refuses every tool but note reads and that one answer, and every route but Tex's door and
+     * `/tex/mail-run`, for a session that has it (`apps/mcp/src/tools/seatRun.js`).
+     */
+    seatRun: v.optional(
+      v.object({
+        workspaceId: v.id("workspaces"),
+        path: v.string(),
+        mailboxId: v.string(),
+        asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.optional(v.id("users")), attempt: v.optional(v.number()) })),
+        person: v.optional(v.array(v.string())),
+      }),
+    ),
     workspaceId: v.id("workspaces"),
     slug: v.string(),
     role: v.string(),
@@ -263,17 +278,24 @@ export async function resolveGatewaySessionHandler(
   return { session: resolved.session, touchDue, remember: resolved.remember };
 }
 
+/** The session a token resolves to, as `/gateway/session` answers it. */
+type ResolvedSession = NonNullable<Infer<typeof resolveGrantByAccessTokenReturns>>;
+
 async function resolveGrant(
   ctx: QueryCtx,
   args: ObjectType<typeof resolveGrantForCallerArgs>,
   // Whether the caller saves a missed list (`/gateway/session` does); without it a miss skips building what to save.
   remember = true,
-) {
+): Promise<{ session: ResolvedSession | null; remember: GrantRemember | null }> {
   const live: (LiveGrant & { run?: RunGrantInfo; helper?: HelperInfo }) | null =
     (await resolveLiveGrant(ctx, args.hashedAccessToken)) ??
     (await resolveRunGrant(ctx, args.hashedAccessToken)) ??
     (await resolveHelperGrant(ctx, args.hashedAccessToken));
-  if (live === null) return { session: null, remember: null as GrantRemember | null };
+  if (live === null) {
+    // A seat run's bounded token (SUPA-254): one shared workspace at the team tier, never the person's whole reach.
+    const seat = await resolveSeatRunGrant(ctx, args.hashedAccessToken);
+    return { session: seat === null ? null : await seatRunSession(ctx, seat), remember: null as GrantRemember | null };
+  }
   // A run grant reads as its own client, and as the parent grant for everything else: who it acts as, what it reaches.
   const client = live.run
     ? null
@@ -315,6 +337,33 @@ async function resolveGrant(
       kind: live.workspace.kind,
       workspaces: loaded.workspaces,
     },
+  };
+}
+
+/**
+ * A seat run's session (`seatRunGrants.ts`): the person and their texting client, as Tex in mail signs, reaching only
+ * the asking thread's shared workspace, read as an editor or a member there, with read and write at most. Nothing here
+ * is saved to the grant cache, so every call reads membership afresh.
+ */
+async function seatRunSession(ctx: QueryCtx, live: SeatRunGrant): Promise<ResolvedSession> {
+  const client = await ctx.db
+    .query("oauthClients")
+    .withIndex("by_clientId", (q) => q.eq("clientId", live.grant.clientId))
+    .unique();
+  return {
+    grantId: live.grant._id,
+    clientId: live.grant.clientId,
+    clientName: client?.clientName ?? null,
+    actorUserId: live.grant.userId,
+    scopes: seatRunScopes(live.grant.scopes),
+    expiresAt: live.grant.accessTokenExpiresAt as number,
+    toolsListedAt: live.grant.toolsListedAt ?? live.grant.createdAt,
+    seatRun: live.seatRun,
+    workspaceId: live.seatWorkspace._id,
+    slug: live.seatWorkspace.slug,
+    role: live.seatRole,
+    kind: "shared" as const,
+    workspaces: seatRunWorkspaces(live),
   };
 }
 

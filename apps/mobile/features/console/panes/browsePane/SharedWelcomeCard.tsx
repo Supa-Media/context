@@ -40,7 +40,7 @@ export function SharedWelcomeCard({
     <View style={styles.card} testID="browse-context-intro">
       <View style={styles.head}>
         <Text style={styles.title}>Welcome to {welcome.handle}</Text>
-        <Text style={styles.pill} testID="shared-welcome-role">
+        <Text style={styles.role} testID="shared-welcome-role">
           {welcome.roleLabel}
         </Text>
       </View>
@@ -51,7 +51,7 @@ export function SharedWelcomeCard({
           <Row
             mark="track"
             title={`Connect your AI to ${welcome.handle}`}
-            sub="So it knows what the team knows. Cursor, Codex and others are in Connections."
+            sub="So it knows what the team knows. Grok Build, Codex and others are in Connections."
             testID="shared-welcome-connect"
           />
           <View style={styles.tiles}>
@@ -142,16 +142,7 @@ const makeStyles = (colors: Colors) =>
     },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, flexWrap: "wrap" },
     title: { fontSize: t.h3, fontWeight: "600", color: colors.text },
-    pill: {
-      fontSize: t.label,
-      fontWeight: "600",
-      color: colors.accent,
-      backgroundColor: colors.hintWash,
-      borderRadius: radii.pill,
-      paddingVertical: 2,
-      paddingHorizontal: space.x2,
-      overflow: "hidden",
-    },
+    role: { fontSize: t.label, color: colors.text2 },
     row: { flexDirection: "row", alignItems: "flex-start", gap: space.x3 },
     tiles: { paddingLeft: 20 + space.x3 },
     mark: { width: 20 },

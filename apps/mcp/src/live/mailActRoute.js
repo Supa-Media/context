@@ -6,12 +6,14 @@
  *   { group: { chat, name?, add?, remove? } }   a group renamed, or members added and taken out → { ok: true, chat }
  *   { reply: { thread, text } }             a line in a thread
  *   { close: thread }                       a thread closed by its id
+ *   { hand: { thread, chat | to, name } }   a thread handed to somebody else (`mailHand.js`) → { ok: true, …, open? }
  *   { rename: { thread, topic } }           a thread renamed by its id
  *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
  *   { seen: thread, unread: true }           marked unread again, until they read it
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
  *   { pin: { chat, on, section? } }        a chat pinned for this person, or put in a section of theirs, or taken out of
  *     either (`mailRows/pins.js`) → { ok: true }
+ *   { mute: { thread | chat, on } }        a topic or a chat of theirs muted, or heard again (`mailRows/mute.js`) → { ok: true }
  *   { later: { asks, until } }             asks of theirs put off until then, in milliseconds, or brought back with null
  *     (`mailRows/later.js`) → { ok: true }
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
@@ -34,6 +36,7 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 import { actorFor } from "../context/identity.js";
 import { answerAsk, closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
+import { startLaps } from "./laps.js";
 import { json } from "../http/responses.js";
 import { isArchivedPath } from "../mail/archive.js";
 import { GROUP_FOLDER, GROUP_MAX, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
@@ -51,6 +54,7 @@ import { listed, seatHere } from "../tools/notes/mailRoleTo.js";
 import { AGENT_MAIL_NOTE } from "../tools/notes/mailThread.js";
 import { toolReadNote } from "../tools/notes/read.js";
 import { keepRead } from "../tools/notes/readAhead.js";
+import { handOver } from "./mailHand.js";
 import { MAX_TEXT, SAY, sayRefusal } from "./mailSay.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
 import { chatOf } from "../workspaceStore/mailRows/shapes.js";
@@ -61,7 +65,7 @@ const { MAX_TOPIC, mailName, parseMail } = mail;
 export { sayRefusal };
 
 
-export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "later", "closeAsks", "answerAsk", "reopen"]);
+export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "hand", "rename", "seen", "pin", "mute", "later", "closeAsks", "answerAsk", "reopen"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
@@ -104,14 +108,16 @@ const messageOf = (text) => wordsOf(text, { none: SAY.message, long: SAY.longMes
 const subjectOf = (topic) => wordsOf(topic, { none: SAY.subject, long: SAY.longSubject, max: MAX_TOPIC });
 
 /** One act's own context: the request's store, able to list the bots' cards, and the reader as the object judges them. */
-async function openAct(store, session) {
+async function openAct(store, session, laps) {
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.rows?.resolve !== "function") return stop(SAY.busy, 503);
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return stop(SAY.busy, 503);
   store.actor = actorFor(session);
   // Its own view of the store, so what this act asks once ends with it (`onceFor`).
-  const able = Object.assign(Object.create(listed(store)), { askOnce: true });
+  // `actLaps` lets the send time its own steps (`tools/notes/mail.js`).
+  const able = Object.assign(Object.create(listed(store)), { askOnce: true, actLaps: laps });
+  laps.lap("open");
   const at = [able, session.scope, privacy.rules, privacy.overrides];
   const rowBy = async (ask, field, value) => {
     const answer = await reader.client.rows[ask]({ [field]: [value], ...reader.judged }).catch(() => null);
@@ -126,6 +132,7 @@ async function openAct(store, session) {
   return {
     store: able,
     session,
+    privacy,
     reader,
     byId: async (noteId) => await rowBy("resolve", "noteIds", noteId),
     byPath: async (path) => await rowBy("lookup", "paths", path),
@@ -242,6 +249,7 @@ async function reply(open, value) {
   const { thread, text } = fieldsOf(value, ["thread", "text"]);
   const words = messageOf(text);
   const at = await threadAt(open, thread);
+  open.store.actLaps.lap("find");
   const { path, id } = at;
   askAhead(open);
   const other = otherSeat(open, path);
@@ -249,6 +257,7 @@ async function reply(open, value) {
   void other.then((seat) => (seat === null ? null : seatHere(open.store, seat.other))).catch(() => {});
   const [note, seat] = await Promise.all([open.note(path), other]);
   if (note === null) return stop(SAY.missing, 404);
+  open.store.actLaps.lap("note");
   const { events } = note;
   // In a group chat with people in it an answer is to everyone. Elsewhere it is
   // named, so the thread waits on them now: a line to everyone leaves an ask the person just answered waiting on them.
@@ -295,6 +304,18 @@ async function pinChat(store, value) {
   return answer.error === "full" ? stop(SAY.pinsFull, 409) : answer.error === "invalid" ? stop(SAY.section) : stop(SAY.missing, 404);
 }
 
+/** Muting is the person's own too: what they stop being told of is nobody else's to know. */
+async function mute(store, value) {
+  const { thread, chat, on } = fieldsOf(value, ["thread", "chat", "on"]);
+  if (typeof on !== "boolean" || (thread === undefined) === (chat === undefined) || typeof (thread ?? chat) !== "string") return stop(SAY.unreadable);
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client?.mailRows?.mute !== "function") return stop(SAY.busy, 503);
+  const { handles } = readerOf(store.actor, reader.workspaceId);
+  const answer = await reader.client.mailRows.mute({ ...(thread === undefined ? { chat } : { thread }), on, handles, ...reader.judged }).catch(() => null);
+  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
+  return answer.ok === true ? { ok: true } : stop(SAY.missing, 404);
+}
+
 /** Putting an ask off is the person's own, as a pin is, and tells nobody. */
 async function putOff(store, value) {
   const { asks, until } = fieldsOf(value, ["asks", "until"]);
@@ -308,12 +329,12 @@ async function putOff(store, value) {
 }
 
 /** Several asks closed with one reason, or one answered, from the Asks list (`asks/closeAsks.js`). */
-async function settleAsks(store, session, act, value) {
+async function settleAsks(store, session, act, value, laps) {
   if (act === "closeAsks") return await closeAsks(store, session, fieldsOf(value, ["asks", "reason"]));
   const { ask, text } = fieldsOf(value, ["ask", "text"]);
   if (typeof ask !== "string") return stop(SAY.unreadable);
   const words = messageOf(text);
-  const open = await openAct(store, session);
+  const open = await openAct(store, session, laps);
   const answer = async (thread, said) => {
     try {
       return { at: Date.parse((await reply(open, { thread, text: said }))?.at ?? "") };
@@ -327,47 +348,62 @@ async function settleAsks(store, session, act, value) {
 
 const LINES = { start, reply, close, rename };
 
-async function perform(store, session, act, body) {
+async function perform(store, session, act, body, laps) {
   if (act === null) return stop(SAY.unreadable);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
-  if (act === "pin" || act === "later") {
+  if (act === "pin" || act === "mute" || act === "later") {
     store.actor = actorFor(session);
+    if (act === "mute") return await mute(store, body.mute);
     return act === "pin" ? await pinChat(store, body.pin) : await putOff(store, body.later);
   }
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);
   if (act === "closeAsks" || act === "answerAsk" || act === "reopen") {
     store.actor = actorFor(session);
-    const answer = act === "reopen" ? await reopenAsks(store, session, { asks: body.reopen, reason: body.reason }) : await settleAsks(store, session, act, body[act]);
+    const answer = act === "reopen" ? await reopenAsks(store, session, { asks: body.reopen, reason: body.reason }) : await settleAsks(store, session, act, body[act], laps);
     return answer.problem === undefined ? { ok: true, ...answer } : stop(answer.problem);
   }
-  const open = await openAct(store, session);
+  const open = await openAct(store, session, laps);
   if (act === "group") return await changeGroup(open, body.group);
+  if (act === "hand") {
+    const { taken, closed } = await handOver(open, fieldsOf(body.hand, ["thread", "chat", "to", "name"]), { threadAt, start, stop });
+    laps.lap("after");
+    return { ...(await answerOf(open, taken, laps)), ...(closed ? {} : { open: true }) };
+  }
   const line = await LINES[act](open, body[act]);
+  laps.lap("after");
+  return await answerOf(open, line, laps);
+}
+
+/** Where a line landed, as the page is told it. */
+async function answerOf(open, line, laps) {
   // The line is saved by now: whatever is unknown about where it landed is left out, and never said to have failed.
   const row = line === null ? null : (line.row ?? (await open.byPath(line.path).catch(() => null)));
   if (row === null || line.thread === null) return { ok: true, thread: null, chat: null, at: line === null ? Date.now() : Date.parse(line.at) };
+  laps.lap("row");
   return { ok: true, thread: `${row.noteId}:${line.thread}`, chat: chatOf(row.path, row.noteId), at: Date.parse(line.at) };
 }
 
 /**
  * Answers one act, or null for a request that is not one (the caller's reads) and always while the switch is off. The
- * log line carries the act and how it went, never a name, a path or a word.
+ * log line carries the act, how it went and how long each step took, never a name, a path or a word. `before` is what
+ * the request had already waited for (`session`, `store`), which `ms` does not count.
  */
-export async function handleMailAct(request, store, session) {
+export async function handleMailAct(request, store, session, before = {}) {
   if (!mailRowsOn(store?.env) || request.method !== "POST") return null;
   const asked = await actOf(request);
   if (asked === null) return null;
   const started = Date.now();
   let status = 200;
   let answer;
+  const laps = startLaps();
   try {
-    answer = await perform(store, session, asked.act, asked.body);
+    answer = await perform(store, session, asked.act, asked.body, laps);
   } catch (error) {
     status = error instanceof Problem ? error.status : 503;
     answer = { problem: error instanceof Problem ? error.message : SAY.busy };
     if (!(error instanceof Problem)) console.error(JSON.stringify({ event: "mail_act_failed", act: asked.act, error: String(error?.name ?? "Error").slice(0, 40) }));
   }
-  console.log(JSON.stringify({ event: "mail_act", act: asked.act, status, ms: Date.now() - started }));
+  console.log(JSON.stringify({ event: "mail_act", act: asked.act, status, ms: Date.now() - started, parts: { ...before, ...laps.parts() } }));
   return json(answer, status, { "Cache-Control": "no-store" });
 }

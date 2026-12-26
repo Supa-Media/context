@@ -19,6 +19,9 @@ once the own logins are gone.
 - **Each step rests by itself** (`infra/bot-runner/src/fallback.js`), for three hours after a limit or a failed run, a
   backup's too; the first is used again when its rest ends. A limit moves on at once; another failure waits its usual
   retry. When every step rests the chain is tried from the top, so rests never leave a bot without a run.
+- **A failed ChatGPT run says why.** `run_end` logs `codexFailure`, one of a fixed list, and for a last turn that ran out of
+  time (`cut`) also what Codex last ran into (`codexCause`). A coordinator's run ends with a row of its own, which hid its
+  last turn's failure until 2026-12-26 (`terminalFailure` in `infra/bot-runner/src/scripts.js`).
 - **A refresh is pinned.** The 50-minute credential refresh names the step its run started on. It used to be able to get
   the other harness's, and the run then lost its Context access.
 - **Google can be a backup** (`google`), and `fallback_model:` may be a list, one model for each backup.

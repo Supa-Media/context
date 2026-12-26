@@ -76,6 +76,7 @@ export const feedbackAvailable = query({
 export const submitFeedback = action({
   args: {
     clientReportId: v.string(),
+    authorAccountId: v.optional(v.string()),
     message: v.string(),
     source: v.string(),
     screen: v.string(),
@@ -91,6 +92,9 @@ export const submitFeedback = action({
     const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
     if (userId === null) {
       throw new ConvexError({ code: "FEEDBACK_UNAUTHENTICATED", message: "Sign in to send a report." });
+    }
+    if (args.authorAccountId !== undefined && args.authorAccountId !== userId) {
+      throw new ConvexError({ code: "FEEDBACK_ACCOUNT_MISMATCH", message: "Sign in to the account that wrote this report." });
     }
     const route = await feedbackRoute(ctx, userId);
     if (route === null) {

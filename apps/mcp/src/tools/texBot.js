@@ -23,7 +23,6 @@ import { botRunners } from "../botRunner/botRunners.js";
 import { bindRetried, openForBot } from "../botRunner/gate.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { asPerson, BOT_NAME, botOfRun, inOwnPersonalWorkspace, ownBotCard, readNoteText, texBotCard } from "../botRunner/texBotCard.js";
-import { flagOn } from "../flags.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { noteProperties } from "../lists/properties.js";
 import { TEXTS_CLIENT_ID } from "../machines/reach.js";
@@ -117,7 +116,7 @@ async function botSettings({ store, session }, bot, deps) {
 /** Where a bot on Tex can run its threads. One that couldn't all be read is an error, never a shorter list. */
 async function runners({ store, session }, bot, { env = null } = {}, deps) {
   if (env === null) return toolError("No environment here. Call it over the TexMcp binding instead.");
-  const found = await texBotCard(store, session, bot, { ...deps, on: flagOn(session, "bots.on-tex") });
+  const found = await texBotCard(store, session, bot, deps);
   if (found.card === undefined) return no(found.why);
   try {
     const listed = await botRunners({ store: await asPerson(store, session, bot), session, env, bot, card: found.card }, deps);
@@ -145,14 +144,14 @@ function settingsOf({ props, source, bot = null, botId = null, name = null, owne
     environment: typeof environment === "string" ? environment : null,
     paused: source === "bot" && props.paused === "true",
     model: source === "bot" ? botRunner.ourModelOf(props) : null,
+    helperLimit: source === "bot" ? botRunner.runSettings(props).helperLimit : null,
   };
 }
 
 /** One more run of a bot Tex runs: its grant, bound as the bot, for the person this call's own token stands for. */
 async function runGrant({ store, session }, bot, { env = null, controlPlane = null } = {}, { openStore = storeForSession, resolve = resolveSession, attach = attachLinkCalls, bind = bindBot, wait, ...deps } = {}) {
   if (env === null || typeof controlPlane?.botRunGrant !== "function") return toolError("No control plane here. Call it over the TexMcp binding instead.");
-  // Without a grant for each run, minting one ends the run that asked for it.
-  const found = await texBotCard(store, session, bot, { ...deps, on: flagOn(session, "bots.on-tex") && flagOn(session, "bots.grant-per-run") });
+  const found = await texBotCard(store, session, bot, deps);
   if (found.card === undefined) return no(found.why);
   const owner = found.card.owner.replace(/^@/, "");
   const asked = { workspaceId: session.workspaceId, bot, botName: found.card.name };
@@ -174,8 +173,7 @@ async function runGrant({ store, session }, bot, { env = null, controlPlane = nu
 
 /**
  * A run's own grants end, named by the caller's own handle, so it can only be the caller's bot whatever `bot` says. No
- * card is read for it and no flag is asked: a bot renamed, moved or paused mid-run, or a flag turned off, never leaves
- * a run's grant live.
+ * card is read for it and no flag is asked: a bot renamed, moved or paused mid-run never leaves a run's grant live.
  */
 async function endRun({ store, session }, { bot, grants }, { controlPlane = null } = {}) {
   if (typeof controlPlane?.botRunEnd !== "function") return toolError("No control plane here. Call it over the TexMcp binding instead.");

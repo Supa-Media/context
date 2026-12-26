@@ -151,11 +151,28 @@ describe("a shared link's pictures", () => {
     expect(new Uint8Array(read.bytes)).toEqual(PNG);
   });
 
-  test("and one a linked note embeds, asked for on that note", async () => {
+  test("a note it links to is not the public link's, and neither are that note's pictures", async () => {
     const f = await fixture();
     const token = await unlisted(f);
 
-    const read = await picture(f, token, ON_LINKED, LINKED);
+    expect(errorCode(await captureError(() => picture(f, token, ON_LINKED, LINKED)))).toBe("NOT_AUTHENTICATED");
+  });
+
+  test("a share with a person reaches the pictures of a note it links to", async () => {
+    const f = await fixture();
+    const reader = await createUser(f.t, "reader@example.invalid");
+    await createWorkspace(f.t, reader, "reader");
+    const { token } = await asUser(f.t, f.owner).mutation(api.functions.shares.createShare, {
+      workspaceId: f.workspaceId,
+      path: ENTRY,
+      recipient: "@reader",
+    });
+
+    const read = await asUser(f.t, reader).action(api.functions.shares.readSharedImage, {
+      token,
+      leaf: ON_LINKED,
+      path: LINKED,
+    });
     expect(read.contentType).toBe("image/jpeg");
     expect(new Uint8Array(read.bytes)).toEqual(JPG);
   });

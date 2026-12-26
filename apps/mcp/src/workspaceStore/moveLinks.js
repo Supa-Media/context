@@ -1,124 +1,154 @@
 /**
- * The move log and everything read from it, for one workspace object (`moveLog.js`, `linkNumbers.js`, `linkSweep.js`;
- * `docs/decisions/storage-and-credentials/moved-note-links.md`), and the `ws.links.*` calls the control plane's
- * repair makes through the door:
+ * What a move's link rewrite has to know, looked up instead of listed (SUPA-476;
+ * `docs/decisions/storage-and-credentials/paths-on-read.md`, "A pass looks up what it needs").
  *
- * - `ws.links.waiting {skip?, since?, of?}`: the next notes with a link to follow (or those at `of`), the log and all
- *   that is kept of each, in one answer.
- * - `ws.links.live {at, paths}`: whether a file stood at each path at that number.
- * - `ws.links.settle {notes, base, losses}`: what a repair decided of notes whose text stays.
- * - `ws.links.save {...}`: a note's new text and what is kept of its links, together or not at all (`linkSave.js`).
- * - `ws.links.expire`: a repair was given up on, so the object empties the log alone.
+ * The control plane's rewrite (`apps/convex/functions/lib/fileOps/references.ts`) needs four things: the notes whose
+ * links name what moved, the notes whose links cannot be told, the notes sharing a name with what moved (a bare link is
+ * followed only where it can mean one note), and the notes whose `area:` or `works_in` names a folder that moved. It
+ * used to list every file in the workspace for the third and open every front note for the fourth, once a move: on
+ * 2026-12-26 a run of moves in one workspace opened 43,000 notes in fifty minutes. Each is an index here.
  *
- * Each answers `{served: false}` where the log is not kept: `CONTEXT_MOVE_LOG` is not `on`, or the workspace's notes
- * are not served from here. The control plane then does what it did before.
+ * Answers are supersets, unfiltered: the caller judges every path with `canSee`, and reads a note before it changes it.
+ * `null` where an answer would not be certain, and the caller lists as before.
  */
 
-import { HOMES } from "./api.js";
-import { linkNumbers } from "./linkNumbers.js";
-import { serveLinkSave } from "./linkSave.js";
-import { linkSweep } from "./linkSweep.js";
-import { prepareMoveLog } from "./moveLog.js";
-import { WorkspaceRowRefused } from "./rows.js";
+import { hasTable } from "./hasTable.js";
 
-const KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;
-/** Later than any push the control plane has read: what the mirror has not taken, and nothing it has. */
-const EVER = Number.MAX_SAFE_INTEGER;
-const OPS = new Set(["ws.links.waiting", "ws.links.live", "ws.links.settle", "ws.links.save", "ws.links.expire"]);
-export const isLinkCall = (op) => OPS.has(op);
+/** Names, paths and folders one ask may hold, together. */
+export const MOVE_LINKS_ASK = 2_000;
+/** Notes one ask reads again from their text before it gives up. */
+const READ_AGAIN = 500;
+/** Notes whose links cannot be told, past which the caller reads the old way (`facts.js` `UNPARSED_CAP`). */
+const UNPARSED = 500;
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+/** Hyphens, underscores and every space `\s` matches, as code points: what a loose name sets aside (`links.js` `looseName`). */
+const SET_ASIDE = [32, 95, 45, 9, 10, 11, 12, 13, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279];
+/** The two letters whose small form `foldedName` lets through and SQLite's `lower` does not make: the Kelvin sign and the dotted capital I. */
+const SMALL = [[8490, "'k'"], [304, "'i' || char(775)"]];
+const BASENAME = "replace(path, rtrim(path, replace(path, '/', '')), '')";
+/** A row's file name with those dropped and its case folded: two names a bare link reads as one are equal here. */
+const FOLDED = [...SMALL, ...SET_ASIDE.map((code) => [code, "''"])].reduce((inner, [code, small]) => `replace(${inner}, char(${code}), ${small})`, `lower(${BASENAME})`);
+const LIVE_NOTE = "gone = 0 AND kind = 'file' AND lower(substr(path, -3)) = '.md'";
+const NAMES_AREA = `(instr(props, '"area":') > 0 OR instr(props, '"works_in":') > 0)`;
+/** A live note whose text is not under a note key: the project index, which this rests on, never reads it. */
+const ELSEWHERE = `${LIVE_NOTE} AND (CASE WHEN storage_key IS NOT NULL THEN storage_key GLOB 'notes/*' ELSE note_id IS NOT NULL END) = 0`;
+
+const INDEXES = [
+  `CREATE INDEX IF NOT EXISTS ws_rows_loose_name ON ws_rows (${FOLDED}) WHERE ${LIVE_NOTE}`,
+  `CREATE INDEX IF NOT EXISTS ws_rows_elsewhere ON ws_rows (path) WHERE ${ELSEWHERE}`,
+  `CREATE INDEX IF NOT EXISTS ws_facts_areas ON ws_facts (key) WHERE ${NAMES_AREA}`,
+  "CREATE INDEX IF NOT EXISTS ws_facts_cut ON ws_facts (key) WHERE whole = 0",
+];
 
 /**
- * `store` is the object's own (`workspaceStore.js`), read when it is needed: this is made while it is being built.
- * `on` is the switch; `arm` asks for the alarm.
+ * A name as `FOLDED` holds it, or null where SQLite cannot fold it as `looseName` does: its `lower` knows only the
+ * plain letters, so a name with any other letter that has two cases is not looked up.
  */
-export function moveLinks(sql, { store, on, arm = () => {}, now = Date.now }) {
-  const waitingMoves = () => store().mirror?.unseenMoves(EVER) ?? [];
-  const coming = () => (store()?.marks?.count() ?? 0) > 0;
-  const numbers = linkNumbers(sql, { coming });
-  const sweep = linkSweep(sql, {
-    objects: { head: (key) => store().objects.head(key), get: (key, options) => store().objects.get(key, options) },
-    numbers,
-    current: () => store().facts.linkIndexCurrent(),
-    busy: () => coming() || waitingMoves().length > 0 || (store().mirror?.unseen(EVER) ?? []).length > 0,
-    now,
-  });
-  let kept = false;
-  const links = {
-    /** Start or drop the log, as the switch and the workspace's home say now. */
-    refresh() {
-      const { rows, forwarding } = store();
-      const serves = rows.home() === HOMES.OBJECT && typeof rows.backfilledAt() === "number";
-      kept = prepareMoveLog(sql, { on: on && serves, ledger: forwarding?.held()?.entries ?? null, moves: serves ? waitingMoves() : [], now: now() });
+export function foldedName(name) {
+  const folded = name.toLowerCase().replace(/[\s_-]+/g, "");
+  for (const letter of folded) if (letter > "\u007f" && letter.toUpperCase() !== letter) return null;
+  return `${folded}.md`;
+}
+
+/**
+ * The notes the project index looked at while no live row named them (`projectIndex.js` `apply`): their links were not
+ * read then, and nothing marks them when a row names them later.
+ */
+export function unreadNotes(sql) {
+  let ready = false;
+  function schema() {
+    if (ready) return;
+    if (!hasTable(sql, "ws_facts_unread")) {
+      sql.exec("CREATE TABLE IF NOT EXISTS ws_facts_unread (key TEXT PRIMARY KEY) WITHOUT ROWID");
+      // Once a workspace: every note indexed before this table was kept, whose facts are not at its text.
+      // full-scan-ok: runs once, when the table is made
+      sql.exec("INSERT OR IGNORE INTO ws_facts_unread (key) SELECT i.key FROM ws_project_index i LEFT JOIN ws_facts f ON f.key = i.key WHERE f.etag IS NOT i.etag");
+    }
+    ready = true;
+  }
+  return {
+    add(key) {
+      schema();
+      sql.exec("INSERT OR IGNORE INTO ws_facts_unread (key) VALUES (?)", key);
     },
-    kept: () => kept,
-    sweep,
-    numbers,
-    /** Whether a save would be judged by places or rules about to change: the object's own access changes already count here. */
-    busy: () => coming() || waitingMoves().length > 0,
-    beforePut: (key, bytes, old) => {
-      if (kept) numbers.beforePut(key, bytes, old);
+    drop(key) {
+      schema();
+      sql.exec("DELETE FROM ws_facts_unread WHERE key = ?", key);
     },
-    removed: (key) => {
-      if (kept && KEY.test(key)) sweep.forget(key);
-    },
-    wake: () => (kept ? sweep.wake() : null),
-    run: () => {
-      if (kept) sweep.run();
-    },
-    expire: () => {
-      sweep.expire();
-      arm();
+    /** Read the links of every one of them a live note row names now; whether all were read. */
+    readLive(index, read) {
+      schema();
+      const found = all(
+        sql.exec(
+          // full-scan-ok: a note leaves this table when it is read, so it holds the ones no live row names
+          `SELECT u.key AS key FROM ws_facts_unread u CROSS JOIN ws_rows r INDEXED BY ws_search_rows_key ON r.storage_key = u.key WHERE r.gone = 0
+           UNION SELECT u.key FROM ws_facts_unread u CROSS JOIN ws_rows r INDEXED BY ws_rows_note ON r.note_id = substr(u.key, 7, length(u.key) - 9) WHERE r.storage_key IS NULL AND r.gone = 0
+           LIMIT ?`,
+          READ_AGAIN + 1,
+        ),
+      );
+      for (const { key } of found.slice(0, READ_AGAIN)) {
+        const note = index.liveNote(key);
+        // Shadowed by a newer row at its path, or no note: nobody's link is in it.
+        if (note !== null) {
+          read({ key, path: note.path });
+          sql.exec("DELETE FROM ws_facts_unread WHERE key = ?", key);
+        }
+      }
+      return found.length <= READ_AGAIN;
     },
   };
-  return links;
 }
 
-const numbersIn = (fields, ...names) => {
-  for (const name of names) if (!Number.isSafeInteger(fields[name]) || fields[name] < 0) throw new WorkspaceRowRefused(`a link call needs its ${name}`);
-};
-function checkNote(note) {
-  if (!note || !KEY.test(note.key ?? "") || typeof note.etag !== "string") throw new WorkspaceRowRefused("not a note's links");
-  numbersIn(note, "rev");
-  const { record } = note;
-  if (!record || !Array.isArray(record.links) || ![0, 1, 2].includes(record.flag)) throw new WorkspaceRowRefused("not a note's links");
-  numbersIn(record, "saved");
-  for (const entry of record.links) {
-    const [link, state] = Array.isArray(entry) ? entry : [];
-    if (typeof link !== "string" || !/^[wi]/.test(link) || !state || !(state.mark === true || Number.isSafeInteger(state.since))) throw new WorkspaceRowRefused("not a link's number");
-    if (state.pin !== undefined && typeof state.pin !== "string") throw new WorkspaceRowRefused("not a link's place");
-  }
-  return note;
+function asked(value, holds) {
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string" && entry !== "" && entry.length <= 4096)) throw new TypeError(`not a list of ${holds}`);
+  return [...new Set(value)];
 }
-const pathsIn = (value) => {
-  if (!Array.isArray(value) || value.length > 100_000 || !value.every((path) => typeof path === "string" && path !== "")) throw new WorkspaceRowRefused("not a list of paths");
-  return value;
-};
 
-export async function serveMoveLinks(store, op, fields) {
-  const links = store.moveLinks;
-  if (!links?.kept()) return { served: false };
-  const { sweep } = links;
-  if (op === "ws.links.waiting") {
-    const skip = Array.isArray(fields.skip) ? fields.skip.filter((key) => typeof key === "string") : [];
-    if (fields.since !== undefined) numbersIn(fields, "since");
-    return { served: true, ...sweep.waiting({ skip, since: fields.since ?? null, of: fields.of === undefined ? null : pathsIn(fields.of) }) };
-  }
-  if (op === "ws.links.live") {
-    numbersIn(fields, "at");
-    return { served: true, ...sweep.live({ at: fields.at, paths: pathsIn(fields.paths) }) };
-  }
-  if (op === "ws.links.expire") {
-    links.expire();
-    return { served: true };
-  }
-  numbersIn(fields, "base", "losses");
-  if (op === "ws.links.settle") {
-    if (!Array.isArray(fields.notes)) throw new WorkspaceRowRefused("not a list of notes");
-    const notes = fields.notes.map(checkNote);
-    return { served: true, ...store.transact(() => sweep.settle({ notes, base: fields.base, losses: fields.losses })) };
-  }
-  checkNote(fields);
-  numbersIn(fields, "tip");
-  if (typeof fields.text !== "string") throw new WorkspaceRowRefused("a save needs its text");
-  return { served: true, ...(await serveLinkSave(store, { ...fields, targets: pathsIn(fields.targets) })) };
+/**
+ * `{sources, names, shared, folders}`: the renamed paths, their bare names, the names whose every holder is wanted, and
+ * the folders that moved. `{pointing, unparsed, shared, areas}`, each a list of paths, or null.
+ *
+ * @param {{ sql: object, index: object, unread: ReturnType<typeof unreadNotes>, read: (note: {key: string, path: string}) => void, sweep: number }} held
+ */
+export function moveLinks({ sql, index, unread, read, sweep }) {
+  let ready = false;
+  return function answer(fields) {
+    const sources = asked(fields.sources, "paths");
+    const names = asked(fields.names, "names");
+    const folders = asked(fields.folders, "folders");
+    const shared = asked(fields.shared, "names").map(foldedName);
+    if (sources.length + names.length + folders.length + shared.length > MOVE_LINKS_ASK || shared.includes(null)) return null;
+    // Every note's facts are at its text once the project index is: it reads each change (`projectIndex.js` `apply`).
+    if (!index.settled(sweep) || !unread.readLive(index, read)) return null;
+    if (!ready) {
+      for (const statement of INDEXES) sql.exec(statement);
+      ready = true;
+    }
+    const unparsed = all(sql.exec(`SELECT path FROM ws_rows INDEXED BY ws_rows_elsewhere WHERE ${ELSEWHERE} LIMIT ?`, UNPARSED + 1)).map((row) => row.path);
+    const pathsOf = (rows) => rows.map(({ key }) => index.liveNote(key)?.path).filter((path) => typeof path === "string");
+    const cut = all(sql.exec("SELECT key FROM ws_facts INDEXED BY ws_facts_cut WHERE whole = 0 LIMIT ?", UNPARSED + 1));
+    if (unparsed.length + cut.length > UNPARSED) return null;
+    unparsed.push(...pathsOf(cut));
+
+    const pointing = new Set();
+    for (const [kind, targets] of [["path", sources], ["name", names]]) {
+      for (const target of targets) {
+        for (const path of pathsOf(all(sql.exec("SELECT DISTINCT key FROM ws_links WHERE kind = ? AND target = ?", kind, target)))) pointing.add(path);
+      }
+    }
+    const holders = new Set();
+    for (const name of new Set(shared)) {
+      for (const { path } of all(sql.exec(`SELECT path FROM ws_rows INDEXED BY ws_rows_loose_name WHERE ${LIVE_NOTE} AND ${FOLDED} = ?`, name))) holders.add(path);
+    }
+    const areas = new Set();
+    if (folders.length > 0) {
+      const written = folders.map((folder) => JSON.stringify(folder).slice(1, -1));
+      const naming = all(sql.exec(`SELECT key, props FROM ws_facts INDEXED BY ws_facts_areas WHERE ${NAMES_AREA}`)).filter(({ props }) => written.some((folder) => props.includes(folder)));
+      for (const path of pathsOf(naming)) areas.add(path);
+    }
+    return { pointing: [...pointing], unparsed, shared: [...holders], areas: [...areas] };
+  };
 }

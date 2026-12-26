@@ -44,6 +44,7 @@ test("Codex credential limited to model calls", async () => {
 import { execFileSync } from "node:child_process";
 import { resultCommand } from "../src/scripts.js";
 import { errorOf } from "../src/ledger.js";
+import { errorLines, runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 
 test("recover only fixed failure codes from terminal events and CLI diagnostics", () => {
   const run = (events, stderr = "") => {
@@ -62,6 +63,30 @@ test("recover only fixed failure codes from terminal events and CLI diagnostics"
   assert.equal(run([detail, {type:"turn.failed",error:{message:"context window exceeded"}}]), "context");
   assert.equal(run([failed], "ERROR compact HTTP 503 private@example.org"), "compact-503");
   assert.equal(run([{type:"item.completed",item:detail}, failed]), "other");
+});
+
+// A coordinator's run ends with a row of its own, so its last turn's failure was never read (SUPA-473, 2026-12-26: six runs
+// in a night said only "exit 1", and each sent its bot to the backup sign-in for three hours).
+test("a coordinator's run says why its last Codex turn failed, or that it was cut off and on what", () => {
+  const run = (events, stderr = "") => {
+    const script = resultCommand()[2].replace('"/tmp/botrun/out.jsonl"', "0").replace('read("/tmp/botrun/err.log")', JSON.stringify(stderr));
+    const raw = execFileSync("bash", ["-c", script], { input: events.map((e) => JSON.stringify(e)).join("\n"), encoding: "utf8" });
+    assert.doesNotMatch(raw, /private|example.org/);
+    return JSON.parse(raw);
+  };
+  const end = (codexTurn, message = "") => ({ type: "result", subtype: "error_during_execution", is_error: true, codexTurn, error: { message }, result: "I read the private mail." });
+  const started = { type: "turn.started" }, failed = { type: "turn.failed", error: { message: "unknown private@example.org" } };
+  const waiting = { type: "error", message: "Reconnecting... 2/5 (unexpected status 429 private@example.org)" };
+  const why = (events, stderr) => { const { codexFailure, codexCause } = run(events, stderr); return [codexFailure, codexCause]; };
+  assert.deepEqual(why([started, failed, end("failed", "You've hit your usage limit.")]), ["quota", undefined]);
+  assert.deepEqual(why([started, waiting, failed, end("failed", "unknown")]), ["request-429", undefined]);
+  assert.deepEqual(why([started, waiting, end("cut")]), ["cut", "request-429"]);
+  assert.deepEqual(why([started, waiting, { type: "turn.completed" }, started, end("cut")]), ["cut", undefined], "an earlier turn's trouble is not this one's");
+  assert.deepEqual(why([started, waiting, { type: "turn.completed" }, { type: "result", subtype: "success", is_error: false }]), [undefined, undefined]);
+  const cut = run([started, waiting, end("cut")]);
+  assert.match(errorOf(1, cut), /ran out of time/);
+  assert.match(errorLines({ exit: 1, harness: "codex", diagnostics: runDiagnostics(cut) }).join("\n"), /ran out of time\. Before that: .*HTTP 429/);
+  assert.equal(runDiagnostics({ codexFailure: "cut", codexCause: "private@example.org" }).codexCause, "other");
 });
 
 test("failed Codex turns disclose only a fixed category, including on a failed inbox refresh", () => {

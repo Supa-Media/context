@@ -42,7 +42,13 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
-import { searchAnsweredByValidator, searchSurfaceValidator, searchWhoValidator } from "./lib/schema/searchTimings";
+import {
+  searchAnsweredByValidator,
+  searchRefreshValidator,
+  searchRefreshWorkValidator,
+  searchSurfaceValidator,
+  searchWhoValidator,
+} from "./lib/schema/searchTimings";
 import { clampSearchMs } from "./lib/searchTiming";
 import { isActorId, isHitId, validHits } from "./lib/searchTimingIds";
 import { getMembership } from "./lib/workspaceAuth";
@@ -138,6 +144,8 @@ export const record = internalMutation({
     surface: searchSurfaceValidator,
     answeredBy: searchAnsweredByValidator,
     found: v.boolean(),
+    refresh: v.optional(searchRefreshValidator),
+    refreshWork: v.optional(searchRefreshWorkValidator),
     ms: v.number(),
     who: v.optional(searchWhoValidator),
     actor: v.optional(v.string()),
@@ -155,6 +163,8 @@ export const record = internalMutation({
       surface: args.surface,
       answeredBy: args.answeredBy,
       found: args.found,
+      ...(args.refresh === undefined ? {} : { refresh: args.refresh }),
+      ...(args.refreshWork === undefined ? {} : { refreshWork: args.refreshWork }),
       ms: clampSearchMs(args.ms),
       at: Date.now(),
       ...(quality ? { who: args.who, actor: args.actor } : {}),

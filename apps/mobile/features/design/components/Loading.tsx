@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { useBusyPart } from "../../observability/timing/busy";
 import { densityFor } from "../../app/frame";
 import { motion, space, texChatType, typeFor } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
@@ -57,6 +58,7 @@ export function Loading({
   const alone = (wordless || (place === "pane" && on)) && !reduced;
   const [quietOver, setQuietOver] = useState(false);
   const { draws, onWidth } = useDrawsMark();
+  useBusyPart(testID ?? null, words);
   const shown = (quietOver && draws) || !on;
   useEffect(() => {
     if (!on) return;

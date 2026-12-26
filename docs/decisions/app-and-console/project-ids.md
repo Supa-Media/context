@@ -40,7 +40,10 @@ makes a project, so a workspace whose projects were never numbered would
 open an empty List. The owner's first open of the List, from a connection
 with full access (the gate `project_ids` has), runs one pass of the backfill
 before it answers (`live/projectListRoute.js`), at most once every ten minutes
-per workspace in an isolate. Anyone else (a member, an editor, a team-tier
+per workspace in an isolate. Once a pass has found every project numbered, no
+open waits for one again: it runs behind the answer, at most once an hour
+(2026-12-26: the pass found nothing to number and still took one to five
+seconds of most opens on @supa). Anyone else (a member, an editor, a team-tier
 connection) writes nothing, since the pass writes across the whole context;
 their List fills once the owner has opened it or run `project_ids`. The pass's floor counts every own id,
 in a projects folder or not, so a number asked for in an area is never

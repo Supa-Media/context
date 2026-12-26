@@ -69,7 +69,11 @@ already came from that branch (open, closed or merged), an open one already
 reverts the same pull request, the merge is itself a revert, or the revert does
 not apply cleanly. It holds `GH_ADMIN_TOKEN`, because a pull request opened with
 `GITHUB_TOKEN` starts no checks; it runs main's copy and checks out main, so the
-token never meets branch code (`trust.mjs`).
+token never meets branch code (`trust.mjs`). That token's hourly API limit is
+shared with everything else on its account and can be spent, so a rate-limited
+call waits for the reset, up to 62 minutes in all, instead of ending the run with
+nothing opened. The same workflow mails the bots that must act
+([red-main-mail](./red-main-mail.md)).
 A change that wants the full set first can run it on its branch:
 `gh workflow run full-checks.yml --ref <branch>`.
 
@@ -511,3 +515,33 @@ stops every merge. `merge-group.mjs --self-test` fails if a newer failed run
 would lose to an older pass, or if a branch that only resembles a queue
 branch named a pull request; `ci-change-scope.mjs --self-test` fails if a
 merge group were diffed without its head being the checkout.
+
+## Test workers fit the box they run in (2026-12-26)
+
+A bot's box on our server sees all 16 of its processors and 6 GB of memory. The test runners count processors, so they
+started 6 to 15 workers there. In a 6 GB box with an empty Jest cache, 330 of the app's test files at 6 workers had 3 and
+4 workers killed for memory and lost their test files; 3 workers had none killed but held 5.4 GB. Jest also starts a
+worker afresh once it has grown past 1 GB, and then 3 workers held 3.6 GB in the same time. Processor time was about
+the same, so this stops false failures and does not make room for more bots. So `scripts/test-workers.cjs` gives one
+worker for each 2 GB, for the app's tests, Convex's and the gateway's (chosen by Dev2). Outside a box the last two keep
+their own number. Test: `apps/mobile/__tests__/testWorkers.test.js`.
+
+## The server runs a one-minute check
+
+Decided by Dev2, 2026-12-26: a bot's box on the shared server runs only light checks that steer the change being
+written, for a minute at most. In such a box `pnpm check` runs `scripts/quick-check.mjs`; `pnpm check:quick` runs it
+anywhere. It runs the fast guards four at a time, the architecture check, the typecheck of what the change reaches and
+the nearest tests, which stop at the limit. A test that failed before the limit still fails the check.
+
+- **The typecheck uses TypeScript 7**, the native compiler (`typescript-native`), with its own build info. On four cores
+  the app took 9 to 20 seconds, against 83 with TypeScript 5. It reports errors in our files only, because one package
+  ships source that TypeScript 7 refuses. TypeScript 5 stays the compiler that decides, on GitHub.
+- **Nothing it leaves out is lost.** GitHub isn't a box, so `Merge check` still runs the whole `pnpm check`, and
+  `Full checks` every suite before a deploy. The cost is that some failures show a few minutes later.
+- **A whole suite doesn't start in a box** (`refuseWholeSuite` in `scripts/test-workers.cjs`): two boxes running whole
+  suites were 77% of all test time in one half hour. `pnpm check --full` and `FULL_TESTS=1` run them on purpose.
+
+Measured on the change that broke `askThreadOwed` (context#2102), in a 6 GB box with nothing saved: the whole check took
+293 seconds and 764 processor seconds, the quick one 58 and 166. Both failed on that test. 50 gateway tests is the
+fewest tried that includes it (25 did not), and a test holds it. Of 300 failed merge checks in the 29 hours before, 33
+had a failing test. Tests: `scripts/precheck-tests.test.mjs`, `apps/mobile/__tests__/testWorkers.test.js`.

@@ -4,7 +4,7 @@
  *
  * Read off the bot's own card and nothing else, so it says where the card sends the bot, never whether it is up: that
  * is its status, on the row's right. A bot Context doesn't run (a webhook bot, one that checks in, a self-hosted
- * runner) is "Runs elsewhere": its plan and its computer can't be chosen here. Drawn only under `bots.on-tex`.
+ * runner) is "Runs elsewhere": its plan and its computer can't be chosen here.
  */
 
 import { ANY_COMPUTER, engineLinesOf } from "@context/shared/src/texContract/engineChoice.cjs";

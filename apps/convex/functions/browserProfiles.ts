@@ -89,17 +89,23 @@ function providerOf(row: { provider?: BrowserProvider }): BrowserProvider {
   return row.provider ?? "browserbase";
 }
 
-/** The owner's live profile, if it has one filed under this workspace. */
+/**
+ * A profile this young still answers `created: true`. The answer that made it can be lost on its way to Tex, which then
+ * asks again; told the profile is not new, Tex would open it empty and never put the person's kept sign-ins into it.
+ */
+export const NEW_PROFILE_MS = 60_000;
+
+/** The owner's live profile and when it was made, if it has one filed under this workspace. */
 export const liveProfile = internalQuery({
   args: { workspaceId: v.id("workspaces"), owner: v.string(), provider: v.optional(providerArg) },
-  returns: v.union(v.null(), v.string()),
+  returns: v.union(v.null(), v.object({ profileId: v.string(), createdAt: v.number() })),
   handler: async (ctx, { workspaceId, owner, provider = "browserbase" }) => {
     const row = await ctx.db
       .query("browserProfiles")
       .withIndex("by_owner", (q) => q.eq("owner", owner))
       .filter((q) => q.and(q.eq(q.field("status"), "live"), q.eq(q.field("provider"), provider)))
       .first();
-    return row !== null && row.workspaceId === workspaceId ? row.profileId : null;
+    return row !== null && row.workspaceId === workspaceId ? { profileId: row.profileId, createdAt: row.createdAt } : null;
   },
 });
 

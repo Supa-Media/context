@@ -55,6 +55,7 @@ import { usePhoneHistory } from "../home/phoneHistory";
 import { goToLevel, HOME_LABEL } from "../home/phoneBack";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute } from "../mailPage/MailRouteContext";
+import { useOrgRoute } from "../orgPage/OrgRouteContext";
 
 /**
  * Browse — the note, and nothing between you and it.
@@ -386,6 +387,8 @@ export function BrowsePane({
   const mapPage = useMapRoute()?.open === true && current != null;
   // The Mail page fills the slot too (`?mail=1`, `mailPage/MailPage.tsx`).
   const mailPage = useMailRoute()?.open === true;
+  // And the Organization app (`/org/<workspace>`, `orgApp/OrgApp.tsx`).
+  const orgPage = useOrgRoute()?.open === true;
   /*
     An Excalidraw note open in the editor fills the region the way the map
     does: no reading margin around the canvas (owner, 2026-10-30). Only once
@@ -409,7 +412,7 @@ export function BrowsePane({
   // Inbox or Folders, when nothing is open on a phone (`home/homeView.ts`).
   const homeView = useHomeView();
   // Every page a phone shows, in order, so ‹ goes back to the one before (`phoneHistory.ts`).
-  usePhoneHistory(compact && !mapPage && !mailPage ? (selected?.path ?? (homeView === "folders" ? FOLDERS_PAGE : "")) : null, files.contextId ?? null);
+  usePhoneHistory(compact && !mapPage && !mailPage && !orgPage ? (selected?.path ?? (homeView === "folders" ? FOLDERS_PAGE : "")) : null, files.contextId ?? null);
 
   const openDocument = (
     <BrowseDocument
@@ -487,7 +490,7 @@ export function BrowsePane({
         it before is gone, and who else is here is in the frame's bar over the note.
       */}
       {/* Not over the map: it names the note under it, which is not on screen. */}
-      {selected === null || !settled || compact || mapPage || mailPage ? null : selected.kind === "file" ? (
+      {selected === null || !settled || compact || mapPage || mailPage || orgPage ? null : selected.kind === "file" ? (
         <NoteBar
           data={data}
           files={files}
@@ -590,7 +593,7 @@ export function BrowsePane({
         padding={padding}
         openDocument={openDocument}
         notices={notices}
-        fill={mapPage || mailPage || drawingPage}
+        fill={mapPage || mailPage || orgPage || drawingPage}
         flush={writtenNote}
         centred={didntOpen !== null}
         noteComing={noteComing}
@@ -611,7 +614,7 @@ export function BrowsePane({
             view="inbox"
           />
         }
-        onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
+        onSwipeHome={data.visitor?.oneNote === true ? undefined : selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
       />
 
       {/*

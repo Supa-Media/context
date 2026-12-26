@@ -13,6 +13,7 @@ import { anchorFromEvent, measureAnchor } from "../../../design/components/menuA
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { useColors } from "../../../design/theme";
 import { space } from "../../../design/tokens";
+import { liftTap } from "../../files/liftTap";
 import type { MenuItem } from "../../files/menuItem";
 import { LONG_PRESS_MS } from "../../files/rowInteractionContract";
 import { useMailLook } from "./look";
@@ -40,7 +41,15 @@ export interface SectionActs {
   onNew: (byKey: boolean) => void;
 }
 
-type Item = "pin" | "section" | "section-new" | "section-none" | `in:${string}`;
+/** Mute, and marking the whole chat unread. */
+export interface ChatQuiet {
+  muted: boolean;
+  onMute: (byKey: boolean) => void;
+  /** Null where it is unread already. */
+  onUnread: (() => void) | null;
+}
+
+type Item = "pin" | "unread" | "mute" | "section" | "section-new" | "section-none" | `in:${string}`;
 
 /** Move to section: each of theirs, a new one, and out of the one it is in. */
 const sectionItem = ({ names, mine }: SectionActs, color: string): MenuItem<Item> => ({
@@ -55,7 +64,46 @@ const sectionItem = ({ names, mine }: SectionActs, color: string): MenuItem<Item
   ],
 });
 
-export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }: {
+const quietItems = ({ muted, onUnread }: ChatQuiet, color: string): MenuItem<Item>[] => [
+  ...(onUnread === null ? [] : [{ id: "unread" as const, label: "Mark as unread", leading: <Icon name="mail" size={16} color={color} />, testID: "agent-mail-chat-unread" }]),
+  { id: "mute", label: muted ? "Unmute" : "Mute", leading: <Icon name={muted ? "bell" : "bellOff"} size={16} color={color} />, testID: "agent-mail-chat-mute" },
+];
+
+/** What can be done to one chat, as a menu: from its row in the list, and from the ••• over it on a phone. */
+export function ChatMenu({ anchor, pinned, shortcut = false, byKey, onPin, sections, quiet, onDone, onDismiss }: {
+  anchor: Anchor | undefined;
+  pinned: boolean;
+  /** P pins it from the keyboard here. */
+  shortcut?: boolean;
+  /** The keyboard opened it. */
+  byKey: boolean;
+  onPin: () => void;
+  sections?: SectionActs;
+  quiet?: ChatQuiet;
+  /** Something other than the pin was picked, before it is done. */
+  onDone: () => void;
+  onDismiss: () => void;
+}) {
+  const colors = useColors();
+  return (
+    <Menu<Item>
+      items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(shortcut ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }, ...(sections === undefined ? [] : [sectionItem(sections, colors.accent)]), ...(quiet === undefined ? [] : quietItems(quiet, colors.accent))]}
+      anchor={anchor}
+      onSelect={(id) => {
+        if (id === "pin") return onPin();
+        onDone();
+        if (id === "mute") quiet?.onMute(byKey);
+        else if (id === "unread") quiet?.onUnread?.();
+        else if (id === "section-new") sections?.onNew(byKey);
+        else if (id === "section-none") sections?.onMove(null, byKey);
+        else if (id.startsWith("in:") && id.slice(3) !== sections?.mine) sections?.onMove(id.slice(3), byKey);
+      }}
+      onDismiss={onDismiss}
+    />
+  );
+}
+
+export function ChatActs({ chat, name, pinned, onPin, sections, quiet, dots, children }: {
   chat: string;
   name: string;
   pinned: boolean;
@@ -63,11 +111,12 @@ export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }
   onPin: (byKey: boolean) => void;
   /** Absent where a chat is only a face: P pins it there. */
   sections?: SectionActs;
+  /** Absent where it has no mail to be quiet about. */
+  quiet?: ChatQuiet;
   /** How far from the end the three dots sit, on the row's middle, and how big they are; null where there is no room for them. */
   dots: { right: number; size: number } | null;
   children: (holds: Holds) => ReactNode;
 }) {
-  const colors = useColors();
   const look = useMailLook();
   const holder = useRef<View>(null);
   const [over, setOver] = useState(false);
@@ -83,6 +132,7 @@ export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }
   const held = useRef(false);
   const hold = () => {
     held.current = true;
+    liftTap();
     measureAnchor(holder.current, (anchor) => setMenu({ anchor, byKey: false }));
   };
   // Lifting the finger is a press to a phone's browser, which would close the menu the hold just opened; and the browser has a menu of its own.
@@ -114,16 +164,17 @@ export function ChatActs({ chat, name, pinned, onPin, sections, dots, children }
         </View>
       )}
       {menu === null ? null : (
-        <Menu<Item>
-          items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(pointer ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }, ...(sections === undefined ? [] : [sectionItem(sections, colors.accent)])]}
+        <ChatMenu
           anchor={menu.anchor}
-          onSelect={(id) => {
-            if (id === "pin") return act(menu.byKey);
+          pinned={pinned}
+          shortcut={pointer}
+          onPin={() => act(menu.byKey)}
+          sections={sections}
+          quiet={quiet}
+          byKey={menu.byKey}
+          onDone={() => {
             setMenu(null);
             setOver(false);
-            if (id === "section-new") sections?.onNew(menu.byKey);
-            else if (id === "section-none") sections?.onMove(null, menu.byKey);
-            else if (id.startsWith("in:") && id.slice(3) !== sections?.mine) sections?.onMove(id.slice(3), menu.byKey);
           }}
           onDismiss={() => setMenu(null)}
         />

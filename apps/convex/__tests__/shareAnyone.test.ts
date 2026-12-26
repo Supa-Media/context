@@ -190,20 +190,53 @@ describe("what an unlisted link reaches", () => {
     const token = await unlisted(f);
 
     const result = await readAnonymously(f, token);
-    expect(result.path).toBe(ENTRY);
     expect(result.text).toContain("# Chapter transition");
-    expect(result.entryPath).toBe(ENTRY);
   });
 
-  test("and the notes the entry note links to, exactly as a personal share does", async () => {
+  test("and learns its file name, never the folders it is filed in", async () => {
     const f = await fixture();
     const token = await unlisted(f);
 
-    const entry = await readAnonymously(f, token);
-    expect(entry.links).toContain(LINKED);
+    const result = await readAnonymously(f, token);
+    const name = ENTRY.slice(ENTRY.lastIndexOf("/") + 1);
+    expect(result.path).toBe(name);
+    expect(result.entryPath).toBe(name);
+    expect(JSON.stringify(result)).not.toContain(ENTRY.slice(0, ENTRY.lastIndexOf("/")));
+  });
 
-    const linked = await readAnonymously(f, token, LINKED);
-    expect(linked.text).toContain("# Proposal");
+  /**
+   * One note (Dev, 2026-12-26). `LINKED` is `team`-visible and the entry note
+   * links to it, so nothing but the public-link rule keeps it from a stranger;
+   * a share with a person still opens it (`shareRead.test.ts`).
+   */
+  test("and none of the notes it links to, nor their names", async () => {
+    const f = await fixture();
+    const token = await unlisted(f);
+
+    expect((await readAnonymously(f, token)).links).toEqual([]);
+
+    const linked = await captureError(() => readAnonymously(f, token, LINKED));
+    const invented = await captureError(() => readAnonymously(f, "0".repeat(64)));
+    expect(errorShape(linked)).toBe(errorShape(invented));
+  });
+
+  test("somebody signed in who is not a member gets the same one note", async () => {
+    const f = await fixture();
+    const token = await unlisted(f);
+
+    const reader = asUser(f.t, f.lk);
+    expect((await reader.action(api.functions.shares.readSharedNote, { token })).links).toEqual([]);
+    const linked = await captureError(() => reader.action(api.functions.shares.readSharedNote, { token, path: LINKED }));
+    expect(errorCode(linked)).toBe("SHARE_UNAVAILABLE");
+  });
+
+  test("somebody who can edit the note is still told where it is, to be sent there", async () => {
+    const f = await fixture();
+    const token = await unlisted(f);
+
+    const result = await asUser(f.t, f.owner).action(api.functions.shares.readSharedNote, { token });
+    expect(result.editableInContext).not.toBeNull();
+    expect(result.path).toBe(ENTRY);
   });
 
   /**
@@ -872,23 +905,6 @@ describe("an unlisted link over an encrypted note", () => {
     // note from a token nobody minted would learn that the note exists and
     // that its owner encrypted it.
     expect(errorShape(encrypted)).toBe(errorShape(invented));
-  });
-
-  test("and a linked note encrypted after the fact is refused too, not just the entry", async () => {
-    const f = await fixture();
-    const token = await unlisted(f);
-    expect((await readAnonymously(f, token, LINKED)).text).toContain("# Proposal");
-
-    await writeNote(f, LINKED, ENCRYPTED_NOTE);
-
-    const error = await captureError(() => readAnonymously(f, token, LINKED));
-    expect(errorShape(error)).toBe(
-      errorShape(await captureError(() => readAnonymously(f, "a".repeat(64)))),
-    );
-    // The entry note is unaffected: encryption is per note, and refusing the
-    // whole share because one link target is encrypted would be a wider
-    // failure than the decision asks for.
-    expect((await readAnonymously(f, token)).text).toContain("# Chapter transition");
   });
 });
 

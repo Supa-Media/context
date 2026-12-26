@@ -94,6 +94,7 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   setState(sql, "startedAt", now);
   if (ledger === null) {
     // No ledger has been sent, so which notes moved cannot be told: every one is taken to have.
+    // note-walk-ok: once, when the log starts with no forwarding ledger to say which notes moved, so every note is flagged
     const keys = all(sql.exec(`SELECT ${ROW_KEY} AS key FROM ws_rows r WHERE r.gone = 0 AND r.kind = 'file' AND r.path LIKE '%.md'`));
     for (const { key } of keys) if (typeof key === "string") flagNote(sql, key, 1);
   }

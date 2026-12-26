@@ -65,6 +65,12 @@ export function lightCap(status, helperLimit) {
 const gib = (mib) => (Math.round((mib / 1024) * 10) / 10).toFixed(1);
 const boxGiB = (mib) => String(Math.round(mib / 1024));
 
+/** Light helpers the box has room for now, by the same count a dispatch is held to; null where that isn't counted or can't be read. */
+export function roomIn(dir, state, helperLimit, env = process.env) {
+  if (!lightCounted(env)) return null;
+  try { return Math.max(0, lightCap(boxStatus(dir, { env }), helperLimit) - runningGroups(dir, state)); } catch { return null; }
+}
+
 /** The words a dispatch past the light count is refused with. */
 export function lightFull(status, running, cap) {
   const why = status.counted_slots > 0 ? " while a heavy command runs" : "";

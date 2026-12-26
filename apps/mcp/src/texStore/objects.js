@@ -219,7 +219,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     });
     if (typeof onPut === "function") {
       try {
-        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes });
+        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes, ...(typeof options.saver === "string" ? { saver: options.saver, ...(options.own === true ? { own: true } : {}) } : {}) });
       } catch {
         // Counting never fails a write.
       }
