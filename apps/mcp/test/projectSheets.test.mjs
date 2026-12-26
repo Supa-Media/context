@@ -329,3 +329,25 @@ test("shadow answers the old way, and hands a few lifecycles over for the gatewa
     assert.ok(!(asTeam.lifecycleCheck ?? []).some(({ path }) => path === "projects/oven.lifecycle.csv"));
   }
 });
+
+// Sabotage, each confirmed to fail this case: `told` not asked, `sees` not asked of a sheet, `listed` not asked, the
+// folder not compared, the switch not read.
+test("a folder page is told which sheets the List already holds: at their newest save, a listed project's own, this reader's", { skip }, async () => {
+  const { ws } = await seeded();
+  await sheetRow(ws, "projects/stray/lifecycle.csv", "x1");
+  await handOver(ws, "projects/stray/lifecycle.csv", "x1", SHEET("active"));
+  const paths = ["projects/lifecycle.csv", "projects/kitchen/lifecycle.csv", "projects/quick.lifecycle.csv", "projects/oven.lifecycle.csv", "projects/stray/lifecycle.csv", "projects/gone.lifecycle.csv"];
+  const held = async (reader = owner, asked = {}) => (await ws.facts({ ask: "projectSheetsHeld", folder: "projects", paths, label: "SUPA", index: "serve", ...asked, ...reader })).held;
+  assert.deepEqual(await held(), ["projects/kitchen/lifecycle.csv", "projects/quick.lifecycle.csv", "projects/oven.lifecycle.csv"]);
+  assert.deepEqual(await held(team), ["projects/kitchen/lifecycle.csv", "projects/quick.lifecycle.csv"]);
+  // Each one held is one the List tells the same reader of.
+  for (const reader of [owner, team]) {
+    const told = new Set([...byPath(await list(ws, "serve", reader)).values()].map((lifecycle) => lifecycle?.path));
+    for (const path of await held(reader)) assert.ok(told.has(path), path);
+  }
+  for (const asked of [{ folder: "areas" }, { folder: "" }, { index: "shadow" }, { index: "off" }, { paths: "projects" }, { label: "OTHER" }]) assert.deepEqual(await held(owner, asked), [], JSON.stringify(asked));
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
+  assert.deepEqual(await held(team), ["projects/quick.lifecycle.csv"]);
+  await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", SHEET("done"));
+  assert.deepEqual(await held(team), ["projects/kitchen/lifecycle.csv", "projects/quick.lifecycle.csv"]);
+});

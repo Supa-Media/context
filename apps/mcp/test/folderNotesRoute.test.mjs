@@ -522,3 +522,40 @@ test("words never carries an about the reader may not see", { skip }, async () =
   assert.ok(!paths(body).includes("areas/secret.md"), "a note held back from a member was listed");
   assert.equal(body.notes.find((note) => note.path === "areas/open/about.md")?.text, notes["areas/open/about.md"]);
 });
+
+// Dev2, 2026-12-26, of the Projects page: "reads from the table?". It opened every project's lifecycle sheet, again on
+// every change, though the project index had already told the page of each. Sabotage, confirmed: `held` not left out of
+// what is read; the answer's paths taken without comparing them with the listing; a failed ask not read as "none".
+test("with `indexed`, a sheet the project index holds is named and its file is not opened; any other is read as before", async () => {
+  const entries = [{ path: "areas/a/about.md" }, { path: "areas/a/lifecycle.csv" }, { path: "areas/b.lifecycle.csv" }, { path: "private/c/lifecycle.csv" }];
+  const { store } = handlerStore(entries);
+  const { client } = store.objectReading;
+  const props = client.facts;
+  let answer = async () => ({ served: true, held: ["areas/a/lifecycle.csv", "private/c/lifecycle.csv"] });
+  const asks = [];
+  client.facts = async (fields) => (fields.ask === "projectSheetsHeld" ? (asks.push(fields), await answer()) : await props(fields));
+  const privacyGet = store.get;
+  let read = [];
+  store.get = async (key) => {
+    if (key === "privacy.md") return await privacyGet(key);
+    read.push(key);
+    return { text: async () => `id,step\n1,${key}\n` };
+  };
+  const listing = async (body) => {
+    read = [];
+    return (await (await handleFolderNotes(request({ folder: "", depth: 3, ...body }), store, TEAM, "serve")).json()).sheets;
+  };
+  const asked = await listing({ indexed: true });
+  assert.deepEqual(asked, [{ path: "areas/b.lifecycle.csv", text: "id,step\n1,areas/b.lifecycle.csv\n" }, { path: "areas/a/lifecycle.csv", indexed: true }]);
+  assert.deepEqual(read, ["areas/b.lifecycle.csv"]);
+  assert.deepEqual([asks[0].paths, asks[0].folder, asks[0].index, asks[0].scope], [["areas/a/lifecycle.csv", "areas/b.lifecycle.csv"], "", "serve", "team"]);
+
+  const whole = await listing({});
+  assert.equal(asks.length, 1, "asked for nobody who did not say so");
+  assert.ok(whole.every((sheet) => typeof sheet.text === "string"));
+  for (const says of [async () => ({ served: false }), async () => null, async () => ({ served: true, behind: true, held: ["areas/a/lifecycle.csv"] }), () => Promise.reject(new Error("busy"))]) {
+    answer = says;
+    assert.deepEqual(await listing({ indexed: true }), whole);
+  }
+  for (const bad of [{ folder: "areas", indexed: true }, { folder: "areas", depth: 1, indexed: "yes" }]) assert.equal((await handleFolderNotes(request(bad), store, TEAM)).status, 400);
+});
