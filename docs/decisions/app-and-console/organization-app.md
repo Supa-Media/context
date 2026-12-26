@@ -34,6 +34,9 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   renamed or deleted in the same draft, a line a note can't hold, two metrics of one name in an area.
 - **The draft outlives the page.** It is kept in memory for each workspace (`orgApp/draft.ts`), so opening a note or Mail
   loses nothing; a reload asks first, and signing out forgets it.
+- **The gateway says where the Areas folder is** (`areasRoot` on the chart). The app learns a folder's job from its
+  parent's listing, so Areas kept inside a folder nobody had opened was read as `areas`: every position had no area, and
+  none that ran one could be removed.
 - **What waits** is the live office's read, added up per holder: a holder has one pile, whichever of their positions it came
   through. `oldestAt`, when the oldest open ask was asked, counts only asks in notes the reader may open, as every count
   there does. Busy is twice what is usual here.
@@ -44,4 +47,4 @@ reads, by accident. Trashing a deleted area's folder would delete the work insid
 **The tests that fail:** `apps/mobile/__tests__/orgAppModel.test.ts` (what each change does, and exactly what Publish
 writes), `orgAppPublish.test.ts` (the same writes run over notes in
 memory, with other people's changes and lost answers), `orgAppChartPlan.test.ts` (nothing overlaps, nobody is missing), `orgAppPanel.test.ts`, `orgAppSide.test.ts`,
-`orgAppOfficePlan.test.ts`, and `apps/mcp/test/orgLive.test.mjs`.
+`orgAppOfficePlan.test.ts`, `orgAppAreasRoot.test.ts` (Areas inside another folder), and `apps/mcp/test/orgLive.test.mjs`.
