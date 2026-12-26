@@ -400,6 +400,39 @@ fails if either person's sentence is cut.
 the screen or are typed over, on the web, with the browser copy, or with a
 device copy.
 
+## Once a note has a sync record, its older draft counts only for words found nowhere else (2026-12-25)
+
+A new note is first saved whole, with its typing kept as a device draft, and
+then joins live sync, which keeps typing in the durable record. The draft
+stayed where the note joined. With sync refused for the rest of the visit, the
+next opening sent the record, the note's version moved on, and the draft, now
+typed on an older version, was offered as "Yours" against the person's own newer
+words. "Keep mine" wrote it over them (SUPA-456). It showed only when the send
+finished before the read.
+
+Now the record is what this device typed (`apps/mobile/features/offline/oldDraft.ts`):
+
+- **Hand-over.** Each time the record moves, it is read back from the device, and
+  the draft goes only if every word of it is there. What is in memory proves
+  nothing: a record that could not be saved clears nothing. A draft with a word
+  the record lacks stays, with the text the note joined live sync with (`took`).
+- **On opening**, a draft whose words are all in the record, in the stored note or
+  in `took` is dropped. A word that was in `took` and is gone from the record was
+  deleted by its person, and does not come back. Without `took` nothing says so,
+  and the draft is kept. A correction that loses no letter (case, punctuation,
+  two letters swapped, one put in) still counts as held, so a typo fixed after
+  the draft was written does not bring the page back; a sentence deleted before
+  `took` was recorded is still offered, because nothing tells it from the only
+  copy of one.
+- **A draft with a word of its own** waits while the record has words to send, and
+  is then offered on the two-version page, with everything else typed on this
+  device in it, so "Keep mine" loses none of it.
+
+A note with no record is restored as before, so a real change by somebody else
+still shows both versions. When the record holds all of the draft, somebody
+else's change is merged by live sync and no page is needed.
+`apps/mobile/__tests__/oldDraftOnReopen.test.ts` fails if either half is taken out.
+
 ## A closed shared note's unsent typing is sent without opening it
 
 A shared note's unsent typing (Yjs updates the bucket has not confirmed, or an

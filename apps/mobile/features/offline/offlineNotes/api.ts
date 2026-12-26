@@ -51,6 +51,7 @@ import {
 } from "../outbox";
 import { beforeFolderMoves } from "../outboxPaths";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
+import { draftOnOpen, handOver, recordWordsIn, type RecordWords } from "../oldDraft";
 import { keptTypingIn } from "../../console/collaboration/record";
 import { noteAnswered } from "../../console/collaboration/replacedNote";
 import type { DrainReport } from "../sync";
@@ -149,6 +150,8 @@ export function buildOfflineNotesApi({
       if (latest !== null && typing()) void putDraft(store, workspace, latest).catch(() => {});
     }, PERSIST_DEBOUNCE_MS);
   };
+  const recordWords = async (path: string): Promise<RecordWords | null> =>
+    copies === null ? null : recordWordsIn(await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null));
   return {
     ready,
     durable: store.durable,
@@ -294,6 +297,25 @@ export function buildOfflineNotesApi({
     },
     noteAnswered: async (path, note) =>
       copies === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path), note),
+    draftFor: async (path, note) => {
+      const draft = workspaceId === null ? null : await getDraft(store, workspace, path);
+      if (draft === null) return null;
+      const kept = draftOnOpen(draft, await recordWords(path), note);
+      if (kept === "clear" && mine()) await clearDraft(store, workspace, path).catch(() => {});
+      return typeof kept === "string" ? null : kept;
+    },
+    handOverDraft: async (path, took) => {
+      if (workspaceId === null) return;
+      // The newest typing may not be written down yet.
+      const waiting = draftPending.current?.path === path ? draftPending.current : null;
+      const draft = waiting ?? (await getDraft(store, workspace, path).catch(() => null));
+      if (draft === null) return;
+      const kept = handOver(draft, await recordWords(path), took);
+      // Typed on meanwhile, or another session's by now: the next change of the record asks again.
+      if (kept === draft || !mine() || (draftPending.current?.path === path && draftPending.current !== waiting)) return;
+      if (waiting !== null && draftPending.current === waiting) draftPending.current = null;
+      await (kept === "clear" ? clearDraft(store, workspace, path) : putDraft(store, workspace, kept as Draft)).catch(() => {});
+    },
     rememberDraft: (draft) => {
       if (workspaceId === null) return;
       writeDraftDown(draft);

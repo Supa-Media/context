@@ -398,7 +398,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
           : restoreFor({
               note,
               pending: offline.pendingFor(forwardedTo ?? path),
-              draft: await offline.savedDraft(forwardedTo ?? path),
+              draft: await offline.draftFor(forwardedTo ?? path, note),
             });
         if (note.encrypted === true) {
           offline.dropQueued(path);
