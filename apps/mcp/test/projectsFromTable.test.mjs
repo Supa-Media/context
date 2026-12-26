@@ -157,7 +157,10 @@ test("a table that can't answer leaves it to the notes", async () => {
   }
 });
 
-test("the same stall alerts as from the notes, with only projects still going opened", async () => {
+test("the same stall alerts as from the notes, with only projects still going opened", async (t) => {
+  // The store notes the time it first looks, and alerts nothing that was late before it. By the real clock, these steps
+  // stop being later than that at 2:00 PM ET on Dec 26.
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const late = "ship,forge,2026-12-26 2:00 PM ET";
   const more = {
     "projects/late/about.md": note("status: in progress\nowner: forge\narea: areas/shop", late),
@@ -170,7 +173,6 @@ test("the same stall alerts as from the notes, with only projects still going op
   const at = Date.parse("2026-12-27T03:00:00Z");
   const run = async (from) => {
     const w = await world();
-    w.store.sql.exec("UPDATE ws_project_meta SET v = ? WHERE k = 'since'", String(NOW));
     for (const [path, body] of Object.entries(more)) await w.save(path, body);
     w.store.facts.projectRows({}, everyone);
     let next;
