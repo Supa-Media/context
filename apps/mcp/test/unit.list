@@ -385,6 +385,7 @@ test/botOnMachine.test.mjs
 test/botOwnFolder.test.mjs
 test/botOwnFolderRoutes.test.mjs
 test/botOnMachineLost.test.mjs
+test/botOnMachineSign.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
 test/machineNoAnswer.test.mjs

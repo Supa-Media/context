@@ -687,6 +687,7 @@ export class WorkspaceStore {
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
       endGrant: async (where) => (await computerGate()).endComputerGrant(this.env, where),
       retell: (message) => tellBot(message),
+      sign: (said) => this.store.botStates.atComputer(said),
       arm: () => this.armFor("botcomputers"),
       later: (work) => this.state.waitUntil?.(work),
     });
