@@ -350,3 +350,11 @@ test("a preview copies Tex's setup again when its pull request is labelled refre
   const step = workflow.split("- name: Give the preview's pin Tex's setup")[1].split("\n")[1];
   assert.match(step, /env\.PREVIEW_SETUP_MISSING == '1' \|\| needs\.resolve\.outputs\.refresh_setup == 'true'/);
 });
+
+// The root also installs TypeScript 7 (`typescript-native`, for the quick check), and both packages name their command
+// `tsc`. The deploy ran the root's, got the wrong one and stopped every Convex deploy (2026-12-26, run 51999451319).
+test("the Convex deploy typechecks with apps/convex's own compiler, the one CI checks with", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-convex.yml", import.meta.url), "utf8");
+  const runs = workflow.split("\n").filter((line) => /^\s*(- )?run:.*\btsc\b/.test(line)).map((line) => line.trim());
+  assert.deepEqual(runs, ["run: pnpm --dir apps/convex exec tsc --project tsconfig.json"]);
+});
