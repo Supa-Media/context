@@ -66,8 +66,11 @@ jobs:
           restore-keys: |
             convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
 
+      # `pnpm exec tsc` runs the root's `typescript-native` (7.1.2) instead of
+      # the pinned 5.9, which fails the Convex types (run 51999451319). Call the
+      # 5.9 compiler by its path.
       - name: Typecheck what the deploy pushes
-        run: pnpm exec tsc --project apps/convex
+        run: node node_modules/typescript/bin/tsc --project apps/convex
 
       - name: Deploy to Convex
         run: npx convex deploy --typecheck=disable
