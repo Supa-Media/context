@@ -717,7 +717,7 @@ export class BotRunner extends DurableObject {
       await this.storage.put("stoppedWork", stoppedWork({ run, box: this.#box ?? undefined, failed, stopped: before, now }));
       this.#box = null;
     });
-    log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure, bot: (await this.counted("who"))?.bot ?? null,
+    log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure, codexCause: runDiagnostics(result).codexCause, bot: (await this.counted("who"))?.bot ?? null,
       harness: run.harness ?? null, model: run.model, ...accountOf(run), seconds: run.startedAt > 0 ? Math.round((Date.now() - run.startedAt) / 1000) : null,
       wokenBy: wokenBy(run.asks), ...used });
     await this.checkHealth().catch(() => null);
