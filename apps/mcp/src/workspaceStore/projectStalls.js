@@ -54,10 +54,10 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  *
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
- *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, arm?: () => void,
+ *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, raisedNow?: () => (noteId: string | undefined, holder: string) => {to: string, ask: string} | null, arm?: () => void,
  *   defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, raisedNow = () => () => null, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const meta0 = all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
   // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch
@@ -295,6 +295,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       const listed = rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root));
       // Counts only: how many project notes were read and how many are this bot's, for the check-in's own health.
       const together = isReadingOnce(sql) ? propsTogether(listed.slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees)) : null;
+      const raised = raisedNow();
       const owned = ownedProjects(
         {
           projects: () => listed.slice(0, MAX_PROJECTS),
@@ -302,6 +303,8 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
           textOf,
           // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
           isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
+          raisedFor: (noteId, name) => raised(noteId, botMail(name) ?? mailJoinName(name)),
+          isKnown: (name) => botMail(name) !== null,
           updatedAt,
           lifecycleDue,
         },

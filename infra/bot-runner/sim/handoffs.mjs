@@ -75,10 +75,11 @@ export async function shownBy(root) {
 }
 
 /** One project from its first pull request to its last merge, in milliseconds after it began. */
-function projectOf(name, way, habits, shown, startedAt) {
-  const drawn = Object.fromEntries(["work", "answer", "luck", "pickup"].map((kind) => [kind, luckOf(`${name} ${kind}`)]));
+function projectOf(name, way, habits, shown, startedAt, { sat = 0, limit = Infinity } = {}) {
+  const drawn = Object.fromEntries(["work", "answer", "luck", "pickup", "sat"].map((kind) => [kind, luckOf(`${name} ${kind}`)]));
   const turns = way.turns !== false;
   let at = 0;
+  const passes = { all: 0, sat: 0, early: 0 };
   let idle = 0; // the time the next bot could have gone on and did not know it
   const work = (low, high) => {
     at += drawn.work.between(low, high) * MIN;
@@ -94,7 +95,14 @@ function projectOf(name, way, habits, shown, startedAt) {
     if (way.handoff) {
       // The other bot holds it. Passing it on is how its part ends, and tells the next one, so an answer is never missed.
       if (!shown.received.wakes || !shown.holding.wakes) throw new Error("this checkout does not list a project to the bot that holds it");
-      at += answer + mail;
+      // One it sits on: the manager has it once `limit` has passed, else a person finds it a day later (assumed).
+      const stuck = drawn.sat.next() < sat;
+      const manager = limit + answered() + mail;
+      const own = stuck ? DAY : answer + mail;
+      passes.all += 1;
+      passes.sat += Number(stuck);
+      passes.early += Number(!stuck && own > limit);
+      at += Math.min(own, manager);
       return;
     }
     at += answer;
@@ -132,15 +140,22 @@ function projectOf(name, way, habits, shown, startedAt) {
     pull.mergedAt = at;
     pulls.push(pull);
   }
-  return { scope, pulls, mergedAt: at, idle };
+  return { scope, pulls, mergedAt: at, idle, passes };
 }
 
 const mean = (list) => list.reduce((sum, each) => sum + each, 0) / Math.max(1, list.length);
 const quantile = (list, share) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(share * list.length))] ?? null;
 
-/** What `count` projects run one `way` come to. The same project meets the same luck in every way of working. */
-export function handoffsOf(way, { shown, habits = HABITS, count = 4000, seed = 1 }) {
-  const projects = Array.from({ length: count }, (_, i) => projectOf(`${seed} p${i}`, WAYS[way], habits, shown, luckOf(`${seed} start ${i}`).next() * DAY));
+/** Time limits on a hand-off to compare, in hours; the last is none. */
+export const LIMITS = Object.freeze([1, 2, 4, 8, Infinity]);
+
+/**
+ * What `count` projects run one `way` come to. The same project meets the same luck in every way of working. `sat` is
+ * the share of hand-offs the bot they go to sits on, and `limit` how long, in hours, before its manager gets them.
+ */
+export function handoffsOf(way, { shown, habits = HABITS, count = 4000, seed = 1, sat = 0, limit = Infinity }) {
+  const projects = Array.from({ length: count }, (_, i) => projectOf(`${seed} p${i}`, WAYS[way], habits, shown, luckOf(`${seed} start ${i}`).next() * DAY, { sat, limit: limit * HOUR }));
+  const passes = (key) => projects.reduce((sum, project) => sum + project.passes[key], 0);
   const pulls = projects.flatMap((project) => project.pulls);
   const spans = pulls.map((pull) => pull.mergedAt - pull.openedAt);
   const hours = projects.map((project) => project.mergedAt / HOUR);
@@ -160,6 +175,8 @@ export function handoffsOf(way, { shown, habits = HABITS, count = 4000, seed = 1
     approvedShare: afterApproval / total, sinceApprovalHours: high / HOUR,
     pullHours: { mean: mean(spans) / HOUR, median: quantile(spans, 0.5) / HOUR },
     projectHours: { mean: mean(hours), median: quantile(hours, 0.5), slow: quantile(hours, 0.9) },
+    // Of all hand-offs, the ones its manager got though the bot would have answered by itself.
+    earlyShare: passes("early") / Math.max(1, passes("all")),
     idleShare: mean(projects.map((project) => project.idle)) / mean(projects.map((project) => project.mergedAt)),
   };
 }

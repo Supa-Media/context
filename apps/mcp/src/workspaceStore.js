@@ -106,6 +106,8 @@ import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceStore/texInbox.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { unopenedApprovals } from "./workspaceStore/unopenedApprovals.js";
+import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
+import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
@@ -373,6 +375,8 @@ export class WorkspaceStore {
         personwake: { gap: PERSON_WAKE_GAP_MS, wake: () => store.personWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         unopened: { wake: () => store.unopenedApprovals?.wake() ?? null },
+        // Projects an offline bot holds, moved to its manager (`workspaceStore/projectLimits.js`).
+        projectlimits: { wake: () => store.projectLimits?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
         forms: { wake: () => store.formRows?.wake() ?? null },
         // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
@@ -561,6 +565,7 @@ export class WorkspaceStore {
       tell: (message) => void tellBot(message),
       projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? (rows.byPath("projects")?.kind === "folder" ? "projects" : null),
       areasRoot: areasRootNow,
+      raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
       arm: () => this.armFor("stalls"),
     });
     store.projectStalls = stalls;
@@ -600,6 +605,7 @@ export class WorkspaceStore {
       // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
       dark: { seats: () => seatsFromNotes(sql), lastCheck: (bot) => routines.inbox?.lastCheck?.(bot) ?? null, enabled: () => this.env?.LIFECYCLE_DARK_RELAY !== "off" },
     });
+    store.projectHandoff = projectHandoffOn(this.env);
     store.projectHolders = projectHolders(sql, {
       facts: store.facts,
       projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,
@@ -608,6 +614,7 @@ export class WorkspaceStore {
         return card === null ? null : botFolders.cardMailName(card) ?? null;
       },
     });
+    store.projectLimits = projectLimitsHere(store, { arm: () => this.armFor("projectlimits") });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
@@ -827,6 +834,7 @@ export class WorkspaceStore {
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
     // Approvals a person has not opened, told to their Tex (`workspaceStore/unopenedApprovals.js`).
     await runIfDue("unopened", "unopened_approvals_failed", () => store.unopenedApprovals.run());
+    await runIfDue("projectlimits", "project_limits_failed", () => store.projectLimits.run());
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`).
     await runIfDue("stalls", "project_stalls_failed", () => store.projectStalls.run());
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
