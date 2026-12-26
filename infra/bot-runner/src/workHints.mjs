@@ -12,6 +12,7 @@ const threadHints = new Map([
   ["Late large", "Too late in this run to start a large task: the 2-hour stop would cut it off. It stays on your list for the next run."],
   ["Evidence required", "Say in a few words what proves it: a link, a run, a reply."],
   ["Blocker required", "A blocker needs who it waits on, what would clear it, a deadline (YYYY-MM-DD) and what was tried."],
+  ["No helper free", "No free thread is not a blocker, so nothing was recorded and the work stays on your list. Leave it: it is started when a thread frees. If it waits on something else, say who and what."],
   ["Thread name", "Give the thread a short name and a brief that says what to do."],
   ["No thread", "There is no such running thread. Use check_work for their ids."],
   ["Can't nudge", "Threads on this harness can't be messaged while they work. Stop it and start it again with the new brief."],
