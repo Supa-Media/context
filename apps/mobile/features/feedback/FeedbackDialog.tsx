@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogActions } from "../design/components/Dialog";
 import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Button } from "../design/components/Button";
@@ -165,8 +165,16 @@ function Outcome({
   const copy = outcomeCopy(phase);
   const failed = phase.kind === "failed";
   const kept = phase.kind === "offline" || (phase.kind === "failed" && phase.saved);
+  // The Send button that had the keyboard is gone by now: hand it to the main
+  // answer, so Enter has something to press. The browser only.
+  const outcome = useRef<View>(null);
+  const main = failed ? "feedback-retry" : kept ? "feedback-keep" : "feedback-done";
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    (outcome.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>(`[data-testid="${main}"]`)?.focus();
+  }, [main]);
   return (
-    <View style={styles.outcome} testID={`feedback-${phase.kind}`}>
+    <View ref={outcome} style={styles.outcome} testID={`feedback-${phase.kind}`}>
       <Text variant="paneSub" style={failed || phase.kind === "rejected" ? styles.problem : null}>
         {phase.kind === "sent"
           ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`

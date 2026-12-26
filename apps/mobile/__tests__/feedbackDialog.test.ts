@@ -191,6 +191,21 @@ describe("the report screen", () => {
     expect(ui.closed).toEqual(["closed"]);
   });
 
+  test.each([
+    [{ kind: "failed", saved: true }, "feedback-retry"],
+    [{ kind: "failed", saved: false }, "feedback-retry"],
+    [{ kind: "offline" }, "feedback-keep"],
+    [{ kind: "limited" }, "feedback-done"],
+    [{ kind: "rejected" }, "feedback-done"],
+    [{ kind: "sent", code: "FB-7F2C9A" }, "feedback-done"],
+  ] as const)("the keyboard lands on the main answer to %o", async (outcome, id) => {
+    mockOutcome.next = outcome;
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    expect(document.activeElement).toBe(ui.find(id));
+  });
+
   test("a failed send says the report is saved, and closing keeps it", async () => {
     mockOutcome.next = { kind: "failed", saved: true };
     const ui = await mount();
