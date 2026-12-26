@@ -113,7 +113,9 @@ export interface SearchResults {
    * `searchIndexedNotes`). Recorded with the search's time and never shown to
    * the person searching.
    */
-  refresh?: "none" | "listed" | "found" | "failed";
+  refresh?: "none" | "listed" | "rechecked" | "found" | "failed";
+  /** The listing's counts, where a refresh listed (see `SearchRefresh`). */
+  refreshWork?: { touched: number; removed: number; pending: number; truncated: boolean };
   /**
    * How long each half of the search took, in milliseconds from the start of
    * `searchNotes`: the words (the projection or the bucket index) and the
@@ -451,6 +453,7 @@ export async function searchNotes(
     reducedRecallNotes: found.reducedRecallNotes ?? [],
     answeredBy: "index",
     refresh: found.refresh,
+    refreshWork: found.refreshWork,
   });
 }
 

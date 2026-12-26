@@ -62,7 +62,8 @@ export function createReportingMethods({ post }) {
      * exactly `workspaceId`, `answeredBy`, `found` and `ms`.
      *
      * @param {{workspaceId: string, answeredBy: string, found: boolean, ms: number,
-     *          surface?: string, who?: string, actor?: string, hits?: string[]}} timing
+     *          surface?: string, who?: string, actor?: string, hits?: string[],
+     *          refresh?: string, refreshWork?: object}} timing
      */
     async reportSearchTiming(timing) {
       if (!timing || typeof timing.workspaceId !== "string" || !timing.workspaceId) return null;
@@ -72,6 +73,7 @@ export function createReportingMethods({ post }) {
         found: Boolean(timing.found),
         ms: timing.ms,
         ...(timing.refresh !== undefined ? { refresh: timing.refresh } : {}),
+        ...(timing.refreshWork !== undefined ? { refreshWork: timing.refreshWork } : {}),
         ...(timing.surface !== undefined ? { surface: timing.surface } : {}),
         ...(timing.who !== undefined ? { who: timing.who } : {}),
         ...(timing.actor !== undefined ? { actor: timing.actor } : {}),

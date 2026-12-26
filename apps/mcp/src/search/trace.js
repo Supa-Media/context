@@ -118,13 +118,14 @@ export function logSearchTrace(trace) {
  * @param {object} store
  * @param {"fast" | "index" | "scan"} answeredBy
  * @param {{key: string}[]} hits
- * @param {"none" | "listed" | "found" | "failed"} [refresh] what a miss's refresh did (index searches only)
+ * @param {"none" | "listed" | "rechecked" | "found" | "failed"} [refresh] what a miss's refresh did (index searches only)
+ * @param {{touched: number, removed: number, pending: number, truncated: boolean}} [refreshWork] the listing's counts
  */
-export function reportSearchTiming(store, trace, answeredBy, hits, refresh) {
+export function reportSearchTiming(store, trace, answeredBy, hits, refresh, refreshWork) {
   try {
     const ms = trace.toJSON().ms.total;
     if (store?.searchRowPending === true) {
-      holdSearchTiming(store, answeredBy, ms, refresh);
+      holdSearchTiming(store, answeredBy, ms, refresh, refreshWork);
       return;
     }
     if (typeof store?.reportSearchTiming !== "function") return;
@@ -134,6 +135,7 @@ export function reportSearchTiming(store, trace, answeredBy, hits, refresh) {
       found: list.length > 0,
       ms,
       ...(refresh === undefined ? {} : { refresh }),
+      ...(refreshWork === undefined ? {} : { refreshWork }),
     });
   } catch {
     // Instrumentation must never be how a search fails.

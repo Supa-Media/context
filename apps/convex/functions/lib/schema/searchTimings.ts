@@ -25,15 +25,30 @@ export const searchAnsweredByValidator = v.union(
 /**
  * What a miss did to the index before it answered, for the console's and the
  * gateway's index searches: `none` (no miss, or no refresh asked for), `listed`
- * (the bucket was listed and the miss stood), `found` (the listing turned up
- * the hit), `failed` (the listing could not run, and the first answer stood).
+ * (the bucket was listed, the index did not change and the miss stood),
+ * `rechecked` (the listing changed the index, the re-ask found no hit and the
+ * miss stood), `found` (the re-ask turned up the hit), `failed` (the listing
+ * could not run, and the first answer stood).
  */
 export const searchRefreshValidator = v.union(
   v.literal("none"),
   v.literal("listed"),
+  v.literal("rechecked"),
   v.literal("found"),
   v.literal("failed"),
 );
+
+/**
+ * What a refresh's listing did, as counts, on the rows where it ran: the
+ * documents it moved and removed, the notes still pending after it, and whether
+ * the listing was cut short.
+ */
+export const searchRefreshWorkValidator = v.object({
+  touched: v.number(),
+  removed: v.number(),
+  pending: v.number(),
+  truncated: v.boolean(),
+});
 
 /**
  * Who searched, for the search quality log: set on the one quality row per
@@ -63,6 +78,8 @@ export const searchTimingTables = {
     found: v.boolean(),
     /** Index searches only: what the miss refresh did (`searchRefreshValidator`). Absent elsewhere. */
     refresh: v.optional(searchRefreshValidator),
+    /** Index searches whose refresh listed: the listing's counts (`searchRefreshWorkValidator`). */
+    refreshWork: v.optional(searchRefreshWorkValidator),
     ms: v.number(),
     at: v.number(),
     /**

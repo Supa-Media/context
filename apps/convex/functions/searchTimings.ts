@@ -45,6 +45,7 @@ import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import {
   searchAnsweredByValidator,
   searchRefreshValidator,
+  searchRefreshWorkValidator,
   searchSurfaceValidator,
   searchWhoValidator,
 } from "./lib/schema/searchTimings";
@@ -144,6 +145,7 @@ export const record = internalMutation({
     answeredBy: searchAnsweredByValidator,
     found: v.boolean(),
     refresh: v.optional(searchRefreshValidator),
+    refreshWork: v.optional(searchRefreshWorkValidator),
     ms: v.number(),
     who: v.optional(searchWhoValidator),
     actor: v.optional(v.string()),
@@ -162,6 +164,7 @@ export const record = internalMutation({
       answeredBy: args.answeredBy,
       found: args.found,
       ...(args.refresh === undefined ? {} : { refresh: args.refresh }),
+      ...(args.refreshWork === undefined ? {} : { refreshWork: args.refreshWork }),
       ms: clampSearchMs(args.ms),
       at: Date.now(),
       ...(quality ? { who: args.who, actor: args.actor } : {}),

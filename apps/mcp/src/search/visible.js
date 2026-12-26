@@ -162,6 +162,20 @@ export function splitReducedRecallNotes(paths, limit = RENDERED_RECALL_NOTE_LIMI
 }
 
 /**
+ * What a listing did, as counts: documents moved and removed, notes still
+ * pending after the pass, and whether the listing was cut short, so the
+ * re-ask may not have seen the whole bucket. The search trace records it.
+ */
+function refreshWorkOf(pass) {
+  return {
+    touched: Array.isArray(pass.touched) ? pass.touched.length : 0,
+    removed: Array.isArray(pass.removed) ? pass.removed.length : 0,
+    pending: Number.isFinite(pass.pending) ? pass.pending : 0,
+    truncated: pass.listingTruncated === true,
+  };
+}
+
+/**
  * Answer `query` from the index that is already there.
  *
  * ## What this no longer does, and why that is the whole point
@@ -267,7 +281,8 @@ export function splitReducedRecallNotes(paths, limit = RENDERED_RECALL_NOTE_LIMI
  *   matchCount?: number, matchCountIsFloor?: boolean,
  *   indexIncomplete?: boolean,
  *   reducedRecall?: boolean, reducedRecallNotes?: string[],
- *   refresh: "none"|"listed"|"found"|"failed",
+ *   refresh: "none"|"listed"|"rechecked"|"found"|"failed",
+ *   refreshWork?: {touched: number, removed: number, pending: number, truncated: boolean},
  *   index?: {shardCount: number, occupiedShards: number, shardsRead: number,
  *     docs: number, pending: number, shardsUnread: boolean,
  *     listedAt: string|null, routed: boolean, shed: number}}>} `index` is
@@ -331,13 +346,14 @@ export async function searchIndexedNotes(store, options) {
   // first answer read, so re-asking would spend the walk again to arrive at the
   // same miss. The listing was the point; the re-ask only earns its cost when
   // the listing found something.
-  if (!pass.changed) return { ...first, refresh: "listed" };
+  const refreshWork = refreshWorkOf(pass);
+  if (!pass.changed) return { ...first, refresh: "listed", refreshWork };
   const second = await answerFromIndex(store, { ...options, budget });
   // Never the empty one over the one that has hits: a refresh that lost a race
   // with another writer must not turn an answer into a miss.
   return second.indexed && second.hits && second.hits.length > 0
-    ? { ...second, refresh: "found" }
-    : { ...first, refresh: "listed" };
+    ? { ...second, refresh: "found", refreshWork }
+    : { ...first, refresh: "rechecked", refreshWork };
 }
 
 /**

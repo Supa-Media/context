@@ -255,16 +255,21 @@ export async function runUsageReportingChecks(check) {
     // The asked-in workspace's row is the counted one: it also carries the searcher (`who`, an AI client here),
     // the hashed actor and the hashed hits (`search/quality.js`). A cross-workspace fan-out row is timing only.
     check(
-      "a timing carries a workspace, which index answered, whether it found anything and a time, and nothing else (a refresh outcome is one of four words)",
+      "a timing carries a workspace, which index answered, whether it found anything and a time, and nothing else (a refresh outcome is one of five words)",
       timings.every((entry) => {
-        // `refresh` is the one optional word an index search may add: none, listed, found or failed.
-        const { refresh, ...rest } = entry;
+        // `refresh` is the one optional word an index search may add (none, listed, rechecked, found or failed),
+        // and `refreshWork` its listing's counts. Both are optional and checked where they are sent.
+        const { refresh, refreshWork, ...rest } = entry;
         const keys = Object.keys(rest).sort().join(",");
         const timingOnly = keys === "answeredBy,found,ms,workspaceId";
         const counted = keys === "actor,answeredBy,found,hits,ms,who,workspaceId";
         return (
           (timingOnly || counted) &&
-          (refresh === undefined || ["none", "listed", "found", "failed"].includes(refresh)) &&
+          (refresh === undefined || ["none", "listed", "rechecked", "found", "failed"].includes(refresh)) &&
+          (refreshWork === undefined ||
+            (Object.keys(refreshWork).sort().join(",") === "pending,removed,touched,truncated" &&
+              ["touched", "removed", "pending"].every((k) => Number.isInteger(refreshWork[k]) && refreshWork[k] >= 0) &&
+              typeof refreshWork.truncated === "boolean")) &&
           ["fast", "index", "scan"].includes(entry.answeredBy) &&
           typeof entry.found === "boolean" &&
           typeof entry.ms === "number" &&

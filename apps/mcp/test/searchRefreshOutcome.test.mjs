@@ -1,8 +1,10 @@
 /**
  * What a miss's refresh did, reported on the answer: `refresh` is `none` when
- * no listing was asked for, `listed` when the bucket was listed and the miss
- * stood, `found` when the listing turned up the hit. The search trace records
- * it, so a slow miss can be told from a miss that never listed anything.
+ * no listing was asked for, `listed` when the bucket was listed and the index
+ * did not change, `rechecked` when the listing changed the index but the re-ask
+ * still missed, `found` when the listing turned up the hit. A listing that ran
+ * also reports its counts (`refreshWork`). The search trace records it, so a
+ * slow miss can be told from a miss that never listed anything.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,9 +32,18 @@ test("a miss reports whether its refresh listed the bucket", async () => {
   assert.equal(listed.indexed, true);
   assert.equal(listed.hits.length, 0);
   assert.equal(listed.refresh, "listed", "a converged miss lists once and says the miss stood");
+  assert.deepEqual(listed.refreshWork, { touched: 0, removed: 0, pending: 0, truncated: false });
 
   const asked = await searchIndexedNotes(bucket, options("zebrawordnotthere", { refreshOnMiss: false }));
   assert.equal(asked.refresh, "none", "no listing is asked for when refreshOnMiss is off");
+
+  // A listing that changes the index but finds no hit for this query: the miss
+  // stands, and it is reported as rechecked, not as a plain listing.
+  bucket.seed("1-projects/unrelated.md", "# Unrelated\n\nNothing to see here.\n");
+  const rechecked = await searchIndexedNotes(bucket, options("zebrawordnotthere"));
+  assert.equal(rechecked.refresh, "rechecked", "a changed index with no matching hit is a recheck");
+  assert.equal(rechecked.hits.length, 0);
+  assert.equal(rechecked.refreshWork.touched >= 1, true, "the listing reports the note it moved");
 
   const hit = await searchIndexedNotes(bucket, options("quokkaplan"));
   assert.equal(hit.refresh, "none", "a hit never buys a listing");
@@ -48,6 +59,9 @@ test("the gateway's timing row carries the refresh outcome to the control plane"
   // A plain timing: the outcome is passed on as it was given.
   const plain = await searchTimingFields("ws-1", { answeredBy: "index", found: false, ms: 7, refresh: "listed" }, null);
   assert.equal(plain.refresh, "listed");
+  const work = { touched: 2, removed: 0, pending: 0, truncated: false };
+  const counted = await searchTimingFields("ws-1", { answeredBy: "index", found: false, ms: 7, refresh: "rechecked", refreshWork: work }, null);
+  assert.deepEqual([counted.refresh, counted.refreshWork], ["rechecked", work]);
   // No outcome given (fast or scan answers): the row is the timing row it always was.
   const fast = await searchTimingFields("ws-1", { answeredBy: "fast", found: true, ms: 7 }, null);
   assert.equal("refresh" in fast, false);

@@ -2,16 +2,26 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { json, stringField } from "../gatewayAuth";
-import type { SearchAnsweredBy, SearchRefresh } from "../searchTiming";
+import type { SearchAnsweredBy, SearchRefresh, SearchRefreshWork } from "../searchTiming";
 import { isActorId, validHits } from "../searchTimingIds";
 
 const ANSWERED_BY: ReadonlySet<string> = new Set(["fast", "index", "scan", "none", "failed"]);
-const REFRESH: ReadonlySet<string> = new Set(["none", "listed", "found", "failed"]);
+const REFRESH: ReadonlySet<string> = new Set(["none", "listed", "rechecked", "found", "failed"]);
+
+/** A refresh's counts, kept only when all four are as a listing reports them. */
+function refreshWorkOf(value: unknown): SearchRefreshWork | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const w = value as Record<string, unknown>;
+  const count = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0;
+  if (!count(w.touched) || !count(w.removed) || !count(w.pending) || typeof w.truncated !== "boolean") return undefined;
+  return { touched: w.touched as number, removed: w.removed as number, pending: w.pending as number, truncated: w.truncated };
+}
 
 /** The optional fields a gateway timing may carry, each already checked. */
 export interface SearchTimingFields {
   surface: "ai" | "app";
   refresh?: SearchRefresh;
+  refreshWork?: SearchRefreshWork;
   who?: "ai" | "tex";
   actor?: string;
   hits?: string[];
@@ -26,7 +36,11 @@ export interface SearchTimingFields {
  */
 export function searchTimingFields(body: Record<string, unknown>): SearchTimingFields {
   const refresh = typeof body.refresh === "string" && REFRESH.has(body.refresh) ? (body.refresh as SearchRefresh) : undefined;
-  const kept = refresh === undefined ? {} : { refresh };
+  const work = refreshWorkOf(body.refreshWork);
+  const kept = {
+    ...(refresh === undefined ? {} : { refresh }),
+    ...(work === undefined ? {} : { refreshWork: work }),
+  };
   if (body.surface === "app") return { surface: "app", ...kept };
   const actor = isActorId(body.actor) ? body.actor : undefined;
   const who = (body.who === "ai" || body.who === "tex") && actor !== undefined ? body.who : undefined;
@@ -81,6 +95,7 @@ export async function gatewaySearchTimingHandler(
       found,
       ms,
       ...(fields.refresh === undefined ? {} : { refresh: fields.refresh }),
+      ...(fields.refreshWork === undefined ? {} : { refreshWork: fields.refreshWork }),
       ...(fields.who === undefined ? {} : { who: fields.who }),
       ...(fields.actor === undefined ? {} : { actor: fields.actor }),
       ...(fields.hits === undefined ? {} : { hits: fields.hits }),
