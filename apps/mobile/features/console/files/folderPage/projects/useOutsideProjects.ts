@@ -10,7 +10,9 @@
 
 import { useEffect, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
-import { cachedBody, readBehindIndex, rememberedElsewhere } from "../pageCache";
+import { useBrowserCopy } from "../../../../offline/browserCopy";
+import { cachedBody, cachedOutside, readBehindIndex, rememberedElsewhere, rememberOutside } from "../pageCache";
+import { baseOf } from "../sourceBase";
 import { forgetIndexed, ownSheetOf, readingIndexed, rememberIndexed } from "./indexedLifecycles";
 
 /** The least time between two reads. */
@@ -27,11 +29,14 @@ export function useOutsideProjects(source: FolderListSource | undefined, on: boo
  * still gain rows. A failed or refused read counts as answered, since nothing more is coming.
  */
 export function useOutsideProjectsState(
-  source: FolderListSource | undefined,
+  given: FolderListSource | undefined,
   on: boolean,
 ): { readonly notes: readonly ListNote[]; readonly known: boolean } {
+  // A page turning from its saved copy to the current one changes only what it may write: the read under way goes on.
+  const source = given === undefined ? undefined : baseOf(given);
   const [notes, setNotes] = useState<readonly ListNote[]>(NONE);
   const [answered, setAnswered] = useState<{ readonly load: unknown } | null>(null);
+  const browserCopy = useBrowserCopy();
   const load = on ? source?.loadProjects : undefined;
   useEffect(() => {
     if (load === undefined) {
@@ -58,6 +63,7 @@ export function useOutsideProjectsState(
           void readBehindIndex(source);
         }
         setNotes(found);
+        if (source !== undefined) rememberOutside(source, found);
       }
       setAnswered({ load });
       if (at !== changes && used) await once();
@@ -80,5 +86,8 @@ export function useOutsideProjectsState(
       unsubscribe?.();
     };
   }, [load, source]);
-  return { notes, known: load === undefined || answered?.load === load };
+  const known = load === undefined || answered?.load === load;
+  // Until the read answers, a page drawn from its saved copy has the ones the copy held (`savedPage.ts`).
+  const kept = browserCopy && !known ? cachedOutside(source) : undefined;
+  return kept === undefined ? { notes, known } : { notes: kept, known: true };
 }

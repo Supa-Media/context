@@ -26,11 +26,25 @@
 import type { SeatIO } from "./areas/DelegateBar";
 import type { BotsOnTex } from "./areas/TexFirst";
 import type { BotRunIO } from "./areas/useBotRunIO";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { FolderListSource, ListNote, PropertyValue } from "../listBlock/model";
 import { isProjectsFolder } from "./model";
 import { isServerRefusal } from "../browser";
-import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } from "./pageCache";
+import { useBrowserCopy } from "../../../offline/browserCopy";
+import { ABOUT_NOTE } from "../paths";
+import {
+  bodyIsSaved,
+  cachedFolder,
+  cachedFront,
+  folderIsSaved,
+  holdsFolder,
+  readAbout,
+  readFolder,
+  readFronts,
+  subscribePageCache,
+  type FolderRead,
+} from "./pageCache";
+import { drawSavedPage, keepOpenedPage } from "./savedPage";
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
@@ -106,8 +120,17 @@ export interface FolderNotes {
    * empty list ("0 active") from a read that never completed (SUPA-312). A list already drawn is kept instead.
    */
   readonly failed: boolean;
+  /**
+   * Drawn from this browser's saved copy of the page (`savedPage.ts`), so read-only: true until the server has
+   * answered for the folder's notes and its about note's words.
+   */
+  readonly saved: boolean;
+  /** Reading the current page failed at least once since it was last answered; a `saved` page then says it is a copy. */
+  readonly stale: boolean;
   /** Read the folder again, from the start of the retries. */
   retry(): void;
+  /** How many times `retry` was asked, for a read kept beside this one (`areas/useBotsFolder.ts`). */
+  readonly round: number;
   readonly canEdit: boolean;
   /** Why the last choice did not land, or null. */
   readonly problem: string | null;
@@ -169,6 +192,8 @@ function settle(notes: readonly ListNote[], chosen: Chosen): void {
   }
 }
 
+export { holdsFolder } from "./pageCache";
+
 export function useFolderNotes(host: FolderPageHost | undefined, folder: string): FolderNotes {
   const source = host?.source;
   const scope = folder;
@@ -196,6 +221,12 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   const failed = failedFor !== null && failedFor.folder === scope && failedFor.source === source;
   // Bumped by `retry`, which reads the folder again from the first attempt.
   const [round, setRound] = useState(0);
+  const browserCopy = useBrowserCopy();
+  const [staleFor, setStale] = useState<{ folder: string; source: FolderListSource | undefined } | null>(null);
+  const stale = staleFor !== null && staleFor.folder === scope && staleFor.source === source;
+  const about = `${scope}/${ABOUT_NOTE}`;
+  const isSaved = () => browserCopy && (folderIsSaved(source, scope) || bodyIsSaved(source, about));
+  const saved = useSyncExternalStore(subscribePageCache, isSaved, isSaved);
 
   useEffect(() => {
     alive.current = true;
@@ -233,6 +264,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     };
     const again = () => {
       if (!current) return;
+      setStale({ folder: scope, source });
       if (attempt >= RETRY_AFTER.length) return giveUp();
       timer = setTimeout(() => read(true), RETRY_AFTER[attempt]);
       attempt += 1;
@@ -254,9 +286,18 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
           attempt = 0;
           shown = result;
           setFailed(null);
+          setStale(null);
           setLoaded({ folder: scope, source, read: result });
+          if (!browserCopy) return;
+          keepOpenedPage(source, scope);
+          // The listing came without the about's words: ask for them, and say so if they can't be read either.
+          if (!bodyIsSaved(source, about)) return;
+          void readAbout(source, about, true).then(() => {
+            if (current && bodyIsSaved(source, about)) setStale({ folder: scope, source });
+          });
         })
         .catch((error: unknown) => {
+          // What was kept is already gone, whether or not this page is still open (`pageCacheForget.ts` `orForget`).
           if (!current) return;
           if (isServerRefusal(error)) {
             shown = undefined;
@@ -267,6 +308,16 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
         });
     };
     setFailed(null);
+    // Try again keeps what the page says until the read answers.
+    if (round === 0) setStale(null);
+    if (browserCopy && shown === undefined) {
+      void drawSavedPage(source, scope).then(() => {
+        if (!current || shown !== undefined) return;
+        shown = cachedFolder(source, scope);
+        // Drawn now, whatever else is on its way.
+        if (shown !== undefined) setFailed(null);
+      });
+    }
     read(round > 0);
     const stop = source.subscribe?.(() => {
       attempt = 0;
@@ -278,7 +329,14 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       clearTimeout(timer);
       stop?.();
     };
-  }, [source, scope, round]);
+  }, [source, scope, round, browserCopy, about]);
+
+  // What lands after the notes (sheets, words, outside projects) belongs in the copy too.
+  useEffect(() => {
+    if (!browserCopy || source === undefined || loadedFor?.source !== source || loadedFor.folder !== scope) return;
+    if (!holdsFolder(loadedFor.read, scope)) return;
+    return subscribePageCache(() => keepOpenedPage(source, scope));
+  }, [browserCopy, source, scope, loadedFor]);
 
   // A project folder is drawn from its statuses, so its notes are fetched now
   // rather than whenever this device's background sync gets to them.
@@ -298,6 +356,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   const chooseMany = useCallback(
     async (target: string, changes: PropertyChanges, creates: boolean): Promise<string | null> => {
       if (setProperty === undefined) return "You can read this folder but not change it.";
+      if (saved) return "This is a cached copy. You can change it once the current page loads.";
       const ids = changes.map(([key]) => `${target}\n${key}`);
       setProblem(null);
       setChosen((current) => {
@@ -325,7 +384,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       }
       return answer;
     },
-    [setProperty, setProperties],
+    [setProperty, setProperties, saved],
   );
   const choose = useCallback(
     (target: string, key: string, value: string | null, creates: boolean) => chooseMany(target, [[key, value]], creates),
@@ -358,30 +417,14 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     settled,
     failed,
     retry,
-    canEdit: setProperty !== undefined,
+    saved,
+    stale,
+    round,
+    canEdit: setProperty !== undefined && !saved,
     problem,
     saving: pending > 0,
     choose,
     chooseMany,
     loadAll,
   };
-}
-
-/**
- * Whether the device holds every note this page draws. The read is of the
- * folder's parent, with subfolders — for `1-projects` that is the whole
- * workspace — so the read's own `complete` was false while any note anywhere
- * lacked a body: two hundred saved sessions in `0-inbox/` kept "This device
- * is still fetching some notes" under the Projects List for good. Only this
- * folder's notes, and the front notes above it, decide it.
- */
-export function holdsFolder(result: ListSource, folder: string): boolean {
-  if (result.complete) return true;
-  if (result.missing === undefined) return false;
-  const under = folder === "" ? "" : `${folder}/`;
-  return !result.missing.some((path) => {
-    if (path.startsWith(under)) return true;
-    const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-    return parent === "" || folder.startsWith(`${parent}/`);
-  });
 }

@@ -329,14 +329,13 @@ const FLAGS = Object.freeze({
   },
   "app.browser-copy": {
     guarded: true,
-    label: "Browser copy of opened notes",
-    description: "A note this browser opened before shows at once, read-only and marked as a copy, while the current version is fetched; the copy is dropped when access is refused and at sign-out (SUPA-272 option C).",
+    label: "Browser copy of opened notes and pages",
+    description: "A note, project, bot or folder page this browser opened before shows at once, read-only, while the current version is fetched, and says it is a cached copy if that fails; copies are dropped when access is refused and at sign-out (SUPA-272 option C).",
     added: "2026-12-22",
     expires: "2026-12-29",
     // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
     longLived: true,
-    defaultOn: false,
-    staff: true,
+    defaultOn: true,
   },
   // One kind of bot (SUPA-367; Seyi, 2026-12-25): what a person texting Tex could notice is on for staff until it has worked for real once. docs/decisions/app-and-console/one-kind-of-bot.md
   "bots.own-computers": { guarded: true, label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31", staff: true },

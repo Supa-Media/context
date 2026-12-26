@@ -112,6 +112,7 @@ import { aboutNoteOf, listedEntries } from "./tree";
 import { ContactsIndex } from "../communications/ContactsIndex";
 import { contactsIndex } from "../communications/contactPages";
 import type { FileEntry, FolderListing } from "./types";
+import { useSavedRows } from "./folderPage/useSavedRows";
 import { useShownNotes } from "./noteIntent";
 import { useReadShownAhead } from "../home/readShownAhead";
 
@@ -199,8 +200,8 @@ export function FolderView({
   contextLabel,
   foot,
   onSelect,
-  menu,
-  drag,
+  menu: givenMenu,
+  drag: givenDrag,
   pendingStateFor,
   page,
   phoneHead,
@@ -296,9 +297,14 @@ export function FolderView({
     tree, in the other place" is this file's first claim about itself.
   */
   const workspaceSort = useWorkspaceSort();
-  const rows = listedEntries(listing?.entries ?? [], {
+  // Until the listing lands, the rows this browser saved when the folder was last open; opened, never acted on.
+  const savedRows = useSavedRows(page?.source, entry.path, listing?.entries);
+  const menu = savedRows === null ? givenMenu : undefined;
+  const drag = savedRows === null ? givenDrag : undefined;
+  const entries = listing?.entries ?? savedRows ?? [];
+  const rows = listedEntries(entries, {
     sort: sortOfListing(listing, workspaceSort),
-    parent: listing?.path ?? "",
+    parent: listing?.path ?? (savedRows === null ? "" : entry.path),
     aboutDrawn: true,
   });
   // The notes this page lists, the first few read ahead of a tap (`home/readShownAhead.ts`).
@@ -434,8 +440,9 @@ export function FolderView({
           folder={entry.path}
           rows={rows}
           listingLoading={listing === undefined}
-          aboutPath={aboutNoteOf(listing?.entries ?? [])}
+          aboutPath={aboutNoteOf(entries)}
           host={page}
+          rowsSaved={savedRows !== null}
           fallbackTitle={folderLabel(baseName(entry.path)) || contextLabel}
           workspaceName={areaTitle(contextLabel.replace(/^@/, ""))}
           workspaceHandle={contextLabel}
@@ -448,7 +455,7 @@ export function FolderView({
           rule={compact && phoneHead !== undefined ? phoneHead : null}
           files={
             <>
-              {listing === undefined ? (
+              {listing === undefined && savedRows === null ? (
                 <Text variant="meta" style={styles.aside}>
                   Loading…
                 </Text>

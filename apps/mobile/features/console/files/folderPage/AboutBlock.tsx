@@ -62,6 +62,8 @@ export function AboutBlock({
   setLede,
   onReadMore,
   hint = null,
+  holding = false,
+  holdsPrompt = false,
 }: {
   /** The about note, or null when the folder has none. */
   path: string | null;
@@ -78,6 +80,10 @@ export function AboutBlock({
   onReadMore: (path: string) => void;
   /** The about's opening paragraph as the device's copy has it, drawn while the note itself is read. */
   hint?: string | null;
+  /** A writer's page drawn from its saved copy (`savedPage.ts`): the words take a writer's room, with nothing to press. */
+  holding?: boolean;
+  /** The same, for a folder with no about: "Add a short description" keeps its line, unseen. */
+  holdsPrompt?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const body = usePanelBody(source, path);
@@ -96,6 +102,12 @@ export function AboutBlock({
   const held = useRef<string | null>(null);
   const lines = compact ? LINES.phone : LINES.desk;
 
+  const heldPrompt = (
+    <Text variant="body" style={styles.unseen} aria-hidden testID="folder-about-held">
+      {PROMPT}
+    </Text>
+  );
+  if (path === null && holdsPrompt) return heldPrompt;
   if (path === null) return create === null ? null : <Lede text={null} editing={create} prompt={PROMPT} />;
   const perLine = width > 0 ? Math.floor(width / CHARACTER) : Infinity;
   if (body.kind === "loading") {
@@ -130,6 +142,7 @@ export function AboutBlock({
 
   if (snippet === null || (snippet.text === "" && !snippet.more)) {
     // An about with nothing in it yet, such as the empty one New folder writes.
+    if (holding && body.kind === "text") return heldPrompt;
     return paragraph === null ? null : <Lede text={null} editing={paragraph} prompt={PROMPT} />;
   }
   // Another note's field stays its own: a folder change while typing starts over.
@@ -174,6 +187,8 @@ export function AboutBlock({
           <Pressable onPress={readMore} accessibilityRole="button" accessibilityLabel={`About ${title}, read all`} style={styles.tap} testID="folder-about-open">
             {words}
           </Pressable>
+        ) : holding && compact && words !== null ? (
+          <View style={styles.tap}>{words}</View>
         ) : (
           words
         )}

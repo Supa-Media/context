@@ -33,6 +33,7 @@ import { useScheduledMeetingsSource } from "../../features/meetings/scheduled";
 import { useMeetingJoinPreferencesSource } from "../../features/meetings/joinPreferences";
 import { useAttemptedHref } from "../../features/auth/attemptedHref";
 import { useRememberedContexts } from "../../features/offline/useRememberedContexts";
+import { useForgetPagesSignedOut } from "../../features/offline/useForgetPagesSignedOut";
 import { useCardKey } from "../../features/cards/useCardKey";
 import { usePrefetchWorkspaceViews } from "../../features/console/files/prefetchWorkspaceViews";
 import { resolveProtectedRoute } from "../../features/auth/redirect";
@@ -178,6 +179,8 @@ export default function AppLayout() {
     and is no part of what the offline gate is for.
   */
   const authed = !auth.isLoading && auth.isAuthenticated;
+  // Signed out from another tab: the pages this one holds go too.
+  useForgetPagesSignedOut(auth);
 
   // Above the early returns below, like every other hook here: this layout's
   // job is to gate, and a hook that ran only on the happy path would install

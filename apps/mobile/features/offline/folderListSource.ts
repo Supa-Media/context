@@ -217,6 +217,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           // The last complete answer this session, where there is one: what the server said a moment ago.
           const held = heldComplete(key, error);
           if (held !== undefined) return held;
+          if (isServerRefusal(error)) throw error;
           // The server did not answer: the device's copy, where there is one, rather than nothing.
           const store = await openMirror().catch(() => null);
           if (store === null) throw error;
@@ -268,7 +269,10 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         } catch (error) {
           // A restart mid-deploy: the front notes this list last read, rather than none (a bot "with no card"). Never
           // after a refusal, for the reason `heldComplete` gives.
-          if (isServerRefusal(error)) lastFront.delete(key);
+          if (isServerRefusal(error)) {
+            lastFront.delete(key);
+            throw error;
+          }
           const held = keepsCompleteTree() ? lastFront.get(key) : undefined;
           return held ?? (await offlineFront());
         }
@@ -283,7 +287,10 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         a team reader is never handed a body filed under private.
       */
       const fromServer = async () => {
-        const quick = io.peekNote === undefined ? null : await io.peekNote(path).catch(() => null);
+        const quick = io.peekNote === undefined ? null : await io.peekNote(path).catch((error: unknown) => {
+          if (isServerRefusal(error)) throw error;
+          return null;
+        });
         if (quick !== null) return { text: quick.encrypted ? "" : quick.text, encrypted: quick.encrypted };
         const note = await io.readNote(path);
         return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
@@ -291,7 +298,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       if (online()) {
         try {
           return await fromServer();
-        } catch {
+        } catch (error) {
+          if (isServerRefusal(error)) throw error;
           // Fall through to the device's copy.
         }
       }

@@ -45,6 +45,8 @@ import {
   preloadFronts,
   subscribePageCache,
 } from "../files/folderPage/pageCache";
+import { openSavedPage } from "../files/folderPage/savedPageEntry";
+import { useBrowserCopy } from "../../offline/browserCopy";
 import { preloadAreas } from "../files/folderPage/areas/preloadAreas";
 import { preloadProjects } from "../files/folderPage/preloadProjects";
 import { areasFolderNow, projectsFolderNow } from "../files/jobIcons/jobFoldersNow";
@@ -243,6 +245,7 @@ export function BrowsePane({
     folder has already started them. Re-rendered as each one lands.
   */
   useSyncExternalStore(subscribePageCache, pageCacheVersion, pageCacheVersion);
+  const browserCopy = useBrowserCopy();
   const folderPending =
     compact &&
     absentData === null &&
@@ -253,8 +256,10 @@ export function BrowsePane({
   const pendingFolder = folderPending && target !== null ? target.path : null;
   useEffect(() => {
     if (pendingFolder === null) return;
+    // The page this browser saved is drawn first, where there is one, and the current one read behind it.
+    if (browserCopy && folderLists !== undefined) void openSavedPage(folderLists, pendingFolder);
     preloadFolderPage(folderLists, pendingFolder);
-  }, [pendingFolder, folderLists]);
+  }, [pendingFolder, folderLists, browserCopy]);
   // A note takes the region at once; a folder page waits until it is ready to
   // swap in. See `useShownEntry`.
   const { entry: selected, holding } = useShownEntry({

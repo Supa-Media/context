@@ -13,7 +13,7 @@ import type { FolderListSource } from "../../listBlock/model";
 import type { FolderItem } from "../model";
 import { cachedBody, pageCacheVersion, readAbout, subscribePageCache } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
-import { indexedSettled, lastIndexedAt } from "./indexedLifecycles";
+import { indexedSettled, lastIndexedAt, savedIndexedAt, type IndexedNearest } from "./indexedLifecycles";
 import { deriveProjectStatus, lifecyclePathOf, parseLifecycle, type LifecycleStep } from "./lifecycle";
 
 /** Fallback per-row lifecycle reads in flight at once when a source did not deliver bulk sheets. */
@@ -23,8 +23,17 @@ const READ_CONCURRENCY = 6;
 function ownBody(source: FolderListSource, path: string): PanelBody | undefined {
   const kept = cachedBody(source, path);
   if (kept !== undefined && kept.kind !== "loading") return kept;
-  const indexed = lastIndexedAt(source, path);
-  return indexed === undefined ? kept : indexed.path === path ? indexed.body : { kind: "missing" };
+  return ownOf(lastIndexedAt(source, path), path) ?? kept;
+}
+
+function ownOf(indexed: IndexedNearest | undefined, path: string): PanelBody | undefined {
+  return indexed === undefined ? undefined : indexed.path === path ? indexed.body : { kind: "missing" };
+}
+
+/** What a row draws: its answer, else what the page's saved copy held, which is still read again (`unread` below). */
+function drawnBody(source: FolderListSource, path: string, loaded: ReadonlyMap<string, PanelBody>): PanelBody | undefined {
+  const answered = ownBody(source, path) ?? loaded.get(path);
+  return answered !== undefined && answered.kind !== "loading" ? answered : (ownOf(savedIndexedAt(source, path), path) ?? answered);
 }
 
 /** Apply `deriveProjectStatus` to one `FolderItem`, keeping the same reference when status is unchanged. */
@@ -49,7 +58,7 @@ export function lifecyclesKnown(
 ): boolean {
   if (source === undefined || source.readBody === undefined) return true;
   return paths.every((path) => {
-    const body = ownBody(source, path) ?? loaded.get(path);
+    const body = drawnBody(source, path, loaded);
     return body !== undefined && body.kind !== "loading";
   });
 }
@@ -104,7 +113,7 @@ export function useDerivedProjectItemsState(
     if (source === undefined) return [...items];
     return items.map((item, at) => {
       const ownPath = ownPaths[at]!;
-      const body = ownBody(source, ownPath) ?? loaded.get(ownPath);
+      const body = drawnBody(source, ownPath, loaded);
       if (body === undefined || body.kind !== "text") return item;
       return deriveItemStatus(item, parseLifecycle(body.text));
     });

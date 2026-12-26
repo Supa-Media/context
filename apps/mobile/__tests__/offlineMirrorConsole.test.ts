@@ -32,6 +32,9 @@ import type { MirrorStore } from "../features/offline/mirrorStoreCore";
 let mockMirror: MirrorStore;
 /** Whether this runtime keeps a copy, so the copy answers first (`deviceFirst.ts`). */
 let mockDeviceFirst = false;
+// `app.browser-copy`, on by default; its off row is the rollback.
+let mockBrowserCopy = true;
+jest.mock("../features/offline/browserCopy", () => ({ useBrowserCopy: () => mockBrowserCopy }));
 jest.mock("../features/offline/mirrorStore", () => ({
   openMirrorStore: async () => mockMirror,
   mirrorSupported: () => mockDeviceFirst,
@@ -449,7 +452,10 @@ describe("on the phone, the copy answers first", () => {
     expect(browser.editor.fromCache).toBeUndefined();
   });
 
-  test("in a browser tab the open still waits its glance for the bucket", async () => {
+  test("in a browser tab with app.browser-copy off, the open still waits its glance for the bucket", async () => {
+    mockBrowserCopy = false;
+    unmount?.();
+    unmount = mount();
     await settle();
     await syncNow();
     actions[fn("readNote")] = () => new Promise(() => {});
@@ -459,6 +465,7 @@ describe("on the phone, the copy answers first", () => {
     });
     await settle(30);
     expect(browser.editor.path).not.toBe(OTHER);
+    mockBrowserCopy = true;
   });
 });
 

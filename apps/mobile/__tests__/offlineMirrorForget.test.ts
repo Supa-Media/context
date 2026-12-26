@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { KeyValueStore } from "../features/offline/memory";
+import type { PageCopyStore } from "../features/offline/pageCopyStore";
+import { pageStore } from "./pageCopies/pageStore";
 import type { MirrorStore } from "../features/offline/mirrorStoreCore";
 
 /**
@@ -18,6 +20,8 @@ let mockMirror: MirrorStore | null;
 
 jest.mock("../features/offline/store", () => ({ openStore: () => mockOpened }));
 jest.mock("../features/offline/mirrorStore", () => ({ openMirrorStore: async () => mockMirror }));
+let mockPages: PageCopyStore | null = null;
+jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async () => mockPages }));
 // The device search's in-memory copy of the bodies is its own module; each
 // ending must reach it too, and a spy is the only way to see a `Map` cleared.
 const mockForgetSearch = jest.fn();
@@ -26,8 +30,10 @@ jest.mock("../features/offline/mirrorSearch", () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { forgetContextCopies, forgetDepartedContexts, forgetLocalCopies } =
+const { forgetContextCopies, forgetDepartedContexts, forgetLocalCopies, forgetSavedCopies } =
   require("../features/offline/forget") as typeof import("../features/offline/forget");
+const { setCleanUpOwed } =
+  require("../features/offline/savedCopies") as typeof import("../features/offline/savedCopies");
 const { currentEpoch } =
   require("../features/offline/epoch") as typeof import("../features/offline/epoch");
 const { memoryMirrorStore } =
@@ -64,6 +70,63 @@ beforeEach(async () => {
 });
 
 afterEach(() => warn.mockRestore());
+
+describe("the pages a browser opened go with every ending", () => {
+  const key = (workspaceId: string) => ({ workspaceId, scope: "private", folder: "projects/a" });
+  const kept = async () => {
+    const { getPageCopy } = require("../features/offline/pageCopiesKept") as typeof import("../features/offline/pageCopiesKept");
+    const held = await Promise.all(["w1", "w2"].map(async (id) => ((await getPageCopy(key(id))) === null ? null : id)));
+    return held.filter((id) => id !== null);
+  };
+
+  beforeEach(async () => {
+    mockPages = pageStore();
+    const { pageCopySession } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    const { putPageCopy } = require("../features/offline/pageCopiesKept") as typeof import("../features/offline/pageCopiesKept");
+    for (const id of ["w1", "w2"]) await putPageCopy(key(id), { read: { notes: [], complete: true }, bodies: [] }, pageCopySession());
+  });
+
+  afterEach(() => void (mockPages = null));
+
+  test("sign-out takes them all, leaving takes one workspace's, a departed one goes by itself", async () => {
+    expect(await kept()).toEqual(["w1", "w2"]);
+    await forgetDepartedContexts(["w1"]);
+    expect(await kept()).toEqual(["w1"]);
+    await forgetContextCopies("w1");
+    expect(await kept()).toEqual([]);
+  });
+
+  test("switching account takes every page, and one that will not clear is reported", async () => {
+    expect((await forgetSavedCopies()).verdict).toBe("cleared");
+    expect(await kept()).toEqual([]);
+    mockPages = { ...pageStore(), keys: async () => ['page.v1:["w1","private","projects/a"]'] };
+    expect((await forgetSavedCopies()).verdict).toBe("left-behind");
+  });
+
+  test("while a clear is still owed, no saved page is shown or added to", async () => {
+    const { pageCopySession } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    const { putPageCopy } = require("../features/offline/pageCopiesKept") as typeof import("../features/offline/pageCopiesKept");
+    const page = { read: { notes: [], complete: true }, bodies: [] };
+    setCleanUpOwed(true);
+    try {
+      expect(await kept()).toEqual([]);
+      await putPageCopy(key("w3"), page, pageCopySession());
+    } finally {
+      setCleanUpOwed(false);
+    }
+    expect(await mockPages!.keys()).toHaveLength(2);
+  });
+
+  test("sign-out clears every page, and one that will not clear is reported", async () => {
+    expect((await forgetLocalCopies()).verdict).toBe("cleared");
+    expect(await kept()).toEqual([]);
+    // Another tab could still save where the session's end could not be written, so that is not reported as cleared.
+    mockPages = { ...pageStore(), set: async () => Promise.reject(new Error("quota")) };
+    expect((await forgetLocalCopies()).verdict).toBe("unmeasured");
+    mockPages = { ...pageStore(), keys: async () => ['page.v1:["w1","private","projects/a"]'] };
+    expect((await forgetLocalCopies()).verdict).toBe("left-behind");
+  });
+});
 
 describe("the mirror goes with every ending", () => {
   test("sign-out takes the whole mirror, every scope and workspace", async () => {

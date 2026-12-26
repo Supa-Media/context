@@ -23,6 +23,7 @@ import { forgetMirrorStatus } from "./mirrorStatus";
 import { forgetDownloadChoices } from "./downloadChoice";
 import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
+import { forgetPageCopies } from "./pageCopies";
 import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetOrgDrafts } from "../console/orgApp/draft";
 import { forgetReadings } from "../console/files/folderPage/areas/keptReadings";
@@ -281,7 +282,10 @@ async function clearSavedCopies(): Promise<ForgetResult> {
     const store = openStore();
     await clearSavedRecords(store, isSavedCopy);
     const mirror = await openMirrorStore();
-    const mirrorRoots = mirror === null ? 0 : await clearCopies(mirror, store, () => true);
+    let mirrorRoots = mirror === null ? 0 : await clearCopies(mirror, store, () => true);
+    // And the pages this browser opened, kept across a reload (`pageCopies.ts`). After the notes, here and below, so
+    // a page store that fails never leaves them uncleared.
+    mirrorRoots += await forgetPageCopies();
     if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
     const left = (await deviceOf(store).keys()).filter((key) => parseFiled(key) === null && isSavedCopy(key)).length + mirrorRoots;
     if (left > 0) {
@@ -361,8 +365,10 @@ async function clearEverything(): Promise<ForgetResult> {
       queue (and removed by it) or after it (and refused), never in between.
     */
     const mirror = await openMirrorStore();
-    const mirrorRoots =
+    let mirrorRoots =
       mirror === null ? 0 : await clearCopies(mirror, store, () => true, rootsOf(currentAccount()));
+    // And the pages this browser opened, kept across a reload (`pageCopies.ts`).
+    mirrorRoots += await forgetPageCopies();
     // What cannot be re-counted without a durable store is the key-value half;
     // the audio spool and the mirror are measured on their own either way.
     if (!store.durable && mirrorRoots === 0 && audio.left === 0) return { verdict: "unmeasured" };
@@ -386,6 +392,19 @@ async function clearEverything(): Promise<ForgetResult> {
     warnStoreUnusable("sign-out");
     return { verdict: "unmeasured" };
   }
+}
+
+/**
+ * This tab found itself signed out: another tab ended the session, or the server did. The tab that signed out cleared
+ * the copies first and told the server after, so a page opened here in between may have been read and saved since.
+ * What pages were drawn from goes, here and in the browser, and saves still waiting are dropped.
+ *
+ * Only pages, which the server gives back. Never `forgetLocalCopies`: that takes edits nobody has sent yet, and a tab
+ * can look signed out for a moment while its token is renewed.
+ */
+export async function forgetOpenedPages(): Promise<void> {
+  forgetPageCache();
+  await forgetPageCopies().catch(() => warnStoreUnusable("signed out elsewhere"));
 }
 
 /**
@@ -442,10 +461,11 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
     const mirror = await openMirrorStore();
-    const mirrorRoots =
+    let mirrorRoots =
       mirror === null
         ? 0
         : await clearCopies(mirror, store, (id) => id === workspaceId, rootsOf(currentAccount(), workspaceId));
+    mirrorRoots += await forgetPageCopies((each) => each === workspaceId);
     if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
     // The same set the clear took, through the same function. A verification
     // with its own idea of which keys belong to this context is a verification
@@ -531,8 +551,8 @@ async function clearDeparted(known: readonly string[]): Promise<ForgetResult> {
     const store = everyCopy(openStore());
     await forgetDeparted(store, known);
     const live = new Set(known);
-    const mirror = await openMirrorStore();
     let mirrorRoots = 0;
+    const mirror = await openMirrorStore();
     if (mirror !== null) {
       for (const { workspaceId } of await mirror.roots()) {
         if (live.has(workspaceId)) continue;
@@ -540,8 +560,9 @@ async function clearDeparted(known: readonly string[]): Promise<ForgetResult> {
         forgetMirrorSearch(workspaceId);
         forgetMirrorLists(workspaceId);
       }
-      mirrorRoots = await clearCopies(mirror, store, (id) => !live.has(id));
+      mirrorRoots += await clearCopies(mirror, store, (id) => !live.has(id));
     }
+    mirrorRoots += await forgetPageCopies((each) => !live.has(each));
     if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
     // Re-listed through the same selector that took them, for the reason
     // `clearContext` gives: a verification with its own idea of which keys were

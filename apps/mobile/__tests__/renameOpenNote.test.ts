@@ -357,6 +357,8 @@ describe("renaming the open note", () => {
     let releaseWrite: (result?: Error) => void;
 
     beforeEach(async () => {
+      // No note this browser opened before, so none is shown from its saved copy (`app.browser-copy`) unless a test opens it.
+      localStorage.clear();
       actions[fn("readNote")] = async (args: never) => {
         const { path } = args as { path: string };
         if (path !== MADE && path !== OTHER) return read(path);
@@ -416,6 +418,39 @@ describe("renaming the open note", () => {
       await land(() => releaseRead());
       expect(browser.selectedPath).toBe(OTHER);
       expect(browser.editor.path).toBe(OTHER);
+    });
+
+    test("nor does one that lands while the next note is shown from this browser's saved copy, read-only", async () => {
+      // Opened before, then back to the note being renamed: the same steps with a copy of the next one kept.
+      await land(() => releaseMove!());
+      await act(async () => void browser.select(OTHER));
+      await settle();
+      await land(() => releaseRead());
+      await act(async () => void browser.select(TO));
+      await settle();
+      await act(async () => browser.rename(TO, "Second plan"));
+      await settle();
+      // Typed while the rename runs: written once, under the new name.
+      const written: string[] = [];
+      actions[fn("writeNote")] = async (args: never) => {
+        const { path, text } = args as { path: string; text: string };
+        written.push(path);
+        files.set(path, text);
+        return { path, etag: `etag:${path}:2` };
+      };
+      await act(async () => browser.setDraft("# draft\n\nbody typed\n"));
+      await act(async () => void browser.select(OTHER));
+      await settle();
+      expect(browser.editor.path).toBe(OTHER);
+      expect(browser.editor.readOnly).toBe(true);
+      await land(() => releaseMove!());
+      expect(browser.selectedPath).toBe(OTHER);
+      await land(() => releaseRead());
+      expect(browser.selectedPath).toBe(OTHER);
+      expect(browser.editor.path).toBe(OTHER);
+      expect(browser.editor.readOnly).toBe(false);
+      expect(written).toEqual([`${FOLDER}/Second plan.md`]);
+      expect(files.get(`${FOLDER}/Second plan.md`)).toBe("# draft\n\nbody typed\n");
     });
 
     test.each([

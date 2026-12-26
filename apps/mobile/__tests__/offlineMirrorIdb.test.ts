@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
-import { idbKeyValue, openMirrorDatabase } from "../features/offline/mirrorStore.web";
+import { idbKeyValue, idbSetWhile, openMirrorDatabase } from "../features/offline/mirrorStore.web";
 import { currentEpoch } from "../features/offline/epoch";
 import { NOTHING_NEEDED, putMirroredNotes } from "../features/offline/mirror";
 import { searchMirror } from "../features/offline/mirrorSearch";
@@ -95,6 +95,20 @@ describe("the IndexedDB wrapper", () => {
     await kv.remove("a");
     expect(await kv.get("a")).toBeNull();
     expect(await kv.keys()).toEqual(["b"]);
+  });
+
+  test("a checked write lands only while the guard holds what was expected", async () => {
+    const { factory } = fakeFactory();
+    const db = (await openMirrorDatabase(factory))!;
+    const kv = idbKeyValue(db);
+    const setWhile = idbSetWhile(db);
+    expect(await setWhile("page", "1", "mark", null)).toBe(true);
+    await kv.set("mark", "a");
+    expect(await setWhile("page", "2", "mark", null)).toBe(false);
+    expect(await setWhile("page", "3", "mark", "b")).toBe(false);
+    expect(await kv.get("page")).toBe("1");
+    expect(await setWhile("page", "4", "mark", "a")).toBe(true);
+    expect(await kv.get("page")).toBe("4");
   });
 
   test("no IndexedDB at all is no mirror, not a crash", async () => {

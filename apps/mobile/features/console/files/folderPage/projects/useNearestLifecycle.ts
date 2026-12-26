@@ -19,7 +19,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import { bodyClock, bodyKeptAt, cachedBody, folderReadsSettled, readAbout, subscribePageCache } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
-import { indexedAt, indexedSettled } from "./indexedLifecycles";
+import { indexedAt, indexedSettled, savedIndexedAt } from "./indexedLifecycles";
 
 export interface NearestLifecycle {
   /** The file read: the nearest of the paths that holds words, else the first (the project's own). */
@@ -167,5 +167,7 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
 
   if (key === null || paths === null || paths.length === 0 || source?.readBody === undefined) return null;
   if (read?.key === key) return read.nearest;
-  return kept(source, paths) ?? (fromIndex && changes === 0 ? indexedAt(source, paths[0]!) : undefined) ?? { path: paths[0]!, body: { kind: "loading" } };
+  // Until this row's first answer, a page drawn from its saved copy has the steps the copy held.
+  const indexed = fromIndex ? ((changes === 0 ? indexedAt(source, paths[0]!) : undefined) ?? savedIndexedAt(source, paths[0]!)) : undefined;
+  return kept(source, paths) ?? indexed ?? { path: paths[0]!, body: { kind: "loading" } };
 }

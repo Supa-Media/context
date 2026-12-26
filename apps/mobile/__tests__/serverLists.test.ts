@@ -22,6 +22,7 @@
  */
 
 import { beforeEach, describe, expect, test } from "@jest/globals";
+import { ConvexError } from "convex/values";
 import { currentEpoch } from "../features/offline/epoch";
 import { putMirroredNotes } from "../features/offline/mirror";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
@@ -129,6 +130,14 @@ describe("folderListSource reads the server online and the device only offline",
     const fallback = await source(down).load("1-projects/web", false);
     expect(fallback!.notes.map((each) => each.properties.status)).toEqual(["active"]);
     await expect(source(down, null).load("1-projects/web", false)).rejects.toThrow("down");
+  });
+
+  test("a server refusal cannot be replaced by a cached folder or front note", async () => {
+    const refusal = new ConvexError({ code: "FORBIDDEN", message: "Access denied" });
+    const denied: ServerListIO = { folderNotes: async () => { throw refusal; }, readNotes: async () => { throw refusal; } };
+    const lists = source(denied);
+    await expect(lists.load("1-projects/web", false)).rejects.toBe(refusal);
+    await expect(lists.loadFront!(["1-projects/web"])).rejects.toBe(refusal);
   });
 
   test("online, the side panel reads the bucket before the device's copy", async () => {

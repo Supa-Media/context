@@ -84,6 +84,19 @@ export function keepSection(key: string, section: string, value: unknown): void 
   );
 }
 
+/** Forget what the tab kept for one source: the server refused this reader, so nothing it read before is drawn again. */
+export function forgetTabKey(key: string): void {
+  const timer = writing.get(key);
+  if (timer !== undefined) clearTimeout(timer);
+  writing.delete(key);
+  loaded.delete(key);
+  try {
+    sessionStore()?.removeItem(PREFIX + key);
+  } catch {
+    // Blocked storage held nothing to forget.
+  }
+}
+
 /** Forget every page this tab kept: at sign-out and when a workspace is left. */
 export function forgetTabPages(): void {
   for (const timer of writing.values()) clearTimeout(timer);

@@ -464,6 +464,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 
 ## [The mobile app and the console](./app-and-console.md)
 
+- [A browser tab shows the project, bot and folder pages it opened before, on the same terms](./app-and-console/browser-page-copies.md#a-browser-tab-shows-the-project-bot-and-folder-pages-it-opened-before-on-the-same-terms-2026-12-24) (2026-12-24)
 - [Search and answer engines are recognised by name, and only real pages are offered to them](./app-and-console/crawler-surface.md#search-and-answer-engines-are-recognised-by-name-and-only-real-pages-are-offered-to-them-2026-11-26) (2026-11-26)
 - [The MCP endpoint is on a page of its own, and in every description](./app-and-console/crawler-surface.md#the-mcp-endpoint-is-on-a-page-of-its-own-and-in-every-description-2026-11-27) (2026-11-27)
 - [Staff see each account's last 30 days by name, as counts](./app-and-console/people-activity.md#staff-see-each-accounts-last-30-days-by-name-as-counts-2026-11-28) (2026-11-28)
