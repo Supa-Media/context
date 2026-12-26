@@ -867,6 +867,7 @@ test/texBotBox.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
+test/indexWritesThroughStore.test.mjs
 test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
 test/serverForAll.test.mjs

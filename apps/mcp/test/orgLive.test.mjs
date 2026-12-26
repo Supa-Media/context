@@ -19,10 +19,11 @@ import { DatabaseSync } from "node:sqlite";
 import { botEvents } from "../src/workspaceStore/botEvents.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { obligationLog } from "../src/workspaceStore/obligationLog.js";
+import { CLOSED_KEPT_MS } from "../src/workspaceStore/orgOwed.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { preparePositions } from "../src/workspaceStore/positionMail.js";
 import { IDLE_AFTER_MS, MAIL_WINDOW_MS, MAX_REPLAY_MS, orgLive, orgReplay, serveOrgLive } from "../src/workspaceStore/orgLive.js";
-import { checksBetween, logCheck } from "../src/workspaceStore/botCheckLog.js";
+import { checksOf, logCheck } from "../src/workspaceStore/botCheckLog.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { ORG_LIVE_PATH, handleOrgLive } from "../src/http/orgLiveRoute.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
@@ -72,7 +73,7 @@ function world() {
   return { sql, owed, events, inbox, setCounts: (next) => (counts = next) };
 }
 
-const read = (w) => orgLive(w.sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS, inbox: w.inbox, now: NOW });
+const read = (w, more = {}) => orgLive(w.sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS, inbox: w.inbox, now: NOW, ...more });
 
 test("each position carries its holder and what it owes, in notes the reader may open", () => {
   const w = world();
@@ -119,7 +120,7 @@ test("an ask that came through a bot's own mail or a project counts, once, for t
   log.opened({ id: "project", kind: "project_assignee", bot: "builder", path: "projects/garden/about.md", at: NOW - 40 * MIN });
   log.opened({ id: "secret", kind: "mail", bot: "builder", noteId: "note-secret", at: NOW - 40 * MIN });
   log.opened({ id: "stranger", kind: "mail", bot: "nobody-here", noteId: "note-open", at: NOW - 40 * MIN });
-  const owes = (id) => read(w).positions.find((p) => p.id === id).obligations;
+  const owes = (id, more = {}) => read(w, more).positions.find((p) => p.id === id).obligations;
   assert.deepEqual(owes("pos-2"), { open: 2, working: 0, waiting: 2, blocked: 0, overdue: 0, closed7d: 0, oldestAt: NOW - 90 * MIN });
   assert.equal(owes("pos-3").open, 1, "the project counts, the note this reader may not read does not");
   assert.equal(read(w).bots.find((b) => b.handle === "builder").status, "online", "a bot with an ask open is not idle");
@@ -127,7 +128,8 @@ test("an ask that came through a bot's own mail or a project counts, once, for t
   log.fulfilled({ id: "direct", at: NOW - 5 * MIN });
   w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
   assert.equal(owes("pos-2").open, 0);
-  assert.equal(owes("pos-2").closed7d, 2, "each answered ask once, though the log and the receipt both have one");
+  assert.equal(owes("pos-2").closed7d, 0, "the week's count is kept a while, so a refresh does not read the week again");
+  assert.equal(owes("pos-2", { now: NOW + CLOSED_KEPT_MS }).closed7d, 2, "each answered ask once, though the log and the receipt both have one");
 });
 
 test("an ask already answered is not open because the log missed it", () => {
@@ -309,17 +311,50 @@ test("a replay gives the office at its start and every event after it, oldest fi
   assert.equal(r.truncated, false);
 });
 
+test("a replay counts the asks the log alone holds, and one asked again each time it was open", () => {
+  const w = world();
+  const log = obligationLog(w.sql);
+  const from = NOW - 120 * MIN;
+  log.opened({ id: "again", kind: "mail", bot: "planner", noteId: "note-open", at: from - 30 * MIN });
+  log.fulfilled({ id: "again", at: from + 20 * MIN });
+  log.opened({ id: "again", kind: "mail", bot: "planner", noteId: "note-open", at: from + 60 * MIN });
+  log.opened({ id: "after", kind: "mail", bot: "planner", noteId: "note-open", at: from - 10 * MIN });
+  log.fulfilled({ id: "after", at: NOW - 2 * MIN });
+  log.opened({ id: "secret", kind: "mail", bot: "planner", noteId: "note-secret", at: from - 10 * MIN });
+  // A window that ended before the last of it: what was answered later is still open in it.
+  const r = replay(w, from, from + 90 * MIN);
+  assert.equal(r.positions.find((p) => p.id === "pos-2").obligations.open, 2);
+  assert.deepEqual(r.events.map(({ kind, at, position }) => [kind, at - from, position]), [["cleared", 20 * MIN, "pos-2"], ["opened", 60 * MIN, "pos-2"]]);
+  assert.equal(JSON.stringify(r).includes("again"), false, "an ask's own id names its debtor, so it is not sent");
+});
+
+test("a bot that checks in every minute does not fill the replay", () => {
+  const w = world();
+  const from = NOW - 120 * MIN;
+  for (let i = 0; i < 100; i += 1) logCheck(w.sql, "planner", from + i * MIN);
+  const checks = replay(w, from, NOW).events.filter((each) => each.kind === "checkin");
+  assert.ok(checks.length > 5 && checks.length < 12, `${checks.length} kept`);
+});
+
 test("the check-in log keeps every check-in, and a check-in writes it", () => {
   const sql = sqlite();
   const inbox = botInbox(sql, { now: () => NOW });
   inbox.check("planner", () => true, NOW - 20 * MIN);
   inbox.check("planner", () => true, NOW - 5 * MIN);
   inbox.seen("builder", NOW - 3 * MIN);
-  assert.deepEqual(checksBetween(sql, NOW - 60 * MIN, NOW), [
-    { bot: "planner", at: NOW - 20 * MIN },
-    { bot: "planner", at: NOW - 5 * MIN },
-    { bot: "builder", at: NOW - 3 * MIN },
-  ]);
+  const [from, to] = [NOW - 60 * MIN, NOW];
+  assert.deepEqual(checksOf(sql, "planner", from, to), [NOW - 20 * MIN, NOW - 5 * MIN]);
+  assert.deepEqual(checksOf(sql, "planner", from, to, 16 * MIN), [NOW - 20 * MIN], "one soon after the last is passed over");
+  assert.deepEqual(checksOf(sql, "builder", from, to), [NOW - 3 * MIN]);
+});
+
+test("a reader who may not open a note is not counted its clears, though another reader's count is kept", () => {
+  const w = world();
+  w.owed.open({ source: "mail", noteId: "note-open", thread: "t1", position: "pos-2", owedBy: "planner", at: NOW - 60 * MIN });
+  w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
+  const closed = (more) => read(w, more).positions.find((p) => p.id === "pos-2").obligations.closed7d;
+  assert.equal(closed({}), 1);
+  assert.equal(closed({ sees: (path) => path !== PATHS["note-open"] }), 0);
 });
 
 test("the object answers a replay only for a window it can rebuild", () => {
