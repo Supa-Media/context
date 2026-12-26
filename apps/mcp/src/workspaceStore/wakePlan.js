@@ -39,6 +39,8 @@ export function kindOf(task) {
   const step = task.step === undefined ? undefined : STEPS[String(task.step).toLowerCase()];
   if (task.kind === "doc" && step !== undefined) return step;
   if (task.kind === "project") {
+    // It waits on an overloaded bot, and this one is to hand it to a free one (`shareWork.js`).
+    if (task.overloaded) return "yours";
     // Its lowest owner is to assign it (`ownedProjects.js`), however far off the work is.
     if (task.unassigned === true && task.disposition === "actionable") return "yours";
     if (LATER.has(foldStatus(task.status))) return null;

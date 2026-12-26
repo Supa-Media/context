@@ -23,7 +23,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
-import { assigneeOf, ownedProjects } from "./ownedProjects.js";
+import { actingHolder, assigneeOf, isFinished, ownedProjects } from "./ownedProjects.js";
 import { roomNow } from "./projectRoom.js";
 import { isReadingOnce } from "./readOnce.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -56,9 +56,10 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
  *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, raisedNow?: () => (noteId: string | undefined, holder: string) => {to: string, ask: string} | null, arm?: () => void,
+ *   shared?: (bot: string, sees: (path: string) => boolean, roomFor: (bots: string[]) => any[], at: number) => any[],
  *   defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const meta0 = all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
   // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch
@@ -308,6 +309,13 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       // Counts only: how many project notes were read and how many are this bot's, for the check-in's own health.
       const together = isReadingOnce(sql) ? propsTogether(listed.slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees)) : null;
       const raised = raisedNow();
+      /** How much room each bot has, or each of `only`. */
+      const roomFor = (only = null) => {
+        const paths = listed.slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees);
+        const props = together ?? propsTogether(paths);
+        const directory = bots();
+        return roomNow({ projects: paths.map((path) => (props === null ? propsAt(path) : props.get(path) ?? null)), seats: seats(), mailOf: botMail, cardOf: (name) => directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null, only });
+      };
       const owned = ownedProjects(
         {
           projects: () => listed.slice(0, MAX_PROJECTS),
@@ -319,12 +327,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
           isKnown: (name) => botMail(name) !== null,
           ladder: ladderNow(),
           openStep,
-          roomFor: () => {
-            const paths = listed.slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees);
-            const props = together ?? propsTogether(paths);
-            const directory = bots();
-            return roomNow({ projects: paths.map((path) => (props === null ? propsAt(path) : props.get(path) ?? null)), seats: seats(), mailOf: botMail, cardOf: (name) => directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null });
-          },
+          roomFor: () => roomFor(),
           updatedAt,
           lifecycleDue,
         },
@@ -333,7 +336,14 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
         at,
       );
       console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
-      return owned;
+      // What waits on an overloaded bot, for this one to hand to a free one (`shareWork.js`).
+      return [...owned, ...shared(mail, sees, roomFor, at)];
+    },
+    /** The bot that holds the project at `path` now, by its mail name, or null: a person's, a finished one's, or nobody's. */
+    heldBy(path) {
+      const props = propsAt(path);
+      const name = props === null || isFinished(props.status) ? null : assigneeOf(props) ?? actingHolder(props, (each) => botMail(each) !== null);
+      return name === null ? null : botMail(name);
     },
     /**
      * The one holder of the project a note (a lifecycle sheet) sits in, as `bot` reads it: `{assignee, holds}`, or null

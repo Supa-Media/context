@@ -248,6 +248,8 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
   }
 
   return {
+    /** The bots looked at. */
+    bots: () => [...known],
     /** The runner was handed something for `bot`: it is one to look at from now on. */
     noted(bot, at = now()) {
       if (typeof bot !== "string" || bot === "" || !enabled() || !take(bot, at)) return;
@@ -285,11 +287,8 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
   };
 }
 
-/**
- * `bot`'s open rows, as `workWake` takes them: the list its next run would read, at its person's clearance. A row it can
- * move, and one that has waited `WAITED_MS` on somebody or something, for one try to unblock (`wakePlan.js`).
- */
-export async function openWork(store, bot, card, at, { reader = handleReader(store, store.commentPings, cardOwner(card), at) } = {}) {
+/** Every row of `bot`'s work list as its next run would read it, at its person's clearance, without counting as a check-in. */
+export async function workTasksNow(store, bot, card, at, { reader = handleReader(store, store.commentPings, cardOwner(card), at) } = {}) {
   const known = new Map();
   const sees = (path) => {
     if (!known.has(path)) known.set(path, reader(path) === true);
@@ -311,7 +310,15 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const projects = store.projectStalls?.owned?.(bot, sees, at) ?? [];
   const blocks = inbox.taskBlocks(bot, at);
   const sent = sentNeedingLook(store, bot, sees, at);
-  const tasks = (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
+  return (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
+}
+
+/**
+ * `bot`'s open rows, as `workWake` takes them: a row it can move, and one that has waited `WAITED_MS` on somebody or
+ * something, for one try to unblock (`wakePlan.js`).
+ */
+export async function openWork(store, bot, card, at, options = {}) {
+  const tasks = await workTasksNow(store, bot, card, at, options);
   const moves = tasks.filter((task) => movable(task, at));
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
   const open = [...moves, ...waits];
@@ -330,6 +337,9 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
     young: tasks.filter((task) => task.kind === "project" && !open.includes(task) && !dated.includes(task) && Number(task.since) > at - WAITED_MS).map((task) => task.id),
   };
 }
+
+/** The runner's own answer for a bot, or null when it does not say in time. */
+export const runnerStatus = (store, env, bot) => callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS });
 
 /** Tex's answer for a bot on its system, in the runner's words, or null when it does not say in time. */
 async function texStatus(store, env, bot, card) {
@@ -352,7 +362,7 @@ async function texStatus(store, env, bot, card) {
 export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
   return workWake(store.sql, {
     cardOf: (bot) => (managed(bot) || store.texBatch?.onTex(cardOf(bot)) ? cardOf(bot) : null),
-    statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
+    statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : runnerStatus(store, env, bot),
     workOf: (bot, card, at) => openWork(store, bot, card, at),
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
     enabled: () => workWakeOn(env),

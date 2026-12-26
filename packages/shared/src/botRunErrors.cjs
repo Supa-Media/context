@@ -1,5 +1,7 @@
 "use strict";
 
+const { MAX_HELPER_LIMIT } = require("./botRunner.cjs");
+
 const failures = new Map([
   ["encrypted", "Codex reported an encrypted content verification problem."],
   ["budget", "Codex reported a plan or budget limit."],
@@ -49,7 +51,7 @@ function helperCounts(value) {
   if (!value || typeof value !== "object") return;
   const {limit, started, running, peak, failed} = value;
   if (![limit, started, running, peak, failed].every(n => Number.isSafeInteger(n) && n >= 0) ||
-      limit < 1 || limit > 12 || running > peak || peak > limit || peak > started || failed + running > started) return;
+      limit < 1 || limit > MAX_HELPER_LIMIT || running > peak || peak > limit || peak > started || failed + running > started) return;
   // How many helpers each model started (`helperPool.mjs`): at most a few safe model ids, each count within started.
   const models = {};
   if (value.models && typeof value.models === "object") {
