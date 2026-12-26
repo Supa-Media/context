@@ -9,7 +9,7 @@
  * end"; dropping the `new_end` the gate writes into the held change fails "a held move".
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 
 import { calendarCopy, readCalendarChange, toolCalendarEvent } from "../src/tools/calendarWrite.js";
 import { calendarGate } from "../src/tools/calendarGate.js";
@@ -18,6 +18,8 @@ import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 
 const NO_END_CREATE = { action: "create", title: "Coffee with Rowan", start: "2026-11-27T12:00:00-05:00", calendar: "nora@example.com" };
 const NOW = Date.parse("2026-11-26T12:00:00Z");
+// The words leave the year out only while it is this year, and read that from the clock.
+mock.timers.enable({ apis: ["Date"], now: NOW });
 
 test("a create with no end runs Google Calendar's default hour, written in the start's offset, and says so", async () => {
   const read = readCalendarChange(NO_END_CREATE);
