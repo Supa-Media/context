@@ -328,6 +328,8 @@ export async function serveMachineCall(store, op, fields) {
         const sent = (await answer.clone().json()).ok === true;
         // An offline machine's run ends here; an online one ends with the runner's result.
         if (!sent && store.machines.run(fields.runId)?.state !== "ended") store.machines.end(fields.runId, { outcome: "cancelled", error: "cancelled while offline" });
+        // So does one its computer never answered for: nobody waits on a laptop that sleeps (`acceptWait.js`).
+        if (sent) await store.machineSockets.stopping(fields.runId);
         // Stopping a turn or a helper that already ended, or ended just now, is done, not refused.
         return isNode(store.machines.run(fields.runId)?.kind) ? Response.json({ ok: true }) : answer;
       }
