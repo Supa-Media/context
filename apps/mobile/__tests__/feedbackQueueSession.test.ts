@@ -265,12 +265,12 @@ describe("with nobody signing out", () => {
     expect(device.held.has(QUEUE_KEY)).toBe(false);
   });
 
-  test("the writer and the mark stay on the device", async () => {
+  test("the writer reaches the transport but the session mark stays on the device", async () => {
     const { queue } = openTab();
     await queue.enqueue(report("a", { writerId: "user_1" }));
     expect(JSON.parse(device.held.get(QUEUE_KEY)!)[0].writerId).toBe("user_1");
     await queue.drainQueue();
-    expect(mockShared.sent[0]).not.toHaveProperty("writerId");
+    expect(mockShared.sent[0]).toHaveProperty("writerId", "user_1");
     expect(mockShared.sent[0]).not.toHaveProperty("session");
   });
 
