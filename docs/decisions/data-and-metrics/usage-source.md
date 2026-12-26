@@ -162,8 +162,11 @@ chat brings people to Tex.*
   before the week is final reads as not having started a chat.
 - **It never costs the other sheets.** Convex allows one query 4,096 `db.get` and `db.query` calls and refuses all of it
   past that. The count runs last and stops at 3,800, the export's own calls included. The week it stops in and those
-  after it are not answered, so they keep the row they had, and the run fails saying the count is incomplete. It does
-  not say the next run reads the rest: each run starts again from the newest chats.
+  after it are not answered, so they keep the row they had.
+- **A cut count never writes a low number** (the Growth lead, 2026-12-24). It also stops at 2,000 chats or 5,000 usage
+  rows; what is left unread can belong to any week, so then no week is answered and every row stays as it was. A cut
+  guest count alone leaves the run partial, not failed, so the other sheets are not read further back and no stuck-sync
+  notice goes out. The run does not say the next one reads the rest: each starts again from the newest chats.
 - **Owners only and optional.** The run asks for the count only while the sheet is there, so removing
   `guest-chats.csv` turns it off on both sides.
 

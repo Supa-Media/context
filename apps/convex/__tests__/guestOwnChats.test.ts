@@ -202,8 +202,19 @@ describe("group-chat guests who start their own chat", () => {
     const read = (rows: number) => t.run(async (ctx) => await guestOwnChatWeeks(ctx, NOW, new Set(), rows));
     const [whole, short] = [await read(15), await read(14)];
     expect([whole.weeks[0]!.guests, whole.cut]).toEqual([15, false]);
-    expect([short.weeks[0]!.guests, short.cut]).toEqual([14, true]);
+    expect([short.weeks, short.cut]).toEqual([[], true]);
   });
+
+  test("past the most chats one count reads, no week is answered", async () => {
+    const t = setupTest();
+    await tags(t, await newChat(t, "oldest"), range(0, 6).map(phoneOf), 0);
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...fields } = (await ctx.db.query("textGroups").first())!;
+      for (const n of range(0, 2000)) await ctx.db.insert("textGroups", { ...fields, groupKey: `later-${n}` });
+    });
+    const { weeks, cut } = await t.run(async (ctx) => await guestOwnChatWeeks(ctx, NOW, new Set()));
+    expect([weeks, cut]).toEqual([[], true]);
+  }, 60_000);
 
   test("1,000 chats of 4 guests stay inside the calls one query may make, and the count says it was cut", async () => {
     const t = setupTest();

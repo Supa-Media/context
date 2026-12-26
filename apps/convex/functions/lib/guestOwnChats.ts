@@ -29,7 +29,7 @@ export const GUEST_WEEKS = 4;
 export const OWN_CHAT_DAYS = 7;
 /**
  * Most chats, newest first, and most usage rows of them all together, read for a count; past either the export says it was
- * cut. The rows share one limit because one query may read 32,000 documents, and past that it throws, which would stop
+ * cut and answers no week. The rows share one limit because one query may read 32,000 documents, and past that it throws, which would stop
  * every usage sheet and not just this one.
  */
 const MAX_CHATS = 2000;
@@ -97,7 +97,8 @@ function mondayOf(at: number): number {
 /**
  * The last `GUEST_WEEKS` weeks' counts, oldest first, leaving out `staff` (test and synthetic accounts among them).
  * `callsBefore` is what this query has already spent of `MAX_CALLS`. When that runs out the count is cut, and the week
- * it was on and those after it are not answered: a week nobody finished counting would read as a small one.
+ * it was on and those after it are not answered: a week nobody finished counting would read as a small one. Past
+ * `MAX_CHATS` or `maxRows` no week is answered, so the sheet keeps the rows it has (Growth lead, 2026-12-24).
  */
 export async function guestOwnChatWeeks(plain: QueryCtx, now: number, staff: ReadonlySet<Id<"users">>, maxRows = MAX_USAGE_ROWS, callsBefore = 0, accounts: Accounts = new Map()): Promise<{ weeks: GuestWeek[]; cut: boolean; calls: number; rowsLeft: number }> {
   const { ctx, made } = countCalls(plain, callsBefore);
@@ -105,6 +106,8 @@ export async function guestOwnChatWeeks(plain: QueryCtx, now: number, staff: Rea
   if (spent()) return { weeks: [], cut: true, calls: made(), rowsLeft: maxRows };
   const oldest = mondayOf(now) - (GUEST_WEEKS - 1) * 7 * DAY_MS;
   const { tags, cut, rowsLeft } = await firstTags(ctx, { from: oldest, bucketOf: mondayOf }, maxRows, spent);
+  // Chats or rows left unread can belong to any week, so every week would read too low: none is answered.
+  if (cut) return { weeks: [], cut: true, calls: made(), rowsLeft };
   const weeks: GuestWeek[] = [];
   for (let monday = oldest; monday <= now; monday += 7 * DAY_MS) {
     if (spent()) return { weeks, cut: true, calls: made(), rowsLeft };
@@ -119,7 +122,7 @@ export async function guestOwnChatWeeks(plain: QueryCtx, now: number, staff: Rea
     }
     weeks.push({ week: dayKey(monday), guests: hidden(guests), ownChat: hidden(ownChat), final: now >= monday + (7 + OWN_CHAT_DAYS) * DAY_MS });
   }
-  return { weeks, cut, calls: made(), rowsLeft };
+  return { weeks, cut: false, calls: made(), rowsLeft };
 }
 
 /**
