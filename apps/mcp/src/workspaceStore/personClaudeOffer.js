@@ -1,6 +1,10 @@
-/** A person's own Claude offer history. Not exposed as a person operation until
- * the authenticated Tex door can establish the source of each event. */
+/** A person's own Claude offer history. Internal object operations are not a
+ * Tex action; event provenance must be established before they are called. */
 import { recordClaudeOfferEvent } from "../tools/claudeOfferPolicy.js";
+
+// Internal person-object calls only. A caller must establish event provenance
+// before invoking RECORD; these operations are not a model or Tex action.
+export const CLAUDE_OFFER_OPS = Object.freeze({ GET: "person.claudeOffer.get", RECORD: "person.claudeOffer.record" });
 
 export function personClaudeOffer(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS claude_offer (id INTEGER PRIMARY KEY CHECK (id = 1), record TEXT NOT NULL)`);

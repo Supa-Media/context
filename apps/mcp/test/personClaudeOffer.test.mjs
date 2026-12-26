@@ -27,3 +27,32 @@ test("each person's offer is persistent, one-time and ordered", () => {
   assert.equal(other.get(), null);
   assert.throws(() => one.record("unknown", 103), TypeError);
 });
+
+test("internal offer operations pin the person and use the object's clock", async () => {
+  const { personRows } = await import("../src/workspaceStore/personRows.js");
+  const { servePersonCall } = await import("../src/workspaceStore/personServe.js");
+  const { CLAUDE_OFFER_OPS } = await import("../src/workspaceStore/personClaudeOffer.js");
+  const person = personRows(durableSql());
+  const rows = { pinWorkspace(id) { if (id !== "ws_one") { const e = new Error("wrong workspace"); e.name = "WorkspaceRowRefused"; throw e; } } };
+  const call = (op, fields, now = 100) => servePersonCall({ person, rows }, op, fields, now);
+  assert.deepEqual(await (await call(CLAUDE_OFFER_OPS.GET, { personalWorkspaceId: "ws_one" })).json(), { record: null });
+  assert.deepEqual(await (await call(CLAUDE_OFFER_OPS.RECORD, { personalWorkspaceId: "ws_one", event: "offered", at: 1 }, 100)).json(), { record: { offeredAt: 100 } });
+  assert.equal((await call(CLAUDE_OFFER_OPS.RECORD, { personalWorkspaceId: "ws_other", event: "yes" }, 101)).status, 422);
+  assert.equal((await call(CLAUDE_OFFER_OPS.RECORD, { personalWorkspaceId: "ws_one", event: "bogus" }, 101)).status, 422);
+  assert.deepEqual(await (await call(CLAUDE_OFFER_OPS.GET, { personalWorkspaceId: "ws_one" })).json(), { record: { offeredAt: 100 } });
+});
+
+test("the internal client always pins calls to its own workspace", async () => {
+  const { personAccessClient } = await import("../src/workspaceStore/personClient.js");
+  const calls = [];
+  const client = personAccessClient(async (op, fields) => {
+    calls.push({ op, fields });
+    return { record: { offeredAt: 100 } };
+  }, "ws_one");
+  await client.claudeOffer.get();
+  await client.claudeOffer.record("offered");
+  assert.deepEqual(calls, [
+    { op: "person.claudeOffer.get", fields: { personalWorkspaceId: "ws_one" } },
+    { op: "person.claudeOffer.record", fields: { personalWorkspaceId: "ws_one", event: "offered" } },
+  ]);
+});

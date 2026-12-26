@@ -7,6 +7,7 @@
 import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { FLAGS_OPS } from "./personFlags.js";
+import { CLAUDE_OFFER_OPS } from "./personClaudeOffer.js";
 import { PHONES_OPS } from "./personPhones.js";
 
 const TABLES = { reach: "reach", sharedToMe: "shared", connections: "connections" };
@@ -44,6 +45,12 @@ export function personAccessClient(ask, personalWorkspaceId) {
   access.flags = {
     put: async (record) => await call(FLAGS_OPS.PUT, { record }),
     get: async () => (await call(FLAGS_OPS.GET)).record ?? null,
+  };
+  // Only a trusted gateway action that established the event's source may
+  // write this record. Never pass model-supplied event claims through here.
+  access.claudeOffer = {
+    get: async () => (await call(CLAUDE_OFFER_OPS.GET)).record ?? null,
+    record: async (event) => (await call(CLAUDE_OFFER_OPS.RECORD, { event })).record ?? null,
   };
   // Phones that asked for alerts (`personPhones.js`): the app's four, by the hash of its own token, and a sign-out's.
   access.phones = {
