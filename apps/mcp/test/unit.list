@@ -15,6 +15,7 @@ test/askAnswerBy.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
 test/personHolds.test.mjs
+test/recentEvents.test.mjs
 test/workWake.test.mjs
 test/finishedAsks.test.mjs
 test/settleComment.test.mjs
@@ -425,6 +426,7 @@ test/dateStamp.test.mjs
 test/objectProjectIds.test.mjs
 test/projectIndex.test.mjs
 test/projectRows.test.mjs
+test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
 test/planningClose.test.mjs
@@ -753,6 +755,7 @@ test/decisionDelegation.test.mjs
 test/authorityBinding.test.mjs
 test/organizationFiles.test.mjs
 test/orgChartFromNotes.test.mjs
+test/orgTables.test.mjs
 test/positionActorLinks.test.mjs
 test/positionPaths.test.mjs
 test/organizationPermission.test.mjs
@@ -845,6 +848,12 @@ test/texSeatGrant.test.mjs
 test/oneKindOfBot.test.mjs
 test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
+test/texSeatWake.test.mjs
+test/texSeatSaverSave.test.mjs
+test/texSeatRun.test.mjs
+test/texSeatRunFollowUp.test.mjs
+test/texSeatAnvilReview.test.mjs
+test/texSeatRunObject.test.mjs
 test/texBatch.test.mjs
 test/texLimits.test.mjs
 test/texBots.test.mjs
@@ -863,10 +872,13 @@ test/botRunOnTex.test.mjs
 test/hasTable.test.mjs
 test/texAwayComputer.test.mjs
 test/texBotBox.test.mjs
+test/mailSearchNames.test.mjs
+test/texSeatAnswerDelivery.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/redMainMail.test.mjs
+test/indexWritesThroughStore.test.mjs
 test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
 test/serverForAll.test.mjs
@@ -878,3 +890,4 @@ test/loginCodex.test.mjs
 test/loginGithub.test.mjs
 test/settledReplies.test.mjs
 test/searchSplitFoundation.test.mjs
+test/searchStoreShadow.test.mjs

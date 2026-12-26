@@ -29,18 +29,19 @@ export function projectRowsCheck({ facts, textOf, updatedAt, lifecycleDue }) {
   }
 
   /**
-   * One check, if one is due. `listed` are the projects' note rows and `propsNow` answers their front matter by path as
+   * One check, if one is due. `list` answers the projects' note rows and `propsNow` answers their front matter by path as
    * a check-in reads it: a Map, a sealed or unreadable note absent, or null when it could not be asked.
    * `{compared, differ}`, or null when nothing was compared. Never throws into the check-in.
    */
-  return function check(listed, propsNow, at) {
+  return function check(list, propsNow, at) {
     if (typeof facts.projectRows !== "function" || at < notBefore) return null;
     notBefore = at + FILL_EVERY_MS;
     try {
       const rows = facts.projectRows({ open: false }, () => true);
       if (rows === null) return null;
       notBefore = at + CHECK_EVERY_MS;
-      const props = propsNow();
+      const listed = list();
+      const props = propsNow(listed);
       if (props === null) return null;
       const byPath = new Map(rows.map((row) => [row.path, row]));
       const differ = {};

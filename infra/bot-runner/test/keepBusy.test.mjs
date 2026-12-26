@@ -130,6 +130,11 @@ test("a project does not go round for ever, or come back when it is cancelled, p
   }
 });
 
+test("a snapshot says when the box has room for fewer threads than are free, and only then", (t) => {
+  const shot = (room) => snapshotOf(scratch(t, "keep-busy-room-"), { view: { tasks: [] }, forms: {}, jobs: {} }, { rows: [], people: [], limit: 6, late: false, room });
+  assert.deepEqual([0, 4, 6, null].map((room) => [shot(room).free, shot(room).room]), [[6, 0], [6, 4], [6, undefined], [6, undefined]]);
+});
+
 // ── The shipped loop, ledger and helper pool ──
 
 const TWO = [mail("a", "bot-x"), mail("b", "bot-y")];
@@ -157,4 +162,22 @@ test("a bot at its daily limit is started on nothing", linux, async (t) => {
   assert.equal(threadsOf(b).length, 1);
   writeFileSync(join(b.base, "thread-done"), "");
   await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+});
+
+test("with no room on the box, work can't be blocked for it, no turn is spent on it, and it starts when there is room", linux, async (t) => {
+  const block = `await tool("settle_work", { key: "b:1", outcome: "blocked", evidence: "the start was refused", waits_on: "helper", which: "the next free one", deadline: "2099-01-01" });`;
+  const b = await box(t, TWO, LOOK.replace(/ }$/, ` ${block} }`) + SETTLE);
+  // A box with room for one helper beside its heavy command.
+  const full = join(b.base, "one-fits.sh");
+  writeFileSync(full, "echo box_mib=4096; echo fit=1; echo counted_slots=1\n");
+  b.shell(runCommand(), { HEAVY_LOCK_SCRIPT: full });
+  await until(() => b.log("tools").some((line) => line.startsWith("settle_work")), "the block");
+  assert.match(b.log("tools").find((line) => line.startsWith("settle_work")), /If it waits on none of those, it isn't blocked/);
+  await sleep(1500);
+  assert.equal(threadsOf(b).length, 1);
+  assert.equal(b.wakes().filter(({ input }) => input.includes("You left")).length, 0);
+  writeFileSync(join(b.base, "thread-done"), "");
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+  assert.deepEqual([threadsOf(b).length, b.world.tasks.length], [2, 0]);
+  assert.ok(b.wakes().every(({ input }) => !input.includes("You left")));
 });

@@ -193,6 +193,10 @@ Built 2026-12-24 (`apps/mcp/src/botRunner/texBots.js`; the shapes are `texContra
   was reported lost, tried once more, and then shown as stopped. A turn whose computer goes away in the middle is still
   never repeated, as nobody can say what it did; mail it left open wakes the bot again as any open work does.
   `apps/mcp/test/texAwayComputer.test.mjs` holds this.
+- **It waits for its person's Approve the same way** (2026-12-26). A computer kept for bots starts one only as its person
+  approved its card and environment ([computer-logins](./computer-logins.md)). The gateway asks with the version it has now
+  before Tex is handed anything, because a turn refused there is over with its message read. What waits is offered again as
+  soon as they press Approve, and every 15 minutes besides. The bot page of such a bot has the Logins row, where Approve is.
 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the

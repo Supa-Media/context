@@ -93,10 +93,9 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
     listVault: async () => [],
     wait: async () => {},
   };
-  const ask = async (path, body, who = bot(), handle = who.actorUserId === KIM ? "@kim" : "@nora") => {
-    const response = await handleMachineJob(new Request(`${ORIGIN}/agent/machine/${path}`, { method: "POST", body: JSON.stringify(body) }), env, who, { path: `/agent/machine/${path}`, controlPlane, origin: ORIGIN, store: notesWorld.as(who, handle), now: () => w.clock.at, deps });
-    return await response.json();
-  };
+  const asked = async (path, body, who = bot(), handle = who.actorUserId === KIM ? "@kim" : "@nora") =>
+    await handleMachineJob(new Request(`${ORIGIN}/agent/machine/${path}`, { method: "POST", body: JSON.stringify(body) }), env, who, { path: `/agent/machine/${path}`, controlPlane, origin: ORIGIN, store: notesWorld.as(who, handle), now: () => w.clock.at, deps });
+  const ask = async (...args) => await (await asked(...args)).json();
   const helper = (fields = {}) => ({ workspaceId: WS, machineId: "mac_nora", kind: "helper", jobId: "thread_1", part: 1, tool: "claude", permission: "full", brief: "Count the receipts.", ...fields });
   const sent = (id = "mac_nora") => servers[id].sent.filter((frame) => ["assign", "message", "interrupt", "cancel", "checkRun"].includes(frame.type));
   /** The runner answers each message as it comes. */
@@ -110,7 +109,7 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
       if (frame.type === "checkRun") queueMicrotask(() => void w.frame(server, { type: "runState", runId: frame.runId, askId: frame.askId, state: "running", idleMs: 1200 }));
     };
   };
-  return { w, env, servers, notesWorld, controlPlane, deps, calls, live, bound, ops, ask, helper, sent, answering };
+  return { w, env, servers, notesWorld, controlPlane, deps, calls, live, bound, ops, ask, asked, helper, sent, answering };
 }
 
 test("a bot starts a helper on its person's computer, on a grant that is the bot's and that run's alone", async () => {
@@ -178,6 +177,18 @@ test("a helper's own grant, marked as a helper's, opens none of the routes, whil
 test("when the object can't say whose grant it is, nothing opens", async () => {
   const { ask, helper, sent, calls } = await setup({ given: { ok: false } });
   assert.deepEqual(await ask("assign", helper()), { ok: false, code: "server_error" });
+  assert.deepEqual([sent(), calls], [[], []]);
+});
+
+test("while the object can't say whose grant it is, a run already going is not called gone: the caller is told to ask again", async () => {
+  // What it cost (2026-12-26): a busy workspace answered one read with a 200 that said no. The caller took its live run
+  // for lost and gave the turn up, and its cancel got the same 200, so the run went on beside the next one.
+  const { asked, sent, calls } = await setup({ given: { ok: false } });
+  for (const path of ["run", "cancel", "status", "deliver"]) {
+    const response = await asked(path, { workspaceId: WS, runId: NO_RUN, messageId: "m1", text: "Hello." });
+    assert.equal(response.status, 503, path);
+    assert.deepEqual(await response.json(), { ok: false, code: "server_error" }, path);
+  }
   assert.deepEqual([sent(), calls], [[], []]);
 });
 

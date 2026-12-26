@@ -15,6 +15,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { TEX_TABLES } from "../texStore/objects.js";
 import { PERSON_TEX_KEY } from "./changeLog.js";
+import { ACCESS_HOMES } from "./access.js";
 import { GREP_JUDGE_ROWS } from "./grepHere.js";
 import { WorkspaceRowRefused } from "./rows.js";
 import { SEARCH_BUSY_MESSAGE } from "./searchOutbox.js";
@@ -27,6 +28,8 @@ export const MAX_AUTHORIZE_CANDIDATES = 500;
 export const MAX_READ_BACK_ITEMS = 100;
 /** Most bytes of note text one `ws.search.read` batch returns. */
 export const MAX_READ_BACK_BYTES = 4 * 1024 * 1024;
+/** Most raw bytes one `ws.search.read.piece` call returns (aligned with `CHUNK_BYTES`, ~1.33 MiB base64). */
+export const MAX_READ_BACK_PIECE_BYTES = 1024 * 1024;
 /** Most rows one `ws.search.rows` resync page returns. */
 export const MAX_RESYNC_ROWS = 500;
 
@@ -274,4 +277,130 @@ export function finalizeGrepRound({ authorized, roundsExhausted = false, nextCur
   const lastAuthorizedPath = typeof safe.at(-1)?.path === "string" ? safe.at(-1).path : null;
   const cursor = safeNext ?? (roundsExhausted ? lastAuthorizedPath : null);
   return { busy: false, notes: safe, cursor, incomplete: roundsExhausted };
+}
+
+const BASE64_SLICE = 0x8000;
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let at = 0; at < bytes.byteLength; at += BASE64_SLICE) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(at, at + BASE64_SLICE));
+  }
+  return btoa(binary);
+}
+
+/** Read byte slice `[offset, offset + length)` from a note's chunk rows without loading the whole note. */
+function readPieceBytes(sql, live, offset, length) {
+  const table = live.tex === 1 ? TEX_TABLES.chunks : "chunks";
+  const meta = all(sql.exec(`SELECT n, LENGTH(data) AS len FROM ${table} WHERE key = ? ORDER BY n`, live.key));
+  const totalSize = meta.reduce((sum, entry) => sum + Number(entry.len ?? 0), 0);
+  if (offset >= totalSize) return { bytes: new Uint8Array(0), totalSize };
+  const end = Math.min(totalSize, offset + length);
+  const parts = [];
+  let cursor = 0;
+  for (const entry of meta) {
+    const len = Number(entry.len ?? 0);
+    const next = cursor + len;
+    if (next <= offset) {
+      cursor = next;
+      continue;
+    }
+    if (cursor >= end) break;
+    const row = all(sql.exec(`SELECT data FROM ${table} WHERE key = ? AND n = ?`, live.key, Number(entry.n)))[0];
+    if (!row) break;
+    const data = asBytes(row.data);
+    const startIn = Math.max(0, offset - cursor);
+    const endIn = Math.min(data.byteLength, end - cursor);
+    parts.push(data.subarray(startIn, endIn));
+    cursor = next;
+  }
+  if (parts.length === 1) return { bytes: parts[0], totalSize };
+  const whole = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0));
+  let at = 0;
+  for (const part of parts) {
+    whole.set(part, at);
+    at += part.byteLength;
+  }
+  return { bytes: whole, totalSize };
+}
+
+/**
+ * Piece-by-piece read-back for oversized notes (> `MAX_READ_BACK_BYTES`), returning raw UTF-8 bytes
+ * as base64 so no single DO RPC payload exceeds the limit and multi-byte characters are decoded once
+ * after reassembly. Checks `expectedEtag` on every continuation piece so mid-copy edits restart cleanly.
+ * Encrypted notes are refused on piece 0 without returning bytes.
+ */
+export function readSearchPiece(
+  sql,
+  { rowId, offset = 0, length = MAX_READ_BACK_PIECE_BYTES, expectedEtag = null } = {},
+  { texReady = false, maxPieceBytes = MAX_READ_BACK_PIECE_BYTES } = {},
+) {
+  if (typeof rowId !== "string" || rowId === "") throw new WorkspaceRowRefused("piece read needs a rowId");
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new WorkspaceRowRefused("piece offset must be a non-negative integer");
+  const rawLen = length === undefined || length === null ? maxPieceBytes : length;
+  if (!Number.isSafeInteger(rawLen) || rawLen < 1) throw new WorkspaceRowRefused("piece length must be a positive integer");
+  if (expectedEtag !== undefined && expectedEtag !== null && typeof expectedEtag !== "string") {
+    throw new WorkspaceRowRefused("piece expectedEtag must be a string");
+  }
+  const live = liveNoteAt(sql, rowId, { texReady });
+  if (live === null) return { served: true, rowId, live: false };
+  if (typeof expectedEtag === "string" && expectedEtag !== live.etag) {
+    return { served: true, rowId: live.rowId, live: true, changed: true, path: live.path, etag: live.etag, tex: live.tex, size: live.size };
+  }
+  if (offset === 0 && isEncryptedAt(sql, live)) {
+    return { served: true, rowId: live.rowId, live: true, encrypted: true, changed: false, path: live.path, etag: live.etag, tex: live.tex, size: live.size, done: true };
+  }
+  const capped = Math.min(rawLen, maxPieceBytes);
+  const { bytes, totalSize } = readPieceBytes(sql, live, offset, capped);
+  const nextOffset = offset + bytes.byteLength;
+  return {
+    served: true,
+    rowId: live.rowId,
+    live: true,
+    encrypted: false,
+    changed: false,
+    path: live.path,
+    etag: live.etag,
+    tex: live.tex,
+    size: totalSize,
+    offset,
+    bytes: bytes.byteLength,
+    nextOffset,
+    done: nextOffset >= totalSize,
+    dataBase64: bytesToBase64(bytes),
+  };
+}
+
+/**
+ * Snapshot of the workspace's access rules and member/group metadata for `SearchStore`'s copied-rules
+ * pre-filter (design.md R1). This is strictly a pre-filter copy; `ws.search.authorize` remains the only
+ * access judge.
+ */
+export function readSearchRules(store, rows) {
+  const membersHome = store.members?.home?.() ?? null;
+  const groupNames = typeof store.members?.groupTokens === "function" ? [...store.members.groupTokens()] : [];
+  let members = null;
+  if (membersHome === ACCESS_HOMES.OBJECT && typeof store.members?.list === "function") {
+    members = [];
+    let after = null;
+    for (;;) {
+      const page = store.members.list("members", { after });
+      for (const entry of page.rows ?? []) {
+        members.push({
+          userId: String(entry.userId),
+          role: String(entry.role ?? "member"),
+          groups: Array.isArray(entry.groups) ? entry.groups.map(String) : [],
+        });
+      }
+      if (!page.next) break;
+      after = page.next;
+    }
+  }
+  return {
+    served: true,
+    member: rows.rules("member"),
+    guest: rows.rules("guest"),
+    membersHome,
+    groupNames,
+    members,
+  };
 }

@@ -238,9 +238,13 @@ export function workspaceMembers(sql, { rowGrants = null } = {}) {
  *
  * @returns {{scope: "private"|"team", tokens: Set<string>}|null}
  */
-export function judgedReader(members, { userId, scope, groups }) {
+export function judgedReader(members, { userId, scope, groups, seatRun = false }) {
   const member = members.member(userId);
   if (member === null) return null;
+  // A seat run (SUPA-254, Torvalds's review of #1796): Tex answering an ask to the person's assistant seat reads as a
+  // plain team member, with none of the person's groups and never as an owner, so a note shared only with a group the
+  // person is in stays shut. The person must still be a member here.
+  if (seatRun === true) return { scope: "team", tokens: new Set() };
   const own = members.groupTokens();
   const tokens = new Set((Array.isArray(groups) ? groups : []).filter((token) => typeof token === "string" && !own.has(token)));
   for (const group of member.groups) tokens.add(`@${group}`);

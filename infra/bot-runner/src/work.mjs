@@ -7,9 +7,10 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
-import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
+import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, roomIn, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { changeDone, goOn } from "./keepBusy.mjs";
+import { blockerOf } from "./blockers.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
 export { STEER_NOTICE, takeSteers };
 export { correctiveHint, inboxCode } from "./workHints.mjs";
@@ -291,12 +292,6 @@ function candidates(state) {
       rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
 }
 
-function validDeadline(value) {
-  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z)?$/.exec(value);
-  if (!match) return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(match[1]);
-}
 
 // Read a single atomic ledger snapshot. A changed assignment must never be
 // substituted for the version the orchestrator reviewed.
@@ -344,7 +339,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   const inbox = join(dir, "inbox");
   if (action === "snapshot") {
     const now = read(file);
-    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
+    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, room: roomIn(dir, now, now.helperLimit), late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
   }
   if (action === "budget") return budgetOf(dir, existsSync(file) ? read(file) : null);
   if (action === "wait") {
@@ -605,11 +600,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       if (action === "verified" && read(resultFile(job.group)).status !== "done") throw Error("Stale claim");
     }
     if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
-    if (action === "blocked") {
-      const [owner, condition, deadline, reference] = words.map(word => word.trim());
-      if (words.length !== 4 || !owner || !condition || !reference ||
-          !validDeadline(deadline)) throw Error("Blocker required");
-    }
+    const blocker = action === "blocked" ? blockerOf(words, { self: process.env.INBOX_BOT }) : null;
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     const route = state.jobs[id]?.route;
@@ -619,8 +610,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
     let saved = action === "verified" && route?.kind === "comment" ? await settleComment(call, id) : "";
     if (action === "blocked" && route?.kind !== "task") {
-      const deadline = words[2].trim();
-      const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);
+      const { due } = blocker;
       // Overdue holds get a short cooldown. External dependencies may change
       // without a Context revision, so recheck even long holds within a day.
       const now = Date.now();
@@ -629,7 +619,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       // The blocker is kept on the ask itself in Context (its inbox row and its obligation), where the office, the
       // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
       const [taskId, version] = id.split(":");
-      const on = words[0].trim().slice(0, 80);
+      const on = blocker.on.slice(0, 80);
       const keep = async (at, task = taskId) => {
         const answer = await call({ block: { id: task, version: at, on, until } });
         return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
