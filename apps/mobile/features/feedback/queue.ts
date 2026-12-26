@@ -1,7 +1,9 @@
-import { openStore } from "../offline/store";
 import { currentEpoch } from "../offline/epoch";
+import { currentAccount, homeOf } from "../offline/account";
+import { filedKey } from "../offline/filed";
+import { openDeviceStore, openStore, openStoreAs } from "../offline/store";
 import { base64ToBytes, reportCode, type FeedbackDraft } from "./model";
-import { FIRST_SESSION, endQueueSession, endingsHere, queueSession } from "./queueSession";
+import { FIRST_SESSION, SESSION_KEY, endQueueSession, endingsHere, queueSession } from "./queueSession";
 import { sendFeedbackReport, type SendResult } from "./transport";
 
 /**
@@ -9,17 +11,20 @@ import { sendFeedbackReport, type SendResult } from "./transport";
  *
  * Three reasons a report waits: the device is offline, the server said it is
  * past the day's limit, or the person pressed "Send later" after a failure.
- * All three put it in one queue, which `drainQueue` empties when the app
- * starts and whenever the device comes back online. A queued report leaves
- * the queue only once the server has taken it — or refused it for good, which
- * a report this app built should never be.
+ * Each waiting report is filed under the account that wrote it (`filed.ts`), so
+ * one account's queue is never counted, sent, cleared or shown to another. A
+ * queued report leaves the queue only once the server has taken it — or
+ * refused it for good, which a report this app built should never be.
  *
  * The limit is the server's (`functions/feedback.ts`): it counts across every
  * device, and this only keeps a report until the time the server named.
  *
- * Signing out deletes what is waiting (`forgetQueue`). Every report is kept
- * with the sign-in it was queued under, and nothing here sends, counts or
- * writes back a report whose sign-in has ended: see `queueSession.ts`.
+ * Signing out deletes what that account has waiting (`forgetQueue`). Every
+ * report is kept with the sign-in it was queued under, and nothing here sends,
+ * counts or writes back a report whose sign-in has ended: see `queueSession.ts`.
+ *
+ * Reports queued before this was filed by account sat on one shared key.
+ * `migrateLegacy` moves each to its writer, and deletes those with no writer.
  */
 
 const QUEUE_KEY = "context.feedback.queue.v1";
@@ -39,8 +44,18 @@ const listeners = new Set<Listener>();
 /** A report as the store holds it, with the sign-in it was queued under. */
 type QueuedReport = FeedbackDraft & { session?: string };
 
-async function readQueue(): Promise<QueuedReport[]> {
-  const store = openStore();
+/** The account a report belongs to: the one that had the form open. Null when none did. */
+function ownerOf(draft: Pick<FeedbackDraft, "writerId">): string | null {
+  return draft.writerId ? homeOf(draft.writerId) : null;
+}
+
+/** The account this device is signed in to, or null. */
+function signedIn(): string | null {
+  return homeOf(currentAccount());
+}
+
+async function readQueue(account: string): Promise<QueuedReport[]> {
+  const store = openStoreAs(account);
   const raw = await (store.getOrThrow ?? store.get)(QUEUE_KEY);
   const parsed: unknown = raw === null ? [] : JSON.parse(raw);
   if (!Array.isArray(parsed)) throw new Error("Invalid feedback queue");
@@ -63,14 +78,14 @@ function keepable(queue: QueuedReport[], session: string): QueuedReport[] {
     .map((item) => (belongsTo(item, session) ? { ...item, session } : item));
 }
 
-async function writeQueue(queue: QueuedReport[], session: string): Promise<void> {
-  const store = openStore();
+async function writeQueue(account: string, queue: QueuedReport[], session: string): Promise<void> {
+  const store = openStoreAs(account);
   if (queue.length === 0) {
     await store.remove(QUEUE_KEY);
   } else {
     await store.set(QUEUE_KEY, JSON.stringify(queue));
   }
-  tell(queue.filter((item) => belongsTo(item, session)).length);
+  if (account === signedIn()) tell(queue.filter((item) => belongsTo(item, session)).length);
 }
 
 function tell(count: number): void {
@@ -78,54 +93,116 @@ function tell(count: number): void {
 }
 
 /**
- * The only way the queue is written: read it, edit it, and write it back if
- * the sign-in it was read under has not ended. The store has no lock, so the
- * sign-in is asked for again after the write, and anything written back over a
- * sign-out is taken out again. Within this tab the edits take turns, so two at
- * once cannot each write back a queue without the other's.
+ * The only way an account's queue is written: read it, edit it, and write it
+ * back if the sign-in it was read under has not ended. The store has no lock,
+ * so the sign-in is asked for again after the write, and anything written back
+ * over a sign-out is taken out again. Within this tab the edits take turns, so
+ * two at once cannot each write back a queue without the other's. Resolves to
+ * whether the edit was kept.
  */
-function change(under: string, edit: (queue: QueuedReport[]) => QueuedReport[]): Promise<void> {
-  const mine = turn.then(() => changeNow(under, edit));
-  turn = mine.catch(() => {});
+function change(
+  account: string,
+  under: string,
+  edit: (queue: QueuedReport[], session: string) => QueuedReport[],
+): Promise<boolean> {
+  const mine = turn.then(() => changeNow(account, under, edit));
+  turn = mine.then(
+    () => {},
+    () => {},
+  );
   return mine;
 }
 
 let turn: Promise<void> = Promise.resolve();
 
 async function changeNow(
+  account: string,
   under: string,
-  edit: (queue: QueuedReport[]) => QueuedReport[],
-): Promise<void> {
-  const before = await readQueue();
-  if ((await queueSession()) !== under) return;
-  await writeQueue(edit(keepable(before, under)), under);
-  const after = await queueSession();
-  if (after !== under) await writeQueue(keepable(await readQueue(), after), after);
+  edit: (queue: QueuedReport[], session: string) => QueuedReport[],
+): Promise<boolean> {
+  const before = await readQueue(account);
+  if ((await queueSession(account)) !== under) return false;
+  await writeQueue(account, edit(keepable(before, under), under), under);
+  const after = await queueSession(account);
+  if (after === under) return true;
+  await writeQueue(account, keepable(await readQueue(account), after), after);
+  return false;
+}
+
+/**
+ * Moves reports queued on the old shared key to their writers' queues, and
+ * drops two kinds: a report whose sign-in had ended (it was deleted by signing
+ * out), and one with no writer, which nobody can send. Deleting those is what
+ * Sayo approved on Dec 25, 2026. A report of `dropping` is dropped too, for a
+ * sign-out clearing that account. The old key is removed only after every
+ * writer's queue has taken its reports, so a failure leaves them for the next
+ * call. Runs before each read and write, so a late write from an older tab is
+ * moved on the next one.
+ */
+async function migrateLegacy(dropping: string | null = null): Promise<void> {
+  const device = openDeviceStore();
+  const read = device.getOrThrow ?? device.get;
+  const raw = await read(QUEUE_KEY);
+  if (raw === null) return;
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error("Invalid feedback queue");
+  const legacyMark = (await read(SESSION_KEY)) ?? FIRST_SESSION;
+
+  const byAccount = new Map<string, QueuedReport[]>();
+  for (const item of parsed as QueuedReport[]) {
+    if ((item.session ?? FIRST_SESSION) !== legacyMark) continue;
+    const owner = ownerOf(item);
+    if (owner === null || owner === dropping) continue;
+    const { session: _previous, ...report } = item;
+    byAccount.set(owner, [...(byAccount.get(owner) ?? []), report]);
+  }
+
+  for (const [owner, reports] of byAccount) {
+    const under = await queueSession(owner);
+    const kept = await change(owner, under, (queue, session) => [
+      ...queue.filter((item) => !reports.some((r) => r.clientReportId === item.clientReportId)),
+      ...reports.map((report) => ({ ...report, session })),
+    ]);
+    if (!kept) return;
+  }
+  await device.remove(QUEUE_KEY);
+  await device.remove(SESSION_KEY);
 }
 
 export async function enqueue(draft: FeedbackDraft): Promise<void> {
-  await keep(draft, await queueSession());
+  await keep(draft);
 }
 
-function keep(draft: FeedbackDraft, session: string): Promise<void> {
-  return change(session, (queue) => [
+async function keep(draft: FeedbackDraft): Promise<void> {
+  const account = ownerOf(draft);
+  if (account === null) throw new Error("This report has no account, so it cannot be kept.");
+  await migrateLegacy();
+  const under = await queueSession(account);
+  await change(account, under, (queue, session) => [
     ...queue.filter((item) => item.clientReportId !== draft.clientReportId),
     { ...draft, session },
   ]);
 }
 
+/** Removes a report from the signed-in account's queue. */
 export async function discard(clientReportId: string): Promise<void> {
-  await discardUnder(clientReportId, await queueSession());
+  const account = signedIn();
+  if (account === null) return;
+  const under = await queueSession(account);
+  await change(account, under, (queue) => queue.filter((item) => item.clientReportId !== clientReportId));
 }
 
-function discardUnder(clientReportId: string, session: string): Promise<void> {
-  return change(session, (queue) => queue.filter((item) => item.clientReportId !== clientReportId));
+function discardUnder(clientReportId: string, account: string, session: string): Promise<boolean> {
+  return change(account, session, (queue) => queue.filter((item) => item.clientReportId !== clientReportId));
 }
 
-/** How many reports are waiting to go under this sign-in. */
+/** How many reports are waiting to go under the signed-in account. */
 export async function queuedCount(): Promise<number> {
-  const session = await queueSession();
-  return (await readQueue()).filter((item) => belongsTo(item, session)).length;
+  const account = signedIn();
+  if (account === null) return 0;
+  await migrateLegacy();
+  const session = await queueSession(account);
+  return (await readQueue(account)).filter((item) => belongsTo(item, session)).length;
 }
 
 export function onQueueChange(listener: Listener): () => void {
@@ -134,22 +211,31 @@ export function onQueueChange(listener: Listener): () => void {
 }
 
 /**
- * Delete every waiting report, for signing out and for deleting the account.
+ * Delete every waiting report of the signed-in account, for signing out and for
+ * deleting the account. Other accounts' reports on this device are left alone.
  *
  * The sign-in ends first, in this tab before this function yields, so a send
  * already under way stops at its next report and its answer writes nothing
  * back. Ending it and removing the queue are separate writes and either one is
- * enough, so one that fails does not undo the other. Answers how many keys are
- * still there; rejects when the store cannot say.
+ * enough, so one that fails does not undo the other. Answers how many reports
+ * are still there; rejects when the store cannot say.
  */
 export async function forgetQueue(): Promise<{ left: number }> {
-  const ended = endQueueSession();
+  const account = signedIn();
+  if (account === null) {
+    await migrateLegacy();
+    return { left: 0 };
+  }
+  const ended = endQueueSession(account);
   // An edit the store never answered must not hold up later ones.
   turn = Promise.resolve();
   tell(0);
-  await Promise.allSettled([ended, openStore().remove(QUEUE_KEY)]);
-  const keys = await openStore().keys();
-  return { left: keys.filter((key) => key === QUEUE_KEY).length };
+  const removed = openStoreAs(account).remove(QUEUE_KEY);
+  await Promise.allSettled([ended, removed]);
+  await migrateLegacy(account);
+  const keys = await openDeviceStore().keys();
+  const own = filedKey(account, QUEUE_KEY);
+  return { left: keys.filter((key) => key === own || key === QUEUE_KEY).length };
 }
 
 function deliver(draft: FeedbackDraft): Promise<SendResult> {
@@ -168,8 +254,8 @@ function deliver(draft: FeedbackDraft): Promise<SendResult> {
   });
 }
 
-async function holdUntil(draft: FeedbackDraft, notBefore: number, session: string): Promise<void> {
-  await change(session, (queue) =>
+function holdUntil(draft: FeedbackDraft, account: string, notBefore: number, session: string): Promise<boolean> {
+  return change(account, session, (queue) =>
     queue.some((item) => item.clientReportId === draft.clientReportId)
       ? queue.map((item) => (item.clientReportId === draft.clientReportId ? { ...item, notBefore } : item))
       : [...queue, { ...draft, notBefore, session }],
@@ -181,24 +267,27 @@ export async function submit(
   draft: FeedbackDraft,
   { online, now = Date.now() }: { online: boolean; now?: number },
 ): Promise<SubmitOutcome> {
-  // Asked before the send, so an answer that comes back after a sign-out is
-  // known to be late. Not waited for: a report can go with no store at all.
-  const session = queueSession();
-  session.catch(() => {});
   if (!online) {
-    await keep(draft, await session);
+    await keep(draft);
     return { kind: "offline" };
   }
+  const account = ownerOf(draft);
+  // The transport refuses a report with no writer, so there is nothing to send.
+  if (account === null) return { kind: "failed" };
+  // Asked before the send, so an answer that comes back after a sign-out is
+  // known to be late. Not waited for: a report can go with no store at all.
+  const session = queueSession(account);
+  session.catch(() => {});
   const result = await deliver(draft);
   switch (result.kind) {
     case "sent":
-      await discardUnder(draft.clientReportId, await session);
+      await discardUnder(draft.clientReportId, account, await session);
       return { kind: "sent", code: reportCode(result.eventId) };
     case "limited":
-      await holdUntil(draft, now + result.retryAfterMs, await session);
+      await holdUntil(draft, account, now + result.retryAfterMs, await session);
       return { kind: "limited" };
     case "rejected":
-      await discardUnder(draft.clientReportId, await session);
+      await discardUnder(draft.clientReportId, account, await session);
       return { kind: "rejected" };
     case "failed":
       return { kind: "failed" };
@@ -219,7 +308,7 @@ let draining: Drain | null = null;
  * Send what is waiting and due, oldest first. A failure stops the run — the
  * rest wait for the next chance; the day's limit holds the report that hit it
  * until the time the server named, and stops the run too. So does the sign-in
- * ending, here or in another tab.
+ * ending, here or in another tab, or the signed-in account changing.
  *
  * One run at a time, except that a run left over from before a sign-out never
  * holds up a later one.
@@ -252,15 +341,19 @@ async function sendWaiting(now: number): Promise<Stopped> {
   const epoch = currentEpoch();
   const endings = endingsHere();
   await openStore().remove(LEGACY_SENT_KEY).catch(() => {});
-  const session = await queueSession();
+  const account = signedIn();
+  if (account === null) return "done";
+  await migrateLegacy();
+  const session = await queueSession(account);
   const over = async () => {
-    const current = await queueSession();
+    const current = signedIn();
     // The two counters last: they change at once, and the store took a moment.
-    return current !== session || epoch !== currentEpoch() || endings !== endingsHere();
+    const mark = await queueSession(account);
+    return current !== account || mark !== session || epoch !== currentEpoch() || endings !== endingsHere();
   };
-  const waiting = await readQueue();
+  const waiting = await readQueue(account);
   if (waiting.some((item) => item.session !== undefined && item.session !== session)) {
-    await change(session, (queue) => queue);
+    await change(account, session, (queue) => queue);
   }
   for (const item of waiting) {
     if (!belongsTo(item, session)) continue;
@@ -269,10 +362,10 @@ async function sendWaiting(now: number): Promise<Stopped> {
     const result = await deliver(item);
     if (result.kind === "failed") return (await over()) ? "ended" : "done";
     if (result.kind === "limited") {
-      await holdUntil(item, now + result.retryAfterMs, session);
+      await holdUntil(item, account, now + result.retryAfterMs, session);
       return (await over()) ? "ended" : "done";
     }
-    await discardUnder(item.clientReportId, session);
+    await discardUnder(item.clientReportId, account, session);
   }
   return "done";
 }

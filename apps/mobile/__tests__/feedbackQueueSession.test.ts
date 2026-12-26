@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { KeyValueStore } from "../features/offline/memory";
+import { filedKey } from "../features/offline/filed";
 
 /**
  * The feedback queue across a sign-out: it is emptied, and it stays empty with
@@ -15,6 +16,10 @@ type SignOut = typeof import("../features/offline/signOut");
 type Epoch = typeof import("../features/offline/epoch");
 
 const QUEUE_KEY = "context.feedback.queue.v1";
+/** The signed-in account in every tab, and where its queue is kept on the device. */
+const ACCOUNT = "acct-a";
+const FILED = filedKey(ACCOUNT, QUEUE_KEY);
+const SESSION_KEY = "context.feedback.queue.v1.session";
 const SENT: Answer = { kind: "sent", eventId: "7f2c9a1b00112233445566778899aabb" };
 const LATER: Answer = { kind: "limited", retryAfterMs: 3_600_000 };
 
@@ -30,7 +35,14 @@ jest.mock("../features/feedback/transport", () => ({
     return mockShared.answer(report.clientReportId);
   },
 }));
-jest.mock("../features/offline/store", () => ({ openStore: () => mockShared.store }));
+jest.mock("../features/offline/store", () => {
+  const { filedStore } = jest.requireActual<typeof import("../features/offline/filed")>("../features/offline/filed");
+  return {
+    openStore: () => filedStore(mockShared.store),
+    openStoreAs: (account: string | null) => filedStore(mockShared.store, account),
+    openDeviceStore: () => mockShared.store,
+  };
+});
 jest.mock("../features/offline/mailStore", () => ({ openMailStore: () => mockShared.store }));
 
 /** A store that survives, and that can be told to refuse or never answer. */
@@ -57,6 +69,8 @@ let device: ReturnType<typeof deviceStore>;
 function openTab(): { queue: Queue; signOut: SignOut; epoch: Epoch } {
   let tab: { queue: Queue; signOut: SignOut; epoch: Epoch } | null = null;
   jest.isolateModules(() => {
+    const account = require("../features/offline/account") as typeof import("../features/offline/account");
+    account.setCurrentAccount(ACCOUNT);
     tab = {
       queue: require("../features/feedback/queue") as Queue,
       signOut: require("../features/offline/signOut") as SignOut,
@@ -67,7 +81,7 @@ function openTab(): { queue: Queue; signOut: SignOut; epoch: Epoch } {
 }
 
 function report(id: string, over: object = {}) {
-  return { clientReportId: id, message: "It jumped back", source: "menu" as const, screen: "/console/:context", ...over };
+  return { clientReportId: id, message: "It jumped back", source: "menu" as const, screen: "/console/:context", writerId: ACCOUNT, ...over };
 }
 
 function held(): { promise: Promise<Answer>; answer: (value: Answer) => void } {
@@ -101,7 +115,7 @@ describe("signing out with reports waiting", () => {
     };
     await queue.drainQueue();
     expect(sentIds()).toEqual([]);
-    expect(device.held.get(QUEUE_KEY)).toContain('"clientReportId":"a"');
+    expect(device.held.get(FILED)).toContain('"clientReportId":"a"');
   });
 
   test("empties the queue", async () => {
@@ -110,7 +124,7 @@ describe("signing out with reports waiting", () => {
     expect(await queue.queuedCount()).toBe(1);
     expect((await signOut.forgetReports()).verdict).toBe("cleared");
     expect(await queue.queuedCount()).toBe(0);
-    expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(FILED)).toBe(false);
     await queue.drainQueue();
     expect(sentIds()).toEqual([]);
   });
@@ -129,7 +143,7 @@ describe("signing out with reports waiting", () => {
     first.answer(SENT);
     await run;
     expect(sentIds()).toEqual(["a"]);
-    expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(FILED)).toBe(false);
   });
 
   test("an answer that arrives afterwards changes nothing", async () => {
@@ -141,7 +155,7 @@ describe("signing out with reports waiting", () => {
     await signOut.forgetReports();
     first.answer(LATER);
     await direct;
-    expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(FILED)).toBe(false);
 
     await queue.enqueue(report("b"));
     const second = held();
@@ -151,7 +165,7 @@ describe("signing out with reports waiting", () => {
     await signOut.forgetReports();
     second.answer(LATER);
     await run;
-    expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(FILED)).toBe(false);
   });
 
   test.each([SENT, { kind: "rejected" } as const])("a late direct $kind cannot discard a new session's matching report", async (answer) => {
@@ -194,7 +208,7 @@ describe("signing out with reports waiting", () => {
     first.answer(LATER);
     await run;
     expect(sentIds()).toEqual(["a"]);
-    expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(FILED)).toBe(false);
   });
 
   test("offline, the clear made when the session ends covers what came in between", async () => {
@@ -205,7 +219,7 @@ describe("signing out with reports waiting", () => {
     await signOut.forgetReports();
     await queue.drainQueue();
     expect(sentIds()).toEqual([]);
-    expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(FILED)).toBe(false);
   });
 
   test("a removal that fails is reported, and the queue still counts as empty", async () => {
@@ -241,14 +255,14 @@ describe("signing out with reports waiting", () => {
     device.trouble.remove = undefined;
     await queue.drainQueue();
     expect(sentIds()).toEqual([]);
-    expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(FILED)).toBe(false);
   });
 
   test("the whole sign-out reports the worse of its two clears", async () => {
     const { queue, signOut } = openTab();
     await queue.enqueue(report("a"));
     const real = device.store.remove;
-    device.store.remove = (key) => (key === QUEUE_KEY ? Promise.reject(new Error("no")) : real(key));
+    device.store.remove = (key) => (key === FILED ? Promise.reject(new Error("no")) : real(key));
     expect((await signOut.forgetForSignOut()).verdict).toBe("left-behind");
   });
 });
@@ -269,15 +283,16 @@ describe("after a sign-out", () => {
     expect(await queue.queuedCount()).toBe(0);
   });
 
-  test("a report with no mark is left as it is", async () => {
+  test("a report an older tab wrote on the old shared key after a sign-out is dropped, never sent", async () => {
     const { queue, signOut } = openTab();
     await signOut.forgetReports();
     device.held.set(QUEUE_KEY, JSON.stringify([report("old")]));
+    device.held.set(SESSION_KEY, "ended-before-update");
     await queue.enqueue(report("b"));
     expect(await queue.queuedCount()).toBe(1);
     await queue.drainQueue();
     expect(sentIds()).toEqual(["b"]);
-    expect(JSON.parse(device.held.get(QUEUE_KEY)!)).toEqual([report("old")]);
+    expect(device.held.has(QUEUE_KEY)).toBe(false);
   });
 });
 
@@ -289,15 +304,15 @@ describe("with nobody signing out", () => {
     expect(await queue.queuedCount()).toBe(2);
     await queue.drainQueue();
     expect(sentIds()).toEqual(["old", "new"]);
-    expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(FILED)).toBe(false);
   });
 
   test("the writer reaches the transport but the session mark stays on the device", async () => {
     const { queue } = openTab();
-    await queue.enqueue(report("a", { writerId: "user_1" }));
-    expect(JSON.parse(device.held.get(QUEUE_KEY)!)[0].writerId).toBe("user_1");
+    await queue.enqueue(report("a", { writerId: ACCOUNT }));
+    expect(JSON.parse(device.held.get(FILED)!)[0].writerId).toBe(ACCOUNT);
     await queue.drainQueue();
-    expect(mockShared.sent[0]).toHaveProperty("writerId", "user_1");
+    expect(mockShared.sent[0]).toHaveProperty("writerId", ACCOUNT);
     expect(mockShared.sent[0]).not.toHaveProperty("session");
   });
 

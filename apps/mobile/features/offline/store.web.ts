@@ -163,3 +163,14 @@ function deviceStore(): KeyValueStore {
 export function openStore(): KeyValueStore {
   return filedStore(deviceStore());
 }
+
+/** The same store as one account sees it. Throws with no account: a record cannot be filed under nobody. */
+export function openStoreAs(account: string | null): KeyValueStore {
+  if (account === null) throw new Error("No account is signed in, so nothing can be filed under one.");
+  return filedStore(deviceStore(), account);
+}
+
+/** The device's store with everybody's records in it, for the few places that must see every account's. */
+export function openDeviceStore(): KeyValueStore {
+  return deviceStore();
+}
