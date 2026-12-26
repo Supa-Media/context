@@ -336,7 +336,9 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   // A session that says it has no tools would go on believing it.
   if (blind) { if (session.id) models.drop(session.id, prepared, env); Object.assign(session, { id: null, context: 0, total: null, recaps: [] }); saveSession(); }
   const failed = fails > 0 || blind;
-  emit(JSON.stringify({ type: "result", subtype: blind ? "error_no_tools" : failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
+  emit(JSON.stringify({ type: "result", subtype: blind ? "error_no_tools" : failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}),
+    // How its last Codex turn ended, for the run's log and note (`scripts.js` `terminalFailure`): this row is written after the turn's own.
+    ...(fails > 0 && harness === "codex" ? { codexTurn: last.cut ? "cut" : "failed", error: { message: String(last.error ?? "").slice(0, 2000) } } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
   return { turns, failed, usage };
 }
 

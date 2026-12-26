@@ -12,6 +12,7 @@
  * full of long work still answers. A person's other computers keep their slots.
  */
 
+import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
 
 const { WEIGHT_MB } = nodeRunner;
@@ -110,3 +111,9 @@ export function fitsMemory(machine, live, ask) {
 
 /** Whether memory alone holds it: its runner keeps each run to its size. Any other has its slots too. */
 export const heldByMemoryAlone = (machine) => countedByMemory(machine) && machine.facts.sizedRuns === true;
+
+/**
+ * Whether the usual `dayMs` or `weekMs` counts on a machine. Run time adds up over every run at once, so 25 of them would
+ * use the usual day in ten minutes: a machine held by its memory alone skips it. A limit its owner set holds.
+ */
+export const countsTime = (machine, key) => !(heldByMemoryAlone(machine) && machine.limits[key] === protocol.DEFAULT_LIMITS[key]);

@@ -93,6 +93,9 @@ on the afternoon of 2026-12-25 about 12% of the helpers the bots may run were ru
   somebody has it. The gateway logs each block that reaches it from a runner's bot as `work_block`: which
   choice, the name, until when, and whether it was kept or handed over (`apps/mcp/src/orient/blockLog.js`). One the list
   refuses never leaves the box, so only the run's session note has it.
+- **A row whose project a thread is on isn't blocked, it is given to that thread** (`settle_work`). On 2026-12-26, 4 of 50
+  blocks waited on work the bot's own thread was doing. The block stands for a person's or an urgent row, a check of the
+  work, and once the thread has ended.
 - **A wake says how many threads the box has room for** (`room`) when that is fewer than the limit leaves free. With none,
   the loop spends no turn asking for starts: it tries again every minute and when a thread ends.
 

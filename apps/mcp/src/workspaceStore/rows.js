@@ -10,6 +10,7 @@
  */
 
 import { forgetCardsLeft } from "./actorLinks.js";
+import { botCardRowsReplaced } from "./botCards.js";
 import { orgRowsReplaced } from "./orgTables.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
 import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
@@ -462,6 +463,7 @@ export function workspaceRows(sql) {
       // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
       forgetCardsLeft(sql);
       orgRowsReplaced(sql);
+      botCardRowsReplaced(sql);
       return { staged: page.length, swapped: true, rows: staged.length };
     },
     /** Live rows counted, and a SHA-256 over them in id order, so a copy can be compared without pulling every row. */
@@ -592,9 +594,12 @@ export function workspaceRows(sql) {
     },
     /**
      * The live file rows within `depth` levels of `prefix`, and the front notes one level below them (`manifest.js`
-     * `withinDepth`), jumping over what is deeper (`levelRows.js`), in no order and from `after` on. The caller judges and orders them.
+     * `withinDepth`), jumping over what is deeper (`levelRows.js`), in no order and from `after` on: from the kept list in one go,
+     * else from the rows a page at a time. The caller judges and orders them.
      */
     filesWithin(prefix, depth, after = null) {
+      const kept = files.within(prefix, depth, after);
+      if (kept !== null) return kept;
       const { columns, out } = FILE_SHAPES.LISTED;
       const named = (paths) =>
         all(sql.exec(`SELECT ${columns} FROM ws_rows INDEXED BY ws_rows_live_files WHERE gone = 0 AND kind = 'file' AND path IN (SELECT value FROM json_each(?))`, JSON.stringify(paths))).map(out);

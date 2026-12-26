@@ -283,6 +283,19 @@ for (const token of ["priv-token", "team-token"]) {
     assert.ok(!tools.some(t => t.name === "create_link") && tools.some(t => t.name === "send_email"), "the team connection has fewer tools");
     assert.deepEqual(absentNames("Use the create_link tool", tools), ["create_link"]);
   }
+  for (const name of ["send_email", "save_email_draft"]) {
+    const fields = tools.find(t => t.name === name).inputSchema.properties;
+    for (const field of ["in_reply_to", "forward"]) {
+      if (token === "team-token") assert.doesNotMatch(fields[field].description, /email search|search for it/i, `${name}.${field}`);
+      else assert.match(fields[field].description, /email search/i, `${name}.${field}`);
+    }
+  }
+  const badEmailResult = await call("fetch", { id: "email:invalid" }, token);
+  assert.equal(badEmailResult.isError, true);
+  const badEmail = text(badEmailResult);
+  assert.match(badEmail, /email:<address>\/<id>/);
+  if (token === "team-token") assert.doesNotMatch(badEmail, /search first|email search/i);
+  else assert.match(badEmail, /search first/i);
   const about = tools.find(t => t.name === "orient").inputSchema.properties.about.description;
   for (const topic of TOPICS) assert.ok(about.includes(topic), topic);
   assert.equal(about, `${TOPICS.join(", ")}, or the name of one exposed tool. Omit for the workspace overview.`, "a topic added to orient is added to TOPICS, so it is called here");
@@ -501,6 +514,11 @@ const replyLine = commentList.split("\n").at(-1);
 assert.equal(replyLine, `  reply: reply_to_comment { path: "${NOTED}", thread: "k7f2", text } · resolve: resolve_comment { path: "${NOTED}", thread: "k7f2" }`);
 assert.deepEqual(staleNames(replyLine), []);
 assert.match(text(await toolListComments(commentStore)), /reply: write \{ action: "comment"/, "other clients keep their own names");
+// A check-in and a holder answer, over the endpoint itself (`checkInChatgpt.test.mjs` has a bound bot's lines).
+for (const args of [{ for: "Forge", check: true }, { for: "Forge" }]) {
+  const said = text(await call("orient", args));
+  assert.deepEqual(staleNames(said), [], said);
+}
 const orientation = await call("orient");
 assert.deepEqual(staleNames(text(orientation)), [], "orient");
 assert.ok(!orientation.isError, text(orientation));

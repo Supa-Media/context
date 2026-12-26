@@ -14,6 +14,10 @@ team reader's whole listing went from about 108 ms to 4, and the one copy is abo
   reads the notes since the last before it answers, inside a transaction too. No writer has anything to call.
 - **Each note carries a random mark.** SQLite gives a rolled-back note's number out again, so a number alone would hide
   a rollback. Where the last note taken is missing or has another mark, the rows are read again.
+- **Only a listing of the whole tree loads it**: the app's whole tree (`ws.rows.tree`) or an agent listing with no folder
+  and no `depth`, which would read every row anyway. A listing with a `depth`, a page of a walk and one folder's subtree
+  use the list once it is there and never load it, the top level included: they read tens of rows, and loading reads
+  every one. So after a restart the rows answer until the first whole listing (2026-12-25).
 - **An answer about a reader is kept under everything it was worked out from**: the parsed rules object (a new one
   whenever the stored text differs, which every call checks), the reader's scope and names (worked out on every call),
   and the path. Nothing is dropped by a message that could be missed.

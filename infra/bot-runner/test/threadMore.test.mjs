@@ -206,3 +206,30 @@ test("a row given to a thread that then failed goes back on the list, and is nev
   b.world.tasks = [];
   await until(() => existsSync(join(b.dir, "exit")), "the run's end");
 });
+
+// ── Blocking ──
+
+test("a row is not blocked while a thread is on its project: that thread is given it", async () => {
+  const settle = async (extra = {}, { ended = false, refuse = null, env = ON, outcome = "blocked" } = {}) => {
+    const ran = [];
+    const answer = await callTool("settle_work", { key: "a:1", outcome, evidence: "the plan needs a date", waits_on: "person", which: "@ada", deadline: "2099-01-01" }, { dir: "/nowhere", env, gh: async () => ({ ok: true, out: "" }), work: async (list) => {
+      if (list[0] === "snapshot") return { ok: true, out: JSON.stringify({ people: [], work: [row("a", extra)], rest: [], threads: [{ id: "t-1", ended, keys: ["z:1"] }] }) };
+      ran.push(list);
+      return refuse && list[0] === "add" ? { ok: false, error: refuse } : { ok: true, out: "" };
+    } });
+    return { answer, ran, did: ran.map(([action]) => action) };
+  };
+  const given = await settle({ with: "t-1" });
+  assert.deepEqual([given.answer.ok, given.did, given.ran[0][1], given.ran[0].at(-1)], [true, ["add"], "t-1", "a:1"]);
+  assert.match(given.ran[0][2], /blocked on person @ada: the plan needs a date/);
+  assert.match(given.answer.text, /^Not blocked: t-1 is on that project/);
+  const full = await settle({ with: "t-1" }, { refuse: "That thread has as many rows as one takes. Start another thread for these." });
+  assert.deepEqual([full.answer.ok, full.did], [false, ["add"]], "left on the list");
+  // The block stands with no thread on it, one that has ended, a person's or an urgent row, or a check of the work.
+  const blocked = ["claim", "blocked"];
+  for (const extra of [{}, { with: "t-1", from: "@ada" }, { with: "t-1", urgent: true }, { with: "t-1", step: "qa" }]) assert.deepEqual((await settle(extra)).did, blocked, JSON.stringify(extra));
+  assert.deepEqual((await settle({ with: "t-1" }, { ended: true })).did, blocked);
+  assert.deepEqual((await settle({ with: "t-1" }, { refuse: "That thread has ended." })).did, ["add", ...blocked]);
+  assert.deepEqual((await settle({ with: "t-1" }, { env: { ...ON, THREAD_MORE: "0" } })).did, blocked, "switched off");
+  assert.deepEqual((await settle({ with: "t-1" }, { outcome: "done" })).did, ["claim", "verified"]);
+});
