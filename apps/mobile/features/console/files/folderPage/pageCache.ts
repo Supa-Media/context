@@ -40,7 +40,7 @@ import type { FileEntry } from "../types";
 import type { PanelBody } from "./panel/usePanelBody";
 import { forgetCopiesOf, forgetEmptied, orForget } from "./pageCacheForget";
 import { ancestorsOf, cacheOf, changed, keep, keepForTab, pageCacheGeneration, peek, savedMark, type FolderRead, type SourceCache } from "./pageCacheStore";
-import { behindIndex, forgetAllIndexed, rememberNamed } from "./projects/indexedLifecycles";
+import { behindIndex, rememberNamed } from "./projects/indexedLifecycles";
 
 export { forgetSourcePages } from "./pageCacheForget";
 export { ancestorsOf, forgetPageCache, pageCacheGeneration, pageCacheVersion, subscribePageCache, tabKeyOfBody, withoutText, type FolderRead } from "./pageCacheStore";
