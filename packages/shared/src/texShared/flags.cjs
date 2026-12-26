@@ -376,11 +376,11 @@ const FLAGS = Object.freeze({
     expires: "2026-12-31",
     defaultOn: false,
   },
-  // Off until the owner of SUPA-256 says what signing out does with another account's waiting reports.
+  // SUPA-256 (Torvalds, 2026-12-26): others' waiting reports stay. A person turns this on after deploy.
   "feedback.keep-others-on-sign-out": {
     guarded: true,
     label: "Signing out keeps others' unsent reports",
-    description: "Signing out deletes only the signed-out account's waiting feedback reports; another account's wait for its own sign-in. Off: signing out deletes every waiting report.",
+    description: "Signing out deletes only the signed-out account's waiting feedback reports; another account's wait for its own sign-in. If the app cannot tell who is signing out, or the device cannot save the others' even without pictures, every waiting report is deleted. Off: signing out deletes every waiting report.",
     added: "2026-12-26",
     expires: "2027-01-02",
   },

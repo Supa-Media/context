@@ -21,6 +21,14 @@ import type { KeyValueStore } from "../features/offline/memory";
  *   the second clear forgets that the first kept others' reports             1
  *   a save is not checked against the sign-in afterwards                     4
  *   a failed send is saved under the sign-in read after it                   2
+ *
+ * With `signOutWithWork.test.ts`:
+ *
+ *   an unnamed sign-out keeps everything while the flag is on                1
+ *   an unnamed sign-out counts no report to warn about                       1
+ *   the second clear looks the account up again                              3
+ *   the sign-out flow's second clear is not marked as finishing              1
+ *   a full device is not retried without pictures                            1
  */
 
 type Answer = { kind: "sent"; eventId: string } | { kind: "limited"; retryAfterMs: number } | { kind: "failed" };
@@ -189,7 +197,7 @@ describe("signing out with another account's report waiting", () => {
     // The second clear, after the session has really ended and nobody is named.
     mockAccount = null;
     queue.setKeepOtherReports(false);
-    await queue.forgetQueue();
+    await queue.forgetQueue({ finishing: true });
     expect(storedIds()).toEqual(["theirs", "unknown"]);
     mockAccount = "ada";
     await openTab().drainQueue();
@@ -248,6 +256,48 @@ describe("signing out with another account's report waiting", () => {
     release.open();
     await Promise.all([edit, cleared]);
     expect(storedIds()).toEqual(["theirs", "unknown"]);
+  });
+
+  test("if the app cannot tell who is signing out, all are counted and all are deleted", async () => {
+    const queue = openTab();
+    queue.setKeepOtherReports(true);
+    await threeWaiting(queue);
+    mockAccount = null;
+    // Counted, so the person is warned before they go.
+    expect(await queue.queuedCount()).toBe(3);
+    expect(await queue.forgetQueue()).toEqual({ left: 0 });
+    expect(held.has(QUEUE_KEY)).toBe(false);
+    await queue.forgetQueue({ finishing: true });
+    mockAccount = "ada";
+    await openTab().drainQueue();
+    expect(mockSent).toEqual([]);
+  });
+
+  test("the second clear deletes what the writer saved while the session was ending", async () => {
+    const queue = openTab();
+    queue.setKeepOtherReports(true);
+    await threeWaiting(queue);
+    await queue.forgetQueue();
+    await queue.enqueue(report("while-ending", "ada"));
+    mockAccount = null;
+    await queue.forgetQueue({ finishing: true });
+    expect(storedIds()).toEqual(["theirs", "unknown"]);
+  });
+
+  test("a full device keeps the others' words and drops their pictures", async () => {
+    const queue = openTab();
+    queue.setKeepOtherReports(true);
+    const screenshot = { base64: "AAAA", contentType: "image/png" };
+    await queue.enqueue(report("mine", "ada"));
+    await queue.enqueue({ ...report("theirs", "grace"), screenshot });
+    const set = mockStore.set;
+    mockStore.set = async (key, value) => {
+      if (value.includes("screenshot")) throw new Error("full");
+      return set(key, value);
+    };
+    expect(await queue.forgetQueue()).toEqual({ left: 0 });
+    expect(storedIds()).toEqual(["theirs"]);
+    expect(stored()[0]).not.toHaveProperty("screenshot");
   });
 
   test("a store that cannot be read is never reported as cleared", async () => {

@@ -24,6 +24,7 @@ import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transpor
  * With `feedback.keep-others-on-sign-out` on, signing out deletes only the
  * signed-out account's reports. The rest are marked `kept`, which outlives the
  * sign-in: each waits for its own account, and one naming none is never sent.
+ * When the app cannot tell who is signing out, everything is deleted.
  */
 
 const QUEUE_KEY = "context.feedback.queue.v1";
@@ -44,8 +45,8 @@ const listeners = new Set<Listener>();
 type QueuedReport = FeedbackDraft & { session?: string; kept?: true };
 
 let keepOthers = false;
-/** Whether this tab's last sign-out kept others' reports, for the second clear once nobody is named. */
-let keptLast = false;
+/** Whose reports the last sign-out deleted, null for everyone's: what `finishing` repeats. */
+let deleted: string | null = null;
 
 /** The flag, handed in by the host: this module is also used where no hook runs. */
 export function setKeepOtherReports(on: boolean): void {
@@ -147,8 +148,9 @@ export async function discard(clientReportId: string): Promise<void> {
 /** How many reports are waiting to go under this sign-in: the ones signing out would delete. */
 export async function queuedCount(): Promise<number> {
   const session = await queueSession();
+  const only = keepOthers ? feedbackAccount() : null;
   return (await readQueue()).filter(
-    (item) => belongsTo(item, session) && (!keepOthers || item.account === feedbackAccount()),
+    (item) => belongsTo(item, session) && (only === null || item.account === only),
   ).length;
 }
 
@@ -166,11 +168,11 @@ export function onQueueChange(listener: Listener): () => void {
  * enough, so one that fails does not undo the other. Answers how many keys are
  * still there; rejects when the store cannot say.
  */
-export async function forgetQueue(): Promise<{ left: number }> {
-  // Read before anything yields: whose reports this sign-out deletes.
-  const signedOut = keepOthers || keptLast ? feedbackAccount() : null;
-  const keeping = keepOthers || (keptLast && signedOut === null);
-  keptLast = keeping;
+export async function forgetQueue({ finishing = false }: { finishing?: boolean } = {}): Promise<{ left: number }> {
+  // Read before anything yields: whose reports this sign-out deletes. By the
+  // time it is finishing nobody is named, so it repeats what it decided.
+  const only = finishing ? deleted : keepOthers ? feedbackAccount() : null;
+  deleted = only;
   const ended = endQueueSession();
   const underWay = turn;
   // An edit the store never answered must not hold up later ones.
@@ -178,13 +180,13 @@ export async function forgetQueue(): Promise<{ left: number }> {
   tell(0);
   await Promise.allSettled([
     ended,
-    keeping ? deleteOnly(signedOut, underWay) : openStore().remove(QUEUE_KEY),
+    only === null ? openStore().remove(QUEUE_KEY) : deleteOnly(only, underWay),
   ]);
-  if (keeping) {
+  if (only !== null) {
     // Not `readQueue`: a store that cannot say must reject, never read as cleared.
     const raw = await openStore().get(QUEUE_KEY);
     const stayed = raw === null ? [] : (JSON.parse(raw) as QueuedReport[]);
-    return { left: stayed.some((item) => signedOut !== null && item.account === signedOut) ? 1 : 0 };
+    return { left: stayed.some((item) => item.account === only) ? 1 : 0 };
   }
   const keys = await openStore().keys();
   return { left: keys.filter((key) => key === QUEUE_KEY).length };
@@ -194,17 +196,25 @@ export async function forgetQueue(): Promise<{ left: number }> {
  * Delete `account`'s reports and mark the rest `kept`. The queue is read at
  * once, because an edit still under way drops every report of the sign-in that
  * just ended when it finishes; what is written after it puts the others back.
- * If they cannot be written, everything goes: deleting is what was asked for.
+ * If they cannot be written even without pictures, everything goes: deleting
+ * is what was asked for.
  */
-async function deleteOnly(account: string | null, underWay: Promise<void>): Promise<void> {
+async function deleteOnly(account: string, underWay: Promise<void>): Promise<void> {
   const store = openStore();
   const reading = readQueue();
   await underWay;
   const others = (await reading)
-    .filter((item) => account === null || item.account !== account)
+    .filter((item) => item.account !== account)
     .map((item): QueuedReport => ({ ...item, kept: true }));
   if (others.length === 0) return store.remove(QUEUE_KEY);
-  await store.set(QUEUE_KEY, JSON.stringify(others)).catch(() => store.remove(QUEUE_KEY));
+  try {
+    await store.set(QUEUE_KEY, JSON.stringify(others));
+  } catch {
+    // Usually the storage quota, as in `writeQueue`.
+    await store
+      .set(QUEUE_KEY, JSON.stringify(others.map(({ screenshot: _dropped, ...rest }) => rest)))
+      .catch(() => store.remove(QUEUE_KEY));
+  }
 }
 
 function deliver(draft: FeedbackDraft): Promise<SendResult> {
