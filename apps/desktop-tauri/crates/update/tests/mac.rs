@@ -166,9 +166,9 @@ fn finds_the_app_a_program_is_in() {
 
 /// The way back, with nothing made up but the current version: the signed app,
 /// told it is older than it is, replaces itself with the newest release on
-/// GitHub. Run it while that is an Electron one.
+/// GitHub. The newest release may use a different app shell from this one.
 #[test]
-fn the_signed_app_takes_the_last_electron_release() {
+fn the_signed_app_takes_the_current_release() {
     let Ok(installed) = std::env::var("CONTEXT_SIGNED_APP") else {
         eprintln!("skipped: CONTEXT_SIGNED_APP is not set");
         return;
@@ -193,9 +193,22 @@ fn the_signed_app_takes_the_last_electron_release() {
         now,
     );
     let found = updater.check(now);
-    assert!(matches!(found, Found::Downloaded { .. }), "{found:?}");
+    let Found::Downloaded { version, .. } = found else {
+        panic!("expected a downloaded release, got {found:?}");
+    };
     assert!(updater.install().unwrap());
-    assert!(installed
-        .join("Contents/Frameworks/Electron Framework.framework")
-        .exists());
+    let output = std::process::Command::new("/usr/bin/plutil")
+        .args(["-extract", "CFBundleShortVersionString", "raw", "-o", "-"])
+        .arg(installed.join("Contents/Info.plist"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "the installed app has no readable version"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        version.to_string(),
+        "the update did not replace the installed app with the release it downloaded"
+    );
 }
