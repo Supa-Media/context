@@ -38,7 +38,7 @@
  *    (`projectSheets.js` `lifecycleOf`); in shadow, `lifecycleCheck` names up to `LIFECYCLE_CHECKS` lifecycles it
  *    would have served, for the gateway to compare with the sheets as stored.
  *    With `sheets: false` an answer from the index carries no lifecycle and none is looked for: the projects alone.
- *  - `{ask: "areaProjects", area}` → `{projects: [{path, status, owner, area}]}`: what serves one area, from the projects table.
+ *  - `{ask: "areaProjects", area}` → `{paths}`: the projects that serve one area, from the projects table.
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
@@ -229,20 +229,17 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
     },
 
     /**
-     * `{ask: "areaProjects", area}` → `{projects: [{path, status, owner, area}]}`: every project the reader may see whose
-     * page says `area:` this folder or one inside it, finished ones too, from the projects table. Not served when the
-     * table cannot answer for certain.
+     * `{ask: "areaProjects", area}` → `{paths}`: every project the reader may see whose page's `area:` could be this folder
+     * or one inside it, finished ones too, from the projects table. A list is kept joined there and its first item is the
+     * area, so a name with a comma may come too: the caller reads the lines themselves (`orient/areaProjects.js`). Not
+     * served when the table cannot answer for certain.
      */
     areaProjects({ area } = {}, sees) {
       const asked = typeof area === "string" && area.length <= PATH_LENGTH ? areaKey(area) : "";
       if (asked === "") return { served: false };
-      const serves = (said) => {
-        const key = areaKey(said);
-        return key === asked || key.startsWith(`${asked}/`);
-      };
-      const rows = this.projectRows({ open: false, area: serves }, sees);
-      if (rows === null) return { served: false };
-      return { served: true, projects: rows.map((row) => ({ path: row.path, status: row.status, owner: row.owner, area: row.area })) };
+      const under = (said) => said === asked || said.startsWith(`${asked}/`) || said.startsWith(`${asked},`);
+      const rows = this.projectRows({ open: false, area: (said) => under(areaKey(said)) || under(areaKey(String(said ?? "").split(",")[0])) }, sees);
+      return rows === null ? { served: false } : { served: true, paths: rows.map((row) => row.path) };
     },
 
     /** The rows of the projects `ids` or `paths` name, finished ones too; null as `projectRows` is. */

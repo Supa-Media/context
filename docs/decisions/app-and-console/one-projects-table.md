@@ -33,8 +33,8 @@ status, priority, due, look_again, progress, owner, assignee, builder, area, ask
   changed on purpose: a next step that only a lifecycle sheet says is left out for a reader who may not open the sheet.
 
 - **The projects of an area come from the rows** (`orient { area }`, `orient/areaProjects.js`; SUPA-476): one ask,
-  `areaProjects`, answers the rows whose `area:` is that folder or one inside it, sub-projects too, and only the front
-  notes of the folders above them are read, for their status words. The gateway judges each path again. The answer also
+  `areaProjects`, names the projects whose `area:` is that folder or one inside it, sub-projects too, and only their
+  front matter and that of the folders above them is read, for their status words. The gateway judges each path again. The answer also
   stopped listing the whole workspace: it lists the area's own folder, the areas folder's `about.md` notes and first
   three levels, and the metric notes; the roster (`orient { about: "roster" }`) lists the seats and the bots' cards.
   Two things differ from reading every note: a project whose only front note is an `overview.md`, `index.md` or

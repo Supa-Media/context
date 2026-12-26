@@ -152,10 +152,17 @@ function seatLines(seat, inheritedFrom) {
   return lines;
 }
 
+/** Every folder above one, nearest first. */
+function foldersAbove(folder) {
+  const out = [];
+  for (let at = folder; at.includes("/"); out.push(at)) at = at.slice(0, at.lastIndexOf("/"));
+  return out;
+}
+
 /**
  * What `orient { area }` reads from the tree. Where the workspace's object lists, that is the area's own folder, the areas
  * folder's `about.md` notes and first three levels (the seats above, the person cards, a Scorecard's sheet) and the
- * metric notes, never the whole tree. Elsewhere, and while the authority preview needs the policies, the whole listing.
+ * metric notes, and for a folder above those its own notes (its owner may be inherited), never the whole tree. Elsewhere, and while the authority preview needs the policies, the whole listing.
  */
 async function areaEntries(store, scope, rules, overrides, area, jobs) {
   const { areas, projects, data } = jobs?.jobs ?? {};
@@ -163,7 +170,13 @@ async function areaEntries(store, scope, rules, overrides, area, jobs) {
     return await visibleEntries(store, scope, rules, overrides);
   }
   try {
-    const lists = await Promise.all([folderEntries(store, area), folderEntries(store, areas, { only: "abouts", depth: 3 }), ...(data ? [folderEntries(store, `${data}/metrics`)] : [])]);
+    const above = foldersAbove(area).filter((folder) => folder !== areas && !folder.startsWith(`${areas}/`));
+    const lists = await Promise.all([
+      folderEntries(store, area),
+      folderEntries(store, areas, { only: "abouts", depth: 3 }),
+      ...above.map((folder) => folderEntries(store, folder, { depth: 1 })),
+      ...(data ? [folderEntries(store, `${data}/metrics`)] : []),
+    ]);
     const byKey = new Map(lists.flat().map((entry) => [entry.key, entry]));
     return [...byKey.values()].filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
   } catch {
@@ -186,11 +199,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
   if (under.length === 0) return toolError(`No area at ${area}/ that this connection can see. orient with no area shows the map.`);
 
   // The seat, and the owner inherited from the nearest area above that names one.
-  const above = [];
-  for (let at = area; at.includes("/"); ) {
-    at = at.slice(0, at.lastIndexOf("/"));
-    above.push(`${at}/about.md`);
-  }
+  const above = foldersAbove(area).map((folder) => `${folder}/about.md`);
   const visibleAbove = above.filter((path) => entries.some(({ key }) => key === path));
   const areasRoot = jobs?.jobs?.areas ?? area.split("/")[0];
   const props = await propsOf(store, [`${area}/about.md`, ...visibleAbove, ...personCards(entries, areasRoot)]);
@@ -222,7 +231,8 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
     .filter((name) => name !== AREA_MAIL_FOLDER && name !== "routines")
     .sort();
   const projectsRoot = jobs?.jobs?.projects ?? (entries.some(({ key }) => key.startsWith("projects/")) ? "projects" : null);
-  const projects = await attachedProjects(store, { projectsRoot, area, sees: (path) => isVisibleTextFile(path, scope, rules, overrides), listed: async () => (await visibleEntries(store, scope, rules, overrides, [projectsRoot])) ?? [] });
+  const projects = await attachedProjects(store, { projectsRoot, area, sees: (path) => isVisibleTextFile(path, scope, rules, overrides), listed: () => visibleEntries(store, scope, rules, overrides, [projectsRoot]) });
+  if (projects === null) return toolError("This workspace's map cannot be read just now; try again shortly.");
 
   const now = Date.now();
   const parts = [`# Area: ${titleOf(area)} (\`${area}/\`)`];
