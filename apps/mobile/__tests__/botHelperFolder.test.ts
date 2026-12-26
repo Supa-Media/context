@@ -130,6 +130,12 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
     const names = async (from: FolderListSource) => (await othersEnvironments(from, "bots/nora/steve-jobs/about.md", notes)).map((each) => each.name);
     expect(await names(source)).toEqual(["lin/research"]);
     expect(await names({ ...source, load: async (at, ...rest) => (at.startsWith("bots/lin") ? null : source.load(at, ...rest)) })).toEqual([]);
+    // Lin left the workspace: the notes are still there, and lend nothing.
+    const people = (...values: string[]) => ({ ...source, searchOwners: async () => ({ people: values.map((value) => ({ value, name: value, isMe: false })), agents: [], truncated: false }) }) as FolderListSource;
+    expect(await names(people("@nora"))).toEqual([]);
+    expect(await names(people("@nora", "@lin"))).toEqual(["lin/research"]);
+    // A very large workspace names its people without handles, so nobody can be told apart; a run asks again.
+    expect(await names(people("Nora"))).toEqual(["lin/research"]);
     expect(await othersEnvironments(source, "projects/steve-jobs/about.md", notes)).toEqual([]);
   });
 
