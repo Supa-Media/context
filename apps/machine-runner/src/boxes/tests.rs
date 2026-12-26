@@ -255,9 +255,59 @@ fn what_only_podman_may_delete_is_deleted_by_podman() {
     std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
     mode(&podman, 0o755);
     STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
-    delete(&folder);
+    assert!(delete(&folder));
     STAND_IN.with(|s| *s.borrow_mut() = None);
     assert!(!folder.exists());
+}
+
+// Threat: "a run's files can't be deleted, and its conversation, the only copy, is deleted in their place".
+#[test]
+fn a_conversation_outlives_a_home_that_can_not_be_deleted() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let (d, state) = state();
+    let one = opened(&state, json!({ "runId": "run_1" }));
+    let folder = one.folder.clone();
+    std::fs::create_dir_all(folder.join("home/.claude/projects")).unwrap();
+    std::fs::write(folder.join("home/.claude/projects/said"), "hello").unwrap();
+    std::fs::write(folder.join("home/work/code"), "x").unwrap();
+    one.keep("s-1");
+    // The run's folder itself is shut, so `chmod` on what is in it opens nothing: `home` stays whatever is tried.
+    // A stand-in for podman says it deleted it, and did not.
+    let podman = d.path().join("podman");
+    std::fs::write(&podman, "#!/bin/sh\nexit 0\n").unwrap();
+    mode(&podman, 0o755);
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
+    delete(&folder.join("tmp"));
+    std::fs::create_dir(folder.join("kept")).unwrap();
+    mode(&folder, 0o500);
+    if std::fs::create_dir(folder.join("root")).is_ok() {
+        // Root may write anywhere, so nothing is ever left for it.
+        STAND_IN.with(|s| *s.borrow_mut() = None);
+        return;
+    }
+    let cleared = [
+        only_the_conversation(&folder),
+        only_the_conversation(&folder),
+    ];
+    let home_left = folder.join("home").exists();
+    let said = std::fs::read_to_string(folder.join("kept/.claude/projects/said"));
+    mode(&folder, 0o700);
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+
+    assert_eq!(cleared, [false, false]);
+    assert!(home_left);
+    assert_eq!(said.unwrap(), "hello", "kept through a second try too");
+    // Once it can be deleted, the next try finishes the job.
+    assert!(only_the_conversation(&folder));
+    assert!(!folder.join("home/work").exists());
+    assert!(!folder.join("kept").exists());
+    assert_eq!(
+        std::fs::read_to_string(folder.join("home/.claude/projects/said")).unwrap(),
+        "hello"
+    );
 }
 
 // Seen on the first server: after a restart mid-run, all the run had written stayed for a week.
