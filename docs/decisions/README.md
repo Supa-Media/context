@@ -258,7 +258,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every change ends with its outcome, as data](./gateway-protocol/change-outcomes.md)
 - [Orient again with `since`, and only what changed comes back](./gateway-protocol/orient-since.md)
 - [Each workspace draws orient's map in its own object](./gateway-protocol/orient-map-in-object.md)
-- [A bot's check-in and its card](./gateway-protocol/check-in-one-trip.md)
+- [A bot's check-in is one trip to its workspace object](./gateway-protocol/check-in-one-trip.md)
 - [A note is read inside its workspace object in one call](./gateway-protocol/note-read-in-object.md)
 - [The gateway runs beside its workspace objects](./gateway-protocol/gateway-placement.md)
 - [An edit's row lookup carries the note's Markdown](./gateway-protocol/edit-lookup-body.md)
@@ -269,7 +269,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [What an AI client reads is kept, in the customer's bucket](./gateway-protocol/stored-reads.md)
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
-- [What a bot's check-in costs](./gateway-protocol/check-in-reads-once.md)
+- [A bot's check-in looks each thing up once](./gateway-protocol/check-in-reads-once.md)
 - [A handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
 
 ## [Markdown forms](./forms.md)

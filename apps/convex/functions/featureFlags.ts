@@ -16,7 +16,7 @@ import { recordAdminAudit } from "./lib/adminFns/audit";
 import { toConvexError } from "./lib/adminFns/errors";
 import { getAuthUserId } from "./lib/signedIn";
 import { FLAGS, FLAG_DUE_DAYS, daysLeft, isFlagId, todayOf } from "@context/shared/src/flags.cjs";
-import { flagIds, flagsFor } from "./lib/featureFlags";
+import { flagIds, flagsFor, switchedOff } from "./lib/featureFlags";
 import { applyFlagSetting, membersOf, pushTo } from "./lib/featureFlagModes";
 import { flagChanges, flagConnections, flagsFromConnectionHandler, markConnection, undoOf } from "./lib/flagConnections";
 import { describePerson, personNamed } from "./lib/featureFlagPeople";
@@ -120,7 +120,7 @@ export const listFlags = query({
         expires: flag.expires,
         daysLeft: left,
         due: left <= FLAG_DUE_DAYS,
-        mode: row?.mode ?? (flag.defaultOn ? ("everyone" as const) : ("off" as const)),
+        mode: switchedOff(id) ? ("off" as const) : (row?.mode ?? (flag.defaultOn ? ("everyone" as const) : ("off" as const))),
         updatedAt: row?.updatedAt ?? null,
         people: await Promise.all(named.filter((r) => r.flagId === id).map((r) => describePerson(ctx, r.userId))),
         groups: groups

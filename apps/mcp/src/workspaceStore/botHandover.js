@@ -174,14 +174,20 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
      * `[{note, thread, from, to, why, at}]`. With `keep` they stay untold and carry their `id`, for `told` once an
      * answer shows them; without it (flag `mcp.handover-told-after` off) they are marked told when handed here. Why: a sender learns where its ask went,
      * once, and never from a note it may not read (agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`).
+     * `again`: the rows an earlier try of this same check-in told, whose answer was lost (`checkTries.js`); `onTold`
+     * hears the rows told now.
      */
-    noticesFor(sender, sees = () => true, { keep = false } = {}) {
+    noticesFor(sender, sees = () => true, { again = [], onTold = (_ids) => {}, keep = false } = {}) {
       const name = mailJoinName(sender);
       if (name === "") return [];
-      const shown = all(sql.exec("SELECT * FROM ws_bot_handovers WHERE sender = ? AND told_at IS NULL ORDER BY at, id", name))
+      const retold = again.length === 0 ? [] : all(sql.exec("SELECT * FROM ws_bot_handovers WHERE id IN (SELECT value FROM json_each(?)) AND sender = ? AND told_at IS NOT NULL ORDER BY at, id", JSON.stringify(again), name));
+      const shown = [...retold, ...all(sql.exec("SELECT * FROM ws_bot_handovers WHERE sender = ? AND told_at IS NULL ORDER BY at, id", name))]
         .filter((row) => sees(row.note))
         .slice(0, NOTICES_AT_ONCE);
-      if (!keep) for (const row of shown) sql.exec("UPDATE ws_bot_handovers SET told_at = ? WHERE id = ?", now(), row.id);
+      if (!keep) {
+        onTold(shown.map((row) => row.id));
+        for (const row of shown) sql.exec("UPDATE ws_bot_handovers SET told_at = ? WHERE id = ?", now(), row.id);
+      }
       return shown.map((row) => ({ ...(keep ? { id: Number(row.id) } : {}), note: row.note, thread: row.thread ?? null, from: row.from_bot, to: row.to_bot, why: row.why, at: Number(row.at) }));
     },
 

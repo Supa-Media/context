@@ -75,16 +75,17 @@ async function sweepTogether(store, bots, paths, budgetMs, behind = null) {
 
 /**
  * @param {any} store the session's store, with `objectBots` (`store/objectBots.js`)
- * @param {{now?: () => number, budgetMs?: number, holdMs?: number}} [options]
+ * @param {{now?: () => number, budgetMs?: number, holdMs?: number, stale?: string[]|null}} [options] `stale`: the sheets,
+ *   where the object has just named them (`workspaceStore/serveBotCheckIn.js`)
  * @returns {Promise<number>} sheets handed over
  */
-export async function sweepLifecycles(store, { now = Date.now, budgetMs = SWEEP_BUDGET_MS, holdMs = SWEEP_HOLD_MS } = {}) {
+export async function sweepLifecycles(store, { now = Date.now, budgetMs = SWEEP_BUDGET_MS, holdMs = SWEEP_HOLD_MS, stale = null } = {}) {
   const bots = store?.objectBots;
   if (typeof bots?.lifecycleStale !== "function" || typeof bots.lifecycleSaved !== "function" || typeof store.get !== "function") return 0;
   const started = now();
   let handed = 0;
   try {
-    const paths = await bots.lifecycleStale();
+    const paths = stale ?? await bots.lifecycleStale();
     if (paths.length === 0) return 0;
     if (store.orientBatchedReads === true && typeof store.oneRead === "function") {
       // Only where the rest can go on behind the response: without `defer`, a shorter hold would only drop more of it.
