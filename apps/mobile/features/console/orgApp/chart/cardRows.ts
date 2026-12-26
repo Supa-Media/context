@@ -25,7 +25,10 @@ const bareOf = (look: "rings" | "color") => (look === "rings" ? 5 + RING + 5 + 8
 function widthOf(area: OrgArea, number: readonly [string, string] | null, { look, nameOf, textWidth }: RowsInput): { bare: number; word: number } {
   const bare = bareOf(look) + textWidth(nameOf(area), 500);
   if (number === null) return { bare, word: 0 };
-  return { bare: bare + 5 + textWidth("·", 400) + 5 + textWidth(number[0], 600) + textWidth(number[1], 400), word: textWidth(` ${shortName(area.metrics[0]!)}`, 400) + 2 };
+  // Numbers are drawn with every digit the same width, which is a 4's in the app's font; a 1 measured as itself is
+  // too narrow, and the area's name was cut to make up for it.
+  const drawn = (text: string, weight: 400 | 600) => textWidth(text.replace(/\d/g, "4"), weight);
+  return { bare: bare + 5 + drawn("·", 400) + 5 + drawn(number[0], 600) + drawn(number[1], 400), word: drawn(` ${shortName(area.metrics[0]!)}`, 400) + 2 };
 }
 
 /**
