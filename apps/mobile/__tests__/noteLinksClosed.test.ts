@@ -57,7 +57,7 @@ describe("links to notes on a page that opens no other note", () => {
 
   test("a press on it opens nothing", () => {
     const { opened, press } = mount(true);
-    press(".cm-note-link-closed");
+    press(".cm-note-link-closed .cm-lp-link");
     expect(opened).toEqual([]);
   });
 
