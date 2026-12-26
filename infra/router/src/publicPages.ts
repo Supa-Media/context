@@ -312,7 +312,7 @@ export function renderMcpPageHtml(): string {
 /** Below 880 wide, a link's tap area is at least 44px (UI guide, section 5). */
 const GUIDE_CSS =
   "@media (max-width:879px){nav{display:flex;flex-wrap:wrap;column-gap:20px;font-size:0}" +
-  "nav a{display:flex;align-items:center;min-height:44px;font-size:16px}main a{display:inline-block;padding:9px 0}main li > a:only-child{display:block}}\n";
+  "nav a{display:flex;align-items:center;min-height:44px;font-size:16px}main a{padding:9px 0}main li > a:only-child{display:block}}\n";
 
 export const GUIDES_TITLE = "Context guides: one set of notes for you, your team and your AI";
 export const GUIDES_DESCRIPTION =
