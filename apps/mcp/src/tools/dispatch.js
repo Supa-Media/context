@@ -39,6 +39,7 @@ import { toolMailArchive } from "./mailArchive.js";
 import { toolAsks } from "./asks.js";
 import { toolMailPins } from "./mailPins.js";
 import { toolDataSync } from "./dataSync.js";
+import { toolUsagePools } from "./usagePools.js";
 import { toolManageMembers } from "./members.js";
 import { toolManageUsername } from "./username.js";
 import { toolSetArea } from "./notes/setArea.js";
@@ -513,6 +514,9 @@ async function runTool(name, args, store, scope, options = {}) {
     case "data_sync":
       // The routed caller's session (`tools/session.js` passes it for this tool only), never a caller's own `options.session`.
       return toolDataSync(store, args, options.session);
+    case "usage_pools":
+      // The routed caller's session, as `data_sync` gets it: its flags, role and egress ledger.
+      return toolUsagePools(store, scope, rules, overrides, args, options.session);
     case "set_area":
       // The routed caller's session too, for `bot_run` (`botRunner/mcpAct.js`) and `run_routine` (`routineRunNow.js`).
       return toolSetArea(store, scope, rules, overrides, args, options.session);

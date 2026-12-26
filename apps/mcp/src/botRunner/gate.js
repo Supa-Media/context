@@ -1,4 +1,5 @@
 import { flagOn } from "../flags.js";
+import { orderForPlan, usageAssignmentFor } from "../usagePools/runnerPlan.js";
 /**
  * The gateway's side of a bot runner run (`projects/bot-runner`, SUPA-208), for the runner Worker alone: a named
  * entrypoint (`BotRunnerGate` in `index.js`) with no public URL, reached only through the runner's service binding.
@@ -279,13 +280,17 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: it moves to the
   // end, after the ranked fallbacks. Otherwise the card's own harness goes first, then the fallbacks in their order.
   // A runner that rests each sign-in by itself says `resting` instead (`signInSteps.js`).
-  const order = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
+  const carded = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
+  // An applied usage plan re-orders that chain (SUPA-240, flag `finance.usage-pools`). Never on a refresh: a going run
+  // keeps the sign-in and model it started on.
+  const assignment = body.step === undefined ? await usageAssignmentFor({ store, session, readNote, bot: body.bot }) : null;
+  const planned = orderForPlan({ order: carded, primary, assignment, resting: body.fallback === true || !primaryReady });
   const environmentSignIns = environment !== null && environmentSignInsOn(env);
-  const chosen = await chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null,
+  const chosen = await chooseSignIn({ order: planned.order, primary: planned.primary, prefer: planned.prefer, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null,
     openers: { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle }, limitUsd, log });
   if (chosen.refused) return end(chosen.refused.reason, chosen.refused.extra);
   const { settings, adapter, credential, signIn, step, more } = chosen;
-  const fellBack = settings !== primary;
+  const fellBack = settings.harness !== primary.harness;
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bindRetried(() => bind(store, { bot: body.bot, name: card.name }), wait);
   // A workspace still unreachable after the retries is busy, not a sign-in the person can fix.
@@ -309,7 +314,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
   // What its person calls that sign-in (`accounts:` in the environment's note), for the runner's log and its kept days.
   const accountLabel = environment?.accounts?.[step] ?? null;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), ...(planned.prefer ? { usagePool: assignment.pool } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
