@@ -603,7 +603,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
             ? `joined this note's mail as ${entry.from}`
             : `sent mail to ${entry.to}`,
     }, { mailOwn: true, memoWho: memoWho(store, { bots, speaking: speakingBot }), as: entry.from });
-    store.actLaps?.lap("write");
+    // A write that met another's change goes round again: its second round gets a lap of its own (step 1, SUPA-430).
+    store.actLaps?.lap(attempt === 0 ? "write" : "write_again");
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;

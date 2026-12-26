@@ -121,6 +121,8 @@ async function openAct(store, session, laps) {
   const at = [able, session.scope, privacy.rules, privacy.overrides];
   const rowBy = async (ask, field, value) => {
     const answer = await reader.client.rows[ask]({ [field]: [value], ...reader.judged }).catch(() => null);
+    // The object's own round trip, apart from the thread's parse after it (step 1 of the reply timing plan, SUPA-430).
+    laps.lap("query");
     if (answer === null || reader.settledBehind(answer)) return stop(SAY.busy, 503);
     const row = answer.rows?.[0];
     return row?.found === true && typeof row.path === "string" && typeof row.noteId === "string" ? row : null;
