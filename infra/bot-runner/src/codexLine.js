@@ -31,6 +31,8 @@ const WARY_MS = 180_000;
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_HELD = 48 * 1024 * 1024;
 const MAX_BOTS = 500;
+/** How long a bot's last turn counts against it. After that only who came first does. */
+const SERVED_MS = 180_000;
 /** On a refusal handed back after waiting here, so the gateway doesn't wait a second time (`codexSignIn.js`). */
 const WAITED = "x-context-line";
 
@@ -57,7 +59,7 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
   const waiting = [];
   /** A conversation → its place and until when it is kept. */
   const places = new Map();
-  /** A bot → when one of its turns was last sent, as a count. */
+  /** A bot → its last turn sent: `count`, the order of sending, and `at`, when. A refused one is taken back. */
   const served = new Map();
   let nextPlace = 1;
   let nextServed = 1;
@@ -69,8 +71,9 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
   let armed = false;
 
   /** Whether `one` goes before `other`: the bot that has waited longest since its last turn, its own turn, its oldest. */
+  const countOf = (bot) => served.get(bot)?.count ?? 0;
   const before = (one, other) =>
-    ((served.get(one.bot) ?? 0) - (served.get(other.bot) ?? 0) || (one.bot === other.bot ? Number(other.own) - Number(one.own) : 0) || one.place - other.place) < 0;
+    (countOf(one.bot) - countOf(other.bot) || (one.bot === other.bot ? Number(other.own) - Number(one.own) : 0) || one.place - other.place) < 0;
 
   /** Lets the next one go when it may, and looks again for the one after. */
   function pump() {
@@ -84,17 +87,24 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
         }, wait);
         return;
       }
+      for (const [bot, last] of served) if (last.at + SERVED_MS <= now()) served.delete(bot);
       const next = waiting.reduce((best, each) => (before(each, best) ? each : best));
       waiting.splice(waiting.indexOf(next), 1);
+      const earlier = served.get(next.bot);
+      const mine = { count: nextServed++, at: now() };
       served.delete(next.bot);
-      served.set(next.bot, nextServed++);
+      served.set(next.bot, mine);
       if (served.size > MAX_BOTS) served.delete(served.keys().next().value);
       sentAt = now();
-      next.go(true);
+      next.go(() => {
+        if (served.get(next.bot) !== mine) return;
+        if (earlier === undefined) served.delete(next.bot);
+        else served.set(next.bot, earlier);
+      });
     }
   }
 
-  /** Whether it may send now; false when `until` came first or the one who asked is gone. */
+  /** Once it may send: what takes that back if ChatGPT refuses it. False when `until` came first or the one who asked is gone. */
   const myTurn = (who, until, signal) => new Promise((resolve) => {
     const go = (may) => {
       clearTimer(timer);
@@ -131,13 +141,15 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
     if (!startsTurn(request)) return await forward(request);
     for (const each of held) if (each.until <= now()) held.delete(each);
     const heldBytes = [...held].reduce((sum, each) => sum + each.bytes, 0);
-    // The gateway's own say no length; it has already held those to a size (`machines/out`).
+    // The gateway's own say no length, so those are measured once read.
     if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY || heldBytes > MAX_HELD) return await forward(request);
     const thread = request.headers.get("thread-id");
     const came = now();
     const until = came + HOLD_MS;
     const place = placeOf(thread);
     const body = await request.arrayBuffer();
+    const again = () => new Request(request.url, { method: "POST", headers: request.headers, body, signal: request.signal });
+    if (body.byteLength > MAX_BODY) return await forward(again());
     const mine = { bytes: body.byteLength, until: until + PLACE_MS };
     held.add(mine);
     let tries = 0;
@@ -147,7 +159,7 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
     try {
       for (;;) {
         // A line that breaks holds nobody: the request goes on as if there were none.
-        const sent = await myTurn({ bot, own, place }, until, request.signal).catch(() => true);
+        const sent = await myTurn({ bot, own, place }, until, request.signal).catch(() => () => {});
         if (request.signal?.aborted) {
           done("gone");
           return new Response(null, { status: 499 });
@@ -159,7 +171,7 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
           return refusal(openAt - now());
         }
         tries += 1;
-        const response = await forward(new Request(request.url, { method: "POST", headers: request.headers, body, signal: request.signal }));
+        const response = await forward(again());
         if (response.status !== 429) {
           if (thread !== null) places.delete(thread);
           done("started");
@@ -168,6 +180,7 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
         const text = await response.text();
         const wait = turnWait(text, response.headers.get("retry-after"));
         if (wait !== null) {
+          sent();
           refusedAt = now();
           openAt = Math.max(openAt, now() + wait);
           if (openAt < until) continue;

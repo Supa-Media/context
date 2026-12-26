@@ -7,7 +7,7 @@ const refusedBody = JSON.stringify({ error: { type: "rate_limit_error", code: "t
 const refusal = () => new Response(refusedBody, { status: 429, headers: { "retry-after": "56" } });
 
 /** A made-up clock and a ChatGPT that starts `room` turns in each minute it opens. */
-function world({ room = 5, answer } = {}) {
+function world({ room = 5, answer, latency = 0 } = {}) {
   let at = 0;
   let timers = [];
   const sent = [];
@@ -20,6 +20,7 @@ function world({ room = 5, answer } = {}) {
     perMinute.set(minute, count);
     const good = count <= room;
     sent.push({ at, name: request.headers.get("thread-id"), body: await request.text(), good });
+    if (latency > 0) await new Promise((resolve) => timers.push({ at: at + latency, run: resolve }));
     return answer?.(request, sent.length) ?? (good ? new Response("ok") : refusal());
   };
   const settle = async () => {
@@ -78,7 +79,40 @@ test("bots take turns, and a bot's own turn goes before its helpers", async () =
   all.push(w.ask("own", { bot: "busy", own: true }), w.ask("other", { bot: "quiet" }));
   await w.run(HOLD_MS);
   await Promise.all(all);
-  assert.deepEqual(w.sent.slice(1).map((each) => each.name), ["own", "other", "stopper", "h1", "h2", "h3"]);
+  assert.deepEqual(w.sent.slice(1).map((each) => each.name), ["stopper", "own", "other", "h1", "h2", "h3"]);
+});
+
+test("a bot that was refused goes before those that came after it", async () => {
+  const w = world({ room: 5, latency: 1000 });
+  const names = Array.from({ length: 20 }, (_, n) => `b${n}`);
+  const asks = names.map((name) => w.ask(name));
+  await w.run(HOLD_MS + 60_000);
+  await Promise.all(asks);
+  assert.deepEqual(good(w), names.slice(0, good(w).length));
+  assert.ok(good(w).length >= 10, `${good(w).length} got in`);
+});
+
+test("a turn sent long ago doesn't put a bot behind one that is new here", async () => {
+  for (const [ago, order] of [[30_000, ["stopper", "new", "old"]], [200_000, ["stopper", "old", "new"]]]) {
+    const w = world({ answer: (request) => (request.headers.get("thread-id") === "stopper" && w.sent.at(-1).name === "stopper" && w.sent.filter((each) => each.name === "stopper").length === 1 ? refusal() : new Response("ok")) });
+    await Promise.all([w.ask("first", { bot: "old" }), w.run(ago)]);
+    const asks = [w.ask("stopper")];
+    await w.run(1000);
+    asks.push(w.ask("old", { bot: "old" }), w.ask("new", { bot: "new" }));
+    await w.run(HOLD_MS);
+    await Promise.all(asks);
+    assert.deepEqual(w.sent.slice(2).map((each) => each.name), order, `${ago}`);
+  }
+});
+
+test("one too large to keep goes straight on, also when it doesn't say its size", async () => {
+  const w = world({ room: 0 });
+  const first = w.ask("a");
+  await w.run(1000);
+  assert.equal((await w.ask("big", { body: "x".repeat(8 * 1024 * 1024 + 1) })).status, 429);
+  assert.deepEqual(w.sent.map((each) => each.name), ["a", "big"]);
+  await w.run(HOLD_MS);
+  await first;
 });
 
 test("the line opens for several at once, without waiting for the first one's answer", async () => {
