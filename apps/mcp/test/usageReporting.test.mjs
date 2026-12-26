@@ -258,17 +258,22 @@ export async function runUsageReportingChecks(check) {
       "a timing carries a workspace, which index answered, whether it found anything and a time, and nothing else (a refresh outcome is one of five words)",
       timings.every((entry) => {
         // `refresh` is the one optional word an index search may add (none, listed, rechecked, found or failed),
-        // and `refreshWork` its listing's counts. Both are optional and checked where they are sent.
+        // and `refreshWork` its listing's counts: touched, removed, pending, truncated, and pages and objects
+        // read (the last two optional, as older rows lack them). Both are optional and checked where they are sent.
         const { refresh, refreshWork, ...rest } = entry;
         const keys = Object.keys(rest).sort().join(",");
         const timingOnly = keys === "answeredBy,found,ms,workspaceId";
         const counted = keys === "actor,answeredBy,found,hits,ms,who,workspaceId";
+        const workKeys = refreshWork === undefined ? "" : Object.keys(refreshWork).sort().join(",");
+        const workKeysOk = workKeys === "pending,removed,touched,truncated" || workKeys === "objects,pages,pending,removed,touched,truncated";
         return (
           (timingOnly || counted) &&
           (refresh === undefined || ["none", "listed", "rechecked", "found", "failed"].includes(refresh)) &&
           (refreshWork === undefined ||
-            (Object.keys(refreshWork).sort().join(",") === "pending,removed,touched,truncated" &&
-              ["touched", "removed", "pending"].every((k) => Number.isInteger(refreshWork[k]) && refreshWork[k] >= 0) &&
+            (workKeysOk &&
+              ["touched", "removed", "pending", "pages", "objects"].every(
+                (k) => refreshWork[k] === undefined || (Number.isInteger(refreshWork[k]) && refreshWork[k] >= 0),
+              ) &&
               typeof refreshWork.truncated === "boolean")) &&
           ["fast", "index", "scan"].includes(entry.answeredBy) &&
           typeof entry.found === "boolean" &&
