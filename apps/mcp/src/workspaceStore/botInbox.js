@@ -78,6 +78,20 @@ export function isOwedAsk(row) {
   return false;
 }
 
+/** Select the owed rows whose current notes the reader can see. */
+export function countedInboxRows(rows, pathOf, sees) {
+  const paths = new Map();
+  const selected = [];
+  for (const row of rows) {
+    const key = row.note_id || row.note;
+    if (!paths.has(key)) paths.set(key, pathOf(row));
+    const path = paths.get(key);
+    if (path == null || !sees(path) || !isOwedAsk({ ...row, note: path })) continue;
+    selected.push({ row, path });
+  }
+  return selected;
+}
+
 /**
  * A person's message to everyone in a group the bot is in (`mail/botGroups.js`, SUPA-292), as `addressed` keeps it: its
  * bots hear it in their check, and nobody owes it an answer, so it is listed until its bot reads the note or writes in
@@ -528,17 +542,11 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
      */
     counts(sees = () => true, only = undefined) {
       const counted = new Map();
-      const paths = new Map();
       // One bot's count reads its own rows, never every bot's (`ws.mail.waiting`, asked beside most of a bot's calls).
       const checks = only === undefined ? sql.exec("SELECT bot, at FROM ws_bot_checks") : sql.exec("SELECT bot, at FROM ws_bot_checks WHERE bot = ?", only);
       const asks = only === undefined ? sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot") : sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ?", only);
       const checkedAt = new Map(all(checks).map((row) => [row.bot, Number(row.at)]));
-      for (const row of [...all(asks), ...positionAsks(sql,directory(),sees,only,{orgCore:orgCore()})]) {
-        // Many asks are of one mail note: where it is now is looked up once.
-        const key = row.note_id || row.note;
-        if (!paths.has(key)) paths.set(key, pathOf(row));
-        const path = paths.get(key);
-        if (path === null || !sees(path) || !isOwedAsk({ ...row, note: path })) continue;
+      for (const { row } of countedInboxRows([...all(asks), ...positionAsks(sql,directory(),sees,only,{orgCore:orgCore()})], pathOf, sees)) {
         const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0, unreadSince: null };
         const isUnread = unread(row);
         const at = Number(row.assigned ?? row.at);
