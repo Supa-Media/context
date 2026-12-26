@@ -109,7 +109,7 @@ test("a change that breaks the test it reaches fails, and only that test runs", 
     assert.match(output, /reached\.test\.mjs/);
     assert.doesNotMatch(output, /other\.test\.mjs/);
     assert.match(output, /precheck tests: gateway — 1 of 2 test files reached, running 1/);
-    assert.match(output, /# fail 1/);
+    assert.match(output, /(?:#|ℹ) fail 1/);
   }));
 
 test("a compatible change to a reached source passes, and runs one gateway file", () =>
@@ -119,8 +119,8 @@ test("a compatible change to a reached source passes, and runs one gateway file"
     const output = result.stdout + result.stderr;
     assert.equal(result.status, 0, output);
     assert.match(output, /precheck tests: gateway — 1 of 2 test files reached, running 1/);
-    assert.match(output, /# pass 1\b/);
-    assert.doesNotMatch(output, /# pass 2\b/);
+    assert.match(output, /(?:#|ℹ) pass 1\b/);
+    assert.doesNotMatch(output, /(?:#|ℹ) pass 2\b/);
     assert.match(output, /precheck tests: gateway passed/);
     assert.match(output, /precheck tests: mobile — skipped/);
     assert.match(output, /precheck tests: convex — skipped/);
@@ -147,7 +147,7 @@ test("a new gateway test left off unit.list fails and is named, and passes once 
     assert.notEqual(unlisted.status, 0, output);
     assert.match(output, /every node:test file is listed in test\/unit\.list/);
     assert.match(output, /test\/fresh\.test\.mjs/);
-    assert.match(output, /# fail 1\b/);
+    assert.match(output, /(?:#|ℹ) fail 1\b/);
 
     write(root, "apps/mcp/test/unit.list", `${readFileSync(join(root, "apps/mcp/test/unit.list"), "utf8")}test/fresh.test.mjs\n`);
     const listed = precheck(root, base);
