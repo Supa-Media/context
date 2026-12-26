@@ -30,6 +30,8 @@ export interface OrgLoad {
   readonly closed7d: number;
   /** When the oldest open ask was asked (epoch ms); null when nothing is open or the read does not say. */
   readonly oldestAt: number | null;
+  /** A bot that read, answered or closed something of its own in the last half hour. */
+  readonly active: boolean;
 }
 
 export interface OrgSeat {
@@ -232,13 +234,15 @@ export function loads(live: OrgLiveSnapshot | null): Map<string, OrgLoad> {
   const out = new Map<string, OrgLoad>();
   for (const position of live?.positions ?? []) {
     if (position.holder === null) continue;
-    const was = out.get(position.holder.handle) ?? { open: 0, overdue: 0, closed7d: 0, oldestAt: null };
+    const was = out.get(position.holder.handle) ?? { open: 0, overdue: 0, closed7d: 0, oldestAt: null, active: false };
     const { open, overdue, closed7d = 0, oldestAt = null } = position.obligations;
     out.set(position.holder.handle, {
       open: was.open + open,
       overdue: was.overdue + overdue,
       closed7d: was.closed7d + closed7d,
       oldestAt: was.oldestAt === null ? oldestAt : oldestAt === null ? was.oldestAt : Math.min(was.oldestAt, oldestAt),
+      // The read calls a quiet bot with nothing owed idle, so one that is online is at work.
+      active: position.holder.status === "online",
     });
   }
   return out;
@@ -254,3 +258,5 @@ export function usualLoad(all: ReadonlyMap<string, OrgLoad>): number {
 
 /** Twice what is usual, and enough to be a pile. */
 export const isBusy = (load: OrgLoad | undefined, usual: number): boolean => load !== undefined && load.open >= Math.max(4, usual * 2);
+/** Nothing waits on them and they are not at work either: a break. */
+export const isResting = (load: OrgLoad | undefined): boolean => load?.open === 0 && !load.active;

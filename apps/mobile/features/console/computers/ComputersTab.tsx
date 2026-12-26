@@ -13,7 +13,7 @@ import { useThisMac } from "../../tex/page/useThisMac";
 import { useFlagWhereConnected } from "../../flags/useFlag";
 import { ComputersList } from "./ComputersList";
 import { computersActionsOf } from "./computersActions";
-import { DEDICATED_COMPUTERS_FLAG } from "./ownComputersFlag";
+import { DEDICATED_COMPUTERS_FLAG } from "./dedicatedComputersFlag";
 
 /** The person's own personal workspace, whose computers the panel lists: its id, its handle and the gateway. */
 export interface ComputersTarget {

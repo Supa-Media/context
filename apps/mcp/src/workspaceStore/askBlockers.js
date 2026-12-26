@@ -96,8 +96,13 @@ export function positionBlocker(sql, { noteId, thread, position }, now) {
   return null;
 }
 
+/** Objects whose obligations have the blocker columns: they are never taken away again, and it is asked once an ask. */
+const withBlockers = new WeakSet();
+
 function hasObligations(sql) {
+  if (withBlockers.has(sql)) return true;
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligations')")).map((column) => column.name);
+  if (columns.includes("blocked_until")) withBlockers.add(sql);
   return columns.includes("blocked_until");
 }
 

@@ -41,11 +41,29 @@ test("an API key is said as one, and a sign-in goes before it", async () => {
 });
 
 test("with the switch off nothing changes: no logins, no approval asked, nothing written", async () => {
-  const w = await loginWorld({ flags: FLAGS.slice(0, 2), approved: false });
+  const w = await loginWorld({ flags: FLAGS.filter((flag) => flag !== "bots.computer-logins"), approved: false });
   const assign = await w.start();
   assert.equal(assign.logins, undefined);
   assert.equal(w.machines.get("mch_nora").loginEnvironment, undefined);
   assert.deepEqual(await w.app({ op: "logins-status" }), [{ on: false }, 200]);
+});
+
+// SABOTAGE: ask `dedicatedTo` in place of `takesLogins` in `admit` → the Mac starts it with the login.
+test("a Mac, or a Windows computer, is sent no run that needs a login, approved or not", async () => {
+  for (const os of ["macos", "windows"]) {
+    const w = await loginWorld({ facts: { os } });
+    assert.equal(w.machines.get("mch_nora").os, os);
+    assert.equal(await w.start(), null, os);
+    assert.equal(reason(w), "needsSecrets", os);
+    assert.equal(w.live.size, 0, "no grant is left behind");
+  }
+  // The same Mac runs a bot whose environment names no login.
+  const w = await loginWorld({ facts: { os: "macos" }, approved: false });
+  w.notes[CARD] = w.notes[CARD].replace("environment: prod\n", "");
+  assert.deepEqual(await w.approve(), [{ ok: true }, 200]);
+  const assign = await w.start();
+  assert.ok(assign);
+  assert.equal(assign.logins, undefined);
 });
 
 test("before its person's yes nothing runs there, and the yes starts what waited", async () => {

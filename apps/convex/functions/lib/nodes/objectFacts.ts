@@ -16,6 +16,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import type { ChaosSource } from "../filesFns/chaosOps";
 import type { PropSource } from "../filesFns/folderNotes";
 import type { FileStore } from "../fileOps/store";
+import type { MoveLinks } from "../fileOps/treeChecks";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { isFactNote, PROPS_AT_PATHS } from "./facts";
 import type { LinkTable } from "./linkTable";
@@ -23,11 +24,13 @@ import { servedKeys } from "./manifestStore";
 
 type Ctx = ActionCtx;
 export type FactRows = (request: {
-  ask: "props" | "links" | "chaos" | "candidates" | "linking" | "neighborRows";
+  ask: "props" | "links" | "chaos" | "candidates" | "linking" | "neighborRows" | "moveLinks";
   path?: string;
   paths?: string[];
   sources?: string[];
   names?: string[];
+  shared?: string[];
+  folders?: string[];
 }) => Promise<Record<string, unknown>>;
 
 /** The object's unfiltered facts, or `null` where the workspace's notes do not live in its object. */
@@ -142,6 +145,23 @@ export async function objectLinking(rows: FactRows | null, paths: readonly strin
   const answer = await rows({ ask: "linking", paths: [...paths] }).catch(() => null);
   if (answer?.served !== true || !Array.isArray(answer.linking)) return undefined;
   return answer.linking.filter((path): path is string => typeof path === "string");
+}
+
+/**
+ * All a move's link rewrite looks up, from the object (`apps/mcp/src/workspaceStore/moveLinks.js`), unfiltered. `null`
+ * where the object is not asked, does not answer (one not yet deployed with this ask included) or cannot be sure.
+ */
+export async function objectMoveLinks(
+  rows: FactRows | null,
+  ask: { sources: string[]; names: string[]; shared: string[]; folders: string[] },
+): Promise<MoveLinks | null> {
+  if (rows === null) return null;
+  const answer = await rows({ ask: "moveLinks", ...ask }).catch(() => null);
+  const links = answer?.served === true ? (answer.links as Partial<MoveLinks> | null) : null;
+  if (!links) return null;
+  const { pointing, unparsed, shared, areas } = links;
+  const lists = [pointing, unparsed, shared, areas];
+  return lists.every((list) => Array.isArray(list) && list.every((path) => typeof path === "string")) ? (links as MoveLinks) : null;
 }
 
 /** A note's link rows as the object holds them now, in `nodeFacts.neighbors`' shape (unfiltered). */

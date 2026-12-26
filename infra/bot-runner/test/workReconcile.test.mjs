@@ -173,6 +173,6 @@ test("a held project the gateway won't block on another bot keeps its claim, and
   await work(dir, call, ["start"]);
   const [{ claim }] = await work(dir, call, ["list"]);
   await work(dir, call, ["claim", claim]);
-  await assert.rejects(work(dir, call, ["blocked", claim, "checker", "The review is done", "2027-01-15", "waiting on its review"]), (error) => correctiveHint(error) === words);
+  await assert.rejects(work(dir, call, ["blocked", claim, "bot", "checker", "2027-01-15", "waiting on its review"]), (error) => correctiveHint(error) === words);
   assert.equal(JSON.parse(readFileSync(join(dir, "tasks.json"), "utf8")).jobs[claim].status, "claimed");
 });

@@ -21,6 +21,8 @@ export interface BotSettings {
   paused: boolean;
   /** The Claude model the card has it think with on our own models, such as `claude-opus-5-6`; null for a person's lines. */
   model: string | null;
+  /** How many threads its card lets it run at once (`helper_limit:`, 6 when it names none); null for a person's lines. */
+  helperLimit: number | null;
 }
 export interface BotRunGrant {
   accessToken: string;

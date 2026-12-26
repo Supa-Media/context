@@ -21,6 +21,8 @@ const LEAD = FLEET[0].mail;
 const QUIET_MINUTES = 120;
 /** Tasks in one project; it is finished when all of them are. */
 export const PROJECT_TASKS = 4;
+/** How many projects one bot's `related` asks are about. */
+export const RELATED_PROJECTS = 6;
 export const TROUBLE = Object.freeze(["offline", "memory", "limit", "provider", "slow", "outage", "restart", "rename", "no-start", "hang", "hang-main", "duplicate"]);
 
 /** How long one piece of work takes a helper: small, medium or large, half of them with a long command in it. */
@@ -38,9 +40,11 @@ function workFor(random, to, builders) {
 
 /**
  * A whole random day. The seed fixes all of it, trouble included. `bots` are led by the first of them, and `work`
- * hands out work until that minute of the day in place of the random tasks. Each builder also holds `projects` of them.
+ * hands out work until that minute of the day in place of the random tasks. Each builder also holds `projects` of them,
+ * and gets `related` small asks: three quarters are open as the day starts, the others come through it, all on 6 projects.
+ * `loose` of them are about no project and a minute or two each, half of them open as the day starts.
  */
-export function randomDay(code, { seed, hours = 8, trouble = true, bots = FLEET, work: handOut, projects = 0, ...options }) {
+export function randomDay(code, { seed, hours = 8, trouble = true, bots = FLEET, work: handOut, projects = 0, related = 0, loose = 0, ...options }) {
   const world = new World(code, { seed, bots, ...options });
   const [lead, ...builders] = bots.map((bot) => bot.mail);
   const random = seeded(seed * 7919 + 17);
@@ -68,6 +72,15 @@ export function randomDay(code, { seed, hours = 8, trouble = true, bots = FLEET,
   });
   // Projects the builders hold all day, one change after another, which nobody mails them about.
   for (const bot of builders) for (let i = 1; i <= projects; i += 1) world.context.hold({ bot, project: `${bot}-plan-${i}`, changes: Array.from({ length: hours * 4 }, () => pieceOfWork(random)) });
+  for (const bot of builders) for (let i = 0; i < related; i += 1) {
+    const ask = { from: lead, to: bot, kind: "work", size: "small", minutes: random.whole(2, 8), project: `${bot}-shared-${random.whole(1, RELATED_PROJECTS)}`, related: true };
+    at(i < related * 0.75 ? random.between(0, 2) : random.between(5, open), () => world.context.send(ask));
+  }
+  // Small asks about no project, each a minute or two of work.
+  for (const bot of builders) for (let i = 0; i < loose; i += 1) {
+    const ask = { from: lead, to: bot, kind: "work", size: "small", minutes: random.whole(1, 2), loose: true };
+    at(i < loose * 0.5 ? random.between(0, 2) : random.between(5, open), () => world.context.send(ask));
+  }
   if (trouble) {
     // One of each kind, at a random moment, to a random bot.
     for (const kind of TROUBLE) world.fault(random.whole(10, open), kind, random.pick(bots).mail, random.whole(...({ outage: [1, 4], limit: [60, 120] }[kind] ?? [10, 30])));

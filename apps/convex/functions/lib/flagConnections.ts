@@ -25,7 +25,7 @@ import { recordAdminAudit } from "./adminFns/audit";
 import { resolveLiveGrant } from "./controlPlane/liveGrants";
 import { describePerson } from "./featureFlagPeople";
 import { applyFlagSetting, modeOf, settingOf, type FlagSetting } from "./featureFlagModes";
-import { flagIds, switchedOff } from "./featureFlags";
+import { flagIds } from "./featureFlags";
 import { AFTER_OWN, isOutsideClient, OWN_PREFIX } from "./outsideGrants";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -81,7 +81,7 @@ export function pathProblem(
  * in code, and otherwise from when they were listed too, by name or through a group.
  */
 async function staffSince(ctx: QueryCtx, flagId: string, savedAt: number | null): Promise<number | null> {
-  if (savedAt === null || switchedOff(flagId)) return null;
+  if (savedAt === null) return null;
   if (FLAGS[flagId]?.staff === true) return savedAt;
   const listed: number[] = [];
   for (const userId of await staffIds(ctx)) {
@@ -120,7 +120,7 @@ async function flagView(ctx: QueryCtx, flagId: string) {
     id: flagId,
     label: flag.label,
     set: setting,
-    onFor: switchedOff(flagId) ? ("off" as const) : modeOf(flagId, setting),
+    onFor: modeOf(flagId, setting),
     default: modeOf(flagId, "default"),
     expires: flag.expires,
     guarded: flag.guarded === true,

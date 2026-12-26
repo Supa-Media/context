@@ -118,3 +118,16 @@ archived when the list gets to like over 30 items or something, I like seeing th
 
 What a "simplification" would cost: the old line comes back and finished work disappears from the page the moment it
 is done. `apps/mcp/test/orientSystemFolders.test.mjs` ("finished projects stay in Projects") fails if it is reversed.
+
+## The List names the assignee, not when a project changed (Dev2, 2026-12-26)
+
+Dev2, on the List's five columns: "would love if the view showed an asignee column to replace the last updated column".
+
+- **Assignee takes Updated's place** in the wide table, between Owner and Links: the face and name in the project's
+  `assignee:` line, drawn as Owner is, and the column sorts. Nobody assigned leaves the cell empty.
+- **Beside a panel** a row shows the owner's face and then the assignee's, in place of "3d". A phone's row is unchanged.
+- **How long a project has sat still is not lost**: Health still says "No update 3d", and the panel keeps its Updated row
+  with the date.
+
+This replaces every line above that lists Updated among the List's columns. `projectsRankedList.test.ts` ("Assignee names
+who has it, not when it changed") fails if it is reversed.

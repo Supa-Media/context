@@ -81,7 +81,7 @@ test("mail text never reaches the pending row or the frame; only the item's kind
   const kept = JSON.stringify(w.sql.exec("SELECT * FROM ws_bot_computer").toArray());
   assert.equal(kept.includes(MAIL_TEXT), false);
   assert.equal(kept.includes("payroll"), false, "not even its topic");
-  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "bot", "cut", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
+  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "asks", "bot", "cut", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
   assert.equal(w.row().kind, "ask");
   assert.equal(w.row().note, "bots/nora/ledger/mail/nora.md");
   // An ask waits for its batch; once that is over, the computer that connects takes it.
@@ -417,19 +417,15 @@ test("the end of a computer run whose own grant isn't known leaves a live cloud 
   assert.equal(w.row(), null);
 });
 
-test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
-  // What a person who isn't staff holds with nothing set in the console: this feature is on for staff alone.
+test("a person who isn't staff, with nothing set in the console, has their bot start on their computer", async () => {
   const anyone = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
-  for (const flags of [[], anyone]) await startsNothing(world({ flags }));
+  for (const flags of [[], anyone]) {
+    const w = world({ flags });
+    const server = await w.connect(await w.add("mch_nora", "user_nora"));
+    await w.deliver();
+    assert.equal(w.assigns(server).length, 1);
+  }
 });
-
-async function startsNothing(w) {
-  const server = await w.connect(await w.add("mch_nora", "user_nora"));
-  await w.deliver();
-  assert.equal(w.assigns(server).length, 0);
-  assert.equal(w.row().reason, "notOn");
-  assert.equal(w.calls.ended.length, w.calls.minted.length);
-}
 
 test("a run the computer refuses ends its grant, writes no transcript and waits; stop cancels the run on the machine", async () => {
   const { w, server, assign } = await running();

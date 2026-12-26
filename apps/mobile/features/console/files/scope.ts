@@ -193,7 +193,7 @@ export function scopeLabels(
  */
 export function describeGoingPublic(name: string): string {
   return (
-    `${name} will be readable by anybody who has the link, without signing in — ` +
-    "and so will the notes it links to. You can take the link back at any time."
+    `${name} will be readable by anybody who has the link, without signing in. ` +
+    "The notes it links to are not included. You can take the link back at any time."
   );
 }

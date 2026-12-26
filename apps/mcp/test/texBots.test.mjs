@@ -119,10 +119,9 @@ test("the card is read again as the bot's person: another's bot, a moved-back on
   for (const bad of [{ workspaceId: "../x" }, { bot: "Ledger" }, { owner: "a b" }, { message: null }]) assert.equal((await w.message(bad)).status, 400);
 });
 
-test("a bot that thinks on its person's computer is Tex's only while every switch for it is on, and never beside a run there", async (t) => {
+test("a bot that thinks on its person's computer is Tex's with no switch, and never beside a run there", async (t) => {
   quiet(t);
   const card = { props: { system: "tex", harness: "claude-code", runs_on: "computer" } };
-  const on = ["bots.own-computers", "bots.turns-on-computers"];
   const at = async (flags, computers, one = card) => {
     const w = gateway({ card: one, flags });
     w.deps.computers = computers;
@@ -130,12 +129,11 @@ test("a bot that thinks on its person's computer is Tex's only while every switc
     return [answer, w.seen.told.length, w.live.size];
   };
   const idle = async () => ({ ok: true, status: { state: "idle" } });
-  for (const missing of on) assert.deepEqual(await at(on.filter((flag) => flag !== missing), idle), ["today", 0, 0], missing);
-  assert.deepEqual(await at(on, idle), ["taken", 1, 1]);
+  assert.deepEqual(await at([], idle), ["taken", 1, 1]);
   // A run its computer had going from before the bot moved, or one nobody can tell of: told again later.
-  for (const busy of [async () => ({ ok: true, status: { state: "running" } }), async () => ({ ok: false }), async () => { throw new Error("lost"); }]) assert.deepEqual(await at(on, busy), ["not_taken", 0, 0]);
-  // A box as the bot's own engine is the runner's, whatever is on.
-  assert.deepEqual(await at(on, idle, { props: { system: "tex", harness: "claude-code", runs_on: "cloudflare" } }), ["today", 0, 0]);
+  for (const busy of [async () => ({ ok: true, status: { state: "running" } }), async () => ({ ok: false }), async () => { throw new Error("lost"); }]) assert.deepEqual(await at([], busy), ["not_taken", 0, 0]);
+  // A box as the bot's own engine is the runner's.
+  assert.deepEqual(await at([], idle, { props: { system: "tex", harness: "claude-code", runs_on: "cloudflare" } }), ["today", 0, 0]);
 });
 
 test("a helper this bot's run started wakes it on a fresh grant, hours after the run's own grant ended", async (t) => {

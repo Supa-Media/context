@@ -20,12 +20,35 @@ It stays off until Bug Basher has passed it in writing.
   of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there still
   gets its own person's logins alone. In a shared workspace a colleague's login for an environment of the
   same name is neither named nor opened.
+- **Only on a Linux computer.** Nobody has used a real login on a person's own Mac yet, so a bot that needs one doesn't
+  start there and says it needs secrets (`machineRoom.js` `takesLogins`). A bot whose environment has no login runs on a
+  Mac as before. The rule goes once somebody has tried it on a real Mac.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
-  again. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
+  again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
   the approval is taken from the app's own session alone. A server that boxes each run asks for it whatever the switches
   say: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
+- **On their own server, one approval covers all of their bots.** Seyi (as Dev2), 2026-12-26, "I hate that I have to approve
+  each move", and yes to "Use one approval for all your bots on bot-dev, even when a bot or an AI on your account changes a
+  bot's card?" It holds on a server kept for bots that is that person's own, for every bot of theirs in the environment, new
+  ones too, while the environment note is word for word what they approved. A laptop, and a colleague's server, still ask
+  for each bot. What it gives up was said on the card: their bots and connected AIs save as them, so a card one of those
+  changes runs there without being seen.
+- **Environments approved this way are one circle.** A bot of theirs may change its card from one to another, as it may add a
+  bot to either, so approve only environments whose bots may reach each other's logins. One not approved this way still asks.
+- **It stops at a card anybody else had a hand in.** The workspace object keeps, for every note, who saved it
+  (`workspaceStore/noteSavers.js`), as each write lands. A save counts as the person's own only from an AI client or a bot
+  they connected (`store/ownSave.js`). A save from the app doesn't count, even theirs: two people typing in one open note
+  share their words, so the app of one can save what the other typed, and nothing in the save tells them apart. Nor does a
+  group chat's, a synced table's, Tex's own (its texts, jobs, routines and other scheduled runs, which act on what others can write), one with no name, one written in two steps from the gateway, one that finished somebody
+  else's half-done save, or a card that was moved, renamed or brought back. That bot then waits for its person's Approve on its page, which
+  settles the card as they were shown it and nothing saved after. For a minute after that press only the exact words
+  start, so a start that read an earlier card gets nothing from it. What was saved before the object began to keep this is
+  not known, and the first press covers it.
+- **A run already going keeps its logins when its card changes**, under either approval; a changed environment that is
+  approved again ends them. **Taking it back takes back every bot's**, because the card may be unreadable and with it the
+  environment. `apps/mcp/test/oneApproval.test.mjs` holds all of this.
 - **The approval says what it lets a bot do, and can be taken back.** The bot's panel has a Logins row, for its own person
   alone and only while this is on. It names every website a run may use a login for, says a run may do there whatever the
   login allows, names each GitHub repository of the environment and what the bot may do there with Context's own access, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of
@@ -53,6 +76,10 @@ event stream ends with an error event, and an answer of a known length comes up 
 their own (`forwarder/pieces.rs`, from runner 0.3.1), and one without that end is an error to the program. **Stop ends the
 logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
+When one of these checks doesn't answer, it is made twice more, after 1 and 3 seconds, before the request is refused as
+busy (2026-12-26). git never asks again by itself, so a workspace too busy for a few seconds left runs without a
+repository. Nothing has gone to the website by then, and a request the object already took is never sent.
+
 ## Where a login may go, and what comes back
 
 - The exact website it was saved for, over https, and nowhere a redirect points: redirects are handed back.
@@ -73,6 +100,23 @@ that repeats the sign-in; to be tried on the real ChatGPT before this is switche
 of course would never arrive. A user's id or email in an answer isn't looked for, and would reach the computer. A bot stays on one
 sign-in until OpenAI says its plan is used up, because a conversation holds parts only its own account can read. The rest of the
 account (its conversations, settings, apps and plugins) is refused.
+
+**A request ChatGPT refuses for being one too many waits in Context** (`codexSignIn.js`) for as long as `retry-after` asks, about a
+minute, and is sent again, up to three times. Codex itself tries five times and then ends its run: on 2026-12-26 that ended six of
+nine runs of one bot. It was refused before it ran, so nothing is done twice. A used-up plan is not waited for.
+
+**One line per ChatGPT account for new turns** (`infra/bot-runner/src/codexLine.js`, 2026-12-26). ChatGPT starts only a few new
+turns a minute on an account and refuses the rest with `turn_rate_limit_exceeded`; a turn that has started is never refused. The
+account's own transport object holds the requests that start a turn and sends them in order: bots take turns, and one refusal stops the line for as long as ChatGPT asks. A bot's own turn has minutes and a
+helper has hours, so own turns go before every bot's helpers, two for each one of the rest. An agent that Codex starts inside a turn
+is one of the rest, and so is every request from a cloud box, which doesn't say whose it is. It never sends more than ChatGPT takes. After 170
+seconds a request is handed the refusal, its conversation keeps its place, and the gateway doesn't wait again. The line is in
+memory only and is no way round the limit: more turns than ChatGPT starts still means a second account or fewer turns.
+
+**Codex's own headers go with every request**, from a cloud bot's box and a computer alike (`codexTransport.js`): `session-id`,
+`thread-id`, `x-codex-*` and `x-openai-*`. ChatGPT finds what it has already read of a conversation by them. Until 2026-12-26 a cloud
+box's were left behind, and 2 to 5% of its input came from ChatGPT's memory of the conversation, against 90 to 95% for the same bot,
+model and Codex version on a computer. Dropping one is a cost no test of an answer shows, so `codexTransport.test.mjs` names them.
 
 **Turning sign-ins off reaches computers too.** With `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off`, no new run is offered an
 environment's Claude or ChatGPT sign-in and a run already going gets none for its next request. Saved keys go on working.

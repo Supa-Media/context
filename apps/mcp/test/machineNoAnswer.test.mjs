@@ -21,7 +21,7 @@ const lookNow = async (w) => {
 const cancels = (server) => server.sent.filter((frame) => frame.type === "cancel").map((frame) => frame.runId);
 
 test("a bot's run its computer never took goes to the next one, a minute on, and its grant ends", async () => {
-  const { w, server, assign } = await running({ flags: ["bots.own-computers", "bots.grant-per-run"] });
+  const { w, server, assign } = await running();
   const spare = await w.connect(await w.add("mch_spare", "user_nora"));
   w.clock.at += ACCEPT_WAIT_MS - 1;
   await lookNow(w);

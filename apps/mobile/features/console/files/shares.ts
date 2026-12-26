@@ -8,7 +8,7 @@
  * ## What a share is, in one sentence the owner can act on
  *
  * The recipient can read **this note and the notes it links to**, and nothing
- * else in the context. That is the whole grant (`SHARE_TRAVERSAL_DEPTH` is 1 in
+ * else in the context; a link open to anyone is this note alone. That is the whole grant (`SHARE_TRAVERSAL_DEPTH` is 1 in
  * `functions/shares.ts`), and the dialog says it in those words rather than
  * offering a "Share" button whose reach the owner has to infer. A sharing
  * control people cannot predict is a sharing control they cannot use safely.
@@ -292,8 +292,8 @@ export function describeTeamLink(): string {
  */
 export function describeOpenLink(entryKind: "file" | "folder" = "file"): string {
   /*
-    One form per KIND, and it used to be one form full stop — which said "the
-    note and the notes it links to" over a folder link that reaches a subtree.
+    One form per KIND, because a note link reaches one note (Dev, 2026-12-26)
+    and a folder link reaches a subtree.
     Copy is a guard on this surface: a sentence that understates what a link
     hands over is the same defect as a control that publishes something.
 
@@ -312,7 +312,7 @@ export function describeOpenLink(entryKind: "file" | "folder" = "file"): string 
     entryKind === "folder"
       ? "browse this folder and open anything in it that your workspace can already read — " +
         "notes held back by name stay held back"
-      : "read the note and the notes it links to";
+      : "read this note, and no other";
   return (
     `Anyone who has this link can ${reach} — ` +
     "no account, no sign-in. Revoking stops anyone opening it from now on; it " +

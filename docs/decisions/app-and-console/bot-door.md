@@ -116,3 +116,8 @@ let a paused or handed-over bot act for minutes more.
 
 Tests: `texBotDoor`, `botHelperGrant`, `planModelDoor`, `botMoveWork`, `botRunOnTex` and `botSpend` (`apps/mcp/test`), and
 `apps/convex/__tests__/builtinModelBotRun.test.ts`.
+
+## So is the number of threads (2026-12-26)
+
+The answer carries `helperLimit`, the card's `helper_limit:` as the runner reads it (1 to 20, and 6 when the card names
+none). Until then Tex was never told it, so every bot whose threads Tex runs was held to 6, whatever its card said.

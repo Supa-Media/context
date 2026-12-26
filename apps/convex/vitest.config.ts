@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
+import { boxedTestWorkers } from "../../scripts/test-workers.cjs";
 
 /**
  * A `.wasm` import is a compiled `WebAssembly.Module`, as Wrangler bundles one for the gateway
@@ -29,6 +30,7 @@ export default defineConfig({
   plugins: [compiledWasm],
   test: {
     environment: "edge-runtime",
+    maxWorkers: boxedTestWorkers(),
     include: ["__tests__/**/*.test.ts"],
     // Every fixture workspace is keyed through the real copy pass and flip
     // (`__tests__/fixtures.helpers.ts`, `keyWorkspace`), and a file's first

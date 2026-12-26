@@ -50,7 +50,6 @@ import { groupChatId, LENDING_OFF, lentToChat, TEXTS_CLIENT_ID, TEXTS_GROUP_CLIE
 import { setupPrompt, SETUP_SYSTEMS } from "./setupPrompt.js";
 import { namesOrAnswers } from "../../../../packages/shared/src/texContract/consentYes.cjs";
 import { syncComputerNotes } from "./machineNotes.js";
-import { ownComputersOn } from "./ownComputers.js";
 import { CHAT_KEY, CODING_TOOLS as TOOLS, COMPUTER_BOTS, COMPUTER_DOES as DOES, COMPUTER_WHEN, COMPUTER_SEND_ACTIONS, COMPUTER_TOOL, computerToolDefinition, computerToolOffered, NO_GROUP_LENDING_FLAG } from "../../../../packages/shared/src/texContract/computerTool.cjs";
 
 export { COMPUTER_SEND_ACTIONS, COMPUTER_TOOL };
@@ -138,7 +137,7 @@ const hours = (ms) => {
 const WHEN_WORDS = { never: "nothing may start on it", away: "only while they are away from it", always: "at any time" };
 const BOTS_WORDS = { none: "none may run on it", mine: "only their own", workspace: "every bot of its workspace" };
 
-function describe({ machine }, here, bots = false) {
+function describe({ machine }, here) {
   const tools = (machine.tools ?? []).map((tool) => TOOLS[tool] ?? tool).join(", ") || "no coding tool yet";
   const limits = machine.limits ?? {};
   const parts = [
@@ -146,7 +145,7 @@ function describe({ machine }, here, bots = false) {
     `tools: ${tools}`,
     Number.isSafeInteger(limits.slots) ? `${limits.slots} ${limits.slots === 1 ? "slot" : "slots"}` : null,
     Number.isSafeInteger(limits.dayMs) ? `${hours(limits.dayMs)} a day, ${hours(limits.weekMs ?? 0)} a week, others ${hours(limits.othersDayMs ?? 0)} a day` : null,
-    bots && typeof machine.when === "string" && typeof machine.bots === "string" ? `bots: ${BOTS_WORDS[machine.bots] ?? machine.bots}, ${WHEN_WORDS[machine.when] ?? machine.when}` : null,
+    typeof machine.when === "string" && typeof machine.bots === "string" ? `bots: ${BOTS_WORDS[machine.bots] ?? machine.bots}, ${WHEN_WORDS[machine.when] ?? machine.when}` : null,
     (machine.folders ?? []).length > 0 ? `folders: ${machine.folders.join(", ")}` : null,
     machine.signIn ? `sign-in ${machine.signIn.state}${machine.signIn.url ? `: ${machine.signIn.url}` : ""}${machine.signIn.userCode ? ` (code ${machine.signIn.userCode})` : ""}` : null,
     machine.install ? `install of ${TOOLS[machine.install.tool] ?? machine.install.tool} ${machine.install.state}${machine.install.error ? ` (${machine.install.error})` : ""}` : null,
@@ -237,7 +236,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
       if (mine.length === 0) return noneYet();
       const lent = groupKey === null || !lending ? null : await lentToChat(controlPlane, session);
       const others = lent === null ? "" : lent.filter((entry) => entry.ownerId !== session.actorUserId).length;
-      return text(`Their computers: ${mine.map((entry) => describe(entry, lending ? here : null, ownComputersOn(session))).join(". ")}.${lent !== null && others > 0 ? ` ${others} other ${others === 1 ? "computer is" : "computers are"} lent here by other people.` : ""}`);
+      return text(`Their computers: ${mine.map((entry) => describe(entry, lending ? here : null)).join(". ")}.${lent !== null && others > 0 ? ` ${others} other ${others === 1 ? "computer is" : "computers are"} lent here by other people.` : ""}`);
     }
 
     if (does === "pair") {
@@ -326,11 +325,10 @@ export function computerTools({ env, session, controlPlane, group, words, offere
       if (JSON.stringify(limits) === JSON.stringify(machine.limits ?? {})) return text("Pass slots, day_hours, week_hours or others_day_hours. Nothing was changed.", true);
       const answer = await objectCall(env, workspaceId, "ws.machine.set", { id: machine.id, patch: { limits } });
       if (answer?.ok === true) await noted(workspaceId);
-      return changed(answer, (saved) => `Saved. ${describe({ machine: saved.machine }, null, ownComputersOn(session))}.`);
+      return changed(answer, (saved) => `Saved. ${describe({ machine: saved.machine }, null)}.`);
     }
 
     if (does === "bots") {
-      if (!ownComputersOn(session)) return text("Bots on people's own computers aren't switched on for them yet. Nothing was changed.", true);
       // The panel's two questions (docs/decisions/app-and-console/computers.md): a word that is not one of them is refused, never read as a default.
       const patch = {};
       for (const [key, allowed] of [["when", COMPUTER_WHEN], ["bots", COMPUTER_BOTS]]) {
@@ -405,7 +403,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
 
   return [
     {
-      tool: computerToolDefinition({ lending, bots: ownComputersOn(session) }),
+      tool: computerToolDefinition({ lending }),
       call: async (args) => {
         try {
           return await call(args);

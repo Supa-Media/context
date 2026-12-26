@@ -13,9 +13,11 @@
  * somebody else's tracker makes no project here.
  *
  * A workspace whose projects were never numbered would see an empty List, since only an id makes a project (Bug
- * Basher's review of context#474). So the owner's full-access connection first runs one pass of the backfill
+ * Basher's review of context#474). So the owner's full-access connection runs one pass of the backfill
  * (`fillProjectIdsPage`, the `manage` action `project_ids`), at most once per workspace per `FILL_EVERY_MS` in this
- * isolate: it numbers the projects-folder notes with none, writing one `id:` line in each, as the owner's `project_ids`
+ * isolate. The List waits for it only until a pass has once found every project numbered; after that it runs behind the
+ * answer, and at most once per `NUMBERED_MS`, since the look at every project held each open for one to five seconds
+ * (Dev2, 2026-12-26: "project page loads fast from the table now?"). The pass numbers the projects-folder notes with none, writing one `id:` line in each, as the owner's `project_ids`
  * would. Anyone else (a member, an editor, a team-tier connection) never writes; their List fills once the owner has
  * opened it, or run `project_ids`.
  *
@@ -42,6 +44,7 @@ import { objectReader } from "../store/objectLookup.js";
 import { projectIndexMode } from "../workspaceStore/projectIndex.js";
 import { drawnSheet } from "../workspaceStore/projectSheets.js";
 import { isEncryptedNote } from "../encryption/format.js";
+import { inBatches, propsAsking } from "./folderNotesRoute.js";
 import { onceMore } from "./mailNotesRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
@@ -49,8 +52,6 @@ export const PROJECT_LIST_PATH = "/files/projects";
 
 /** Projects one answer carries at most. */
 export const PROJECT_LIST_NOTES = 2_000;
-/** Paths one facts ask names, as the folder notes route asks. */
-const PROPS_PER_ASK = 100;
 
 const notServed = () => json({ error: "not_object" }, 409);
 
@@ -58,23 +59,37 @@ const notServed = () => json({ error: "not_object" }, 409);
 export const FILL_BUDGET_MS = 6_000;
 /** How often one isolate runs the pass for one workspace. */
 export const FILL_EVERY_MS = 10 * 60_000;
+/** How long a look that found every project numbered is believed: a save numbers its own project, so little is missed. */
+export const NUMBERED_MS = 60 * 60_000;
 const filledAt = new Map();
 
-/** One backfill pass before the List is read, for a reader who may write, at most every `FILL_EVERY_MS`. Never fails the List. */
+/** One backfill pass, for a reader who may write, at most every `FILL_EVERY_MS`. How many it numbered; never fails the List. */
 async function numberUnnumbered(store, session, now) {
   const workspace = store?.actor?.workspaceId;
   // The owner's full-access connection only, as `manage` `project_ids` is (`tools/projectIds.js`): it writes across the
   // whole context, so a member or a team-tier connection lists the ids that exist and writes nothing.
-  if (session?.scope !== "private" || !hasScope(session, SCOPE_WRITE) || typeof workspace !== "string") return;
+  if (session?.scope !== "private" || !hasScope(session, SCOPE_WRITE) || typeof workspace !== "string") return 0;
   const at = filledAt.get(workspace);
-  if (at !== undefined && now - at < FILL_EVERY_MS) return;
+  if (at !== undefined && now - at < FILL_EVERY_MS) return 0;
   filledAt.set(workspace, now);
   try {
     const page = await fillProjectIdsPage(store, { budgetMs: FILL_BUDGET_MS });
     // Out of time with some left: the next open goes on. A skipped note (sealed, being saved) waits for the next pass.
     if (page.served && page.left > 0) filledAt.delete(workspace);
+    return page.numbered;
   } catch {
     filledAt.delete(workspace);
+    return 0;
+  }
+}
+
+/** The pass behind the answer: nobody waits for it. */
+function numberBehind(store, session, now) {
+  const work = numberUnnumbered(store, session, now);
+  try {
+    store.defer?.(work);
+  } catch {
+    // A host that refuses waitUntil still runs the work, unawaited.
   }
 }
 
@@ -144,9 +159,15 @@ export async function handleProjectList(request, store, session, now = Date.now(
   if (reader === null || typeof reader.client.facts !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
 
-  await numberUnnumbered(store, session, now);
   const label = projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug);
-  const [privacy, listed] = await Promise.all([loadPrivacyState(store), onceMore(() => client.facts({ ask: "projectList", label, index: projectIndexMode(indexSwitch), ...judged })).catch(() => null)]);
+  const list = () => onceMore(() => client.facts({ ask: "projectList", label, index: projectIndexMode(indexSwitch), ...judged })).catch(() => null);
+  const [privacy, first] = await Promise.all([loadPrivacyState(store), list()]);
+  let listed = first;
+  if (listed?.served === true) {
+    if (!Number.isFinite(listed.numbered)) {
+      if ((await numberUnnumbered(store, session, now)) > 0) listed = await list();
+    } else if (now - listed.numbered >= NUMBERED_MS) numberBehind(store, session, now);
+  }
   if (privacy.error || listed === null) return json({ error: "unavailable" }, 503);
   if (settledBehind(listed) || listed.served !== true || !Array.isArray(listed.projects)) return notServed();
   const { rules, overrides } = privacy;
@@ -161,14 +182,18 @@ export async function handleProjectList(request, store, session, now = Date.now(
     .filter((path) => typeof path === "string" && isNotePath(path) && !isPlumbing(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups))
     .slice(0, PROJECT_LIST_NOTES);
 
+  // Together, never one after another: each ask is a trip to the object.
+  const { perAsk, inFlight } = propsAsking(store);
+  const asks = [];
+  for (let at = 0; at < paths.length; at += perAsk) asks.push(paths.slice(at, at + perAsk));
+  let answers;
+  try {
+    answers = await inBatches(asks, inFlight, (batch) => client.facts({ ask: "props", paths: batch, ...judged }));
+  } catch {
+    return json({ error: "unavailable" }, 503);
+  }
   const notes = [];
-  for (let at = 0; at < paths.length; at += PROPS_PER_ASK) {
-    let answer;
-    try {
-      answer = await client.facts({ ask: "props", paths: paths.slice(at, at + PROPS_PER_ASK), ...judged });
-    } catch {
-      return json({ error: "unavailable" }, 503);
-    }
+  for (const answer of answers) {
     if (settledBehind(answer) || answer?.served !== true || !Array.isArray(answer.props)) return notServed();
     for (const row of answer.props) {
       // Sealed: its front matter is sealed too (no props), so it is left out, as a folder's sealed note is.

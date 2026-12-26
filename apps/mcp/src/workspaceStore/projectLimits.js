@@ -8,6 +8,8 @@
  *   - **away**: its holder is no bot here (a person, a Claude project's thread, a name that is nobody), or a bot that
  *     never checked in, and nothing in the project's folder was saved for `AWAY_MS`. Whether they are on it can only be
  *     read from what they save, so one they work on stays theirs.
+ *   - **answered**: its holder is a person and the ask it made of them is settled (`assigneeRoutes.js`): the next step
+ *     is a bot's again.
  *   - **bounced**: it went back and forth between the same two bots `BOUNCES` times in a day.
  *
  * While the row stands, the manager holds the project in every work list (`ownedProjects.js`), with why as its `ask:`,
@@ -17,11 +19,15 @@
  * it on up. With no such bot the project stays where it is. One only waiting to be assigned or started moves when its
  * holder is offline or away, never because it was left: a full list is no reason to hand it to the next owner.
  *
+ * What a person holds goes to the bot that passed it to them first, which asked and so follows up, and only then up the
+ * ladder.
+ *
  * Two hours: of 1 to 8 tried in `pnpm sim:handoffs`, it is the longest that costs a project under an hour more than the
  * shortest does, and it hands the manager half as many too early. What it keeps: note ids, bot names, codes and times.
  * Never a word of a note.
  */
 
+import { assigneeAnswer } from "./assigneeRoutes.js";
 import { propsOf } from "./commentReach.js";
 import { botNamed } from "./projectHandoff.js";
 
@@ -43,7 +49,8 @@ const SCHEMA = [
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 /** What the manager is asked, in place of the project's own `ask:`. */
-export function raisedAsk({ holder, why }) {
+export function raisedAsk({ holder, why }, reason = null) {
+  if (why === "answered") return `${holder} settled what this waited on${reason === null ? "" : `: "${reason}"`}. Take it on: set assignee to yourself, or to whoever should do the next step, and ask to what that is.`;
   const what = {
     offline: `${holder} holds this and has not checked in for over 2 hours.`,
     left: `${holder} holds this, was started for it twice and left it as it was.`,
@@ -58,14 +65,15 @@ export function raisedAsk({ holder, why }) {
  * `{saved, left, raisedNow, wake, run}` over the object's SQL.
  *
  * @param {any} sql
- * @param {{held: () => {noteId: string, holder: string, path: string, triage?: boolean, waiting?: boolean}[], passedAt?: (noteId: string) => number, savedAt: (noteId: string) => number, touchedAt?: (path: string) => number, isBot: (name: string) => boolean, lastCheck: (bot: string) => number | null,
+ * @param {{held: () => {noteId: string, holder: string, path: string, triage?: boolean, waiting?: boolean}[], passedAt?: (noteId: string) => number, passedBy?: (noteId: string) => string | null, answered?: (noteId: string, since: number) => {reason: string | null} | null, savedAt: (noteId: string) => number, touchedAt?: (path: string) => number, isBot: (name: string) => boolean, lastCheck: (bot: string) => number | null,
  *   ladder: (noteId: string) => string[], soon?: (bot: string) => void, manned?: () => boolean, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
  *   `held`: every project that is somebody's turn (`projectStalls.js`). `passedAt`: when its holder got it.
+ *   `passedBy`: the last bot before its holder. `answered`: how the ask it made of a person was settled since then, or null.
  *   `savedAt`: when the project's note last changed, `touchedAt` when anything in its folder did.
  *   `manned`: whether any bot ever checked in here. With none there is nobody to hand a project to, so no alarm is set.
  *   `ladder`: the bots above the project's assignee, lowest first (`projectLadder.js`)
  */
-export function projectLimits(sql, { held, passedAt = () => 0, savedAt, touchedAt = () => 0, isBot, lastCheck, ladder, soon = () => {}, manned = () => true, enabled = () => true, arm = () => {}, now = Date.now }) {
+export function projectLimits(sql, { held, passedAt = () => 0, passedBy = () => null, answered = () => null, savedAt, touchedAt = () => 0, isBot, lastCheck, ladder, soon = () => {}, manned = () => true, enabled = () => true, arm = () => {}, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   let lookAt = null;
   // Nothing was held at the last look, so none is due until a project is saved.
@@ -81,8 +89,17 @@ export function projectLimits(sql, { held, passedAt = () => 0, savedAt, touchedA
   /** Whether nobody passed the project on or saved its note for `LIMIT_MS`. */
   const still = ({ noteId }, at) => at - Math.max(passedAt(noteId), savedAt(noteId)) > LIMIT_MS;
 
+  const since = (noteId) => Math.max(passedAt(noteId), savedAt(noteId));
+
+  /** The bots a project goes to from `holder`, first first: what a person holds goes back to the one that passed it. */
+  function above(noteId, holder) {
+    const passer = isBot(holder) ? null : passedBy(noteId);
+    return passer !== null && isBot(passer) ? [...new Set([passer, ...ladder(noteId)])] : ladder(noteId);
+  }
+
   /** Why a project its holder has not moved goes up now, or null while it stays. */
   function standsStill(each, at) {
+    if (!isBot(each.holder) && answered(each.noteId, since(each.noteId)) !== null) return "answered";
     if (!still(each, at)) return null;
     if (isBot(each.holder) && lastCheck(each.holder) !== null) return offline(each.holder, at) ? "offline" : null;
     return at - Math.max(passedAt(each.noteId), savedAt(each.noteId), touchedAt(each.path)) > AWAY_MS ? "away" : null;
@@ -90,8 +107,8 @@ export function projectLimits(sql, { held, passedAt = () => 0, savedAt, touchedA
 
   /** To the first bot up its ladder that is online and is none of `not`, or nowhere. `past`: only those above that one. */
   function raise(noteId, holder, why, at, not = [holder], past = null) {
-    const above = ladder(noteId);
-    const manager = above.slice(above.indexOf(past) + 1).find((bot) => !not.includes(bot) && !offline(bot, at));
+    const up = above(noteId, holder);
+    const manager = up.slice(up.indexOf(past) + 1).find((bot) => !not.includes(bot) && !offline(bot, at));
     if (manager === undefined) return false;
     sql.exec("INSERT INTO ws_project_raised (note_id, holder, manager, why, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET holder = excluded.holder, manager = excluded.manager, why = excluded.why, at = excluded.at", noteId, holder, manager, why, at);
     console.log(JSON.stringify({ event: "project_raised", noteId, holder, manager, why }));
@@ -135,7 +152,7 @@ export function projectLimits(sql, { held, passedAt = () => 0, savedAt, touchedA
       const rows = enabled() ? standing() : new Map();
       return (noteId, holder) => {
         const row = rows.get(noteId);
-        return row === undefined || row.holder !== holder ? null : { to: row.manager, ask: raisedAsk(row) };
+        return row === undefined || row.holder !== holder ? null : { to: row.manager, ask: raisedAsk(row, row.why === "answered" ? answered(noteId, since(noteId))?.reason ?? null : null) };
       };
     },
     /** When the held projects are next looked over, or null when there were none at the last look. */
@@ -171,6 +188,8 @@ export function projectLimitsHere(store, { arm }) {
     held: () => store.projectStalls?.held() ?? [],
     manned: () => (store.areaRoutines?.inbox?.checks().length ?? 0) > 0,
     passedAt: (noteId) => store.projectHolders.since(noteId),
+    passedBy: (noteId) => store.projectHolders.passedBy(noteId),
+    answered: (noteId, since) => assigneeAnswer(sql, noteId, since),
     savedAt: (noteId) => Number(store.rows.byNoteId(noteId)?.at ?? 0),
     touchedAt: (path) => store.projectStalls?.touchedAt(path) ?? 0,
     isBot: (name) => bot(name) !== null,

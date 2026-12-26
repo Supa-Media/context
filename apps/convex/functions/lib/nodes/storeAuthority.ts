@@ -1,6 +1,7 @@
 /**
  * The access rules as the credential barrier hands them to the store it opens
- * (`apps/mcp/src/store/privacyAuthority.js`): the rows, rendered for the reader, read once per operation.
+ * (`apps/mcp/src/store/privacyAuthority.js`): the rows, rendered for the reader, read once per operation
+ * (a run of search by meaning's catch-up reads them again for each of its passes).
  */
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";

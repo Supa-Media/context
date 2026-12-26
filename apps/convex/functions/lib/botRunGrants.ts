@@ -48,8 +48,8 @@ export const BOT_MAIL_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const MAX_BOT_NAME_LENGTH = 64;
 /** The most tokens one end names: a run's first and each its refreshes brought. */
 export const MAX_ENDED_GRANTS = 8;
-/** Both on for the bot's person: they may keep a computer for their own bots. */
-const DEDICATED_FLAGS = ["bots.own-computers", "bots.dedicated-computers"];
+/** On for the bot's person: they may keep a computer for their own bots. */
+const DEDICATED_FLAG = "bots.dedicated-computers";
 
 /** A normal connector's scopes (`apps/mcp/src/oauth/policy.js` `DEFAULT_REQUESTED_SCOPE`), before the role's clamp. */
 const RUN_SCOPES = [SCOPE_READ, SCOPE_WRITE];
@@ -142,8 +142,7 @@ export async function mintBotRunGrantHandler(
   const clientId = botRunnerClientId(args.bot, helper);
   const scopes = clampScopes(RUN_SCOPES, seat.role);
   const now = Date.now();
-  let long = args.long === true;
-  for (const flag of DEDICATED_FLAGS) long = long && (await flagOnFor(ctx, seat.userId, flag));
+  const long = args.long === true && (await flagOnFor(ctx, seat.userId, DEDICATED_FLAG));
   const expiresAt = now + (long ? LONG_BOT_RUN_GRANT_TTL_MS : BOT_RUN_GRANT_TTL_MS);
   await ensureRunnerClient(ctx, clientId, helper ? `${args.botName}'s helper` : `${args.botName} on Cloudflare`);
   const fields = {

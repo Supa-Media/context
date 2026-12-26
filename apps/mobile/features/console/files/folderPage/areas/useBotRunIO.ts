@@ -13,8 +13,6 @@ import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { runPlaceOf, type RunComputer } from "./botComputers";
 import { computersReader } from "./botComputersIO";
-import { OWN_COMPUTERS_FLAG } from "../../../computers/ownComputersFlag";
-import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { workItemsOf, type WorkAct, type WorkItem } from "./botWork";
 import { runOrderOf, type ProviderId, type RunOrder } from "./runOrder";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
@@ -101,8 +99,8 @@ export interface BotLogins {
   /** The hash of the card and environment as they are now: what Approve approves. */
   readonly version: string;
   readonly approved: boolean;
-  /** What changed since the person's last yes, `github` being Context's access to it; null when nothing did, or there was none. */
-  readonly changed: "card" | "environment" | "both" | "github" | null;
+  /** What changed since the person's last yes, `github` being Context's access to it and `others` a card saved by somebody else or in the app; null when nothing did, or there was none. */
+  readonly changed: "card" | "environment" | "both" | "github" | "others" | null;
   /** When that yes was, in milliseconds. */
   readonly approvedAt: number | null;
   readonly environment: string | null;
@@ -112,6 +110,12 @@ export interface BotLogins {
   readonly repos: readonly string[];
   /** Its card names a server that somebody else keeps for every bot here. */
   readonly theirServer?: boolean;
+  /** Approve covers all of the person's bots in this environment: their own server, kept for bots. */
+  readonly all?: boolean;
+  /** Such an approval holds now. */
+  readonly byAll?: boolean;
+  /** Taking it back takes back every bot's. */
+  readonly backAll?: boolean;
 }
 
 /** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
@@ -274,7 +278,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       // Off, or a gateway that doesn't know the ask: there is no row to draw.
       if (body?.on === false || answer?.status === 400) return null;
       if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
-      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}) };
+      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" || body.changed === "others" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}), ...(body.all === true ? { all: true } : {}), ...(body.byAll === true ? { byAll: true } : {}), ...(body.backAll === true ? { backAll: true } : {}) };
     },
     loginsApprove: async (bot, version) => {
       const answer = await call({ op: "logins-approve", bot, version });
@@ -328,7 +332,6 @@ export function setupTimeout(body: Record<string, unknown>) {
 /** The live IO for a workspace, or undefined where the gateway can't be asked. */
 export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefined {
   const latest = useConsoleGrant();
-  const ownComputers = useFlagWhereConnected(OWN_COMPUTERS_FLAG);
   const grant = useRef(latest);
   grant.current = latest;
   return useMemo(() => {
@@ -336,6 +339,6 @@ export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefin
     if (workspaceId === undefined || url === null) return undefined;
     const id = workspaceId as Id<"workspaces">;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
-    return { ...botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: setupTimeout(body) })), ...(ownComputers ? { computers: computersReader(MCP_ENDPOINT, workspaceId, token) } : {}) };
-  }, [workspaceId, ownComputers]);
+    return { ...botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: setupTimeout(body) })), computers: computersReader(MCP_ENDPOINT, workspaceId, token) };
+  }, [workspaceId]);
 }

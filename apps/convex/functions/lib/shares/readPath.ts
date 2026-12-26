@@ -233,7 +233,16 @@ export async function readSharedNoteHandler(
     grant.openToAnyone,
     entryScope,
   );
-  const links = linkedNotePaths(entry.text, entryPath);
+  /*
+    A PUBLIC LINK OPENS ONE NOTE (Dev, 2026-12-26).
+
+    Not the notes it links to, and not their names: a link's target is read out
+    of the text, so handing the list over told a stranger what private notes are
+    called and which folders they are in. The refusal below is then the ordinary
+    "not linked", so an address kept from before looks like any other miss.
+    A share with a named person, or with the members, still reaches one hop.
+  */
+  const links = grant.openToAnyone ? [] : linkedNotePaths(entry.text, entryPath);
 
   if (requested !== entryPath) {
     /*
@@ -276,12 +285,21 @@ export async function readSharedNoteHandler(
     };
   }
 
+  /*
+    Nor where the note is filed: a public link's reader is told its file name
+    and no folder. Somebody who can edit it gets the whole path, because their
+    page is sent on to the note in their own workspace.
+  */
+  const shownPath =
+    grant.openToAnyone && grant.editableInContext === null
+      ? entryPath.slice(entryPath.lastIndexOf("/") + 1)
+      : entryPath;
   return {
-    path: entryPath,
+    path: shownPath,
     text: entry.text,
     kind: "note" as const,
     entries: [],
-    entryPath,
+    entryPath: shownPath,
     links,
     openToAnyone: grant.openToAnyone,
     collecting: grant.collecting,

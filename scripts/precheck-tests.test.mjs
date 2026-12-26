@@ -69,6 +69,9 @@ function fixture() {
     mkdirSync(join(root, "apps/mcp/test"), { recursive: true });
     copyFileSync(join(REPO, "apps/mcp/test", file), join(root, "apps/mcp/test", file));
   }
+  // run.mjs loads it for its number of test workers.
+  mkdirSync(join(root, "scripts"), { recursive: true });
+  copyFileSync(join(REPO, "scripts/test-workers.cjs"), join(root, "scripts/test-workers.cjs"));
   write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\n");
   write(root, "apps/mcp/test/reached.test.mjs", REACHED_TEST);
   write(root, "apps/mcp/test/other.test.mjs", OTHER_TEST);
@@ -167,6 +170,15 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
   assert.ok(reached.length > 1, "the source change reaches other tests");
   assert.deepEqual(rankAndCap(reached, changed, 1).run, [GATEWAY_GUARD]);
   assert.ok(!pick(["apps/mcp/src/tools/notes/setArea.js"]).some(({ file }) => file === GATEWAY_GUARD));
+});
+
+test("a change to anything the workspace object is built from counts the rows its requests read, whatever the cap", () => {
+  const rows = "apps/mcp/test/requestRows.workerd.test.mjs";
+  const graph = gatewayGraph(REPO);
+  const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, 1).run;
+  // The files behind the 2026-12-25 overload, and one the object reaches only through others.
+  for (const file of ["projectLadder.js", "accessRows.js", "treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/workspaceStore/${file}`]), [rows]);
+  assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => file === rows));
 });
 
 test("a docs-only change skips every suite and runs nothing", () =>

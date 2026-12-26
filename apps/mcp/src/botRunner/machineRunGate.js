@@ -25,7 +25,7 @@ import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { createControlPlane } from "../controlPlane.js";
-import { computerLoginsOn, dedicatedOn, ownComputersOn } from "../machines/ownComputers.js";
+import { computerLoginsOn, dedicatedOn } from "../machines/ownComputers.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
@@ -242,16 +242,15 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     return { ok: false, reason, ...(ownerId ? { ownerId } : {}) };
   };
   if (ownerId === "") return refuse("noSession");
-  // Judged for the bot's person, whose session this is: with it off no bot starts on a computer, whatever its card says.
-  if (!ownComputersOn(session)) return refuse("notOn");
   // Where logins may be used, everything below is read from the words the person approves, and from nothing else.
   const approving = computerLoginsOn(session);
   let picked = null;
   let version;
+  let wide;
   if (approving) {
     const read = await readForLogins(card, { store, session, env, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
     if (read.skip) return refuse("environment");
-    ({ version } = read);
+    ({ version, wide } = read);
     picked = { environment: read.environment };
     card = { ...card, props: read.props };
   }
@@ -281,7 +280,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   }
   if (needs && !own) return refuse("needsSecrets");
   const bot = { ownerId, name: ask.bot };
-  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, ...(approving ? { version, environment: picked.environment?.name ?? null, logins: logins !== null } : {}) };
+  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, ...(approving ? { version, wide, environment: picked.environment?.name ?? null, logins: logins !== null } : {}) };
   // On a computer kept for this person's bots a run may last as long as in the cloud, so its grant does too. Minted only
   // once that computer is the one that would take it.
   let run = opened;

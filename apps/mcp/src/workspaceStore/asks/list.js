@@ -82,7 +82,7 @@ function projectsFor(store, judge, names, notes) {
   const wanted = names.filter((named) => named !== null);
   if (typeof store.facts?.props !== "function") return () => [];
   const byId = new Map();
-  if (wanted.some((named) => named.ids.size > 0)) for (const { id, path } of store.facts.projectList({}, sees).projects) byId.set(id, path);
+  if (wanted.some((named) => named.ids.size > 0)) for (const { id, path } of store.facts.projectList({ index: "serve", sheets: false }, sees).projects) byId.set(id, path);
   const pathsOf = (named) => [...new Set([...[...named.ids].flatMap((id) => byId.get(id) ?? []), ...[...named.folders].map((folder) => `${folder}/about.md`)])];
   const paths = [...new Set(wanted.flatMap(pathsOf))];
   const held = new Map();

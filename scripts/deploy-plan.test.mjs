@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { baseCommits, buildGraph, isInert, previewRuns, recentRunsUrl, selectComponents, TARGETS } from "./deploy-plan.mjs";
+import { baseCommits, buildGraph, isInert, previewRuns, previewRunsWithDeployJobs, recentRunsUrl, selectComponents, TARGETS } from "./deploy-plan.mjs";
 
 const graph = buildGraph();
 const plan = (...files) => selectComponents(files, graph).selected;
@@ -128,8 +128,86 @@ test("the base is the newest success plus every run after it", () => {
   assert.equal(baseCommits([run(9, "c", null, "in_progress"), run(8, "b", null, "queued"), run(7, "a", "success")], 9), null);
 });
 
+test("preview bases require a successful deploy job, and keep changes since the last real deploy", () => {
+  const run = (id, sha, conclusion, deploy_job) => ({ id, head_sha: sha, status: "completed", conclusion, deploy_job });
+  const successfulDeploy = { status: "completed", conclusion: "success" };
+  const skippedDeploy = { status: "completed", conclusion: "skipped" };
+  const graph = buildGraph("preview");
+  const changedSinceDeploy = ["infra/router/src/route.ts", "apps/mcp/src/lists.js"];
+  const all = ["app", "convex", "mcp", "router"];
+  const assertNextPlanIncludesChanges = (runs, currentId, commits) => {
+    assert.deepEqual(baseCommits(runs, currentId, { requireDeployJob: true }), commits);
+    assert.deepEqual(on(selectComponents(changedSinceDeploy, graph, { target: "preview" }).selected), all);
+  };
+  assertNextPlanIncludesChanges([
+    run(12, "current", null),
+    run(11, "skipped-deploy", "success", skippedDeploy),
+    run(9, "deployed", "success", successfulDeploy),
+  ], 12, ["skipped-deploy", "deployed"]);
+  assertNextPlanIncludesChanges([
+    run(12, "current", null),
+    run(10, "absent-deploy", "success"),
+    run(9, "deployed", "success", successfulDeploy),
+  ], 12, ["absent-deploy", "deployed"]);
+  assert.deepEqual(baseCommits([
+    run(14, "new-deployment", "success", successfulDeploy),
+    run(13, "skipped-deploy", "success", skippedDeploy),
+  ], 15, { requireDeployJob: true }), ["new-deployment"], "a real deploy advances the baseline");
+});
+
+test("preview run inspection treats missing and skipped deploy jobs as non-deploys", async () => {
+  const sha = (letter) => letter.repeat(40);
+  const requests = [];
+  const runs = [
+    { id: 7, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("a")}` },
+    { id: 6, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("b")}` },
+    { id: 5, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("c")}` },
+    { id: 4, status: "completed", conclusion: "failure", display_title: `Preview: feature/x ${sha("d")}` },
+  ];
+  const inspected = await previewRunsWithDeployJobs(runs, "feature/x", "owner/repo", "token", async (url, options) => {
+    requests.push([String(url), options.headers.Authorization]);
+    const id = Number(String(url).match(/runs\/(\d+)\/jobs/)[1]);
+    const jobs = id === 7
+      ? [{ name: "Deploy preview 2186", status: "completed", conclusion: "skipped" }]
+      : id === 6
+        ? []
+        : [{ name: "Find the pull request and choose what to deploy", status: "completed", conclusion: "success" }, { name: "Deploy preview 2186", status: "completed", conclusion: "success" }];
+    return { ok: true, json: async () => ({ jobs }) };
+  });
+  assert.deepEqual(inspected.map((run) => run.deploy_job), [
+    { status: "completed", conclusion: "skipped" }, undefined, { status: "completed", conclusion: "success" }, undefined,
+  ]);
+  assert.equal(requests.length, 3, "failed workflow runs need no job lookup");
+  assert.ok(requests.every(([url, authorization]) => url.includes("/owner/repo/actions/runs/") && authorization === "Bearer token"));
+  assert.deepEqual(baseCommits(inspected, 8, { requireDeployJob: true }), [sha("a"), sha("b"), sha("c")]);
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  assert.match(workflow, /name: Deploy preview \$\{\{ needs\.resolve\.outputs\.pr \}\}/);
+});
+
 const production = buildGraph("production");
 const promote = (...files) => on(selectComponents(files, production, { target: "production" }).selected);
+
+test("preview job lookup errors warn without exposing errors and retain conservative bases", async () => {
+  const sha = (letter) => letter.repeat(40);
+  const runs = [12, 11, 10].map((id, index) => ({ id, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("abc"[index])}` }));
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    const inspected = await previewRunsWithDeployJobs(runs, "feature/x", "owner/repo", "token", async (url) => {
+      const id = Number(String(url).match(/runs\/(\d+)\/jobs/)[1]);
+      if (id === 12) return { ok: false, status: 403 };
+      if (id === 11) throw new Error("secret-token");
+      return { ok: true, json: async () => ({ jobs: [{ name: "Deploy preview 2186", status: "completed", conclusion: "success" }] }) };
+    });
+    assert.deepEqual(baseCommits(inspected, 13, { requireDeployJob: true }), [sha("a"), sha("b"), sha("c")]);
+    assert.match(warnings.join("\n"), /12.*HTTP 403.*unverified/);
+    assert.match(warnings.join("\n"), /11.*request or response failed.*unverified/);
+    assert.doesNotMatch(warnings.join("\n"), /secret-token/);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
 
 test("production selects the same way, per reusable workflow", () => {
   assert.deepEqual(promote("docs/staging.md", ".github/workflows/ci.yml"), []);

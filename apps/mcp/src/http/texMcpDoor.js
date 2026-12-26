@@ -133,7 +133,9 @@ async function readCall(request, path) {
 /** The session the request's own bearer token resolves to, or the refusal. Never a token in the URL. */
 async function sessionOrRefusal(request, controlPlane, env) {
   try {
-    return await resolveAgentSession(request, { slug: null, controlPlane, env });
+    // A seat run's bounded token is honoured here, its every call gated by `tools/seatRun.js`. A bot's own private
+    // folder opens here too, confirmed against the folder its run started from (`agentSession.js`, SUPA-367).
+    return await resolveAgentSession(request, { slug: null, controlPlane, env, seatRun: true });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) throw error;
     return refusal(error.status === 403 ? 403 : 401, error.status === 403 ? "forbidden" : "unauthorized");

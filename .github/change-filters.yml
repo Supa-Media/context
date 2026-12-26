@@ -96,6 +96,7 @@ mobile:
   - 'infra/router/src/cspReport.ts'
   - 'infra/router/src/download.ts'
   - 'infra/router/src/homeSite.ts'
+  - 'infra/router/src/preview/meta.ts'
   - 'infra/router/src/pluginSandbox.ts'
   - 'infra/router/src/shareSegment.fixtures.json'
   - 'infra/router/src/shortLinkSlug.fixtures.json'
@@ -112,6 +113,7 @@ mobile:
   - 'plugins/context/skills/sync/SKILL.md'
   - 'scripts/build-plugin-sandbox.mjs'
   - 'scripts/eas-build-artifact.cjs'
+  - 'scripts/test-workers.cjs'
   - 'scripts/validate-ios-ipa.cjs'
 convex:
   - 'apps/convex/**'

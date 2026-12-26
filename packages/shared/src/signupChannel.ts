@@ -53,7 +53,7 @@ export const FIRST_TOUCH_FIELD_MAX = 100;
  */
 export const LANDING_SEGMENTS = [
   "a", "b", "c", "tex", "text", "texts", "invite", "s", "note", "authorize", "connect",
-  "signin", "waitlist", "download", "privacy", "terms", "support", "preview", "data",
+  "signin", "waitlist", "download", "privacy", "terms", "support", "preview", "data", "guides", "writing",
 ] as const;
 
 /** Landing on one of these is an invitation or a shared note: invite. */

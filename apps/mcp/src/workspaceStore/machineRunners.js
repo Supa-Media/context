@@ -9,7 +9,7 @@
 
 import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
 import { botMachineOrder, botOf, dedicatedTo, loginAsk, WORK_FOLDER } from "./machines.js";
-import { heldByMemoryAlone, memoryRoom, worksAsOwn } from "./machineRoom.js";
+import { heldByMemoryAlone, memoryRoom, takesLogins, worksAsOwn } from "./machineRoom.js";
 import { takesNode } from "./nodeRuns.js";
 
 const { runnerId } = nodeRunner;
@@ -20,14 +20,14 @@ const HIDDEN = new Set(["unknown_machine", "mail_only", "botsNotAllowed"]);
 const ELSEWHERE = new Set(["offline", "busy", "tool"]);
 
 /**
- * The coding tools ready to start there: allowed by its owner, installed, and signed in. On a computer kept for this
+ * The coding tools ready to start there: allowed by its owner, installed, and signed in. On a Linux computer kept for this
  * person's bots, a login their environment has for the tool counts too when its runner can pass requests on for one:
  * Context adds the login there, and nothing is signed in (computer-logins.md). A stranger's bot gets Claude Code alone (`admit`).
  */
 function toolsOf(machine, bot, loginTools) {
   const own = worksAsOwn(machine, bot.ownerId);
   const known = machine.status?.tools ?? machine.facts?.tools ?? [];
-  const given = dedicatedTo(machine, bot.ownerId) && machine.facts?.loginForwarder === true ? loginTools : [];
+  const given = takesLogins(machine, bot.ownerId) && machine.facts?.loginForwarder === true ? loginTools : [];
   const ready = (name) => known.some((tool) => tool.name === name && tool.installed === true && (tool.signedIn === true || given.includes(name)));
   return machine.tools.filter((tool) => ready(tool) && (own || tool === "claude"));
 }

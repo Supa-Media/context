@@ -1,7 +1,7 @@
 /**
  * A bot's own helper on a computer, asked for with that bot's own run grant (SUPA-367,
  * docs/decisions/app-and-console/node-runs.md, "A bot's own helpers"). `POST /agent/machine/assign` as `nodeRoutes.js`
- * takes it, `kind: "helper"` alone, behind `bots.own-computers`.
+ * takes it, `kind: "helper"` alone.
  *
  * - Whose bot it is comes from the grant and nothing else, and its card is read now, as its person: it runs on Tex,
  *   it runs on a computer or names one for its helpers (`computer:`), and it is not paused.
@@ -11,13 +11,14 @@
  * - The helper's grant is one more run grant of that bot, never the person's and never the asking run's own. Every
  *   end names it by its hash (`jobCalls.js` `runGrantEnded`), so neither the asking run nor another run ends with it.
  *
- * `kind: "turn"` is the bot's own turn (`bots.turns-on-computers`), which Tex starts on the run that brought the
+ * `kind: "turn"` is the bot's own turn, which Tex starts on the run that brought the
  * message. It is the same start on the same kind of grant, held closer: the card itself says `runs_on: computer`, the
  * tool is the card's, and the computer is one its person owns, since a turn carries the bot's chat. `workTools` are its
  * thread tools, shown to this run alone (`turnTools.js`). To the runner it is a helper of the bot's, which it takes today.
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import modelClasses from "../../../../packages/shared/src/modelClasses.cjs";
 import engineChoice from "../../../../packages/shared/src/texContract/engineChoice.cjs";
 import { bindRetried, openForBot } from "../botRunner/gate.js";
 import { runnerCard } from "../botRunner/cards.js";
@@ -29,9 +30,7 @@ import { COMPUTER_TOOLS, environmentNeedsSecrets, githubWords } from "../botRunn
 import { asPerson, botOfRun, helperComputerOf, texBotCard } from "../botRunner/texBotCard.js";
 import { actorFor } from "../context/identity.js";
 import { dedicatedTo } from "../workspaceStore/machines.js";
-import { computerLoginsOn, dedicatedOn, ownComputersOn } from "./ownComputers.js";
-import { TURNS_ON_COMPUTERS_FLAG } from "../botRunner/onTex.js";
-import { flagOn } from "../flags.js";
+import { computerLoginsOn, dedicatedOn } from "./ownComputers.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
@@ -42,7 +41,7 @@ import { startNode, startOf, workOf } from "./nodeRoutes.js";
 import { workToolsOf } from "./turnTools.js";
 
 const { engineLinesOf } = engineChoice;
-const { runSettings } = botRunner;
+const { runSettings, modelOf, providerOf } = botRunner;
 
 const WHY = Object.freeze({ off: "notOn", "no such bot": "no_bot", "not on tex": "not_on_tex", paused: "paused" });
 /** Refusals that would say a computer is there to a bot nobody lent it to. */
@@ -51,6 +50,17 @@ const ANY = "any";
 
 /** Whether `machine`'s owner lent it to a bot of `ownerId`'s; `admit` decides again as the run would start. */
 const lentTo = (machine, ownerId) => machine.mailOnly !== true && (machine.bots === "workspace" || (machine.bots === "mine" && machine.ownerId === ownerId));
+
+/**
+ * The model a start here runs on: the card's `model:`, or null for the tool's own. A coordinator's turn and a light helper
+ * run on the card's small one where `model_small:` names it, as in the cloud (docs/decisions/app-and-console/helper-models.md).
+ */
+function modelHere(props, settings, quick) {
+  const main = typeof props.model === "string" && props.model.trim().toLowerCase() === settings.model ? settings.model : null;
+  if (main === null || !quick || props.coordinator !== "on" || typeof props.model_small !== "string") return main;
+  const provider = settings.harness === "codex" ? "openai" : providerOf(settings.billing);
+  return modelClasses.modelClassesOf(props, { harness: settings.harness, model: main, provider, modelOf }).small;
+}
 
 /** What a helper with no system prompt of its own is told ahead of its brief. */
 export function helperBackground({ bot, name, path }) {
@@ -89,10 +99,8 @@ async function helperGrant({ env, session, controlPlane, card, owner, bot, long 
 }
 
 export async function assignBotHelper(body, { env, session, controlPlane, origin, now, store, deps = {} }) {
-  if (!ownComputersOn(session)) return refused("notOn");
   const turn = body.kind === "turn";
   if (!turn && body.kind !== "helper") return invalid("kind");
-  if (turn && !flagOn(session, TURNS_ON_COMPUTERS_FLAG)) return refused("notOn");
   if (turn && body.system === undefined) return invalid("system");
   const workTools = turn ? workToolsOf(body.workTools) : [];
   if (workTools === null) return invalid("workTools");
@@ -114,10 +122,11 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   const approving = computerLoginsOn(session);
   let picked = null;
   let version;
+  let wide;
   if (approving) {
     const read = await readForLogins(card, { store: as, session, env, readNote }).catch(() => ({ skip: "unread" }));
     if (read.skip) return refused("environment");
-    ({ version } = read);
+    ({ version, wide } = read);
     picked = { environment: read.environment };
     card = { ...card, props: read.props };
   }
@@ -139,7 +148,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     logins = await loginsFor(as, picked.environment, env, { list: deps.listVault ?? listMeta }).catch(() => undefined);
     if (logins === undefined) return refused("vaultUnread");
   }
-  const whole = approving ? { version, environment: picked.environment?.name ?? null, logins: logins !== null } : {};
+  const whole = approving ? { version, wide, environment: picked.environment?.name ?? null, logins: logins !== null } : {};
   // One that needs secrets goes only to a computer kept for its person's bots, which `admit` asks again as it starts.
   if (needs && !dedicatedOn(session)) return refused("needsSecrets");
 
@@ -164,7 +173,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     const found = await call(env, workspaceId, "ws.machine.get", { id }).catch(() => null);
     return found?.ok === true && dedicatedTo(found.machine, bot.ownerId) ? { deadline: partDeadline(body.deadline, now(), KEPT_PART_MS), fields: { dedicated: true } } : null;
   };
-  const model = typeof card.props.model === "string" && card.props.model.trim().toLowerCase() === settings.model ? settings.model : null;
+  const model = modelHere(card.props, settings, turn || body.weight === "light");
   const github = logins?.hosts.includes("github.com") ? githubWords(picked.environment.repos, logins, gitIdentityOf(env, card.name)) : "";
   const background = helperBackground({ bot: name, name: card.name, path: card.path });
   const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? `${background}${github}\n\n${body.brief}` : body.brief;

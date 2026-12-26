@@ -8,6 +8,7 @@
 
 import { AGENT_SENTENCE, MCP_ENDPOINT } from "../agentFront";
 import { faqJsonLd, FREE_ACCOUNT_SENTENCE, HOME_FAQ } from "../faq";
+import { GUIDE_PAGES } from "../guides";
 
 /** Canonical origin. Every absolute URL a preview emits is built from this. */
 export const ORIGIN = "https://context.lc";
@@ -16,15 +17,18 @@ export const ORIGIN = "https://context.lc";
 export const SITE_NAME = "Context";
 
 /**
- * The name search results show above the title, in `og:site_name` and the
- * home page's WebSite structured data. "Context" alone is too common a word
- * for Google to accept as a site name, and when it rejects one it prints the
- * bare domain instead, so this is the name the product already signs with.
+ * The name the product signs with: `og:site_name` on every page but the home
+ * page, and the home page's Organization and SoftwareApplication.
+ *
+ * The home page's site name (`WebSite.name`, its `og:site_name`) is
+ * `SITE_NAME` instead, so search results lead with "Context" (SUPA-469). This
+ * one and "context.lc" are its alternate names, which Google falls back to if
+ * it will not take so common a word.
  */
 export const BRAND_NAME = "Context.LC";
 
 /** The homepage's title and description: the crawler's card and the app shell's head say the same. */
-export const HOME_TITLE = "Context.LC — Less chaos. Finally, everyone’s on the same page.";
+export const HOME_TITLE = "Context — shared notes for you, your team and your AI";
 /** It names the MCP endpoint outright: an assistant asked "can you connect to context.lc" reads this first. */
 export const HOME_DESCRIPTION =
   "Shared memory for your team and every AI you use, in Markdown notes you own. " +
@@ -44,8 +48,8 @@ export const HOME_STRUCTURED_DATA = JSON.stringify({
     {
       "@type": "WebSite",
       "@id": `${ORIGIN}/#website`,
-      name: BRAND_NAME,
-      alternateName: [SITE_NAME, "context.lc"],
+      name: SITE_NAME,
+      alternateName: [BRAND_NAME, "context.lc"],
       url: `${ORIGIN}/`,
       publisher: { "@id": `${ORIGIN}/#organization` },
     },
@@ -63,9 +67,6 @@ export const HOME_STRUCTURED_DATA = JSON.stringify({
       url: `${ORIGIN}/`,
       applicationCategory: "ProductivityApplication",
       operatingSystem: "Web",
-      description:
-        "Shared Markdown notes for people, groups, and the AI tools they use. " +
-        `An agent connects at ${MCP_ENDPOINT} and signs in with OAuth.`,
       publisher: { "@id": `${ORIGIN}/#organization` },
       offers: {
         "@type": "Offer",
@@ -273,7 +274,7 @@ export function renderPreviewHtml(meta: PreviewMeta): string {
   // `null` is a page with no picture of its own: no image tags at all, rather
   // than the product's card standing in for somebody else's page.
   const imageUrl = meta.imageUrl === null ? null : escapeHtml(meta.imageUrl ?? OG_CARD_URL);
-  const siteName = escapeHtml(meta.siteName ?? BRAND_NAME);
+  const siteName = escapeHtml(meta.siteName ?? (meta.structuredData ? SITE_NAME : BRAND_NAME));
   const home = meta.siteName === undefined ? `${ORIGIN}/` : meta.canonical;
   const homeLabel = escapeHtml(meta.homeLabel ?? "Open Context.LC");
   const title = escapeHtml(meta.title);
@@ -297,6 +298,10 @@ export function renderPreviewHtml(meta: PreviewMeta): string {
     <a href="${ORIGIN}/claude">Claude guide</a>
     <a href="${ORIGIN}/mcp">Connect over MCP</a>
     <a href="${ORIGIN}/shared-ai-memory">Shared AI memory</a>
+    <a href="${ORIGIN}/guides">All guides</a>${GUIDE_PAGES.map(
+      (guide) => `
+    <a href="${ORIGIN}${guide.path}">${escapeHtml(guide.title)}</a>`,
+    ).join("")}
     <a href="${ORIGIN}/llms.txt">llms.txt</a>
   </nav>
   `

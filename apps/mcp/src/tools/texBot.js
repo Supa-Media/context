@@ -144,6 +144,7 @@ function settingsOf({ props, source, bot = null, botId = null, name = null, owne
     environment: typeof environment === "string" ? environment : null,
     paused: source === "bot" && props.paused === "true",
     model: source === "bot" ? botRunner.ourModelOf(props) : null,
+    helperLimit: source === "bot" ? botRunner.runSettings(props).helperLimit : null,
   };
 }
 

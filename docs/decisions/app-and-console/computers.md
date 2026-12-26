@@ -11,11 +11,10 @@ the same pull request.
 
 ## Who has it
 
-Behind `bots.own-computers`, on for staff and nobody else. It was off for staff too until 2026-12-25, when Seyi asked
-for flags to be on by default instead of waiting on QA. A bot starts only on a runner that says it takes bots (0.3.0 or
-newer; an older one answers `runnerTooOld`) and that [its service paired](#paired-by-the-service), and only on a computer whose owner lets that bot in. Off, the rail has no
-Computers panel, a bot's card and Add a bot offer no
-computer, and the gateway starts no bot on one (`notOn`), so a card written by hand gets nowhere either.
+Everyone, with no switch (Seyi, 2026-12-25: "I hate leaving flags that we might forget"). It was behind
+`bots.own-computers` until 2026-12-26. A bot starts only on a runner that says it takes bots (0.3.0 or
+newer; an older one answers `runnerTooOld`) and that [its service paired](#paired-by-the-service), and only on a computer whose owner lets that bot in: a computer nobody
+has set lets none in.
 
 ## What a person sees
 
@@ -171,8 +170,8 @@ the bot's own, a program that outlives the run. CI runs both on Linux and on a M
 ### When no computer can take it
 
 There is no queue inside a machine. The workspace object keeps one pending item per bot
-(`ws_bot_computer`: the bot, its owner, the item's kind and note path, times; a row nothing
-took in seven days is dropped) and tries again when a machine connects, reports ready, or
+(`ws_bot_computer`: the bot, its owner, the item's kind and note path, the ids of the
+threads its people wait in, times; a row nothing took in seven days is dropped) and tries again when a machine connects, reports ready, or
 finishes a run, and on an alarm. The mail itself never leaves the bot's mailbox, so nothing is lost if the pending
 row is. A bot that waited ten minutes says so in its status ("Waiting for a computer").
 
@@ -248,7 +247,7 @@ What holds it:
 - **It is decided for the computer that takes the run.** `admit` asks again as the run is assigned, so such a run, or its
   longer grant, goes to no other computer: a laptop refuses it with `needsSecrets`, and a run waiting for a server that is
   away says `offline`.
-- **Behind `bots.dedicated-computers`,** off for everyone, staff too, and nothing without `bots.own-computers`.
+- **Behind `bots.dedicated-computers`,** off for everyone, staff too.
 
 With `bots.computer-logins` on, Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
 on the computer's own: [computer-logins](./computer-logins.md).
