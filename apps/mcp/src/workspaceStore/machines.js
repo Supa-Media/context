@@ -46,7 +46,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
-import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, takesLogins, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, pausesWhole, takesLogins, worksAsOwn } from "./machineRoom.js";
 
 export { dedicatedTo };
 
@@ -230,7 +230,7 @@ export function rulesOf(machine, at = Date.now()) {
     folders: machine.folders,
     tools: machine.tools,
     // Today's raise rides on the day's limit: the runner's copy is a ceiling, and the next rules it gets drop it.
-    limits: { ...machine.limits, dayMs: dayLimitOf(machine, at) },
+    limits: { ...machine.limits, dayMs: dayLimitOf(machine, at), pauseNearPlanLimit: pausesWhole(machine) },
     computerUse: machine.computerUse,
     ...(machine.trustedRepos.length > 0 ? { trustedRepos: machine.trustedRepos } : {}),
     // Only to a runner that says it enforces it: an older one refuses a field it does not know, and with it the whole frame.
@@ -566,7 +566,7 @@ export function workspaceMachines(sql, deps = {}) {
       if (!online) return { code: "offline" };
       if (isBot && (!pairedByService(machine) || machine.facts?.botRuns !== true || (ask.logins === true && machine.facts?.loginForwarder !== true))) return { code: "runnerTooOld" };
       if (machine.status && machine.status.ready === false) return { code: "not_ready" };
-      if (machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
+      if (pausesWhole(machine) && machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
       if (!machine.tools.includes(ask.tool)) return { code: "tool" };
       // Somebody else's bot is held to a folder of its own, which only Claude Code can be (`machine-runner/src/confine.rs`).
       if (isBot && !own && ask.tool !== "claude") return { code: "tool" };

@@ -100,3 +100,12 @@ alone, and the runner. Only Linux can be a server.
 Reversing any of this fails a test in `src/boxes/tests.rs`, `src/boxes/room.rs`, `src/boxes/filter.rs` or
 `src/forwarder/tests/boxes.rs`. The last one starts real boxes and tries every wall from inside; it runs on Linux in the
 full checks.
+
+## One full plan never stops the server
+
+2026-12-26, 4:51 PM ET: one person's Claude plan reached 95%, the runner paused Claude until its reset three days later,
+and the server refused every bot, those on ChatGPT too. "Pause near my plan's limit" is for somebody's own computer, where
+the computer's login is that person's. A server has none: each run brings its environment's. So Context tells a server's
+runner not to pause and keeps no pause it names (`workspaceStore/machineRoom.js` `pausesWhole`); a login Claude refuses
+rests alone, and another saved for the same environment is tried (`http/claudeSignIn.js`). Reversing it fails
+`apps/mcp/test/machineSockets.test.mjs`.
