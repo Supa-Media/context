@@ -44,6 +44,21 @@ test("the run is told GitHub is there for its repositories, and is sent no token
   assert.equal(JSON.stringify(w.server.sent).includes("ghs_"), false);
 });
 
+test("the workspace objects' own Worker, told the App is there and not given its key, starts what the gateway approved", async () => {
+  const { BOT_GITHUB_APP_ID: _id, BOT_GITHUB_INSTALLATION_ID: _installation, BOT_GITHUB_APP_KEY: _key, ...rest } = more;
+  const { w, assign } = await started({ object: { ...rest, BOT_GITHUB_ON: "yes" } });
+  assert.deepEqual(assign.logins.hosts, ["github.com", "api.github.com"]);
+  assert.match(assign.settings.systemPrompt, /Commit as .* <42\+context-bots\[bot\]@users\.noreply\.github\.com>\./);
+  assert.equal(sentTo(await w.out(assign, { address: `${GIT}/git-receive-pack` }, { site: github() }))[0].headers.authorization, BASIC);
+  // Not told, it can't read the yes the gateway wrote, and nothing starts.
+  assert.equal((await started({ object: rest })).assign, null);
+  // Told, it still makes no token: only the gateway can.
+  forgetGithub();
+  assert.equal(await githubLogin({ ...rest, BOT_GITHUB_ON: "yes" }, { workspaceId: WS, repos: REPOS, host: "github.com", fetcher: github(), now: () => 1 }), null);
+  const other = await started({ object: { ...rest, BOT_GITHUB_ON: "yes", BOT_GITHUB_WORKSPACES: "0".repeat(64) } });
+  assert.equal(other.assign, null);
+});
+
 test("nobody is offered it without repositories, the App, or a workspace the App is for", async () => {
   for (const [what, options] of Object.entries({ "no repositories": { repos: [], site: true }, "no App": { more: {}, site: true }, "another workspace's App": { more: { ...more, BOT_GITHUB_WORKSPACES: "0".repeat(64) }, site: true }, "none named": { more: { ...more, BOT_GITHUB_WORKSPACES: "" }, site: true } })) {
     const { w, assign } = await started(options);
@@ -121,9 +136,18 @@ test("a yes given while GitHub wasn't offered there doesn't cover it once it is"
   await w.start();
   assert.equal(w.assigns(w.server).length, 1);
   const [now] = await w.app({ op: "logins-status" });
-  assert.equal(now.approved, false);
+  // Neither note changed, and the approval says what did.
+  assert.deepEqual([now.approved, now.changed, now.repos], [false, "github", REPOS]);
   await w.approve();
   assert.deepEqual((await w.start()).logins.hosts, ["github.com", "api.github.com", "api.example.org"]);
+});
+
+test("a yes taken back ends a run's GitHub access too", async () => {
+  const { w, assign } = await started();
+  assert.equal((await w.out(assign, { address: `${GIT}/git-receive-pack` }, { site: github() })).response.status, 200);
+  assert.deepEqual(await w.app({ op: "logins-withdraw" }), [{ ok: true }, 200]);
+  const after = await w.out(assign, { address: `${GIT}/git-receive-pack` }, { site: github() });
+  assert.deepEqual([after.response.status, after.tries.length], [403, 0]);
 });
 
 test("a repository added to the note while it runs is not reached, and the next run waits for its person's yes", async () => {

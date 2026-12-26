@@ -9,8 +9,8 @@ use context_desktop_bridge::services::{Answer, MachineService};
 use context_desktop_bridge::types::{MachineRunState, MachineRunStatus};
 use context_desktop_bridge::{BridgeEvent, EventSink};
 use context_machine_host::{
-    login_path, restart_after, runner_path, Config, Connection, GrantStore, MachineHost,
-    MachineStatus, Program, ThisComputer,
+    login_path, restart_after, runner_path, service_works_for_me, Config, Connection, GrantStore,
+    MachineHost, MachineStatus, Program, ThisComputer,
 };
 use context_settings::SettingsStore;
 use serde_json::json;
@@ -126,6 +126,7 @@ impl Inner {
                         inherited.as_deref(),
                     )
                 }),
+                service_here: Box::new(service_works_for_me),
                 restart_after,
             };
             MachineHost::open(config, move |status| {

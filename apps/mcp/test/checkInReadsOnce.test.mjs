@@ -6,6 +6,8 @@
 //  2. `kept.has(at)` made always false in `once` → "far fewer statements" fails.
 //  3. `kind` left out of the key in `once` → "it holds only" fails.
 //  4. `once: true` never sent by `botCheck.js` → "only with its flag" fails.
+//  6. `readerOf` in `projectLadder.js` made to keep nothing → "projects nobody holds" fails.
+//  7. `readers` there keyed by the bot, not its person → the same case fails.
 //  5. `waited` and `worked` swapped, in `tripOf` or in `botCheck.js` → "waiting and work are not mixed up" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -127,6 +129,20 @@ test("the same answer, in far fewer statements", { skip }, async () => {
   const anvil = await check("anvil", true);
   assert.equal(anvil.answer.items.length, 16);
   assert.equal(anvil.answer.forPeople?.[0]?.asks.length, 8, "and the asks of the person it assists");
+});
+
+test("projects nobody holds cost one permission lookup a person, not one each", { skip }, async () => {
+  // A fresh workspace each time: a chain read by an earlier check-in is kept (`projectStalls.js` `CHAIN_MS`).
+  const lookups = async (count) => {
+    const { put, check } = await office();
+    for (let index = 0; index < count; index++) await put(`projects/free${index}/about.md`, `---\ntitle: F${index}\nstatus: backlog\nowner: forge\n---\n# F${index}`);
+    const { answer, statements } = await check("forge", false);
+    assert.equal(answer.projects.filter((project) => project.unassigned).length, count);
+    return statements.filter((query) => query.startsWith("SELECT user_id FROM ws_comment_people WHERE handle = ?")).length;
+  };
+  const [none, one, many] = [await lookups(0), await lookups(1), await lookups(20)];
+  assert.ok(one > none, "the first is judged against its owner's person");
+  assert.equal(many, one);
 });
 
 test("a check-in writes nothing it reads once", { skip }, async () => {

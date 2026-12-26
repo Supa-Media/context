@@ -54,7 +54,7 @@ import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js
 import { propsOf } from "./commentReach.js";
 import { delegateOfPrincipal, texAssists } from "./principals.js";
 import { keepOwnSteps } from "./ownSteps.js";
-import { parseDue } from "./projectSteps.js";
+import { ASKS_BY_SHEET, parseDue } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
 import { darkRelay, relayLine, RELAY_THREAD } from "./darkRelay.js";
@@ -280,10 +280,10 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
  *
  * @param {any} sql
  * @param {{rows: any, facts: any, inbox: () => any, bots: () => any, areasRoot: () => string | null,
- *   projectsRoot?: () => string | null, enabled?: () => boolean, now?: () => number}} deps
+ *   projectsRoot?: () => string | null, enabled?: () => boolean, changed?: (path: string) => void, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, dark = null, now = Date.now }) {
-  for (const statement of SCHEMA) sql.exec(statement);
+export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, dark = null, changed = () => {}, now = Date.now }) {
+  for (const statement of [...SCHEMA, ASKS_BY_SHEET]) sql.exec(statement);
   addNoteColumns(sql);
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
   const relay = dark === null ? null : darkRelay(sql, { seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
@@ -538,6 +538,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       at,
       retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
+    changed(project.path); // In the same run its open steps are written: the project's row reads them (`projectIndex.js`).
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
     return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
   }
@@ -582,7 +583,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       if (!sweepDue && sweptMode === modeAtStart) return [];
       let files = [];
       try {
-        files = all(sql.exec("SELECT path, note_id, etag FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
+        files = all(sql.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
       } catch {
         return [];
       }

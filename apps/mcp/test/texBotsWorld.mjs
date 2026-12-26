@@ -61,7 +61,7 @@ export async function objectOf(workspaceId, { lines = {}, exports, env = {}, now
 }
 
 /** The gateway's side: grants, sessions, the bot's card as its person reads it, and Tex. */
-export function gateway({ card = {}, flags = ["bots.on-tex"], off = false, status = undefined, bound = { ok: true }, tex = async () => ({ taken: true, keeps: true }), wired = async () => ({ on: true }), users = { nora: "u_nora" } } = {}) {
+export function gateway({ card = {}, flags = [], status = undefined, bound = { ok: true }, tex = async () => ({ taken: true, keeps: true }), wired = async () => ({ on: true }), users = { nora: "u_nora" } } = {}) {
   const live = new Map();
   const kept = new Map();
   const seen = { kept, asked: [], told: [], bound: [], ended: [], wired: [], statuses: [] };
@@ -72,7 +72,6 @@ export function gateway({ card = {}, flags = ["bots.on-tex"], off = false, statu
     controlPlane: {
       botRunGrant: async (workspaceId, ask) => {
         seen.asked.push({ workspaceId, ...ask });
-        if (off) return { grant: null, off: true };
         const userId = users[ask.owner.replace("@", "")];
         if (userId === undefined) return { grant: null };
         const accessToken = `cat_${String(++made).padStart(64, "0")}`;
@@ -115,7 +114,7 @@ export function gateway({ card = {}, flags = ["bots.on-tex"], off = false, statu
   };
   /** A live run of the bot, and its door calls. */
   const run = async (workspaceId = WS, bot = "ledger", owner = "@nora") => {
-    const { grant } = await deps.controlPlane.botRunGrant(workspaceId, { owner, bot, onTex: true });
+    const { grant } = await deps.controlPlane.botRunGrant(workspaceId, { owner, bot });
     const session = await deps.resolve(grant.accessToken);
     return { token: grant.accessToken, hash: hashOf(grant.accessToken), session, says: (args, as = session) => helperAction(args, as, { env, token: grant.accessToken }, deps) };
   };

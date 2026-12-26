@@ -25,7 +25,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Keyboard } from "react-native";
 
@@ -354,5 +354,6 @@ describe("a photo over what the store takes", () => {
 // An iPhone's keyboard, which no browser has: seen on the simulator, where the press only put the keyboard away.
 test("the first press on Try again or Remove counts with the keyboard up", () => {
   const shelf = Shelf({ quotes: [], files: [], onDropQuote: () => {}, onDropFile: () => {}, locked: false });
-  expect((shelf.props as { keyboardShouldPersistTaps?: string }).keyboardShouldPersistTaps).toBe("handled");
+  const list = (shelf.props as { children: ReactElement<{ keyboardShouldPersistTaps?: string }> }).children;
+  expect(list.props.keyboardShouldPersistTaps).toBe("handled");
 });

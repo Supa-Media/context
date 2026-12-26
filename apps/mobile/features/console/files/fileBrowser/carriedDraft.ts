@@ -19,5 +19,5 @@ export function carriedDraft(
   // at the new name is the authority there, not this draft.
   if (shared.has(from)) return undefined;
   if ((shown.path !== from && shown.path !== note.path) || shown.draft === note.text || shown.draft === shown.baseline) return undefined;
-  return { text: shown.draft, status: "dirty" };
+  return { text: shown.draft, status: "dirty", typedHere: true };
 }

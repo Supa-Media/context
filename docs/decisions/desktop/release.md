@@ -59,3 +59,24 @@ not been tried on a real Mac yet. Only Context Preview has it on
 folder, Context's page and a connection to Context's server. In the released app
 no line is opened and nothing is copied. What the Electron app backed up stays in
 the workspace, where it can still be read and deleted.
+
+## Context Preview leaves a run only sealed
+
+This repository is public, so anybody signed in to GitHub can download what a run
+carries, and Context Preview reads Messages. `deploy-desktop.yml` with
+`app: rust-preview` therefore attaches it encrypted to the one person it is for
+(`seal_to`, a public key from `packaging/seal.mjs keys`), and the unsigned app that
+passes between its two jobs is encrypted to a key made on the signing machine for
+that run. With no key it stops, and no other upload is allowed
+(`seal.test.mjs`). Bug Basher set these terms on 2026-12-25.
+
+The same run checks the very zip it hands over: opened as installed, it looks in
+the Messages folder, and with a folder of its own it does not. Main's packaging
+run does that to an unsigned one and keeps no copy. A check that finds nothing in
+the released app would otherwise prove nothing.
+
+The check watches the files the app opens (`eslogger`), and not macOS's privacy
+log. GitHub's Macs have System Integrity Protection off, so any app reads Messages
+there without a request, and the log stayed empty for a preview that did look
+(2026-12-25). For the same reason no run there shows the Full Disk Access
+question itself: only a person's Mac does.
