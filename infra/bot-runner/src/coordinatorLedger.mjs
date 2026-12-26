@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { keepBusyOn, threadOn } from "./keepBusy.mjs";
 import { messagesOf } from "./threadMessages.mjs";
 import { earlierThreads, readRecords } from "./threadRecords.mjs";
 
@@ -141,14 +142,15 @@ export function openThreads(dir, state, now = Date.now()) {
 const compact = (t) => Object.fromEntries(Object.entries({
   key: keyOf(t), kind: t.kind, name: t.name, note: t.kind === "task" ? undefined : t.note, thread: t.thread, from: t.from, step: t.step, priority: t.priority,
   due: Number.isFinite(t.due) ? new Date(t.due).toISOString() : undefined, urgent: t.urgent || undefined, disposition: t.disposition,
-  onIt: t.state === "accepted" || undefined, project: t.project, role: t.role, position: t.position,
+  overloaded: t.overloaded, onIt: t.state === "accepted" || undefined, project: t.project, role: t.role, position: t.position,
 }).filter(([, value]) => value !== undefined && value !== null));
 
 /**
  * `work snapshot`: what a wake starts from, read without the work lock. `people` still wait for an answer, `threads`
- * are the unsettled ones, `work` is the rest of the list in order. `moved` changes whenever the ledger does.
+ * are the unsettled ones, `room` is there when the box has room for fewer threads than are `free`, `work` is the rest of the list in order, each row `with` the thread already on its project, and
+ * `rest` the rows after those a wake prints (`keepBusy.mjs` reads them). `moved` changes whenever the ledger does.
  */
-export function snapshotOf(dir, state, { rows, people, limit, late, max = 20 }) {
+export function snapshotOf(dir, state, { rows, people, limit, late, room = null, max = 20 }) {
   const held = new Set(Object.entries(state.jobs).filter(([, job]) => job.status === "claimed").map(([claim]) => claim.split(":")[0]));
   const waiting = new Set(people.map(keyOf));
   const work = rows.filter((t) => !held.has(t.id) && !waiting.has(keyOf(t)));
@@ -156,10 +158,17 @@ export function snapshotOf(dir, state, { rows, people, limit, late, max = 20 }) 
   const running = threads.filter((t) => !t.ended).length;
   // The old thread that last worked on a row, so a follow-up can go back to the one that knows it.
   const earlier = earlierThreads(process.env.COORDINATOR_HOME);
+  const more = (t) => {
+    const on = keepBusyOn() ? threadOn(state, threads, t) : null;
+    const changes = state.projects?.[t.id]?.pulls.length;
+    return { ...(on ? { with: on } : {}), ...(changes ? { changes } : {}) };
+  };
   const row = (t) => ({ ...compact(t), ...(t.note && earlier.has(t.note + "#" + (t.thread ?? "")) ? { earlier: earlier.get(t.note + "#" + (t.thread ?? "")) } : {}) });
+  const shown = work.slice(0, Math.max(max, 50)).map((t) => ({ ...row(t), ...more(t), ...(state.jobs[keyOf(t)]?.remains ? { remains: state.jobs[keyOf(t)].remains } : {}) }));
+  const free = Math.max(0, limit - running);
   return {
-    people: people.map(row), threads, work: work.slice(0, max).map((t) => ({ ...row(t), ...(state.jobs[keyOf(t)]?.remains ? { remains: state.jobs[keyOf(t)].remains } : {}) })), moreWork: Math.max(0, work.length - max),
-    running, free: Math.max(0, limit - running), late, messages: messagesOf(dir),
+    people: people.map(row), threads, work: shown.slice(0, max), rest: shown.slice(max), moreWork: Math.max(0, work.length - max),
+    running, free, ...(room !== null && room < free ? { room } : {}), late, messages: messagesOf(dir),
     moved: Object.entries(state.jobs).map(([claim, job]) => claim + job.status + (job.group ?? "")).sort().join("|") + "#" + Object.keys(state.forms).length,
   };
 }

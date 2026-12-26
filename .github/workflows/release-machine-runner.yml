@@ -24,6 +24,13 @@
 # their checksums on the run, so signing is tried before the day it is needed. A
 # published binary can't be taken back: every runner that updates itself has it.
 #
+# ## Prereleases
+#
+# A publish is a prerelease unless `prerelease` is unticked. No runner updates itself
+# to one (src/update.rs) and install.sh never picks one, so it reaches only a computer
+# where somebody ran install.sh with `--version`. Taking the mark off the release on
+# GitHub sends it to everyone, so that is a release too.
+#
 # The tag has to name the version in Cargo.toml, because a runner compares its own
 # version with the tag's, and one that never matches updates forever. The release's
 # words are apps/machine-runner/release-notes/<version>.md, or GitHub's list of
@@ -62,6 +69,11 @@ on:
         description: "Publish the release. Off: build, sign and notarise only"
         required: false
         default: false
+        type: boolean
+      prerelease:
+        description: "Publish it as a prerelease: only computers that name this version get it. Off: every runner updates to it"
+        required: false
+        default: true
         type: boolean
 
 permissions:
@@ -117,6 +129,14 @@ jobs:
       - name: Test
         working-directory: apps/machine-runner
         run: CONTEXT_TEST_CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" cargo test
+
+      - name: A bot can't reach the computer's key
+        working-directory: apps/machine-runner
+        # GitHub's Linux machine leaves /opt open to every account, which the install refuses.
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo chmod go-w /opt; fi
+          cargo test --bins --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_ROOT=1"' as_root_
+          cargo test --test e2e --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_SYSTEM=1"' system -- --nocapture
 
   build-linux:
     name: Build ${{ matrix.target }}
@@ -392,6 +412,7 @@ jobs:
           body_path: ${{ steps.notes.outputs.file }}
           generate_release_notes: ${{ steps.notes.outputs.file == '' }}
           make_latest: false
+          prerelease: ${{ inputs.prerelease }}
           fail_on_unmatched_files: true
           files: |
             dist/context-machine-*.tar.gz

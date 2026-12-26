@@ -22,5 +22,17 @@ export const transcriptionConsentTables = {
     /** When they turned it off. Absent while it is on. */
     withdrawnAt: v.optional(v.number()),
     updatedAt: v.number(),
+    /**
+     * The separate answer about speaking a message in the phone app (SUPA-388). A row made for this alone has
+     * `version` 0, which no meeting disclosure ever had, so it never reads as an answer about meetings.
+     */
+    dictation: v.optional(
+      v.object({
+        version: v.number(),
+        provider: v.string(),
+        grantedAt: v.number(),
+        withdrawnAt: v.optional(v.number()),
+      }),
+    ),
   }).index("by_user", ["userId"]),
 };

@@ -22,6 +22,9 @@ export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", thr
 export const SEEN_ALL = "";
 /** What starts the `thread` of a seen row that means "marked unread by the person" (`seen.js`). No thread id starts so. */
 export const UNREAD = "unread:";
+/** Before a thread, or a chat, its reader muted (`mute.js`). */
+export const MUTE = "mute:";
+export const MUTE_CHAT = "mute-chat:";
 
 /** A message's `seq` from its sent time: `seqOf(at)` first, then the next free number where that one is taken. */
 export const seqOf = (at) => at * 1000;

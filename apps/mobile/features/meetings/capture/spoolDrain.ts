@@ -1,8 +1,9 @@
 import { ConvexError } from "convex/values";
 import { TRANSCRIPTION_CONSENT_REQUIRED } from "@context/shared";
+import { currentAccount } from "../../offline/account";
 import type { TranscriptSegment } from "../protocol";
 import { captureOffline } from "./connectivity";
-import { audioSpool, claimChunk, isClaimed, releaseChunk, type SpooledChunk } from "./spool";
+import { audioSpool, claimChunk, isClaimed, releaseChunk, type AudioSpool, type SpooledChunk } from "./spool";
 import { resolveTranscriber } from "./transcriber";
 
 /**
@@ -105,11 +106,16 @@ export interface SpooledAudioCounts {
   waiting: number;
 }
 
+function mineIn(spool: AudioSpool): SpooledChunk[] {
+  const account = currentAccount();
+  return account === null ? [] : spool.list().filter((chunk) => chunk.account === account);
+}
+
 export function spooledAudioCounts(): Record<string, SpooledAudioCounts> {
   const counts: Record<string, SpooledAudioCounts> = {};
   const spool = audioSpool();
   if (spool === null) return counts;
-  for (const chunk of spool.list()) {
+  for (const chunk of mineIn(spool)) {
     const entry = (counts[chunk.meetingId] ??= { kept: 0, waiting: 0 });
     entry.kept += 1;
     if (!isSetAside(chunk)) entry.waiting += 1;
@@ -123,11 +129,11 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
   if (spool === null) return report;
   const transcriber = resolveTranscriber();
   if (transcriber === null) {
-    report.stoppedEarly = spool.list().length > 0;
+    report.stoppedEarly = mineIn(spool).length > 0;
     return report;
   }
 
-  for (const chunk of spool.list()) {
+  for (const chunk of mineIn(spool)) {
     if (!deps.mine()) {
       report.stoppedEarly = true;
       break;
@@ -140,6 +146,10 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
     if (!claimChunk(chunk)) continue;
     try {
       const audioBase64 = await spool.read(chunk);
+      if (!deps.mine()) {
+        report.stoppedEarly = true;
+        break;
+      }
       const { segments } = await transcriber.transcribe({
         audioBase64,
         mimeType: chunk.mimeType,
@@ -196,7 +206,7 @@ function retryAfterOf(error: unknown): number | null {
 }
 
 /**
- * Sign-out: every chunk on the device, for every meeting, gone — and counted
+ * Sign-out: every chunk of the signed-in account's, for every meeting, gone — and counted
  * afterwards rather than trusted. `features/offline/forget.ts` calls this after
  * it has ended the session, so a recorder or a drain still running finds its
  * epoch stale and writes nothing back.
@@ -206,7 +216,7 @@ export function forgetSpooledAudio(): { left: number } {
   const spool = audioSpool();
   if (spool === null) return { left: 0 };
   try {
-    return spool.forgetAll();
+    return spool.forgetAll(currentAccount());
   } catch {
     // The count could not be taken. Say something is left: it is the floor.
     return { left: 1 };
@@ -220,4 +230,9 @@ export function forgetMeetingAudio(meetingId: string): void {
   } catch {
     // Left on the device, and still counted; sign-out takes it.
   }
+}
+
+/** One account was closed into another: its kept audio is the second's now. */
+export function moveSpooledAudio(from: string, into: string): void {
+  audioSpool()?.moveAccount(from, into);
 }

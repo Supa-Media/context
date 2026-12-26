@@ -52,6 +52,7 @@ jest.mock("../features/feedback/screenshot", () => ({
 
 const { FeedbackDialog } =
   require("../features/feedback/FeedbackDialog") as typeof import("../features/feedback/FeedbackDialog");
+const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
 const activity = require("../features/observability/activity") as typeof import("../features/observability/activity");
 
 const live: Array<() => void> = [];
@@ -136,6 +137,15 @@ describe("the report screen", () => {
     expect(String(draft.activity)).toContain("/console/:context");
     expect(draft.screenshot).toEqual({ base64: "AQ==", contentType: "image/jpeg" });
     expect(ui.find("feedback-sent")?.textContent).toContain("FB-7F2C9A");
+  });
+
+  test("a report is kept with the account that wrote it", async () => {
+    setCurrentAccount("account1");
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    setCurrentAccount(null);
+    expect(mockSubmits[0]!.draft.writerId).toBe("account1");
   });
 
   test("an unticked log and a removed screenshot stay behind", async () => {

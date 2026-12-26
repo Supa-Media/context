@@ -11,6 +11,7 @@
  * network: allowlist        # none | allowlist (the default) | full
  * hosts: [registry.npmjs.org, "*.pypi.org"]
  * repos: [acme/site]
+ * accounts: [claude-code/account-1=team]   # what the run log calls each shared sign-in
  * ---
  * ## Setup
  * ```bash
@@ -37,6 +38,7 @@ const ENVIRONMENTS_FOLDER = "environments";
 /** Cloudflare allows 128 intercepts a container; the model API, Context and GitHub take a few of them. */
 const MAX_HOSTS = 64;
 const MAX_REPOS = 10;
+const MAX_LABELS = 20;
 const MAX_VARIABLES = 64;
 const MAX_VALUE = 1024;
 const MAX_SETUP = 20000;
@@ -215,6 +217,19 @@ function sectionBlock(body, title) {
   return { error: `the ${title} section needs one fenced block` };
 }
 
+/** `claude-code/account-1=team`: a sign-in's harness and slot, and its label, a short word. An email is not one. */
+const ACCOUNT_LABEL = /^([a-z0-9-]{1,40}\/[a-z0-9-]{1,40})\s*=\s*([a-z0-9][a-z0-9-]{0,23})$/;
+
+/** What people call each shared sign-in, for the run log. A line that isn't one is left out: a label never stops a run. */
+function accountLabels(raw) {
+  const labels = {};
+  for (const each of listOf(raw).slice(0, MAX_LABELS)) {
+    const [, step, label] = ACCOUNT_LABEL.exec(String(each).trim()) ?? [];
+    if (step) labels[step] = label;
+  }
+  return labels;
+}
+
 const listOf = (value) => (Array.isArray(value) ? value : typeof value === "string" && value.trim() !== "" ? [value] : []);
 
 /**
@@ -266,7 +281,8 @@ function parseEnvironment(markdown, name) {
   }
   if (Object.keys(variables).length > MAX_VARIABLES) return { error: `variables holds up to ${MAX_VARIABLES}` };
 
-  return { environment: { name, network, hosts, repos, setup, variables } };
+  const accounts = accountLabels(props.accounts);
+  return { environment: { name, network, hosts, repos, setup, variables, ...(Object.keys(accounts).length > 0 ? { accounts } : {}) } };
 }
 
 module.exports = {

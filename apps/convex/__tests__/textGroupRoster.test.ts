@@ -20,16 +20,29 @@
  *   `openChatHomeMove` not asking the list                         -> "a home made by a move" fails
  *   `keepPhones` taking an entry that is no number                -> "a guest listed by a private id" fails
  *   `narrowTo` leaving the older folder and group                 -> "an older folder and its group" fails
- *   `syncFolderPeople` not trying again with `view`               -> "an edit grant is refused now" fails
+ *   `findFolder` answering only the path the chat keeps           -> "a folder that was moved" fails
+ *   `findFolder` not asking that a moved one names everybody     -> "naming only some of them" fails
+ *   `findFolder` taking a deleted folder for a moved one         -> "a folder deleted at its path" fails
+ *   `takeOff` not asking whether somebody leaving is on it      -> "named on another folder and not on" fails
+ *   `takeOff` stopping for one leaver who is not on it          -> "does not keep the next one on" fails
+ *   `takeOff` forgetting whoever a gone folder names            -> "an emptied folder" fails
+ *   `takeOff` writing the chat's people back                     -> "somebody the owner took off" fails
+ *   `takeOff` lowering a folder the group is not on              -> "an unrelated folder at the old path" fails
+ *   `clearGuests` not keeping `guestLeft`                       -> "guest mode off keeps the list" fails
+ *   `asInput` keeping a deleted account                          -> "a deleted account on the folder" fails
+ *   `takeOff` not trying again with `view`                       -> "an edit grant is refused now" fails
  */
 
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 import { openChatHomeMove } from "../functions/lib/contextMoveChatHome";
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
+import { nameOutsider } from "../functions/lib/textGroupGuestSync";
+import { clearGuests } from "../functions/lib/textGroupGuests";
 import { registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 import { addMember, asUser, captureError, createUser, createWorkspace, errorCode, seedTreeRows } from "./fixtures.helpers";
 import { migrate, pinnedWorld, sessionEntry, type PinnedWorld } from "./pinnedReaders.helpers";
@@ -303,7 +316,7 @@ describe("an older folder and its group", () => {
       if (kind === "personal") await ctx.db.patch(own, { kind });
       for (const userId of [w.cy, w.ada]) await ctx.db.insert("workspaceGroupMembers", { groupId, workspaceId: own, userId, addedBy: w.ada, addedAt: 1, ...(userId === w.cy ? { viaChat: w.chatId } : {}) });
       await ctx.db.patch(w.chatId, { workspaceId: own, boundBy: w.ada, guestGroupId: groupId, guestFolder: folder.path, guestFolderGranted: true, guestFolderUsers: [w.bo] });
-      return { groupId, folderId: folder._id };
+      return { own, groupId, folderId: folder._id };
     });
   }
   const held = (w: World, { groupId, folderId }: Awaited<ReturnType<typeof older>>) =>
@@ -330,6 +343,348 @@ describe("an older folder and its group", () => {
     const made = await older(w, "personal");
     expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "applied", people: 1 });
     expect(await held(w, made)).toEqual({ folder: [made.groupId, w.ada].sort(), group: ids(w.ada, w.cy), chat: undefined });
+  });
+
+  test("a folder that was moved follows the list too, with another left in its place", async () => {
+    for (const left of [false, true]) {
+      const w = await world();
+      const made = await older(w);
+      await w.t.run(async (ctx) => await ctx.db.patch(w.chatId, { guestFolder: "tex/chats/first-name" }));
+      if (left) await seedTreeRows(w.t, made.own, ["tex/chats/first-name/other.md"]);
+      expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "applied", people: 1 });
+      expect(await held(w, made)).toEqual({ folder: [made.groupId, w.ada].sort(), group: ids(w.ada, w.cy), chat: undefined });
+    }
+  });
+
+  test("a deleted account on the folder, or among the people who stay, does not stop the list", async () => {
+    const w = await world();
+    const made = await older(w);
+    const [byHand, stays] = [await createUser(w.t, "by-hand@example.invalid"), await createUser(w.t, "stays@example.invalid")];
+    await w.t.run(async (ctx) => {
+      for (const userId of [byHand, stays]) {
+        await ctx.db.insert("nodeAccess", { workspaceId: made.own, nodeId: made.folderId, granteeKind: "user", granteeUserId: userId, role: "edit", at: 1, source: "owner" });
+        await ctx.db.delete(userId);
+      }
+      await ctx.db.patch(w.chatId, { guestFolderUsers: [w.bo, stays] });
+    });
+    // A private id in the list keeps the deleted one among those who stay; Bo is told by the last list.
+    await list(w, [ADA, BO, CY, FRIEND, PRIVATE, LINE], w.t0);
+    await list(w, [ADA, CY, FRIEND, PRIVATE, LINE], w.t0 + 1);
+    expect(await held(w, made)).toEqual({ folder: [made.groupId, w.ada].sort(), group: ids(w.ada, w.cy), chat: undefined });
+  });
+
+  test("two folders that could each be the chat's are left as they are, and the answer says so", async () => {
+    const w = await world();
+    const made = await older(w);
+    await seedTreeRows(w.t, made.own, ["tex/chats/second/plan.md"]);
+    await w.t.run(async (ctx) => {
+      const second = (await nodeAt(ctx.db, made.own, "tex/chats/second"))!;
+      const grantees = [{ kind: "group" as const, groupId: made.groupId, role: "edit" as const }, { kind: "user" as const, userId: w.bo, role: "edit" as const }];
+      expect(await setAccessRow(ctx, { workspaceId: made.own, path: second.path, base: "private", kind: "folder", actor: { userId: w.ada, role: "owner", clientId: "test" }, grantees })).toMatchObject({ ok: true });
+      await ctx.db.patch(w.chatId, { guestFolder: "tex/chats/first-name" });
+    });
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect((await held(w, made)).chat).toEqual([w.bo]);
+  });
+
+  const OLD = "tex/chats/first-name";
+  type Grantee = [Id<"users"> | "group", "view" | "edit"];
+  /** Everybody on a folder, with their role. */
+  const roles = (w: World, folderId: Id<"nodes">) =>
+    w.t.run(async (ctx) => Object.fromEntries((await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", folderId)).collect()).map((row) => [String(row.granteeUserId ?? "group"), row.role])));
+  /** Another folder in the same workspace, with the list the owner gave it. */
+  async function another(w: World, made: Awaited<ReturnType<typeof older>>, path: string, grantees: Grantee[]) {
+    await seedTreeRows(w.t, made.own, [`${path}/other.md`]);
+    return await w.t.run(async (ctx) => {
+      const row = (await nodeAt(ctx.db, made.own, path))!;
+      const named = grantees.map(([who, role]) => (who === "group" ? { kind: "group" as const, groupId: made.groupId, role } : { kind: "user" as const, userId: who, role }));
+      expect(await setAccessRow(ctx, { workspaceId: made.own, path, base: "private", kind: "folder", actor: { userId: w.ada, role: "owner", clientId: "test" }, grantees: named })).toMatchObject({ ok: true });
+      return row._id;
+    });
+  }
+  /** The chat added Cy to its folder too, in this role. */
+  const alsoCy = (w: World, made: Awaited<ReturnType<typeof older>>, role: "view" | "edit") =>
+    w.t.run(async (ctx) => {
+      await ctx.db.insert("nodeAccess", { workspaceId: made.own, nodeId: made.folderId, granteeKind: "user", granteeUserId: w.cy, role, at: 1, source: "owner" });
+      await ctx.db.patch(w.chatId, { guestFolderUsers: [w.bo, w.cy] });
+    });
+  /** The chat's folder is somewhere else now, and no longer shared with its group when `unshared`. */
+  const moveAway = (w: World, made: Awaited<ReturnType<typeof older>>, unshared = false) =>
+    w.t.run(async (ctx) => {
+      if (unshared) for (const grant of await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", made.folderId)).collect()) if (grant.granteeKind === "group") await ctx.db.delete(grant._id);
+      await ctx.db.patch(w.chatId, { guestFolder: OLD });
+    });
+  /** The chat's folder is gone: deleted and still remembered at its path, or not remembered at all. */
+  const drop = (w: World, made: Awaited<ReturnType<typeof older>>, how: "deleted" | "purged") =>
+    w.t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", made.folderId)).collect()) await ctx.db.delete(grant._id);
+      if (how === "deleted") await ctx.db.patch(made.folderId, { goneAt: 1 });
+      else await ctx.db.delete(made.folderId);
+    });
+
+  test("a moved folder that loses somebody keeps every role", async () => {
+    const w = await world();
+    const made = await older(w);
+    await alsoCy(w, made, "view");
+    await moveAway(w, made);
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "applied", people: 1 });
+    expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view", [w.cy]: "view" });
+  });
+
+  test("a folder of the owner's own is left as it is when the chat's is gone", async () => {
+    for (const how of ["deleted", "purged"] as const) {
+      const w = await world();
+      const made = await older(w);
+      await alsoCy(w, made, "edit");
+      const own = await another(w, made, "tex/chats/own", [["group", "view"], [w.bo, "view"]]);
+      await drop(w, made, how);
+      expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+      expect(await roles(w, own)).toEqual({ group: "view", [w.bo]: "view" });
+    }
+  });
+
+  test("a folder of the owner's own shared to edit, but naming only some of them, is left as it is", async () => {
+    const w = await world();
+    const made = await older(w);
+    await alsoCy(w, made, "edit");
+    const own = await another(w, made, "tex/chats/own", [["group", "edit"], [w.bo, "view"]]);
+    await drop(w, made, "purged");
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, own)).toEqual({ group: "edit", [w.bo]: "view" });
+  });
+
+  test("a folder of the owner's own is left as it is when the chat's moved and is no longer shared", async () => {
+    // Beside the chat's old path, and at it.
+    for (const path of ["tex/chats/own", OLD]) {
+      const w = await world();
+      const made = await older(w);
+      if (path !== OLD) await alsoCy(w, made, "edit");
+      const own = await another(w, made, path, [["group", "view"], [w.bo, "view"]]);
+      await moveAway(w, made, true);
+      const real = await roles(w, made.folderId);
+      expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+      expect(await roles(w, own)).toEqual({ group: "view", [w.bo]: "view" });
+      expect(await roles(w, made.folderId)).toEqual(real);
+      expect((await held(w, made)).chat).toContain(w.bo);
+    }
+  });
+
+  test("a folder deleted at its path is no move, however like it another one is", async () => {
+    const w = await world();
+    const made = await older(w);
+    const own = await another(w, made, "tex/chats/own", [["group", "edit"], [w.bo, "edit"]]);
+    await drop(w, made, "deleted");
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, own)).toEqual({ group: "edit", [w.bo]: "edit" });
+    expect((await held(w, made)).chat).toEqual([w.bo]);
+  });
+
+  test("somebody leaving who is named on another folder and not on the chat's is unclear", async () => {
+    const w = await world();
+    const made = await older(w);
+    await alsoCy(w, made, "edit");
+    const other = await another(w, made, "tex/chats/own", [[w.bo, "edit"]]);
+    await w.t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", made.folderId)).collect()) if (grant.granteeUserId === w.bo) await ctx.db.delete(grant._id);
+    });
+    const real = await roles(w, made.folderId);
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, made.folderId)).toEqual(real);
+    expect(await roles(w, other)).toEqual({ [w.bo]: "edit" });
+    expect((await held(w, made)).chat).toEqual([w.bo, w.cy]);
+  });
+
+  test("somebody the owner took off, and named on another folder, does not keep the next one on", async () => {
+    const w = await world();
+    const made = await older(w);
+    await alsoCy(w, made, "edit");
+    const other = await another(w, made, "tex/chats/own", [[w.bo, "edit"]]);
+    await w.t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", made.folderId)).collect()) if (grant.granteeUserId === w.bo) await ctx.db.delete(grant._id);
+    });
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view", [w.cy]: "edit" });
+    expect(await list(w, [ADA, FRIEND, LINE], w.t0 + 1)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view" });
+    expect(await roles(w, other)).toEqual({ [w.bo]: "edit" });
+    expect((await held(w, made)).chat).toEqual([w.bo]);
+  });
+
+  test("an emptied folder is not forgotten: whoever left while it was gone comes off when it is back", async () => {
+    for (const off of [false, true]) {
+      const w = await world();
+      const made = await older(w);
+      await alsoCy(w, made, "view");
+      const chat = async () => (await w.t.run(async (ctx) => await ctx.db.get(w.chatId)))!;
+      await w.t.run(async (ctx) => await ctx.db.patch(made.folderId, { goneAt: 1 }));
+      const real = await roles(w, made.folderId);
+      // Guest mode ending while it is gone keeps everybody the chat added.
+      if (off) await w.t.run(async (ctx) => await clearGuests(ctx as MutationCtx, (await ctx.db.get(w.chatId))!));
+      expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+      expect(await roles(w, made.folderId)).toEqual(real);
+      if (off) expect((await chat()).guestLeft?.users).toEqual([w.bo, w.cy]);
+      else expect((await chat()).guestFolderUsers).toEqual([w.bo, w.cy]);
+      await w.t.run(async (ctx) => await ctx.db.patch(made.folderId, { goneAt: undefined }));
+      expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0 + 1)).toMatchObject({ outcome: "applied" });
+      expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view", ...(off ? {} : { [w.cy]: "view" }) });
+      expect((await chat()).guestLeft).toBeUndefined();
+      expect((await chat()).guestFolderUsers).toEqual(off ? undefined : [w.cy]);
+    }
+  });
+
+  test("a new guest is put on no folder but the chat's own", async () => {
+    // One that can't be the chat's, and one that could be: neither takes anybody on, or raises anybody.
+    for (const role of ["view", "edit"] as const) {
+      const w = await world();
+      const made = await older(w);
+      const own = await another(w, made, "tex/chats/own", [["group", role], [w.bo, "view"]]);
+      await drop(w, made, "purged");
+      const guest = await createUser(w.t, "guest@example.invalid");
+      await w.t.run(async (ctx) => await nameOutsider(ctx, (await ctx.db.get(w.chatId))!, guest));
+      expect(await roles(w, own)).toEqual({ group: role, [w.bo]: "view" });
+      expect((await held(w, made)).chat).toEqual([w.bo]);
+    }
+  });
+
+  test("a moved folder follows the list with a new one shared at the old path", async () => {
+    const w = await world();
+    const made = await older(w);
+    const fresh = await another(w, made, OLD, [["group", "view"]]);
+    await moveAway(w, made);
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "applied", people: 1 });
+    expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view" });
+    expect(await roles(w, fresh)).toEqual({ group: "view" });
+  });
+
+  test("a new folder shared to edit at the old path makes it unclear, and nobody is moved", async () => {
+    const w = await world();
+    const made = await older(w);
+    const fresh = await another(w, made, OLD, [["group", "edit"]]);
+    await moveAway(w, made);
+    const real = await roles(w, made.folderId);
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, made.folderId)).toEqual(real);
+    expect(await roles(w, fresh)).toEqual({ group: "edit" });
+    expect((await held(w, made)).chat).toEqual([w.bo]);
+  });
+
+  test("somebody the owner took off, or lowered, stays that way when another leaves", async () => {
+    for (const cy of ["off", "view"] as const) {
+      const w = await world();
+      const made = await older(w);
+      await alsoCy(w, made, "view");
+      if (cy === "off") {
+        await w.t.run(async (ctx) => {
+          for (const grant of await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", made.folderId)).collect()) if (grant.granteeUserId === w.cy) await ctx.db.delete(grant._id);
+        });
+      }
+      expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "applied", people: 1 });
+      expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view", ...(cy === "view" ? { [w.cy]: "view" } : {}) });
+    }
+  });
+
+  test("a new guest goes on the chat's folder, and nobody else's role there changes", async () => {
+    const w = await world();
+    const made = await older(w);
+    await alsoCy(w, made, "view");
+    const guest = await createUser(w.t, "guest@example.invalid");
+    await w.t.run(async (ctx) => await nameOutsider(ctx, (await ctx.db.get(w.chatId))!, guest));
+    expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view", [w.bo]: "edit", [w.cy]: "view", [guest]: "edit" });
+    expect((await held(w, made)).chat).toEqual([w.bo, w.cy, guest]);
+  });
+
+  test("the chat's folder with the group taken off it, beside another shared with the group, is never passed over in silence", async () => {
+    const w = await world();
+    const made = await older(w);
+    const other = await another(w, made, "tex/chats/own", [["group", "edit"], [w.bo, "edit"]]);
+    await w.t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", made.folderId)).collect()) if (grant.granteeKind === "group") await ctx.db.delete(grant._id);
+    });
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, made.folderId)).toEqual({ [w.ada]: "view", [w.bo]: "edit" });
+    expect(await roles(w, other)).toEqual({ group: "edit", [w.bo]: "edit" });
+    expect((await held(w, made)).chat).toEqual([w.bo]);
+  });
+
+  test("the chat's own folder is the one that changes, whoever else the owner shares another with", async () => {
+    const w = await world();
+    const made = await older(w);
+    const other = await another(w, made, "tex/chats/own", [["group", "edit"], [w.bo, "edit"]]);
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "applied" });
+    expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view" });
+    expect(await roles(w, other)).toEqual({ group: "edit", [w.bo]: "edit" });
+  });
+
+  test("an unrelated folder at the old path keeps every role, in a personal workspace too", async () => {
+    for (const named of [false, true]) {
+      const w = await world();
+      const made = await older(w);
+      const mine: Grantee[] = [[w.ada, "edit"], ...(named ? [[w.bo, "edit"] as Grantee] : [])];
+      const other = await another(w, made, OLD, mine);
+      await w.t.run(async (ctx) => await ctx.db.patch(made.own, { kind: "personal" }));
+      await moveAway(w, made);
+      if (named) await drop(w, made, "purged");
+      const answer = await list(w, [ADA, CY, FRIEND, LINE], w.t0);
+      expect(await roles(w, other)).toEqual({ [w.ada]: "edit", ...(named ? { [w.bo]: "edit" } : {}) });
+      if (named) expect(answer).toMatchObject({ outcome: "unsure" });
+      else {
+        expect(answer).toMatchObject({ outcome: "applied" });
+        expect(await roles(w, made.folderId)).toEqual({ group: "view", [w.ada]: "view" });
+      }
+    }
+  });
+
+  test("guest mode off keeps the list when the folder can't be told, and a later list still takes them off", async () => {
+    const w = await world();
+    const made = await older(w);
+    await alsoCy(w, made, "edit");
+    await moveAway(w, made, true);
+    const clear = async () => await w.t.run(async (ctx) => await clearGuests(ctx as MutationCtx, (await ctx.db.get(w.chatId))!));
+    const left = async () => await w.t.run(async (ctx) => (await ctx.db.get(w.chatId))!);
+    await clear();
+    const real = await roles(w, made.folderId);
+    expect(real).toEqual({ [w.ada]: "view", [w.bo]: "edit", [w.cy]: "edit" });
+    expect(await left()).toMatchObject({ guestLeft: { workspaceId: made.own, path: OLD, groupId: made.groupId, users: [w.bo, w.cy] } });
+    expect((await left()).guestFolder).toBeUndefined();
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, made.folderId)).toEqual(real);
+    // The owner shares it with the group again, so it is plain: everybody the chat added comes off.
+    await w.t.run(async (ctx) => {
+      await ctx.db.insert("nodeAccess", { workspaceId: made.own, nodeId: made.folderId, granteeKind: "group", granteeGroupId: made.groupId, role: "edit", at: 1, source: "owner" });
+    });
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0 + 1)).toMatchObject({ outcome: "applied" });
+    expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view" });
+    expect((await left()).guestLeft).toBeUndefined();
+  });
+
+  test("guest mode off keeps nothing when the folder is plain", async () => {
+    const w = await world();
+    const made = await older(w);
+    await w.t.run(async (ctx) => await clearGuests(ctx as MutationCtx, (await ctx.db.get(w.chatId))!));
+    expect(await roles(w, made.folderId)).toEqual({ group: "edit", [w.ada]: "view" });
+    expect((await w.t.run(async (ctx) => await ctx.db.get(w.chatId)))!.guestLeft).toBeUndefined();
+  });
+
+  test("a chat with no group recorded, whose folder moved, is unclear", async () => {
+    const w = await world();
+    const made = await older(w);
+    await moveAway(w, made);
+    await w.t.run(async (ctx) => await ctx.db.patch(w.chatId, { guestGroupId: undefined }));
+    const real = await roles(w, made.folderId);
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect(await roles(w, made.folderId)).toEqual(real);
+    expect((await held(w, made)).chat).toEqual([w.bo]);
+  });
+
+  test("a moved folder no longer shared with the group is left as it is, and the answer says so", async () => {
+    const w = await world();
+    const made = await older(w);
+    await w.t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", made.folderId)).collect()) if (grant.granteeKind === "group") await ctx.db.delete(grant._id);
+      await ctx.db.patch(w.chatId, { guestFolder: "tex/chats/first-name" });
+    });
+    expect(await list(w, [ADA, CY, FRIEND, LINE], w.t0)).toMatchObject({ outcome: "unsure" });
+    expect((await held(w, made)).chat).toEqual([w.bo]);
   });
 
   test("are counted by the read-only form with no home at all", async () => {
@@ -476,6 +831,17 @@ describe("the read-only form", () => {
     const { answer } = await post(w.t, { roster: { chats: true } });
     const key = await w.t.run(async (ctx) => (await ctx.db.get(w.chatId))!.groupKey);
     expect(answer).toEqual({ status: "chats", keys: [key] });
+  });
+
+  test("names a chat's workspaces by id alone, and changes nothing", async () => {
+    const w = await world();
+    const before = await w.t.run(async (ctx) => await ctx.db.get(w.chatId));
+    const ask = (key: unknown, secret?: string) => post(w.t, { roster: { workspacesOf: key } }, secret);
+    expect(await ask(before!.groupKey)).toEqual({ code: 200, answer: { status: "workspaces", ids: [w.pinned] } });
+    expect(await ask("d".repeat(64))).toEqual({ code: 200, answer: { status: "workspaces", ids: [] } });
+    for (const odd of ["", "d".repeat(63), "D".repeat(64), 7, null, [before!.groupKey]]) expect((await ask(odd)).code).toBe(400);
+    expect((await ask(before!.groupKey, "wrong-secret")).code).toBe(401);
+    expect(await w.t.run(async (ctx) => await ctx.db.get(w.chatId))).toEqual(before);
   });
 
   test("nothing kept or answered holds a number or an email", async () => {

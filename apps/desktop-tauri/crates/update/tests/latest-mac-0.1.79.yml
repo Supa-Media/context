@@ -1,0 +1,18 @@
+version: 0.1.79
+files:
+  - url: Context-0.1.79-mac.zip
+    sha512: 7pFVi365Egje3OMqO8nTk4jPMYYj6zWmzRLSOwSWjSdinzzV4Z9NzJvFkpxSDMvpGvmOfx2Y4Myjw+GJavbHNQ==
+    size: 138582821
+  - url: Context-0.1.79-arm64-mac.zip
+    sha512: eGuRRkHGiqlBwGkhy6n94ouYCwhaN4jXQTSFJsZRTEjE5BFShapKgqJwPCDbktp86KIrumVQ+mzegH0+DuVEJw==
+    size: 131949142
+  - url: Context-mac-x64.dmg
+    sha512: zEVS8vit//F42eqIjW+0zrDvcPn+gLsJCTZdTZG/LI3tIbphzDNwFQrTGha3DuHq5HNazTUHI48cS6c92lZGyA==
+    size: 139214951
+  - url: Context-mac-arm64.dmg
+    sha512: Xbd7ZsdTbrSlihydZPwKHxGfLvR4AQtf92WJgfasb+IkLdv9Erpl20jedOuHv5eZcQ8xtHwNBJJQ49sWsVFrCg==
+    size: 132607182
+path: Context-0.1.79-mac.zip
+sha512: 7pFVi365Egje3OMqO8nTk4jPMYYj6zWmzRLSOwSWjSdinzzV4Z9NzJvFkpxSDMvpGvmOfx2Y4Myjw+GJavbHNQ==
+releaseDate: '2026-11-05T22:23:20.877Z'
+minimumSystemVersion: 21.0.0

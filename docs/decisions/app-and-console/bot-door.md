@@ -47,7 +47,10 @@ A bot that runs on Tex gets a grant for each run, as the runner's do, and the to
 
 A bot's run spends the built-in model through `tex_model` with the purpose `bot-run`, and with no other purpose. It is
 counted on its person's personal workspace, whichever workspace the bot works in, so a shared workspace never pays for
-one member's bot. No new cap: it is the cap their own texts are under.
+one member's bot. It is counted there apart from their texts, for the costs report, and no count of turns stops it (Dev2,
+2026-12-25: "why do they have limits? they already have budgetary limits"). Its card's `daily_limit` in dollars does, read
+before each start and each round (below). What sharing one count cost: a busy bot used up the 500 turns its person's own
+texts are held to, and Tex stopped answering them.
 
 ## Tex's cloud never runs on a saved login
 
@@ -62,8 +65,8 @@ in the environment, opened only for the person who saved it, sent as a key and n
 
 ## Moving a bot, and its work list
 
-`bot_run move` writes the card's `system:` line and nothing else. To Tex needs `bots.on-tex`. Back to the runner is
-always open, flag or no flag, because a bad bot has to be able to return.
+`bot_run move` writes the card's `system:` line and nothing else. To Tex needs a bot Context runs. Back to the
+runner is always open, because a bad bot has to be able to return.
 
 The work list is Tex's. Context finds the card, checks the person and asks Tex's Worker over the service binding, by ids
 and with no token. Reading is for any connection of the owner's. Moving a bot, or acting on a thread, is for the app or an
@@ -82,7 +85,8 @@ day, with the box's prices and weights. A model with no list price is counted as
 - **Read before each round, written after it.** A count that can't be read runs nothing. A round whose cost can't be
   written is not handed back. The person's plan counts too, at list price; that answer streams, so a count that fails
   there is said in the log and missed.
-- **Two limits, told apart.** `daily_cap` is the person's own allowance, `bot_limit` the card's. Each refusal says when it
+- **Two limits, told apart.** `daily_cap` is the person's own allowance, which no bot's run is held to since 2026-12-25,
+  and `bot_limit` the card's. Each refusal says when it
   lifts. Anything else that goes wrong carries neither, so it is never read as over the limit.
 - **A helper in the bot's box joins the same count** through `countBotSpend` (`botRunner/spend.js`), on the bot and never
   its person. Each report has a key, so one sent twice counts once.
@@ -101,7 +105,7 @@ to stop as them: its grants have ended, so it can write nothing to Context, and 
 
 ## Known limits
 
-Both were weighed in review and accepted. The second needs `bots.engine-choice`, which is on for staff alone.
+Both were weighed in review and accepted. The second needs a chosen engine, which Tex's own switch keeps to staff.
 
 - **A run can get another grant for the same bot before its own ends,** as the runner's can today.
 - **Only a refusal is scrubbed of the sign-in.** A successful answer is streamed as it arrives, so nothing reads it first.

@@ -39,10 +39,12 @@ describe("useNoteUrl", () => {
   const calls: Record<string, unknown>[] = [];
   const pushed: string[] = [];
   const replaced: string[] = [];
+  /** Parameters written on the screen already there. */
+  const kept: Record<string, unknown>[] = [];
   const setParams = (params: Record<string, unknown>) => calls.push(params);
 
   jest.mock("expo-router", () => ({
-    useNavigation: () => ({ setParams }),
+    useNavigation: () => ({ setParams, replaceParams: (params: Record<string, unknown>) => kept.push(params) }),
     useRouter: () => ({ push: (href: string) => pushed.push(href), replace: (href: string) => replaced.push(href) }),
   }));
 
@@ -53,6 +55,7 @@ describe("useNoteUrl", () => {
     calls.length = 0;
     pushed.length = 0;
     replaced.length = 0;
+    kept.length = 0;
   });
 
   function mount(
@@ -107,6 +110,38 @@ describe("useNoteUrl", () => {
       expect(replaced).toEqual(["/console/nora/1-projects/b.md?settings=groups"]);
       expect(pushed).toEqual([]);
       expect(calls).toEqual([]);
+    });
+  });
+
+  /* A new screen would take the editor away from whoever is typing in it (SUPA-439). */
+  describe("a correction on a clean address", () => {
+    const at = { slug: "nora", note: ["1-projects", "a.md"] };
+
+    test("writes the same screen's parameters, without the old note's card or anchor", () => {
+      const address = mount({ slug: "nora", cleanUrls: true, query: { ...at, t: "A", k: "fake", "#": "day" } });
+      act(() => address("1-projects/b.md", "replace"));
+      expect(kept).toEqual([{ slug: "nora", note: ["1-projects", "b.md"] }]);
+      expect(replaced).toEqual([]);
+    });
+
+    test("keeps an open settings panel", () => {
+      const address = mount({ slug: "nora", pushable: false, cleanUrls: true, query: { ...at, settings: "groups" } });
+      act(() => address("1-projects/b.md", "replace"));
+      expect(kept).toEqual([{ settings: "groups", slug: "nora", note: ["1-projects", "b.md"] }]);
+    });
+
+    test("is a new screen where this one can't show it: the root, a note with no clean path, or from `?note=`", () => {
+      const address = mount({ slug: "nora", cleanUrls: true, query: at });
+      act(() => address(null, "replace"));
+      act(() => address("1-projects/Unlisted name.md", "replace"));
+      const fromQuery = mount({ slug: "nora", cleanUrls: true, query: { slug: "nora", note: "1-projects/a.md" } });
+      act(() => fromQuery("1-projects/b.md", "replace"));
+      expect(replaced).toEqual([
+        "/console/nora",
+        "/console/@nora?note=1-projects%2FUnlisted%20name.md",
+        "/console/nora/1-projects/b.md",
+      ]);
+      expect(kept).toEqual([]);
     });
   });
 

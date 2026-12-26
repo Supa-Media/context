@@ -22,7 +22,7 @@ import { ensureChatHome } from "./lib/textGroupHome";
 import { applyGone, applyList, namesOnTurn, type Found } from "./lib/chatRoster";
 import { keepEarlierToken } from "./lib/controlPlane/earlierTokens";
 import { sponsorOf } from "./lib/textGroupUsage";
-import { chatPerson, handleOf, linkedUser } from "./lib/textGroupAccounts";
+import { chatPerson, handleOf, isEmailHandle, linkedUser } from "./lib/textGroupAccounts";
 import { chatWorkspace, reachOf } from "./lib/textGroupReach";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { devShareOf } from "./lib/texLabShared";
@@ -153,6 +153,8 @@ export const groupAnswerValidator = v.union(
      */
     guests: v.optional(v.array(v.object({ phone: v.string(), label: v.string() }))),
     guestTagger: v.optional(v.string()),
+    /** The sender has no account and may be told they can text Tex on their own (`lib/ownChatLine.ts`). */
+    ownChatLine: v.optional(v.literal(true)),
     /** When Tex speaks up here, absent until someone in it chose (`engagementChosen` false); the chat's own instructions and updates. */
     engagement: v.optional(engagementValidator),
     engagementChosen: v.boolean(),
@@ -193,6 +195,7 @@ export type GroupAnswer =
       names: { phone: string; handle: string; name?: string }[];
       guests?: { phone: string; label: string }[];
       guestTagger?: string;
+      ownChatLine?: true;
       devPeople?: { userId: Id<"users">; name: string; team: boolean }[];
     } & ChatSettings);
 
@@ -232,11 +235,13 @@ export const applyGroupTurn = internalMutation({
     /** The app's member list this turn read, as the app gave it, and when the read began (`lib/chatRoster.ts`). */
     listed: v.optional(v.array(v.string())),
     readAt: v.optional(v.number()),
+    /** Tex's `fd.groupEmailSenders` is on: an email here may be matched to its account (`lib/textGroupAccounts.ts`). */
+    emailSenders: v.optional(v.boolean()),
   },
   returns: groupAnswerValidator,
   handler: async (ctx, args): Promise<GroupAnswer> => {
     if (args.roster !== undefined) return await rosterAnswer(ctx, args.groupKey, args.roster);
-    if (!isPhoneNumber(args.line) || !isPhoneNumber(args.sender) || !/^[0-9a-f]{64}$/.test(args.groupKey)) {
+    if (!isPhoneNumber(args.line) || !(isPhoneNumber(args.sender) || isEmailHandle(args.sender)) || !/^[0-9a-f]{64}$/.test(args.groupKey)) {
       return { status: "refused" };
     }
     if (args.participants.length === 0 || args.participants.length > MAX_GROUP_PARTICIPANTS) return { status: "refused" };
@@ -252,7 +257,7 @@ export const applyGroupTurn = internalMutation({
       await applyList(ctx, group, args.listed, args.readAt);
       group = (await ctx.db.get(group._id)) ?? group;
     }
-    const senderUser = await linkedUser(ctx, args.sender);
+    const senderUser = await linkedUser(ctx, args.sender, args.emailSenders);
 
     // Anyone in the chat may stop Tex, start it again, or name a level: it cannot leave a group. Who, as `setGroupEngagement` keeps it.
     const command = args.command;
@@ -349,6 +354,7 @@ type TurnArgs = {
   routine?: boolean;
   asked?: boolean;
   named?: string[];
+  emailSenders?: boolean;
   command?: Infer<typeof commandValidator>;
   mint: boolean;
   hashedAccessToken: string;
@@ -396,7 +402,7 @@ async function singleWorkspaceTurn(
   const users: Id<"users">[] = [];
   const phones = new Map<Id<"users">, string>();
   for (const phone of others) {
-    const userId = phone === args.sender ? senderUser : await linkedUser(ctx, phone);
+    const userId = phone === args.sender ? senderUser : await linkedUser(ctx, phone, args.emailSenders);
     if (userId === null) return { status: "no_shared" };
     phones.set(userId, phone);
     if (!users.includes(userId)) users.push(userId);

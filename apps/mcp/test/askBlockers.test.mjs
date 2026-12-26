@@ -3,11 +3,16 @@
 // again by a newer line in its thread or when it lapses.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { work as runnerWork } from "../../../infra/bot-runner/src/work.mjs";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { owedList } from "../src/workspaceStore/owedList.js";
 import { MAX_BLOCK_MS, blockAsk } from "../src/workspaceStore/askBlockers.js";
+import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
 import { taskItem, workList } from "../src/orient/workList.js";
 
 function sqlite() {
@@ -24,7 +29,10 @@ function sqlite() {
 const NOW = Date.UTC(2026, 11, 16, 15, 0, 0);
 const HOUR = 3_600_000;
 const PATHS = { "n-1": "areas/build/mail/lead.md", "n-2": "projects/plan.md" };
-const rows = { byNoteId: (id) => (PATHS[id] ? { path: PATHS[id] } : null) };
+const rows = {
+  byNoteId: (id) => (PATHS[id] ? { path: PATHS[id] } : null),
+  byPath: (path) => { const noteId = Object.keys(PATHS).find((id) => PATHS[id] === path); return noteId ? { noteId } : null; },
+};
 
 function world(clock = { now: NOW }) {
   const sql = sqlite();
@@ -46,11 +54,98 @@ test("a blocker on a mail ask makes the next work list show it waiting on its ow
   assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "Release lead", until: NOW + 2 * HOUR }, NOW), true);
   const [after] = work(w);
   assert.equal(after.state, "blocked");
-  assert.deepEqual(after.blocker, { owner: "Release lead", doneWhen: null, due: NOW + 2 * HOUR });
+  assert.deepEqual(after.blocker, { owner: "Release lead", doneWhen: null, due: NOW + 2 * HOUR, until: NOW + 2 * HOUR });
   const [blocked] = await tasks([after]);
   assert.equal(blocked.disposition, "waiting");
   assert.equal(blocked.blocker.owner, "Release lead");
-  assert.notEqual(blocked.version, task.version);
+  // Its key is the one it was settled under (SUPA-325): a new one came straight back and woke the bot again.
+  assert.equal(blocked.version, task.version);
+});
+
+// A mail row settled as blocked came back at once under a new key, and woke its bot again (Growth Lead, 2026-12-24: one
+// row, three keys in a day). The blocker's owner and due time were in the key, and a deadline past a day is cut to a day
+// from now, so each settling gave another.
+test("mail settled with a far deadline keeps its key, however often it is settled, and the snapshot still tells", async () => {
+  const w = world();
+  const list = async (items) => JSON.parse((await workList("builder", { items, cursor: 1 }, { managed: true })).content[0].text);
+  const settle = (item) => assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "Release lead", until: NOW + 30 * 24 * HOUR }, w.clock.now), true);
+  const open = await list(work(w));
+  settle(work(w)[0]);
+  const first = await list(work(w));
+  w.clock.now += 5 * 60_000;
+  settle(work(w)[0]);
+  const second = await list(work(w));
+  assert.deepEqual([first, second].map(({ tasks: [task] }) => [task.version, task.disposition]), Array(2).fill([open.tasks[0].version, "waiting"]));
+  assert.notEqual(first.tasks[0].blocker.due, second.tasks[0].blocker.due);
+  assert.equal(new Set([open, first, second].map(({ snapshot }) => snapshot)).size, 3, "an unchanged-snapshot reply can't hide the blocker");
+  // It is still found by that key, to settle again.
+  const items = work(w);
+  assert.equal(await taskItem("builder", items, open.tasks[0].id, open.tasks[0].version), items[0]);
+});
+
+test("settled mail opens again when its blocker lapses, and under a new key when a line arrives in its thread", async () => {
+  const w = world();
+  const [open] = await tasks(work(w));
+  w.inbox.block("builder", { workKey: work(w)[0].workKey, on: "Release lead", until: NOW + 30 * 24 * HOUR }, NOW);
+  const [lapsed] = await tasks(work(w, NOW + MAX_BLOCK_MS + 1));
+  assert.deepEqual([lapsed.disposition, lapsed.blocker, lapsed.version], ["actionable", undefined, open.version]);
+  w.clock.now = NOW + 120_000;
+  w.inbox.add({ bot: "builder", noteId: "n-1", note: PATHS["n-1"], kind: "mail", from: "lead", at: NOW + 60_000, ask: true, addressed: "one", thread: "t_a" });
+  const [answered] = await tasks(work(w));
+  assert.equal(answered.disposition, "actionable");
+  assert.notEqual(answered.version, open.version, "a run that settled the old line is offered the new one");
+});
+
+test("mail the bot has read or acknowledged keeps its key too when it is settled as blocked", async () => {
+  const w = world();
+  const asks = withAskStates(w.inbox, askStates(w.sql, { rows, now: () => w.clock.now }), w.sql, { rows, now: () => w.clock.now });
+  asks.add({ bot: "builder", noteId: "n-1", note: PATHS["n-1"], kind: "mail", from: "lead", at: NOW - HOUR / 2, ask: true, addressed: "one", thread: "t_b" });
+  const read = () => asks.check("builder", () => true, w.clock.now, true).find((item) => item.thread === "t_b");
+  const settledAt = async (state) => {
+    const open = read();
+    assert.equal(open.state, state);
+    const [before] = await tasks([open]);
+    assert.equal(w.inbox.block("builder", { workKey: open.workKey, on: "Release lead", until: w.clock.now + HOUR }, w.clock.now), true);
+    const [after] = await tasks([read()]);
+    assert.deepEqual([after.state, after.disposition, after.version], ["blocked", "waiting", before.version], state);
+    assert.doesNotMatch(JSON.stringify(after), /askState/);
+    w.clock.now += 2 * HOUR; // The blocker lapses.
+  };
+  await settledAt("seen");
+  asks.clear("builder", { noteId: "n-1", note: PATHS["n-1"] }, w.clock.now, { ack: true, thread: "t_b" });
+  await settledAt("accepted");
+});
+
+// The runner's own ledger, over the real list: it shows a row its wake named as one to look into, so only the key it was
+// settled under keeps it from being handed back (`infra/bot-runner/src/workHints.mjs` `wokenFor`).
+test("a run woken for a mail row and settling it as blocked is not offered it again", async () => {
+  const w = world();
+  const dir = mkdtempSync(join(tmpdir(), "settled-mail-"));
+  mkdirSync(join(dir, "inbox"));
+  mkdirSync(join(dir, "taken"));
+  const call = async ({ block, ...page }) => {
+    const items = work(w);
+    if (block) {
+      const item = await taskItem("builder", items, block.id, block.version);
+      if (item === null) throw new Error("Stale");
+      assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: block.on, until: block.until }, w.clock.now), true);
+    }
+    return JSON.parse((await workList("builder", { items: work(w), cursor: 1 }, { ...page, managed: true, ...(block ? { blocked: true } : {}) })).content[0].text);
+  };
+  const [task] = await tasks(work(w));
+  const woken = process.env.RUN_WOKEN;
+  process.env.RUN_WOKEN = task.id;
+  try {
+    await runnerWork(dir, call, ["start"]);
+    const [row] = await runnerWork(dir, call, ["list"]);
+    await runnerWork(dir, call, ["claim", row.claim]);
+    assert.equal(await runnerWork(dir, call, ["blocked", row.claim, "Release lead", "The release is out", "2099-01-01", "asked in the thread"]), "blocked");
+    assert.deepEqual(await runnerWork(dir, call, ["refresh"]), []);
+  } finally {
+    if (woken === undefined) delete process.env.RUN_WOKEN;
+    else process.env.RUN_WOKEN = woken;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the blocker is on the obligation too: the Owed tab reads it as blocked, never as waiting on the bot", () => {

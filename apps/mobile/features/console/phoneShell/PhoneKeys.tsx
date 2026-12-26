@@ -28,13 +28,15 @@ export function PhoneCapsule({ children }: { children: ReactNode }) {
   );
 }
 
-export function CapsuleKey({ icon, label, count = 0, after = false, onPress, testID }: { icon: IconName; label: string; count?: number; /** Another key stands before it, and a line between the two. */ after?: boolean; onPress: () => void; testID?: string }) {
+export function CapsuleKey({ icon, label, count = 0, after = false, expanded, onPress, testID }: { icon: IconName; label: string; count?: number; /** Another key stands before it, and a line between the two. */ after?: boolean; /** It opens a menu: whether that is open. */ expanded?: boolean; onPress: () => void; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={count === 0 ? label : `${label}, ${count} ${count === 1 ? "comment" : "comments"}`}
+      aria-expanded={expanded}
+      {...(expanded === undefined ? {} : ({ "aria-haspopup": "menu" } as object))}
       style={({ pressed }) => [styles.inCapsule, pressed && styles.pressed]}
       testID={testID}
     >

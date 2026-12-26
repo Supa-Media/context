@@ -126,12 +126,12 @@ On an individual plan, open [Customize, then Connectors](https://claude.ai/custo
 
 1. Name it Context.
 2. Server URL: \`${MCP_ENDPOINT}\`
-3. Choose sign-in (now, or when needed). Do not choose "No sign in".
-4. OAuth client: **Register automatically**. Context refuses a client id it has not registered, and it has none to paste.
+3. Sign-in method: **OAuth**. Some Claude dialogs call it **Sign in now**. Do not choose "No sign-in".
+4. OAuth client: **Automatic registration (DCR)**. Some Claude dialogs call it **Register automatically**. Context refuses a client id it has not registered, and it has none to paste.
 5. Leave request headers empty. A fixed bearer token is not how this server signs in.
 6. Add it, then sign in to Context and approve. You choose whether it can see notes marked private.
 
-On Team and Enterprise, an Owner or Primary Owner adds it first: Organization settings, then Connectors, Add, Custom, Web, with the same URL and Register automatically. Each member then opens Customize, then Connectors, and presses Connect, signing in with their own Context account. A shared API key is the wrong choice here. Context does not have one.
+On Team and Enterprise, an Owner or Primary Owner adds it first: Organization settings, then Connectors, Add, Custom, Web, with the same URL, OAuth and Automatic registration (DCR). Each member then opens Customize, then Connectors, and presses Connect, signing in with their own Context account. A shared API key is the wrong choice here. Context does not have one.
 
 Turn the connector on for a chat from the + menu, then Connectors.
 

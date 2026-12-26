@@ -8,8 +8,8 @@
  */
 
 import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
-import { botMachineOrder, botOf, dedicatedTo, WORK_FOLDER } from "./machines.js";
-import { heldByMemoryAlone, memoryRoom } from "./machineRoom.js";
+import { botMachineOrder, botOf, dedicatedTo, loginAsk, WORK_FOLDER } from "./machines.js";
+import { heldByMemoryAlone, memoryRoom, worksAsOwn } from "./machineRoom.js";
 import { takesNode } from "./nodeRuns.js";
 
 const { runnerId } = nodeRunner;
@@ -19,24 +19,31 @@ const HIDDEN = new Set(["unknown_machine", "mail_only", "botsNotAllowed"]);
 /** Said by `online` and `room` instead, or by a tool left out of `engines`. */
 const ELSEWHERE = new Set(["offline", "busy", "tool"]);
 
-/** The coding tools ready to start there: allowed by its owner, installed and signed in. A stranger's bot gets Claude Code alone (`admit`). */
-function toolsOf(machine, own) {
+/**
+ * The coding tools ready to start there: allowed by its owner, installed, and signed in. On a computer kept for this
+ * person's bots, a login their environment has for the tool counts too when its runner can pass requests on for one:
+ * Context adds the login there, and nothing is signed in (computer-logins.md). A stranger's bot gets Claude Code alone (`admit`).
+ */
+function toolsOf(machine, bot, loginTools) {
+  const own = worksAsOwn(machine, bot.ownerId);
   const known = machine.status?.tools ?? machine.facts?.tools ?? [];
-  const ready = (name) => known.some((tool) => tool.name === name && tool.installed === true && tool.signedIn === true);
+  const given = dedicatedTo(machine, bot.ownerId) && machine.facts?.loginForwarder === true ? loginTools : [];
+  const ready = (name) => known.some((tool) => tool.name === name && tool.installed === true && (tool.signedIn === true || given.includes(name)));
   return machine.tools.filter((tool) => ready(tool) && (own || tool === "claude"));
 }
 
 /** What one computer can do for `bot` now, or null when it may not know the computer is there. */
-function runnerFor(machines, machine, bot, online) {
+function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
   const own = machine.ownerId === bot.ownerId;
-  const tools = toolsOf(machine, own);
-  const held = machines.admit(machine.id, { bot, tool: tools[0] ?? "claude", folder: WORK_FOLDER }, online);
+  const tools = toolsOf(machine, bot, loginTools);
+  const ask = { bot, tool: tools[0] ?? "claude", folder: WORK_FOLDER, ...asked };
+  const held = machines.admit(machine.id, ask, online);
   if (HIDDEN.has(held?.code)) return null;
   // Asked as if it were connected: an offline computer that is also switched off is not worth waiting for.
-  const reached = online ? held : machines.admit(machine.id, { bot, tool: tools[0] ?? "claude", folder: WORK_FOLDER }, true);
-  const closed = reached !== null && !ELSEWHERE.has(reached.code) ? reached.code : takesNode(machine.facts, "helper") ? null : "runnerTooOld";
+  const reached = online ? held : machines.admit(machine.id, ask, true);
+  const closed = reached !== null && !ELSEWHERE.has(reached.code) ? reached.code : takesNode(machine, "helper") ? null : "runnerTooOld";
   const live = machines.liveRuns(machine.id);
-  const kept = !own && machine.limits.keepOneForOwner ? 1 : 0;
+  const kept = !worksAsOwn(machine, bot.ownerId) && machine.limits.keepOneForOwner ? 1 : 0;
   return {
     id: runnerId("computer", machine.id),
     place: "computer",
@@ -61,12 +68,16 @@ function runnerFor(machines, machine, bot, online) {
   };
 }
 
-/** `want.machineId` is the card's: `any`, or one machine's id. Reads only. */
-export function machineRunners(machines, online, rawBot, { machineId = "any" } = {}) {
+/**
+ * `want.machineId` is the card's: `any`, or one machine's id. `want.environment`, `version` and `logins` are what a start
+ * would ask with (`loginAsk`), and `want.loginTools` the tools the bot's environment has a login for. Reads only.
+ */
+export function machineRunners(machines, online, rawBot, { machineId = "any", loginTools, ...want } = {}) {
   const bot = botOf(rawBot);
   if (bot === null) return [];
+  const asked = { ...loginAsk(want), loginTools: Array.isArray(loginTools) ? loginTools : [] };
   return botMachineOrder(machines.list(), bot.ownerId)
     .filter((machine) => (machineId === "any" ? machine.ownerId === bot.ownerId : machine.id === machineId))
-    .map((machine) => runnerFor(machines, machine, bot, online(machine.id) === true))
+    .map((machine) => runnerFor(machines, machine, bot, online(machine.id) === true, asked))
     .filter((runner) => runner !== null);
 }

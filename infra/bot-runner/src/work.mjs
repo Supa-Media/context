@@ -6,12 +6,13 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, settleComment, wokenFor, wokenIds } from "./workHints.mjs";
-import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
+import { correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
+import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, roomIn, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
+import { changeDone, goOn, keepBusyOn, onlyNoHelper } from "./keepBusy.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
 export { STEER_NOTICE, takeSteers };
-export { correctiveHint } from "./workHints.mjs";
+export { correctiveHint, inboxCode } from "./workHints.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
@@ -98,7 +99,7 @@ const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
   try {
     const model = JSON.parse(classes ?? "{}")?.[size];
-    if (["small", "medium", "large"].includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
+    if (SIZES.includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
   } catch { /* no classes: the run's own model */ }
   return fallback;
 }
@@ -343,7 +344,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   const inbox = join(dir, "inbox");
   if (action === "snapshot") {
     const now = read(file);
-    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
+    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, room: roomIn(dir, now, now.helperLimit), late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
   }
   if (action === "budget") return budgetOf(dir, existsSync(file) ? read(file) : null);
   if (action === "wait") {
@@ -435,6 +436,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
         if (state.deliveryReviews[claim]) task.deliveryReview = true;
       }
     }
+    if (coordinating() && action !== "start") goOn(state);
     // A steer can leave the inbox while this read runs (`takeSteers`, from an unlocked `work wait`): skip it.
     const signalOf = (name) => { try { return read(join(inbox, name)); } catch { return null; } };
     for (const name of names) {
@@ -543,8 +545,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
     const groups = [[]];
-    // A dispatch may name each group's model class first (`work dispatch large K1 K2 + small K3`): the helper starts on
-    // that class's model (`modelClasses.cjs`). A group with none is medium.
+    // Each group may name its model class first (`dispatch large K1 K2 + small K3`, `modelClasses.cjs`); none is medium.
     const sizes = [null];
     for (const claim of [id, ...words]) {
       if (action === "dispatch" && claim === "+") {
@@ -563,6 +564,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       if (!task) throw Error("Stale");
       if (claimed.has(task.id)) throw Error("Unavailable");
       claimed.add(task.id);
+      if (action === "dispatch" && sizes.at(-1) === "large" && !isUrgent(task) && Date.now() - state.startedAt > LAST_LARGE_DISPATCH_MS) throw Error("Late large");
       groups.at(-1).push({ ...task, claim });
     }
     if (!groups.at(-1).length) throw Error("Stale");
@@ -607,10 +609,12 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       const [owner, condition, deadline, reference] = words.map(word => word.trim());
       if (words.length !== 4 || !owner || !condition || !reference ||
           !validDeadline(deadline)) throw Error("Blocker required");
+      if (coordinating() && keepBusyOn() && onlyNoHelper(condition)) throw Error("No helper free");
     }
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     const route = state.jobs[id]?.route;
+    if (action === "verified" && coordinating()) changeDone(dir, state, id, job, evidence);
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     // The next helper on this row reads these words (`dispatchedGroups`): with only a hash, a retry repeated the first try.
     if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
@@ -638,7 +642,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       try {
         saved = await keep(version);
       } catch (error) {
-        first = why(error);
+        first = why(handedOver(error));
         // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
         // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
         // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
@@ -654,7 +658,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
           if (!latest || (latest.id === taskId && latest.version === version)) throw Error(latest ? "Stale" : "Gone from the work list");
           saved = await keep(latest.version, latest.id);
         } catch (error) {
-          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
+          saved = ` (not saved in Context: ${first}; then ${why(handedOver(error))}; the next run will see it again)`;
         }
       }
     }
@@ -664,16 +668,6 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
   const rows = windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
   return later.size ? [...rows, { note: SHORT_RUN, heldBack: later.size }] : rows;
-}
-
-export function inboxCode(error) {
-  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
-  if (error?.name === "TimeoutError") return "timeout";
-  if (error?.message === "Work changed") return "changed";
-  if (error?.message === "Check-in unavailable") return "unavailable";
-  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
-  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
-  return "unavailable";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

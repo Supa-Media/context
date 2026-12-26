@@ -117,12 +117,13 @@ export function presentedToken(request, pathToken, path) {
  * `resolveSession` for the token this request presented, telling the control
  * plane how it came. Same refusals, same session.
  */
-export async function resolvePresentedSession(request, { pathToken, path, slug, controlPlane, env }) {
+export async function resolvePresentedSession(request, { pathToken, path, slug, controlPlane, env, ownFolder = false }) {
   // A socket that offered a ticket (`live/ticket.js`) is answered by the ticket alone: a ticket that does not
   // open is refused, never read as "no ticket" and passed on to a token offered beside it.
   const protocol = !pathToken && env ? socketProtocolFor(path) : null;
   const ticket = protocol === null ? null : offeredTicket(request, protocol);
   if (ticket !== null) return await redeemTicket(env, ticket, { socket: path, slug, controlPlane });
   const { token, transport } = presentedToken(request, pathToken, path);
-  return await resolveSession(token, slug, controlPlane, transport);
+  // A bot's own private folder opens at the agents' door alone (`agentSession.js`).
+  return await resolveSession(token, slug, controlPlane, transport, { ownFolder });
 }

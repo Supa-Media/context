@@ -4,9 +4,9 @@
  * one turn, for the app's office canvas (`http/orgLiveRoute.js`).
  *
  * - **Positions** come from the position notes (`orgChart.js`): id, title, areas, parent and holder. A position's
- *   obligations are its open rows in `ws_obligations` (`obligations.js`): `open`, `overdue` (past
- *   `due_at`), and `working` / `waiting` once obligations carry a claim (`isWorking`, when `obligations.js` exports it;
- *   until then every open one is waiting), and `closed7d`, cleared in the last week.
+ *   obligations are every open ask it owes, whatever it came through (`orgOwed.js`): `open`, `overdue` (past its due
+ *   time), `working` / `waiting` / `blocked`, `closed7d`, cleared in the last week, and `oldestAt`, when the oldest
+ *   open one was asked.
  * - **Bots** are the cards this reader may open. Status is the card and check-in presence (`botPresence.cjs`:
  *   `online`, `paused`, `offline`, `never`), plus `idle`: online, nothing owed, and no read, answer or close of its own
  *   for `IDLE_AFTER_MS`.
@@ -27,14 +27,14 @@
 
 import presence from "../../../../packages/shared/src/botPresence.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
-import * as obligationRows from "./obligations.js";
 import { seatOf } from "./positionMail.js";
-import { blockerOf } from "./askBlockers.js";
 import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
 import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
 import { orgChartAsWritten } from "./orgChart.js";
+import { lastActs, OWN_ACTS } from "./botEvents.js";
+import { noneOwed, orgOwed } from "./orgOwed.js";
 import { hasTable } from "./hasTable.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
@@ -52,11 +52,6 @@ export const MAX_REPLAY_MS = 48 * 60 * 60 * 1000;
 export const MAX_REPLAY_EVENTS = 5000;
 /** The workspace object's op (`api.js` `orgLive`). */
 export const ORG_LIVE_OP = "ws.org.live";
-/** The live office counts obligations cleared this far back (`closed7d`). */
-export const CLOSED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0 });
-/** A bot's own acts that count as activity (`botEvents.js`); its check-ins do not. */
-const ACTIVITY_EVENTS = ["read", "answered", "closed"];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 /**
@@ -68,6 +63,8 @@ export const WEBHOOK_BATCH_MINUTES = 30;
 const wokenByWebhook = (props) => botRuntime(props, typeof props?.reach === "string" ? props.reach : "") === "webhook" && managedBatchOf(props) === null;
 /** The batch window `presenceOf` judges a card by: its own when Context runs it, the webhook window when woken by one. */
 const batchOf = (props) => managedBatchOf(props) ?? (wokenByWebhook(props) ? WEBHOOK_BATCH_MINUTES : null);
+/** The mail names of these bot cards. */
+const handlesOf = (cards) => cards.map((card) => cardMailName(card)).filter((handle) => typeof handle === "string" && handle !== "");
 /** The card's display name (`holder:`, "Grok Bot"), or null. */
 const cardName = (props) => (typeof props?.holder === "string" && props.holder.trim() !== "" ? props.holder.trim() : null);
 /**
@@ -115,9 +112,6 @@ function holderOf(seat, statusOf, nameOf) {
   };
 }
 
-/** `isWorking(row, now)` from `obligations.js` when it has one, else nothing is being worked on. */
-const workingOf = typeof obligationRows.isWorking === "function" ? obligationRows.isWorking : () => false;
-
 /**
  * @param {any} sql the workspace object's SQL
  * @param {{
@@ -138,46 +132,17 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
   const positionOf = (name) => (typeof name === "string" && name !== "" ? seatOf(seats, name)?.id ?? null : null);
   const heldBy = (handle) => firstSeat(seats, handle);
 
-  // Obligations, per position, in notes this reader may read.
-  const owed = new Map();
-  const handledOpen = new Map();
-  if (hasTable(sql, "ws_obligations")) {
-    for (const row of all(sql.exec("SELECT * FROM ws_obligations WHERE receipt IS NULL"))) {
-      if (!visibleNote(row.note_id)) continue;
-      handledOpen.set(row.handled_by, (handledOpen.get(row.handled_by) ?? 0) + 1);
-      const position = positionOf(row.position) ?? positionOf(row.owed_by);
-      if (position === null) continue;
-      const counts = owed.get(position) ?? empty();
-      counts.open += 1;
-      // Blocked on someone else (`askBlockers.js`), newer than any claim: neither worked on nor waiting on this seat.
-      if (blockerOf(row, now) !== null && Number(row.blocked_at) >= Number(row.worked_at ?? 0)) counts.blocked += 1;
-      else if (workingOf(row, now)) counts.working += 1;
-      else counts.waiting += 1;
-      if (finite(row.due_at) !== null && Number(row.due_at) < now) counts.overdue += 1;
-      owed.set(position, counts);
-    }
-    // Cleared in the last week, for the office's bottleneck card (a done rate).
-    for (const row of all(sql.exec("SELECT o.note_id, o.position, o.owed_by FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE r.at >= ?", now - CLOSED_WINDOW_MS))) {
-      if (!visibleNote(row.note_id)) continue;
-      const position = positionOf(row.position) ?? positionOf(row.owed_by);
-      if (position === null) continue;
-      const counts = owed.get(position) ?? empty();
-      counts.closed7d += 1;
-      owed.set(position, counts);
-    }
-  }
+  // What each position owes, in notes this reader may read.
+  const { owed, handledOpen } = orgOwed(sql, { seats, sees, pathOf, now });
 
   // Bots: the cards this reader may open, with their presence.
   const checkedAt = new Map((inbox?.checks?.() ?? []).map((each) => [each.bot, Number(each.at)]));
   const inboxOf = new Map((inbox?.counts?.(sees) ?? []).map((each) => [each.bot, each]));
-  const activityAt = new Map();
-  if (hasTable(sql, "ws_bot_events")) {
-    const rows = all(sql.exec(`SELECT bot, MAX(at) AS at FROM ws_bot_events WHERE event IN (${ACTIVITY_EVENTS.map(() => "?").join(", ")}) GROUP BY bot`, ...ACTIVITY_EVENTS));
-    for (const row of rows) activityAt.set(row.bot, Number(row.at));
-  }
+  const botCards = cards() ?? [];
+  const activityAt = lastActs(sql, handlesOf(botCards));
   const bots = [];
   const seen = new Set();
-  for (const card of cards() ?? []) {
+  for (const card of botCards) {
     if (typeof card?.path !== "string" || !sees(card.path)) continue;
     const handle = cardMailName(card);
     if (typeof handle !== "string" || handle === "" || seen.has(handle)) continue;
@@ -204,7 +169,7 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
       areas: Array.isArray(seat.areas) ? seat.areas.filter((area) => typeof area === "string") : [],
       parent: seat.parent ?? null,
       holder,
-      obligations: owed.get(seat.id) ?? empty(),
+      obligations: owed.get(seat.id) ?? noneOwed(),
       ...(assists.has(seat.id) ? { assists: assists.get(seat.id) } : {}),
     };
   });
@@ -299,16 +264,14 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
 
   // Bots: status at `from`, from the last check-in and own act at or before it.
   const lastCheck = new Map();
-  const lastAct = new Map();
+  const botCards = cards() ?? [];
+  const lastAct = lastActs(sql, handlesOf(botCards), from);
   if (hasTable(sql, "ws_bot_check_log")) {
     for (const row of all(sql.exec("SELECT bot, MAX(at) AS at FROM ws_bot_check_log WHERE at <= ? GROUP BY bot", from))) lastCheck.set(row.bot, Number(row.at));
   }
-  if (hasTable(sql, "ws_bot_events")) {
-    for (const row of all(sql.exec(`SELECT bot, MAX(at) AS at FROM ws_bot_events WHERE at <= ? AND event IN (${ACTIVITY_EVENTS.map(() => "?").join(", ")}) GROUP BY bot`, from, ...ACTIVITY_EVENTS))) lastAct.set(row.bot, Number(row.at));
-  }
   const bots = [];
   const shown = new Set();
-  for (const card of cards() ?? []) {
+  for (const card of botCards) {
     if (typeof card?.path !== "string" || !sees(card.path)) continue;
     const handle = cardMailName(card);
     if (typeof handle !== "string" || handle === "" || shown.has(handle)) continue;
@@ -338,7 +301,7 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
         if (row.mail_kind === "routine") continue;
         const target = heldBy(row.bot);
         if (target !== null) events.push({ kind: "mail", at: Number(row.at), from: row.sender ? heldBy(row.sender) : null, to: target });
-      } else if (ACTIVITY_EVENTS.includes(row.event) && shown.has(row.bot)) events.push({ kind: "activity", at: Number(row.at), bot: row.bot });
+      } else if (OWN_ACTS.includes(row.event) && shown.has(row.bot)) events.push({ kind: "activity", at: Number(row.at), bot: row.bot });
     }
   }
   if (hasTable(sql, "ws_position_mail")) {

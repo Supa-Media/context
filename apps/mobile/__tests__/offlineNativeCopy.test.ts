@@ -7,6 +7,7 @@ import type { OfflineStoreBridge, UnsentRow } from "@context/desktop-bridge";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { keyFor, scopedKeyFor } from "../features/offline/keys";
 import { isKept, MARKER, nativeCopy } from "../features/offline/nativeCopy";
+import { filedKey } from "../features/offline/filed";
 import { meetingKey } from "../features/meetings/keys";
 
 /**
@@ -284,6 +285,7 @@ describe("the store the page opens", () => {
     jest.resetModules();
     const bridge = offlineStore === undefined ? null : Object.freeze({ ...fakeDesktopBridge().bridge, offlineStore });
     (window as { desktop?: unknown }).desktop = bridge ?? undefined;
+    (require("../features/offline/account") as typeof import("../features/offline/account")).setCurrentAccount("ana");
     return (require("../features/offline/store.web") as typeof import("../features/offline/store.web")).openStore();
   }
   function shell(app: App) {
@@ -304,14 +306,28 @@ describe("the store the page opens", () => {
     delete (window as { desktop?: unknown }).desktop;
   });
 
+  /** Where the device keeps this account's record. */
+  const at = (key: string, account = "ana") => filedKey(account, key);
+
   test("puts lost words back before the first read is answered", async () => {
     const app = new App();
-    app.held.set(A, { key: A, value: "words", at: 5 });
+    app.held.set(at(A), { key: at(A), value: "words", at: 5 });
     const kv = store(shell(app));
     expect(await kv.get(A)).toBe("words");
     await kv.set(B, "queue");
     expect((await kv.keys()).sort()).toEqual([MARKER, A, B].sort());
-    expect(app.value(B)).toBe("queue");
+    expect(app.value(at(B))).toBe("queue");
+  });
+
+  test("what is put back is filed by account", async () => {
+    const app = new App();
+    app.held.set(at(A, "bo"), { key: at(A, "bo"), value: "bo's words", at: 5 });
+    const kv = store(shell(app));
+    expect(await kv.keys()).toEqual([MARKER]);
+    expect(await kv.get(A)).toBeNull();
+    expect(window.localStorage.getItem(at(A, "bo"))).toBe("bo's words");
+    await kv.remove(A);
+    expect(app.value(at(A, "bo"))).toBe("bo's words");
   });
 
   test("a sign-out clears the app's copy, and is told when it did not", async () => {

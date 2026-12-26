@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { before, beforeEach, test } from "node:test";
 
+import featureFlags from "../../../packages/shared/src/texShared/flags.cjs";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { forgetPulls, pullState } from "../src/botRunner/pullState.js";
 import { forgetPlaces } from "../src/botRunner/texBotCard.js";
@@ -25,6 +26,7 @@ const RUN = `bx_${"a".repeat(32)}`;
 const ASSIGN = { op: "assign", jobId: "job1", part: 1, brief: "Fix the page.", title: "Fix" };
 const CARD = "bots/nora/ledger/about.md";
 const onTex = (lines = {}) => ({ notes: { [CARD]: card({ harness: "pi", ...lines }) } });
+const ANYONE = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
 beforeEach(() => (forgetPlaces(), forgetPulls()));
 
 /** The runner, answering `answer` and keeping what it was sent. */
@@ -89,7 +91,8 @@ test("another bot's or workspace's grant reaches only its own box, whatever the 
 
 test("a flag off, a bot not on Tex, one with its own engine and a paused one start nothing; what runs can still be stopped", async () => {
   for (const [lines, flags, error] of [
-    [{}, FLAGS.filter((each) => each !== "bots.on-tex"), "off"], [{}, FLAGS.filter((each) => each !== "bots.grant-per-run"), "off"],
+    // What a person who isn't staff holds with nothing set in the console: our cloud's box is not theirs.
+    [{}, ANYONE, "off"], [{}, FLAGS.filter((each) => each !== "bots.helpers-box"), "off"],
     [{ system: null }, FLAGS, "not_on_tex"], [{ harness: "claude-code" }, FLAGS, "not_on_tex"], [{ paused: "true" }, FLAGS, "paused"],
   ]) {
     forgetPlaces();
@@ -246,7 +249,7 @@ test("a box for helpers opens on Claude Code for a bot on Tex, and for no other 
   const only = (...off) => ["bots.runner", ...FLAGS].filter((each) => !off.includes(each));
   for (const [lines, options] of [
     [{ harness: "claude-code" }], [{ harness: "pi" }], [{ system: "tex", harness: "claude-code" }],
-    [{ system: "tex", harness: "pi" }, { flags: only("bots.on-tex") }], [{ system: "tex", harness: "pi" }, { flags: only("bots.grant-per-run") }],
+    [{ system: "tex", harness: "pi" }, { flags: only("bots.helpers-box") }], [{ system: "tex", harness: "pi" }, { flags: ANYONE }],
   ]) {
     const said = await gate(lines, options);
     assert.deepEqual([said.skip, said.run, said.tried, said.ends.length, said.ends[0]?.length], ["not on tex", undefined, 0, 1, 1], JSON.stringify(lines));

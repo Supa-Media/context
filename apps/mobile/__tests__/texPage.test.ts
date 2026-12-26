@@ -36,7 +36,7 @@ import {
   isWhenField,
   turnTail,
 } from "../features/tex/page/texPageFormat";
-import { liveProtocols, liveSocketUrl, openLive, readPatch, type SocketLike } from "../features/tex/page/texPageLive";
+import { liveProtocols, liveSocketUrl, openLive, readPatch, STEADY_MS, type SocketLike } from "../features/tex/page/texPageLive";
 import { gatewaySource, readAnswer, texPageUrl } from "../features/tex/page/texPageSource";
 import { addressOf, chatOfWords, placeHref, readPlace, signInHref } from "../features/tex/page/texPlace";
 import { draftReason, onSite } from "../features/tex/page/texPageFormat";
@@ -341,7 +341,9 @@ describe("the live socket", () => {
     const f = fakeSockets();
     const patches: unknown[] = [];
     const ups: boolean[] = [];
+    let clock = 0;
     const live = openLive({
+      now: () => clock,
       gatewayOrigin: "https://mcp.example.test",
       handle: "ada",
       chat: "me",
@@ -377,7 +379,8 @@ describe("the live socket", () => {
     second.readyState = 1;
     second.onopen!({});
     expect(JSON.parse(second.sent[0]!)).toEqual({ t: "watch", handle: "ada", chat: "g1" });
-    // Closed to be authorized again: back at once, on the chat it follows now.
+    // Closed to be authorized again after a steady stretch: back at once, on the chat it follows now.
+    clock += STEADY_MS;
     second.onclose!({ code: 4001 });
     const again = f.timers.at(-1)!;
     expect(again.ms).toBe(0);
@@ -390,6 +393,44 @@ describe("the live socket", () => {
     expect(JSON.parse(third.sent[0]!)).toEqual({ t: "watch", handle: "ada", chat: "g1" });
     expect(ups).toEqual([true, false, true, false, true]);
     live.close();
+  });
+
+  // 2026-12-25: a page whose object kept running out of memory opened a socket, loaded the page, lost the socket and
+  // came back after half a second, every time, which kept the object restarting.
+  test.each([1006, 4001])("a socket that opens and soon drops (%i) waits longer each time, until one holds", async (code) => {
+    const f = fakeSockets();
+    let clock = 0;
+    openLive({
+      gatewayOrigin: "https://mcp.example.test",
+      handle: "ada",
+      chat: "me",
+      token: async () => "tok",
+      ticket: async (token) => `ticket-${token}`,
+      onPatch: () => {},
+      onLive: () => {},
+      open: f.open,
+      setTimer: f.setTimer,
+      clearTimer: f.clearTimer,
+      now: () => clock,
+    });
+    await flush();
+    const upFor = async (ms: number) => {
+      const socket = f.made.at(-1)!;
+      socket.readyState = 1;
+      socket.onopen!({});
+      clock += ms;
+      socket.onclose!({ code });
+      const wait = f.timers.at(-1)!;
+      wait.fn();
+      await flush();
+      return wait.ms;
+    };
+    const waits: number[] = [];
+    for (let i = 0; i < 7; i += 1) waits.push(await upFor(300));
+    expect(waits).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
+    // One that held is a fresh start.
+    expect(await upFor(STEADY_MS)).toBe(code === 4001 ? 0 : 500);
+    expect(await upFor(300)).toBe(1_000);
   });
 
   test("a refused socket waits minutes, not seconds", async () => {

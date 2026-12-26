@@ -37,6 +37,7 @@
  *    Answered from the index, each project also carries its `lifecycle` where the index can tell it for certain
  *    (`projectSheets.js` `lifecycleOf`); in shadow, `lifecycleCheck` names up to `LIFECYCLE_CHECKS` lifecycles it
  *    would have served, for the gateway to compare with the sheets as stored.
+ *    With `sheets: false` an answer from the index carries no lifecycle and none is looked for: the projects alone.
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
@@ -67,9 +68,9 @@ function rootsOf(value) {
 /**
  * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function}} facts
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
- *   index's lifecycle part (`projectSheets.js`).
+ *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`).
  */
-export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, sheets = null }) {
+export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, sheets = null, table = null }) {
   sql.exec(SCHEMA);
 
   /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
@@ -217,6 +218,22 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
   }
 
   return {
+    /**
+     * The projects table's rows the reader may see, for code in this object (`projectRows.js`): `open` leaves the
+     * finished ones out. Null when the table cannot answer for certain, and the caller reads the notes instead.
+     */
+    projectRows({ open = true, label } = {}, sees) {
+      return table === null ? null : table.rows({ open, own: isOwn(ownLabels(label)), sees });
+    },
+
+    /** The rows of the projects `ids` or `paths` name, finished ones too; null as `projectRows` is. */
+    projectRowsFor({ ids = [], paths = [], label } = {}, sees) {
+      return table === null ? null : table.rowsFor({ ids, paths, own: isOwn(ownLabels(label)), sees });
+    },
+
+    /** One comparison of the table with the notes, counted in the index's health (`projectRowsCheck.js`). */
+    projectTableParity: (same, detail) => index?.parity(same, detail, "table"),
+
     /** `{ask: "positionNext"}` → `{n}`: the next position number, above every one written and every one handed out before. */
     positionNext() {
       const floor = topPosition();
@@ -272,19 +289,21 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
     projectIdFind({ n, label }, sees) {
       if (!Number.isSafeInteger(n) || n < 1) return { served: true, paths: [] };
       const own = isOwn(ownLabels(label));
-      const paths = idHolders()
+      // From the index, or the old way while it can't answer for certain, as `projectList` serves it.
+      const paths = (index?.holders() ?? idHolders())
         .filter(({ path, id }) => sees(path) && own(id) && projectIdNumber(id) === n)
         .map(({ path }) => path);
       return { served: true, paths };
     },
 
-    projectList({ label, index: switched }, sees) {
+    projectList({ label, index: switched, sheets: wanted = true }, sees) {
       const own = isOwn(ownLabels(label));
       const listed = (holders) => holders.filter(({ path, id }) => sees(path) && own(id));
       const mode = index === null ? "off" : projectIndexMode(switched);
       if (mode === "off") return { served: true, projects: listed(idHolders()) };
       if (mode === "serve") {
         const indexed = index.holders();
+        if (indexed !== null && wanted === false) return { served: true, projects: listed(indexed), index: { answered: "index" } };
         if (indexed !== null) {
           const { projects, lifecycles } = withLifecycles(listed(indexed), sees);
           return { served: true, projects, index: { ...index.health(), lifecycles, answered: "index" } };

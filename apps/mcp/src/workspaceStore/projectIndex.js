@@ -11,6 +11,8 @@
  *   and the etag it was read at. Keyed by storage key, never by path: a move is a row change in `ws_rows`, so the path
  *   (and whether the note is live at all) is resolved from the rows when the list is read, and a move, delete or restore
  *   needs no write here.
+ *   A project's row also carries its columns (status, owner, next step and the rest, `projectColumns.js`, SUPA-474),
+ *   written by the same apply and read by `projectRows.js`; any other note's are null.
  * - `ws_project_dirty (key, tries, next_at)`: a key whose text changed since it was last read here. Marked by `noted`,
  *   which the object's `onPut` / `onDelete` call in the same synchronous run as the write itself (`workspaceStore.js`),
  *   so the mark commits with the note or not at all: no crash window between the two. Applied in bounded batches; a key
@@ -37,6 +39,10 @@
 import { propsOf } from "../tree/props.js";
 import { isProjectId, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { isWorkspaceObjectKey } from "./api.js";
+import { hasTable } from "./hasTable.js";
+import { COLUMN_TYPES, filledAt, projectColumns, stoodAt } from "./projectColumns.js";
+import { FRONT_NOTES, LIFECYCLE_FILE, lifecycleCandidatesOf } from "./projectSheets.js";
+import { PROJECT_SAVES } from "./projectSteps.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 /** Dirty keys one list read applies at most whose text it has to read again (their facts were behind). */
@@ -83,6 +89,23 @@ const DROP_KEYS = 5_000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const finite = (value) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
 
+/**
+ * Every held project id with its object's etag, the live note row `liveNote` finds for its key, and the row that wins that
+ * note's path, in one statement: a list read asked four times a project, and a bot's check-in reads the list
+ * (`asks/finishedWork.js`, SUPA-322). Each lookup is `liveNote`'s own, so both name the same row.
+ */
+const HELD = `SELECT held.key, held.id, held.etag, held.stored, note.path, note.at, top.storage_key AS top_key, top.note_id AS top_note
+  FROM (
+    SELECT i.key, i.id, i.etag, o.etag AS stored, COALESCE(
+      (SELECT r.rowid FROM ws_rows r WHERE r.storage_key = i.key AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1),
+      (SELECT r.rowid FROM ws_rows r WHERE i.key GLOB 'notes/?*.md' AND r.note_id = substr(i.key, 7, length(i.key) - 9) AND r.storage_key IS NULL AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1)
+    ) AS live
+    FROM ws_project_index i LEFT JOIN objects o ON o.key = i.key WHERE i.id > ''
+  ) held
+  LEFT JOIN ws_rows note ON note.rowid = held.live
+  LEFT JOIN ws_rows top ON top.rowid = (SELECT r.rowid FROM ws_rows r WHERE r.path = note.path AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1)
+  ORDER BY held.id`;
+
 /** The rollback switch, read on every list ask: `off` is the old path alone, `serve` answers from the index, anything else is shadow. */
 export function projectIndexMode(value) {
   const mode = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -90,14 +113,24 @@ export function projectIndexMode(value) {
 }
 
 /**
- * @param {{sql: object, objects: object, read: (note: {key: string, path: string}) => void, now?: () => number}} options
+ * @param {{sql: object, objects: object, read: (note: {key: string, path: string}) => void, sheets?: any, isProject?: (path: string) => boolean, now?: () => number}} options
+ *   `sheets` (`projectSheets.js`) and `isProject(path)` (a note that is a project with no id) fill the project columns.
  *   `objects` is the object's key store (`texStore/objects.js`); `read` is `facts.js`'s own: it reads a live note's text again and keeps its facts, which the index then copies.
  */
-export function projectIndex({ sql, objects, read, now = Date.now }) {
+export function projectIndex({ sql, objects, read, sheets = null, isProject = () => false, now = Date.now }) {
+  const names = COLUMN_TYPES.map(([name]) => name);
+  /** A row's upsert: its id and etag, then every project column, null in a note that is no project. */
+  const KEEP = `INSERT INTO ws_project_index (key, id, etag, ${names.join(", ")}) VALUES (?, ?, ?, ${names.map(() => "?").join(", ")})
+    ON CONFLICT(key) DO UPDATE SET id = excluded.id, etag = excluded.etag, ${names.map((name) => `${name} = excluded.${name}`).join(", ")}`;
   let ready = false;
   function schema() {
     if (ready) return;
     for (const statement of SCHEMA) sql.exec(statement);
+    // Each workspace adds the project columns itself; adding one writes no row, and `projectRows.js` fills them.
+    const have = new Set(all(sql.exec("SELECT name FROM pragma_table_info('ws_project_index')")).map((column) => column.name));
+    for (const [name, type] of COLUMN_TYPES) if (!have.has(name)) sql.exec(`ALTER TABLE ws_project_index ADD COLUMN ${name} ${type}`);
+    // The last update a row's Timeline was read against counts the saves the stall watch saw.
+    sql.exec(PROJECT_SAVES);
     // The same index the change log keeps (`changeLog.js`), so a key finds its row without walking them all.
     sql.exec("CREATE INDEX IF NOT EXISTS ws_search_rows_key ON ws_rows (storage_key)");
     ready = true;
@@ -117,18 +150,50 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     }
   }
 
-  /** The live note row stored at `key`, the one that wins its path: `{path, at}`, or null. */
+  /** The key a row's text is stored at, or null. */
+  const keyOfRow = (row) => row?.storage_key ?? (row?.note_id == null ? null : `notes/${row.note_id}.md`);
+
+  /** The live note row stored at `key`, the one that wins its path: `{path, at, uploaded}`, or null. */
   function liveNote(key) {
-    let row = all(sql.exec("SELECT path, at FROM ws_rows WHERE storage_key = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", key))[0];
+    let row = all(sql.exec("SELECT path, at, uploaded FROM ws_rows WHERE storage_key = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", key))[0];
     const id = NOTE_KEY.exec(key)?.[1];
     if (row === undefined && id !== undefined) {
-      row = all(sql.exec("SELECT path, at FROM ws_rows WHERE note_id = ? AND storage_key IS NULL AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", id))[0];
+      row = all(sql.exec("SELECT path, at, uploaded FROM ws_rows WHERE note_id = ? AND storage_key IS NULL AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", id))[0];
     }
     if (row === undefined || typeof row.path !== "string" || !isNotePath(row.path)) return null;
     // Later rows win a path (`facts.js` `notes`): a note shadowed by a newer row at the same path is not listed.
     const top = all(sql.exec("SELECT storage_key, note_id FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", row.path))[0];
-    const topKey = top?.storage_key ?? (top?.note_id == null ? null : `notes/${top.note_id}.md`);
-    return topKey === key ? { path: row.path, at: finite(row.at) } : null;
+    return keyOfRow(top) === key ? { path: row.path, at: finite(row.at), uploaded: finite(row.uploaded) } : null;
+  }
+
+  /** The soonest due open step the lifecycle watch keeps for the sheet at `path`, as a check-in reads it (`projectStalls.js`). */
+  function openStep(path) {
+    if (!hasTable(sql, "ws_lifecycle_asks")) return null;
+    const row = all(sql.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", path))[0];
+    return row === undefined ? null : { due: Number(row.due), step: typeof row.step_name === "string" ? row.step_name : null };
+  }
+
+  /** The project columns of the live note at `key`, from its facts and the text they were read from. */
+  function columnsOf(key, note, facts) {
+    const said = typeof facts?.props === "string" ? JSON.parse(facts.props) : null;
+    // Sealed, or past what one note keeps: no reader is told its front matter (`facts.js` `props`), so none is kept.
+    if (said === null) return { filled: filledAt(facts.etag, false) };
+    const properties = said.properties ?? {};
+    const body = objects.get(key, {})?.body;
+    if (body === undefined) throw new Error("object unreadable");
+    const saved = all(sql.exec("SELECT at FROM ws_project_saves WHERE note_id = ?", NOTE_KEY.exec(key)?.[1] ?? ""))[0]?.at;
+    const beside = lifecycleCandidatesOf(note.path)?.paths[0] ?? null;
+    return {
+      ...projectColumns({
+        properties,
+        heading: said.heading ?? null,
+        text: new TextDecoder().decode(body),
+        stood: stoodAt({ ...note, saved }, properties),
+        sheet: beside === null || sheets === null ? { etag: "", text: null } : sheets.own(beside),
+        open: beside === null ? null : openStep(beside),
+      }),
+      filled: filledAt(facts.etag),
+    };
   }
 
   const idOf = (json) => {
@@ -153,6 +218,7 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     }
     const note = liveNote(key);
     let id = null;
+    let columns = {};
     let readText = false;
     if (note !== null) {
       // A live note: its facts, read again as every facts ask reads them when they are behind, and the id copied from them.
@@ -164,6 +230,10 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
         facts = all(sql.exec("SELECT etag, props, whole FROM ws_facts WHERE key = ?", key))[0];
       }
       if (current(facts) && Number(facts.whole) === 1) id = idOf(facts.props);
+      if (current(facts) && (id !== null || isProject(note.path))) {
+        // Opens its text once more, for the Timeline: not counted, since only a project's is.
+        columns = columnsOf(key, note, facts);
+      }
     } else if (NOTE_KEY.test(key)) {
       readText = true;
       // Not listed now (trashed, or not a note row yet): kept, so a restore that writes no text finds its id.
@@ -173,12 +243,7 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
       const json = props === null ? null : JSON.stringify(props);
       if (json !== null && json.length <= PROPS_BYTES) id = idOf(json);
     }
-    sql.exec(
-      "INSERT INTO ws_project_index (key, id, etag) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET id = excluded.id, etag = excluded.etag",
-      key,
-      id,
-      object.etag,
-    );
+    sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
     return readText;
   }
 
@@ -285,7 +350,34 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
       uncertain,
       parity: { same: finite(state("parity_same")) ?? 0, differ: finite(state("parity_differ")) ?? 0 },
       lifecycleParity: { same: finite(state("lifecycle_parity_same")) ?? 0, differ: finite(state("lifecycle_parity_differ")) ?? 0 },
+      tableParity: { same: finite(state("table_parity_same")) ?? 0, differ: finite(state("table_parity_differ")) ?? 0 },
     };
+  }
+
+  /** Whether the index holds every note as it is now, once this call's share of the sweep (`keys`) and the marks are applied. */
+  function settled(keys) {
+    schema();
+    dropOutside();
+    // No more marked than this read's drain can apply, so what a write marked is not carried over read after read.
+    const share = state("ready") === "1" ? keys : BACKFILL_KEYS;
+    if (share > 0) sweep(share, DRAIN_KEYS - waiting());
+    if (!drain()) return false;
+    if (state("ready") !== "1" || outsideNote()) return false;
+    return all(sql.exec("SELECT key FROM ws_project_dirty WHERE tries >= ? LIMIT 1", MAX_TRIES)).length === 0;
+  }
+
+  /** The lifecycle sheet at `path` was read, or its open steps changed: the project beside it is read again. Never throws into the write. */
+  function sheetNoted(path) {
+    try {
+      const folder = path === LIFECYCLE_FILE ? "" : path.endsWith(`/${LIFECYCLE_FILE}`) ? path.slice(0, -LIFECYCLE_FILE.length) : null;
+      const beside = folder === null ? [`${path.slice(0, -(LIFECYCLE_FILE.length + 1))}.md`] : FRONT_NOTES.map((name) => `${folder}${name}`);
+      for (const note of beside) {
+        const row = all(sql.exec("SELECT storage_key, note_id FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", note))[0];
+        if (row !== undefined) noted(keyOfRow(row));
+      }
+    } catch {
+      // The row's `sheet_etag` tells a reader the sheet has moved on.
+    }
   }
 
   /**
@@ -293,39 +385,32 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
    * for certain (not built yet, keys left dirty or uncertain, a row behind its object): the caller then reads the old way.
    */
   function holders() {
-    schema();
-    dropOutside();
-    // No more marked than this read's drain can apply, so what a write marked is not carried over read after read.
-    sweep(state("ready") === "1" ? SWEEP_KEYS : BACKFILL_KEYS, DRAIN_KEYS - waiting());
-    if (!drain()) return null;
-    if (state("ready") !== "1") return null;
-    if (outsideNote()) return null;
-    if (all(sql.exec("SELECT key FROM ws_project_dirty WHERE tries >= ? LIMIT 1", MAX_TRIES)).length > 0) return null;
+    if (!settled(SWEEP_KEYS)) return null;
     const found = [];
-    for (const { key, id, etag } of all(sql.exec("SELECT key, id, etag FROM ws_project_index WHERE id > '' ORDER BY id"))) {
-      const object = all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0];
+    for (const { key, id, etag, stored, path, at, top_key: storageKey, top_note: noteId } of all(sql.exec(HELD))) {
       // Behind its object: a write no mark saw. Not served; marked, so the next read applies it.
-      if (object === undefined || object.etag !== etag) {
+      if (stored !== etag) {
         noted(key);
         return null;
       }
-      const note = liveNote(key);
-      if (note === null) continue;
-      found.push({ path: note.path, id, updatedAt: note.at });
+      // Not live, not a note, or shadowed by a newer row at its path (`liveNote`).
+      if (typeof path !== "string" || !isNotePath(path) || keyOfRow({ storage_key: storageKey, note_id: noteId }) !== key) continue;
+      found.push({ path, id, updatedAt: finite(at) });
     }
     return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
 
   /**
-   * Count one shadow comparison; log what differed, never the notes' text. `kind` is `list` (which notes hold an id) or
-   * `lifecycle` (a project's steps, checked by the gateway against the sheet as stored, `live/projectListRoute.js`).
+   * Count one shadow comparison; log what differed, never the notes' text. `kind` is `list` (which notes hold an id),
+   * `lifecycle` (a project's steps, checked by the gateway against the sheet as stored, `live/projectListRoute.js`) or
+   * `table` (the project columns, checked against the notes, `projectRowsCheck.js`).
    */
   function parity(same, detail, kind = "list") {
     schema();
-    const prefix = kind === "lifecycle" ? "lifecycle_parity" : "parity";
+    const prefix = kind === "list" ? "parity" : `${kind}_parity`;
     const k = same ? `${prefix}_same` : `${prefix}_differ`;
     setState(k, (finite(state(k)) ?? 0) + 1);
-    if (!same) console.log(JSON.stringify({ event: kind === "lifecycle" ? "project_index_lifecycle_parity" : "project_index_parity", ...detail }));
+    if (!same) console.log(JSON.stringify({ event: kind === "list" ? "project_index_parity" : `project_index_${kind}_parity`, ...detail }));
   }
 
   /** A number kept with the index's state (the lifecycle check's turn), raised by one. */
@@ -344,5 +429,5 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     sql.exec("DELETE FROM ws_project_index_state");
   }
 
-  return { noted, holders, health, parity, turn, forget };
+  return { noted, sheetNoted, holders, settled, apply, health, parity, turn, forget };
 }
