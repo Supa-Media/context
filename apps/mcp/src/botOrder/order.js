@@ -13,7 +13,7 @@
  * from the app or an owner connection no bot is bound to, because a save can change whose plan pays. Somebody else's
  * bot reads as its card's names alone; what its person has signed in is theirs.
  *
- * Behind the `bots.run-order` flag. It stands beside `botRunner/` and reads through its exports, so the runner's own
+ * It stands beside `botRunner/` and reads through its exports, so the runner's own
  * files don't change for it.
  */
 
@@ -22,7 +22,6 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { BUSY, runnerOn, unboundOwner } from "../botRunner/appRoute.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { environmentSignInsOn } from "../botRunner/environmentSignIns.js";
-import { flagOn } from "../flags.js";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { loadPrivacyState } from "../privacy/state.js";
@@ -136,7 +135,6 @@ export async function orderAct(ask, store, session, env, { consoleDoor = false }
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
   if (!validOrderAsk(ask)) return [{ error: "invalid_request" }, 400];
   if (!runnerOn(env)) return ok({ on: false });
-  if (!flagOn(session, "bots.run-order")) return refused("Run order isn't switched on yet.");
   const saving = ask.op === "order-save";
   if (saving && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   const card = await runnerCard(store, ask.bot).catch(() => undefined);
