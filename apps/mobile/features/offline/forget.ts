@@ -13,7 +13,7 @@ import { forgetSetupProgress, forgetSetupProgressFor } from "../agentSetup/useSe
 import { setupKeys, setupKeysForWorkspace } from "../agentSetup/progress";
 import { forgetPlace, placeKeys } from "../console/lastPlace";
 import { forgetAllMeetings } from "../meetings/local";
-import { forgetSpooledAudio, spooledAudioCounts } from "../meetings/capture";
+import { forgetSpooledAudio } from "../meetings/capture";
 import { meetingKeys } from "../meetings/keys";
 import type { OutboxCounts } from "./outbox";
 import { openMailStore } from "./mailStore";
@@ -26,6 +26,7 @@ import { forgetPageCache } from "../console/files/folderPage/pageCache";
 import { forgetPageCopies } from "./pageCopies";
 import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetOrgDrafts } from "../console/orgApp/draft";
+import { forgetReadings } from "../console/files/folderPage/areas/keptReadings";
 import { forgetTexPages } from "../tex/page/texPageMemory";
 import { forgetMirrorSearch } from "./mirrorSearch";
 import { accountLeaving, currentAccount } from "./account";
@@ -205,7 +206,7 @@ function warnStoreSilent(what: string): void {
 */
 const NOTHING_WAITING: OutboxCounts = Object.freeze({ pending: 0, conflicted: 0, rejected: 0 });
 
-async function withDeadline<T>(
+export async function withDeadline<T>(
   work: Promise<T>,
   what: string,
   whenSilent: () => T,
@@ -273,6 +274,7 @@ function forgetInMemory(): void {
   forgetNoteLedes();
   forgetTexPages();
   forgetOrgDrafts();
+  forgetReadings();
 }
 
 async function clearSavedCopies(): Promise<ForgetResult> {
@@ -455,6 +457,7 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetNoteLedes();
     forgetTexPages();
     forgetOrgDrafts(workspaceId);
+    forgetReadings(workspaceId);
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
     const mirror = await openMirrorStore();
@@ -575,24 +578,6 @@ async function clearDeparted(known: readonly string[]): Promise<ForgetResult> {
   } catch {
     warnStoreUnusable("departed contexts");
     return { verdict: "unmeasured" };
-  }
-}
-
-/**
- * How many meetings have audio on this phone that has not been transcribed.
- *
- * Counted for the sign-out question, because `forgetLocalCopies` wipes the
- * spool and nothing else would ever say so. Every meeting in every context —
- * the spool is device-wide and so is the wipe — and every kept chunk,
- * including ones the drain has set aside: they are the person's audio and they
- * go with the rest. A spool that cannot be read answers zero, the same floor
- * `unsentOnDevice` takes; it is synchronous, so there is no deadline to add.
- */
-export function unsentMeetingAudio(): number {
-  try {
-    return Object.values(spooledAudioCounts()).filter((counts) => counts.kept > 0).length;
-  } catch {
-    return 0;
   }
 }
 

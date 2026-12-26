@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { useBrowserCopy } from "../../../../offline/browserCopy";
-import { cachedBody, cachedOutside, rememberedElsewhere, rememberOutside } from "../pageCache";
+import { cachedBody, cachedOutside, readBehindIndex, rememberedElsewhere, rememberOutside } from "../pageCache";
 import { baseOf } from "../sourceBase";
 import { forgetIndexed, ownSheetOf, readingIndexed, rememberIndexed } from "./indexedLifecycles";
 
@@ -60,6 +60,7 @@ export function useOutsideProjectsState(
         if (at === changes && source !== undefined) {
           rememberIndexed(source, found);
           rememberedElsewhere();
+          void readBehindIndex(source);
         }
         setNotes(found);
         if (source !== undefined) rememberOutside(source, found);

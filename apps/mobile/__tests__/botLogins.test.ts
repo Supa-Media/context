@@ -28,7 +28,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { loginsGithub, loginsGiven, loginsLets, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
+import { loginsGithub, loginsGiven, loginsLets, loginsLetsAll, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
 import { COMPUTER_NOTE, placeStatus, waitingReason } from "../features/console/files/folderPage/areas/botComputers";
 import type { RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, type BotLogins, type BotRunIO, type Refused } from "../features/console/files/folderPage/areas/useBotRunIO";
@@ -199,6 +199,26 @@ describe("the Logins row", () => {
     expect(all("bot-run-logins-approve", container)).toHaveLength(1);
   });
 
+  test("a bot on Tex's system that answers on a computer has the row, and is approved there", async () => {
+    const TEX = { ...ON_COMPUTER, system: "tex", harness: "codex", computer: "srv-1" };
+    for (const only_my_computers of ["on", "off"]) {
+      const { run } = gateway();
+      const { container } = await panel({ run, props: { ...TEX, only_my_computers } });
+      expect(row(container)).toBe("Needs your approval");
+      expect(all("bot-run-row-environment", container)).toHaveLength(1);
+      await press(one("bot-run-row-logins", container));
+      await press(one("bot-run-logins-approve", container));
+      expect(asked(run, "approve")).toEqual([["approve", "steve-jobs", LOGINS.version]]);
+      expect(row(container)).toBe("Approved");
+    }
+    const cloud = gateway();
+    await panel({ run: cloud.run, props: { ...TEX, runs_on: "cloudflare" } });
+    const theirs = gateway();
+    const other = await panel({ run: theirs.run, props: TEX, me: "@ade" });
+    expect(all("bot-run-row-logins", other.container)).toHaveLength(0);
+    expect([...asked(cloud.run, "logins"), ...asked(theirs.run, "logins")]).toEqual([]);
+  });
+
   test("a bot waiting for the approval says so, and its fix opens the row", async () => {
     const { container } = await panel({ run: gateway(LOGINS, WAITING).run, props: ON_COMPUTER });
     expect(strip(one("bot-panel-place", container).textContent)).toBe("Waiting for your approval");
@@ -266,4 +286,42 @@ test("the gateway's answers: off is no row, and anything unclear is a problem an
   expect(await over({ status: 200, body: { on: true, version: "v", approved: "yes" } }).logins!("b")).toEqual({ version: "v", approved: false, changed: null, approvedAt: null, environment: null, hosts: [], repos: [] });
   expect(await over({ status: 409, body: { message: "Look at it again." } }).loginsApprove!("b", "v")).toEqual({ error: "Look at it again." });
   expect(await over({ status: 200, body: {} }).loginsWithdraw!("b")).toHaveProperty("error");
+});
+
+describe("one approval for all of a person's bots, on their own server", () => {
+  const EVERY: BotLogins = { ...LOGINS, all: true };
+  test("says it covers every bot, what is given up, and approves from the button that says so", async () => {
+    const { run } = gateway(EVERY);
+    const { container } = await panel({ run, props: ON_COMPUTER });
+    await press(one("bot-run-row-logins", container));
+    const lets = strip(one("bot-run-logins-lets", container).textContent);
+    expect(lets).toBe(loginsLetsAll("prod"));
+    const given = strip(one("bot-run-logins", container).textContent);
+    for (const words of ["They can use your saved logins", "Context gives them no GitHub access", "steer them"]) expect(given).toContain(words);
+    for (const words of ["all your bots that use the Prod environment", "any you add later", "without asking you again"]) expect(lets).toContain(words);
+    expect(strip(one("bot-run-logins-stand", container).textContent)).toContain("a change to a bot's card that somebody else or Tex makes, or that you make in the app");
+    expect(strip(one("bot-run-logins-approve", container).textContent)).toBe("Approve all my bots");
+    await press(one("bot-run-logins-approve", container));
+    expect(asked(run as never, "approve")).toEqual([["approve", expect.any(String), EVERY.version]]);
+  });
+
+  test("a card somebody else changed is asked about for that bot alone", async () => {
+    const { container } = await panel({ run: gateway({ ...EVERY, changed: "others", byAll: true, backAll: true }).run, props: ON_COMPUTER });
+    await press(one("bot-run-row-logins", container));
+    expect(strip(one("bot-run-logins-lets", container).textContent)).toContain("with its card and the Prod environment as they are now");
+    expect(strip(one("bot-run-logins-approve", container).textContent)).toBe("Approve");
+  });
+
+  test("the words for a card somebody else changed, and for taking every bot's back", () => {
+    const at = Date.UTC(2026, 11, 26, 14, 0);
+    expect(loginsWords({ status: { ...EVERY, approved: true, byAll: true }, problem: null })).toEqual({ tone: "ok", words: "Approved for all your bots" });
+    expect(loginsStand({ ...EVERY, changed: "others", byAll: true, backAll: true, approvedAt: at }, "America/New_York")).toBe("Its card was changed by somebody else, by Tex or in the app since you approved your bots. This one won't start there until you approve it again.");
+    expect(loginsStand({ ...EVERY, approved: true, byAll: true, backAll: true, approvedAt: at }, "America/New_York")).toBe("Approved Dec 26 at 9:00 AM, for all your bots in this environment. If you take it back, none of your bots can start there, and those running now lose their logins and the GitHub access Context gives them.");
+  });
+
+  test("the gateway's answer is carried, and only an exact yes is one", async () => {
+    const over = (body: unknown) => botRunIOOver(async () => ({ status: 200, body })).logins!("b");
+    expect(await over({ on: true, version: "v", approved: false, changed: "others", all: true, byAll: true, backAll: true })).toMatchObject({ changed: "others", all: true, byAll: true, backAll: true });
+    expect(await over({ on: true, version: "v", all: "yes", byAll: 1 })).not.toHaveProperty("all");
+  });
 });

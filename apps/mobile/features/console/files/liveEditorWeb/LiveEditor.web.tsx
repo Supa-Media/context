@@ -191,6 +191,7 @@ export function LiveEditor({
     path: notePath ?? null,
     paths: notePaths,
     whole: notePathsWhole,
+    closed: onOpenNote === undefined,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
     onOpenUrl,
     onOpenTag,
@@ -574,7 +575,7 @@ export function LiveEditor({
     // Not an edit — a different note, a discarded draft, a resolved conflict —
     // and not an entry in the undo history either, or the bar's undo key steps
     // back into the note before this one. A caret in the note stays on its line: see `refreshNote`.
-    refreshNote(current, value);
+    refreshNote(current, value, presence?.shared);
   }, [value]);
 
   const threadAsks = useThreadAsks();

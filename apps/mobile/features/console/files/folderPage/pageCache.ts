@@ -40,6 +40,7 @@ import type { FileEntry } from "../types";
 import type { PanelBody } from "./panel/usePanelBody";
 import { forgetCopiesOf, forgetEmptied, orForget } from "./pageCacheForget";
 import { ancestorsOf, cacheOf, changed, keep, keepForTab, pageCacheGeneration, peek, savedMark, type FolderRead, type SourceCache } from "./pageCacheStore";
+import { behindIndex, forgetAllIndexed, rememberNamed } from "./projects/indexedLifecycles";
 
 export { forgetSourcePages } from "./pageCacheForget";
 export { ancestorsOf, forgetPageCache, pageCacheGeneration, pageCacheVersion, subscribePageCache, tabKeyOfBody, withoutText, type FolderRead } from "./pageCacheStore";
@@ -144,6 +145,13 @@ export function rememberBody(source: FolderListSource, path: string, body: Panel
   cache.saved.delete(savedMark("body", path));
   cache.unread.delete(path);
   changed();
+}
+
+/** Drop a kept body, without drawing anything new: whoever draws it has it from elsewhere now. */
+function forgetBody(source: FolderListSource, path: string): void {
+  const cache = cacheOf(source);
+  cache.bodies.delete(path);
+  cache.bodyAt.delete(path);
 }
 
 /** Say a kept body is still current (a whole listing named it as missing again), without drawing anything new. */
@@ -297,7 +305,8 @@ function rememberAboutWords(source: FolderListSource, notes: readonly ListNote[]
  * A level listing's lifecycle sheets, kept as the bodies each row would read (`projects/useNearestLifecycle.ts`), so no
  * row asks for its own (Dev2, 2026-12-16: "I feel like should be able to just do one bulk read operation"). A whole
  * listing also says which rows have none: the folder's own sheet and each row's (a subfolder's `lifecycle.csv`, a
- * note's `<name>.lifecycle.csv`) not named is kept as missing. A sheet the gateway could not read is left to be read.
+ * note's `<name>.lifecycle.csv`) not named is kept as missing. A sheet the gateway could not read is left to be read,
+ * and one the project index tells of (`indexed`) is left to the index.
  */
 function rememberLifecycles(
   source: FolderListSource,
@@ -307,10 +316,18 @@ function rememberLifecycles(
   complete: boolean,
 ): void {
   const named = new Set<string>();
+  const etags = new Map<string, string>();
   for (const sheet of sheets) {
     named.add(sheet.path);
+    // The project index tells of it: an older copy here would be read again by name at every change (`useNearestLifecycle.ts`).
+    if (sheet.indexed === true) forgetBody(source, sheet.path);
+    if (sheet.indexed === true && sheet.etag !== undefined) etags.set(sheet.path, sheet.etag);
     if (sheet.text === null) continue;
     rememberBody(source, sheet.path, isEncryptedNote(sheet.text) ? { kind: "locked" } : { kind: "text", text: sheet.text });
+  }
+  if (etags.size > 0) {
+    rememberNamed(source, etags);
+    void readBehindIndex(source);
   }
   if (!complete) return;
   const prefix = folder === "" ? "" : `${folder}/`;
@@ -347,6 +364,14 @@ function dropUnansweredSheets(source: FolderListSource, folder: string): void {
     dropped = true;
   }
   if (dropped) changed();
+}
+
+/**
+ * Read by name each sheet the index's answer here tells at another save than the listing named (`behindIndex`): saved
+ * between the two calls. What is read is what the page holds, so its row draws it. One at a time, as there is rarely one.
+ */
+export async function readBehindIndex(source: FolderListSource): Promise<void> {
+  for (const path of behindIndex(source)) await readAbout(source, path, true).catch(() => undefined);
 }
 
 /** A project's lifecycle sheet's name (`projects/lifecycle.ts` `LIFECYCLE_FILE`). */

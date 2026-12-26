@@ -26,7 +26,7 @@ function windowOf(minutes) {
   return `timestamp >= NOW() - INTERVAL '${minutes}' MINUTE AND timestamp < NOW()`;
 }
 
-function datasetOf(dataset) {
+export function datasetOf(dataset) {
   if (!DATASET.test(dataset)) throw new Error("dataset must be context_calls or context_calls_staging");
   return dataset;
 }
@@ -58,7 +58,7 @@ export function locator(statements) {
   return (shape) => where.get(shape) ?? "not found in apps/mcp/src (built at runtime?)";
 }
 
-const count = (n) => {
+export const count = (n) => {
   const v = Number(n);
   if (!Number.isFinite(v)) return "—";
   if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
@@ -66,7 +66,7 @@ const count = (n) => {
   if (v >= 1e3) return `${(v / 1e3).toFixed(1)}k`;
   return String(Math.round(v));
 };
-const cell = (text) => String(text).replace(/\|/g, "\\|").replace(/`/g, "'");
+export const cell = (text) => String(text).replace(/\|/g, "\\|").replace(/`/g, "'");
 
 /** The Markdown report for both lists. */
 export function report({ ops, statements, minutes, where }) {
@@ -98,7 +98,7 @@ export function report({ ops, statements, minutes, where }) {
   return lines.join("\n");
 }
 
-async function ask(account, token, sql) {
+export async function ask(account, token, sql) {
   const answer = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/analytics_engine/sql`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },

@@ -194,7 +194,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
   for (const statement of SCHEMA) sql.exec(statement);
   // The seat each sender writes from, so a reply reaches whoever holds the asking seat now (`mailRoute.js`).
   // The bot cards, so a holder line reaches the mail name its card says (`botDirectory.js`).
-  const bots = routines?.bots ?? botDirectory({ rows, facts, areasRoot: findAreasRoot, seats, now });
+  const bots = routines?.bots ?? botDirectory({ sql, rows, facts, areasRoot: findAreasRoot, seats, now });
   const route = mailRoute(sql, { rows, facts, areasRoot: findAreasRoot, holderOf: (props) => botOfArea(props, bots), mailOf: bots.mailOf, isBotMail: (name) => bots.cardOfMail(name) !== null });
   // An ask that links a task note closes when that note is saved finished (`askUntil.js`).
   const until = askUntil(sql, { facts, inbox: () => routines?.inbox ?? null, now });
@@ -326,7 +326,34 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     if (line.mailKind === "close") routines?.inbox?.closeThread?.({ noteId, note: row.path }, line.thread, at);
     if (line.mailKind === "close") closeUrgency(sql, row.path, line.thread);
     // An ack, a close or a new topic wakes nobody and is nobody's to answer (draft 3 §1): it only cleared the writer's.
-    if (SILENT_KINDS.includes(line.mailKind)) return;
+    // A seat run's answer is an ack, so the ask stays waiting on the person (SUPA-254). It is still Tex's answer to the
+    // bot that asked, so it reaches that bot and wakes it, as a plain reply would (Torvalds's review of #1796, 25d5a567).
+    // Only a seat answer: Tex's ack replies to an ask (or interrupt) addressed to a position, back to that ask's writer.
+    // Matched by thread, not by line: the writer stores a reply's `re` as the thread's first line (`mailThread.js`
+    // `rootOf`), so an ask sent as a reply in a thread the person opened, or the asker opened with a plain note, is not
+    // the line the ack names (Torvalds's review of #1796, 886f353f).
+    const threadRoot = (each) => (typeof each.replyTo === "string" && each.replyTo !== "" ? each.replyTo : each.at);
+    const answeredAsk =
+      typeof line.replyTo === "string" && line.replyTo !== ""
+        ? lines.find(
+            (each) =>
+              each !== line &&
+              (each.thread === line.thread || threadRoot(each) === line.replyTo) &&
+              Date.parse(each.at) < Date.parse(line.at) &&
+              String(each.from).toLowerCase() === String(line.to ?? "").toLowerCase() &&
+              deliveredKind(each.mailKind) === "ask" &&
+              ((typeof each.to === "string" && each.to.startsWith("role:")) ||
+                (Array.isArray(each.also) && each.also.some((name) => typeof name === "string" && name.startsWith("role:")))),
+          )
+        : undefined;
+    const seatAnswer =
+      line.mailKind === "ack" &&
+      writer === "tex" &&
+      answeredAsk !== undefined &&
+      deliveredKind(answeredAsk.mailKind) === "ask" &&
+      ((typeof answeredAsk.to === "string" && answeredAsk.to.startsWith("role:")) ||
+        (Array.isArray(answeredAsk.also) && answeredAsk.also.some((name) => typeof name === "string" && name.startsWith("role:"))));
+    if (SILENT_KINDS.includes(line.mailKind) && !seatAnswer) return;
     // The seat this line was written from, kept so a reply later reaches whoever holds it then (`mailRoute.js`). A
     // bot's own folder is mail to that bot, not a seat: only its correspondents' seats are kept there.
     // Mail between two bots is the bots' own, never a seat's: it reaches the bot it names, whoever holds what.

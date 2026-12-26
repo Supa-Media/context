@@ -28,6 +28,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
 - [The app logs how long everything takes](./observability/app-timings.md) (2026-12-24)
 - [Durable Object row reads are guarded by their query plans, not a 15-minute alert](./observability/row-read-scans.md) (2026-12-19)
+- [Nothing that answers somebody goes through every note](./observability/note-reads.md) (2026-12-26)
 - [A failed MCP call is a short code to its caller and a logged route](./observability/tool-failures.md#a-failed-mcp-call-is-a-short-code-to-its-caller-and-a-logged-route) (2026-11-20)
 - [AI costs are read from Cloudflare's count, by step and by who paid](./observability/console-ai-costs.md) (2026-11-14)
 - [The follow-up fix rate: every pull request says what it follows up](./observability/follow-up-rate.md) (2026-11-27)
@@ -84,6 +85,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A live connection recovers on its own, and only the control plane says no
 - A shared note takes typing before its document arrives
 - A note that turns shared under the person typing keeps taking typing
+- Words waiting to sync are shown, and never typed over (2026-12-24)
 - A closed shared note's unsent typing is sent without opening it
 - A save keeps one current copy of its history, and a version when the person goes idle
 - The app opens a note through the gateway, read by the object's one engine
@@ -144,7 +146,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A workspace has one owner, plus co-owners](./identity-and-access/co-owners.md)
 - [A former position holder keeps nothing the position gave](./identity-and-access/former-position-holders.md)
 - [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md)
-- [The org chart is the position notes, and nothing else](./identity-and-access/org-chart-is-the-notes.md)
+- [The org chart is the position notes, copied into tables that change with them](./identity-and-access/org-chart-is-the-notes.md)
 - [A position names its bot by a link to the bot's card](./identity-and-access/position-actor-links.md)
 - [A bot mails past its manager only as an escalation](./identity-and-access/mail-reach.md)
 - [One inbox lists every obligation, and a person and an agent read it the same way](./identity-and-access/unified-inbox.md)
@@ -187,6 +189,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A note shared with a named person opens for them wherever it lives
 - [Blocking is per recipient, and a report is never an oracle](./privacy-and-sharing/reporting-and-blocking.md) (2026-10-15)
 - [The share dialog writes a list and its base together, and a domain is never a grantee](./privacy-and-sharing/share-dialog-lists.md) (2026-10-17)
+- [Copy link waits for a public link that is still being made](./privacy-and-sharing/share-dialog-lists.md) (2026-12-26)
+- [A public link opens one note](./privacy-and-sharing/share-dialog-lists.md) (2026-12-26)
 - [A note shared by name through its access list is reported and blocked the same way](./privacy-and-sharing/reporting-and-blocking.md) (2026-10-17)
 - [Sharing runs when the person's own words ask for it, read by a judge](./privacy-and-sharing/agent-egress.md) (2026-10-18)
 - [A job on a person's own computer shares nothing and starts no routine](./privacy-and-sharing/agent-egress.md) (2026-12-25)
@@ -361,6 +365,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Role mail reaches an assistant, and one obligation and receipt covers mail and comments](./note-mail.md#role-mail-reaches-an-assistant-and-one-obligation-and-receipt-covers-mail-and-comments-supa-228-step-0-dev2-2026-12-16) (2026-12-16)
 - [A project's mail lives in the project, and its owner answers it](./note-mail.md#a-projects-mail-lives-in-the-project-and-its-owner-answers-it-dev2-2026-12-16) (2026-12-16)
 - [Threads closed for a week leave the live note](./note-mail.md#threads-closed-for-a-week-leave-the-live-note-supa-292-approved-by-seyi-2026-12-22) (2026-12-22)
+- [An ask to a Tex-held assistant seat wakes its person's Tex, bounded](./note-mail.md#an-ask-to-a-tex-held-assistant-seat-wakes-its-persons-tex-bounded-supa-254-2026-12-24) (2026-12-24)
 - [Position conversations, and an ask answered by its reference](./note-mail-positions.md) (2026-12-16)
 - [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
 - [People in a group, started from Agent Mail](./note-mail-groups.md#people-in-a-group-started-from-agent-mail-seyi-2026-12-24) (2026-12-24)
@@ -493,6 +498,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
+- [A project is always in one bot's inbox](./app-and-console/project-handoff.md) (2026-12-25)
+- [Every project is one row, copied from its notes](./app-and-console/one-projects-table.md) (2026-12-26)
 - [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)
 - [Test users are marked, never deleted, and kept out of the figures and the mail](./app-and-console/test-users.md#test-users-are-marked-never-deleted-and-kept-out-of-the-figures-and-the-mail-2026-12-07) (2026-12-07)
 - [The Growth page leaves staff out too](./app-and-console/test-users.md#the-growth-page-leaves-staff-out-too-2026-12-24-supa-347) (2026-12-24)
@@ -894,6 +901,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A pull request runs the Convex tests its change reaches](./testing/convex-test-impact.md)
 - [The report-only policy is enforced against the browser specs before production](./testing/csp-candidate.md)
 - [Per-branch preview environments (2026-11-19)](./testing/preview-environments.md)
+- [A red main mails the bots that must act](./testing/red-main-mail.md)
 
 ## [Vocabulary and the workspace model](./vocabulary-and-workspaces.md)
 

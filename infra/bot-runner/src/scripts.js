@@ -237,6 +237,10 @@ export function runEnvOf(run, extra, worker) {
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
+    // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
+    KEEP_BUSY: restartRetryOf(worker?.KEEP_BUSY),
+    // Whether a running thread can be given more, and keeps a project's asks (`threadMore.mjs`), on unless "0" or "off".
+    THREAD_MORE: restartRetryOf(worker?.THREAD_MORE),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
@@ -422,29 +426,43 @@ export function resultCommand(cgroup = "/sys/fs/cgroup") {
     `const bytes=v=>/^[0-9]{1,15}$/.test(v)?Number(v):undefined;const oom=/^oom_kill ([0-9]{1,9})$/m.exec(read("${cgroup}/memory.events"));const killedNames=()=>{try{const names=[];for(const l of require("child_process").execFileSync("dmesg",{encoding:"utf8",timeout:3000,stdio:["ignore","pipe","ignore"]}).split("\\n")){const m=/Killed process [0-9]+ \\(([A-Za-z0-9_.:-]{1,16})\\)/.exec(l);if(m)names.push(m[1])}return names.length?names.slice(-8):undefined}catch{return undefined}};const kib=Number.isSafeInteger(stats.helperRssPeakKiB)?stats.helperRssPeakKiB:undefined;` +
     `const memory={peak:bytes(read("${cgroup}/memory.peak")),max:bytes(read("${cgroup}/memory.max")),oomKills:oom?Number(oom[1]):undefined,oomKilled:killedNames(),oomVictims:Array.isArray(stats.oomVictims)?stats.oomVictims:undefined,helperPeak:kib!==undefined?kib*1024:undefined};` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
-    `console.log(JSON.stringify({memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,usageByModel,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure,limited:(o.limited===true||(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
+    `console.log(JSON.stringify({memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,usageByModel,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure?.code,codexCause:failure?.cause,limited:(o.limited===true||(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 
-// Runs only inside the container. Never return error text or tool output.
+/**
+ * Why Codex's last turn failed, as `{ code, cause }` from a fixed list. A coordinator's run ends with a row of its own
+ * after that turn's (`coordinator.mjs`), which says whether the turn was cut off for running out of time (`cut`); `cause`
+ * is then what Codex last ran into while it lasted. Runs only inside the container. Never return error text or tool output.
+ */
 function terminalFailure(end, events, classify, stderr) {
-  if (end.type !== "turn.failed") return;
-  const fallback = classify(end.error?.message ?? end.error);
+  const loop = end.type === "result" && typeof end.codexTurn === "string";
+  if (end.type !== "turn.failed" && !loop) return;
   const generic = new Set(["empty", "other", "unspecified"]);
-  if (!generic.has(fallback)) return fallback;
-  for (let i = events.lastIndexOf(end) - 1; i >= 0; i--) {
-    const event = events[i];
-    if (typeof event?.type === "string" && event.type.startsWith("turn.")) break;
-    if (event?.type !== "error") continue;
-    const code = classify(event.message ?? event.error?.message);
-    if (!generic.has(code) && code !== "retry") return code;
-  }
+  const met = () => {
+    for (let i = events.lastIndexOf(end) - 1, first = true; i >= 0; i--) {
+      const event = events[i];
+      if (typeof event?.type === "string" && event.type.startsWith("turn.")) {
+        // The turn's own last row comes before a loop's.
+        if (!(end.codexTurn === "failed" && first && event.type === "turn.failed")) return;
+        first = false;
+      }
+      if (event?.type !== "error") continue;
+      const code = classify(event.message ?? event.error?.message);
+      if (!generic.has(code) && code !== "retry") return code;
+    }
+  };
+  if (end.codexTurn === "cut") return { code: "cut", cause: met() };
+  const fallback = classify(end.error?.message ?? end.error);
+  if (!generic.has(fallback)) return { code: fallback };
+  const code = met();
+  if (code) return { code };
   for (const line of stderr().slice(-16384).split("\n").reverse()) {
     if (!/\bERROR\b/i.test(line)) continue;
     const code = classify(line);
-    if (!generic.has(code)) return code;
+    if (!generic.has(code)) return { code };
   }
-  return fallback;
+  return { code: fallback };
 }
 
 /** JSON lines back to items; anything unreadable is dropped. */

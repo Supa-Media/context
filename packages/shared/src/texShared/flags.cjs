@@ -306,6 +306,12 @@ const FLAGS = Object.freeze({
     expires: "2026-12-31",
     defaultOn: true,
   },
+  "notes.dictionary-after-note": {
+    label: "Dictionary built after the note shows",
+    description: "The spelling dictionary, which holds the browser for about a tenth of a second, is built once the note is on screen, a little at a time. Off: it is built in one go as soon as it arrives (SUPA-430).",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
@@ -337,8 +343,6 @@ const FLAGS = Object.freeze({
   "bots.dedicated-computers": { guarded: true, label: "A server only for your bots", description: "A person can mark a computer of theirs as only for their bots. A bot that needs a repository or saved secrets may then run there on the computer's own sign-ins, for two hours at most. Off: such a bot stays in the cloud.", added: "2026-12-25", expires: "2027-01-01" },
   // Off for staff too, and it needs both switches above: Bug Basher's written pass comes first (computers.md, "Logins on a kept computer").
   "bots.computer-logins": { guarded: true, label: "Environment logins on your computer", description: "On a computer kept only for a person's bots, requests to the websites their environment has logins for go through Context, which adds the login. The computer never holds it. Off: a bot there uses the computer's own sign-ins.", added: "2026-12-25", expires: "2027-01-01" },
-  "bots.own-folder": { guarded: true, label: "A bot reads its own private folder", description: "In a person's own workspace, a bot's runs may read its own folder, bots/<person>/<bot>, while it is private. Nothing else private there opens. Off: its card has to be shared first.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
-  "bots.turns-on-computers": { guarded: true, label: "A bot's own turns on a computer", description: "A bot on Tex whose card says runs_on: computer thinks there. Off: the bot runner starts it there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "bots.helpers-box": { guarded: true, label: "Our cloud's box for bots on Tex", description: "A bot on Tex's system may run its coding helpers in our cloud. For our own bots only, and going away: everyone else's helpers run on a computer of their own. Off: Tex starts none there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md

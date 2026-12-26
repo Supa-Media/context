@@ -182,7 +182,8 @@
                           "helperRuns": true,
                           "messageAcks": true,
                           "runChecks": true,
-                          "sizedRuns": true
+                          "sizedRuns": true,
+                          "keepsMb": 2048
                         },
                 "slots": {"recommended": 2, "most": 4},
                 "runs": [{"runId": "run_1", "alive": false, "session": "8f0c0d7e-claude-session", "lastStep": 12}]

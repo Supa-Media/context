@@ -302,6 +302,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // outside the owner path is no longer refused: it takes the person path below, or goes as normal mail.
     if (!owner && !humanMailUrgentOn(store.env)) return toolError("refused: send urgent mail only to your managed bot in its own mail note under your handle.");
   }
+  store.actLaps?.lap("ready");
   let boardMade = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     // A caller that has just read it hands it on (`readAhead.js`); a note changed since is a conflict, read afresh here.
@@ -588,6 +589,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (wake.warning) warnings.push(wake.warning);
       await stageMore(store, more, { path, bots, helper, speakingBot });
     }
+    store.actLaps?.lap("checks");
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
       content: next,
@@ -601,6 +603,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
             ? `joined this note's mail as ${entry.from}`
             : `sent mail to ${entry.to}`,
     }, { mailOwn: true, memoWho: memoWho(store, { bots, speaking: speakingBot }), as: entry.from });
+    store.actLaps?.lap("write");
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;

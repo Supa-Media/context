@@ -4,7 +4,9 @@
  * The Organization chart as somebody uses it: what each card says, what a press opens, what a drag changes, and what a
  * reader who can't edit is never offered.
  *
- * SABOTAGE: light a card `canDrop` says no to, or drop the Escape key's handler, and the carrying tests fail.
+ * SABOTAGE: light a card `canDrop` says no to, or drop the Escape key's handler, and the carrying tests fail. Let a
+ * press on a card ask for it to be shown, and the test of the still chart fails. Slide the cards for any new plan, and
+ * the test of news that arrives fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
@@ -16,16 +18,28 @@ import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/o
 import { areaIn, seatIn } from "../features/console/orgApp/model";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
 
+let mockReduced = true;
+jest.mock("../features/design/components/Reveal", () => ({
+  ...(jest.requireActual("../features/design/components/Reveal") as object),
+  useSharedReducedMotion: () => mockReduced,
+}));
+
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLElement;
 let root: Root;
 let ui: OrgUi;
+/** Every card asks for its numbers when it is drawn, so this counts how much is. */
+const reading = jest.fn(companyReading);
+
+let setModel: (model: typeof COMPANY) => void;
 
 function Chart({ canEdit, compact }: { canEdit: boolean; compact: boolean }) {
   const [address, go] = useState<OrgAddress>(ORG_HOME);
+  const [model, set] = useState(COMPANY);
+  setModel = set;
   ui = useOrgUi({
-    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
+    model, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
     address, go, canEdit, compact, now: COMPANY_NOW,
   });
   return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgChart));
@@ -68,7 +82,94 @@ test("cards and pills say in words everything they draw", async () => {
   expect(label("org-seat-pos-1")).toBe("Company lead, @ada, Nothing waiting");
 });
 
-test("a press opens a position, an area or a supporting metric; two on a manager pick the team", async () => {
+test("a press on a card leaves the chart still; the same card asked for from the list comes out from behind the panel", async () => {
+  jest.useFakeTimers();
+  try {
+    await draw();
+    const where = () => at("org-world")!.style.transform;
+    const was = where();
+    // The panel now covers the right of the chart, where this card is.
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 600 });
+    point(at("org-seat-pos-11")!, "pointerdown", 10, 10);
+    act(() => at("org-seat-pos-11")!.click());
+    expect(ui.open).toEqual({ kind: "seat", id: "pos-11" });
+    act(() => void jest.advanceTimersByTime(2000));
+    expect(where()).toBe(was);
+    act(() => ui.openPanel({ kind: "seat", id: "pos-11" }));
+    act(() => void jest.advanceTimersByTime(2000));
+    expect(where()).not.toBe(was);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("the second of two presses is kept from the panel that opened under it, and the keyboard comes back to the card", async () => {
+  await draw();
+  const under = document.createElement("button");
+  const took = jest.fn();
+  under.addEventListener("click", took);
+  document.body.append(under);
+  const press = (target: EventTarget, x: number) => ["pointerdown", "mousedown", "pointerup", "mouseup", "click"].forEach((type) => point(target, type, x, 10));
+  press(at("org-seat-pos-11")!, 700);
+  press(under, 700);
+  expect(took).not.toHaveBeenCalled();
+  expect((at("org-card-name") as HTMLInputElement).value).toBe("CFO");
+  act(() => void at("org-card-name")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+  expect(document.activeElement).toBe(at("org-seat-pos-11"));
+  // Somewhere else is a press of its own.
+  press(at("org-seat-pos-11")!, 700);
+  press(under, 760);
+  expect(took).toHaveBeenCalledTimes(1);
+  under.remove();
+});
+
+test("a press draws the card it is on again, and not the others", async () => {
+  await draw();
+  // Every card and the list have asked by now.
+  expect(reading.mock.calls.length).toBeGreaterThan(12);
+  reading.mockClear();
+  act(() => at("org-seat-pos-3")!.click());
+  act(() => at("org-seat-pos-18")!.click());
+  // CTO runs one area and Product & Growth two: CTO is drawn as it opens and as it shuts.
+  expect(reading.mock.calls.length).toBeLessThanOrEqual(8);
+  expect(new Set(reading.mock.calls.map(([metric]) => metric.id.split("#")[0]))).toEqual(new Set(["areas/architecture", "areas/growth", "areas/product"]));
+});
+
+test("news slides nothing: only what the reader does here does", async () => {
+  const slides = jest.fn();
+  mockReduced = false;
+  Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: slides });
+  try {
+    await draw();
+    slides.mockClear();
+    // Somebody else moved a position away.
+    act(() => setModel({ ...COMPANY, seats: COMPANY.seats.filter((seat) => seat.id !== "pos-19") }));
+    expect(at("org-seat-pos-19")).toBeNull();
+    expect(slides).not.toHaveBeenCalled();
+    act(() => ui.toggleFold("pos-3"));
+    expect(slides).toHaveBeenCalled();
+  } finally {
+    mockReduced = true;
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  }
+});
+
+test("folding a team keeps its card where it was pressed", async () => {
+  await draw();
+  const onScreen = () => {
+    const [x, y, k] = at("org-world")!.style.transform.match(/-?[\d.]+/g)!.map(Number) as [number, number, number];
+    const card = at("org-world")!.querySelector<HTMLElement>('[data-node="seat:pos-3"]')!;
+    return [x + parseFloat(card.style.left) * k, y + parseFloat(card.style.top) * k].map(Math.round);
+  };
+  const was = onScreen();
+  point(at("org-fold-pos-3")!, "pointerdown", 10, 10);
+  act(() => at("org-fold-pos-3")!.click());
+  expect(at("org-seat-pos-5")).toBeNull();
+  expect(onScreen()).toEqual(was);
+});
+
+test("a press opens a position, an area or a supporting metric; two rename it on its card", async () => {
   await draw();
   act(() => at("org-seat-pos-3")!.click());
   expect(ui.open).toEqual({ kind: "seat", id: "pos-3" });
@@ -77,10 +178,34 @@ test("a press opens a position, an area or a supporting metric; two on a manager
   act(() => ui.toggleShow("every"));
   act(() => at("org-metric-areas/devops#Failed deploys")!.click());
   expect(ui.open).toEqual({ kind: "metric", id: "areas/devops#Failed deploys" });
-  act(() => at("org-seat-pos-3")!.click());
-  point(at("org-seat-pos-3")!, "dblclick");
-  expect(ui.team?.id).toBe("pos-3");
-  expect(at("org-seat-pos-18")).toBeNull();
+  const twice = () => {
+    act(() => at("org-seat-pos-3")!.click());
+    point(at("org-seat-pos-3")!, "dblclick");
+  };
+  const write = (title: string) => act(() => {
+    const field = at("org-card-name") as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, title);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const press = (key: string) => act(() => void at("org-card-name")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  twice();
+  expect((at("org-card-name") as HTMLInputElement).value).toBe("CTO");
+  expect(document.activeElement).toBe(at("org-card-name"));
+  write("Head of engineering");
+  press("Enter");
+  expect(seatIn(ui.model, "pos-3")?.title).toBe("Head of engineering");
+  expect(at("org-card-name")).toBeNull();
+  expect(ui.edits).toHaveLength(1);
+  // Escape, and an empty name, leave it as it was.
+  twice();
+  write("Something else");
+  press("Escape");
+  twice();
+  write("  ");
+  act(() => at("org-card-name")!.blur());
+  expect(at("org-card-name")).toBeNull();
+  expect(seatIn(ui.model, "pos-3")?.title).toBe("Head of engineering");
+  expect(ui.edits).toHaveLength(1);
 });
 
 test("a card carried onto another reports to it, and Escape puts it back", async () => {
@@ -135,4 +260,11 @@ test("on a phone it is a list of everybody, with no paper to push about", async 
   expect(at("org-loose")?.textContent).toContain("Support");
   act(() => at("org-fold-pos-3")!.click());
   expect(at("org-seat-pos-6")).toBeNull();
+});
+
+test("two presses offer no field to somebody who can only read", async () => {
+  await draw(false);
+  act(() => at("org-seat-pos-3")!.click());
+  point(at("org-seat-pos-3")!, "dblclick");
+  expect(at("org-card-name")).toBeNull();
 });

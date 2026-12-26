@@ -15,9 +15,9 @@
  * overloaded it).
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { FolderListSource } from "../../listBlock/model";
-import { bodyClock, bodyKeptAt, cachedBody, folderReadsSettled, readAbout } from "../pageCache";
+import { bodyClock, bodyKeptAt, cachedBody, folderReadsSettled, readAbout, subscribePageCache } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
 import { indexedAt, indexedSettled, savedIndexedAt } from "./indexedLifecycles";
 
@@ -156,6 +156,14 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
       current = false;
     };
   }, [key, source, changes, fromIndex]);
+
+  // A sheet the index told an older save of is read by itself after the row drew it (`pageCache.readBehindIndex`).
+  const drawn = fromIndex && read !== null && read.key === key ? read.nearest.path : null;
+  const heldNow = () => (drawn === null || source === undefined ? undefined : cachedBody(source, drawn));
+  const held = useSyncExternalStore(subscribePageCache, heldNow, heldNow);
+  useEffect(() => {
+    if (key !== null && drawn !== null && held !== undefined && found(held)) setRead({ key, nearest: { path: drawn, body: held } });
+  }, [key, drawn, held]);
 
   if (key === null || paths === null || paths.length === 0 || source?.readBody === undefined) return null;
   if (read?.key === key) return read.nearest;

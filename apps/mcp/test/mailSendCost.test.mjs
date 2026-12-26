@@ -10,6 +10,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { actorFor } from "../src/context/identity.js";
+import { loadPrivacyState } from "../src/privacy/state.js";
+import { sendPositionMail } from "../src/tools/notes/mailPosition.js";
+import { keepRead, takeRead } from "../src/tools/notes/readAhead.js";
 import { actWorld } from "./mailActWorld.mjs";
 
 /** The calls the workspace object answers while `work` runs: `op` and what it was asked. */
@@ -121,10 +125,57 @@ test("a reply and a close wait for the object in few turns, asking at once what 
   assert.ok(close.turns <= 10, `a close waited ${close.turns} turns`);
 });
 
+// Sabotage: hand the read ahead to every attempt (`mailNoteAt`, and `takeRead` keeping it) → the send gives up.
 test("a reply to a note that changed after it was read keeps both lines", async () => {
   const w = await actWorld();
   const start = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Can you check it?" } });
-  const [one, two] = await Promise.all([w.act("nora", { reply: { thread: start.thread, text: "First of two" } }), w.act("kim", { start: { to: "atlas", topic: "Other", text: "Hello" } }).then(() => w.act("nora", { reply: { thread: start.thread, text: "Second of two" } }))]);
-  assert.deepEqual([one.status, two.status], [200, 200], JSON.stringify([one, two]));
-  assert.deepEqual([one.thread, two.thread], [start.thread, start.thread]);
+  const object = w.env.WORKSPACE_STORE.get(w.env.WORKSPACE_STORE.idFromName("workspace:wTeam"));
+  const { fetch } = object;
+  let reads = 0;
+  let between = null;
+  object.fetch = async (request, ...rest) => {
+    const op = [...request.headers.values()].map((value) => /"op":"([^"]+)"/.exec(decodeURIComponent(value))?.[1]).find(Boolean);
+    if (op === "get" && between === null) reads += 1;
+    // The marks are staged once the note is read and before it is saved: another line lands there, first.
+    if (op === "ws.mail.urgent" && between === null) {
+      object.fetch = fetch;
+      between = await w.act("kim", { reply: { thread: start.thread, text: "Landed in between" } });
+      object.fetch = again;
+    }
+    return await fetch.call(object, request, ...rest);
+  };
+  let after = 0;
+  const again = async (request, ...rest) => {
+    const op = [...request.headers.values()].map((value) => /"op":"([^"]+)"/.exec(decodeURIComponent(value))?.[1]).find(Boolean);
+    if (op === "get") after += 1;
+    return await fetch.call(object, request, ...rest);
+  };
+  const reply = await w.act("nora", { reply: { thread: start.thread, text: "Read before that" } });
+  object.fetch = fetch;
+  assert.deepEqual([between?.status, reply.status], [200, 200], JSON.stringify([between, reply]));
+  assert.equal(reads, 1, "read once, ahead");
+  assert.ok(after >= 1, "the save met the other line, and the note was read again");
+  const text = await w.textAt("inbox/mail/direct/pos-1--pos-2.md");
+  for (const words of ["Landed in between", "Read before that"]) assert.equal(text.split(words).length, 2, `"${words}" is there once`);
+});
+
+// Sabotage: take `dropRead` out of `sendPositionMail` → the reply is told its thread is not there.
+test("a position line refused after its note was read leaves nothing for the next line on that store", async () => {
+  const w = await actWorld();
+  await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Can you check it?" } });
+  const path = "inbox/mail/direct/pos-1--pos-2.md";
+  await w.called("nora", {}, async (_request, store, session) => {
+    let ahead = null;
+    const refused = async () => {
+      ahead = takeRead(store, path);
+      keepRead(store, path, ahead);
+      return { isError: true, content: [{ type: "text", text: "refused" }] };
+    };
+    const { rules, overrides } = await loadPrivacyState(store);
+    store.actor = actorFor(session);
+    const sent = await sendPositionMail(store, "private", rules, overrides, { mail: { to: "role:pos-2", text: "Hello" } }, refused);
+    assert.equal(sent.isError, true);
+    assert.notEqual(ahead, null, "the note was read ahead for this line");
+    assert.equal(takeRead(store, path), null);
+  });
 });

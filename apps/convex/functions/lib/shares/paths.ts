@@ -173,7 +173,9 @@ export async function findShareFor(
 }
 
 /**
- * What a share reaches: the note it names, plus the notes that note links to.
+ * What a share with a person or with the members reaches: the note it names,
+ * plus the notes that note links to. A link open to anyone reaches its one note
+ * and nothing else (Dev, 2026-12-26; `readPath.ts`).
  *
  * One hop, not a graph walk, and that boundary is a decision rather than a
  * first draft. The handoff proposed following links from "already authorized"

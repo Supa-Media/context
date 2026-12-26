@@ -4,7 +4,8 @@ import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { layout, leading, radii, space, touchType } from "../../../design/tokens";
-import { useOrg, type OrgShow } from "../orgUi";
+import { useStillOrg } from "../chart/still";
+import type { OrgShow } from "../orgUi";
 import { SideHead } from "./SideRow";
 
 const BOXES: readonly { readonly key: keyof OrgShow; readonly says: string; /** Only about areas, so off with them. */ readonly within?: true }[] = [
@@ -18,7 +19,7 @@ const BOXES: readonly { readonly key: keyof OrgShow; readonly says: string; /** 
 
 /** How much each card of the chart says. With the areas off, their numbers go too, and everybody is shown: no card has an area then. */
 export function ShowOnChart() {
-  const ui = useOrg();
+  const ui = useStillOrg();
   const styles = useThemedStyles(makeStyles);
   const { show, compact } = ui;
   return (

@@ -34,6 +34,8 @@ export const SEARCH_SPLIT_OPS = Object.freeze({
   OUTBOX_ACK: "ws.search.outbox.ack",
   ROWS: "ws.search.rows",
   READ: "ws.search.read",
+  READ_PIECE: "ws.search.read.piece",
+  RULES: "ws.search.rules",
   AUTHORIZE: "ws.search.authorize",
 });
 

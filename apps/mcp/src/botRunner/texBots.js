@@ -28,6 +28,7 @@ import { sessionFacts } from "../http/noteRunDoor.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { SCOPE_WRITE, hasScope, resolveSession, storeForSession } from "../session.js";
+import { readNoteForGateway } from "../tools/dispatch.js";
 import { toolError, toolText } from "../tools/results.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { callToolForSession } from "../tools/session.js";
@@ -35,6 +36,8 @@ import { runnerCard } from "./cards.js";
 import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
 import { noticeToPerson } from "./notices.js";
 import { call as callMachines } from "../machines/jobCalls.js";
+import { computerLoginsOn } from "../machines/ownComputers.js";
+import { readForLogins } from "./computerLogins.js";
 import { callComputers } from "./machineRun.js";
 import { cardOnOurModels, onlyComputerOf, onTexFor, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
@@ -140,7 +143,8 @@ function inTime(asked, ms) {
  * `"held"` for one past its day's limit, with `until`: the object keeps the message till then, and its person was told.
  * `human` marks a person's urgent line, which may start a run past the limit. `"held"` too, with `computerFor` (the
  * bot's person), for a card held to its person's computers while none can take it: nothing was tried, so nothing is lost
- * and nothing can be done twice. Answers `{answer, until?, computerFor?}`.
+ * and nothing can be done twice. `"held"` with neither is one whose person has yet to approve its logins there: their
+ * Approve lets it go (`machineRun.js` `serve`). Answers `{answer, until?, computerFor?}`.
  */
 export async function giveToTex(call, env, deps = {}) {
   const { workspaceId, bot, message } = call;
@@ -161,17 +165,23 @@ export async function giveToTex(call, env, deps = {}) {
   if (asked.why !== undefined) return say(TODAYS_PATH.includes(asked.why) ? "today" : asked.why === "paused" ? "taken" : "not_taken", asked.why);
   const { opened, end } = asked;
   // The same for a run its computer had going the old way when the bot moved.
-  if (!cardOnOurModels(opened.card) && (await computerAtWork(deps.computers ?? callComputers, env, workspaceId, bot))) {
+  if (!cardOnOurModels(opened.card) && (await computerAtWork(deps.computers ?? callComputers, env, workspaceId, { bot, owner: opened.card.owner }))) {
     await end();
     return say("not_taken", "computer_at_work");
   }
   const only = onlyComputerOf(opened.card);
   if (only !== null) {
     const { actorUserId } = opened.session;
-    const free = await computerFree(deps.machines ?? callMachines, env, workspaceId, { bot: { ownerId: actorUserId, name: bot }, ...only });
-    if (free !== true) {
+    const machines = deps.machines ?? callMachines;
+    const want = { bot: { ownerId: actorUserId, name: bot }, ...only };
+    const free = await computerFree(machines, env, workspaceId, want);
+    // A turn it would refuse is over with its message read, so what its person has not approved is not started at all.
+    const theirs = free === true ? await approvedNow(opened, env, (asked) => computerFree(machines, env, workspaceId, { ...want, ...asked }), deps) : null;
+    if (theirs !== true) {
       await end();
-      return free === null ? say("not_taken", "computer_unread") : say("held", "computer_away", (deps.now ?? Date.now)() + COMPUTER_LOOK_MS, { computerFor: actorUserId });
+      if (free === null || (free && theirs === null)) return say("not_taken", "computer_unread");
+      const look = (deps.now ?? Date.now)() + COMPUTER_LOOK_MS;
+      return free ? say("held", "login_approval", look) : say("held", "computer_away", look, { computerFor: actorUserId });
     }
   }
   if (call.wait === true && (await nothingGoing(env, workspaceId, bot, deps.timeoutMs ?? TEX_TIMEOUT_MS))) {
@@ -241,8 +251,8 @@ async function boxAtWork(env, workspaceId, bot) {
 }
 
 /** Whether a computer has a run of this bot going that Tex did not start, or can't say. */
-async function computerAtWork(ask, env, workspaceId, bot) {
-  const answer = await Promise.resolve(ask(env, workspaceId, { action: "status", bot })).catch(() => null);
+async function computerAtWork(ask, env, workspaceId, whose) {
+  const answer = await Promise.resolve(ask(env, workspaceId, { action: "status", ...whose })).catch(() => null);
   return answer?.ok !== true || answer.status?.state === "running";
 }
 
@@ -250,6 +260,16 @@ async function computerAtWork(ask, env, workspaceId, bot) {
 async function computerFree(ask, env, workspaceId, want) {
   const answer = await Promise.resolve(ask(env, workspaceId, "ws.machine.forBot", want)).catch(() => null);
   return answer?.ok === true && Array.isArray(answer.machines) ? answer.machines.length > 0 : null;
+}
+
+/**
+ * Whether that computer would take the bot as its card and environment are now (`loginApproval.js`): `free` asks again with
+ * the version of both. Null when they can't be read. A computer that needs no approval says the same as before.
+ */
+async function approvedNow({ card, store, session }, env, free, { readNote = readNoteForGateway } = {}) {
+  if (!computerLoginsOn(session)) return true;
+  const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
+  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: read.environment?.name ?? null });
 }
 
 /**
@@ -270,7 +290,7 @@ function limitsOf(tools, env, workspaceId, bot, opened) {
       if (said?.first !== true) return;
       const owner = mine.owner.replace(/^@/, "");
       const mailed = await (limit === "bot_limit"
-        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner, env) }, tools)
+        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner) }, tools)
         : noticeToPerson({ store, session, callTool: tools.callTool }, card, owner, CAP_NOTICE).then((refused) => refused === null)
       ).catch(() => false);
       if (!mailed) await ask({ act: "untold", who: said.who });

@@ -20,8 +20,8 @@ import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
-import { isTokenIndexCall, serveTokenIndex } from "./tokenIndex.js";
-import { isPhoneIndexCall, servePhoneIndex } from "./phoneIndex.js";
+import { isIndexCall, serveIndex } from "./serveIndexes.js";
+import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
@@ -32,7 +32,7 @@ import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
-import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
+import { shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
@@ -124,7 +124,7 @@ const READERS = new Set([...AUDIENCES, "chat"]);
  * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and `canSee` over the row's path, with
  * the grant's scope and row tokens. A chat reads by the guest rules as its own names render them (`chatRules.js`); a chat with no names given sees nothing.
  */
-export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false }, members = null, access = null) {
+export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false, seatRun = false }, members = null, access = null) {
   if (!SCOPES.has(scope)) throw new WorkspaceRowRefused("a read needs its scope");
   if (!READERS.has(audience)) throw new WorkspaceRowRefused("not an audience");
   // Tex's setup read (`setupRules.js`): a member reading at `team` with no names, by the member rules narrowed to the
@@ -147,7 +147,7 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
   // `judgedReader`): a member read that names nobody, or somebody who is not a member, sees nothing. A guest's or a
   // chat's reading is not a member's: it is judged by its own, narrower rules, for the reader the gateway resolved.
   if (audience === "member" && members !== null && members.home() === ACCESS_HOMES.OBJECT) {
-    reader = typeof userId === "string" ? judgedReader(members, { userId, scope, groups }) : null;
+    reader = typeof userId === "string" ? judgedReader(members, { userId, scope, groups, seatRun: seatRun === true }) : null;
   }
   const guestHeld = audience === "chat" ? rows.rules("guest") : null;
   const tokens = audience === "chat" ? chatTokens(chatNames) : null;
@@ -249,7 +249,7 @@ function answerFacts(store, fields) {
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.
   const folderSees = (path) => judge.parsed !== null && folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
-  if ((fields.ask === "jobs" || fields.ask === "forwarding" || fields.ask === "botCard") && judge.parsed === null) return { served: false };
+  if ((fields.ask === "jobs" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   return store.facts[fields.ask](fields, sees, folderSees);
@@ -279,7 +279,7 @@ function listingAnswer(store, fields) {
  */
 export async function serveWorkspaceStore(store, request, timing = {}) {
   const op = opOf(request);
-  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isTokenIndexCall(op) || isShareIndexCall(op) || isPhoneIndexCall(op))) {
+  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isIndexCall(op))) {
     // A note's text written or removed reaches the word index by its own triggers (`searchIndex.js`).
     return serveTexStore(store.objects, request);
   }
@@ -290,9 +290,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     return Response.json({ error: "bad_call" }, { status: 400 });
   }
   const { rows } = store;
-  if (isTokenIndexCall(op) && store.sql) return serveTokenIndex(store.sql, op, fields); // These three are index objects, never a workspace: none pins one.
-  if (isShareIndexCall(op) && store.sql) return serveShareIndex(store.sql, op, fields);
-  if (isPhoneIndexCall(op) && store.sql) return servePhoneIndex(store.sql, op, fields);
+  if (isIndexCall(op) && store.sql) return serveIndex(store.sql, op, fields); // An index object is never a workspace: none pins one.
   // A person object's calls (`workspaceStore/access.js`): the personal workspace's reach, shares and connections.
   if (isPersonCall(op) && store.person) {
     const answered = await servePersonCall(store, op, fields);
@@ -474,6 +472,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const bugs = store.bugRoutes;
       return Response.json(op === "ws.bugs.route" ? bugs.plan(fields) : op === "ws.bugs.failed" ? bugs.failed(fields) : bugs.holder(fields));
     }
+    // Where the red-main mail reaches each position's bot (`redMainBoxes.js`).
+    if (op === "ws.redmain.boxes") return serveRedMainBoxes(store, fields.positions);
     // The search split's outbox, resync listing, read-back and access judge (SUPA-461, `serveSearchSplit.js`).
     if (isSearchSplitOp(op)) return await serveSearchSplit(store, op, fields, rows, { settledAnswer, judge: () => judgeFor(rows, fields, store.members ?? null, store.access ?? null) });
     switch (op) {

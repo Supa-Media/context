@@ -64,9 +64,14 @@ under the folder and dropped the deep ones. In eleven busy minutes on 2026-12-24
 
 **Decision.** With a `depth`, the object reads the live file rows in path order a page at a time
 (`workspaceStore/levelRows.js`), and where a page ends inside a subfolder that is too deep, the next starts past that
-subfolder. The front notes of a subfolder jumped over are read by name. Pages start at 4 rows and grow while there is
-nothing to jump over, so a folder that is nearly all kept still costs one walk of it. A listing with no `depth` reads
-the subtree, as before: it returns the subtree.
+subfolder. The front notes of a subfolder jumped over are read by name. Pages start at 4 rows and grow while the jumps
+skip little, because one more query costs about as much as 8 rows: a folder that is nearly all kept, or is many small
+subfolders, costs about one walk of it (2026-12-25; before, 1,000 subfolders of 5 notes took 1,003 queries, now 14).
+Where jumps skip a lot, bigger pages are tried ever less often. A listing with no `depth` reads the subtree, as before:
+it returns the subtree.
+
+Where the object holds its file list in memory ([file-list-in-memory](./file-list-in-memory.md)), the levels are walked
+there instead, and the list is brought up to date once for the listing, not once for each jump.
 
 **What does not change.** The answer. Every row kept is judged by `sees`, and which rows are read turns on the paths
 alone, so a folder the reader may not see still costs what it costs one who may.
@@ -74,7 +79,8 @@ alone, so a folder the reader may not see still costs what it costs one who may.
 **What a simplification would cost.** Judging before jumping would let the time taken say what a hidden folder holds.
 Leaving out the front notes drops a bot's card. One statement that seeks from name to name reads the fewest rows, but took
 twice as long as the whole read on a folder that is nearly all kept. `test/levelRows.test.mjs` holds the answer equal to
-the whole read's over random trees, readers, folders and pages, and bounds the rows read (each confirmed by sabotage).
+the whole read's over random trees, readers, folders and pages, from the rows and from the kept list, and bounds both the
+rows read and the queries (each confirmed by sabotage).
 
 ## Bot cards are listed only as deep as a card can be (2026-12-24)
 

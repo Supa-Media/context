@@ -169,6 +169,15 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
   assert.ok(!pick(["apps/mcp/src/tools/notes/setArea.js"]).some(({ file }) => file === GATEWAY_GUARD));
 });
 
+test("a change to anything the workspace object is built from counts the rows its requests read, whatever the cap", () => {
+  const rows = "apps/mcp/test/requestRows.workerd.test.mjs";
+  const graph = gatewayGraph(REPO);
+  const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, 1).run;
+  // The files behind the 2026-12-25 overload, and one the object reaches only through others.
+  for (const file of ["projectLadder.js", "accessRows.js", "treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/workspaceStore/${file}`]), [rows]);
+  assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => file === rows));
+});
+
 test("a docs-only change skips every suite and runs nothing", () =>
   withFixture((root, base) => {
     write(root, "docs/notes.md", "# Notes\n\nA new line.\n");

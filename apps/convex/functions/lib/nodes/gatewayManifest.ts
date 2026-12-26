@@ -39,6 +39,7 @@ import { audienceOfNames } from "../pinnedReaders";
 import type { Audience } from "./rowAccess";
 import { loadGrantWorkspaces } from "../controlPlane/grantCache";
 import { resolveLiveGrant, resolveRunGrant } from "../controlPlane/liveGrants";
+import { resolveSeatRunGrant, seatRunScopes, seatRunWorkspaces } from "../controlPlane/seatRunGrants";
 import { resolveHelperGrant } from "../controlPlane/helperGrants";
 import { TOKEN_HASH_PATTERN, hashToken } from "../crypto";
 import { json } from "../gatewayAuth";
@@ -115,7 +116,12 @@ export async function readClearanceHandler(ctx: QueryCtx, args: ObjectType<typeo
     (await resolveLiveGrant(ctx, args.hashedAccessToken)) ??
     (await resolveRunGrant(ctx, args.hashedAccessToken)) ??
     (await resolveHelperGrant(ctx, args.hashedAccessToken));
-  if (live === null) return null;
+  if (live === null) {
+    // A seat run's bounded token (SUPA-254, `seatRunGrants.ts`): its one shared workspace, at the team tier.
+    const seat = await resolveSeatRunGrant(ctx, args.hashedAccessToken);
+    if (seat === null) return null;
+    return gatewayReadClearance({ scopes: seatRunScopes(seat.grant.scopes), workspaces: seatRunWorkspaces(seat) }, args.expectedWorkspaceId);
+  }
   return gatewayReadClearance(
     { scopes: live.grant.scopes, workspaces: (await loadGrantWorkspaces(ctx, args.hashedAccessToken, live)).workspaces },
     args.expectedWorkspaceId,

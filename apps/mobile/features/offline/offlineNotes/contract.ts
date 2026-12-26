@@ -3,6 +3,7 @@ import type { MirroredTree } from "../mirror";
 import type { Outbox, OutboxCounts, PendingWrite } from "../outbox";
 import type { DrainReport } from "../sync";
 import type { Reachability } from "../copy";
+import type { KeptTyping } from "../../console/collaboration/record";
 import type { FolderListing, OpenNote } from "../../console/files/types";
 
 /*
@@ -93,6 +94,13 @@ export interface OfflineNotes {
 
   /** The unsaved, un-queued draft for a note, if there is one. */
   savedDraft: (path: string) => Promise<Draft | null>;
+  /**
+   * The words this device's sync record holds for a shared note and the server has not confirmed
+   * (`collaboration/record.ts`): the third place waiting work can be, beside the queue and the draft.
+   */
+  keptTyping: (path: string) => Promise<KeptTyping | null>;
+  /** The server just read `note` at this path: a record there of an earlier note is set aside (`collaboration/replacedNote.ts`). */
+  noteAnswered: (path: string, note: { text: string; etag: string }) => Promise<void>;
   rememberDraft: (draft: Draft) => void;
   forgetDraft: (path: string) => void;
   /**

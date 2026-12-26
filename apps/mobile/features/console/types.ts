@@ -407,6 +407,11 @@ export interface VisitorActions {
   /** Share, for somebody with no workspace: copy the page's public link. */
   share: (path: string) => void;
   /**
+   * The whole page is one note: a public link (`features/share/SharedConsole.tsx`). There is nowhere else to go, so the
+   * file tree, tabs, search, the path and ‹ are not drawn, and a link to another note is plain text.
+   */
+  oneNote?: boolean;
+  /**
    * Recording a demo meeting into this tab (`features/home/meeting`). Absent
    * where the homepage has no recorder, and New meeting then refuses.
    */

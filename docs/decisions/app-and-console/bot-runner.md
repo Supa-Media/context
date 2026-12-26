@@ -437,7 +437,7 @@ The session note saves the last sample. Verify delivered work separately
 from PRs, tests and project changes.
 
 A bot that finds an ask blocked calls `work blocked`, which records the blocker on the ask itself through
-orient's `block` (who it waits on, until when, 24 hours at most): on its `ws_bot_asks` row and the matching
+orient's `block` (who or what it waits on, picked from a list in `blockers.mjs`, until when, 24 hours at most): on its `ws_bot_asks` row and the matching
 obligations, so the Owed tab and the office show it as Blocked and later runs skip it. New mail on the ask
 clears it. A project, lifecycle step or decision has no ask row: its blocker is kept by the work
 list's task id and version (`ws_bot_task_blocks`), so it holds until the task changes or `until` passes. Helpers run on a model class (small, medium or large) that the orchestrator picks per group,

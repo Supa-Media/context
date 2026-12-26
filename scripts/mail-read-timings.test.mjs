@@ -30,8 +30,9 @@ test("each ten minutes has its own row, with the slow and the refused counted", 
 
 test("what a person did has a row of its own, and only the act's name and numbers are kept", () => {
   const act = (more = {}) => ({ timestamp: from, source: { event: "mail_act", act: "reply", status: 200, ms: 900, ...more } });
-  assert.deepEqual(actOf(act({ path: "projects/a.md" })), { act: "reply", ms: 900, served: true });
-  assert.deepEqual(actOf({ ...act(), source: JSON.stringify(act({ status: 503 }).source) }), { act: "reply", ms: 900, served: false });
+  assert.deepEqual(actOf(act({ path: "projects/a.md" })), { act: "reply", ms: 900, served: true, parts: {} });
+  assert.deepEqual(actOf(act({ parts: { write: 700, open: "5", path: 3 } })).parts, { write: 700 });
+  assert.deepEqual(actOf({ ...act(), source: JSON.stringify(act({ status: 503 }).source) }), { act: "reply", ms: 900, served: false, parts: {} });
   for (const other of [event(), act({ act: "projects/a.md" }), act({ ms: "9" }), {}]) assert.equal(actOf(other), null);
   const rows = table([lineOf(event())], { from, to: from + 600_000 }, stepOf(10), [actOf(act()), actOf(act({ act: "seen", ms: 30 }))]).split("\n").slice(2);
   assert.deepEqual(rows.slice(2, 4), ["| act: reply | 1 | 900 | 900 | 900 | 0 | 0 |", "| act: seen | 1 | 30 | 30 | 30 | 0 | 0 |"]);
@@ -56,4 +57,10 @@ test("the stretch is bounded", () => {
 test("a refused query says its status and nothing of the answer", async () => {
   const fetchImpl = async () => new Response(JSON.stringify({ success: false, errors: [{ message: "token abc" }] }), { status: 403 });
   await assert.rejects(readLines({ from, to: from + 1, accountId: "a", token: "t", fetchImpl }), /^Error: Observability refused the query \(403\)$/);
+});
+
+test("a reply's steps have a row each under it", () => {
+  const act = (parts) => actOf({ timestamp: from, source: { event: "mail_act", act: "reply", status: 200, ms: 900, parts } });
+  const rows = table([], { from, to: from + 600_000 }, stepOf(10), [act({ write: 700, open: 20 }), act({ write: 100 })]).split("\n");
+  assert.deepEqual(rows.filter((row) => row.startsWith("| act: reply,")), ["| act: reply, open | 1 | 20 | 20 | 20 | 0 |  |", "| act: reply, write | 2 | 100 | 700 | 700 | 0 |  |"]);
 });

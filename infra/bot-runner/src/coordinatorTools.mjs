@@ -9,17 +9,24 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
+import { canAdd } from "./coordinatorLedger.mjs";
+import { projectOf } from "./keepBusy.mjs";
+import { MAX_ROWS, mayJoin } from "./threadMore.mjs";
 import { closedFor, currentOf, findRecords, readRecords, recordsOn } from "./threadRecords.mjs";
+import { WAITS_ON, WHICH, overAlready } from "./blockers.mjs";
 
 const text = (description) => ({ type: "string", description });
 const THREAD = text("The thread's id, such as t-3.");
 const SIZE = { type: "string", enum: ["small", "medium", "large"], description: "small, medium or large: how capable a model the work needs." };
+const APART = { type: "string", enum: ["independent_review", "different_code", "cannot_wait"], description: "Only to give rows of a project another thread is on, or some of a project's rows, a thread of their own, and why: independent_review (the thread that did the work can't also judge it), different_code (it changes none of the same files), cannot_wait (it is due before that thread could be through)." };
 const tool = (name, description, properties, required) => ({ name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } });
 
 export const TOOLS = [
-  tool("start_thread", "Start a thread on a task. Pass the keys of the work rows it covers, copied exactly; leave keys out for a task that has no row.",
-    { name: text("What a person would call the task, a few words."), description: text("One sentence saying what it is about, for finding this thread again later."), brief: text("What done looks like, what is known, limits, and where to reply."), size: SIZE, keys: { type: "array", items: { type: "string" }, description: "Work row keys." } }, ["name", "description", "brief", "size"]),
-  tool("nudge_thread", "Send a running thread a message. It reads it at its next step.", { thread: THREAD, message: text("What it should know or do.") }, ["thread", "message"]),
+  tool("start_thread", "Start a thread on a batch of related work. Pass the keys of all the work rows it covers, copied exactly; leave keys out for a task that has no row. Rows of a project that a thread is already on go to that thread instead, and a project's other open rows come along.",
+    { name: text("What a person would call the task, a few words."), description: text("One sentence saying what it is about, for finding this thread again later."), brief: text("What done looks like, what is known, limits, and where to reply."), size: SIZE, keys: { type: "array", items: { type: "string" }, description: "Work row keys." }, apart: APART }, ["name", "description", "brief", "size"]),
+  tool("add_to_thread", "Give a running thread more to do, with the work rows it covers. It does this in the same conversation once it is through with what it is on, so it is never stopped for it.",
+    { thread: THREAD, message: text("What to do, and where to reply."), keys: { type: "array", items: { type: "string" }, description: "Work row keys, copied exactly." } }, ["thread", "message"]),
+  tool("nudge_thread", "Send a running thread a message. It reads it at its next step, or on Codex once it is through with what it is on.", { thread: THREAD, message: text("What it should know or do.") }, ["thread", "message"]),
   tool("stop_thread", "Stop a running thread. You are woken when it has ended, with its last words.", { thread: THREAD }, ["thread"]),
   tool("finish_thread", "Settle a thread that ended with its work done.", { thread: THREAD, evidence: text("What proves it: a link, a run, a reply.") }, ["thread", "evidence"]),
   tool("restart_thread", "Start an ended thread's work again in a new thread.", { thread: THREAD, change: text("What was left undone and what to do differently."), size: SIZE }, ["thread", "change"]),
@@ -27,7 +34,7 @@ export const TOOLS = [
   tool("resume_thread", "Reopen a thread that ended, now or in an earlier run, with its whole conversation, and give it something more to do. It goes on under a new id.",
     { thread: THREAD, message: text("What it should do now, what has changed since, and where to reply."), keys: { type: "array", items: { type: "string" }, description: "Keys of the work rows this covers, copied exactly." }, size: SIZE }, ["thread", "message"]),
   tool("settle_work", "Settle one work row that has no running thread: done, cancelled (someone entitled to said so), or blocked.",
-    { key: text("The row's key, copied exactly."), outcome: { type: "string", enum: ["done", "cancelled", "blocked"] }, evidence: text("What proves it, who cancelled it, or what was tried."), waits_on: text("Blocked: who it waits on."), until: text("Blocked: what would clear it."), deadline: text("Blocked: YYYY-MM-DD.") }, ["key", "outcome", "evidence"]),
+    { key: text("The row's key, copied exactly."), outcome: { type: "string", enum: ["done", "cancelled", "blocked"] }, evidence: text("What proves it, who cancelled it, or what was tried."), waits_on: { type: "string", enum: [...WAITS_ON], description: "Blocked: what it waits on. If it is none of these, it isn't blocked." }, which: text(`Blocked: which one. ${WHICH}.`), deadline: text("Blocked: when to look again, YYYY-MM-DD.") }, ["key", "outcome", "evidence"]),
   tool("check_work", "Your people, threads and work list as they are now.", {}, []),
   tool("read_report", "An ended thread's whole report.", { thread: THREAD }, ["thread"]),
   tool("check_pull_request", "A pull request's state and checks.", { repo: text("owner/name"), number: { type: "integer" } }, ["repo", "number"]),
@@ -70,9 +77,48 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
     if (!result.ok) return fail(result.error);
     return { ok: true, text: `Started t-${JSON.parse(result.out).dispatched[0]}: ${title}` };
   };
+  /** `start_thread` with its rows kept to one thread a project: some go to the thread already on it, and the rest of a project's come along. */
+  const startBatch = async (keys) => {
+    const now = await snapshot("--all");
+    const rows = new Map([...(now?.people ?? []), ...(now?.work ?? []), ...(now?.rest ?? [])].map((row) => [row.key, row]));
+    const joins = Map.groupBy(keys.filter((key) => rows.has(key) && mayJoin(rows.get(key)) && now.threads.some((t) => t.id === rows.get(key).with && !t.ended)), (key) => rows.get(key).with);
+    const given = new Set(), said = [];
+    for (const [thread, some] of joins) {
+      if (!(await work(["add", thread, args.brief, ...some])).ok) continue;
+      for (const key of some) given.add(key);
+      said.push(`${thread} is already on that project, so it was given ${some.length === 1 ? "that row" : `${some.length} of the rows`} and does ${some.length === 1 ? "it" : "them"} next.`);
+    }
+    const own = keys.filter((key) => !given.has(key));
+    if (!own.length) return { ok: true, text: said.join(" ") };
+    const projects = new Set(own.map((key) => projectOf(rows.get(key)?.note)).filter(Boolean));
+    const along = [...rows.values()].filter((row) => !own.includes(row.key) && row.disposition === "actionable" && mayJoin(row) && !row.onIt && !row.with && projects.has(projectOf(row.note)))
+      .map((row) => row.key).slice(0, Math.max(0, MAX_ROWS - own.length));
+    const started = await start(args.size, args.name, args.brief + (along.length ? "\n\nThe project's other open rows are yours too: do what each asks." : ""), [...own, ...along], { description: args.description });
+    if (!started.ok) return said.length ? { ok: true, text: `${said.join(" ")} The others were not started: ${started.text}` } : started;
+    return { ok: true, text: [started.text, ...(along.length ? [`It also took the project's other ${along.length === 1 ? "open row" : `${along.length} open rows`}.`] : []), ...said].join(" ") };
+  };
+  /**
+   * A row about to be blocked goes to the thread already on its project (SUPA-473, 2026-12-26: rows were recorded as
+   * blocked while the bot's own thread was doing what they waited for). Null when the block may stand: no thread is on
+   * it, the thread has just ended, or the row may not join one (`mayJoin`).
+   */
+  const joinInstead = async (now) => {
+    if (!canAdd(env)) return null;
+    const row = [...(now?.people ?? []), ...(now?.work ?? []), ...(now?.rest ?? [])].find((each) => each.key === args.key);
+    if (!row?.with || !mayJoin(row) || !now.threads.some((t) => t.id === row.with && !t.ended)) return null;
+    const waits = [args.waits_on, args.which].filter(Boolean).join(" ");
+    const given = await work(["add", row.with, `This row is about the project you are on. Your coordinator was about to record it as blocked${waits ? ` on ${waits}` : ""}: ${args.evidence}\nDo what it asks if your work settles it. If it still waits, say in your report on what.`, args.key]);
+    if (given.ok) return { ok: true, text: `Not blocked: ${row.with} is on that project, so it was given that row and does it next. You are woken when it ends.` };
+    return /as many rows as one takes/.test(given.error) ? fail(`${row.with} is on that project, and has all the rows it can take. Leave this row: it comes back to you when that thread ends.`) : null;
+  };
   switch (name) {
-    case "start_thread": return start(args.size, args.name, args.brief, Array.isArray(args.keys) ? args.keys.map(String) : [], { description: args.description });
-    case "nudge_thread": return answer(await work(["nudge", args.thread, args.message]), "Sent. It reads it at its next step.");
+    case "start_thread": {
+      const keys = Array.isArray(args.keys) ? args.keys.map(String) : [];
+      if (keys.length && !APART.enum.includes(args.apart) && canAdd(env)) return startBatch(keys);
+      return start(args.size, args.name, args.brief, keys, { description: args.description });
+    }
+    case "add_to_thread": return answer(await work(["add", args.thread, args.message, ...(Array.isArray(args.keys) ? args.keys.map(String) : [])]), "Added. It does this once it is through with what it is on.");
+    case "nudge_thread": return answer(await work(["nudge", args.thread, args.message]), `Sent. It reads it ${env.HELPER_HARNESS === "codex" ? "once it is through with what it is on" : "at its next step"}.`);
     case "stop_thread": return answer(await work(["stop", args.thread]), "Stopping. You are woken when it has ended.");
     case "check_work": {
       const now = await snapshot("--all");
@@ -149,14 +195,21 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
       return { ok: true, text: started.text + (closed ? `. It is a new thread with the old brief and result, not the old conversation, because ${closed}.` : `. It is ${record.id} reopened, with its whole conversation.`) };
     }
     case "settle_work": {
-      const held = (await snapshot("--all"))?.threads.find((t) => t.keys.includes(args.key));
+      const now = await snapshot("--all");
+      const held = now?.threads.find((t) => t.keys.includes(args.key));
       if (held && !held.ended) return fail(`${held.id} is still working on that. Stop it first.`);
+      if (args.outcome === "blocked") {
+        const joined = held ? null : await joinInstead(now);
+        if (joined) return joined;
+        const over = await overAlready(args.waits_on, args.which, gh);
+        if (over) return fail(over);
+      }
       // An ended thread lets the row go first, so a failed or stopped thread's work can be settled too.
       if (held) await work(["retry", args.key, "Let go: " + args.evidence]);
       const claimed = await work(["claim", args.key]);
       if (!claimed.ok) return held ? { ok: true, text: "Settled: that work is no longer on your list." } : fail(claimed.error);
       const result = await work(args.outcome === "blocked"
-        ? ["blocked", args.key, args.waits_on ?? "", args.until ?? "", args.deadline ?? "", args.evidence]
+        ? ["blocked", args.key, args.waits_on ?? "", args.which ?? "", args.deadline ?? (args.waits_on === "date" ? args.which : "") ?? "", args.evidence]
         : ["verified", args.key, (args.outcome === "cancelled" ? "Cancelled: " : "") + args.evidence]);
       if (!result.ok) await work(["retry", args.key, "Not settled: " + args.evidence]);
       return answer(result, args.outcome === "blocked" ? "Recorded as blocked." : "Settled.");

@@ -11,7 +11,7 @@ export function usePlan(box: { width: number; height: number } | null): { plan: 
   const ui = useOrg();
   const [font, again] = useReducer((n: number) => n + 1, 0);
   useEffect(() => whenFontArrives(again), []);
-  const { model, team, everyone, folded, rest, show, pills: look, load, reading, workspace } = ui;
+  const { model, team, everyone, folded, rest, show, pills: look, reading, workspace } = ui;
   const [width, height] = [box?.width ?? 0, box?.height ?? 0];
   return useMemo(() => {
     if (width === 0 || height === 0) return null;
@@ -21,12 +21,12 @@ export function usePlan(box: { width: number; height: number } | null): { plan: 
       if (card.kind === "rest") return [];
       if (card.kind === "loose") return areaRows(loose, wide, input);
       const { holder } = card.seat;
-      return [...(show.waiting && holder !== null && load.has(holder.id) ? [{ kind: "wait", holder } as const] : []), ...(show.areas ? areaRows(areasRunBy(model, card.id), wide, input) : [])];
+      return [...(show.waiting && holder !== null ? [{ kind: "wait", holder } as const] : []), ...(show.areas ? areaRows(areasRunBy(model, card.id), wide, input) : [])];
     };
     const forest = forestOf({ model, team: team?.id ?? null, everyone, folded, rest, foldRest: show.areas && !show.unheld });
     const plan = planChart({ forest, loose: loose.length > 0, tallOf: (card, wide) => cardTall(rows(card, wide)), look, box: { width, height } });
     const made = new Map(plan.nodes.map((node) => [cardKey(node.card), rows(node.card, plan.wide)]));
     return { plan, rowsOf: (key: string) => made.get(key) ?? [] };
     // `font`: the same words are another width in another font.
-  }, [width, height, model, team, everyone, folded, rest, show, look, load, reading, workspace.name, font]);
+  }, [width, height, model, team, everyone, folded, rest, show, look, reading, workspace.name, font]);
 }

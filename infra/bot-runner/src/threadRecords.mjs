@@ -87,6 +87,7 @@ function linkSessions(env) {
 
 // ── The pool's side ──
 
+const rowsOf = (tasks) => tasks.filter((task) => task.kind !== "task" && task.note).map(({ note, thread }) => ({ note, ...(thread ? { thread } : {}) }));
 const nothing = { env: {}, prompt: "", session() {}, end() {} };
 
 /** Drops what is too old or too much, with the conversations no record names any more. */
@@ -125,7 +126,7 @@ export function threadRecords(env = process.env, now = Date.now) {
       const record = {
         id: "t-" + group, name: words(first.name ?? first.note ?? "Managed work", 80), description: words(first.description, 200), brief: words(first.brief, MAX_BRIEF),
         size: first.size ?? "medium", harness, model, session, ...(from ? { continues: from.id } : {}),
-        rows: tasks.filter((task) => task.kind !== "task" && task.note).map(({ note, thread }) => ({ note, ...(thread ? { thread } : {}) })).slice(0, 10),
+        rows: rowsOf(tasks).slice(0, 10),
         startedAt: now(), endedAt: null, state: "working",
       };
       state.last = Math.max(state.last, group);
@@ -135,6 +136,13 @@ export function threadRecords(env = process.env, now = Date.now) {
         env: harness === "codex" ? { HELPER_EPHEMERAL: "", ...(from ? { HELPER_RESUME: "resume", HELPER_SESSION: session } : {}) }
           : { HELPER_SESSION: (from ? "--resume " : "--session-id ") + session },
         prompt: from ? reopenedPrompt(from, group) : "",
+        /** What the same thread goes on with once it was given more (`threadMore.mjs`); `fresh` when its session is unknown. */
+        next: env.THREAD_MORE === "0" ? null : (added) => {
+          record.rows = [...record.rows, ...rowsOf(added)].slice(0, 20);
+          save();
+          const known = Boolean(record.session);
+          return { fresh: !known, env: harness === "codex" ? { HELPER_EPHEMERAL: "", ...(known ? { HELPER_RESUME: "resume", HELPER_SESSION: record.session } : {}) } : { HELPER_SESSION: "--resume " + record.session } };
+        },
         /** The session id the harness chose itself (Codex). */
         session(id) {
           if (record.session === id || !UUID.test(id ?? "")) return;

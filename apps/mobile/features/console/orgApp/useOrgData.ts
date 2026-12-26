@@ -6,6 +6,7 @@
  */
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onReturnToApp } from "../../app/returnToApp";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { errorWords } from "../files/browser/errorWords";
 import type { Listings } from "../files/data/useDataWorkspace";
@@ -14,7 +15,7 @@ import type { FolderPageHost } from "../files/folderPage/useFolderPage";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import type { ListNote } from "../files/listBlock/model";
 import type { OrgLiveSnapshot } from "../office/officeModel";
-import { useOrgLiveIO } from "../office/useOrgLiveIO";
+import { useOrgLiveIO, type OrgLiveIO } from "../office/useOrgLiveIO";
 import { usePeopleNames } from "../orgPage/peopleNames";
 import { readAreaNotes, useAreaNotes } from "../orgPage/useAreaNotes";
 import { useOrgAreas, type OrgAreas } from "../orgPage/useOrgAreas";
@@ -38,6 +39,7 @@ export interface OrgData {
   /** The chart as the door answered it: the versions and grants a publish needs. */
   readonly seats: SeatData | null;
   readonly live: OrgLiveSnapshot | null;
+  readonly replay: OrgLiveIO["replay"] | undefined;
   /** Everyone and every bot a position can be given to. */
   readonly holders: readonly OrgHolder[];
   /** The latest reading of a metric, judged against the target it has now; null while there is none. */
@@ -95,16 +97,26 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
   useEffect(() => {
     if (io === undefined) return;
     let current = true;
-    const ask = () => void io.live().then((next) => void (current && next !== null && setLive(next))).catch(() => undefined);
+    // A tab nobody is looking at asks for nothing; coming back to it asks at once.
+    let last = 0;
+    const ask = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      last = Date.now();
+      void io.live().then((next) => void (current && next !== null && setLive(next))).catch(() => undefined);
+    };
     ask();
     const timer = setInterval(ask, LIVE_EVERY_MS);
+    const stopReturn = onReturnToApp(() => void (Date.now() - last >= LIVE_EVERY_MS && ask()), ["visibilitychange"]);
     return () => {
       current = false;
+      stopReturn();
       clearInterval(timer);
     };
   }, [io, round]);
 
-  const root = areasFolderNow();
+  // Where the gateway says the Areas folder is. The listings know it only once its parent has been opened, so one inside
+  // `organization/` was taken for `areas`, and every position was drawn with none (Seyi, 2026-12-25).
+  const root = seats?.data?.areasRoot ?? areasFolderNow();
   const areaNotes = useAreaNotes(host?.source, root, round);
   const notes = areaNotes.kind === "ready" ? areaNotes.notes : NO_NOTES;
   const chart = seats?.data?.chart ?? null;
@@ -118,7 +130,15 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
     () => (chart === null || areaNotes.kind === "loading" ? null : buildModel({ positions, root, notes, metrics: metrics ?? [], people, live })),
     [chart, areaNotes.kind, positions, root, notes, metrics, people, live],
   );
-  const reading = useCallback((metric: OrgMetric) => readingOf(areas, root, notes, metric), [areas, root, notes]);
+  // Asked for by every card each time it is drawn, so each is worked out once for what was read.
+  const reading = useMemo(() => {
+    const made = new Map<string, Reading>();
+    return (metric: OrgMetric): Reading => {
+      const key = `${metric.id}|${metric.target ?? ""}|${metric.proposed}`;
+      if (!made.has(key)) made.set(key, readingOf(areas, root, notes, metric));
+      return made.get(key)!;
+    };
+  }, [areas, root, notes]);
 
   const holders = useMemo(() => {
     const out = new Map<string, OrgHolder>();
@@ -146,5 +166,5 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
 
   const metricNames = useMemo(() => [...new Set((metrics ?? []).map((metric) => metric.name))].sort((a, b) => a.localeCompare(b)), [metrics]);
   const answer: OrgRead = model !== null ? { kind: "ready", model } : seats !== null && seats.data === null ? { kind: "failed", said: seats.said } : { kind: "loading" };
-  return { read: answer, areasFailed: areaNotes.kind === "failed", seats: seats?.data ?? null, live, holders, reading, metricNames, reload, send };
+  return { read: answer, areasFailed: areaNotes.kind === "failed", seats: seats?.data ?? null, live, replay: io?.replay, holders, reading, metricNames, reload, send };
 }

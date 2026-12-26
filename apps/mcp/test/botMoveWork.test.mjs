@@ -93,6 +93,16 @@ test("only the owner's own connection moves a bot or acts on its work", async ()
   assert.equal((await runAct({ op: "move", bot: "ledger", to: "runner" }, w.as(app), app, {}, { consoleDoor: true }))[0].system, "runner", "with no runner bound at all");
 });
 
+test("a group chat never reads a bot's work list, even where its session names the bot's owner", async () => {
+  const w = await world();
+  const asked = [];
+  w.store.env = { TEXTING: { botWork: async (body) => (asked.push(body), { ok: true, list: LIST }) } };
+  const ask = { op: "work", bot: "ledger" };
+  assert.match((await mcp(w, own({ actorClientId: "context_texts_group", texChatId: "c1" }), ask)).refused ?? "", /^refused.*group chat/s);
+  assert.deepEqual(asked, [], "Tex is never asked");
+  assert.equal((await mcp(w, own(), ask)).threads.length, 1, "the owner's own connection reads it");
+});
+
 test("the work list is asked of Tex by ids alone and read as the contract reads it", async () => {
   const w = await world();
   const session = own();
