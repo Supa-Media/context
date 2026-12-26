@@ -18,6 +18,10 @@ pnpm sim --orchestrator <file>    an orchestrator that runs outside the box, bes
 `--against` takes a checkout with its own `pnpm install`. `--days`, `--hours`, `--calm` (no trouble) and `--json` also
 work. A pull request that changes the runner gets this beside its base in the Workers job's summary.
 
+`pnpm sim` and `pnpm sim:org` each take under a minute on 4 processors (41 and 43 seconds on Dec 25, 2026). If one
+gets slower, profile a single day: `node --cpu-prof infra/bot-runner/sim/run.mjs --seed 1`. A simulated box must never
+read this machine's own `/proc` or `/sys` (`stubs/fs.mjs`), or start a real process on every poll (`box.mjs`).
+
 ## The score
 
 | Part | Points | Full marks |
