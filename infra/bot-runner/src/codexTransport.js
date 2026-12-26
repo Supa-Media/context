@@ -53,7 +53,8 @@ export async function sendCodex(env, request) {
       !request.headers.get("authorization")?.startsWith("Bearer ") ||
       request.headers.has("upgrade")) return new Response(null, { status: 400 });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(account));
-  const name = "codex-transport:v1:" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("");
+  // A container keeps the program it started with: a change to `server` below needs the next number here.
+  const name = "codex-transport:v2:" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("");
   const binding = env.BOT_RUNNER_DO;
   const stub = objectByName(binding, name);
   const compact = url.pathname.endsWith("/compact");
@@ -88,9 +89,9 @@ http.createServer((req, res) => {
     "x-codex-beta-features","x-openai-subagent","x-client-request-id"]) {
     if (req.headers[key]) headers[key] = req.headers[key];
   }
-  // A person's own computer runs whichever Codex they have, and the gateway has chosen its headers already
-  // (apps/mcp/src/http/codexSignIn.js). A newer one's say how its body is written, so they go with it.
-  if (req.headers["x-context-chosen"] === "1") for (const key of Object.keys(req.headers))
+  // Codex's own families go whole, from a bot's box as from a person's computer. "session-id" and "thread-id" are how
+  // ChatGPT finds a conversation it has already read: without them it reads all of it again on every request.
+  for (const key of Object.keys(req.headers))
     if (/^(session-id|thread-id|x-(codex|openai)-[a-z0-9-]+)$/.test(key)) headers[key] = req.headers[key];
   const upstream = https.request({
     hostname: "chatgpt.com", method: req.method, path: req.url, headers, agent: false,

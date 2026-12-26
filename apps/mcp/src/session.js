@@ -138,7 +138,7 @@ export function bearerToken(request) {
  * in particular no "carry on with a default". `transport` says how the token
  * came (`http/presentedToken.js`) and changes nothing about the answer. `ownFolder` is `sessionFromPayload`'s.
  */
-export async function resolveSession(token, slug, controlPlane, transport = null, { ownFolder = false } = {}) {
+export async function resolveSession(token, slug, controlPlane, transport = null, options = {}) {
   if (!token) {
     throw new SessionRefusal(401, "invalid_token", "An OAuth access token is required.");
   }
@@ -168,7 +168,7 @@ export async function resolveSession(token, slug, controlPlane, transport = null
   if (resolved === null) {
     throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
   }
-  return sessionFromPayload(resolved, slug, token, { ownFolder });
+  return sessionFromPayload(resolved, slug, token, options);
 }
 
 /**
@@ -180,8 +180,13 @@ export async function resolveSession(token, slug, controlPlane, transport = null
  * and the start of a run ask for it. The app's routes and sockets take any grant, a run's included, and write to a note
  * its caller can see, so a session there never holds it.
  */
-export function sessionFromPayload(resolved, slug, token, { ownFolder = false } = {}) {
+export function sessionFromPayload(resolved, slug, token, options = {}) {
   const session = normalizeSession(resolved);
+  // A seat run's bounded token (SUPA-254, `tools/seatRun.js`) is honoured only where its caller says it may be: Tex's
+  // door and `/tex/mail-run`. Everywhere else it is refused exactly as a token that does not work.
+  if (session.seatRun !== undefined && options.seatRun !== true) {
+    throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
+  }
 
   if (typeof session.expiresAt === "number" && session.expiresAt <= Date.now()) {
     throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
@@ -196,7 +201,7 @@ export function sessionFromPayload(resolved, slug, token, { ownFolder = false } 
   const scopes = room?.scopes ?? effectiveScopes(session.scopes, workspace.role);
   const grantedGroups = room?.grantedGroups ?? (workspace.askerOwn === true ? askerOwnNames() : grantedGroupsOf(workspace.grantedNames));
   // A bot's own run reads its own folder where it is private, in its person's personal workspace alone.
-  if (ownFolder && (room === null || room === undefined)) for (const name of ownFolderNames(session, workspace)) grantedGroups.add(name);
+  if (options.ownFolder === true && (room === null || room === undefined)) for (const name of ownFolderNames(session, workspace)) grantedGroups.add(name);
   const resolvedSession = {
     grantId: session.grantId,
     workspaceId: workspace.workspaceId,
@@ -241,6 +246,8 @@ export function sessionFromPayload(resolved, slug, token, { ownFolder = false } 
     ...(typeof session.texTaggerId === "string" && session.texTaggerStaff === true ? { texTaggerStaff: true } : {}),
     // A bot's helper (`sessionPayload.js`): who to sign and show it as. It acts as the bot's grant in every other way.
     ...(session.helper !== undefined ? { helper: session.helper } : {}),
+    // A seat run's bounded token (`sessionPayload.js` `seatRunField`): every tool and action it may not make is refused (`tools/seatRun.js`).
+    ...(session.seatRun !== undefined ? { seatRun: session.seatRun } : {}),
     expiresAt: session.expiresAt,
     // When this client last fetched our tool list; `orient` names what
     // changed since (`tools/news.js`). A time, and nothing about the tools.

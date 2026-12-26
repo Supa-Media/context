@@ -74,7 +74,7 @@ export async function serveCreateNote(store, fields) {
   const seatRefused = seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored: null, next: text, writer: fields.writer });
   if (seatRefused !== null) return timed({ served: false, reason: "mail_read_only", refused: seatRefused });
   // The key is a fresh id: somebody already at it is the gateway's to name (`NoteCreateRaced`), from its own put.
-  const written = await objects.put(key, text, { ...metadataOf(fields), onlyIf: { etagDoesNotMatch: "*" } });
+  const written = await objects.put(key, text, { ...metadataOf(fields), onlyIf: { etagDoesNotMatch: "*" }, ...(typeof fields.writer?.userId === "string" && fields.writer.userId !== "" ? { saver: fields.writer.userId } : {}) });
   if (written === null) return timed({ served: false, reason: "key_held" });
   const writes = [{ key, body: text }];
 

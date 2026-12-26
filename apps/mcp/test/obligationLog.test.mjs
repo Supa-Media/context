@@ -255,8 +255,8 @@ test("one bot's summary reads its rows alone, looks each note up once, and says 
   // A review waiting on a position is its holder's only where the holder is known, so that read still takes every row.
   asked.length = 0;
   const held = log.summary({ window: "7d", bot: "ada-bot", at: NOW, sees, pathOf, holderOf }).bots[0];
+  assert.ok(!asked.some(([query]) => /FROM ws_obligation_events WHERE bot = \?/.test(query)), "counted over everyone's rows, held between asks (`recentEvents.js`)");
   assert.ok(held.opened > log.summary({ window: "7d", bot: "ada-bot", at: NOW, sees, pathOf }).bots[0].opened);
-  assert.ok(asked.some(([query]) => query.startsWith("SELECT * FROM ws_obligation_events WHERE at >= ?")));
 });
 
 test("one bot's summary counts each note by where it is now, matching a hand count", { skip }, () => {
