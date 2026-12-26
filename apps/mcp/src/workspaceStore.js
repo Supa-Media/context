@@ -392,6 +392,8 @@ export class WorkspaceStore {
         botstores: { wake: () => store.erasedBotStores?.wake() ?? null },
         // Bots waiting for a lent computer, or running on one (`botRunner/machineRun.js`).
         botcomputers: { wake: () => store.botComputers?.wake() ?? null },
+        // Work sent to a computer that has not said it took it (`workspaceStore/acceptWait.js`).
+        acceptwait: { wake: () => store.machineSockets?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -656,6 +658,7 @@ export class WorkspaceStore {
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),
+      arm: () => this.armFor("acceptwait"),
     });
     this.store.machineSockets = this.machines;
     // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
@@ -842,6 +845,8 @@ export class WorkspaceStore {
     await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
     await runIfDue("phonesgone", "phones_gone_failed", () => store.person.phones.clear());
     await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
+    // First, so what a computer never took waits again before what waits is tried.
+    await runIfDue("acceptwait", "accept_wait_failed", () => store.machineSockets.giveUp());
     // Bots waiting for a lent computer are tried again, and a run whose result never came is settled.
     await runIfDue("botcomputers", "bot_computers_failed", () => store.botComputers.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no

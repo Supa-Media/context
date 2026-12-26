@@ -176,6 +176,30 @@ took in seven days is dropped) and tries again when a machine connects, reports 
 finishes a run, and on an alarm. The mail itself never leaves the bot's mailbox, so nothing is lost if the pending
 row is. A bot that waited ten minutes says so in its status ("Waiting for a computer").
 
+### A computer that does not answer
+
+A laptop that falls asleep keeps its socket. A frame sent there is written, nothing fails, and the laptop reads as
+connected until its network gives the connection up. On the first real Mac a helper sent just after it slept was waited
+for ten minutes (2026-12-25). A runner that is there says `accept` or `refuse` within a second or two, so the workspace
+object now counts (`workspaceStore/acceptWait.js`): a run nobody answered for in one minute is taken back, for a bot's
+run, a turn, a helper and a job alike.
+
+- **It never began**, so it ends as a computer's own refusal does (`refused: "offline"`), with `untaken: true`: its
+  grant ends, no transcript is written, and a bot's run goes to the next computer its card allows at once. With no
+  other allowed, the bot waits as above and is not marked failed.
+- **Taking it back holds.** The run is over here before anybody hears of it. The computer's socket is closed, a stop is
+  sent behind the work on it, a late `accept` is answered with a stop, and a runner that reconnects with the run is not
+  told to keep it. So a laptop that wakes later does not do the job a second time.
+- A run stopped after 20 seconds without an answer is taken back then, not at the minute.
+- A runner that reconnects and names the run has taken it, whatever became of its `accept`.
+
+One gap is left: a runner that took the work in the same moments its connection died both ways may work on it until it
+reconnects (at most about 90 seconds; its grant ends once whoever asked reads that the run is over). Waiting longer
+than that for every sleeping laptop costs more.
+
+Holds: `apps/mcp/test/machineNoAnswer.test.mjs`, on the queue and on the real object with its real alarm, and
+`apps/mcp/test/e2e/botAsleep.e2e.mjs`, with the real runner frozen as the work reaches it and let go on afterwards.
+
 ### What a computer does not do yet
 
 Said plainly on the panel and the bot card rather than hidden:

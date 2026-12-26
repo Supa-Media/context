@@ -384,6 +384,7 @@ test/botOwnFolderRoutes.test.mjs
 test/botOnMachineLost.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
+test/machineNoAnswer.test.mjs
 test/machineNodeRuns.test.mjs
 test/machineBotHelpers.test.mjs
 test/machineTexActions.test.mjs
