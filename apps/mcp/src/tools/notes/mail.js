@@ -40,6 +40,7 @@ import { makeMailNote } from "./mailNoteMade.js";
 import { botsRootRefusal } from "./botsRoot.js";
 import { normalizePath } from "../../notes/paths.js";
 import { memoWho } from "../../mail/memo.js";
+import { lineKey } from "../../mail/lineKey.js";
 import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
@@ -621,7 +622,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // A bot's settled note is delivered to nobody, so it wakes no session, machine or Tex (SUPA-459).
     const sentEvents = (helper !== null || speakingBot !== null) && mailKind === "note" ? parseMail(next).events : [];
     const settled = isSettledNote(sentEvents, sentEvents.find((event) => event.kind === "mail" && event.at === at && event.from === entry.from), path);
-    const delivered = !settled && !refiled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
+    const delivered = !settled && !refiled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text, key: await sentKey(next, at, entry) }).catch(() => []) : [];
     // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
     const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, texStarted: delivered.includes("tex"), personal: store.actor?.workspaceKind === "personal", readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
     const copied = escalationCopy ? await sendEscalationCopy((next) => toolMailNote(store, scope, rules, overrides, next, session), { copy: escalationCopy, path, as: helper ? undefined : (speakingBot?.bot ?? undefined) }) : null;
@@ -639,6 +640,12 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     return withLanded(withSentLine(signedAs(toolText(sent), entry.from), store, { path, at, text: () => next }), more);
   }
   return toolError("conflict: note kept changing while the mail was being sent; try again");
+}
+
+/** The digest of the line just written, read back as the note's parser reads it (`mail/lineKey.js`). */
+async function sentKey(noteText, at, entry) {
+  const line = parseMail(noteText).events.findLast((event) => event.kind === "mail" && event.at === at && event.from === entry.from && event.to === entry.to);
+  return line === undefined ? undefined : lineKey(line);
 }
 
 /**
