@@ -95,9 +95,7 @@ export class WorkspaceStore extends Real {
     const client = workspaceClient({ WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: (each) => super.fetch(each) }) } }, "ws_big");
     const who = { scope: "team", groups: [], audience: "member", userId: "acct-p0" };
     const requests = {
-      "a bot checks in": () => client.botsCheck({ bot: "bot0", once: true, work: true, ...who }),
-      // As production runs it while flag \`mcp.orient-check-once\` is off: whatever it asks for twice, it looks up twice.
-      "a bot checks in, nothing looked up once": () => client.botsCheck({ bot: "bot0", work: true, ...who }),
+      "a bot checks in": () => client.botsCheck({ bot: "bot0", work: true, ...who }),
       "what waits for a bot": () => client.mail.waiting({ bot: "bot0", ...who }),
       "opening the workspace": () => client.open("acct-p0"),
       "opening a note": () => client.rows.lookup({ paths: ["projects/p3/about.md"], withBody: true, ...who }),

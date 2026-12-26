@@ -1,5 +1,5 @@
 // A bot's check-in is settled by the bot's card (flag `mcp.orient-card-answer`, SUPA-365; `src/orient/judgeBotCard.js`),
-// the same on every way in: several trips, one trip, and `orient { for }`. Fake values only.
+// the same on both ways in: a check-in and `orient { for }`. Fake values only.
 //
 // Sabotage: have `boundAs` answer `{bot}` for any `{refused}` → the refusals fail; drop
 // `matching.flatMap` from `names` in `judgeBotCard.js` → "whichever name it asks by" fails; judge own cards after others'
@@ -42,7 +42,7 @@ const UNFIT = /^This bot's card is encrypted or has a mistake in it, so it isn't
 const EXCLUSIVE = /managed runner/;
 const STALE = /^not checked in: this connection is bound as/;
 const IN = /^(Nothing|FULL)/;
-const WAYS = ["trips", "one trip", "for"];
+const WAYS = ["check", "for"];
 
 let worlds = 0;
 /** Ada's workspace: `cards` by path, `hidden` paths she can't see, her connection bound as `bound`. */
@@ -93,7 +93,6 @@ async function world({ cards = {}, hidden = [], bound = [["forge", "Forge"]] } =
   async function checkIn(way, { asked = "Forge", clientId = "claude", off = false, hold = {} } = {}) {
     ops.length = 0;
     const store = {
-      ...(way === "one trip" ? { orientOneTripCheck: true } : {}),
       ...(off ? { orientCardAnswerOff: true } : {}),
       actor: { name: "@ada", workspaceId: WS, grantId: "g1", clientId },
       objectReading: reading,
@@ -173,7 +172,7 @@ test("a card this connection can't see is said so, and nothing in it", { skip },
   }
   // A connection that is no such bot is not told the card is there.
   const w = await world({ cards: { [HOME]: card("Forge") }, hidden: [HOME], bound: [["other", "Other"]] });
-  for (const asked of ["Forge", "bots/ada/forge"]) assert.match((await w.checkIn("trips", { asked })).text, /^FULL/);
+  for (const asked of ["Forge", "bots/ada/forge"]) assert.match((await w.checkIn("check", { asked })).text, /^FULL/);
   assert.equal((await w.checkIn("for")).text, "");
   assert.deepEqual(w.checks(), []);
 });
@@ -193,7 +192,7 @@ test("the rightful bot checks in with the answer it had", { skip }, async () => 
   await admits("in an older folder", { cards: { "bots/forge/about.md": card("Forge") } });
   await admits("a person's card beside it", { cards: { ...good.cards, "areas/people/forge.md": "---\nkind: person\n---\n# Forge\n" } });
   const strip = (text) => text.replace(/cursor: "\d+"/, "cursor");
-  for (const way of ["trips", "one trip"]) {
+  for (const way of ["check"]) {
     const told = [];
     for (const off of [true, false]) {
       const w = await world(good);
@@ -209,12 +208,12 @@ test("a read that fails once is tried again, and the bot checks in once", { skip
     await admits(fault, { cards: { [HOME]: card("Forge") } }, "forge", { faults: [fault] });
     const w = await world({ cards: { [HOME]: card("Forge") } });
     w.faulty([fault]);
-    assert.equal((await w.checkIn("trips")).ops.filter((op) => op === "ws.bots.check").length, 1);
+    assert.equal((await w.checkIn("check")).ops.filter((op) => op === "ws.bots.check").length, 1);
   }
 });
 
 test("with the flag off the earlier lookup answers", { skip }, async () => {
-  for (const way of ["trips", "one trip"]) {
+  for (const way of ["check"]) {
     for (const [text, says] of [[card("Forge"), IN], [card("Forge", RUNNER), EXCLUSIVE], [card("Forge", { mail_name: "forge-ada" }), STALE]]) {
       const w = await world({ cards: { [HOME]: text } });
       const answer = await w.checkIn(way, { off: true });
@@ -289,7 +288,7 @@ test("a bot is judged the same whichever name it asks by", { skip }, async () =>
 test("the managed runner takes the new answer as one to try again", { skip }, async () => {
   const w = await world({ cards: { [HOME]: card("Forge") } });
   w.faulty(ALWAYS("failed"));
-  const { text, isError } = await w.checkIn("trips", { hold: { work: true } });
+  const { text, isError } = await w.checkIn("check", { hold: { work: true } });
   const reply = async () => Response.json({ result: { isError, content: [{ type: "text", text }] } });
   await assert.rejects(runnerOrient("https://gateway.invalid/mcp", "Forge", {}, reply), (error) => inboxCode(error) === "unavailable" && UNREAD.test(error.detail));
 });
@@ -300,7 +299,7 @@ test("each refusal is counted with its reason, and names no bot or note", { skip
   for (const [options, faults] of [[{ cards: {} }, ALWAYS("failed")], [{ cards: {} }, ALWAYS("unserved")], [{ cards: { [HOME]: LEFT_OUT } }, []], [{ cards: { [HOME]: SEALED } }, []], [{ cards: { [HOME]: SEALED }, hidden: [HOME] }, []]]) {
     const w = await world(options);
     if (faults.length > 0) w.faulty(faults);
-    await w.checkIn("trips");
+    await w.checkIn("check");
   }
   const counted = lines.filter((line) => String(line).includes("bot_check_in_refused")).map((line) => JSON.parse(line));
   assert.deepEqual(counted.map((each) => each.reason), ["failed", "unserved", "left_out", "encrypted_or_mistaken", "not_visible"]);
@@ -341,7 +340,7 @@ test("a folder that names no owner follows the same order as a name", { skip }, 
   // The one call that fixes it names the bot, not its folder.
   for (const asked of ["bots/forge", "bots/ada/forge", "bots/ada/forge/about.md"]) {
     const w = await world({ cards: { [HOME]: card("Forge", NEW_NAME) } });
-    assert.match((await w.checkIn("trips", { asked })).text, /setup_bot: "forge" }/, asked);
+    assert.match((await w.checkIn("check", { asked })).text, /setup_bot: "forge" }/, asked);
   }
 });
 
