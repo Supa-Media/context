@@ -24,7 +24,6 @@ import {
 } from "../seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 import { repairLinks } from "../../functions/lib/nodes/linkRepair";
-import { internal } from "../../_generated/api";
 
 /** The rules a keyed bucket's rows give a reader: the answer `canSee` is asked with. */
 const manifestOf = rowRulesOf;
