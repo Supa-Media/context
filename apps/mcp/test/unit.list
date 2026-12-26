@@ -186,6 +186,7 @@ test/searchSharedWords.test.mjs
 test/searchSettings.test.mjs
 test/searchCodeLike.test.mjs
 test/tokens.test.mjs
+test/presence/mixedElection.test.mjs
 test/presence/movedNotice.test.mjs
 test/presence/roomNote.test.mjs
 test/searchKeyed/census.test.mjs

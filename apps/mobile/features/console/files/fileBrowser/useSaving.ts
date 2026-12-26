@@ -13,12 +13,12 @@ import { trackEvent } from "../../../observability/client";
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { isDrawingPath, mergeDrawings } from "@context/drawings";
 import { toFileError } from "../browser";
 import type { ConflictCheck, FileError } from "../types";
 import { SAVE_TIMEOUT_MS, autosaves } from "../editor";
-import { parentPath } from "../paths";
+import { isMarkdown, parentPath } from "../paths";
 import { draftIsKept } from "./copy";
 import { isBlankNewNote } from "./unsentNotes";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -36,6 +36,7 @@ type SavingDeps =
     | "autosaveNowRef"
     | "collaborationPaths"
     | "dispatch"
+    | "editor"
     | "editorRef"
     | "openRun"
     | "renamingRef"
@@ -46,7 +47,7 @@ type SavingDeps =
     | "setSelectedPath"
     | "unsentCreates"
   >
-  & Pick<OfflineQueueValues, "announceSaved" | "offlineRef">
+  & Pick<OfflineQueueValues, "announceSaved" | "offlineRef" | "readShared">
   & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
   & Pick<NoteReadsValues, "readRaw">
   & Pick<TrashedNoteValues, "trashedRef">;
@@ -56,9 +57,9 @@ const MAX_DRAWING_MERGES = 5;
 
 export function useSaving(deps: SavingDeps) {
   const {
-    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editorRef, offlineRef, openRun, saveLedger,
+    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editor, editorRef, offlineRef, openRun, saveLedger,
     refresh, renamingRef, reportRefreshFailure, saveRuns, saveTimers, setNotice, workspaceId, writeNote, trashedRef,
-    setSelectedPath, unsentCreates, readRaw,
+    setSelectedPath, unsentCreates, readRaw, readShared,
   } = deps;
   // For the one retry below that saves again under another name.
   const performSaveRef = useRef<(path: string, text: string, expectedEtag: string | null, session?: number) => void>(() => {});
@@ -168,6 +169,37 @@ export function useSaving(deps: SavingDeps) {
       },
     });
   };
+
+  /**
+   * A new note's first save landed: read it back, so its window joins live
+   * sync now rather than at its second save. Until it does, somebody else who
+   * opens the note is on live sync and never sees what is typed here (SUPA-383).
+   *
+   * Only while nothing here is unsaved, being saved or being renamed. The
+   * next save answers with the shared version itself, and a rename that lands
+   * reads the note again, so either one ends the wait.
+   */
+  const firstSaved = useRef<{ path: string; etag: string } | null>(null);
+  const joinLiveSync = (path: string, etag: string) => {
+    if (isMarkdown(path) && !isDrawingPath(path) && !etag.startsWith("c2.")) firstSaved.current = { path, etag };
+  };
+  // From an effect, so the editor holds the version the save made before the read is judged against it.
+  useEffect(() => {
+    const saved = firstSaved.current;
+    if (saved === null || editor.path !== saved.path || editor.etag !== saved.etag) return;
+    firstSaved.current = null;
+    readShared({
+      ...saved,
+      quiet: () => {
+        const shown = editorRef.current;
+        return (
+          shown.status === "saved" && shown.draft === shown.baseline &&
+          !inFlight.current.has(saved.path) && renamingRef.current?.path !== saved.path &&
+          trashedRef.current?.path !== saved.path
+        );
+      },
+    });
+  }, [editor.etag, editor.path, readShared]);
 
   /**
    * One conditional write, whatever asked for it.
@@ -330,6 +362,7 @@ export function useSaving(deps: SavingDeps) {
             saveLedger.settleAbandoned(path);
             offlineRef.current.rememberBody({ path, text, etag: result.etag });
             announceSaved({ path, etag: result.etag });
+            if (expectedEtag === null) joinLiveSync(path, result.etag);
             afterLanding({ path, text, expectedEtag, session, late: true }, result);
             void refresh([parentPath(path)]).catch(reportRefreshFailure);
             return;
@@ -384,6 +417,7 @@ export function useSaving(deps: SavingDeps) {
             and is what stops the device copy resurrecting a draft that was
             written.
           */
+          if (expectedEtag === null) joinLiveSync(path, result.etag);
           afterLanding({ path, text, expectedEtag, session, late: false }, result);
           void refresh([parentPath(path)]).catch(reportRefreshFailure);
           // A save held while this one was out goes now, on top of the version this one made.
