@@ -76,7 +76,7 @@ export function titleOf(named: string): string {
 export const theEnvironment = (named: string): string => `${environmentRef(named)?.owner == null ? "the " : ""}${titleOf(named)} environment`;
 
 /** Said wherever a login is saved for an environment (docs/decisions/app-and-console/workspace-environments.md). */
-export const EVERYONES_LOGINS = "Any bot in this workspace can use logins saved here, and they count toward your plans.";
+export const EVERYONES_LOGINS = "Any bot in this workspace can use logins saved here, and that work counts toward your plans.";
 
 /** "Web app" → "web-app", the note's file name; null when it can't be one. */
 export function nameOf(title: string): string | null {

@@ -330,6 +330,7 @@ describe("one approval for all of a person's bots, on their own server", () => {
 test("on another person's environment the logins are said to be theirs", () => {
   const lins = { environment: "lin/web-app", environmentOwner: "@lin" };
   expect(loginsGiven({ hosts: ["api.anthropic.com"], ...lins })).toContain("It can use @lin's saved logins for Claude, and any they save for this environment later");
+  expect(loginsGiven({ hosts: ["api.anthropic.com"], ...lins })).toMatch(/Its work counts toward @lin's plans\.$/);
   expect(loginsGiven({ hosts: [], ...lins })).toContain("It can use any @lin saves later");
   expect(titleOf("lin/web-app")).toBe("@lin's Web app");
   expect([theEnvironment("web-app"), theEnvironment("lin/web-app")]).toEqual(["the Web app environment", "@lin's Web app environment"]);

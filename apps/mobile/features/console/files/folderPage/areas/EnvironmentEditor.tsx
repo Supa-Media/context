@@ -52,7 +52,7 @@ export function EnvironmentEditor({ environment, environments, write, close, onE
   const options = [
     { id: NONE, label: NO_ENVIRONMENT, meta: "Full network, no repositories" },
     ...environments.map((each) => ({ id: each.name, label: titleOf(each.name), meta: summaryWords(each, secrets.get(each.name)) })),
-    ...(environment !== null && !names.includes(environment) ? [{ id: environment, label: titleOf(environment), meta: environment.includes("/") ? "Uses the logins saved there" : "Not found" }] : []),
+    ...(environment !== null && !names.includes(environment) ? [{ id: environment, label: titleOf(environment), meta: environment.includes("/") ? `Includes @${environment.split("/")[0]}'s logins` : "Not found" }] : []),
   ];
   const save = async () => {
     setBusy(true);
@@ -65,7 +65,7 @@ export function EnvironmentEditor({ environment, environments, write, close, onE
     <>
       <OptionRows<string> label="Environment" options={options} value={picked} onPick={setPicked} testID="bot-run-environment" />
       <Note>
-        {"Shared by every bot in this workspace, logins included. "}
+        {"Every bot in this workspace can use it, logins included. "}
         {onEdit === undefined || picked.includes("/") ? null : <TextLink label="Edit environments" onPress={() => onEdit(picked === NONE ? null : picked)} testID="bot-run-environment-edit" />}
       </Note>
       {lost.words === null ? null : <Note testID="bot-run-environment-lost">{lost.words}</Note>}

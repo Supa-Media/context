@@ -132,7 +132,7 @@ export function loginsGithub(status: Pick<BotLogins, "hosts" | "repos">, every =
 export function loginsGiven({ hosts: all, environment, environmentOwner }: Pick<BotLogins, "hosts" | "environment" | "environmentOwner">, every = false): string {
   const who = every ? "They" : "It";
   const hosts = all.filter((host) => !onGithub(host));
-  if (hosts.length > 0) return `${who} can use ${environmentOwner === undefined ? "your" : `${environmentOwner}'s`} saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and any ${environmentOwner === undefined ? "you save" : "they save"} for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.`;
+  if (hosts.length > 0) return `${who} can use ${environmentOwner === undefined ? "your" : `${environmentOwner}'s`} saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and any ${environmentOwner === undefined ? "you save" : "they save"} for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.${environmentOwner === undefined ? "" : ` ${every ? "Their" : "Its"} work counts toward ${environmentOwner}'s plans.`}`;
   return environment === null ? "No logins are saved for it yet." : `No logins are saved for this environment yet. ${who} can use any ${environmentOwner === undefined ? "you save" : `${environmentOwner} saves`} later, without asking you again.`;
 }
 
