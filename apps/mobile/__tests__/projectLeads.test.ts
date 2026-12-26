@@ -183,6 +183,16 @@ describe("the Lead menu", () => {
     expect(words("projects-count-active")).toEqual(["8 active"]);
   });
 
+  // Sabotage: leave the empty list with its sentence alone and there is no way back to the projects.
+  test("a lead with nothing under a chip says so, with the way back to every project", async () => {
+    await render(createElement(List, { chart: CHART, start: { ...NONE, lead: "di" } }));
+    await press(all("projects-count-nopriority")[0]);
+    expect(words("projects-empty")[0]).toMatch(/^Nothing matches the filter/);
+    await press(all("projects-show-all")[0]);
+    expect(last).toEqual(NONE);
+    expect(all("folder-row")).toHaveLength(9);
+  });
+
   test("a lead who has left the chart is Everyone", async () => {
     await render(createElement(List, { chart: CHART, start: { ...NONE, lead: "gone" } }));
     expect(words("projects-lead")).toEqual(["Lead: Everyone"]);

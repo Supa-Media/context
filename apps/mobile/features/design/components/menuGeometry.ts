@@ -104,9 +104,11 @@ export function widthFor(items: readonly MenuItem<string>[]): number {
   for (const item of items) {
     const chord = item.shortcut === undefined ? 0 : item.shortcut.length + 3;
     const chevron = item.items === undefined ? 0 : 2;
+    // What the row is set to, at its right: measured with the label, or a long name and its count are both cut.
+    const value = item.value === undefined ? 0 : item.value.length + 3;
     widest = Math.max(
       widest,
-      (item.label.length + chord + chevron) * CHAR_WIDTH + ROW_CHROME + gutter,
+      (item.label.length + chord + chevron + value) * CHAR_WIDTH + ROW_CHROME + gutter,
     );
     // A detail sits under the label with none of the row's trailing furniture
     // beside it, so it is measured on its own. Wrapping is still allowed —
