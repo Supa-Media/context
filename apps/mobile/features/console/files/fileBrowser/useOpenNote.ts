@@ -22,13 +22,11 @@ import { rekeyPath } from "../optimistic";
 import { raceTimeout } from "../../storage/timeout";
 import { isUnreadable } from "../unreadable";
 import { restoreFor } from "../../../offline/restore";
-import { keepable } from "../../../offline/keptNew";
-import { KEPT_LINE } from "../editor";
-import { keptNames, registerKept } from "./keptNew";
 import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import { carriedDraft } from "./carriedDraft";
+import { openKept } from "./openKept";
 import type { FileBrowserOptions } from "./types";
 import { areOfAnother, withKeptWords } from "./keptWords";
 import { INSTANT_OPEN_MS } from "./timing";
@@ -86,6 +84,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
   const canEditRef = useRef(options.canEdit);
   canEditRef.current = options.canEdit;
   const keptTyping = async (path: string) => (canEditRef.current ? offlineRef.current.keptTyping(path) : null);
+  const onDevice = { canEditRef, offlineRef, unsentCreates, listingsRef, dispatch, workspaceId };
 
   // A read that left before this device's own save landed shows that save (`saveLedger.ts`, bug 1).
   const ledgerReads = useRef<LedgerReads<NoteRead> | null>(null);
@@ -129,38 +128,6 @@ export function useOpenNote(deps: OpenNoteDeps) {
   /** Not found, and shown in the trash instead (`openMissing`): nothing left to refuse. */
   const shownTrashed = async (error: unknown, path: string, current: () => boolean): Promise<boolean> =>
     toFileError(error).code === "FILE_NOT_FOUND" && openMissing.current !== null && (await openMissing.current(path, current));
-
-  /**
-   * A new note no save was confirmed for, opened from the words this device
-   * holds (SUPA-391). Answers whether it did. A note stored once has a draft
-   * with a version, and stays "not found" when it is gone.
-   */
-  const openKept = async (path: string, current: () => boolean): Promise<boolean> => {
-    if (!canEditRef.current) return false;
-    const draft = await offlineRef.current.savedDraft(path);
-    if (draft !== null && draft.baseEtag !== null) return false;
-    const unsent = unsentCreates.current.get(path);
-    const text = draft?.text ?? unsent?.sent;
-    if (text === undefined || !keepable(path, text)) return false;
-    const taken = unsent === undefined ? await keptNames(offlineRef.current, workspaceId!, parentPath(path)) : [];
-    if (!current()) return true;
-    if (unsent === undefined) registerKept(path, taken, { unsentCreates, listingsRef });
-    noteReaderHandoff().dismiss();
-    const visibility = listingsRef.current[parentPath(path)]?.folderDefault ?? "private";
-    dispatch({
-      type: "opened",
-      note: { path, text: "", etag: "", visibility, inherited: visibility, exception: false, readOnly: false },
-      unsent: true,
-      restored: {
-        text,
-        status: "error",
-        onDevice: true,
-        message: KEPT_LINE,
-        ...(unsentCreates.current.get(path)?.sending === true ? { sending: true as const } : {}),
-      },
-    });
-    return true;
-  };
 
   /** The note last asked for, while the editor may still hold the one before it. See `followRename`. */
   const headedTo = useRef<string | null>(null);
@@ -243,7 +210,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
           return;
         }
         // Left and come back to before its first save landed: the words show without asking storage.
-        if (unsentCreates.current.has(path) && (await openKept(path, () => openRun.current === mine))) return;
+        if (unsentCreates.current.has(path) && (await openKept(onDevice, path, () => openRun.current === mine))) return;
         /*
           And a note renamed on this device is still at its old name in the
           bucket until the rename is sent: it is read from there, and shown
@@ -387,7 +354,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
               // after this one.
               if (openRun.current !== mine) return;
               if ((await shownTrashed(error, path, () => openRun.current === mine)) || openRun.current !== mine) return;
-              if (toFileError(error).code === "FILE_NOT_FOUND" && (await openKept(path, () => openRun.current === mine))) return;
+              if (toFileError(error).code === "FILE_NOT_FOUND" && (await openKept(onDevice, path, () => openRun.current === mine))) return;
               if (openRun.current !== mine) return;
               unanswered = neverAnswered(error);
               refuse(error, path);
@@ -401,7 +368,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
 
         if (note === null) {
           if (openRun.current !== mine) return;
-          if (await openKept(path, () => openRun.current === mine)) return;
+          if (await openKept(onDevice, path, () => openRun.current === mine)) return;
           if (openRun.current !== mine) return;
           dispatch({ type: "closed" });
           setNotice(NOT_CACHED);
