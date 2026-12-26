@@ -6,7 +6,7 @@
  * `environment:` line names.
  */
 
-import { environmentPathOf, hostOf, parseEnvironment, repoOf, secretShaped, validName, validVariableKey } from "@context/shared/src/botEnvironment.cjs";
+import { environmentPathOf, environmentRef, hostOf, parseEnvironment, repoOf, secretShaped, validName, validVariableKey } from "@context/shared/src/botEnvironment.cjs";
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import type { ListNote } from "../../listBlock/model";
 
@@ -64,11 +64,19 @@ export function environmentsIn(folder: string | null, notes: readonly ListNote[]
   return found.sort((a, b) => uses(b.name) - uses(a.name) || a.name.localeCompare(b.name));
 }
 
-/** "web-app" → "Web app". */
-export function titleOf(name: string): string {
+/** "web-app" → "Web app", and another person's "ada/web-app" → "@ada's Web app". */
+export function titleOf(named: string): string {
+  const { owner = null, name = named } = environmentRef(named) ?? {};
   const words = name.replace(/-/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const title = words.charAt(0).toUpperCase() + words.slice(1);
+  return owner === null ? title : `@${owner}'s ${title}`;
 }
+
+/** In a sentence: "the Web app environment", "@ada's Web app environment". */
+export const theEnvironment = (named: string): string => `${environmentRef(named)?.owner == null ? "the " : ""}${titleOf(named)} environment`;
+
+/** Said wherever a login is saved for an environment (docs/decisions/app-and-console/workspace-environments.md). */
+export const EVERYONES_LOGINS = "Any bot in this workspace can use logins saved here, and that work counts toward your plans.";
 
 /** "Web app" → "web-app", the note's file name; null when it can't be one. */
 export function nameOf(title: string): string | null {
