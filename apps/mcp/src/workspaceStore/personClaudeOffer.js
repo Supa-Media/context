@@ -25,7 +25,15 @@ export function personClaudeOffer(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS claude_offer (id INTEGER PRIMARY KEY CHECK (id = 1), record TEXT NOT NULL)`);
   function get() {
     const row = sql.exec(`SELECT record FROM claude_offer WHERE id = 1`).toArray()[0];
-    return row ? JSON.parse(row.record) : null;
+    if (!row) return null;
+    const record = JSON.parse(row.record);
+    const validTime = (value) => Number.isFinite(value) && value >= 0;
+    if (!record || typeof record !== "object" || Array.isArray(record) || !validTime(record.offeredAt)
+      || (record.yesAt !== undefined && (!validTime(record.yesAt) || record.yesAt < record.offeredAt))
+      || (record.connectedAt !== undefined && (!validTime(record.connectedAt) || record.connectedAt < record.offeredAt))) {
+      throw new TypeError("invalid persisted Claude offer history");
+    }
+    return record;
   }
   // This synchronous read/transition/write is performed within the person
   // object's event, with no await between the read and write.

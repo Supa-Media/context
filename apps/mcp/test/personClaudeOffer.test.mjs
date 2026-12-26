@@ -73,3 +73,13 @@ test("the internal client always pins calls to its own workspace", async () => {
     { op: "person.claudeOffer.record", fields: { personalWorkspaceId: "ws_one", event: "offered" } },
   ]);
 });
+
+test("corrupt persisted offer history cannot be treated as an absent offer", () => {
+  for (const value of ["null", "{}", "[]", '{"offeredAt":-1}', '{"offeredAt":"100"}', '{"offeredAt":100,"yesAt":99}', '{"offeredAt":100,"connectedAt":-1}']) {
+    const sql = durableSql();
+    const offers = personClaudeOffer(sql);
+    sql.exec("INSERT INTO claude_offer (id, record) VALUES (1, ?)", value);
+    assert.throws(() => offers.get(), TypeError, value);
+    assert.throws(() => offers.record("offered", 200), TypeError, value);
+  }
+});
