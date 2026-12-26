@@ -49,11 +49,14 @@ export function backupJournal(sql) {
       return sql.exec('SELECT sequence FROM ws_backup_journal WHERE workspace_id = ? AND mutation_id = ?', workspaceId, mutationId).toArray()[0].sequence;
     },
     pending,
-    /** Takes the next fencing generation for `workspaceId`; the previous holder is fenced out. */
-    acquire(workspaceId) {
+    /** Takes the next fencing generation above `floor` (the bucket record's) for `workspaceId`. */
+    acquire(workspaceId, floor = 0) {
       if (!workspaceId) throw new Error('workspace ID is required');
+      if (!Number.isSafeInteger(floor) || floor < 0) throw new Error('floor must be a non-negative integer');
       const row = sql.exec('SELECT generation FROM ws_backup_lease WHERE workspace_id = ?', workspaceId).toArray()[0];
-      const generation = (row ? row.generation : 0) + 1;
+      // `floor` is the generation the bucket's fence record already holds, so a journal
+      // whose own lease was lost still takes a generation above every writer's.
+      const generation = Math.max(row ? row.generation : 0, floor) + 1;
       sql.exec(`INSERT INTO ws_backup_lease (workspace_id, generation) VALUES (?, ?)
         ON CONFLICT (workspace_id) DO UPDATE SET generation = excluded.generation`, workspaceId, generation);
       return generation;

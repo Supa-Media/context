@@ -11,15 +11,21 @@ function fakeR2() {
   const objects = new Map();
   let version = 0;
   const calls = [];
+  const fenceWrites = [];
   return {
     objects,
     calls,
+    fenceWrites,
     async head(key) {
       const o = objects.get(key);
       return o ? { etag: o.etag, customMetadata: o.customMetadata, body: o.body } : null;
     },
     async put(key, body, options = {}) {
-      calls.push({ op: "put", key, body, fence: options.customMetadata?.fence });
+      if (key.startsWith("_backup-fence/")) {
+        fenceWrites.push({ key, generation: options.customMetadata?.generation });
+      } else {
+        calls.push({ op: "put", key, body, fence: options.customMetadata?.fence });
+      }
       const current = objects.get(key) ?? null;
       const cond = options.onlyIf;
       if (cond?.absent && current) return null;
@@ -144,4 +150,57 @@ test("a drain superseded between entries stops before its next bucket write", as
   assert.equal(r2.objects.get("k1").body, "one");
   assert.equal(r2.objects.has("k2"), false);
   assert.deepEqual(journal.pending("w").map(x => x.mutationId), ["b"]);
+});
+
+// The workspace record matters when the stale drain's own journal cannot see the newer
+// generation, e.g. its storage was restored or rebuilt. These tests use two journals.
+test("delete fencing: a stale put cannot recreate a key a newer drain deleted", async () => {
+  const oldJournal = backupJournal(durableSqlite().sql);
+  oldJournal.append("w", "a", { operation: "put", key: "k", body: "old" });
+  const newJournal = backupJournal(durableSqlite().sql);
+  newJournal.append("w", "a", { operation: "put", key: "k", body: "newer" });
+  newJournal.append("w", "b", { operation: "delete", key: "k" });
+  const r2 = fakeR2();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let reached;
+  const atGate = new Promise(resolve => { reached = resolve; });
+  // Old drain (generation 1) is paused reading the key before its put.
+  const stale = backupReplay(oldJournal, {
+    ...r2,
+    async head(key) { if (key === "k") { reached(); await gate; } return r2.head(key); },
+  });
+  const staleRun = stale.replay("w");
+  await atGate;
+  // Newer drain (generation 2, its own journal) writes then deletes the key; the delete leaves no object.
+  await backupReplay(newJournal, r2).replay("w");
+  assert.equal(r2.objects.has("k"), false);
+  assert.equal(r2.objects.get("_backup-fence/w").customMetadata.generation, "2");
+  release();
+  await assert.rejects(staleRun, /fenced/);
+  assert.equal(r2.objects.has("k"), false, "stale put must not recreate the deleted key");
+});
+
+test("delete fencing: a stale delete is refused by the record after a newer drain has written", async () => {
+  const oldJournal = backupJournal(durableSqlite().sql);
+  oldJournal.append("w", "a", { operation: "delete", key: "k" });
+  const newJournal = backupJournal(durableSqlite().sql);
+  newJournal.append("w", "a", { operation: "put", key: "other", body: "x" });
+  const r2 = fakeR2();
+  await r2.put("k", "keep", { customMetadata: { fence: "2" } });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let reached;
+  const atGate = new Promise(resolve => { reached = resolve; });
+  const stale = backupReplay(oldJournal, {
+    ...r2,
+    async head(key) { if (key === "k") { reached(); await gate; } return r2.head(key); },
+  });
+  const staleRun = stale.replay("w");
+  await atGate;
+  await backupReplay(newJournal, r2).replay("w");
+  release();
+  await assert.rejects(staleRun, /fenced/);
+  assert.equal(r2.objects.get("k").body, "keep");
+  assert.equal(r2.calls.filter(c => c.op === "delete").length, 0);
 });
