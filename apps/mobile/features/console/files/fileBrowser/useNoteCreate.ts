@@ -28,7 +28,6 @@ import { applyNoteCreate, undoNoteCreate } from "../optimistic";
 import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { announceDid } from "../../map/live/announce";
 import { isUntitled, untitledName, type UntitledKind } from "../untitled";
-import { keptNames } from "./keptNew";
 import { holdNewNote } from "./newNoteLocks";
 import type { OpenNote } from "../types";
 import { claimedMessage, collision } from "./copy";
@@ -44,7 +43,7 @@ type NoteCreateDeps =
   & { options: FileBrowserOptions }
   & Pick<FileActionsValues, "workspaceId" | "workspaceGenerationRef" | "writeNote">
   & Pick<BrowserStateValues, "beginOnlineCreate" | "drawLocally" | "editor" | "editorRef" | "openRun" | "setExpanded" | "setNotice" | "unsentCreates">
-  & Pick<OfflineQueueValues, "listings" | "listingsRef" | "offlineRef">
+  & Pick<OfflineQueueValues, "kept" | "listings" | "listingsRef" | "offlineRef">
   & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
   & Pick<RunOperationValues, "run">
   & Pick<SavingValues, "performSave">
@@ -83,6 +82,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
   const {
     options, beginOnlineCreate, drawLocally, openRun, listings, listingsRef, offlineRef, refresh, reportRefreshFailure, run, select,
     setExpanded, setNotice, unsentCreates, workspaceId, workspaceGenerationRef, writeNote, performSave, editor, editorRef,
+    kept: keptNew,
   } = deps;
 
   /**
@@ -391,8 +391,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       const navigation = openRun.current;
       const epoch = workspaceGenerationRef.current.epoch;
       // Names whose words this device still holds are taken too, listed or not (SUPA-391).
-      const make = async (known: Listings) => {
-        const kept = workspaceId === null ? [] : await keptNames(offlineRef.current, workspaceId, folder);
+      const make = (known: Listings, kept: readonly string[]) => {
         if (workspaceGenerationRef.current.epoch !== epoch) return;
         const name = untitledName(known, folder, kind, new Date(), kept);
         // A sheet is not named by its text: no heading, so nothing to take a name from.
@@ -414,6 +413,15 @@ export function useNoteCreate(deps: NoteCreateDeps) {
         }
         createNote(folder, name, kind, navigation);
       };
+      // On the press, unless device storage has not been read yet; a failed read still opens the note.
+      const start = (known: Listings) => {
+        const names = workspaceId === null ? [] : keptNew.names(folder);
+        if (names !== null) return make(known, names);
+        void keptNew
+          .readNames(folder)
+          .then((read) => make({ ...known, ...listingsRef.current }, read))
+          .catch((error: unknown) => setNotice(toFileError(error).message));
+      };
       /*
         THE DESTINATION IS LOADED FIRST, AND THAT IS NOT A TIDINESS POINT.
 
@@ -434,7 +442,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
         surfaces through `reportRefreshFailure` rather than as a note that
         silently did not appear.
       */
-      if (listings[folder] !== undefined) return void make(listings);
+      if (listings[folder] !== undefined) return start(listings);
       /*
         Except a note or a sheet, online, which does not wait for it: nothing is written
         until somebody types, the listing lands long before that, and a name
@@ -443,13 +451,13 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       */
       if (kind !== "drawing" && offlineRef.current.reachability !== "offline") {
         void refresh([folder]).catch(reportRefreshFailure);
-        return void make(listings);
+        return start(listings);
       }
       void refresh([folder])
-        .then(({ pages }) => make({ ...listingsRef.current, ...pages }))
+        .then(({ pages }) => start({ ...listingsRef.current, ...pages }))
         .catch(reportRefreshFailure);
     },
-    [createNote, listings, openUnsent, options.canEdit, performSave, refresh, reportRefreshFailure],
+    [createNote, keptNew, listings, openUnsent, options.canEdit, performSave, refresh, reportRefreshFailure],
   );
 
   /** A note named by a link; see `createLinkedNote` on `FileBrowser`. It waits for the write, so a second press can be told from a new one. */

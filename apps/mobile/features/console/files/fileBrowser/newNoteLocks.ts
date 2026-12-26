@@ -4,7 +4,8 @@
  * A tab holds a lock for each new note from the press until its first save
  * lands. The browser drops it when the tab closes, which is what tells a note
  * being typed from one left behind. Without Web Locks (the apps, tests) there
- * is no other tab to ask about.
+ * is no other tab to ask about. A tab also says so as it takes one, so another
+ * tab knows the name before anything is typed in it.
  */
 interface Locks {
   request: (name: string, options: { mode: "shared" }, run: () => Promise<void>) => Promise<unknown>;
@@ -12,9 +13,21 @@ interface Locks {
 }
 
 const PREFIX = "context:new-note:";
+const CHANNEL = "context:new-note";
 const mine = new Map<string, number>();
 
 const locks = (): Locks | undefined => (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks;
+
+const openChannel = (): BroadcastChannel | null =>
+  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
+
+/** Run `heard` whenever another tab takes a new note's name. Returns the way to stop. */
+export function onNewNoteHeld(heard: () => void): () => void {
+  const channel = openChannel();
+  if (channel === null) return () => {};
+  channel.onmessage = heard;
+  return () => channel.close();
+}
 
 /** Hold `path` until the returned function is called. */
 export function holdNewNote(workspaceId: string, path: string): () => void {
@@ -22,7 +35,12 @@ export function holdNewNote(workspaceId: string, path: string): () => void {
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
   mine.set(name, (mine.get(name) ?? 0) + 1);
-  void locks()?.request(name, { mode: "shared" }, () => held).catch(() => {});
+  void locks()?.request(name, { mode: "shared" }, () => {
+    const channel = openChannel();
+    channel?.postMessage(name);
+    channel?.close();
+    return held;
+  }).catch(() => {});
   return () => {
     mine.set(name, (mine.get(name) ?? 1) - 1);
     release();

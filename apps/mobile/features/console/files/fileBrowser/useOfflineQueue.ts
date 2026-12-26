@@ -243,8 +243,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     offlineRef, ready: offline.ready, editor, editorRef, unsentCreates, listingsRef: keptListings, readNote, workspaceId,
   });
   const listings = useMemo(
-    () => [...kept.keys()].reduce(applyNoteCreate, overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox))),
-    [bucketListings, shapedOutbox, overlayOnlineMoves, kept],
+    () => [...kept.rows.keys()].reduce(applyNoteCreate, overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox))),
+    [bucketListings, shapedOutbox, overlayOnlineMoves, kept.rows],
   );
   keptListings.current = listings;
 

@@ -575,6 +575,10 @@ listed in its folder. A note stored once and then removed still says not found
 or shows its trash page, because its draft has a base version.
 
 A Web Lock tells a note another tab is typing from one that was left behind.
+A new note opens on the press: the held names are kept in memory, refreshed on
+another tab's typing and as it takes a note. Where storage holds only the start
+of the kept words, that was this note's earlier save, so it is marked as needing
+a choice rather than rebased: the rest may have been deleted elsewhere.
 Only untitled Markdown notes are covered: a note is not renamed before its
 first save. `apps/mobile/__tests__/newNoteKeptOnDevice.test.ts` fails without
 this.

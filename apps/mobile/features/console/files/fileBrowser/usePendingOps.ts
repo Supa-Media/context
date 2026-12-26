@@ -51,8 +51,8 @@ export function usePendingOps(deps: PendingOpsDeps) {
   );
   // And the new notes only this device holds (`useKeptNewNotes`); a queued write's mark wins.
   const pending = useMemo(
-    () => (kept.size === 0 ? queuedMarks : { ...queuedMarks, stateFor: (path: string) => queuedMarks.stateFor(path) ?? kept.get(path) ?? null }),
-    [queuedMarks, kept],
+    () => (kept.rows.size === 0 ? queuedMarks : { ...queuedMarks, stateFor: (path: string) => queuedMarks.stateFor(path) ?? kept.rows.get(path) ?? null }),
+    [queuedMarks, kept.rows],
   );
 
   /*
