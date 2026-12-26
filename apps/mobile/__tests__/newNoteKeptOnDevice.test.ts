@@ -12,6 +12,7 @@ import { act, createElement } from "react";
 import { ConvexError } from "convex/values";
 import { createRoot } from "react-dom/client";
 import type { FileBrowser } from "../features/console/files/browser";
+import * as deviceDrafts from "../features/offline/keptNew";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,6 +76,9 @@ async function typeAndClose(text: string) {
   await openFolder();
   await settle(1500);
 }
+
+/** Every value in this browser's storage, which is where a draft is kept on the web. */
+const deviceValues = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!) ?? "");
 
 const rows = () => (browser.listings[FOLDER]?.entries ?? []).map((entry) => entry.path);
 
@@ -161,11 +165,12 @@ describe("a new note closed before its first save", () => {
   test("Discard removes the words and the row, and closes it", async () => {
     await typeAndClose("# \n\nMilk.\n");
     await open(NAME);
+    expect(deviceValues().some((value) => value.includes("Milk"))).toBe(true);
     await act(async () => browser.discard());
     await settle(3000);
     expect(browser.editor.path).toBeNull();
     expect(rows()).not.toContain(NAME);
-    expect(localStorage.length === 0 || !JSON.stringify({ ...localStorage }).includes("Milk")).toBe(true);
+    expect(deviceValues().filter((value) => value.includes("Milk"))).toEqual([]);
   });
 
   test("a second and third untitled note take other names, and every note keeps its words", async () => {
@@ -202,6 +207,37 @@ describe("a new note closed before its first save", () => {
     expect(browser.editor.draft).toBe("# \n\nMine.\n");
   });
 
+  test("two notes whose names were both taken meanwhile each move, and neither loses its words", async () => {
+    const close = async (text: string) => {
+      await openFolder();
+      await act(async () => browser.createUntitled(FOLDER, "note"));
+      await settle(10);
+      await act(async () => browser.setDraft(text));
+      await settle(1400);
+      unmount();
+    };
+    await close("# \n\nFirst.\n");
+    unmount = mount();
+    await close("# \n\nSecond.\n");
+    held = false;
+    files.set(NAME, "# \n\nTheirs.\n");
+    files.set(SECOND, "# \n\nAlso theirs.\n");
+    unmount = mount();
+    await openFolder();
+    await settle(5000);
+    const kept = deviceValues().join("\n");
+    expect(kept).toContain("First.");
+    expect(kept).toContain("Second.");
+    const moved = [`${FOLDER}/untitled-2026-12-26-3.md`, `${FOLDER}/untitled-2026-12-26-4.md`];
+    expect(rows()).toEqual(expect.arrayContaining(moved));
+    const shown: string[] = [];
+    for (const path of moved) {
+      await open(path);
+      shown.push(browser.editor.draft);
+    }
+    expect(shown.sort()).toEqual(["# \n\nFirst.\n", "# \n\nSecond.\n"]);
+  });
+
   test("a first save that got through as the tab closed leaves one note and no mark", async () => {
     await openFolder();
     await act(async () => browser.createUntitled(FOLDER, "note"));
@@ -220,10 +256,137 @@ describe("a new note closed before its first save", () => {
     expect(browser.editor.status).toBe("clean");
   });
 
+  describe("only part of the words reached storage", () => {
+    const WHOLE = "# \n\nMilk.\nEggs.\n";
+    const PART = "# \n\nMilk.\n";
+
+    async function closeAfterPart() {
+      await openFolder();
+      await act(async () => browser.createUntitled(FOLDER, "note"));
+      await settle(10);
+      await act(async () => browser.setDraft(WHOLE));
+      await settle(1400);
+      unmount();
+      held = false;
+      files.set(NAME, PART);
+      unmount = mount();
+      await openFolder();
+      await settle(3000);
+    }
+    const untitled = () => rows().filter((path) => path.includes("untitled"));
+
+    test("is one note that needs a choice, never Not saved", async () => {
+      await closeAfterPart();
+      expect(browser.pending!.stateFor(NAME)).toBe("conflict");
+      // Looking at the list again asks storage nothing new, and says the same.
+      await open("index.md");
+      expect(browser.pending!.stateFor(NAME)).toBe("conflict");
+      await open(NAME);
+      expect(browser.editor.status).toBe("conflict");
+      expect(browser.editor.draft).toBe(WHOLE);
+      expect(browser.pending!.stateFor(NAME)).toBe("conflict");
+      expect(untitled()).toEqual([NAME]);
+      expect(files.get(NAME)).toBe(PART);
+    });
+
+    test("keeping these words stores them in the same note and drops the mark", async () => {
+      await closeAfterPart();
+      await open(NAME);
+      await act(async () => browser.keepMine());
+      await settle(5000);
+      expect(files.get(NAME)).toBe(WHOLE);
+      expect([...files.keys()].filter((path) => path.includes("untitled"))).toEqual([NAME]);
+      expect(browser.pending!.stateFor(NAME) ?? null).toBeNull();
+    });
+  });
+
   test("a note that really is not there still says not found", async () => {
     await openFolder();
     await open(`${FOLDER}/untitled-2026-12-25.md`);
     expect(browser.notFound).toBe(`${FOLDER}/untitled-2026-12-25.md`);
+  });
+});
+
+describe("a new note opens on the press", () => {
+  const press = () => act(() => { browser.createUntitled(FOLDER, "note"); });
+
+  test("with nothing to wait for", async () => {
+    await openFolder();
+    press();
+    expect(browser.editor.path).toBe(NAME);
+  });
+
+  test("and still skips a name whose words another tab has just kept", async () => {
+    await openFolder();
+    // What another tab's typing leaves here, and the event the browser sends this one.
+    await typeAndClose("# \n\nTheirs.\n");
+    const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
+    const key = stored.find((name) => localStorage.getItem(name)!.includes("Theirs"))!;
+    const value = localStorage.getItem(key)!;
+    unmount();
+    localStorage.clear();
+    unmount = mount();
+    await openFolder();
+    await settle(3000);
+    localStorage.setItem(key, value);
+    await act(async () => { window.dispatchEvent(new Event("storage")); });
+    press();
+    expect(browser.editor.path).toBe(SECOND);
+  });
+
+  test("even when device storage cannot be read", async () => {
+    const broken = jest.spyOn(deviceDrafts, "neverStoredDrafts").mockRejectedValue(new Error("storage is broken"));
+    try {
+      await openFolder();
+      await act(async () => browser.createUntitled(FOLDER, "note"));
+      await settle(10);
+      expect(browser.editor.path).toBe(NAME);
+    } finally {
+      broken.mockRestore();
+    }
+  });
+});
+
+describe("another tab holding a new note with nothing typed yet", () => {
+  const scope = globalThis as unknown as { BroadcastChannel?: unknown; navigator: { locks?: unknown } };
+  const before = scope.BroadcastChannel;
+  const theirs: string[] = [];
+  const listening = new Set<{ onmessage: ((event: unknown) => void) | null }>();
+  class Channel {
+    onmessage: ((event: unknown) => void) | null = null;
+    constructor() { listening.add(this); }
+    postMessage() {}
+    close() { listening.delete(this); }
+  }
+
+  beforeEach(() => {
+    theirs.length = 0;
+    scope.BroadcastChannel = Channel;
+    Object.defineProperty(scope.navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, _options: unknown, run: () => Promise<void>) => run(),
+        query: async () => ({ held: theirs.map((name) => ({ name })) }),
+      },
+    });
+  });
+  afterEach(() => {
+    scope.BroadcastChannel = before;
+    delete scope.navigator.locks;
+  });
+
+  test("its name is skipped as soon as it says so", async () => {
+    // A day no other test made a note on: what this tab has held stays its own.
+    jest.setSystemTime(new Date(2026, 11, 30, 12, 0, 0));
+    // Mounted again, so this tab listens on the stand-in channel.
+    unmount();
+    unmount = mount();
+    await openFolder();
+    expect(listening.size).toBe(1);
+    theirs.push(`context:new-note:w1:${FOLDER}/untitled-2026-12-30.md`);
+    await act(async () => { listening.forEach((channel) => channel.onmessage?.({})); });
+    act(() => { browser.createUntitled(FOLDER, "note"); });
+    expect(browser.editor.path).toBe(`${FOLDER}/untitled-2026-12-30-2.md`);
   });
 });
 

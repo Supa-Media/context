@@ -300,6 +300,11 @@ export function buildOfflineNotesApi({
       if (workspaceId === null) return;
       writeDraftDown(draft);
     },
+    storeDraft: async (draft) => {
+      // Refused rather than skipped: the caller removes the other copy once this answers.
+      if (workspaceId === null || !typing()) throw new Error("This device can't keep a draft right now.");
+      await putDraft(store, workspace, draft);
+    },
     forgetDraft: (path) => {
       if (workspaceId === null) return;
       // Cancel anything still in flight for this note first, or the debounced

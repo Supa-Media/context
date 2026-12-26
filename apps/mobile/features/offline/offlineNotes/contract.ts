@@ -104,6 +104,11 @@ export interface OfflineNotes {
   /** The server just read `note` at this path: a record there of an earlier note is set aside (`collaboration/replacedNote.ts`). */
   noteAnswered: (path: string, note: { text: string; etag: string }) => Promise<void>;
   rememberDraft: (draft: Draft) => void;
+  /**
+   * Write a draft now and answer once it is on the device. For a copy that replaces another: `rememberDraft`
+   * waits, and holds one note at a time, so the next one would take this one's place.
+   */
+  storeDraft: (draft: Draft) => Promise<void>;
   forgetDraft: (path: string) => void;
   /**
    * A save of `written` landed. The device copy goes only if it holds nothing
