@@ -46,6 +46,11 @@ const RESCAN_MS = 6 * 60 * 60 * 1000;
 const MAX_PROJECTS = 300;
 /** Stall rows kept this long after their step: older ones are history nobody reads here. */
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * How long a check-in's list uses the chain of owners it read. Reading it takes the whole org chart and every share, about
+ * 90,000 rows on a large workspace (2026-12-26), and every bot checks in. A change of seat is asked about this much later.
+ */
+export const CHAIN_MS = 5 * 60 * 1000;
 /** The sender an alert is from. */
 export const STALL_FROM = "context";
 
@@ -71,6 +76,10 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
   const setMeta = (key, value) => sql.exec("INSERT INTO ws_project_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", key, String(value));
   const pending = new Set();
   let scheduled = false;
+  let chain = { at: -Infinity, ladder: null, seats: null };
+  /** Who a project goes up to, and the chart's seats, read when first asked for and kept `CHAIN_MS`. */
+  const chainAt = (at) => (at >= chain.at && at - chain.at < CHAIN_MS ? chain : (chain = { at, ladder: null, seats: null }));
+  const ladderAt = (at) => (props, path) => (chainAt(at).ladder ??= ladderNow())(props, path);
 
   /** `<projects>/<name>/about.md` → true. */
   function isProjectAbout(path, root) {
@@ -317,7 +326,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
         const paths = listed.slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees);
         const props = together ?? propsTogether(paths);
         const directory = bots();
-        return roomNow({ projects: paths.map((path) => (props === null ? propsAt(path) : props.get(path) ?? null)), seats: seats(), mailOf: botMail, cardOf: (name) => directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null, only });
+        return roomNow({ projects: paths.map((path) => (props === null ? propsAt(path) : props.get(path) ?? null)), seats: (chainAt(at).seats ??= seats()), mailOf: botMail, cardOf: (name) => directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null, only });
       };
       const owned = ownedProjects(
         {
@@ -328,7 +337,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
           isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
           raisedFor: (noteId, name) => raised(noteId, botMail(name) ?? mailJoinName(name)),
           isKnown: (name) => botMail(name) !== null,
-          ladder: ladderNow(),
+          ladder: ladderAt(at),
           openStep,
           roomFor: () => roomFor(),
           updatedAt,
