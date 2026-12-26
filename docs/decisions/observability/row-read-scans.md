@@ -15,6 +15,18 @@ never which statement. It is removed, with `src/observability/rowReadAlert.js`.
   scan carries `// full-scan-ok: <reason>`. A walk of a partial index is not
   counted, since its `WHERE` is the bound its author chose, but `--list` shows
   it.
+- **Before merge: what a whole request reads** (2026-12-26). The plan check
+  finds a new scan, not an old one run more often. On 2026-12-25 one scan of
+  the access rows, already in the baseline, was run once a project and then
+  once a bot, and a bot's check-in went from about 22,000 rows to a million
+  with every check green. `apps/mcp/test/requestRows.workerd.test.mjs` runs
+  the common requests on the Workers runtime in a made-up workspace the size
+  of a busy real one, counts the rows each reads, and fails, naming the
+  statements, when one is over its limit. The merge check runs it for any
+  change the workspace object is built from (`scripts/precheck-tests.mjs`
+  `GATEWAY_ROWS`), whatever the cap. A higher limit is a line in the pull
+  request, with its reason. It does not cover text search, saves, alarms or
+  open sockets.
 - **After merge: once a day, the top readers.** `scripts/mcp-row-reads.mjs` runs
   in the existing `MCP Speed Budgets` workflow with its existing secrets, and
   lists the ops (`cost` points) and statement shapes (`stmt` points) in

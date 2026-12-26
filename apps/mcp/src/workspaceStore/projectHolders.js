@@ -28,7 +28,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 export const holderObligation = (noteId, holder) => obligationId("project_assignee", noteId, "assignee", holder);
 
 /**
- * `{saved(path, noteId)}` over the object's SQL. `facts` gives a note's front matter, `projectsRoot()` the workspace's
+ * `{since(noteId), saved(path, noteId)}` over the object's SQL. `facts` gives a note's front matter, `projectsRoot()` the workspace's
  * own projects folder, and `nameOf(name)` the mail name a holder's name reaches (a bot's), else its folded name.
  *
  * @param {any} sql
@@ -45,16 +45,23 @@ export function projectHolders(sql, { facts, projectsRoot = () => null, nameOf =
     const bot = nameOf(name);
     return typeof bot === "string" && bot !== "" ? bot : mailJoinName(name);
   };
+  function prepare() {
+    if (ready) return;
+    for (const statement of SCHEMA) sql.exec(statement);
+    ready = true;
+  }
   return {
+    /** When the project's present named holder got it, or 0 when none was seen getting it. */
+    since(noteId) {
+      prepare();
+      return Number(all(sql.exec("SELECT at FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.at ?? 0);
+    },
     /** A project's `about.md` was saved: log its holder's change, if any. Returns what was logged, for tests. */
     saved(path, noteId) {
       if (typeof path !== "string" || typeof noteId !== "string" || noteId === "") return null;
       const place = projectPlace(path, roots());
       if (place?.kind !== "folder" || !path.toLowerCase().endsWith("/about.md")) return null;
-      if (!ready) {
-        for (const statement of SCHEMA) sql.exec(statement);
-        ready = true;
-      }
+      prepare();
       const props = propsOf(facts, path);
       if (props === null) return null;
       const at = now();

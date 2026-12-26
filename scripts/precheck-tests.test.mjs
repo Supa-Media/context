@@ -16,12 +16,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
-import { CONVEX_STRUCTURE_TESTS, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
+import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, changedFiles, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -124,6 +124,59 @@ test("a compatible change to a reached source passes, and runs one gateway file"
     assert.match(output, /precheck tests: mobile — skipped/);
     assert.match(output, /precheck tests: convex — skipped/);
   }));
+
+const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
+
+/** The fixture with the real source guards, listed, and the real gateway source they scan. */
+const withGuard = (body) =>
+  withFixture((root) => {
+    cpSync(join(REPO, "apps/mcp/src"), join(root, "apps/mcp/src"), { recursive: true });
+    copyFileSync(join(REPO, GATEWAY_GUARD), join(root, GATEWAY_GUARD));
+    write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\ntest/gatewaySourceGuards.test.mjs\n");
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "guard");
+    return body(root, git(root, "rev-parse", "HEAD"));
+  });
+
+test("a new gateway test left off unit.list fails and is named, and passes once it is listed", () =>
+  withGuard((root, base) => {
+    write(root, "apps/mcp/test/fresh.test.mjs", REACHED_TEST);
+    const unlisted = precheck(root, base);
+    const output = unlisted.stdout + unlisted.stderr;
+    assert.notEqual(unlisted.status, 0, output);
+    assert.match(output, /every node:test file is listed in test\/unit\.list/);
+    assert.match(output, /test\/fresh\.test\.mjs/);
+    assert.match(output, /# fail 1\b/);
+
+    write(root, "apps/mcp/test/unit.list", `${readFileSync(join(root, "apps/mcp/test/unit.list"), "utf8")}test/fresh.test.mjs\n`);
+    const listed = precheck(root, base);
+    assert.equal(listed.status, 0, listed.stdout + listed.stderr);
+    assert.match(listed.stdout, /precheck tests: gateway — 2 of 4 test files reached, running 2/);
+  }));
+
+test("a change under apps/mcp/test runs the source guards whatever the cap, and a change to gateway source alone does not", () => {
+  const graph = gatewayGraph(REPO);
+  const pick = (changed) => selectGateway({ root: REPO, changed, graph }).tests;
+  // A deleted or unlisted test file, and the list itself: none is a test the graph knows.
+  for (const file of ["apps/mcp/test/notThere.test.mjs", "apps/mcp/test/unit.list"]) {
+    assert.deepEqual(pick([file]), [{ file: GATEWAY_GUARD, distance: 0 }]);
+  }
+  // Beside a source change that reaches many tests, it is the one a cap of 1 keeps.
+  const changed = ["apps/mcp/src/index.js", "apps/mcp/test/notThere.test.mjs"];
+  const reached = pick(changed);
+  assert.ok(reached.length > 1, "the source change reaches other tests");
+  assert.deepEqual(rankAndCap(reached, changed, 1).run, [GATEWAY_GUARD]);
+  assert.ok(!pick(["apps/mcp/src/tools/notes/setArea.js"]).some(({ file }) => file === GATEWAY_GUARD));
+});
+
+test("a change to anything the workspace object is built from counts the rows its requests read, whatever the cap", () => {
+  const rows = "apps/mcp/test/requestRows.workerd.test.mjs";
+  const graph = gatewayGraph(REPO);
+  const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, 1).run;
+  // The files behind the 2026-12-25 overload, and one the object reaches only through others.
+  for (const file of ["projectLadder.js", "accessRows.js", "treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/workspaceStore/${file}`]), [rows]);
+  assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => file === rows));
+});
 
 test("a docs-only change skips every suite and runs nothing", () =>
   withFixture((root, base) => {
@@ -273,6 +326,49 @@ test("convexStructureTests: a change to a Convex function module runs the creden
   assert.deepEqual(convexStructureTests(["apps/convex/functions/stagingStorage.ts"]), CONVEX_STRUCTURE_TESTS);
   assert.deepEqual(convexStructureTests(["apps/convex/__tests__/stagingStorage.test.ts", "docs/staging.md"]), []);
   for (const file of CONVEX_STRUCTURE_TESTS) assert.ok(existsSync(join(dirname(fileURLToPath(import.meta.url)), "..", file)), `${file} exists`);
+});
+
+test("scanTests: a change to the app's source runs every test that scans it, whatever the cap, and any other change runs none", () => {
+  const palette = "apps/mobile/__tests__/paletteDiscipline.test.ts";
+  const page = "apps/mobile/features/e2e/NewPage.tsx";
+  const picked = scanTests(REPO, [page]);
+  // The case that broke main: a colour named in a page nothing tests by import.
+  assert.ok(picked.includes(palette));
+  // It lists the folders inside @supa-media/testing, not in its own text: a route conflict would turn main red.
+  assert.ok(picked.includes("apps/mobile/__tests__/supa-framework.test.js"));
+  assert.ok(picked.length >= 25, `${picked.length} tests scan the app`);
+  assert.deepEqual(scanTests(REPO, ["apps/mobile/app/_layout.tsx"]), picked);
+  assert.deepEqual(scanTests(REPO, ["apps/mcp/src/index.js", "docs/staging.md", "apps/mobile/package.json", palette]), []);
+  const { run } = rankAndCap(picked, [page], 0, picked);
+  assert.deepEqual(run, picked);
+});
+
+test("scanTests: a new test that scans the app is covered as written, and the scan can't hide in a helper", () => {
+  assert.ok(scansApp('for (const name of readdirSync(join(__dirname, "..", "features"))) {}'));
+  assert.ok(!scansApp('import { Row } from "../features/design/Row";'));
+  const helpers = mobileTestFiles(REPO).filter((file) => !/\.test\.[a-z]+$/.test(file));
+  assert.ok(helpers.length > 0, "the mobile tests have helper files");
+  // The rule reads each test's own text, so a helper that lists folders would hide its tests from it.
+  assert.deepEqual(helpers.filter((file) => listsFolders(readFileSync(join(REPO, file), "utf8"))), []);
+});
+
+test("bundleTests: a change to a bundle's source alone runs that bundle's test, and an unrelated change runs neither", () => {
+  const [editor, map] = BUNDLE_TESTS.map(({ test }) => test);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/files/paths.ts"]), [editor]);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/map/live/agentKind.ts"]), [map]);
+  assert.deepEqual(bundleTests(REPO, ["apps/mobile/features/console/trash/TrashPage.tsx", "docs/staging.md"]), []);
+  // Every source counts, those outside apps/mobile too.
+  for (const { bundle, test: own } of BUNDLE_TESTS) {
+    const sources = bundleSources(readFileSync(join(REPO, bundle), "utf8"));
+    assert.ok(sources.length >= 6, `${bundle} lists its sources`);
+    for (const file of sources) assert.ok(bundleTests(REPO, [file]).includes(own), `${file} runs ${own}`);
+  }
+  assert.throws(() => bundleSources("export const BUNDLE_SOURCES = {};"), /no readable BUNDLE_SOURCES/);
+});
+
+test("rankAndCap: a test that must run is kept past the cap", () => {
+  const tests = ["t/a.test.mjs", "t/b.test.mjs", "t/must.test.mjs"];
+  assert.deepEqual(rankAndCap(tests, ["src/a.js"], 1, ["t/must.test.mjs"]), { run: ["t/a.test.mjs", "t/must.test.mjs"], left: 1 });
 });
 
 /** The fixture with an integration file, and the package manifest its watched paths come from. */

@@ -16,12 +16,14 @@ import { DomainFixture } from "./DomainFixture";
 import { MailFixture } from "./MailFixture";
 import { CommentCardFixture } from "./CommentCardFixture";
 import { MailFrameFixture, MailPageFixture } from "./MailPageFixture";
+import { OrgAppFixture } from "./OrgAppFixture";
 import { OrgPageFixture } from "./OrgPageFixture";
 import { AreaMailFixture } from "./AreaMailFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
 import { BotRunBoxFixture } from "./BotRunBoxFixture";
+import { BotRunOrderFixture } from "./BotRunOrderFixture";
 import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
@@ -47,6 +49,7 @@ import { PaletteResultsFixture } from "./PaletteResultsFixture";
 import { MeetingCardFixture } from "./MeetingCardFixture";
 import { MeetingJoinFixture } from "./MeetingJoinFixture";
 import { TranscriptionConsentFixture } from "./TranscriptionConsentFixture";
+import { TrashFixture } from "./TrashFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
@@ -69,6 +72,7 @@ import { RailFrameFixture } from "./RailFrameFixture";
 import { ShareDialogFixture } from "./ShareDialogFixture";
 import { VaultPanelFixture } from "./VaultPanelFixture";
 import { workingNow } from "./workingNowFixture";
+import { activityLines } from "./activityFixture";
 
 /**
  * Which fixture `/e2e-fixture` is showing, decided off the query.
@@ -83,6 +87,12 @@ import { workingNow } from "./workingNowFixture";
  * framework's own guardrails fail the build for it.
  */
 export interface FixtureParams {
+  /** `screen=org-app`: the app's own address, beside `view` (`OrgAppFixture`). */
+  team?: string | string[];
+  seat?: string | string[];
+  area?: string | string[];
+  /** `screen=bot-run-order` only: draws that one state of the row. */
+  case?: string | string[];
   /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. `screen=gmail-done`: see `GmailDoneFixture`. */
   state?: string | string[];
   /**
@@ -222,6 +232,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "mail-page") return first(params.frame) === "1" ? <MailFrameFixture at={first(params.at)} /> : <MailPageFixture at={first(params.at)} />;
   // The Org chart page beside the rail's org chart button, on a made-up company. See its own header.
   if (first(params.screen) === "org-page") return <OrgPageFixture at={first(params.at)} />;
+  // The Organization app, on a made-up company. See its own header.
+  if (first(params.screen) === "org-app") return <OrgAppFixture at={first(params.at)} address={{ view: first(params.view), team: first(params.team), seat: first(params.seat), area: first(params.area) }} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture write={first(params.at) === "write"} />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
@@ -233,6 +245,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "bot-picker") return <BotPickerFixture />;
   // The Run panel's Box row in each state (SUPA-241). See its own header.
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
+  // The Run order row in each state its mock draws (SUPA-359). See its own header.
+  if (first(params.screen) === "bot-run-order") return <BotRunOrderFixture {...(first(params.case) === undefined ? {} : { only: first(params.case)! })} />;
   // Bot cards and presence (agent mail v2, change 7): online, offline, paused, and each card's runtime and backup.
   if (first(params.screen) === "bot-presence") return <BotPresenceFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
   // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
@@ -251,6 +265,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // A sheet with its column menu, filters and choice cells. See its own header.
   if (first(params.screen) === "sheet") return <SheetFixture />;
   // The shared Banner and its callers. See its own header.
+  if (first(params.screen) === "trash") return <TrashFixture />;
   if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
   if (first(params.screen) === "meeting-card") return <MeetingCardFixture warn={first(params.warn)} at={first(params.at)} />;
@@ -319,6 +334,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
                 ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
               : first(params.at) === "working-now"
                 ? { data: workingNow }
+              : first(params.at) === "activity"
+                ? { data: activityLines }
               : first(params.at) === "empty-folder" || first(params.at) === "unshared-folder"
                 ? { data: (d: ConsoleData) => emptyFolder(d, first(params.at) === "empty-folder") }
                 : {}),

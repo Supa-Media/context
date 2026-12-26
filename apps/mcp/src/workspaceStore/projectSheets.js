@@ -191,8 +191,8 @@ export function projectSheets({ sql, now = Date.now }) {
         sql.exec(
           // Two live rows can name one path: the newest wins it, as `rowAt` reads it (a bare column beside MAX is that row's).
           `SELECT r.path FROM (
-             SELECT path, etag, MAX(at) FROM ws_rows
-             WHERE gone = 0 AND kind = 'file' AND path > ?
+             SELECT path, etag, MAX(at) FROM ws_rows INDEXED BY ws_rows_sheets
+             WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND path > ?
                AND (path = 'lifecycle.csv' OR path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv')
              GROUP BY path
            ) r LEFT JOIN ws_project_sheets s ON s.path = r.path

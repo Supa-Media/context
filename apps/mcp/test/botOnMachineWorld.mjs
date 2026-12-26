@@ -40,7 +40,6 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   const sql = sqlite();
   const accepted = [];
   const tex = [];
-  const perRun = flags.includes("bots.grant-per-run");
   const live = new Set();
   const calls = { minted: [], ended: [], saved: [], bound: [], retold: [], armed: 0 };
   const cards = { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER } }, ...given };
@@ -63,15 +62,14 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
         const handle = owner.replace(/^@/, "");
         if (!users[handle]) return null;
         calls.minted.push({ workspaceId, owner, bot, ...(long === true ? { long } : {}) });
-        // As the control plane keeps them: one a run with the flag, else one a bot, whose last token is the live one.
-        const accessToken = `${TOKEN}${handle}${perRun ? `.${calls.minted.length}` : ""}`;
-        if (!perRun) live.clear();
+        // As the control plane keeps them: one a run.
+        const accessToken = `${TOKEN}${handle}.${calls.minted.length}`;
         live.add(createHash("sha256").update(accessToken).digest("hex"));
         return { grant: { accessToken, workspaceId, expiresAt: clock.at + (long === true ? 120 : 60) * MINUTE, userId: users[handle] } };
       },
       botRunEnd: async (workspaceId, where) => {
         calls.ended.push({ workspaceId, ...where });
-        if (perRun && where.grants) for (const each of where.grants) live.delete(each);
+        if (where.grants) for (const each of where.grants) live.delete(each);
         else live.clear();
         return { status: "ended" };
       },

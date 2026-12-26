@@ -5,11 +5,11 @@ import {
   backupOnThisMac,
   progressLines,
   spaceLabel,
-  waitingForFullDiskAccess,
   whatsCopiedLines,
   downloadLine,
   whoseTexts,
 } from "../features/messagesBackup/view";
+import { waitingForFullDiskAccess } from "../features/messagesBackup/waiting";
 
 /**
  * What the console says about the Messages backup (boards approved by the

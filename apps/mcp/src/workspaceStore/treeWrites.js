@@ -10,7 +10,7 @@
  * itself beyond those: the gateway resolved them.
  */
 
-import { canSee } from "../privacy/engine.js";
+import { canSee, withoutOwnFolder } from "../privacy/engine.js";
 import { judgingSet } from "./accessWrite.js";
 import { judgeFor } from "./serve.js";
 import { noteErasedBots } from "./botStores.js";
@@ -33,10 +33,12 @@ const optional = (value, check) => value === undefined || check(value);
 const groupList = (value) => Array.isArray(value) && value.every((group) => typeof group === "string");
 const under = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 
-/** The caller's judge over the object's rules: `sees(path)`, as `serve.js` judges a read. Refuses a scope it does not know. */
+/** The caller's judge over the object's rules: `sees(path)`, as `serve.js` judges a read. Refuses a scope it does not know.
+ *  A bot's own folder is its run's to read, so no trash, restore or move is judged with it (`engine.js` `withoutOwnFolder`). */
 export function judgeOf(ctx, body) {
   if (body.scope !== "private" && body.scope !== "team") throw new WriteOpRefused("a write names its scope: private or team");
-  return judgeFor(ctx.rows, { scope: body.scope, groups: body.groups, audience: "member", userId: body.userId ?? null }, ctx.members ?? null);
+  const groups = Array.isArray(body.groups) ? [...withoutOwnFolder(new Set(body.groups))] : body.groups;
+  return judgeFor(ctx.rows, { scope: body.scope, groups, audience: "member", userId: body.userId ?? null }, ctx.members ?? null);
 }
 
 /** Refusals are `treeOps`' reasons, named as the wire names them (`NOT_FOUND`, `HIDDEN`, `CHANGED`, `INVALID`, `TAKEN`...). */

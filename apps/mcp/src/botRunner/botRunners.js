@@ -67,7 +67,7 @@ async function environmentRunner({ store, session, env, bot, card, picked, setti
  * then says so here, and a server with nothing signed in is offered for the tools Context adds a login for.
  */
 async function loginsAsked(card, { store, session, env, needs, readNote, listVault }) {
-  const read = await readForLogins(card, { store, session, readNote });
+  const read = await readForLogins(card, { store, session, env, readNote });
   if (read.skip) throw new Error("card unread");
   const logins = needs ? await loginsFor(store, read.environment, env, { list: listVault }) : null;
   return { version: read.version, environment: read.environment?.name ?? null, logins: logins !== null, loginTools: ["claude", "codex"].filter((tool) => logins?.[tool] !== undefined) };

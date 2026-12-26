@@ -14,7 +14,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
-import { memoryOf, pairedByService } from "./machineRoom.js";
+import { boxesRuns, memoryOf, pairedByService, worksAsOwn } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
 import { serveLogins } from "./loginRuns.js";
 import { serveMacCall } from "./macSockets.js";
@@ -62,7 +62,7 @@ function mintRunId() {
 function shown(store, machine) {
   const { publicKey: _key, ...rest } = machine;
   // What its runner can do, for the panel: "When I'm away" and bot runs need a runner that says so.
-  return { ...rest, canAway: machine.facts?.whenRule === true, canBots: pairedByService(machine) && machine.facts?.botRuns === true, asks: store.machines.pendingAsks(machine.id), online: store.machineSockets.online(machine.id), used: store.machines.used(machine.id), running: store.machines.liveRuns(machine.id).map((run) => ({ runId: run.runId, jobId: run.jobId, chat: run.chat, fromOwner: run.fromOwner, title: run.title ?? null, state: run.state, startedAt: run.startedAt })) };
+  return { ...rest, canAway: machine.facts?.whenRule === true, canBots: pairedByService(machine) && machine.facts?.botRuns === true, canKeepAll: boxesRuns(machine), asks: store.machines.pendingAsks(machine.id), online: store.machineSockets.online(machine.id), used: store.machines.used(machine.id), running: store.machines.liveRuns(machine.id).map((run) => ({ runId: run.runId, jobId: run.jobId, chat: run.chat, fromOwner: run.fromOwner, title: run.title ?? null, state: run.state, startedAt: run.startedAt })) };
 }
 
 /** The settings an assignment carries, or null when there are none (`machines/jobSettings.js` `computerJobSettingsOf`). */
@@ -82,7 +82,18 @@ function loginsOf(fields, bot) {
   const asked = fields.logins;
   if (bot === null || asked === null || typeof asked !== "object") return null;
   const { whose, ...sent } = asked;
-  return { sent, kept: { environment: fields.environment, version: fields.version, ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts } };
+  return { sent, kept: { environment: fields.environment, version: fields.version, ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos } };
+}
+
+/**
+ * The run as it goes to a box: its environment, and words that say what is there (`botRunner/boxEnvironment.js`). Only
+ * with its logins, and only to a runner that puts it there and holds the run to its network rule. Any other runner gets
+ * the words that say those were not applied.
+ */
+function inBox(fields, machine, logins) {
+  const { box } = fields;
+  if (!box || logins === null || machine.facts?.environments !== true) return { brief: fields.brief, system: fields.system, settings: fields.settings };
+  return { brief: box.brief ?? fields.brief, system: box.system ?? fields.system, settings: box.systemPrompt ? { ...fields.settings, systemPrompt: box.systemPrompt } : fields.settings, environment: box.environment };
 }
 
 function assign(store, fields) {
@@ -107,7 +118,7 @@ function assign(store, fields) {
     : { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
   // "Ask me first" is the owner's own yes, kept here: never a caller's word that it was given.
   const ask = bot !== null
-    ? { ...asked, bot, fromOwner: bot.ownerId === machine.ownerId, tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), logins: logins !== null }
+    ? { ...asked, bot, fromOwner: worksAsOwn(machine, bot.ownerId), tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), logins: logins !== null, starting: true }
     : node
       ? { ...asked, fromOwner: true, tool: fields.tool, folder: fields.kind === "turn" ? WORK_FOLDER : (fields.folder ?? WORK_FOLDER), computerUse: false }
       : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
@@ -128,6 +139,7 @@ function assign(store, fields) {
   const permission = fields.permission;
   // The gateway mints the id first when it mints the run's grant for it (`machines/jobRoutes.js`).
   const runId = typeof fields.runId === "string" && RUN_ID.test(fields.runId) ? fields.runId : mintRunId();
+  const words = inBox(fields, machine, logins);
   const frame = {
     type: "assign",
     runId,
@@ -138,7 +150,7 @@ function assign(store, fields) {
     folder: ask.folder,
     ...(typeof fields.repo === "string" ? { repo: fields.repo } : {}),
     permission,
-    brief: fields.brief,
+    brief: words.brief,
     doneWhen: fields.doneWhen ?? "",
     ...(typeof fields.advice === "string" ? { advice: fields.advice } : {}),
     ...(typeof fields.resumeSession === "string" ? { resumeSession: fields.resumeSession } : {}),
@@ -151,14 +163,15 @@ function assign(store, fields) {
     helpers: powers.helpers,
     computerUse: powers.computerUse,
     // Only to a runner that says it takes them: an older one refuses a field it does not know.
-    ...(machine.facts?.runSettings === true && runSettings(fields.settings) ? { settings: runSettings(fields.settings) } : {}),
+    ...(machine.facts?.runSettings === true && runSettings(words.settings) ? { settings: runSettings(words.settings) } : {}),
     // Only where `admit` said yes: a computer kept for this person's bots, whose runner says it takes them.
     ...(logins !== null ? { logins: logins.sent } : {}),
+    ...(words.environment ? { environment: words.environment } : {}),
     // Only to a runner that keeps a run to its size: any other refuses the field.
     ...(machine.facts?.sizedRuns === true ? { memoryMb: memoryOf(size) } : {}),
     // Only to a runner that says it takes bot runs (`admit` refused the others): an older one refuses the field.
     ...(!node && bot !== null && machine.facts?.botRuns === true ? { kind: "bot" } : {}),
-    ...(node ? { kind: fields.kind, ...(bot !== null ? { forBot: true } : {}), ...(typeof fields.system === "string" ? { system: fields.system } : {}) } : {}),
+    ...(node ? { kind: fields.kind, ...(bot !== null ? { forBot: true } : {}), ...(typeof words.system === "string" ? { system: words.system } : {}) } : {}),
   };
   // Never a bot's run sent as a plain job: a runner would give it a job's rules.
   if (bot !== null && !node && frame.kind !== "bot") return refused("runnerTooOld");
@@ -315,6 +328,8 @@ export async function serveMachineCall(store, op, fields) {
         const sent = (await answer.clone().json()).ok === true;
         // An offline machine's run ends here; an online one ends with the runner's result.
         if (!sent && store.machines.run(fields.runId)?.state !== "ended") store.machines.end(fields.runId, { outcome: "cancelled", error: "cancelled while offline" });
+        // So does one its computer never answered for: nobody waits on a laptop that sleeps (`acceptWait.js`).
+        if (sent) await store.machineSockets.stopping(fields.runId);
         // Stopping a turn or a helper that already ended, or ended just now, is done, not refused.
         return isNode(store.machines.run(fields.runId)?.kind) ? Response.json({ ok: true }) : answer;
       }

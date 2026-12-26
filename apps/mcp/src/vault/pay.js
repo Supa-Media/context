@@ -19,14 +19,22 @@
  * expiry menu refused the fill and once because the checkout timed out and was
  * rebuilt). A purchase may take a few fills; each spends one of the yes's
  * `FILLS_PER_YES`, and a different total, card, site or AI asks again.
+ *
+ * A yes belongs to the payment that first fills with it: a turn's, or a background job's, by the id Tex's code sends
+ * with its browser (`vault/agent/browserTyper.js`). It is kept until its thirty minutes end, its last fill spent
+ * included, and while it is, no other payment fills or asks about the same card, site and total. Nobody can tell a
+ * payment that failed from one that is slow, so the person is told to check with the shop.
+ * A different total there is asked about as ever, and for thirty minutes after a yes was used the question says to
+ * check with the shop too (`payUsed.js`).
  */
 
-import { createPending, findPending } from "../tools/approvals.js";
+import { addToSummary, createPending, findPending } from "../tools/approvals.js";
 import { recordChange } from "../activity/record.js";
 import { actorMayUse, belongsTo } from "./access.js";
 import { cardLabel } from "./card.js";
 import { changeMeta, readMeta } from "./entries.js";
 import { CHECK_SHOP, PAY_TRACE_MS, REFUSED_YES, askedInChat, countAnswer, isGroupTurn, namedOwn, needsFlag, payFlagOn, sameAsk } from "./groupPay.js";
+import { USED_LATELY, usedLately, withUse } from "./payUsed.js";
 
 import { VAULT_PAY } from "../../../../packages/shared/src/texContract/asks.cjs";
 
@@ -41,6 +49,8 @@ export const FILLS_PER_YES = 3;
 /** A refused fill. An earlier fill on the same yes may have paid already, so no line here says that nothing was paid. */
 const SAY = "This call filled nothing and nobody was asked. Tell them, in these words: ";
 const NOT_NOW = `I can't use a card for this right now. ${CHECK_SHOP}`;
+/** Said when a yes for the same card, site and total was already used. */
+const USED = `${SAY}"I've already used your yes for this payment, so I can't use the card for it again yet. ${CHECK_SHOP}"`;
 const UNNAMED = `${SAY}"${NOT_NOW} Otherwise, ask me again here if you have a Context account, or someone here who has one can ask me."`;
 
 /**
@@ -72,15 +82,21 @@ function askArgs(entryId, clientId, host, total) {
   return { vault_pay: { entry: entryId, client: clientId, host, total } };
 }
 
-/** The yes this turn may spend: this person's, for this AI, site and total, and given in this chat (null outside a group). */
-function yesFor(meta, { clientId, userId, host, total, chat, now }) {
-  const pay = Array.isArray(meta?.pay) ? meta.pay : [];
-  return (
-    pay.find(
-      (grant) =>
-        grant?.id === clientId && grant?.host === host && grant?.total === total && (grant?.chat ?? null) === chat && Number(grant?.left) > 0 && belongsTo(grant, userId, meta) && Number(grant?.until) > now,
-    ) ?? null
+/** A yes some payment has filled with. */
+const isUsed = (grant) => typeof grant?.payment === "string";
+
+/**
+ * The yes this turn may spend: this person's, for this AI, site and total, and given in this chat (null outside a
+ * group). `used`: one was already used, by another payment or to its last fill, so none may be spent or asked for. A
+ * used one is looked for first, whatever other yes there is.
+ */
+function yesFor(meta, { clientId, userId, host, total, chat, payment, now }) {
+  const theirs = (Array.isArray(meta?.pay) ? meta.pay : []).filter(
+    (grant) => grant?.id === clientId && grant?.host === host && grant?.total === total && (grant?.chat ?? null) === chat && belongsTo(grant, userId, meta) && Number(grant?.until) > now,
   );
+  const used = theirs.filter(isUsed);
+  if (used.some((grant) => grant.payment !== payment || !(Number(grant.left) > 0))) return { used: true, grant: null };
+  return { used: false, grant: used[0] ?? theirs.find((grant) => Number(grant.left) > 0) ?? null };
 }
 
 /**
@@ -91,9 +107,9 @@ function yesFor(meta, { clientId, userId, host, total, chat, now }) {
  * armed only when the turn's answer texts it whole (`textedApprovals.js`).
  * `appOnly`: a texted turn whose card is saved in another workspace, so the
  * yes is given in the app and no text can give it; the message says so, and
- * where the question is.
+ * where the question is. `payment` is the id of the payment this fill is part of, or null when the caller names none.
  */
-export async function payAllowed(store, { entryId, meta, host, total, asks = null, appOnly = false, now = Date.now() }) {
+export async function payAllowed(store, { entryId, meta, host, total, asks = null, appOnly = false, payment = null, now = Date.now() }) {
   const actor = store?.actor ?? {};
   const clientId = typeof actor.clientId === "string" && actor.clientId.length > 0 ? actor.clientId : null;
   if (clientId === null) return { allowed: false, message: "This connection can't be asked about, so Context will not fill a card for it." };
@@ -110,21 +126,35 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
     return { allowed: false, message: `${SAY}"I can't use that card in a group chat yet. ${CHECK_SHOP}"` };
   }
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
-  if (yesFor(meta, { clientId, userId, host, total, chat, now })) {
+  const which = { clientId, userId, host, total, chat, payment, now };
+  const yes = yesFor(meta, which);
+  if (yes.used) return { allowed: false, message: USED };
+  if (yes.grant) {
     // One fill spent before the card is typed, on condition nobody spent it
     // first: of two fills racing on a yes's last fill, only the one whose write lands goes.
     let left = 0;
+    let used = false;
     const spent = await changeMeta(store, store.encryptionKey, actor.workspaceId, entryId, (fresh) => {
-      const mine = yesFor(fresh, { clientId, userId, host, total, chat, now });
+      const found = yesFor(fresh, which);
+      used = found.used;
+      const mine = found.grant;
       if (!mine) return null;
       left = Number(mine.left) - 1;
       const rest = fresh.pay.filter((grant) => grant !== mine && Number(grant?.until) > now);
-      return { ...fresh, pay: left > 0 ? [...rest, { ...mine, left }] : rest };
+      // One a payment has filled with is kept to its end; one no payment named is gone with its last fill.
+      const payUsed = withUse(fresh, which);
+      if (payment !== null) return { ...fresh, payUsed, pay: [...rest, { ...mine, left, payment }] };
+      return { ...fresh, payUsed, pay: left > 0 ? [...rest, { ...mine, left }] : rest };
     });
     if (spent.meta != null) return { allowed: true, left };
+    if (used) return { allowed: false, message: USED };
   }
   const args = askArgs(entryId, clientId, host, total);
-  let waiting = (await findPending(store, { name: "vault_list", args, userId, match: (record) => sameAsk(record, askedIn), now }))?.record ?? null;
+  // Read afresh: a yes may have been used since this call read the card.
+  const warned = usedLately((await readMeta(store, store.encryptionKey, actor.workspaceId, entryId)) ?? meta, which);
+  const found = await findPending(store, { name: "vault_list", args, userId, match: (record) => sameAsk(record, askedIn), now });
+  // One raised before that yes was used gains the words. If it was answered or changed meanwhile, a new one is raised.
+  let waiting = found !== null && warned && !found.record.summary.endsWith(USED_LATELY) ? await addToSummary(store, found, USED_LATELY) : (found?.record ?? null);
   if (!waiting) {
     const client = texted ? "Tex" : typeof actor.client === "string" && actor.client ? actor.client.slice(0, 80) : "An AI";
     const raised = await createPending(store, {
@@ -133,7 +163,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
       actor,
       tier: "private",
       scopes: [],
-      widening: { summary: `let ${client} pay ${total} with your ${cardLabel(meta)} on ${host}`, audience: "outside" },
+      widening: { summary: `let ${client} pay ${total} with your ${cardLabel(meta)} on ${host}${warned ? `. ${USED_LATELY}` : ""}`, audience: "outside" },
       workspaceId: actor.workspaceId,
       texting: texted,
       armed: false,
@@ -153,6 +183,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
       allowed: false,
       message:
         `The person is being asked by text to allow paying ${total} with ${cardLabel(meta)} on ${host}; the gateway adds the question to your answer. ` +
+        (warned ? "The question also tells them to check with the shop first, because a yes for this card there was used in the last 30 minutes. " : "") +
         "Tell them what you are buying, and stop here. When they say yes, you'll be told to fill the card again; that one yes covers this purchase, refills included, while the total stays the same.",
     };
   }
@@ -171,7 +202,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   }
   return {
     allowed: false,
-    message: `${waitingFor}Tell them what you are buying and the total, and where to approve it: ${where}; then fill the card again. No answer in 10 minutes means no.`,
+    message: `${waitingFor}Tell them what you are buying and the total, and where to approve it: ${where}; then fill the card again. No answer in 10 minutes means no.${warned ? ` Also tell them, in these words: "${USED_LATELY}"` : ""}`,
   };
 }
 
@@ -218,7 +249,9 @@ export async function grantPay(store, record, { userId, now = Date.now() }) {
     repeated = askId !== null && answered.some((ask) => ask.id === askId);
     if (repeated) return null;
     const rest = (Array.isArray(fresh.pay) ? fresh.pay : []).filter((grant) => Number(grant?.until) > now);
-    return { ...fresh, pay: [...rest, { id: clientId, host, total, left: FILLS_PER_YES, until: now + PAY_TTL_MS, by: userId, ...(group ? { chat } : {}) }].slice(-20), payAsks: askId === null ? answered : [...answered, { id: askId, until: Math.max(Number(record.expires_at) || now + PAY_ASK_TTL_MS, group ? now + PAY_TRACE_MS : 0) }], updatedAt: now };
+    // The twenty newest, and every used one until its time is up, however many came after it.
+    const unused = rest.filter((grant) => !isUsed(grant)).slice(-19);
+    return { ...fresh, pay: [...rest.filter(isUsed), ...unused, { id: clientId, host, total, left: FILLS_PER_YES, until: now + PAY_TTL_MS, by: userId, ...(group ? { chat } : {}) }], payAsks: askId === null ? answered : [...answered, { id: askId, until: Math.max(Number(record.expires_at) || now + PAY_ASK_TTL_MS, group ? now + PAY_TRACE_MS : 0) }], updatedAt: now };
   });
   if (repeated) return { ok: false, text: "That one was already answered." };
   if (changed.meta == null) return { ok: false, text: "That card changed just now. Try again." };

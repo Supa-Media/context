@@ -8,6 +8,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { texLedger } from "../src/texStore/ledger.js";
+import { durableSql } from "./texStoreFixture.mjs";
 import { pageName, pageWritten, pagesView } from "../src/http/texPage/pages.js";
 
 const tool = (seq, name, args, ok = true) => ({ seq, kind: "tool", name, args, ok, at: 1_700_000_000_000 + seq });
@@ -56,4 +58,16 @@ test("reads back through the ledger a page at a time", async () => {
 test("a page's name is its file name in words", () => {
   assert.equal(pageName("projects/100-person-concert.page.md"), "100 person concert");
   assert.equal(pageName("a/sunday_services.page.md"), "Sunday services");
+});
+
+// 2026-12-25: tool results loaded only to be thrown away. Sabotage: drop `slim`, or `keepArgs`, and this fails.
+test("over the real ledger it finds the page and never loads what a tool answered", async () => {
+  const ledger = texLedger(durableSql());
+  const call = (id, name, args) => ({ id, kind: "tool", name, args, ok: true, result: "what the tool answered" });
+  ledger.append("texts", [call("w1", "write", { path: "trips/lisbon.page.md" }), call("w2", "write_note", { path: "b/venues.page.md" }), call("f1", "fetch", { id: "a.md" })]);
+  const loaded = [];
+  const spy = { read: async (...args) => { const answer = ledger.read(...args); loaded.push(answer); return answer; } };
+  const { pages } = await pagesView(spy, "texts", "nora");
+  assert.deepEqual(pages.map((page) => page.path), ["b/venues.page.md", "trips/lisbon.page.md"]);
+  assert.ok(!JSON.stringify(loaded).includes("what the tool answered"));
 });

@@ -5,6 +5,7 @@
  */
 
 import { toolWriteSheetRows } from "./notes/sheetRows.js";
+import { rulesForMoves } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { historyWriteRefusal } from "../../../../packages/shared/src/texContract/chatHistoryPath.cjs";
 import { toolDefinitions } from "./registry.js";
@@ -208,6 +209,18 @@ export async function callTool(name, args, store, scope, options = {}) {
       oriented = Object.create(oriented);
       oriented.orientCheckOnce = true;
     }
+    // On for everyone; only its rollback is marked, so a store nobody marked is judged the new way (`orient/boundAs.js`).
+    if (name === "orient" && !flagOn(options.session, "mcp.orient-card-answer")) {
+      oriented = Object.create(oriented);
+      oriented.orientCardAnswerOff = true;
+    }
+    // On for everyone too: off, a check-in marks a handover notice told as it reads it, shown or not (SUPA-380).
+    // `noticeFlags` is the caller's session (`session.js`). `orient` is handed no `options.session` from there, so
+    // the other flags read here are off over MCP; passing this one alone leaves them as they are.
+    if (name === "orient" && !flagOn(options.noticeFlags ?? options.session, "mcp.handover-told-after")) {
+      oriented = Object.create(oriented);
+      oriented.orientToldOnRead = true;
+    }
     const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
@@ -370,16 +383,18 @@ async function runTool(name, args, store, scope, options = {}) {
       });
     case "related_notes":
       return toolRelatedNotes(store, scope, rules, overrides, args);
+    // A move is judged without a bot's own folder (`privacy/engine.js` `rulesForMoves`): it reads what is private there,
+    // and moving that to a team folder would publish it.
     case "archive_note":
       // A position's records move only for whoever may write them (`positionMemorySave.js`), here and in every move.
       if ((memoryMove = await positionMemoryMove(store, [args.path]))) return toolError(memoryMove.refusal);
-      return toolArchiveNote(store, scope, rules, overrides, args.path, args.expected_etag);
+      return toolArchiveNote(store, scope, rulesForMoves(rules), overrides, args.path, args.expected_etag);
     // A move may not start a folder in the bots folder that is nobody's (`notes/botsRoot.js`).
     case "move_note":
       if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination])) ??
-        toolMoveNote(store, scope, rules, overrides, args.source, args.destination, args.expected_source_etag)
+        toolMoveNote(store, scope, rulesForMoves(rules), overrides, args.source, args.destination, args.expected_source_etag)
       );
     case "move_notes":
       if ((memoryMove = await positionMemoryMove(store, Array.isArray(args.moves) ? args.moves.flatMap((move) => [move?.source, move?.destination]) : [])))
@@ -387,16 +402,16 @@ async function runTool(name, args, store, scope, options = {}) {
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [])) ??
         (args.dry_run === true
-          ? toolMoveNotes(store, scope, rules, overrides, args.moves, true)
-          : toolMoveNotes(store, scope, rules, overrides, args.moves, false))
+          ? toolMoveNotes(store, scope, rulesForMoves(rules), overrides, args.moves, true)
+          : toolMoveNotes(store, scope, rulesForMoves(rules), overrides, args.moves, false))
       );
     case "move_folder":
       if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination], true)) ??
         (args.dry_run === true
-          ? toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, true)
-          : toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, false))
+          ? toolMoveFolder(store, scope, rulesForMoves(rules), overrides, args.source, args.destination, true)
+          : toolMoveFolder(store, scope, rulesForMoves(rules), overrides, args.source, args.destination, false))
       );
     // A list's folders in one object transaction (`moveItems.js`): only the gateway's own fan-out asks it.
     case "move_folders":
@@ -405,7 +420,7 @@ async function runTool(name, args, store, scope, options = {}) {
         return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [], true)) ??
-        toolMoveFolderBatch(store, scope, rules, overrides, args.moves)
+        toolMoveFolderBatch(store, scope, rulesForMoves(rules), overrides, args.moves)
       );
     // `archive_chat` is the name this tool shipped under, and a client holding
     // a cached tool list is still calling it. It is no longer *listed* — the

@@ -8,6 +8,7 @@
 //  4. `judge.sees`, the bot's own ask or the review check dropped from `looks.js` → "a bot can't mark its own ask" fails.
 //  5. The `seen` check dropped from `outcomeOf` → "an ask reads as not looked at" fails.
 //  6. Any `from` taken in `serveAsksLeave` → "a connection that is several bots says which" fails.
+//  7. `kind <> 'ack'` dropped from `askNow` → "an acknowledgement in the thread" fails; `lastAt` left out of `outcomeOf` → the same.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -75,9 +76,20 @@ test("it is the page's own list, each ask with its facts", async () => {
   assert.equal(tent.facts.last_at, Date.parse(at(9)));
   assert.equal(tent.facts.last_text, "Still waiting.");
   assert.equal(mine.you.find((ask) => ask !== tent).facts.last_text, null, "an ask nobody wrote under says its words once");
+  assert.equal(tent.facts.asked, "See projects/tent/ first, and FAIR-9.", "the ask's own words, not the newest line's");
   assert.equal(tent.facts.asker_waiting, true);
   assert.equal(tent.facts.asker_gone, false);
   assert.equal(tent.facts.age_days, 0);
+});
+
+test("an ask still says its words with more than ten newer messages under it", async () => {
+  const w = await office();
+  const later = Array.from({ length: 12 }, (_, n) => line(at(10 + n), "planner", "role:pos-1", `Nudge ${n}.`, { re: at(2) })).join("\n");
+  await w.space.put(idOf(1), w.notes[MAIL].replace("Still waiting.\n", `Still waiting.\n${later}\n`));
+  const tent = w.list(ADA).you.find((ask) => ask.topic === "Tent");
+  assert.ok(tent.facts.messages > 10, "the ask is past the newest ten");
+  assert.equal(tent.facts.last_text, "Nudge 11.");
+  assert.equal(tent.facts.asked, "See projects/tent/ first, and FAIR-9.");
 });
 
 test("the projects an ask names say whether they are finished, by id and by folder", async () => {
@@ -140,6 +152,21 @@ test("an ask reads as not looked at until the assistant leaves it, and again onc
   assert.equal(w.leave(SCRIBE, [tent], { seen: Date.parse(at(11)) }).results[0].outcome, "newer");
   assert.equal(lookedAt(w.list(ADA), "Tent"), null);
   assert.equal(w.leave(SCRIBE, [tent], { seen: Date.parse(at(12)) }).results[0].outcome, "left");
+});
+
+test("an acknowledgement in the thread, such as the assistant's own that it passed the ask on, leaves the look standing", async () => {
+  const w = await office();
+  w.store.mailBots.bind("g-scribe", { bot: "scribe", name: "Scribe" });
+  const tent = idFor(w.list(ADA), "Tent");
+  const say = (...lines) => w.space.put(idOf(1), w.notes[MAIL].replace("Still waiting.\n", `Still waiting.\n${lines.map((each) => `${each}\n`).join("")}`));
+  w.leave(SCRIBE, [tent], { why: "Yours to decide" });
+  const ack = line(at(12), "scribe", "planner", "Passed on.", { re: at(2), kind: "ack" });
+  await say(ack);
+  assert.equal(w.space.threads(idOf(1)).at(-1).last_at, Date.parse(at(12)), "the line landed");
+  assert.equal(lookedAt(w.list(ADA), "Tent")?.why, "Yours to decide");
+  assert.equal(w.leave(SCRIBE, [tent], { seen: Date.parse(at(11)) }).results[0].outcome, "newer", "yet a list read before it is still behind");
+  await say(ack, line(at(13), "planner", "role:pos-1", "It rained.", { re: at(2) }));
+  assert.equal(lookedAt(w.list(ADA), "Tent"), null, "a line that says something does end it");
 });
 
 test("a person's own app names itself, and a connection that is several bots says which", async () => {

@@ -10,21 +10,31 @@ decrypted in the gateway, at request time, and is never on a device. The compute
 certain websites to `POST /machines/out` (any method), and Context adds the login, sends the request on and streams the answer
 back (`apps/mcp/src/http/loginOut.js`). The assignment names those websites and nothing more (`logins`).
 
-It is off for everyone (`bots.computer-logins`), and is nothing without `bots.dedicated-computers` and
-`bots.grant-per-run`. It stays off until Bug Basher has passed it in writing.
+It is off for everyone (`bots.computer-logins`), and is nothing without `bots.dedicated-computers`.
+It stays off until Bug Basher has passed it in writing.
 
 ## Who may use one
 
 - **Only the person who saved it, on their own computer, for their own bots.** The computer must be marked as kept for its
-  owner's bots, which only that owner can do in the app. In a shared workspace a colleague's login for an environment of the
+  owner's bots, which only that owner can do in the app. A server that gives each run its own box may be kept for every bot
+  of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there still
+  gets its own person's logins alone. In a shared workspace a colleague's login for an environment of the
   same name is neither named nor opened.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
   again. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
-  the approval is taken from the app's own session alone. The run is built from the words that were hashed, never from a
+  the approval is taken from the app's own session alone. A server that boxes each run asks for it whatever the switches
+  say: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
+- **The approval says what it lets a bot do, and can be taken back.** The bot's panel has a Logins row, for its own person
+  alone and only while this is on. It names every website a run may use a login for, says a run may do there whatever the
+  login allows, names each GitHub repository of the environment and what the bot may do there with Context's own access, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of
+  the two notes changed since: the approval keeps a hash of each beside the one it is checked by, and no rule reads those
+  two. Taking it back stops new runs there and ends the logins of one going now;
+  only the person can, in the app, and it works with the switch off or the card gone
+  (`apps/mobile/__tests__/botLogins.test.ts`, `apps/mcp/test/loginRuns.test.mjs`).
 - **One environment to a computer.** The first login run fixes it; taking the mark off clears it. A bot of another
-  environment waits.
+  environment waits. A server kept for every bot is the exception: each run there is in its own box.
 - **Never beside somebody else's work.** The computer can't be lent, to a chat or to other people's bots, while such a run is
   on it, even if the mark was just taken off.
 
@@ -36,8 +46,11 @@ a one-use number and the hash of the run's own Context grant. So a copied pairin
 works once, and one run can't speak for another. The run must be live on that computer and before its deadline. The gateway then
 resolves the run's grant itself, and it must be that person's and that bot's.
 
-**Access ends with the run.** While an answer streams, the object is asked again every 15 seconds, and the answer is cut once
-the run is over, the mark is gone or the approval was taken back. At the run's deadline it is cut at once. **Stop ends the
+**Access ends with the run.** While an answer streams, the object is asked without a break, each question held until the answer
+is no (`loginRuns.js` `live`), and the answer is cut within a second or two once the run is over, the mark is gone or the
+approval was taken back (every 15 seconds until 2026-12-25). At the run's deadline it is cut at once. The program is told: an
+event stream ends with an error event, and an answer of a known length comes up short of it. One of no known length goes to the runner in pieces with an end of
+their own (`forwarder/pieces.rs`, from runner 0.3.1), and one without that end is an error to the program. **Stop ends the
 logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
 ## Where a login may go, and what comes back
@@ -64,6 +77,27 @@ account (its conversations, settings, apps and plugins) is refused.
 **Turning sign-ins off reaches computers too.** With `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off`, no new run is offered an
 environment's Claude or ChatGPT sign-in and a run already going gets none for its next request. Saved keys go on working.
 
+**GitHub** (`apps/mcp/src/http/githubOut.js`). A run gets it when its environment lists repositories and the bots' GitHub App is
+for its workspace. Context makes the App's token for exactly those repositories, so GitHub itself refuses any other, keeps it in
+memory for ten minutes and never sends it to the computer. The list is the one its person approved: it is kept with the run, and
+a changed one needs approving again. Whether GitHub is offered at all is part of what they approve (the hash is `v2` since), so a
+yes from before a workspace had it doesn't cover it. Whether the App is for the workspace is also asked on every request, before a
+kept token is used.
+The workspace objects' own Worker decides whether a run starts, so it has to read the same answer: it is told that the App is
+there (`BOT_GITHUB_ON`) and never given its key.
+
+- github.com: git's own three addresses of those repositories get the token. Any other page may be read as a stranger reads it,
+  with no login, so a public repository can still be cloned and a release downloaded.
+- api.github.com: the parts of a repository a bot works with (its files, branches, issues, pull requests, checks, releases and
+  Actions runs), GraphQL, which `gh` uses, and search. The App's own rights hold there too: it has none to issues today. Its keys, hooks, people, settings, secrets and runners are refused, and
+  so are GitHub's addresses that make a token. GraphQL is one address, so there only the token's own rights hold a run back.
+- A GitHub key a person saved for themselves is never used: it may reach far more than the environment's repositories.
+- A download of a private archive, a run's log or an artifact is answered with GitHub's own short-lived link. That link does
+  reach the computer, and works for whoever has it until it runs out.
+- A push may change the workflow files of those repositories, as in the cloud.
+- Not yet: Git LFS and uploading a release's files. In JavaScript alone, looking a clone through for the token took about 18 ms
+  a megabyte on a developer's machine, so a clone of a gigabyte or more should be tried before it is relied on.
+
 **Nothing that passes is kept.** No address, header, body or answer is written or logged: only ids, which kind of login, how it
 ended and the website's status. The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
 a header with "token" in its name, which Cloudflare leaves out of its logs.
@@ -74,7 +108,7 @@ a header with "token" in its name, which Cloudflare leaves out of its logs.
   the bot may use what the run uses. It can't take the login away with it. Accepted for the owner's own bots alone.
 - **It does not judge what a bot reads.** Notes beside the card, such as its MEMORY.md, are not part of the approval. A bot that is
   talked into something can use its logins for it until its run ends, as it can in the cloud.
-- **Not in the first version:** GitHub and Antigravity.
+- **Not in the first version:** Antigravity.
 
-Reversing any of this fails `loginRuns.test.mjs`, `loginOut.test.mjs` or `loginCodex.test.mjs`; each check there was broken on purpose and seen to
+Reversing any of this fails `loginRuns.test.mjs`, `loginOut.test.mjs`, `loginCodex.test.mjs` or `loginGithub.test.mjs`; each check there was broken on purpose and seen to
 fail.

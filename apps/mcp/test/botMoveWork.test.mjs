@@ -47,13 +47,13 @@ test("a bot on our own models is on Tex from its next run", async () => {
   assert.match(over.next, /takes it back/);
 });
 
-test("the way back is open with the flag off; the way over is not", async () => {
+test("the way back to the runner is open to a person with no flag at all, and so is the way over", async () => {
   const w = await world();
   const session = own({ flags: [] });
   assert.equal((await mcp(w, session, { op: "move", bot: "ledger", to: "runner" })).system, "runner");
-  const text = await w.read(PATH);
-  assert.match((await mcp(w, session, { op: "move", bot: "ledger", to: "tex" })).refused, /aren't on for you/);
-  assert.equal(await w.read(PATH), text);
+  assert.match(await w.read(PATH), /^system: runner$/m);
+  assert.equal((await mcp(w, session, { op: "move", bot: "ledger", to: "tex" })).system, "tex");
+  assert.match(await w.read(PATH), /^system: tex$/m);
 });
 
 test("a bot Context doesn't run can't be moved to Tex", async () => {
@@ -93,6 +93,16 @@ test("only the owner's own connection moves a bot or acts on its work", async ()
   assert.equal((await runAct({ op: "move", bot: "ledger", to: "runner" }, w.as(app), app, {}, { consoleDoor: true }))[0].system, "runner", "with no runner bound at all");
 });
 
+test("a group chat never reads a bot's work list, even where its session names the bot's owner", async () => {
+  const w = await world();
+  const asked = [];
+  w.store.env = { TEXTING: { botWork: async (body) => (asked.push(body), { ok: true, list: LIST }) } };
+  const ask = { op: "work", bot: "ledger" };
+  assert.match((await mcp(w, own({ actorClientId: "context_texts_group", texChatId: "c1" }), ask)).refused ?? "", /^refused.*group chat/s);
+  assert.deepEqual(asked, [], "Tex is never asked");
+  assert.equal((await mcp(w, own(), ask)).threads.length, 1, "the owner's own connection reads it");
+});
+
 test("the work list is asked of Tex by ids alone and read as the contract reads it", async () => {
   const w = await world();
   const session = own();
@@ -124,8 +134,6 @@ test("the work list says why, and never says done when it can't tell", async () 
   assert.match(await say(async () => { throw new Error("gone"); }), /may have been done/);
   w.store.noteIdAt = async () => null;
   assert.match(await say(async () => ({ ok: true, list: LIST })), /couldn't be reached/, "with no id there is no list to name");
-  const off = await mcp(w, own({ flags: FLAGS.filter((flag) => flag !== "bots.work-list") }), { op: "work", bot: "ledger" });
-  assert.match(off.refused, /aren't on for you/);
   const runner = await world({ notes: { [PATH]: card({ system: "runner" }) } });
   assert.match((await mcp(runner, own(), { op: "work", bot: "ledger" })).refused, /doesn't run on Tex/);
 });

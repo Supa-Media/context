@@ -84,7 +84,7 @@ export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const save = async () => {
     const amount = Number(typed.trim().replace(/^\$/, ""));
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000) return setProblem("A daily limit is dollars, more than $0 and up to $1000.");
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 5000) return setProblem("A daily limit is dollars, more than $0 and up to $5000.");
     setBusy(true);
     const why = await onLimit(amount);
     setBusy(false);

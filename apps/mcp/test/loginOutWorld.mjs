@@ -17,7 +17,7 @@ import { protocol } from "./machineWorld.mjs";
 import { logged, sessionOf, world as noteSide } from "./texBotWorld.mjs";
 
 export { logged, removeNetworkSecret };
-export const FLAGS = ["bots.own-computers", "bots.dedicated-computers", "bots.grant-per-run", "bots.computer-logins"];
+export const FLAGS = ["bots.own-computers", "bots.dedicated-computers", "bots.computer-logins"];
 export const KEPT = { bots: "mine", dedicated: true };
 export const CLAUDE = `sk-ant-oat01-nora-${"b".repeat(40)}`;
 export const SITE = `site-key-${"d".repeat(30)}`;
@@ -33,11 +33,11 @@ export const b64url = (value) => Buffer.from(value).toString("base64url");
 /** A ChatGPT sign-in, of the shape the gateway reads its end from. */
 export const chatgptOf = (label, days = 5) => ({ access_token: `e30.${b64url(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + days * 86400, label }))}.synthetic-${label}`, refresh_token: `rt-${label}-${"f".repeat(30)}`, account_id: `acct-${label}` });
 
-/** `chatgpt`: Nora's ChatGPT sign-ins, and `runner` the bot runner's binding they leave through. `signIn`, `site`: whether Nora saved a Claude sign-in and a website's key. Ade always saved one of their own. */
-export async function loginWorld({ signIn = true, site = true, flags = FLAGS, facts = {}, approved = true, settings = KEPT, chatgpt = [], runner = undefined, more = {} } = {}) {
+/** `chatgpt`: Nora's ChatGPT sign-ins, and `runner` the bot runner's binding they leave through. `signIn`, `site`: whether Nora saved a Claude sign-in and a website's key. Ade always saved one of their own. `object`: what the workspace objects' own Worker is given, where that isn't what the gateway has (`more`). */
+export async function loginWorld({ signIn = true, site = true, flags = FLAGS, facts = {}, approved = true, settings = KEPT, chatgpt = [], runner = undefined, more = {}, object = null, repos = [] } = {}) {
   const env = runner === undefined ? { ...ENV, ...more } : { ...ENV, ...more, BOT_RUNNER: { fetch: async (url, init) => (new URL(url).hostname === "bot-runner" ? Response.json({ state: "idle" }) : await runner(url, init)) } };
-  const notes = { [CARD]: cardText(), [PROD]: "---\nnetwork: allowlist\nhosts: [api.example.org]\n---\n\n## Setup\n\n```sh\necho hello\n```\n" };
-  const m = machineSide({ env, flags, cards: { ledger: { path: CARD, slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod" } } } });
+  const notes = { [CARD]: cardText(), [PROD]: `---\nnetwork: allowlist\nhosts: [api.example.org]\n${repos.length > 0 ? `repos: [${repos.join(", ")}]\n` : ""}---\n\n## Setup\n\n\`\`\`sh\necho hello\n\`\`\`\n` };
+  const m = machineSide({ env: object === null ? env : { ...ENV, ...object }, flags, cards: { ledger: { path: CARD, slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod" } } } });
   const b = await noteSide();
   const session = (handle, client = "context_bot_runner_ledger", more = {}) => sessionOf({ workspaceId: WS, actorUserId: users[handle], actorClientId: client, flags, ...more });
   const as = (handle) => b.as(session(handle), `@${handle}`);
@@ -50,9 +50,10 @@ export async function loginWorld({ signIn = true, site = true, flags = FLAGS, fa
   m.gate.listVault = () => listMeta(b.store, b.store.encryptionKey, WS);
   const objects = { machines: m.machines, machineSockets: m.sockets };
   const callWorkspace = async (_env, _workspace, op, fields) => await (await serveMachineCall(objects, op, fields)).json();
-  const app = (ask, { person = true, handle = "nora" } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), {}, { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" }, {
+  const app = (ask, { person = true, handle = "nora", flags: on = flags, card = { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" } } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console", { flags: on }), env, card, {
     person,
     readNote: m.gate.readNote,
+    list: m.gate.listVault,
     callWorkspace,
     computers: async (fields) => {
       const answer = await (await m.computers.serve(fields)).json();
@@ -116,7 +117,7 @@ export async function loginWorld({ signIn = true, site = true, flags = FLAGS, fa
         return got;
       });
       const held = lines.join("\n");
-      for (const never of ["backend-api", "acct-", "synthetic-", CLAUDE, SITE, ADES, PRIVATE, TOKEN, "cmg_", "example.org", "/v1/", "x-out"]) assert.ok(!held.includes(never), `the log holds ${never}`);
+      for (const never of ["backend-api", "acct-", "synthetic-", "ghs_", "acme", CLAUDE, SITE, ADES, PRIVATE, TOKEN, "cmg_", "example.org", "/v1/", "x-out"]) assert.ok(!held.includes(never), `the log holds ${never}`);
       return { status: response.status, state: response.headers.get("x-context-out"), code: response.headers.get("x-context-out") === "refused" ? JSON.parse(text).error : null, text, response, tries, spent, lines };
     },
   };

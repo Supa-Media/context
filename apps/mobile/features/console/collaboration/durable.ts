@@ -6,6 +6,7 @@ import { applyTextDiff, applyTextEdits } from "./textEdits";
 import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, isSnapshotOf, keptOver, typedOver, type Recovery } from "./offlineDraft";
 import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { mintFor } from "./mintFor";
+import { maySend } from "../../offline/filed";
 import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
@@ -939,6 +940,7 @@ export class DurableCollaborationController {
   /** The app read the note while sync could not (`replacedNote.ts`): another note at this path is taken up at once. */
   private readonly answered = async (note: NoteNow): Promise<void> => {
     await this.whenLoaded;
+    if (!maySend(this.store)) return;
     // Synced, it hears of another note itself, and a read out since before then may be the older of the two.
     if (!this.stopped && this.statusState !== "saved" && isOfAnother(this.record, note.documentId)) await this.adoptGeneration(note, true);
   };
@@ -979,10 +981,12 @@ export class DurableCollaborationController {
   private async authorized(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
     const token = await mintFor(this.store, this.options.transport);
     try {
-      return await this.options.transport.request(token, body);
+      const response = await authorized(this.store, this.options.transport, body, () => this.stopped);
+      this.refused = false;
+      return response;
     } catch (error) {
-      if (!(error instanceof Error && error.message === "401") || this.stopped) throw error;
-      return await this.options.transport.request(await mintFor(this.store, this.options.transport, token), body);
+      this.refused = isSyncRefused(error);
+      throw error;
     }
   }
 

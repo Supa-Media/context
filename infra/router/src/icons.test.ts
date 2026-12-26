@@ -73,9 +73,9 @@ describe("the home page a search engine reads", () => {
     expect(block).not.toBeNull();
     const data = JSON.parse(block![1]!) as { "@graph": Array<Record<string, unknown>> };
     const site = data["@graph"].find((node) => node["@type"] === "WebSite")!;
-    expect(site.name).toBe("Context.LC");
+    expect(site.name).toBe("Context");
     expect(site.url).toBe("https://context.lc/");
-    expect(home).toContain('<meta property="og:site_name" content="Context.LC">');
+    expect(home).toContain('<meta property="og:site_name" content="Context">');
   });
 
   it("carries structured data on the home page only", () => {

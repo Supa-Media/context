@@ -472,3 +472,28 @@ test("turned off, nothing of the mail stays, and what people have seen and pinne
   assert.deepEqual(space.all("SELECT name FROM sqlite_master WHERE name LIKE 'ws_mail%' AND type = 'table' ORDER BY name").map((row) => row.name), ["ws_mail_bot_reads", "ws_mail_later", "ws_mail_pins", "ws_mail_seen"]);
   for (const kept of ["ws_mail_seen", "ws_mail_pins"]) assert.equal(space.all(`SELECT * FROM ${kept}`).length, 1);
 });
+
+// SUPA-459: a save rewrites a thread's row only when it changes it, so a row an older reading left waiting stayed so.
+test("a thread left waiting by the older reading of a settled note is read again once, and only its note", async () => {
+  const space = workspace();
+  while (space.mail.wake() !== null) space.mail.run();
+  const merged = line(at(7), "ada", "bo", "Merged.", { re: at(0) });
+  await space.make("n1", DIRECT, note([ASK, REPLY, merged]));
+  await space.make("n2", DIRECT.replace("pos-3", "pos-4"), note([ASK, REPLY]));
+  const thread = `n1:${mail.threadIdOf(at(0))}`;
+  // As the older code wrote it, before this pass had ever run here.
+  space.sql.exec("UPDATE ws_mail_threads SET state = 'waiting', waiting_on = 'bo', closes_at = NULL WHERE id = ?", thread);
+  space.sql.exec("DELETE FROM ws_mail_fill WHERE name = 'rule:settled'");
+  space.open();
+  await tick();
+  space.written.length = 0;
+  space.told.length = 0;
+  while (space.mail.wake() !== null) space.mail.run();
+  await tick();
+  assert.deepEqual(space.written, [{ table: "ws_mail_threads", id: thread }]);
+  assert.deepEqual(space.threads("n1").map((row) => [row.state, row.waiting_on]), [["answered", null]]);
+  assert.deepEqual(space.told, [], "nobody is told: no line is new");
+  agrees(space);
+  space.open();
+  assert.equal(space.mail.wake(), null, "once");
+});

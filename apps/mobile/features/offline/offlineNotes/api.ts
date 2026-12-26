@@ -286,8 +286,11 @@ export function buildOfflineNotesApi({
 
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
     // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
-    keptTyping: async (path) =>
-      copies === null ? null : keptTypingIn(await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null)),
+    keptTyping: async (path) => {
+      if (copies === null || !maySend(store)) return null;
+      const held = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);
+      return maySend(store) ? keptTypingIn(held) : null;
+    },
     noteAnswered: async (path, note) =>
       copies === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path), note),
     rememberDraft: (draft) => {

@@ -3,8 +3,8 @@
  */
 
 /**
- * SUPA-367: the bots list under `bots.on-tex`. Tex is first, the reader's bots follow with where each one runs, and a
- * bot Context doesn't run says "Runs elsewhere". With the flag off nothing here is drawn and every row is today's.
+ * SUPA-367: the bots list. Tex is first, the reader's bots follow with where each one runs, and a
+ * bot Context doesn't run says "Runs elsewhere". For a visitor nothing here is drawn.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,6 +14,7 @@ import { createElement, type ReactNode } from "react";
 import { FrameContext, useFrame } from "../features/app/appFrame/context";
 import { chooseAsideTab, forgetAsideChoice } from "../features/console/aside/asideChoice";
 import { botPlaceWords } from "../features/console/files/folderPage/areas/botPlace";
+import { addBotAsked, askToAddBot } from "../features/console/files/folderPage/areas/addBotMemory";
 import { BotsPage, type BotsPageProps } from "../features/console/files/folderPage/areas/BotsPage";
 import { forgetWentToTex } from "../features/console/files/folderPage/areas/TexFirst";
 import type { ListNote } from "../features/console/files/listBlock/model";
@@ -97,7 +98,7 @@ describe("where a bot runs", () => {
 });
 
 describe("the bots list", () => {
-  test("flag off: no Tex, no places, and today's heading", async () => {
+  test("a visitor: no Tex, no places, and the plain heading", async () => {
     const container = await list();
     expect(all("bots-tex", container)).toHaveLength(0);
     expect(words(container)).toContain("Yours · @nora");
@@ -106,7 +107,7 @@ describe("the bots list", () => {
     expect(mockOpened).toEqual([]);
   });
 
-  test("flag off: an empty list stays put", async () => {
+  test("a visitor: an empty list stays put", async () => {
     await list({ notes: NOTES.slice(0, 1) });
     expect(mockOpened).toEqual([]);
   });
@@ -176,6 +177,18 @@ describe("someone with only Tex", () => {
     const again = await list(none);
     expect(mockOpened).toEqual(["tex"]);
     expect(all("bots-add", again)).toHaveLength(1);
+  });
+
+  test("sent from Agent Mail to add a bot, the page opens on that, once, and not on Tex", async () => {
+    askToAddBot("ws-other");
+    await list({ ...none, workspaceId: "ws-elsewhere" });
+    expect(mockOpened).toEqual(["tex"]);
+    mockOpened.length = 0;
+    askToAddBot("ws-1");
+    const container = await list({ ...none, workspaceId: "ws-1" });
+    expect(mockOpened).toEqual([]);
+    expect(one("bots-add", container).getAttribute("aria-current")).toBe("true");
+    expect(addBotAsked("ws-1")).toBe(false);
   });
 
   test("a list still being read sends nobody away", async () => {

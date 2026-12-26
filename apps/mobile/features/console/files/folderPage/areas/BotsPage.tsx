@@ -38,7 +38,7 @@ import { newBotMailName } from "@context/shared/src/botFolders.cjs";
 import { agentName } from "../agents";
 import { botCardsIn } from "./seat";
 import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
-import { addMemoryOf, rememberAdd } from "./addBotMemory";
+import { addMemoryOf, rememberAdd, addBotAnswered, addBotAsked } from "./addBotMemory";
 import { botSetupPrompt } from "./PanelBotFields";
 import { appForHarness, draftChanges, harnessWords } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
@@ -60,6 +60,7 @@ import { PushedPage, usePushedOver } from "../../../../design/components/PushedP
 import type { FolderListSource } from "../../listBlock/model";
 import { BackButton } from "../../../../design/components/BackButton";
 import { useBotHelperNotes } from "./useBotHelperNotes";
+import { useNotesUnder } from "./useNotesUnder";
 import { useThreads } from "./useThreads";
 
 export interface BotsPageProps {
@@ -102,7 +103,7 @@ export interface BotsPageProps {
   storePicture?: BotChatScreenProps["storePicture"];
   /** A picture a note embeds, read through that note, for the pictures in a bot's chat. */
   readPicture?: BotChatScreenProps["readPicture"];
-  /** One kind of bot (`bots.on-tex`): Tex first, and where each bot runs. Absent, the list is today's. */
+  /** One kind of bot: Tex first, and where each bot runs. Absent for a visitor. */
   onTex?: BotsOnTex;
   /** Whether every note of the folder has been read, so a list with no bots has none. */
   complete?: boolean;
@@ -160,7 +161,9 @@ export function BotsPage(props: BotsPageProps) {
   const [fromChat, setFromChat] = useState<string | null>(null);
   const mineCloud = bots.filter((each) => each.mine && each.run?.runsOn === "cloudflare");
   const envFolder = (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
-  const environments = useMemo(() => environmentsIn(envFolder, notes), [envFolder, notes]);
+  // `bots/<owner>/environments/` is a folder lower than the page's listing goes, so it is read on its own.
+  const withEnvironments = useNotesUnder(props.source, envFolder, notes);
+  const environments = useMemo(() => environmentsIn(envFolder, withEnvironments), [envFolder, withEnvironments]);
   const editEnvironment = (name: string | null) => {
     setSelectedBot(null);
     setChatting(null);
@@ -177,6 +180,22 @@ export function BotsPage(props: BotsPageProps) {
     rememberAdd(root, open ? { open } : { open: false, draft: null, done: null });
     setAddPanelState(open);
   };
+  const startAdding = () => {
+    if (run === undefined || me === undefined) return setAdding(true);
+    setSelected(null);
+    setAddPanel(true);
+  };
+  // Sent here from Agent Mail's "Add a bot": opened on it, and not sent on to Tex for having no bot yet.
+  const [sentToAdd] = useState(() => addBotAsked(workspaceId));
+  const mayAdd = addBot !== undefined;
+  // Left before it could open, it is not asked for any more.
+  useEffect(() => addBotAnswered, []);
+  useEffect(() => {
+    if (!sentToAdd || !mayAdd) return;
+    addBotAnswered();
+    startAdding();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as soon as the reader may
+  }, [sentToAdd, mayAdd]);
   const known = usePeopleList(people, adding);
   const whoseChoices = me === undefined ? known : [me, ...known.filter((each) => each.toLowerCase() !== me.toLowerCase())];
   // `only` is a bot's own folder (`bots/shyoh/muse`), or an owner's (`bots/shyoh`), whose bots are listed (bots grouped
@@ -189,13 +208,13 @@ export function BotsPage(props: BotsPageProps) {
   const listOnly = ownersBots.length > 0 ? undefined : only;
   const bot = listOnly !== undefined ? onlyBot : selected === null ? undefined : bots.find((each) => each.slug === selected);
   const helperBot = bot ?? (helperOpen === null ? undefined : bots.find((each) => each.slug === helperOpen.bot));
-  const helperNotes = useBotHelperNotes(props.source, helperBot?.card.path, notes);
+  const helperNotes = useBotHelperNotes(props.source, helperBot?.card.path, withEnvironments);
   // Only the open bot's mail is read, for its panel: every bot's was read in full as the page opened, up to 60 notes,
   // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
   const threads = useThreads(threadPaths, read);
   const texFirst = onTex?.tex === true && only === undefined;
-  useStraightToTex(`${workspaceId ?? ""}:${root}`, !texFirst || !complete ? null : bots.length === 0);
+  useStraightToTex(`${workspaceId ?? ""}:${root}`, !texFirst || !complete || sentToAdd ? null : bots.length === 0);
   // The reader's newest line with each bot, for the chat list: only their own notes that exist, read once per list.
   const lasts = useChatLasts(chatOn ? bots : [], me, notes, read);
 
@@ -386,11 +405,7 @@ export function BotsPage(props: BotsPageProps) {
         icon="plus"
         title="Add a bot"
         picked={addPanel}
-        onPress={() => {
-          if (run === undefined || me === undefined) return setAdding(true);
-          setSelected(null);
-          setAddPanel(true);
-        }}
+        onPress={startAdding}
         testID="bots-add"
       />
     );

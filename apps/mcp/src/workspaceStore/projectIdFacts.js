@@ -273,7 +273,8 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
     projectIdFind({ n, label }, sees) {
       if (!Number.isSafeInteger(n) || n < 1) return { served: true, paths: [] };
       const own = isOwn(ownLabels(label));
-      const paths = idHolders()
+      // From the index, or the old way while it can't answer for certain, as `projectList` serves it.
+      const paths = (index?.holders() ?? idHolders())
         .filter(({ path, id }) => sees(path) && own(id) && projectIdNumber(id) === n)
         .map(({ path }) => path);
       return { served: true, paths };
