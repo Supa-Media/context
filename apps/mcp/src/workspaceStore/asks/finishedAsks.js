@@ -6,7 +6,7 @@
  * Read only: `asks/ruleRun.js` closes them behind the answer, through the one close act, signed as that bot.
  */
 
-import { debtorOf } from "../askCloses.js";
+import { debtorOf, MAX_ASKS } from "../askCloses.js";
 import { mailReader } from "../mailRows/reader.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
@@ -14,8 +14,11 @@ import { obligations } from "../obligations.js";
 import { finishedWork } from "./finishedWork.js";
 import { askIn } from "./unanswered.js";
 
-/** The most one answer hands over; the rest go on the next check-ins. */
-export const MAX_FINISHED = 10;
+/**
+ * The most one answer hands over: as many as one close takes. It was 10, so a bot with more was listed the rest again on
+ * its next runs (SUPA-459).
+ */
+export const MAX_FINISHED = MAX_ASKS;
 
 /** `[{ ask, projects }]`, oldest first: each ask's id as the Asks list gives it, and the finished projects it was about. */
 export function finishedAsks(store, bot, judge) {

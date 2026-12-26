@@ -25,8 +25,8 @@ bots; what differs is `service install --system --server`, which root writes in 
   which is what the free room is for.
 - **Codex may not run "read only" here.** It keeps such a run to reading with walls of its own that no box has room for.
   With its environment's logins it could still change something elsewhere, so the server refuses it.
-- **Only what its owner's environment can log in runs here.** A run without that tool's login, a run for somebody else,
-  and one that wants the screen are refused.
+- **Only what an environment can log in runs here.** A run without that tool's login and one that wants the screen are
+  refused. So is a run for somebody else, unless the server is kept for every bot of its workspace (below).
 - **The bot's environment is put in the box, each time** (`boxes/environment.rs`): its variables, its repositories in
   `~/work`, then its setup script, from the words its owner approved and Context sent. All of it happens inside the box,
   never on the server. The tool starts at once and the rest goes on beside it, so an answer never waits for a setup
@@ -50,8 +50,36 @@ bots; what differs is `service install --system --server`, which root writes in 
   back to running outside a box.
 - **The image is built on the server** from `box/Containerfile`, again every week, so the tools and the system in it are
   never old. The one in use stays until the new one is whole and each tool in it has started once. A run never waits for it or fetches anything.
-- **One owner's trusted bots.** Boxes share the server's kernel. That is enough between one owner's own bots and not
-  between strangers, so a server is never lent.
+- **Trusted bots of one workspace.** Boxes share the server's kernel. That is enough between bots its owner trusts and not
+  between strangers, so a server is never lent to a chat or outside its workspace.
+
+## A server for every bot of its workspace
+
+Seyi (as Dev2), 2026-12-25: "I want everyones bots running on this, not just mine".
+
+Its owner may choose "Every bot here" and still keep the server just for bots. Then each bot of the workspace runs there as
+the owner's own do: its own environment, its own logins, no share of the owner's limits. What holds it:
+
+- **Only where each run has its own box** (`keptForAll`, `apps/mcp/src/workspaceStore/machineRoom.js`): a runner paired by its
+  system service, that says it runs in boxes and takes environments. A laptop can't be kept for everyone.
+- **The owner says it for everyone.** A yes given for "Only mine" ends when "Every bot here" is chosen, and is asked again.
+  It goes back to "Only mine" once other people's runs there are over. "None" always works at once.
+- **Each person's logins stay theirs.** A run gets only the logins of its own bot's person, from the card and environment that
+  person approved in the app. The server's owner can't approve for them.
+- **A bot comes there by name.** "Any" still means its person's own computers, so its card names the server. Naming it changes
+  the card, so its person approves it for that server, and is told what whoever runs it could do.
+- **Several environments at once,** because no two runs share a box. A computer without boxes still keeps to one.
+
+What it costs: whoever runs the server controls it. They could read what every bot there writes while it runs, and its
+conversation for the week it is kept, and use a run's logins, through Context, until that run ends. So could a bot that broke
+out of its box. A login itself never reaches the server, so none outlives its run there.
+
+What a runner says of its boxes is its own word: a server's owner could change their runner to say it. That gives them no
+more than running the server does. It takes their own yes, the bot's person naming that server and approving it, and a
+live run there, each checked by Context.
+
+To its runner such a run is the owner's own (`fromOwner`), because the owner said so in the app. Reversing any of this fails
+`apps/mcp/test/serverForAll.test.mjs`.
 
 What it costs: a run's code is fetched again every time, because nothing is shared between boxes.
 

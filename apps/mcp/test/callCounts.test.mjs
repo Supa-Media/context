@@ -204,6 +204,9 @@ test("the door meters a ws.* call's request as the caller sent it, and the objec
   const { env, CALL_COUNTS, sent } = doorEnv(() => new Response(answerText, { status: 207, statusText: "Multi", headers: { "content-type": "application/json", "content-length": String(answerText.length), "x-kept": "yes" } }));
   const posted = JSON.stringify({ ids: ["n1", "n2"] });
   const response = await handleWorkspaceStoreDoor(doorRequest("ws.rows.lookup", posted), env, ticket);
+  // The op's bare name is in the address, so the heavy-call log reads no header, and the call is still Convex's.
+  assert.equal(sent[0].url, "https://workspace-store.internal/door?op=ws.rows.lookup");
+  assert.equal(objectCaller(sent[0]), "convex");
   // The rewrite added workspaceId on the way to the object; the meter counts what the caller sent.
   assert.ok((await sent[0].clone().arrayBuffer()).byteLength > posted.length);
   assert.equal(response.status, 207);

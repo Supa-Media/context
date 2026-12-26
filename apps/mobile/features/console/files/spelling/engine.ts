@@ -29,7 +29,38 @@ const CACHE_LIMIT = 20_000;
 const EDIT_SEARCH_MAX = 24;
 
 export function createSpeller(aff: string, dic: string): Speller {
-  const dictionary = nspell(aff, dic);
+  return spellerOver(nspell(aff, dic), aff);
+}
+
+/** How long one step may hold the browser: half a frame, so a tap or a scroll is answered between steps. */
+const STEP_MS = 8;
+/** How much of the word list is read between looks at the clock. */
+const PIECE = 4_096;
+
+/** `createSpeller` a little at a time: it waits for `rest` before each step. */
+export async function createSpellerInSteps(aff: string, dic: string, rest: () => Promise<void>): Promise<Speller> {
+  await rest();
+  let began = performance.now();
+  const dictionary = nspell(aff) as ReturnType<typeof nspell> & { compoundRules: unknown[] };
+  // `nspell` finishes these at the end of every list it is given, and a second time breaks them: the last piece gets them.
+  const compoundRules = dictionary.compoundRules;
+  dictionary.compoundRules = [];
+  // Each piece starts with a line break because `nspell` skips a list's first line, its count of words.
+  let from = dic.indexOf("\n");
+  while (from !== -1) {
+    if (performance.now() - began >= STEP_MS) {
+      await rest();
+      began = performance.now();
+    }
+    const to = dic.indexOf("\n", from + PIECE);
+    if (to === -1) dictionary.compoundRules = compoundRules;
+    dictionary.dictionary(to === -1 ? dic.slice(from) : dic.slice(from, to));
+    from = to;
+  }
+  return spellerOver(dictionary, aff);
+}
+
+function spellerOver(dictionary: ReturnType<typeof nspell>, aff: string): Speller {
   const answers = new Map<string, boolean>();
   const letters = alphabetOf(aff);
 

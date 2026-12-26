@@ -254,8 +254,8 @@ test("a bot on Tex with our own models starts a helper on the computer its card 
   }
 });
 
-test("with any of its flags off nothing starts, and a texting grant's own start is as it was", async () => {
-  for (const flag of ["bots.own-computers", "bots.on-tex", "bots.grant-per-run"]) {
+test("with its flag off nothing starts, and a texting grant's own start is as it was", async () => {
+  for (const flag of ["bots.own-computers"]) {
     const s = await setup();
     assert.deepEqual(await s.ask("assign", s.helper(), bot("ledger", { flags: ON.filter((each) => each !== flag) })), { ok: false, code: "notOn" });
     // Only whose grant it is was asked: no card, no computer.

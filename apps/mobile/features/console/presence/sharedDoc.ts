@@ -57,6 +57,12 @@ export interface SharedDoc {
    * another note, which leaves it. Absent where a room is one note for good.
    */
   notePath?: () => string;
+  /**
+   * Where a caret at `at` belongs when the editor showing `shown` draws
+   * `next`, by who wrote what (`UnseenWords.placeOf`), or `null` when that is
+   * not known. Absent where a room merges nothing on its own.
+   */
+  placeOf?: (shown: string, next: string, at: number) => number | null;
 }
 
 /**

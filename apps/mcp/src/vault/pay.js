@@ -24,14 +24,17 @@
  * with its browser (`vault/agent/browserTyper.js`). It is kept until its thirty minutes end, its last fill spent
  * included, and while it is, no other payment fills or asks about the same card, site and total. Nobody can tell a
  * payment that failed from one that is slow, so the person is told to check with the shop.
+ * A different total there is asked about as ever, and for thirty minutes after a yes was used the question says to
+ * check with the shop too (`payUsed.js`).
  */
 
-import { createPending, findPending } from "../tools/approvals.js";
+import { addToSummary, createPending, findPending } from "../tools/approvals.js";
 import { recordChange } from "../activity/record.js";
 import { actorMayUse, belongsTo } from "./access.js";
 import { cardLabel } from "./card.js";
 import { changeMeta, readMeta } from "./entries.js";
 import { CHECK_SHOP, PAY_TRACE_MS, REFUSED_YES, askedInChat, countAnswer, isGroupTurn, namedOwn, needsFlag, payFlagOn, sameAsk } from "./groupPay.js";
+import { USED_LATELY, usedLately, withUse } from "./payUsed.js";
 
 import { VAULT_PAY } from "../../../../packages/shared/src/texContract/asks.cjs";
 
@@ -139,14 +142,19 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
       left = Number(mine.left) - 1;
       const rest = fresh.pay.filter((grant) => grant !== mine && Number(grant?.until) > now);
       // One a payment has filled with is kept to its end; one no payment named is gone with its last fill.
-      if (payment !== null) return { ...fresh, pay: [...rest, { ...mine, left, payment }] };
-      return { ...fresh, pay: left > 0 ? [...rest, { ...mine, left }] : rest };
+      const payUsed = withUse(fresh, which);
+      if (payment !== null) return { ...fresh, payUsed, pay: [...rest, { ...mine, left, payment }] };
+      return { ...fresh, payUsed, pay: left > 0 ? [...rest, { ...mine, left }] : rest };
     });
     if (spent.meta != null) return { allowed: true, left };
     if (used) return { allowed: false, message: USED };
   }
   const args = askArgs(entryId, clientId, host, total);
-  let waiting = (await findPending(store, { name: "vault_list", args, userId, match: (record) => sameAsk(record, askedIn), now }))?.record ?? null;
+  // Read afresh: a yes may have been used since this call read the card.
+  const warned = usedLately((await readMeta(store, store.encryptionKey, actor.workspaceId, entryId)) ?? meta, which);
+  const found = await findPending(store, { name: "vault_list", args, userId, match: (record) => sameAsk(record, askedIn), now });
+  // One raised before that yes was used gains the words. If it was answered or changed meanwhile, a new one is raised.
+  let waiting = found !== null && warned && !found.record.summary.endsWith(USED_LATELY) ? await addToSummary(store, found, USED_LATELY) : (found?.record ?? null);
   if (!waiting) {
     const client = texted ? "Tex" : typeof actor.client === "string" && actor.client ? actor.client.slice(0, 80) : "An AI";
     const raised = await createPending(store, {
@@ -155,7 +163,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
       actor,
       tier: "private",
       scopes: [],
-      widening: { summary: `let ${client} pay ${total} with your ${cardLabel(meta)} on ${host}`, audience: "outside" },
+      widening: { summary: `let ${client} pay ${total} with your ${cardLabel(meta)} on ${host}${warned ? `. ${USED_LATELY}` : ""}`, audience: "outside" },
       workspaceId: actor.workspaceId,
       texting: texted,
       armed: false,
@@ -175,6 +183,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
       allowed: false,
       message:
         `The person is being asked by text to allow paying ${total} with ${cardLabel(meta)} on ${host}; the gateway adds the question to your answer. ` +
+        (warned ? "The question also tells them to check with the shop first, because a yes for this card there was used in the last 30 minutes. " : "") +
         "Tell them what you are buying, and stop here. When they say yes, you'll be told to fill the card again; that one yes covers this purchase, refills included, while the total stays the same.",
     };
   }
@@ -193,7 +202,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   }
   return {
     allowed: false,
-    message: `${waitingFor}Tell them what you are buying and the total, and where to approve it: ${where}; then fill the card again. No answer in 10 minutes means no.`,
+    message: `${waitingFor}Tell them what you are buying and the total, and where to approve it: ${where}; then fill the card again. No answer in 10 minutes means no.${warned ? ` Also tell them, in these words: "${USED_LATELY}"` : ""}`,
   };
 }
 

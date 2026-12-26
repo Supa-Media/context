@@ -1,7 +1,7 @@
 /**
  * A bot's own helper on a computer, asked for with that bot's own run grant (SUPA-367,
  * docs/decisions/app-and-console/node-runs.md, "A bot's own helpers"). `POST /agent/machine/assign` as `nodeRoutes.js`
- * takes it, `kind: "helper"` alone, behind `bots.own-computers` and `bots.on-tex`.
+ * takes it, `kind: "helper"` alone, behind `bots.own-computers`.
  *
  * - Whose bot it is comes from the grant and nothing else, and its card is read now, as its person: it runs on Tex,
  *   it runs on a computer or names one for its helpers (`computer:`), and it is not paused.
@@ -29,7 +29,7 @@ import { COMPUTER_TOOLS, environmentNeedsSecrets, githubWords } from "../botRunn
 import { asPerson, botOfRun, helperComputerOf, texBotCard } from "../botRunner/texBotCard.js";
 import { actorFor } from "../context/identity.js";
 import { dedicatedTo } from "../workspaceStore/machines.js";
-import { computerLoginsOn, dedicatedOn } from "./ownComputers.js";
+import { computerLoginsOn, dedicatedOn, ownComputersOn } from "./ownComputers.js";
 import { TURNS_ON_COMPUTERS_FLAG } from "../botRunner/onTex.js";
 import { flagOn } from "../flags.js";
 import { attachLinkCalls } from "../http/routing.js";
@@ -44,8 +44,6 @@ import { workToolsOf } from "./turnTools.js";
 const { engineLinesOf } = engineChoice;
 const { runSettings } = botRunner;
 
-/** Without a grant for each run, minting the helper's would end the run that asks for it. */
-const FLAGS = Object.freeze(["bots.own-computers", "bots.on-tex", "bots.grant-per-run"]);
 const WHY = Object.freeze({ off: "notOn", "no such bot": "no_bot", "not on tex": "not_on_tex", paused: "paused" });
 /** Refusals that would say a computer is there to a bot nobody lent it to. */
 const HIDDEN = new Set(["botsNotAllowed", "mail_only", "not_owner"]);
@@ -91,7 +89,7 @@ async function helperGrant({ env, session, controlPlane, card, owner, bot, long 
 }
 
 export async function assignBotHelper(body, { env, session, controlPlane, origin, now, store, deps = {} }) {
-  if (!FLAGS.every((flag) => flagOn(session, flag))) return refused("notOn");
+  if (!ownComputersOn(session)) return refused("notOn");
   const turn = body.kind === "turn";
   if (!turn && body.kind !== "helper") return invalid("kind");
   if (turn && !flagOn(session, TURNS_ON_COMPUTERS_FLAG)) return refused("notOn");
@@ -109,7 +107,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   store.actor ??= actorFor(session);
   const as = await asPerson(store, session, name).catch(() => store);
   const readNote = deps.readNote ?? readNoteForGateway;
-  const found = await texBotCard(as, session, name, { on: true, readNote, ...(deps.findCard ? { findCard: deps.findCard } : {}) });
+  const found = await texBotCard(as, session, name, { readNote, ...(deps.findCard ? { findCard: deps.findCard } : {}) });
   if (found.card === undefined) return refused(WHY[found.why] ?? "unread");
   let { card } = found;
   // As for a run of the bot itself: where logins may be used, all of it is read from the words its person approves.

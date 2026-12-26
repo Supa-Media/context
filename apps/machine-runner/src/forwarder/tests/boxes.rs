@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Instant;
 
+mod chatgpt;
+
 fn wanted() -> bool {
     let on = std::env::var_os("CONTEXT_TEST_BOXES").is_some();
     if !on {
@@ -538,45 +540,6 @@ async fn both_tools_read_a_note_from_a_box() {
 }
 
 // Codex on a ChatGPT sign-in has a home it writes in, and the next box carries its conversation on.
-#[tokio::test(flavor = "multi_thread")]
-async fn codex_on_a_chatgpt_sign_in_works_and_resumes_in_a_box() {
-    if !wanted() {
-        return;
-    }
-    let (_d, state) = server().await;
-    let (url, seen) = canned("text/event-stream", CODEXS_ANSWER).await;
-    let more = serde_json::json!({ "tool": "codex", "chatgpt": true });
-    let r = run(&state, "run_chatgpt", &url, more).await;
-    let args = codexs(&r, None, "Say hello.");
-    let out = r.says("codex", &words(&args)).await;
-    let said = String::from_utf8_lossy(&out.stdout).to_string();
-    assert!(said.contains("Hello through the forwarder."), "{out:?}");
-    assert!(seen
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|s| address(s) == "https://chatgpt.com/backend-api/codex/responses"));
-    let started = said.lines().find(|l| l.contains("thread.started")).unwrap();
-    let started: serde_json::Value = serde_json::from_str(started).unwrap();
-    let thread = started["thread_id"].as_str().unwrap();
-    r.boxed.keep(thread);
-    // The made-up sign-in can't be changed from inside, so no later run starts on another.
-    let change = "(echo x > ~/.codex/auth.json) 2>/dev/null || (rm -f ~/.codex/auth.json) 2>/dev/null || echo no";
-    assert_eq!(r.sh(change).await, "no");
-    r.boxed.close().await;
-
-    let more = serde_json::json!({ "tool": "codex", "chatgpt": true, "resumeSession": thread });
-    let r = run(&state, "run_chatgpt_again", &url, more).await;
-    let args = codexs(&r, Some(thread), "And again.");
-    let out = r.says("codex", &words(&args)).await;
-    let both = seen.lock().unwrap().iter().any(|s| {
-        let asked = String::from_utf8_lossy(&s.body).to_string();
-        asked.contains("Say hello.") && asked.contains("And again.")
-    });
-    assert!(both, "{out:?}");
-    r.boxed.close().await;
-}
-
 // Threat: "one run fills the server's disk and stops them all".
 #[tokio::test(flavor = "multi_thread")]
 async fn a_box_whose_run_writes_too_much_is_ended() {

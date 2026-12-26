@@ -67,7 +67,6 @@ import { DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID, HOUSEKEEPING_CLIENT_ID } from ".
 import { BOT_OVER_LIMIT, BOT_OVER_OWN_LIMIT } from "../../../../packages/shared/src/texContract/botDoor.cjs";
 import { botSpendOf } from "../botRunner/spend.js";
 import { botOfRun } from "../botRunner/texBotCard.js";
-import { flagOn } from "../flags.js";
 import { toolError } from "./results.js";
 import { editsPinnedContext } from "../context/identity.js";
 import { ROUTINES_CLIENT_ID } from "./texTurn.js";
@@ -114,14 +113,12 @@ const LAB_PURPOSE = "lab-note-run";
 const BOT_RUN_OPS = new Set(["start", "round", "meter", "share"]);
 
 /**
- * `purpose: "bot-run"` runs on a bot's own live run grant and nothing else, for a person with `bots.on-tex` and
- * `bots.grant-per-run` on: without a grant for each run, a counted run's token is replaced under it. Whose spend it is
- * comes from the grant (`builtinModel.ts` `chargedWorkspace`: the bot's person's personal workspace), never the call.
+ * `purpose: "bot-run"` runs on a bot's own live run grant and nothing else. Whose spend it is comes from the grant (`builtinModel.ts` `chargedWorkspace`: the bot's person's personal workspace), never the call.
  * Null for every other purpose, whose own check already refuses a bot's grant.
  */
 function botRunRefusal(args, session) {
   if (args?.purpose !== BOT_RUN_PURPOSE) return null;
-  if (botOfRun(session) === null || !flagOn(session, "bots.on-tex") || !flagOn(session, "bots.grant-per-run")) return toolError("That purpose is a bot's own run on Tex. Use that run's grant, then try again.");
+  if (botOfRun(session) === null) return toolError("That purpose is a bot's own run on Tex. Use that run's grant, then try again.");
   return BOT_RUN_OPS.has(args.op) ? null : toolError("A bot's run only starts, rounds, meters and shares here. Pass one of those.");
 }
 
