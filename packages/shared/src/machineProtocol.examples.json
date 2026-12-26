@@ -80,6 +80,7 @@
                 "deadline": 1793772000000,
                 "fromOwner": true,
                 "logins": {"url": "https://mcp.example.test/machines/out", "hosts": ["api.anthropic.com", "registry.example.test"], "claude": "sign-in"},
+                "environment": {"network": "allowlist", "hosts": ["registry.npmjs.org", "*.example.test"], "repos": ["acme/site"], "setup": "npm ci", "variables": [{"name": "NODE_ENV", "value": "test"}]},
                 "network": true,
                 "helpers": false,
                 "computerUse": false

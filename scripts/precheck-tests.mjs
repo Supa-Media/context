@@ -12,12 +12,14 @@
  *  - gateway (apps/mcp): one import graph built from `test/unit.list`, read
  *    with the same import rules as scripts/import-reach.mjs. A test is reached
  *    when a changed file is in its import closure; the distance is the number
- *    of import hops, and the nearest tests run first.
+ *    of import hops, and the nearest tests run first. Any change under
+ *    `test/` also runs the source guards (`GATEWAY_GUARD`).
  *  - mobile (apps/mobile): the change must touch a path in the mobile change
  *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
  *    source files. A change to a file a committed bundle is built from also
  *    runs that bundle's own test, which reads its sources by path
- *    (`BUNDLE_TESTS`), whatever the filter or the cap says.
+ *    (`BUNDLE_TESTS`), whatever the filter or the cap says, and a change to
+ *    the app's own source runs every test that scans it by path (`scanTests`).
  *  - convex (apps/convex): the same for the convex list, then
  *    `vitest list --changed` for the tests that import a changed module,
  *    plus the structure tests that read function modules by path
@@ -40,7 +42,7 @@
  *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run]
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHANGE_FILTERS, changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
@@ -50,6 +52,12 @@ import { fullRunReason, onBotMachine } from "./bot-machine.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
 const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
+/**
+ * Fails when a `node:test` file is missing from `test/unit.list`. It finds the files by reading the folder, so no
+ * import links it to a new one, and the new one, being unlisted, isn't selected either: context#2021 passed its check
+ * that way, and main was red, with every deploy held, until the line was added.
+ */
+const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
@@ -140,7 +148,8 @@ export function gatewayGraph(root) {
 /**
  * Walks the graph backwards from every changed file (and every package a
  * changed file sits in) and reports the unit tests that reach one. A changed
- * test is at distance 0; an importer one hop further, and so on.
+ * test is at distance 0; an importer one hop further, and so on. A change under
+ * `apps/mcp/test/` puts the source guards at distance 0 too, so no cap drops them.
  */
 export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   const distance = new Map();
@@ -163,7 +172,10 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
       queue.push(importer);
     }
   }
-  const tests = graph.tests
+  const guarded = changed.some((file) => file.startsWith(`${GATEWAY}/test/`));
+  if (guarded) distance.set(GATEWAY_GUARD, 0);
+  // Added whether or not unit.list names it: if it is ever dropped from the list, the runner refuses it by name.
+  const tests = [...new Set([...graph.tests, ...(guarded ? [GATEWAY_GUARD] : [])])]
     .filter((file) => distance.has(file) && existsSync(join(root, file)))
     .map((file) => ({ file, distance: distance.get(file) }))
     .sort((a, b) => a.distance - b.distance || byPath(a.file, b.file));
@@ -232,14 +244,45 @@ export function bundleTests(root, changed) {
 }
 
 /**
+ * Does this test file list the app's folders itself? Such a test (the palette's, say) reads every file it finds by
+ * path, so jest never links it to a change: context#2007 named a colour in a new page, its checks passed, and main was
+ * red until context#2031. Told by what the file does, so a new one is covered the day it is written.
+ */
+export const listsFolders = (text) =>
+  /\breaddir(Sync)?\b|\bopendir(Sync)?\b|\bglob(Sync)?\(|\bls-files\b/.test(text) ||
+  // The framework's guardrails list the app's folders inside the package (supa-framework.test.js).
+  /(\brequire\(|\bfrom\s)\s*["'`]@supa-media\/testing["'`/]/.test(text);
+export const scansApp = (text) => listsFolders(text) && /["'`/](features|app)["'`/]/.test(text);
+
+/** The app's own source: what its screens and routes are made of. A deleted file counts. */
+const APP_SOURCE = new RegExp(`^${MOBILE}/(features|app)/.*\\.(ts|tsx|js|jsx|mjs|cjs)$`);
+
+/** Every file under the mobile tests' folder, as repository paths. */
+export function mobileTestFiles(root) {
+  const folder = join(root, MOBILE, "__tests__");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .map((file) => `${MOBILE}/__tests__/${file.replaceAll("\\", "/")}`)
+    .filter((file) => SOURCE.test(file) && isFile(join(root, file)));
+}
+
+/** The tests that scan the whole app, when the app's source changed; none otherwise. */
+export function scanTests(root, changed) {
+  if (!changed.some((file) => APP_SOURCE.test(file))) return [];
+  return mobileTestFiles(root)
+    .filter((file) => /\.test\.[a-z]+$/.test(file) && scansApp(readFileSync(join(root, file), "utf8")))
+    .sort(byPath);
+}
+
+/**
  * The mobile tests related to the branch's changed source files, through jest's
  * own dependency walk. Only a change that touches the mobile filter's paths
  * asks jest at all; the answer is repository-relative test paths.
  */
 export function selectMobile({ root, changed }) {
   if (!existsSync(join(root, MOBILE))) return { tests: [], skipped: `${MOBILE} is not in this checkout` };
-  // Asked first: a bundle has sources outside the mobile filter's paths, and a deleted one is a change too.
-  const always = bundleTests(root, changed);
+  // Asked first: a bundle has sources outside the mobile filter's paths, and a deleted file is a change too.
+  const always = [...new Set([...bundleTests(root, changed), ...scanTests(root, changed)])].sort(byPath);
   const only = (skipped) => (always.length > 0 ? { tests: always, always } : { tests: [], skipped });
   if (reachesSuite(root, "mobile", changed).length === 0) return only("no changed file reaches it");
   const sources = changed.filter((file) => SOURCE.test(file) && isFile(join(root, file)));

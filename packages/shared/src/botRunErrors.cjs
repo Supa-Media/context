@@ -71,10 +71,11 @@ function helperCounts(value) {
   }).filter(Boolean) : [];
   const allFailed = started > 0 && failed === started;
   return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {}),
+    ...(Number.isSafeInteger(value.lingered) && value.lingered > 0 && value.lingered <= started ? {lingered: value.lingered} : {}),
     ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {}), ...(details.length ? {details} : {}), ...(Array.isArray(value.toolFailures) ? {toolFailures: value.toolFailures.slice(0, 32).filter(x => x && typeof x === "object").map(x => ({name: x.name, path: x.path, errorMessage: x.errorMessage}))} : {})};
 }
 
-const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
+const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "killed-done-grace", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
 const failureWords = {
   "spawn": "could not start",
   "killed-deadline": "stopped at the run's deadline",
@@ -82,6 +83,7 @@ const failureWords = {
   "killed-idle": "stopped after producing no output for the idle timeout",
   "killed-memory": "stopped at its memory limit",
   "killed-stopped": "stopped by its coordinator",
+  "killed-done-grace": "stopped after its answer, without finishing",
   "signal": "killed by a signal",
   "exit": "exited with an error code",
   "no-result": "ended without a result",
@@ -105,10 +107,11 @@ function helperFailures(value, started) {
     if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) failure.model = item.model;
     if (Number.isInteger(item.exit) && item.exit >= 0 && item.exit <= 255) failure.exit = item.exit;
     if (typeof item.signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(item.signal)) failure.signal = item.signal;
-    if (item.killed === "deadline" || item.killed === "shutdown" || item.killed === "idle" || item.killed === "memory" || item.killed === "stopped") failure.killed = item.killed;
+    if (item.killed === "deadline" || item.killed === "shutdown" || item.killed === "idle" || item.killed === "memory" || item.killed === "stopped" || item.killed === "done-grace") failure.killed = item.killed;
     if (typeof item.reported === "boolean") failure.reported = item.reported;
     if (Number.isSafeInteger(item.reportChars) && item.reportChars >= 0) failure.reportChars = Math.min(item.reportChars, 8000);
     if (typeof item.subtype === "string" && /^[a-z0-9_]{1,40}$/.test(item.subtype)) failure.subtype = item.subtype;
+    if (Number.isSafeInteger(item.waiting) && item.waiting > 0 && item.waiting <= 100) failure.waiting = item.waiting;
     if (typeof item.stderr === "string" && item.stderr.trim()) failure.stderr = item.stderr.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(-500);
     out.push(failure);
   }

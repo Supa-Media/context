@@ -39,7 +39,7 @@ import type { PhoneShellState } from "./usePhoneShellState";
  */
 export function PhoneShell({ shell, children, ...rest }: { shell: PhoneShellState; children: ReactNode } & ShellParts) {
   const texTab = rest.tools.tex !== null;
-  const api = useMemo(() => ({ ...shell, texTab }), [shell, texTab]);
+  const api = useMemo(() => ({ ...shell, texTab, openTex: () => shell.setOver("tex") }), [shell, texTab]);
   if (!shell.on) return <>{children}</>;
   return (
     <PhoneShellProvider value={api}>

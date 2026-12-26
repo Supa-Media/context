@@ -313,6 +313,7 @@ test/upstreamStatus.test.mjs
 test/texPageComputer.test.mjs
 test/texPageJobPlaces.test.mjs
 test/texPageLive.test.mjs
+test/texPageLoad.workerd.test.mjs
 test/texPageNotes.test.mjs
 test/texPageRoutes.test.mjs
 test/texInstructionsNote.test.mjs
@@ -668,6 +669,7 @@ test/orgLive.test.mjs
 test/owedInbox.test.mjs
 test/obligationFollowUps.test.mjs
 test/botHandover.test.mjs
+test/handoverToldAfter.test.mjs
 test/siteOn.test.mjs
 test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
@@ -791,10 +793,12 @@ test/mailRowsReads.test.mjs
 test/mailRowsReach.test.mjs
 test/mailRowsLive.test.mjs
 test/mailRowsSeen.test.mjs
+test/mailMute.test.mjs
 test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/mailHand.test.mjs
 test/closeAsks.test.mjs
 test/mailRowsClosed.test.mjs
 test/reopenAsks.test.mjs
@@ -846,8 +850,10 @@ test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
+test/boxEnvironment.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
 test/loginCodex.test.mjs
 test/loginGithub.test.mjs
+test/searchSplitFoundation.test.mjs

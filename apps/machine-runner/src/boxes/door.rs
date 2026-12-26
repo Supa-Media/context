@@ -7,6 +7,7 @@
 //! listens on the same port of the box's loopback, starts the tool and ends with
 //! it. Neither reads what passes.
 
+use super::environment;
 use anyhow::{bail, Context, Result};
 use std::io;
 use std::net::Ipv4Addr;
@@ -67,7 +68,12 @@ impl Drop for Host {
 
 /// `context-machine box-door`: the box's own end. Returns the tool's exit code. It starts nothing before the way out is
 /// open, and passes on the interrupt and the stop the runner sends.
-pub async fn inside(port: u16, socket: PathBuf, tool: &[String]) -> Result<i32> {
+pub async fn inside(
+    port: u16,
+    socket: PathBuf,
+    environment: Option<PathBuf>,
+    tool: &[String],
+) -> Result<i32> {
     let Some((exe, args)) = tool.split_first() else {
         bail!("nothing to run");
     };
@@ -90,9 +96,16 @@ pub async fn inside(port: u16, socket: PathBuf, tool: &[String]) -> Result<i32> 
     });
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut stop = signal(SignalKind::terminate())?;
-    let mut child = Command::new(exe)
-        .args(args)
-        .process_group(0)
+    let mut tool = Command::new(exe);
+    tool.args(args).process_group(0);
+    // Going on when the tool ends, it ends with the box.
+    let mut _beside = None;
+    if let Some(file) = environment {
+        let environment = environment::read(&file).context("its environment can't be read")?;
+        environment::variables(&environment, &mut tool);
+        _beside = environment::prepare(&environment).and_then(|mut cmd| cmd.spawn().ok());
+    }
+    let mut child = tool
         .spawn()
         .with_context(|| format!("{exe} did not start"))?;
     let pid = child.id().map(|pid| pid as i32);

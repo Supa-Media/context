@@ -11,6 +11,8 @@ export interface PhoneShellApi {
   setMailList: (onNew: ((kind: "message" | "group") => void) | null) => void;
   /** Tex is one of the bar's own tabs here, so no list has a row for it as well. */
   texTab: boolean;
+  /** Opens that tab. */
+  openTex: () => void;
   /** Notes is picking several rows ("Select notes"). */
   selecting: boolean;
   setSelecting: (selecting: boolean) => void;

@@ -194,6 +194,9 @@ pub struct MachineFacts {
     /// This runner keeps each run to its `memory_mb` and works out its own room.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sized_runs: Option<bool>,
+    /// This runner puts a run's `environment` in its box, and holds the run to its network rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environments: Option<bool>,
 }
 
 /// How a run's tool runs, from the gateway's production note, so it changes
@@ -329,6 +332,51 @@ pub struct Assign {
     /// The environment's logins this run may use, through its forwarder (`forwarder.rs`). Never a login itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logins: Option<Logins>,
+    /// What to put in the run's box (`boxes/environment.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<RunEnvironment>,
+}
+
+/// What a bot's environment asks for: only for a run in a box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunEnvironment {
+    pub network: NetworkRule,
+    /// The websites `allowlist` lets through, each a name or `*.` and a name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub setup: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<Variable>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NetworkRule {
+    None,
+    Allowlist,
+    Full,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Variable {
+    pub name: String,
+    pub value: String,
+}
+
+impl RunEnvironment {
+    /// The only websites the run may reach besides its logins' and Context; None is all of them.
+    pub fn only(&self) -> Option<Vec<String>> {
+        match self.network {
+            NetworkRule::Full => None,
+            NetworkRule::Allowlist => Some(self.hosts.clone()),
+            NetworkRule::None => Some(vec![]),
+        }
+    }
 }
 
 /// Which of the environment's logins a run may use, and where Context adds them.

@@ -260,6 +260,7 @@ function senderWorld({ lastCheck, published = 24 * HOUR }) {
   const client = {
     botsState: async () => null,
     botsCheck: async (fields) => await serveBotCheck(object, fields, () => true),
+    botsTold: async ({ bot, ids }) => handover.told(bot, ids),
     mail: { bound: async () => ({ served: true, bots: [{ bot: "sable", name: "Sable" }] }) },
     readDecision: async () => ({ ok: true, decision: { version: 1, record: { mailSeats: seats, links: [], publishedBy: { at: now - published } } } }),
   };
