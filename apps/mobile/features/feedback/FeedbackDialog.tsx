@@ -4,7 +4,6 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native"
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
 import { useThemedStyles, type Colors } from "../design/theme";
-import { currentAccount } from "../offline/account";
 import { useReachability } from "../offline/reachability";
 import { formatActivity, recentActivity } from "../observability/activity";
 import { FeedbackForm, type ShotState } from "./FeedbackForm";
@@ -74,7 +73,7 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
     const picture = shot.kind === "ready" && includeShot ? (shot.showingText && shot.shown ? shot.shown : shot.masked) : null;
     return {
       clientReportId,
-      writerId: currentAccount() ?? undefined,
+      writerId: report.writerId,
       message: message.trim(),
       source: report.source,
       screen: report.screen,

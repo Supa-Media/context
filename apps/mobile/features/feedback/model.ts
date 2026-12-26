@@ -17,6 +17,8 @@ export const MESSAGE_MAX = FEEDBACK_LIMITS.messageChars;
 /** What the report screen was opened for. */
 export interface FeedbackRequest {
   source: FeedbackSource;
+  /** The account present when the report was opened. */
+  writerId?: string;
   /** Cleaned route of the screen behind the report, from `telemetryRoute`. */
   screen: string;
   /** The Sentry event of the error the report is about, from the broken page. */

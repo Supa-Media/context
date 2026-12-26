@@ -51,6 +51,7 @@ jest.mock("../features/feedback/screenshot", () => ({
 const { FeedbackDialog } =
   require("../features/feedback/FeedbackDialog") as typeof import("../features/feedback/FeedbackDialog");
 const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
+const { openReport } = require("../features/feedback/request") as typeof import("../features/feedback/request");
 const activity = require("../features/observability/activity") as typeof import("../features/observability/activity");
 
 const live: Array<() => void> = [];
@@ -59,6 +60,7 @@ afterEach(() => {
   mockSubmits.length = 0;
   mockQueued.length = 0;
   mockOutcome.next = { kind: "sent", code: "FB-7F2C9A" };
+  setCurrentAccount(null);
   activity.resetActivityForTests();
 });
 
@@ -68,6 +70,7 @@ async function mount(over: { errorEventId?: string } = {}) {
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   const report = {
+    ...openReport("top_bar", over.errorEventId),
     source: "top_bar" as const,
     screen: "/console/:context",
     errorEventId: over.errorEventId,
@@ -139,6 +142,7 @@ describe("the report screen", () => {
   test("a report is kept with the account that wrote it", async () => {
     setCurrentAccount("account1");
     const ui = await mount();
+    setCurrentAccount("account2");
     ui.type("Hi");
     await ui.press("feedback-send");
     setCurrentAccount(null);

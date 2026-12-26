@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { telemetryRoute } from "../observability/privacy";
+import { currentAccount } from "../offline/account";
 import { captureScreen, type Screenshot } from "./screenshot";
 import type { FeedbackRequest, FeedbackSource } from "./model";
 
@@ -30,6 +31,7 @@ function currentPath(): string {
 export function openReport(source: FeedbackSource, errorEventId?: string): OpenReport {
   return {
     source,
+    writerId: currentAccount() ?? undefined,
     errorEventId,
     screen: telemetryRoute(currentPath()),
     screenshot: captureScreen({ showText: false }),

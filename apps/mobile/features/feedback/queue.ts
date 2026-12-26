@@ -164,6 +164,7 @@ export async function forgetQueue(): Promise<{ left: number }> {
 function deliver(draft: FeedbackDraft): Promise<SendResult> {
   return sendFeedbackReport({
     clientReportId: draft.clientReportId,
+    writerId: draft.writerId,
     message: draft.message,
     source: draft.source,
     screen: draft.screen,

@@ -71,6 +71,11 @@ beforeEach(() => {
 });
 
 describe("what leaves the app", () => {
+  test("includes the account captured for the report", async () => {
+    await transport.sendFeedbackReport(report({ writerId: "account-a" }));
+    expect(calls[0]!.writerId).toBe("account-a");
+  });
+
   test("passes the server's own check, field for field", async () => {
     expect(await transport.sendFeedbackReport(report())).toEqual({
       kind: "sent",

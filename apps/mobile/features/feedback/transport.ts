@@ -19,6 +19,7 @@ import type { FeedbackSource } from "./model";
 
 export interface FeedbackReport {
   clientReportId: string;
+  writerId?: string;
   message: string;
   source: FeedbackSource;
   /** Cleaned route of the screen behind the report. */
@@ -135,6 +136,7 @@ export async function sendFeedbackReport(
       : undefined;
   const args: SubmitArgs = {
     clientReportId: report.clientReportId,
+    ...(report.writerId === undefined ? {} : { writerId: report.writerId }),
     message: report.message,
     source: report.source,
     screen: report.screen,
