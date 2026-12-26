@@ -10,6 +10,7 @@
 
 import { toolError, toolText } from "./results.js";
 import { commentReader } from "./notes/commentPeople.js";
+import { markedSearch, UNTRUSTED_LINE } from "../privacy/strangerNotes.js";
 
 const FILTERS = new Set(["all", "unread", "mentions", "subscribed"]);
 const quoted = (value) => JSON.stringify(value);
@@ -67,5 +68,8 @@ export async function toolListComments(store, args = {}) {
   if (answer === null) return toolError("comments for you aren't available in this workspace yet");
   const head = commentCountsLine(answer.counts) ?? "No comments for you.";
   const items = answer.items.slice(0, limit);
-  return toolText([`comments: ${head}${filter === "all" ? "" : ` · showing ${filter}`}`, ...items.map((item) => itemLine(item, store.explicitToolContract?.next))].join("\n"));
+  const out = [`comments: ${head}${filter === "all" ? "" : ` · showing ${filter}`}`, ...items.map((item) => itemLine(item, store.explicitToolContract?.next))].join("\n");
+  // A thread on a saved code result quotes a stranger's words, so listing it marks the turn as reading the note does.
+  const stranger = items.some((item) => item.untrusted === true);
+  return markedSearch(toolText(stranger ? `${UNTRUSTED_LINE}\n\n${out}` : out), stranger);
 }

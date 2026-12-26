@@ -22,8 +22,10 @@
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
-import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
-import { assigneeOf, ownedProjects } from "./ownedProjects.js";
+import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
+import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects } from "./ownedProjects.js";
+import { roomNow } from "./projectRoom.js";
+import { projectRowsCheck } from "./projectRowsCheck.js";
 import { isReadingOnce } from "./readOnce.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
@@ -33,7 +35,7 @@ const { mailJoinName } = areaBots;
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_project_stalls (path TEXT NOT NULL, due INTEGER NOT NULL, note_id TEXT, owner_bot TEXT, alerted_at INTEGER, dead_bot TEXT, dead_at INTEGER, cleared_at INTEGER, PRIMARY KEY (path, due))",
-  "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
+  PROJECT_SAVES,
   "CREATE TABLE IF NOT EXISTS ws_project_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
 ];
 /** After the owner's alert, how long a project may stay stalled before its principal's dead-letter owner is told. */
@@ -44,6 +46,11 @@ const RESCAN_MS = 6 * 60 * 60 * 1000;
 const MAX_PROJECTS = 300;
 /** Stall rows kept this long after their step: older ones are history nobody reads here. */
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * How long a check-in's list uses the chain of owners it read. Reading it takes the whole org chart and every share, about
+ * 90,000 rows on a large workspace (2026-12-26), and every bot checks in. A change of seat is asked about this much later.
+ */
+export const CHAIN_MS = 5 * 60 * 1000;
 /** The sender an alert is from. */
 export const STALL_FROM = "context";
 
@@ -54,10 +61,11 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  *
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
- *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, arm?: () => void,
+ *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, raisedNow?: () => (noteId: string | undefined, holder: string) => {to: string, ask: string} | null, arm?: () => void,
+ *   shared?: (bot: string, sees: (path: string) => boolean, roomFor: (bots: string[]) => any[], at: number) => any[],
  *   defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const meta0 = all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
   // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch
@@ -68,6 +76,10 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
   const setMeta = (key, value) => sql.exec("INSERT INTO ws_project_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", key, String(value));
   const pending = new Set();
   let scheduled = false;
+  let chain = { at: -Infinity, ladder: null, seats: null };
+  /** Who a project goes up to, and the chart's seats, read when first asked for and kept `CHAIN_MS`. */
+  const chainAt = (at) => (at >= chain.at && at - chain.at < CHAIN_MS ? chain : (chain = { at, ladder: null, seats: null }));
+  const ladderAt = (at) => (props, path) => (chainAt(at).ladder ??= ladderNow())(props, path);
 
   /** `<projects>/<name>/about.md` → true. */
   function isProjectAbout(path, root) {
@@ -165,6 +177,45 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       // No lifecycle watch in this object yet: no lifecycle dues.
       return null;
     }
+  }
+
+  /** The open lifecycle step of the project whose front note is `aboutPath`, with its owner: `{name, owner}` or null. */
+  function openStep(aboutPath) {
+    try {
+      const sheet = `${aboutPath.slice(0, aboutPath.lastIndexOf("/"))}/lifecycle.csv`;
+      const row = all(sql.exec("SELECT step_name, owner FROM ws_lifecycle_asks WHERE path = ? ORDER BY since, step LIMIT 1", sheet))[0];
+      return row ? { name: String(row.step_name), owner: String(row.owner ?? "") } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const checkRows = projectRowsCheck({ facts, textOf, updatedAt, lifecycleDue });
+
+  /** The project notes a check-in lists, at most `MAX_PROJECTS`. */
+  const listedNow = (root) => rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root)).slice(0, MAX_PROJECTS);
+
+  /**
+   * The unfinished projects a check-in lists, from the projects table (`projectRows.js`, SUPA-474), no note opened:
+   * `{projects, propsAt, nextOf, updatedAt}`, or null when the table can't answer for certain and the notes are read
+   * instead. A row's front matter is as written, so what reads a note's reads it the same. A sub-project is not listed,
+   * as it never was, and a step of a sheet the reader may not see is not in its row.
+   */
+  function fromTable(root, sees) {
+    let found;
+    try {
+      found = facts.projectRows?.({ open: true }, sees) ?? null;
+    } catch {
+      return null;
+    }
+    if (found === null) return null;
+    const byPath = new Map(found.filter((row) => isOwnedProjectAbout(row.path, root)).slice(0, MAX_PROJECTS).map((row) => [row.path, row]));
+    return {
+      projects: [...byPath.values()].map((row) => ({ path: row.path, noteId: row.note })),
+      propsAt: (path) => byPath.get(path) ?? null,
+      nextOf: ({ path }) => (byPath.get(path).step_due === null ? null : { due: byPath.get(path).step_due, step: byPath.get(path).next_step }),
+      updatedAt: ({ path }) => byPath.get(path).updated_at,
+    };
   }
 
   /** One alert, as an inbox item on the project note and a wake. */
@@ -292,25 +343,78 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (root === null || typeof rows?.filesUnder !== "function") return [];
       const mail = mailJoinName(bot);
       if (mail === "") return [];
-      const listed = rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root));
-      // Counts only: how many project notes were read and how many are this bot's, for the check-in's own health.
-      const together = isReadingOnce(sql) ? propsTogether(listed.slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees)) : null;
+      const table = fromTable(root, sees);
+      const listed = table === null ? listedNow(root) : table.projects;
+      const together = table === null && isReadingOnce(sql) ? propsTogether(listed.map((row) => row.path).filter(sees)) : null;
+      const readProps = table?.propsAt ?? (together === null ? propsAt : (path) => together.get(path) ?? null);
+      const raised = raisedNow();
+      /** How much room each bot has, or each of `only`. */
+      const roomFor = (only = null) => {
+        const paths = listed.map((row) => row.path).filter(sees);
+        const props = table === null ? together ?? propsTogether(paths) : null;
+        const directory = bots();
+        return roomNow({ projects: paths.map((path) => (props === null ? readProps(path) : props.get(path) ?? null)), seats: (chainAt(at).seats ??= seats()), mailOf: botMail, cardOf: (name) => directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null, only });
+      };
       const owned = ownedProjects(
         {
-          projects: () => listed.slice(0, MAX_PROJECTS),
-          propsAt: together === null ? propsAt : (path) => together.get(path) ?? null,
+          projects: () => listed,
+          propsAt: readProps,
+          more: table === null ? readProps : propsAt,
+          ...(table === null ? {} : { nextOf: table.nextOf }),
           textOf,
           // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
           isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
-          updatedAt,
+          raisedFor: (noteId, name) => raised(noteId, botMail(name) ?? mailJoinName(name)),
+          isKnown: (name) => botMail(name) !== null,
+          ladder: ladderAt(at),
+          openStep,
+          roomFor: () => roomFor(),
+          updatedAt: table?.updatedAt ?? updatedAt,
           lifecycleDue,
         },
         mail,
         sees,
         at,
       );
-      console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
-      return owned;
+      // Counts only: how many projects were listed, from where, and how many are this bot's, for the check-in's own health.
+      console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, from: table === null ? "notes" : "table", projects: listed.length, owned: owned.length }));
+      // The projects table set beside the notes themselves, now and then (`projectRowsCheck.js`, SUPA-474).
+      checkRows(() => listedNow(root), (most) => propsTogether(most.map((row) => row.path)), at);
+      // What waits on an overloaded bot, for this one to hand to a free one (`shareWork.js`).
+      return [...owned, ...shared(mail, sees, roomFor, at)];
+    },
+    /** The bot that holds the project at `path` now, by its mail name, or null: a person's, a finished one's, or nobody's. */
+    heldBy(path) {
+      const props = propsAt(path);
+      const name = props === null || isFinished(props.status) ? null : assigneeOf(props) ?? actingHolder(props, (each) => botMail(each) !== null);
+      return name === null ? null : botMail(name);
+    },
+    /**
+     * Every project that is somebody's turn, whoever that is, for the limits on one nobody moves (`projectLimits.js`):
+     * `[{noteId, path, holder, triage, waiting}]`. `holder` is a bot's mail name, else the name folded; `waiting` one
+     * nobody has started. A finished, put-off or not-yet-to-be-looked-at project is not listed.
+     */
+    held(at = now()) {
+      const root = projectsRoot();
+      if (root === null || typeof rows?.filesUnder !== "function") return [];
+      const table = fromTable(root, () => true);
+      const listed = table === null ? listedNow(root) : table.projects;
+      const together = table === null ? propsTogether(listed.map((row) => row.path)) : null;
+      const readProps = table?.propsAt ?? (together === null ? propsAt : (path) => together.get(path) ?? null);
+      const how = { isKnown: (name) => botMail(name) !== null, ladder: ladderNow() };
+      const found = [];
+      for (const { path, noteId } of listed) {
+        const props = readProps(path);
+        if (!noteId || props === null || isPutOff(props.status) || lookAgainLater(props, at)) continue;
+        const holder = holderOf(props, path, how);
+        if (holder !== null) found.push({ noteId, path, holder: botMail(holder.name) ?? mailJoinName(holder.name), triage: holder.triage, waiting: isResting(props.status) });
+      }
+      return found;
+    },
+    /** When anything in the project's folder was last saved: somebody is on it, though its `about.md` stands as it was. */
+    touchedAt(aboutPath) {
+      const files = rows?.filesUnder?.(aboutPath.slice(0, aboutPath.lastIndexOf("/") + 1)) ?? [];
+      return files.reduce((last, row) => Math.max(last, Number(row.at ?? 0)), 0);
     },
     /**
      * The one holder of the project a note (a lifecycle sheet) sits in, as `bot` reads it: `{assignee, holds}`, or null

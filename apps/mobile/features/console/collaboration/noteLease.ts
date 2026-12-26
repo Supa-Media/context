@@ -11,7 +11,13 @@
  * its base and text, and a Yjs update applied twice is applied once.
  */
 
+import type { NoteNow } from "./record";
+
+/** Told when the server answers with the note now at the path: see `replacedNote.ts`. */
+type Answered = (note: NoteNow) => Promise<void>;
+
 const open = new Map<string, number>();
+const live = new Map<string, Answered>();
 const background = new Map<string, () => Promise<void>>();
 
 /** The editor holds this note now; resolves once any background send of it has stood down. */
@@ -21,6 +27,19 @@ export function openNote(key: string): Promise<void> {
   if (sending === undefined) return Promise.resolve();
   background.delete(key);
   return sending();
+}
+
+/** The controller that has this note open, to be told what a read of it found. */
+export function liveNote(key: string): Answered | undefined {
+  return live.get(key);
+}
+
+export function setLive(key: string, answered: Answered): void {
+  live.set(key, answered);
+}
+
+export function endLive(key: string, answered: Answered): void {
+  if (live.get(key) === answered) live.delete(key);
 }
 
 export function closeNote(key: string): void {

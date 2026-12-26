@@ -8,7 +8,6 @@
  * still decided where the key is saved (`apps/mcp/src/vault/proxy.js`).
  */
 
-import { DIRECTORY_APIS } from "./apiHosts.generated";
 import { TOP_APIS } from "./apiHostsTop";
 
 export interface ApiSuggestion {
@@ -20,14 +19,40 @@ type Known = ApiSuggestion & { rank: number; words: string[] };
 
 let known: Known[] | null = null;
 
+/**
+ * The directory's text. It is 34 KB that only the vault's forms read, so a split web build fetches it when one opens
+ * (`useApiDirectory.ts`) and not with the first screen; until it is here the hand-picked APIs are suggested alone.
+ * The flag is written inline so Metro folds it (see `../app/lazyView.tsx`).
+ */
+let directory: string | null =
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
+    ? null
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require("./apiHosts.generated") as typeof import("./apiHosts.generated")).DIRECTORY_APIS;
+
+export function apiDirectoryHere(): boolean {
+  return directory !== null;
+}
+
+type Fetch = () => Promise<{ DIRECTORY_APIS: string }>;
+const fetchDirectory: Fetch | null =
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1" ? () => import("./apiHosts.generated") : null;
+
+/** Fetch the directory if it isn't here. One that can't be fetched is asked for again when the next form opens. */
+export async function loadApiDirectory(fetch: Fetch | null = fetchDirectory): Promise<void> {
+  if (fetch === null || directory !== null) return;
+  directory = (await fetch()).DIRECTORY_APIS;
+  known = null;
+}
+
 const wordsOf = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Every API, parsed once on first use: top ones by hand-picked order, then the directory by address. */
+/** Every API that is here, parsed once on first use: top ones by hand-picked order, then the directory by address. */
 function all(): Known[] {
   if (known !== null) return known;
   const list: Known[] = TOP_APIS.map(([host, name], rank) => ({ host, name, rank, words: wordsOf(name) }));
   const seen = new Set(list.map((api) => api.host));
-  for (const line of DIRECTORY_APIS.split(/[;\n]/)) {
+  for (const line of (directory ?? "").split(/[;\n]/)) {
     const bar = line.indexOf("|");
     const host = line.slice(0, bar);
     if (bar <= 0 || seen.has(host)) continue;

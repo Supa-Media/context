@@ -11,6 +11,7 @@
  *
  * On by default for everyone; `CONTEXT_ASSIGNEE_ROUTING=off` is the switch. Remove the flag a week after it is live.
  * A project note seen for the first time that was already here starts clean (its line is remembered, told to nobody).
+ * The person is read by handle, or by the `name:` or `aka:` of their card (`personNamed.js`), as a lifecycle owner is.
  * An assignee that is a bot is not routed here: the bot already holds the project directly.
  *
  * What it keeps: per note, the assignee name, the assistant and the time. Never the words of the note.
@@ -26,6 +27,16 @@ const THREAD = "assignee";
 const POWER = "assignee";
 const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_assignee_routes (note_id TEXT PRIMARY KEY, assignee TEXT NOT NULL, bot TEXT NOT NULL, at INTEGER NOT NULL)"];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+/**
+ * How the ask a project made of the person it was given to was settled at or after `since`: `{reason}`, their words or
+ * null, or null while it is open. The line moving on settles it too, by `note`, which is nobody's answer.
+ */
+export function assigneeAnswer(sql, noteId, since) {
+  obligations(sql);
+  const row = all(sql.exec("SELECT r.reason FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE o.source = 'comment' AND o.note_id = ? AND o.thread = ? AND r.by != 'note' AND r.at >= ? ORDER BY r.at DESC LIMIT 1", noteId, THREAD, since))[0];
+  return row === undefined ? null : { reason: typeof row.reason === "string" && row.reason.trim() !== "" ? row.reason.trim() : null };
+}
 
 /** Whether the switch is on: everything but an explicit `off` (or `0`, `false`, `no`). */
 export function assigneeRoutingOn(env) {
@@ -53,10 +64,10 @@ export function assigneeLine(text) {
 
 /**
  * @param {any} sql
- * @param {{rows: any, objects: any, inbox: () => any, isBot: (name: string) => boolean, delegateOf: (handle: string) => string | null,
+ * @param {{rows: any, objects: any, inbox: () => any, isBot: (name: string) => boolean, delegateOf: (handle: string) => string | null, personOf?: (name: string) => string | null,
  *   enabled?: () => boolean, orgCore?: () => boolean, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegateOf, enabled = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegateOf, personOf = () => null, enabled = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const owed = obligations(sql);
   const pending = new Map();
@@ -75,7 +86,7 @@ export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegate
     if (!body) return;
     const at = now();
     const name = assigneeLine(new TextDecoder().decode(body));
-    const handle = name === null || isBot(name) ? null : name.split(/\s+/)[0].toLowerCase().replace(/^@/, "");
+    const handle = name === null || isBot(name) ? null : (personOf(name) ?? name.split(/\s+/)[0].toLowerCase()).replace(/^@/, "");
     const bot = handle === null ? null : delegateOf(handle);
     const kept = all(sql.exec("SELECT assignee, bot FROM ws_assignee_routes WHERE note_id = ?", noteId))[0] ?? null;
     const where = { noteId, note: row.path };

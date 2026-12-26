@@ -11,6 +11,8 @@ import { itemOf, urgentOf, viaRunner } from "../src/botRunner/deliver.js";
 import { harnessInjection, credentialShaped, INJECTED_PLACEHOLDER } from "../src/botRunner/credential.js";
 import { runAskOf } from "../src/botRunner/appRoute.js";
 import { runnerCard } from "../src/botRunner/cards.js";
+import { ControlPlaneError } from "../src/controlPlane/client.js";
+import { resolveSession } from "../src/session.js";
 
 const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
@@ -204,6 +206,72 @@ test("a card naming an ultra model for a class never starts a helper on it", asy
 test("no grant from the control plane starts nothing", async () => {
   const { deps } = harness({ grant: null });
   assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "no grant");
+});
+
+/** A mint that answers 503 `failures` times before `answer`. */
+function flaky(failures, answer = { grant: { accessToken: TOKEN, grantId: "g1", expiresAt: 1 } }) {
+  const h = harness();
+  const waits = [];
+  let tries = 0;
+  h.deps.wait = async (ms) => { waits.push(ms); };
+  h.deps.controlPlane.botRunGrant = async () => {
+    tries += 1;
+    if (tries <= failures) throw new ControlPlaneError("status 503", 503);
+    return answer;
+  };
+  return { ...h, waits, tries: () => tries };
+}
+
+test("a grant answered 503 is tried again and the run starts", async () => {
+  const { deps, waits, tries } = flaky(1);
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.ok(answer.run);
+  assert.equal(tries(), 2);
+  assert.deepEqual(waits, [500]);
+});
+
+test("a grant that keeps answering 503 reads as a busy workspace, never as no access", async () => {
+  const { deps, waits, tries, calls } = flaky(Infinity);
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.skip, "workspace busy");
+  assert.equal(tries(), 3);
+  assert.deepEqual(waits, [500, 1500]);
+  assert.equal(calls.mailed.length, 0);
+});
+
+test("a grant that times out is not tried again, and is not a refusal", async () => {
+  const { deps } = harness();
+  let tries = 0;
+  deps.controlPlane.botRunGrant = async () => {
+    tries += 1;
+    throw new ControlPlaneError("timed out");
+  };
+  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "workspace busy");
+  assert.equal(tries, 1);
+});
+
+test("a real refusal after a 503, or a refused request, still reads as no grant", async () => {
+  const refused = flaky(1, { grant: null });
+  assert.equal((await (await serveRunnerGate(start({}), env, refused.deps)).json()).skip, "no grant");
+  const { deps } = harness();
+  let tries = 0;
+  deps.controlPlane.botRunGrant = async () => {
+    tries += 1;
+    throw new ControlPlaneError("status 403", 403);
+  };
+  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "no grant");
+  assert.equal(tries, 1);
+});
+
+test("a session Context could not resolve just then is busy, and its grant ends", async () => {
+  // The real `resolveSession`, which answers every control-plane failure as a 401 of its own.
+  for (const [answer, skip] of [[async () => { throw new ControlPlaneError("status 503", 503); }, "workspace busy"], [async () => null, "no session"]]) {
+    const { deps, calls } = harness();
+    deps.resolve = resolveSession;
+    deps.controlPlane.resolveSession = answer;
+    assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, skip);
+    assert.equal(calls.ended, 1);
+  }
 });
 
 test("at its limit the bot pauses, mails its person once, and its raise counts", async () => {
@@ -441,7 +509,7 @@ test("a workspace still unreachable after three binds starts nothing and ends th
     const { calls, deps } = harness({ bound });
     deps.wait = async () => {};
     const answer = await (await serveRunnerGate(start({}), env, deps)).json();
-    assert.equal(answer.skip, "not bound");
+    assert.equal(answer.skip, tries === 3 ? "workspace busy" : "not bound");
     assert.equal(calls.bound.length, tries);
     assert.equal(calls.ended, 1);
   }

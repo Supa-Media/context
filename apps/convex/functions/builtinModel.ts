@@ -44,7 +44,7 @@
  * other console turn.
  *
  * A third, for a bot that runs on Tex (SUPA-367, Seyi, 2026-12-24: one kind of bot, no new spending cap): a run's own
- * grant (`context_bot_runner_<bot>`) may start a turn while `bots.on-tex` is on for the bot's person, counted on that
+ * grant (`context_bot_runner_<bot>`) may start a turn, counted on the bot's
  * person's personal workspace, never the workspace the bot works in. They count under
  * their own name (`BOT_RUN_FEATURE`), so bots never use up their person's texts, and no count stops them (Dev2,
  * 2026-12-25): each bot's `daily_limit` in dollars does, asked by the gateway.
@@ -70,7 +70,6 @@ import { recordGroupUsage, usageWho, type UsageWho } from "./lib/textGroupUsage"
 import { GLM_MODEL } from "./lib/jev/models";
 import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
 import { BOT_RUNNER_CLIENT_PREFIX, isBotHelperClient } from "./lib/botRunGrants";
-import { flagOnFor } from "./lib/featureFlags";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { ROUTINES_CLIENT_ID } from "./lib/routines/model";
 import { DREAMS_CLIENT_ID } from "./lib/texJobClients";
@@ -89,9 +88,6 @@ const BUILTIN_CLIENTS: ReadonlySet<string> = new Set([
   HEARTBEAT_CLIENT_ID,
   HOUSEKEEPING_CLIENT_ID,
 ]);
-
-/** On for a bot's person: their bots may run on Tex, and spend as their Tex does. */
-const BOTS_ON_TEX_FLAG = "bots.on-tex";
 
 /** The meter's name for this feature. Permanent: usage and switches are keyed by it. */
 export const BUILTIN_FEATURE = "assistant" as const;
@@ -133,12 +129,12 @@ async function chargedWorkspace(
     return { workspaceId: charged, chat: true, group: { groupId: grant.texGroup.groupId, who: usageWho(grant) } };
   }
   // One run of a person's bot on Tex (SUPA-367): a meter for their bots, on their own personal workspace, whichever
-  // workspace the bot works in, so a shared workspace never pays for one member's bot. Only while bots run on Tex for
-  // them, and never on a helper's grant.
+  // workspace the bot works in, so a shared workspace never pays for one member's bot. Never on a
+  // helper's grant.
   if (turn.clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX)) {
     if (isBotHelperClient(turn.clientId)) return { refused: "not_texts" };
     const grant = (await resolveLiveGrant(ctx, hashedAccessToken))?.grant ?? null;
-    if (grant === null || !(await flagOnFor(ctx, grant.userId, BOTS_ON_TEX_FLAG))) return { refused: "not_texts" };
+    if (grant === null) return { refused: "not_texts" };
     const charged = await personalWorkspaceOf(ctx, grant.userId);
     return charged === null ? null : { workspaceId: charged, chat: false, feature: BOT_RUN_FEATURE };
   }

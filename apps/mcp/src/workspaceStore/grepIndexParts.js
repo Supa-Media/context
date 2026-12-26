@@ -6,6 +6,7 @@
 import comments from "../../../../packages/shared/src/comments.cjs";
 import { isEncryptedNote } from "../encryption/format.js";
 import { MARKER_KEY } from "../encryption/primitives.js";
+import { isCodeResult } from "../privacy/strangerNotes.js";
 
 /** A part ends at the first line end past `PART_MIN` bytes that its line picks, and past `PART_MAX` at any line end. */
 const PART_MIN = 2 * 1024;
@@ -98,6 +99,10 @@ export function formOf(bytes) {
   if (!readsAsIs(bytes)) return WHOLE;
   return holds(bytes, COMMENT_OPEN) && asText(bytes) !== withoutMarkers(bytes) ? WHOLE : PLAIN;
 }
+
+const CODE_RESULT_TYPE = new TextEncoder().encode("code-result");
+/** Whether a note read here is a saved code result (`privacy/strangerNotes.js`): its text is decoded only where it could be. */
+export const isCodeResultOf = (path, bytes) => isCodeResult(path) || (holds(bytes, CODE_RESULT_TYPE) && isCodeResult(path, new TextDecoder().decode(bytes)));
 
 /** A note's parts as they are kept (`FIELDS` numbers each), and the slots they stand in. */
 export function viewOf(blob) {

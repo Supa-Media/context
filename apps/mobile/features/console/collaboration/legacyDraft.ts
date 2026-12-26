@@ -13,11 +13,15 @@ import type { EditorState } from "../files/editor";
  * session's typing again beside itself, once per controller rebuild
  * (2026-09-30). A draft typed before any controller existed has no
  * acknowledged revision and keeps the base it was typed against.
+ *
+ * Nothing for words the note's own record holds (`keptInSync`): the controller
+ * reads them there, and sending them from here too could repeat them after the
+ * record had already gone.
  */
 export function legacyDraftFor(
-  editor: Pick<EditorState, "draft" | "baseline" | "draftBase" | "etag" | "collaborationEtag">,
+  editor: Pick<EditorState, "draft" | "baseline" | "draftBase" | "etag" | "collaborationEtag" | "keptInSync">,
 ): { baseline: string; desired: string; baseEtag: string | null } | undefined {
-  if (editor.draft === editor.baseline) return undefined;
+  if (editor.keptInSync === true || editor.draft === editor.baseline) return undefined;
   return {
     baseline: editor.baseline,
     desired: editor.draft,

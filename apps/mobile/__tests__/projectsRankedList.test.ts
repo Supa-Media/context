@@ -38,11 +38,11 @@ const note = (name: string, properties: ListNote["properties"], updatedAt: numbe
 
 /** P0 to P2, two with no priority with dates, one with no owner or status. */
 const NOTES: ListNote[] = [
-  note("alpha.md", { status: "in progress", priority: "p0", owner: "@ada", percent: "80" }, NOW - DAY, "Alpha"),
+  note("alpha.md", { status: "in progress", priority: "p0", owner: "@ada", assignee: "@cy", percent: "80" }, NOW - DAY, "Alpha"),
   note("bravo.md", { status: "to do", priority: "p1", owner: "@bo", risk: "Supplier is late" }, NOW - 2 * DAY, "Bravo"),
   note("charlie.md", { status: "Stalled", priority: "p2" }, NOW - DAY, "Charlie"),
-  note("delta.md", { status: "to do" }, NOW - 20 * DAY, "Delta"),
-  note("echo.md", { status: "in progress", owner: "Lint Bot" }, NOW - 3 * DAY, "Echo"),
+  note("delta.md", { status: "to do", assignee: "unassigned" }, NOW - 20 * DAY, "Delta"),
+  note("echo.md", { status: "in progress", owner: "Lint Bot", assignee: "Kiln Bot" }, NOW - 3 * DAY, "Echo"),
   note("foxtrot.md", {}, null, ""),
 ];
 
@@ -212,7 +212,7 @@ describe("the list by priority", () => {
   });
 
   // Sabotage: hide the ok pill again and the first "On track" goes missing.
-  test("every row has its health pill, On track included, and Updated says today or Nd", async () => {
+  test("every row has its health pill, On track included, and Assignee names who has it, not when it changed", async () => {
     const container = await mount((items) =>
       createElement(RankedList, {
         items,
@@ -236,7 +236,10 @@ describe("the list by priority", () => {
       "No update 20d",
       "No status",
     ]);
-    expect(testIds(container, "projects-updated").map((node) => node.textContent)).toEqual(["1d", "2d", "1d", "3d", "20d"]);
+    // Dev2, 2026-12-26: Assignee in place of Updated. A project with nobody assigned leaves the cell empty.
+    expect(testIds(container, "projects-assignee").map((node) => node.textContent)).toEqual(["@cy", "Kiln Bot"]);
+    expect(testIds(container, "projects-columns")[0]!.textContent).toBe("NameHealthOwnerAssigneeLinks");
+    expect(container.querySelector('[data-testid="folder-row"]')!.getAttribute("aria-label")).toContain("@ada, assigned to @cy");
     // Grouped by priority the group head says it: no row repeats it (Mock Verifier, 2026-12-10).
     expect(
       testIds(container, "projects-priority")
@@ -411,7 +414,7 @@ describe("the list by priority", () => {
     expect(densityOf(358)).toBe("narrow");
   });
 
-  test("beside a panel (mid) a row keeps its name, Updated and its PR count, and drops the owner's name and the On track word", async () => {
+  test("beside a panel (mid) a row keeps its name and both faces, and drops the owner's name and the On track word", async () => {
     windowOf(600);
     const container = await mount((items) =>
       createElement(RankedList, {
@@ -430,7 +433,13 @@ describe("the list by priority", () => {
     );
     expect(container.textContent).not.toContain("@ada");
     expect(container.textContent).not.toContain("On track");
-    expect(testIds(container, "projects-updated").length).toBeGreaterThan(0);
+    // The cell is there on every row, so the owners' faces stay in line; the face only where somebody has it.
+    const cells = testIds(container, "projects-assignee-cell");
+    expect(cells).toHaveLength(ENTRIES.length);
+    expect(cells.filter((cell) => cell.childElementCount > 0)).toHaveLength(2);
+    // Two faces side by side say who is which on hover.
+    expect(cells[0]!.getAttribute("title")).toBe("Assignee: @cy");
+    expect(testIds(container, "projects-owner-cell")[0]!.getAttribute("title")).toBe("Owner: @ada");
     expect(container.textContent).toContain("At risk");
   });
 

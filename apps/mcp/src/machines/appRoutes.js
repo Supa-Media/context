@@ -15,7 +15,8 @@
  *   once. `bots` (`none`, `mine`, `workspace`: whose bots may run on it) is
  *   its own owner's alone: the workspace's owner is refused (`not_allowed`).
  *   So is `dedicated` (true, false: it is only for its owner's bots, which may
- *   use its own sign-ins), refused as `notOn` while that is switched off, and
+ *   use its own sign-ins, or for every bot here on a server whose runs each have
+ *   a box: `canKeepAll`), refused as `notOn` while that is switched off, and
  *   as `lent` for a computer anybody else may use.
  *   A computer listed in full carries `when`, `bots`, and `canAway` and
  *   `canBots`: whether its runner can tell it is away, and takes a bot's run.

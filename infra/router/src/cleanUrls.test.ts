@@ -224,6 +224,16 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       for (const kept of ["/mail/lumio", "/mail/lumio/Projects/Plan.md?view=asks", "/mail/@lumio/Plan%20B.md", "/mail", "/console/lumio?mail=0"]) expect([kept, route(makeUrl(kept), null, null, { cleanUrls: true }).kind]).toEqual([kept, "proxy"]);
     });
 
+    it("moves the org chart's old address to the Organization app's, and writes the workspace one way", () => {
+      for (const [from, to] of [
+        ["/console/@lumio?org=1", `${ORIGIN}/org/lumio`],
+        ["/org/@Lumio/?view=office", `${ORIGIN}/org/lumio?view=office`],
+        ["/org/%40lumio/anything", `${ORIGIN}/org/lumio`],
+      ] as const)
+        expect(route(makeUrl(from), null, null, { cleanUrls: true })).toEqual({ kind: "redirect", location: to });
+      for (const kept of ["/org/lumio", "/org/lumio?seat=pos-3", "/org", "/console/lumio?org=0"]) expect([kept, route(makeUrl(kept), null, null, { cleanUrls: true }).kind]).toEqual([kept, "proxy"]);
+    });
+
     it("leaves the path to the app with the flag off", () => {
       expect(route(makeUrl("/console/@lumio/settings"))).toEqual({
         kind: "proxy",
@@ -471,6 +481,26 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       const res = await worker.fetch(new Request(`${ORIGIN}/nobody-here`), cleanEnv, ctx);
       expect(asks).toBe(1);
       expect(res.status).toBe(404);
+    });
+
+    // `/@ada/intake` lands on `/ada/intake`, which is no page of ada's site. The
+    // 404 that answered hid every short link from 2026-12-19 to 2026-12-26.
+    it("opens a short link: the redirect's target is served the app, not a 404", async () => {
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (reqUrl === "https://convex.example/site/preview") {
+          return Response.json({ title: null, description: null, siteName: null, cardVersion: null });
+        }
+        return new Response("<html>app</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+      });
+      const moved = await worker.fetch(new Request(`${ORIGIN}/@ada/intake`), cleanEnv, ctx);
+      expect(moved.status).toBe(301);
+      const res = await worker.fetch(new Request(moved.headers.get("Location")!), cleanEnv, ctx);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("<html>app</html>");
+      // Two segments are never a short link, so a missing page is still a 404.
+      const page = await worker.fetch(new Request(`${ORIGIN}/ada/guides/intake`), cleanEnv, ctx);
+      expect(page.status).toBe(404);
     });
 
     it("returns 301 redirect for /console/%40supa?note=organization when CLEAN_URLS=on", async () => {

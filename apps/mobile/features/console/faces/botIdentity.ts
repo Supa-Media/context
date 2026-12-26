@@ -226,7 +226,7 @@ export function agentShown(name: string, bot?: string | null): AgentShown {
  * first.
  */
 const APP =
-  "(?:claude(?:[\\s._-]*(?:code|desktop|ai|app))?|cursor|codex(?:[\\s._-]*cli)?|chatgpt|openai|vs[\\s._-]*code|visual studio(?: code)?|(?:github[\\s._-]*)?copilot|gemini(?:[\\s._-]*cli)?|windsurf|zed|cline|goose|perplexity|notion(?: ai)?)";
+  "(?:claude(?:[\\s._-]*(?:code|desktop|ai|app))?|cursor|grok[\\s._-]*build|codex(?:[\\s._-]*cli)?|chatgpt|openai|vs[\\s._-]*code|visual studio(?: code)?|(?:github[\\s._-]*)?copilot|gemini(?:[\\s._-]*cli)?|windsurf|zed|cline|goose|perplexity|notion(?: ai)?)";
 /** An app's name alone, or somebody's ("Seyi's Claude", "@jon's agent"). */
 const APP_NAME = new RegExp(`^(?:${APP}|an ai|.+['’]s (?:${APP}|agent|ai tool))$`, "i");
 

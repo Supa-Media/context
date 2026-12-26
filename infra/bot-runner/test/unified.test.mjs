@@ -63,13 +63,13 @@ test("22 items, two signals, all pages classified, duplicate claims rejected and
   await invoke("verified", id, "verified test report");
   for (const item of list.slice(1)) {
     await invoke("claim", item.claim);
-    await invoke("blocked", item.claim, "release-owner", "Publish a signed test report", "2027-01-15", "owner approval recorded in thread");
+    await invoke("blocked", item.claim, "bot", "release-owner", "2027-01-15", "owner approval recorded in thread");
   }
   assert.equal(await invoke("end"), "idle");
   assert.equal(existsSync(join(dir, "continue")), false);
 });
 
-test("a blocker needs an owner, resolution condition, valid deadline and durable evidence", async (t) => {
+test("a blocker needs a kind, which one, a valid deadline and durable evidence", async (t) => {
   const { invoke } = setup(t, [{ kind: "doc", note: "project.md" }]);
   await invoke("start");
   const [row] = await invoke("list");
@@ -77,22 +77,22 @@ test("a blocker needs an owner, resolution condition, valid deadline and durable
   for (const args of [
     ["waiting on a review"],
     ["", "Upload fix", "2027-01-15", "project.md#qa"],
-    ["builder", " ", "2027-01-15", "project.md#qa"],
-    ["builder", "Upload fix", "soon", "project.md#qa"],
-    ["builder", "Upload fix", "2027-02-30", "project.md#qa"],
-    ["builder", "Upload fix", "2027-02-30T18:30:00Z", "project.md#qa"],
-    ["builder", "Upload fix", "2027-01-15T24:00:00Z", "project.md#qa"],
-    ["builder", "Upload fix", "2027-01-15T25:30:00Z", "project.md#qa"],
-    ["builder", "Upload fix", "2027-01-15T18:60:00Z", "project.md#qa"],
-    ["builder", "Upload fix", "2027-01-15T18:30:00", "project.md#qa"],
-    ["builder", "Upload fix", "2027-01-15T18:30:00-05:00", "project.md#qa"],
-    ["builder", "Upload fix", "2027-01-15"],
+    ["bot", " ", "2027-01-15", "project.md#qa"],
+    ["bot", "builder", "soon", "project.md#qa"],
+    ["bot", "builder", "2027-02-30", "project.md#qa"],
+    ["bot", "builder", "2027-02-30T18:30:00Z", "project.md#qa"],
+    ["bot", "builder", "2027-01-15T24:00:00Z", "project.md#qa"],
+    ["bot", "builder", "2027-01-15T25:30:00Z", "project.md#qa"],
+    ["bot", "builder", "2027-01-15T18:60:00Z", "project.md#qa"],
+    ["bot", "builder", "2027-01-15T18:30:00", "project.md#qa"],
+    ["bot", "builder", "2027-01-15T18:30:00-05:00", "project.md#qa"],
+    ["bot", "builder", "2027-01-15"],
   ]) {
     await assert.rejects(invoke("blocked", row.claim, ...args), /Blocker required/);
     assert.equal((await invoke("claimed"))[0].claim, row.claim);
   }
   // A doc row without a lifecycle step is an inbox ask: its blocker is kept in Context.
-  assert.equal(await invoke("blocked", row.claim, "builder", "Upload fix", "2027-01-15T18:30:00.125Z", "project.md#qa"), "blocked");
+  assert.equal(await invoke("blocked", row.claim, "bot", "builder", "2027-01-15T18:30:00.125Z", "project.md#qa"), "blocked");
 });
 
 test("all harness paths carry lifecycle handling rules", () => {
@@ -204,7 +204,7 @@ test("an empty signal inbox accounts for untouched owner projects before reporti
   await invoke("refresh", "--overview");
   await invoke("claim", owner.claim, ask.claim);
   await invoke("verified", owner.claim, "verified source outcome");
-  await invoke("blocked", ask.claim, "release-owner", "Publish a signed test report", "2027-01-15", "approval needed from owner");
+  await invoke("blocked", ask.claim, "bot", "release-owner", "2027-01-15", "approval needed from owner");
   assert.equal(await wait(), "pending: 0 actionable, 0 review unclaimed; 1 held claim");
   await invoke("verified", held.claim, "verified project review");
   assert.equal(await wait(), "quiet");
@@ -362,7 +362,7 @@ test("helper limit accepts 1 through 20 and falls back to six for invalid values
       for (const row of rows.slice(0, limit)) await invoke("claim", row.claim);
       await assert.rejects(invoke("claim", rows[limit].claim), /Helper limit/);
       assert.equal((await invoke("claimed")).length, limit);
-      await invoke("blocked", rows[0].claim, "release-owner", "Publish a signed test report", "2027-01-15", "waiting on owner");
+      await invoke("blocked", rows[0].claim, "bot", "release-owner", "2027-01-15", "waiting on owner");
       await invoke("claim", rows[limit].claim);
     });
   }
@@ -390,7 +390,7 @@ test("a verified result still owed in the inbox gets one delivery review per ver
   const key = thread => rows.find(row => row.thread === thread).claim;
   for (const row of rows) {
     await invoke("claim", row.claim);
-    if (row.thread === "t_blocked") await invoke("blocked", row.claim, "Lead", "Review", "2027-03-01", "record.md");
+    if (row.thread === "t_blocked") await invoke("blocked", row.claim, "bot", "Lead", "2027-03-01", "record.md");
     else await invoke("verified", row.claim, "existing report on file");
   }
   items.splice(1, 1);
@@ -490,8 +490,8 @@ test("a blocker is kept on the ask in Context, so the next run skips it until it
   const [{claim}] = await first.invoke("list");
   await first.invoke("claim",claim);
   const deadline = new Date(Date.now()+3600000).toISOString().replace(/\.\d{3}/,"");
-  assert.equal(await first.invoke("blocked",claim,"Owner","Wait for approval",deadline,"private reference"), "blocked");
-  // Only who it waits on and until when reach Context: never the condition or the reference.
+  assert.equal(await first.invoke("blocked",claim,"bot", "Owner",deadline,"private reference"), "blocked");
+  // Only who it waits on and until when reach Context: never the kind or the reference.
   assert.equal(first.blocks.length, 1);
   assert.deepEqual(Object.keys(first.blocks[0]).sort(), ["id","on","until","version"]);
   assert.equal(first.blocks[0].on, "Owner");
@@ -508,7 +508,7 @@ test("a blocker is kept on the ask in Context, so the next run skips it until it
   await step.invoke("start");
   const [row] = await step.invoke("list");
   await step.invoke("claim", row.claim);
-  assert.match(await step.invoke("blocked",row.claim,"Owner","Wait",deadline,"ref"), /^blocked \(kept for this run only/);
+  assert.match(await step.invoke("blocked",row.claim,"bot", "Owner",deadline,"ref"), /^blocked \(kept for this run only/);
 });
 
 test("ready code gets a slot ahead of routine reviews within priority", async t => {
@@ -527,6 +527,26 @@ test("no new helper group after 100 minutes, so the run ends before the 2-hour s
   writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 101 * 60_000 }));
   await assert.rejects(invoke("dispatch", claim), /Late/);
   assert.deepEqual(await invoke("claimed"), []);
+});
+
+test("no new large group after 75 minutes unless it is urgent, and smaller ones still start", async t => {
+  // A coordinator: an ordinary run past 15 minutes takes only people's messages anyway.
+  process.env.COORDINATOR = "1";
+  t.after(() => delete process.env.COORDINATOR);
+  const { dir, invoke } = setup(t, [
+    { kind: "doc", note: "a.md", thread: "lifecycle:code", at: 1 },
+    { kind: "doc", note: "b.md", thread: "lifecycle:code", at: 2, urgency: "urgent" },
+  ]);
+  await invoke("start");
+  const file = join(dir, "tasks.json");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 76 * 60_000 }));
+  const claim = Object.fromEntries((await invoke("overview")).map(row => [row.note, row.claim]));
+  await assert.rejects(invoke("dispatch", "large", claim["a.md"]), /Late large/);
+  assert.deepEqual(await invoke("claimed"), []);
+  await invoke("dispatch", "large", claim["b.md"]);
+  await invoke("dispatch", "medium", claim["a.md"]);
+  assert.equal((await invoke("claimed")).length, 2);
 });
 
 test("an overdue lifecycle step comes before p0 mail, and any step before mail", async t => {
@@ -567,7 +587,7 @@ test("a blocker is kept on the task's newer version when its helper changed the 
   await invoke("claim", claim);
   item.at = 2; // the helper's own reply moved the ask to a newer version
   const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
-  assert.equal(await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref"), "blocked");
+  assert.equal(await invoke("blocked", claim, "bot", "Owner", deadline, "ref"), "blocked");
   assert.equal(kept.length, 1);
   assert.equal(kept[0].id, claim.split(":")[0]);
   assert.notEqual(kept[0].version, claim.split(":")[1]);
@@ -590,7 +610,7 @@ test("a blocker that can't be saved says why, in the gateway's own short words",
   await invoke("claim", claim);
   item.at = 2;
   const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
-  const answer = await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref");
+  const answer = await invoke("blocked", claim, "bot", "Owner", deadline, "ref");
   assert.match(answer, /^blocked \(not saved in Context: .*Work list unavailable.*; then .*Work list unavailable.*; the next run will see it again\)$/);
   assert.doesNotMatch(answer, /[<>]/);
 });
@@ -621,7 +641,7 @@ test("a blocker goes on the same ask when the helper's reply moved it to a new t
   await invoke("claim", claim);
   item.workKey = ["m", "t_x", "reply"]; // a new row for the same note and thread
   const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
-  assert.equal(await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref"), "blocked");
+  assert.equal(await invoke("blocked", claim, "bot", "Owner", deadline, "ref"), "blocked");
   assert.equal(kept.length, 1);
   assert.notEqual(kept[0].id, claim.split(":")[0]);
   // A row on another thread of the same note is never taken for it.
@@ -629,6 +649,6 @@ test("a blocker goes on the same ask when the helper's reply moved it to a new t
   const [{ claim: second }] = await invoke("list");
   await invoke("claim", second);
   Object.assign(item, { thread: "t_other", workKey: ["m", "t_other"] });
-  assert.match(await invoke("blocked", second, "Owner", "Wait for approval", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
+  assert.match(await invoke("blocked", second, "bot", "Owner", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
   assert.equal(kept.length, 1);
 });

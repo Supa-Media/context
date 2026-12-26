@@ -5,16 +5,20 @@
  *
  * Sabotage record (2026-12-25, temporary local edits, reverted): skipping the computer check in `giveToTex` fails five of
  * these; dropping `onTex` from `workspaceStore.js` or its use in `routeMachineEvent` fails the first and third; dropping
- * `onlyOwn` from `ws.machine.forBot`, or the check in `computerMoved`, fails the ATTACK.
+ * `onlyOwn` from `ws.machine.forBot`, or the check in `computerMoved`, fails the ATTACK. Asking the object whether a
+ * computer has a run of the bot without its owner fails every one that is answered (2026-12-26). Skipping `approvedNow`,
+ * or `approved` in `workspaceStore.js`, fails the last.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readForLogins } from "../src/botRunner/computerLogins.js";
+import { BOT_COMPUTER_OP } from "../src/botRunner/machineRun.js";
 import { serveTexBotMessage } from "../src/botRunner/texBots.js";
 import { FACTS, keyPair } from "./machineWorld.mjs";
-import { WS, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
+import { WS, cardText, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
 
 const MINUTE = 60 * 1000;
-const ON = ["bots.on-tex", "bots.own-computers", "bots.grant-per-run", "bots.turns-on-computers"];
+const ON = ["bots.own-computers", "bots.turns-on-computers"];
 const LINES = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "srv", only_my_computers: "on" };
 const NOTE = (n) => `areas/mail/n${n}.md`;
 const line = (n, over = {}) => ({ bot: "ledger", note: NOTE(n), from: "@ada", thread: `t_${n}`, text: `words ${n}`, ...over });
@@ -26,7 +30,7 @@ async function office(t, { lines = {}, ...options } = {}) {
   const props = { ...LINES, ...lines };
   const sockets = [];
   const w = gateway({ card: { props }, flags: ON, status: async () => ({ state: "idle" }), ...options });
-  w.deps.computers = async () => ({ ok: true, status: { state: "idle" } });
+  w.deps.computers = async (_env, id, fields) => await w.objects.get(id).call(BOT_COMPUTER_OP, fields);
   w.deps.machines = async (_env, id, op, fields) => await w.objects.get(id).call(op, fields);
   const TexBotGate = { fetch: async (_url, init) => await serveTexBotMessage(new Request("https://tex-bots/message", init), w.env, w.deps) };
   const space = await objectOf(WS, { lines: props, exports: { TexBotGate }, env: { TEXTING: w.env.TEXTING }, sockets });
@@ -152,4 +156,32 @@ test("a computer that reports does not end another wait early", async (t) => {
   assert.ok(due > Date.now());
   await o.report(ws);
   assert.equal(o.due(), due);
+});
+
+test("a bot whose logins its person has not approved for that computer waits, untold, until they press Approve", async (t) => {
+  const o = await office(t, { flags: [...ON, "bots.dedicated-computers", "bots.computer-logins"] });
+  o.store.machines.set("srv", { dedicated: true });
+  let text = cardText(LINES);
+  const readNote = async () => ({ opened: { text, noteId: o.space.botId } });
+  o.w.deps.readNote = readNote;
+  const approve = async () => {
+    const { version, parts } = await readForLogins(o.w.current, { store: {}, session: { scope: "team" }, env: o.w.env, readNote });
+    assert.equal((await o.space.call("ws.machine.logins", { act: "approve", ownerId: "u_nora", bot: "ledger", version, parts })).ok, true);
+    assert.equal((await o.space.call(BOT_COMPUTER_OP, { action: "approved", bot: "ledger", owner: "@nora" })).ok, true);
+  };
+  const ws = o.plug("srv");
+  await o.say(line(1));
+  assert.deepEqual([o.told.length, o.waiting(), o.w.live.size], [0, 1, 0]);
+  await o.report(ws);
+  assert.ok(o.due() > Date.now() + 14 * MINUTE, "the computer's minute word does not ask again");
+  await approve();
+  assert.ok(o.due() <= Date.now(), "Approve lets it go at once");
+  await o.run();
+  assert.deepEqual([o.told.length, o.waiting()], [1, 0]);
+  text = `${text}\nA line somebody added.\n`;
+  await o.say(line(2));
+  assert.deepEqual([o.told.length, o.waiting()], [1, 1], "a changed card needs a new yes");
+  o.w.deps.readNote = async () => { throw new Error("busy"); };
+  assert.equal((await o.say(line(3))).ok, false, "one that can't be read is told again later");
+  assert.equal(o.told.length, 1);
 });

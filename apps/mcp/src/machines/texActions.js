@@ -346,7 +346,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
         const now = saved.machine ?? {};
         const older = [
           now.when === "away" && now.canAway === false ? " Its runner is too old to tell when they are away, so nothing but their own asks starts until it is updated." : "",
-          now.bots !== "none" && now.canBots === false ? " Its runner is too old to take a bot's run until it is updated." : "",
+          now.bots !== "none" && now.canBots === false ? " It isn't set up for bots yet: the command under Add a computer, in the Computers panel, does that." : "",
         ].join("");
         return `Saved on "${machine.name}": bots ${BOTS_WORDS[now.bots] ?? now.bots}, ${WHEN_WORDS[now.when] ?? now.when}.${older}`;
       });

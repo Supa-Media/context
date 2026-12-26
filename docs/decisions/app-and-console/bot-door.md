@@ -65,8 +65,8 @@ in the environment, opened only for the person who saved it, sent as a key and n
 
 ## Moving a bot, and its work list
 
-`bot_run move` writes the card's `system:` line and nothing else. To Tex needs `bots.on-tex`. Back to the runner is
-always open, flag or no flag, because a bad bot has to be able to return.
+`bot_run move` writes the card's `system:` line and nothing else. To Tex needs a bot Context runs. Back to the
+runner is always open, because a bad bot has to be able to return.
 
 The work list is Tex's. Context finds the card, checks the person and asks Tex's Worker over the service binding, by ids
 and with no token. Reading is for any connection of the owner's. Moving a bot, or acting on a thread, is for the app or an
@@ -105,7 +105,7 @@ to stop as them: its grants have ended, so it can write nothing to Context, and 
 
 ## Known limits
 
-Both were weighed in review and accepted. The second needs `bots.engine-choice`, which is on for staff alone.
+Both were weighed in review and accepted. The second needs a chosen engine, which Tex's own switch keeps to staff.
 
 - **A run can get another grant for the same bot before its own ends,** as the runner's can today.
 - **Only a refusal is scrubbed of the sign-in.** A successful answer is streamed as it arrives, so nothing reads it first.
