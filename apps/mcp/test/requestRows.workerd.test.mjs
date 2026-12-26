@@ -7,7 +7,7 @@
 // The sizes matter: 172 projects of which 40 have nobody, 30 bots of 4 people, 400 areas, 1,200 asks in
 // mail, 24,000 notes and 16,000 access rows. Each request is measured right after a note is saved, as it would be in a busy workspace.
 //
-// Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, alarms and open sockets.
+// Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, other alarms and open sockets.
 // `context_calls` counts those in production.
 //
 // The live office is asked for once a minute by every open window, so it is measured with a month of history: 45,000 bot
@@ -48,6 +48,7 @@ const MOST_ROWS = {
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
   "the bots' work log": 13_000,
   "the list of asks": 11_000,
+  "the stall alerts": 4_700,
   "the organization page's areas": 600,
   "the organization page's bot cards": 100,
   "the live office": 9_000,
@@ -106,6 +107,8 @@ export class WorkspaceStore extends Real {
       "the bots page": () => client.botsState({ ...who, scorecards: true }),
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
       "the list of asks": () => client.asks.list({ ...who, handles: ["p0"] }),
+      // Not a request: the object's own alarm, after every save of a project's page.
+      "the stall alerts": () => this.ready().projectStalls.run(),
       // What the page asks the object for besides each position's own note.
       "the organization page's areas": () => client.facts({ ask: "orgAreas", ...who }),
       "the organization page's bot cards": () => client.rows.manifest({ folder: "bots", only: "abouts", ...who }),
