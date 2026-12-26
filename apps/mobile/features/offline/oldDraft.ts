@@ -110,6 +110,16 @@ function corrects(now: string, typed: string): boolean {
 
 /** `places`, with each word that was corrected where it stood, between the same neighbours. */
 function correctedIn(draft: string[], text: string[], places: number[]): number[] {
+  // In a two-word draft the only exact neighbour of a correction is isolated,
+  // so placesIn intentionally discarded it. Restore the pair only when both
+  // texts have exactly two words in the same order; otherwise a coincidental
+  // match elsewhere could hide words that exist only in the draft.
+  if (draft.length === 2 && text.length === 2) {
+    const typed = draft.map((word) => word.trimEnd());
+    const now = text.map((word) => word.trimEnd());
+    if ((typed[0] === now[0] && corrects(now[1], typed[1])) ||
+        (typed[1] === now[1] && corrects(now[0], typed[0]))) return [0, 1];
+  }
   return places.map((at, i) => {
     if (at !== -1 || draft.length < 2) return at;
     const before = i === 0 ? null : places[i - 1];

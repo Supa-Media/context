@@ -55,6 +55,8 @@ const left = (text: string) => ({ ...draft, text });
 
 test.each([
   ["a typo fixed", "Meet at teh park. Bring", "Meet at the park. Bring food and water for everyone."],
+  ["a short draft corrected at the end", "one teh ", "one the "],
+  ["a short draft corrected at the start", "teh end ", "the end "],
   ["punctuation and case", "we go at six Then we", "We go at six. Then we eat."],
   ["a letter put in", "see you tomorow at noon", "see you tomorrow at noon then"],
 ])("a draft corrected since, with no word on what the note joined with, is cleared: %s", (_, typed, now) => {
@@ -64,6 +66,9 @@ test.each([
 
 test.each([
   ["a letter the record lost", "see you tomorrow at noon", "see you tomorow at noon"],
+  ["a letter the record lost in a short draft", "one tomorrow ", "one tomorow "],
+  ["another number in a short draft", "one 100 ", "one 1000 "],
+  ["an isolated neighbour later in the text", "one teh ", "other one the "],
   ["another number", "we have 100 chairs here", "we have 1000 chairs here"],
   ["another word", "bring the red bag today", "bring the old bag today"],
   ["a word typed between", "one two three four", "one two 3 more four"],
