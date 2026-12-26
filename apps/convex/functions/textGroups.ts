@@ -107,7 +107,7 @@ export const groupAnswerValidator = v.union(
   /** The roster form alone: how many names and kept numbers came off, or would (`look`). */
   v.object({
     status: v.literal("roster"),
-    outcome: v.union(v.literal("applied"), v.literal("unsure"), v.literal("older"), v.literal("off"), v.literal("none")),
+    outcome: v.union(v.literal("applied"), v.literal("unsure"), v.literal("older"), v.literal("none")),
     people: v.number(),
     numbers: v.number(),
   }),
@@ -173,7 +173,7 @@ export const groupAnswerValidator = v.union(
 
 export type GroupAnswer =
   | { status: "refused" | "muted" | "stopped" | "started" | "no_shared" }
-  | { status: "roster"; outcome: "applied" | "unsure" | "older" | "off" | "none"; people: number; numbers: number }
+  | { status: "roster"; outcome: "applied" | "unsure" | "older" | "none"; people: number; numbers: number }
   | { status: "speaks_up"; level: Engagement; by: string }
   | { status: "not_allowed"; slug: string }
   | { status: "invited"; slug: string; count: number; role: string }
