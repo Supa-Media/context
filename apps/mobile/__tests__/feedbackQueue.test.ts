@@ -42,16 +42,33 @@ jest.mock("../features/offline/store", () => {
   const { memoryStore } = jest.requireActual<typeof import("../features/offline/memory")>(
     "../features/offline/memory",
   );
+  const { filedStore } = jest.requireActual<typeof import("../features/offline/filed")>("../features/offline/filed");
   const store = memoryStore();
-  return { openStore: () => store, __store: store };
+  return {
+    openStore: () => filedStore(store),
+    openStoreAs: (account: string | null) => filedStore(store, account),
+    openDeviceStore: () => store,
+    __store: store,
+  };
 });
 
 const queue = require("../features/feedback/queue") as typeof import("../features/feedback/queue");
 const model = require("../features/feedback/model") as typeof import("../features/feedback/model");
 const storeModule = require("../features/offline/store") as { __store: import("../features/offline/memory").KeyValueStore };
+const account = require("../features/offline/account") as typeof import("../features/offline/account");
+/** The account the queue tests sign in as; its queue is kept under its filed key. */
+const ACCOUNT = "acct-a";
+const QUEUED = require("../features/offline/filed").filedKey(ACCOUNT, "context.feedback.queue.v1") as string;
 
 function draft(id: string, over: Partial<import("../features/feedback/model").FeedbackDraft> = {}) {
-  return { clientReportId: id, message: "It jumped back", source: "menu" as const, screen: "/console/:context", ...over };
+  return {
+    clientReportId: id,
+    message: "It jumped back",
+    source: "menu" as const,
+    screen: "/console/:context",
+    writerId: ACCOUNT,
+    ...over,
+  };
 }
 
 const NOON = new Date(2026, 8, 29, 12, 0, 0).getTime();
@@ -59,6 +76,7 @@ const NOON = new Date(2026, 8, 29, 12, 0, 0).getTime();
 const SENT = () => ({ kind: "sent" as const, eventId: "7f2c9a1b00112233445566778899aabb" });
 
 beforeEach(async () => {
+  account.setCurrentAccount(ACCOUNT);
   mockSent.length = 0;
   mockAnswer = SENT;
   for (const key of await storeModule.__store.keys()) await storeModule.__store.remove(key);
@@ -84,6 +102,30 @@ describe("the report's own rules", () => {
 });
 
 describe("sending, and keeping what cannot go", () => {
+  test("a failed queue read cannot replace reports already stored", async () => {
+    await queue.enqueue(draft("kept"));
+    const read = jest.spyOn(storeModule.__store, "get");
+    read.mockImplementation(async (key) => {
+      if (key === QUEUED) throw new Error("read failed");
+      return null;
+    });
+    await expect(queue.enqueue(draft("new"))).rejects.toThrow("read failed");
+    read.mockRestore();
+    expect(await queue.queuedCount()).toBe(1);
+  });
+
+  test("a failed write cannot strip existing report attachments", async () => {
+    const shot = { base64: "AQ==", contentType: "image/jpeg" };
+    await queue.enqueue(draft("kept", { screenshot: shot }));
+    const set = jest.spyOn(storeModule.__store, "set");
+    set.mockRejectedValueOnce(new Error("storage full"));
+    await expect(queue.enqueue(draft("new"))).rejects.toThrow("storage full");
+    set.mockRestore();
+    await queue.drainQueue(NOON);
+    expect(mockSent).toHaveLength(1);
+    expect(mockSent[0]?.screenshot).toBeDefined();
+  });
+
   test("online, it goes at once and nothing is left waiting", async () => {
     const outcome = await queue.submit(draft("a"), { online: true, now: NOON });
     expect(outcome).toEqual({ kind: "sent", code: "FB-7F2C9A" });
