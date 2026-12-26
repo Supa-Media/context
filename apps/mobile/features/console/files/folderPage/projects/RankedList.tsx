@@ -315,17 +315,22 @@ export function RankedList(props: RankedListProps) {
         />
       )}
       {groups.length === 0 ? (
-        <Text variant="meta" style={styles.empty} testID="projects-empty">
-          Nothing matches the filter.{" "}
-          <TextLink
-            label="Show every project"
-            onPress={() => {
-              setQuick("active");
-              setFilter(NO_FILTER);
-            }}
-            testID="projects-show-all"
-          />
-        </Text>
+        <View style={styles.empty}>
+          <Text variant="meta" style={styles.emptyWords} testID="projects-empty">
+            Nothing matches the filter.
+          </Text>
+          <View style={styles.emptyWay}>
+            <TextLink
+              label="Show every project"
+              tone="quiet"
+              onPress={() => {
+                setQuick("active");
+                setFilter(NO_FILTER);
+              }}
+              testID="projects-show-all"
+            />
+          </View>
+        </View>
       ) : null}
       {groups.map((group) => {
         const groupDrop = canDrop ? (path: string) => drop(path, group, true, false) : undefined;
@@ -634,7 +639,10 @@ const makeStyles = (colors: Colors) =>
     ruled: { borderBottomWidth: 1, borderBottomColor: colors.line },
     priority: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     priorityTop: { color: colors.text, fontWeight: "600" },
-    empty: { paddingVertical: space.x3, color: colors.chromeMuted },
+    empty: { paddingVertical: space.x3 },
+    // A row, so the link starts at the words' left edge.
+    emptyWay: { flexDirection: "row" },
+    emptyWords: { color: colors.chromeMuted },
     emptyGroup: {
       paddingVertical: space.x3,
       paddingHorizontal: space.x3,
