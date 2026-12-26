@@ -941,3 +941,6 @@ test/projectUse.test.mjs
 test/serverWatch.test.mjs
 test/commentAsks.test.mjs
 test/oldPageLinks.test.mjs
+test/usagePoolsMeasurements.test.mjs
+test/usagePoolsPlanner.test.mjs
+test/usagePoolsTool.test.mjs

@@ -599,3 +599,7 @@ random fallback and no new native dependency.
 `nativeReportId.test.ts` removes browser crypto, selects Metro's native
 implementation and mounts the real report dialog. It fails if the shared
 model calls browser crypto again, or if the native provider is not used.
+
+## Usage pools re-order a bot's own chain (2026-12-26)
+
+An applied plan never adds a harness or a login: [usage-pools](./app-and-console/usage-pools.md).

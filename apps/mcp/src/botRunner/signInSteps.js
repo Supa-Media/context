@@ -50,7 +50,7 @@ function restsOf(list) {
  * `body.resting` the steps to pass over, and `body.step` the one step a going run renews. `more` says whether another
  * step that is not resting comes after this one.
  */
-export async function chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment, environmentStore = store, openers, limitUsd, log }) {
+export async function chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment, environmentStore = store, openers, limitUsd, log, prefer = null }) {
   const { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle } = openers;
   const pinned = body.step === undefined ? null : stepOf(body.step);
   if (body.step !== undefined && pinned === null) return { refused: { reason: "no key", extra: { limitUsd } } };
@@ -63,7 +63,9 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
   // A vault that could not say counts as "it has one".
   const hasOwn = (each) => Promise.resolve().then(() => ownPresent(store, body.bot, each.harness)).catch(() => true);
   const places = shares ? [ENVIRONMENT, OWN] : [OWN, ENVIRONMENT];
-  const chain = steps.flatMap((each) => places.map((place) => ({ each, place })))
+  // A usage plan that names the bot's own sign-in puts it ahead of the environment's for that harness (SUPA-240).
+  const placesFor = (each) => (prefer?.harness === each.harness && prefer.account === OWN ? [OWN, ENVIRONMENT] : places);
+  const chain = steps.flatMap((each) => placesFor(each).map((place) => ({ each, place })))
     .filter(({ place }) => pinned === null || (place === OWN) === (pinned.account === null));
   /** Whether `each` may use its environment's accounts: its card shares them, or the bot has no sign-in of its own. */
   const mayShare = async (each) => each.billing === "openrouter-key"
@@ -85,7 +87,8 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
       if (!pinned && rests.accounts(each.harness).includes("openrouter")) return null;
       return openEnvironmentOpenRouter(store, environment, body.bot, environmentStore.actor.userId).catch(() => null);
     }
-    const accounts = pinned === null ? { excludeAccounts: rests.accounts(each.harness) } : { account: pinned.account };
+    const preferred = prefer?.harness === each.harness && prefer.account !== OWN ? { prefer: prefer.account } : {};
+    const accounts = pinned === null ? { excludeAccounts: rests.accounts(each.harness), ...preferred } : { account: pinned.account };
     return Promise.resolve()
       .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store: environmentStore, environment, bot: body.bot, settings: each, env, fetcher, accounts }))
       .catch(() => null);

@@ -76,6 +76,13 @@ export const TOOL_NEWS = Object.freeze([
     text: 'list_meetings, and fetch { id: "meetings:", args }, take person (a name), query (words in the title, people or path), from and to (days, YYYY-MM-DD), so "the last meeting with Mara" is one call. Each line also says how many to-dos are open.',
   },
   {
+    date: "2026-12-26",
+    newTool: true,
+    text:
+      "manage action usage_pools (behind the finance.usage-pools flag; args { op: \"list\" | \"plan\" | \"what_if\" | \"set\" | \"read\" | \"rate\" | \"apply\" | \"kill\" }) keeps the company's AI plans, " +
+      "suggests which plan each bot should run on and applies it to the bot's next run. Changes are Finance's.",
+  },
+  {
     date: "2026-12-25",
     text: 'manage action mail_pins mutes mail for the person: args { op: "mute", chat }, or { op: "mute", note, thread } for one thread, keeps it from ever showing as unread for them, and unmute ends it. What waits on them still shows.',
   },
