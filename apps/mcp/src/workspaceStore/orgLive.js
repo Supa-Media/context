@@ -3,7 +3,8 @@
  * each bot is there, and the mail that moved between positions lately. One call, read from this object's own tables in
  * one turn, for the app's office canvas (`http/orgLiveRoute.js`).
  *
- * - **Positions** come from the position notes (`orgChart.js`): id, title, areas, parent and holder. A position's
+ * - **Positions** come from the position notes this reader may open (`orgChart.js` `seatsSeen`): id, title, the areas
+ *   whose page they may open, parent and holder. One they may not open is left out everywhere, mail included. A position's
  *   obligations are every open ask it owes, whatever it came through (`orgOwed.js`): `open`, `overdue` (past its due
  *   time), `working` / `waiting` / `blocked`, `closed7d`, cleared in the last week, and `oldestAt`, when the oldest
  *   open one was asked.
@@ -32,7 +33,7 @@ import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
 import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
-import { orgChartAsWritten } from "./orgChart.js";
+import { orgChartAsWritten, seatsSeen } from "./orgChart.js";
 import { lastActs, OWN_ACTS } from "./botEvents.js";
 import { noneOwed, orgOwed } from "./orgOwed.js";
 import { hasTable } from "./hasTable.js";
@@ -128,7 +129,9 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
     const path = pathOf(noteId);
     return typeof path === "string" && sees(path);
   };
-  const { version, seats, links } = publishedChart(sql);
+  const { version, seats: everySeat, links } = publishedChart(sql);
+  const seats = seatsSeen(sql, everySeat, sees);
+  const shownSeats = new Set(seats.map((seat) => seat.id));
   const positionOf = (name) => (typeof name === "string" && name !== "" ? seatOf(seats, name)?.id ?? null : null);
   const heldBy = (handle) => firstSeat(seats, handle);
 
@@ -160,17 +163,18 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
   const statusOf = new Map(bots.map((bot) => [bot.handle, bot.status]));
   const nameOf = new Map(bots.filter((bot) => bot.name).map((bot) => [bot.handle, bot.name]));
 
-  const assists = assistsOf(seats, links, now);
+  // Worked out over every seat, since the one who granted a power may be out of this reader's sight, then cut to theirs.
+  const assists = new Map([...assistsOf(everySeat, links, now)].map(([id, people]) => [id, people.filter((person) => shownSeats.has(person))]));
   const positions = seats.map((seat) => {
     const holder = holderOf(seat, statusOf, nameOf);
     return {
       id: seat.id,
       title: typeof seat.title === "string" && seat.title !== "" ? seat.title : null,
-      areas: Array.isArray(seat.areas) ? seat.areas.filter((area) => typeof area === "string") : [],
+      areas: seat.areas,
       parent: seat.parent ?? null,
       holder,
       obligations: owed.get(seat.id) ?? noneOwed(),
-      ...(assists.has(seat.id) ? { assists: assists.get(seat.id) } : {}),
+      ...(assists.get(seat.id)?.length > 0 ? { assists: assists.get(seat.id) } : {}),
     };
   });
 
@@ -227,7 +231,8 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
     const path = pathOf(noteId);
     return typeof path === "string" && sees(path);
   };
-  const { version, seats } = publishedChart(sql);
+  const { version, seats: everySeat } = publishedChart(sql);
+  const seats = seatsSeen(sql, everySeat, sees);
   const positionOf = (name) => (typeof name === "string" && name !== "" ? seatOf(seats, name)?.id ?? null : null);
   const heldBy = (handle) => firstSeat(seats, handle);
   const events = [];
@@ -324,7 +329,7 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
   const positions = seats.map((seat) => ({
     id: seat.id,
     title: typeof seat.title === "string" && seat.title !== "" ? seat.title : null,
-    areas: Array.isArray(seat.areas) ? seat.areas.filter((area) => typeof area === "string") : [],
+    areas: seat.areas,
     parent: seat.parent ?? null,
     holder: holderOf(seat, statusOf, nameOf),
     obligations: owed.get(seat.id) ?? { open: 0, working: 0, waiting: 0, overdue: 0 },

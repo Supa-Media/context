@@ -100,9 +100,27 @@ export function orgSaved(sql) {
   if (orgStale(sql)) seatsFromNotes(sql);
 }
 
+/** The folder this workspace keeps its areas in, wherever it was renamed to. */
+export const areasRootOf = (sql) => sources.get(sql)?.facts?.jobs?.({}, () => true, () => true)?.jobs?.areas ?? "areas";
+
+/**
+ * The seats as one reader may see them: only positions whose note they may open (`sees`), with only the areas whose
+ * page they may open, and no parent they can't see. Judged now, for every read: nothing kept says who may see a seat.
+ */
+export function seatsSeen(sql, seats, sees) {
+  const root = areasRootOf(sql);
+  const shown = seats.filter((seat) => typeof seat.path === "string" && sees(seat.path));
+  const ids = new Set(shown.map((seat) => seat.id));
+  return shown.map((seat) => ({
+    ...seat,
+    parent: ids.has(seat.parent) ? seat.parent : null,
+    areas: (Array.isArray(seat.areas) ? seat.areas : []).filter((area) => typeof area === "string" && sees(`${root}/${area}/about.md`)),
+  }));
+}
+
 /** The seats worked out from the notes, with what the tables keep beside them. */
 function readSeats(sql, source) {
-  const areasRoot = source.facts.jobs?.({}, () => true, () => true)?.jobs?.areas ?? "areas";
+  const areasRoot = areasRootOf(sql);
   // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes, each with its
   // text's own version, the one the facts compare (`facts.js`): a row's version can lag a save that landed
   // (`collabReplace.js` `recordVersion` never fails the save).

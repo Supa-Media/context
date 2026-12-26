@@ -49,7 +49,9 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   writes them again when it starts, so new code never answers from rows an
   older version wrote. They are derived: dropping them loses nothing.
 - Who may see a position or an area is never in these tables. Every reader is
-  judged live, as before.
+  judged live: the live office and its replay leave out a position whose note,
+  or an area whose page, that reader may not open (`orgChart.js` `seatsSeen`,
+  `orgLive.test.mjs`).
 - The text's own change is what marks them, never only the row's version, which
   can lag a save that landed.
 - `CONTEXT_ORG_CORE` set to anything but `off` makes `pos:` the permanent id
