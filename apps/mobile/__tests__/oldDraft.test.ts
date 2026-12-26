@@ -80,3 +80,17 @@ test("a sentence only the draft has is still offered, without doubling the word 
   const offered = draftOnOpen(left("One two three. Delete me now please. Four five six."), ...settledOn("One two three. Four five six seven."));
   expect(offered).toMatchObject({ text: "One two three. Delete me now please. Four five six seven." });
 });
+
+// A word the other text lacks must not make the words around it look lost, or
+// they are put in twice and "Keep mine" writes both.
+test.each([
+  ["a word only the draft has, between two others", "alpha gamma", "alpha beta gamma", "alpha beta gamma"],
+  ["a word added after the only one", "a", "a b", "a b"],
+  ["a word added before the only one", "b", "a b", "a b"],
+  ["a word added mid-note, after a run", "w1 w2 w3 w4 w5", "w1 w2 zebra w3", "w1 w2 zebra w3 w4 w5"],
+  ["words added on both sides of one in the middle", "x one two three y", "x one new two other three y", "x one new two other three y"],
+])("shared words are not repeated: %s", (_, text, draft, expected) => {
+  for (const corrections of [false, true]) {
+    expect(withOnlyCopies(text, draft, [text], corrections)?.trimEnd()).toBe(expected);
+  }
+});

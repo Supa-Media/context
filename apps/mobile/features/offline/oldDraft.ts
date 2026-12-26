@@ -70,9 +70,11 @@ const wordsOf = (text: string): string[] => text.match(/\S+\s*/g) ?? [];
 /**
  * For each word of `draft`, the word of `text` it is, or -1.
  *
- * Words are lined up in order, and one matched alone, with neither neighbour
- * beside it in both texts, does not count: a lost "the" is not found because
- * some later sentence has one. The word being typed when the draft was written
+ * Words are lined up in order, and one matched alone, away from every other
+ * match, does not count: a lost "the" is not found because some later sentence
+ * has one. It counts at the start or end of both texts, or beside another
+ * match with at most one word between. A word wrongly left out here is shown
+ * twice; one wrongly counted could be lost, so the rule stays narrow. The word being typed when the draft was written
  * down is the longer word standing in its place.
  */
 function placesIn(draft: string[], text: string[]): number[] {
@@ -86,7 +88,20 @@ function placesIn(draft: string[], text: string[]): number[] {
     if (at[i] === -1 && (i === 0 || next > 0) && !/\s$/.test(draft[i]) && other[next]?.startsWith(own[i]) === true) at[i] = next;
   }
   if (own.length === 1) return at;
-  return at.map((j, i) => (j !== -1 && ((i > 0 && at[i - 1] === j - 1) || (i + 1 < at.length && at[i + 1] === j + 1)) ? j : -1));
+  const matched = at.flatMap((j, i) => (j === -1 ? [] : [i]));
+  // Beside another match in one text, with at most one word between them in the other.
+  const near = (i: number, k: number | undefined) => {
+    if (k === undefined) return false;
+    const gaps = [Math.abs(k - i) - 1, Math.abs(at[k] - at[i]) - 1];
+    return Math.min(...gaps) === 0 && Math.max(...gaps) <= 1;
+  };
+  const out = own.map(() => -1);
+  matched.forEach((i, n) => {
+    // The first words of both texts, or the last of both, stand in the same place.
+    const atAnEnd = (i === 0 && at[i] === 0) || (i === own.length - 1 && at[i] === other.length - 1);
+    if (atAnEnd || near(i, matched[n - 1]) || near(i, matched[n + 1])) out[i] = at[i];
+  });
+  return out;
 }
 
 /**
