@@ -10,6 +10,9 @@ saved it, for their own bots" in [computer-logins](./computer-logins.md) and in
 (`bots/ada/environments/bot-dev.md`): its network rule, setup script, variables and repositories, and the logins Ada saved for
 it. A name alone never reaches somebody else's, so nothing changes for a bot whose card nobody edits.
 
+The bot's Environment row lists the ones other people with bots here keep, below one's own, when the reader can open their
+notes (`areas/othersEnvironments.ts`).
+
 **What still holds.**
 
 - **Members of this workspace alone.** The workspace object says whose handle it is and whether that person is a member now

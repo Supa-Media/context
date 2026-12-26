@@ -26,6 +26,8 @@ export interface EnvironmentEditorProps {
   /** The environment its card names, or null. */
   environment: string | null;
   environments: readonly EnvironmentSummary[];
+  /** Reads the environments other people here keep, once the row is open; absent, only its person's are listed. */
+  others?: () => Promise<readonly EnvironmentSummary[]>;
   write: (changes: PropertyChanges) => Promise<string | null>;
   close: () => void;
   /** Opens the environment in the Bots page's editor (the picked one, or a new one); absent where there is none. */
@@ -40,7 +42,7 @@ export interface EnvironmentEditorProps {
 /** The row's value: the environment's name as words, or No environment. */
 export const environmentWords = (environment: string | null) => (environment === null ? NO_ENVIRONMENT : titleOf(environment));
 
-export function EnvironmentEditor({ environment, environments, write, close, onEdit, io, bot, ranked = false }: EnvironmentEditorProps) {
+export function EnvironmentEditor({ environment, environments, others, write, close, onEdit, io, bot, ranked = false }: EnvironmentEditorProps) {
   const styles = useThemedStyles(makeStyles);
   const [picked, setPicked] = useState(environment ?? NONE);
   const [busy, setBusy] = useState(false);
@@ -48,10 +50,12 @@ export function EnvironmentEditor({ environment, environments, write, close, onE
   const secrets = useSecretCounts(io, bot ?? null, environments);
   const lost = useLostBackups(picked === (environment ?? NONE) ? undefined : picked === NONE ? null : picked, ranked ? io : undefined, bot);
   // A card can name an environment whose note is gone: it stays a choice, so saving keeps what the card says.
-  const names = environments.map((each) => each.name);
+  const theirs = useOthers(others);
+  const names = [...environments, ...theirs].map((each) => each.name);
   const options = [
     { id: NONE, label: NO_ENVIRONMENT, meta: "Full network, no repositories" },
     ...environments.map((each) => ({ id: each.name, label: titleOf(each.name), meta: summaryWords(each, secrets.get(each.name)) })),
+    ...theirs.map((each) => ({ id: each.name, label: titleOf(each.name), meta: summaryWords(each) })),
     ...(environment !== null && !names.includes(environment) ? [{ id: environment, label: titleOf(environment), meta: environment.includes("/") ? `Includes @${environment.split("/")[0]}'s logins` : "Not found" }] : []),
   ];
   const save = async () => {
@@ -77,6 +81,19 @@ export function EnvironmentEditor({ environment, environments, write, close, onE
       <EditFoot busy={busy} waiting={lost.checking} note={NEXT_RUN} onCancel={close} onSave={() => void save()} testID="bot-run-environment" />
     </>
   );
+}
+
+/** Read when the row opens, not with the page: most bots stay in their own person's environments. */
+function useOthers(read: (() => Promise<readonly EnvironmentSummary[]>) | undefined): readonly EnvironmentSummary[] {
+  const [found, setFound] = useState<readonly EnvironmentSummary[]>([]);
+  useEffect(() => {
+    let live = true;
+    void read?.().then((each) => { if (live) setFound(each); }, () => undefined);
+    return () => { live = false; };
+    // Once an opening: the caller's function is a new one on every draw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return found;
 }
 
 /**
