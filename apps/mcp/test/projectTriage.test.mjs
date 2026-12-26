@@ -10,6 +10,7 @@
 //  5. `room` put into the row's version → "brings nothing back" fails.
 //  6. `openStep` not handed over in `projectStalls.js` → "the open lifecycle step" fails.
 //  8. `isPutOff` or `lookAgainLater` dropped from `held` in `projectStalls.js` → "the workspace's own list" fails.
+//  8. `chainAt` made to keep nothing, or to keep it for good → "read once in five minutes" fails.
 //  7. `PROJECTS_PER_HELPER` made 1, a finished project counted, or a paused bot listed → "1.5 projects per helper" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,7 @@ import { durableSqlite } from "./durableSqlite.mjs";
 import { workTasks } from "../src/orient/workList.js";
 import { ownedProjects, triageAsk } from "../src/workspaceStore/ownedProjects.js";
 import { limitOf, roomNow } from "../src/workspaceStore/projectRoom.js";
-import { projectStallWatch } from "../src/workspaceStore/projectStalls.js";
+import { CHAIN_MS, projectStallWatch } from "../src/workspaceStore/projectStalls.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
 import { movable } from "../src/workspaceStore/workWake.js";
 
@@ -102,4 +103,22 @@ test("the workspace's own list: the open lifecycle step is named, and room count
   // Whose turn each is, for the limits on one nobody moves: not one put off, or not to be looked at yet (`projectLimits.js`).
   Object.assign(props, { "projects/off/about.md": { status: "parked", assignee: "Builder" }, "projects/backlog/later/about.md": { status: "backlog", assignee: "Builder", look_again: "2026-12-29" }, "projects/new/about.md": { status: "backlog", assignee: "Some Thread" } });
   assert.deepEqual(watch.held(T0).map(({ path, holder, triage, waiting }) => [path.split("/").at(-2), holder, triage, waiting]), [["p", "lead", true, true], ["q", "builder", false, false], ["hidden", "builder", false, false], ["new", "some-thread", false, true]]);
+});
+
+test("the chain of owners and the chart are read once in five minutes, not once a check-in, then read again", () => {
+  const reads = { ladder: 0, seats: 0 };
+  let first = "lead";
+  const card = (name) => (mailOf(name) === null ? null : { ...CARDS[mailOf(name)], slug: mailOf(name), props: { ...CARDS[mailOf(name)].props, mail_name: mailOf(name) } });
+  const watch = projectStallWatch(durableSqlite().sql, {
+    rows: { filesUnder: () => ["a", "b"].map((name) => ({ path: `projects/${name}/about.md`, noteId: name })), byNoteId: () => null }, objects: { get: () => null },
+    facts: { props: ({ paths }) => ({ props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: { status: "backlog" } }) })) }) },
+    bots: () => ({ cardOf: card, cardOfMail: card }), inbox: () => null, sees: () => true, tell() {}, projectsRoot: () => "projects", areasRoot: () => "areas",
+    ladderNow: () => { reads.ladder++; const held = first; return () => [held]; }, seats: () => (reads.seats++, []), now: () => T0,
+  });
+  const held = (bot, at) => watch.owned(bot, () => true, at).length;
+  assert.deepEqual([held("lead", T0), held("builder", T0 + 1), held("lead", T0 + CHAIN_MS - 1)], [2, 0, 2]);
+  assert.deepEqual(reads, { ladder: 1, seats: 1 });
+  first = "builder";
+  assert.deepEqual([held("lead", T0 + CHAIN_MS), held("builder", T0 + CHAIN_MS)], [0, 2]);
+  assert.deepEqual(reads, { ladder: 2, seats: 2 });
 });
