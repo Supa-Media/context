@@ -2,6 +2,8 @@
  * The changes somebody has made to the organization and not published yet. Each is applied to the model as read, so the
  * chart shows it at once, Undo drops the last one, and Publish writes the difference (`publishPlan.ts`). Pure.
  */
+import { metricKey } from "../files/folderPage/areas/seat";
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { allInside, areaIn, metricIn, reports, seatIn, under, type OrgArea, type OrgHolder, type OrgMetric, type OrgModel, type OrgSeat } from "./model";
 
 export type OrgEdit =
@@ -40,7 +42,7 @@ export function problemWith(model: OrgModel, edit: OrgEdit): string | null {
       return edit.title.trim() === "" ? "Give it a title." : seatIn(model, edit.id) !== null ? "That position already exists." : null;
     case "seat.remove": {
       const seat = seatIn(model, edit.id);
-      return seat === null ? "That position isn't here any more." : seat.parent === null ? "The top position can't be removed." : !seat.writable || reports(model, seat.id).some((each) => !each.writable) ? "You can't change this position, or one that reports to it." : null;
+      return seat === null ? "That position isn't here any more." : seat.parent === null ? "The top position can't be removed." : model.unread.includes(seat.id) ? "Some of its areas could not be read just now, so it can't be removed yet." : !seat.writable || reports(model, seat.id).some((each) => !each.writable) ? "You can't change this position, or one that reports to it." : null;
     }
     case "area.set":
       if (areaIn(model, edit.id) === null) return "That area isn't here any more.";
@@ -51,15 +53,26 @@ export function problemWith(model: OrgModel, edit: OrgEdit): string | null {
     case "area.remove":
       return edit.id === model.root || areaIn(model, edit.id) === null ? "That area can't be deleted." : null;
     case "metric.set":
-      return metricIn(model, edit.id) === null ? "That metric isn't here any more." : edit.name !== undefined && edit.name.trim() === "" ? "Give it a name." : null;
+      if (metricIn(model, edit.id) === null) return GONE;
+      if (edit.name === undefined) return null;
+      return edit.name.trim() === "" ? "Give it a name." : tracks(metricIn(model, edit.id)!.area, edit.name, edit.id) ? TWICE : null;
     case "metric.add":
-      return edit.name.trim() === "" ? "Give it a name." : areaIn(model, edit.area) === null ? "That area isn't here any more." : null;
+      return edit.name.trim() === "" ? "Give it a name." : areaIn(model, edit.area) === null ? "That area isn't here any more." : tracks(areaIn(model, edit.area)!, edit.name) ? TWICE : null;
     case "metric.move":
-      return metricIn(model, edit.id) === null || areaIn(model, edit.to) === null ? "That metric isn't here any more." : null;
+      if (metricIn(model, edit.id) === null || areaIn(model, edit.to) === null) return GONE;
+      return tracks(areaIn(model, edit.to)!, metricIn(model, edit.id)!.metric.name, edit.id) ? TWICE : null;
+    case "metric.remove":
+    case "metric.main":
+      return metricIn(model, edit.id) === null ? GONE : null;
     default:
       return null;
   }
 }
+
+const GONE = "That metric isn't here any more.";
+/** An area's metrics are told apart by name, so it can't track two of one name. */
+const TWICE = "That area already tracks a metric with this name.";
+const tracks = (area: OrgArea, name: string, but?: string): boolean => area.metrics.some((metric) => metric.id !== but && metricKey(metric.name) === metricKey(name));
 
 /** An area is a folder, so its name has to be one. */
 const nameFits = (name: string): boolean => name.trim() !== "" && !/[/\\:*?"<>|#[\]]/.test(name) && !name.trim().startsWith(".");
@@ -96,7 +109,7 @@ export function applyEdit(model: OrgModel, edit: OrgEdit): OrgModel {
         ...(edit.parent === undefined ? {} : { parent: edit.parent === model.root ? null : edit.parent }),
       }));
     case "area.add":
-      return { ...model, areas: [...model.areas, { id: edit.id, name: edit.name.trim(), parent: edit.parent === model.root ? null : edit.parent, seat: edit.seat, order: null, metrics: [], about: "" }] };
+      return { ...model, areas: [...model.areas, { id: edit.id, name: edit.name.trim(), parent: edit.parent === model.root ? null : edit.parent, seat: edit.seat, order: null, metrics: [], about: "", said: "" }] };
     case "area.remove": {
       const gone = areaIn(model, edit.id)!;
       if (edit.whole) {
@@ -109,7 +122,7 @@ export function applyEdit(model: OrgModel, edit: OrgEdit): OrgModel {
         areas: model.areas
           .filter((area) => area.id !== edit.id)
           .map((area) => (area.parent === edit.id ? { ...area, parent: gone.parent } : area))
-          .map((area) => (area.id === to ? { ...area, metrics: [...area.metrics, ...gone.metrics] } : area)),
+          .map((area) => (area.id === to ? { ...area, metrics: [...area.metrics, ...gone.metrics.filter((metric) => !tracks(area, metric.name))] } : area)),
       };
     }
     case "area.order":
@@ -141,6 +154,12 @@ export function applyEdit(model: OrgModel, edit: OrgEdit): OrgModel {
   }
 }
 
+/** How many of `edits` no longer fit, because what they change went away or was renamed since. */
+export function lostEdits(model: OrgModel, edits: readonly OrgEdit[]): number {
+  let lost = 0;
+  edits.reduce((at, edit) => ((lost += problemWith(at, edit) === null ? 0 : 1), applyEdit(at, edit)), model);
+  return lost;
+}
 export const applyEdits = (model: OrgModel, edits: readonly OrgEdit[]): OrgModel => edits.reduce(applyEdit, model);
 
 /** The order that puts `id` one place earlier (-1) or later (1) beside `among`, or null at the end of the row. */
@@ -153,10 +172,13 @@ export function shifted(among: readonly { readonly id: string }[], id: string, b
   return ids;
 }
 
-/** A position's folder name from its title, one nothing here has: `support-lead`, `support-lead-2`. */
-export function newSeatId(model: OrgModel, title: string): string {
+/**
+ * A position's folder name from its title, one nothing here has: `support-lead`, `support-lead-2`. `models` are the
+ * organization as read and as drafted: one removed in the draft still has its folder until that is published.
+ */
+export function newSeatId(models: readonly OrgModel[], title: string): string {
   const base = title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "") || "position";
-  const taken = new Set(model.seats.flatMap((seat) => [seat.id, seat.path?.split("/")[2]?.replace(/\.md$/, "") ?? ""]));
+  const taken = new Set(models.flatMap((model) => model.seats).flatMap((seat) => [seat.id, withoutTextExtension(seat.path?.split("/")[2] ?? "")]));
   if (!taken.has(base)) return base;
   let n = 2;
   while (taken.has(`${base}-${n}`)) n += 1;

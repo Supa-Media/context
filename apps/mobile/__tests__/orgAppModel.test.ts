@@ -11,11 +11,10 @@ import { areaIn, areasInside, areasRunBy, isBusy, loads, reports, seatIn, topSea
 import { orgAddressFrom, orgHref, orgSlugFrom, ORG_HOME } from "../features/console/orgApp/orgAddress";
 import { publishPlan } from "../features/console/orgApp/publishPlan";
 import { along, numberWords, shortName, standingOf, waitedWords } from "../features/console/orgApp/readingWords";
-import { runSteps } from "../features/console/orgApp/usePublish";
 import { COMPANY, COMPANY_LIVE, companyReading } from "../features/e2e/orgAppCompany";
 
 const after = (...edits: OrgEdit[]) => applyEdits(COMPANY, edits);
-const plan = (...edits: OrgEdit[]) => publishPlan(COMPANY, after(...edits)).map(({ says: _, ...step }) => step);
+const plan = (...edits: OrgEdit[]) => publishPlan(COMPANY, after(...edits)).map(({ says: _, ...step }) => ("was" in step ? (({ was: __, ...rest }) => rest)(step) : step));
 const metric = (area: string, at = 0) => areaIn(COMPANY, area)!.metrics[at]!;
 
 describe("what is read", () => {
@@ -96,8 +95,8 @@ describe("a change", () => {
     expect(shifted(reports(COMPANY, "pos-13"), "pos-7", -1)).toEqual(["pos-2", "pos-7", "pos-21", "pos-22"]);
     expect(shifted(reports(COMPANY, "pos-13"), "pos-2", -1)).toBeNull();
     expect(areaIn(after({ kind: "metric.main", id: metric("areas/devops", 1).id }), "areas/devops")!.metrics[0]!.name).toBe("Median time to live");
-    expect(newSeatId(COMPANY, "Support Lead!")).toBe("support-lead");
-    expect(newSeatId(after({ kind: "seat.add", id: "support-lead", title: "Support lead", parent: "pos-1", holder: null }), "Support lead")).toBe("support-lead-2");
+    expect(newSeatId([COMPANY], "Support Lead!")).toBe("support-lead");
+    expect(newSeatId([after({ kind: "seat.add", id: "support-lead", title: "Support lead", parent: "pos-1", holder: null })], "Support lead")).toBe("support-lead-2");
   });
 });
 
@@ -129,7 +128,7 @@ describe("what Publish writes", () => {
     );
     expect(steps).toEqual([
       { kind: "seat.create", path: "organization/positions/support-lead/about.md", fields: { id: "support-lead", kind: "bot", title: "Support lead", reports_to: "pos-1" } },
-      { kind: "props", path: "areas/support/about.md", changes: [["position", "support-lead"]], create: true },
+      { kind: "props", of: "area", path: "areas/support/about.md", changes: [["position", "support-lead"]] },
       { kind: "trash", path: "organization/positions/seat-15" },
     ]);
   });
@@ -137,7 +136,7 @@ describe("what Publish writes", () => {
   test("a deleted area keeps its folder and its notes", () => {
     const steps = plan({ kind: "area.remove", id: "areas/finance", whole: true });
     expect(steps.every((step) => step.kind === "props")).toBe(true);
-    expect(steps).toContainEqual({ kind: "props", path: "areas/finance/about.md", changes: [["area", "false"], ["position", null]], create: true });
+    expect(steps).toContainEqual({ kind: "props", of: "area", path: "areas/finance/about.md", changes: [["area", "false"], ["position", null]] });
     // What was inside it moves up by itself: its folder stays where it is.
     expect(plan({ kind: "area.remove", id: "areas/finance", whole: false }).filter((step) => step.kind === "move")).toEqual([]);
   });
@@ -161,8 +160,8 @@ describe("what Publish writes", () => {
       { kind: "area.add", id: "new:2", name: "Chat", parent: "new:1", seat: "pos-13" },
     );
     expect(steps).toEqual([
-      { kind: "props", path: "areas/Care/about.md", changes: [["area", "true"], ["position", "pos-18"]], create: true },
-      { kind: "props", path: "areas/Care/Chat/about.md", changes: [["area", "true"], ["position", "pos-13"]], create: true },
+      { kind: "area.create", path: "areas/Care/about.md", changes: [["area", "true"], ["position", "pos-18"]] },
+      { kind: "area.create", path: "areas/Care/Chat/about.md", changes: [["area", "true"], ["position", "pos-13"]] },
       { kind: "move", from: "areas/support", to: "areas/Care/support" },
     ]);
   });
@@ -170,9 +169,9 @@ describe("what Publish writes", () => {
   test("a metric's target is its area's line, its name and short name its note's", () => {
     const first = metric("areas/devops/checks");
     expect(plan({ kind: "metric.set", id: first.id, target: "at most 6 h" })).toEqual([
-      { kind: "props", path: "areas/devops/checks/about.md", changes: [["metrics", ["Hours main was red · target at most 6 h"]], ["metric", null], ["target", null]], create: true },
+      { kind: "props", of: "area", path: "areas/devops/checks/about.md", changes: [["metrics", ["Hours main was red · target at most 6 h"]], ["metric", null], ["target", null]] },
     ]);
-    expect(plan({ kind: "metric.set", id: first.id, short: "Down" })).toEqual([{ kind: "props", path: "data/metrics/hours-main-was-red.md", changes: [["short", "Down"]], create: false }]);
+    expect(plan({ kind: "metric.set", id: first.id, short: "Down" })).toEqual([{ kind: "props", of: "metric", path: "data/metrics/hours-main-was-red.md", changes: [["short", "Down"]] }]);
     expect(plan({ kind: "metric.set", id: first.id, name: "Red hours" })).toHaveLength(2);
   });
 
@@ -180,28 +179,6 @@ describe("what Publish writes", () => {
     const steps = plan({ kind: "metric.move", id: metric("areas/devops", 2).id, to: "areas/reliability" });
     expect(steps.map((step) => ("path" in step ? step.path : ""))).toEqual(expect.arrayContaining(["areas/devops/about.md", "areas/reliability/about.md"]));
     expect(steps).toHaveLength(2);
-  });
-});
-
-describe("publishing", () => {
-  test("stops at the first step that fails, says which, and leaves the rest", async () => {
-    const steps = publishPlan(COMPANY, after({ kind: "seat.set", id: "pos-6", title: "A" }, { kind: "seat.set", id: "pos-7", title: "B" }, { kind: "seat.set", id: "pos-8", title: "C" }));
-    const ran: string[] = [];
-    let broken = true;
-    const io = {
-      run: async (step: (typeof steps)[number], over: boolean) => {
-        if (step.says === "Change B" && broken) throw new Error("The note changed.");
-        ran.push(`${step.says}${over ? " over" : ""}`);
-      },
-    };
-    const first = await runSteps(steps, io, false);
-    expect(first.left).toHaveLength(steps.length - ran.length);
-    expect(first.said).toContain("Change B");
-    broken = false;
-    // Going on starts at the one that failed, and only that one may write over a change.
-    expect((await runSteps(first.left, io, true)).left).toEqual([]);
-    expect(ran.filter((each) => each.endsWith("over"))).toEqual(["Change B over"]);
-    expect(new Set(ran).size).toBe(steps.length);
   });
 });
 

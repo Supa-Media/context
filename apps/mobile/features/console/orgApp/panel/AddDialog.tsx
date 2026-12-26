@@ -25,7 +25,7 @@ function AddSeat({ under }: { under: string | null }) {
   const [parent, setParent] = useState(() => seatIn(model, under)?.id ?? (ui.open?.kind === "seat" ? ui.open.id : (ui.team?.id ?? null)));
   const [holder, setHolder] = useState<OrgHolder | null>(null);
   const up = seatIn(model, parent);
-  const edit: OrgEdit = { kind: "seat.add", id: newSeatId(model, title), title: title.trim(), parent, holder };
+  const edit: OrgEdit = { kind: "seat.add", id: newSeatId([ui.base, model], title), title: title.trim(), parent, holder };
   const add = () => {
     if (!ui.edit(edit)) return;
     ui.setAsking(null);

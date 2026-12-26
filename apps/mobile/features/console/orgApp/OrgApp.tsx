@@ -18,6 +18,8 @@ import { useMailRoute } from "../mailPage/MailRouteContext";
 import type { OrgRoute } from "../orgPage/OrgRouteContext";
 import { usePositionMail } from "../orgPage/positionMailClient";
 import { usePlace } from "../orgPage/peopleNames";
+import { setOrgDraft, useOrgDraft } from "./draft";
+import { lostEdits } from "./edits";
 import { OrgBar } from "./OrgBar";
 import { OrgChart } from "./chart/OrgChart";
 import { OrgOffice } from "./office/OrgOffice";
@@ -29,12 +31,12 @@ import { OrgUiContext, useOrgUi, type OrgUiInput } from "./orgUi";
 import { useOrgData } from "./useOrgData";
 import { usePublish, type Publishing } from "./usePublish";
 import { counted } from "./readingWords";
-import type { OrgModel } from "./model";
+import { useKeepDraft } from "./useKeepDraft";
 
 export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgRoute; compact: boolean; host?: FolderPageHost; listings?: Listings; onOpen?: (path: string) => void }) {
   const context = useMemo(() => ({ id: route.workspaceId, slug: route.slug ?? "", ...(route.role === undefined ? {} : { role: route.role }) }), [route.workspaceId, route.slug, route.role]);
   const data = useOrgData(context, host, listings);
-  const publishing = usePublish(context, host?.source, data);
+  const publishing = usePublish(context, data);
   const mail = usePositionMail(context);
   const mailRoute = useMailRoute();
   const place = usePlace();
@@ -89,23 +91,26 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
 /** The app over what was read; the fixture draws this with a made-up company. */
 export function OrgAppView({ publishing, reload, areasFailed = false, ...input }: OrgUiInput & { publishing: Publishing; reload: () => Promise<void>; areasFailed?: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  // Once published, what was published is drawn until the notes have been read again, so nothing jumps back.
-  const [settling, setSettling] = useState<OrgModel | null>(null);
+  const workspaceId = input.workspace.id;
+  const { edits, settling } = useOrgDraft(workspaceId);
+  useKeepDraft(edits.length > 0 || publishing.busy);
   const ui = useOrgUi({ ...input, model: settling ?? input.model });
   const publish = async () => {
-    const [next, count] = [ui.model, ui.edits.length];
+    // What a change was about can go away, or get another name, while the change waits. Then it is said, not counted.
+    const lost = publishing.left === null ? lostEdits(ui.base, ui.edits) : 0;
+    const [next, count] = [ui.model, ui.edits.length - lost];
+    const why = lost === 0 ? "" : `${counted(lost, "change")} no longer fit, because somebody changed the same thing first.`;
     if (!(await publishing.publish(ui.base, next))) return;
-    setSettling(next);
-    ui.setEdits([]);
+    setOrgDraft(workspaceId, () => ({ edits: [], settling: next }));
     ui.close();
-    ui.say(`Published ${counted(count, "change")}.`);
+    ui.say([count === 0 ? "" : `Published ${counted(count, "change")}.`, why].filter(Boolean).join(" "), lost === 0 ? {} : { tone: "warn" });
     await reload().catch(() => undefined);
-    setSettling(null);
+    setOrgDraft(workspaceId, () => ({ settling: null }));
   };
   /** Half published: the rest can only be tried again or dropped, so no step is ever written twice. */
   const drop = async () => {
-    publishing.drop();
-    ui.setEdits([]);
+    setOrgDraft(workspaceId, () => ({ edits: [] }));
+    await publishing.drop();
     await reload();
   };
   const locked = publishing.busy || publishing.left !== null || settling !== null;

@@ -6,9 +6,11 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { Anchor } from "../../design/components/popoverPlacement";
 import type { ToastSpec } from "../../design/components/Toast";
+import { setOrgDraft, useOrgDraft } from "./draft";
 import { applyEdit, applyEdits, problemWith, type OrgEdit } from "./edits";
 import { areaIn, chainOf, loads, metricIn, seatIn, topSeat, under, usualLoad, type OrgArea, type OrgHolder, type OrgLoad, type OrgMetric, type OrgModel, type OrgSeat } from "./model";
 import type { OrgAddress } from "./orgAddress";
+import { planProblem, publishPlan } from "./publishPlan";
 import { counted, type Reading } from "./readingWords";
 
 /** What the left list's checkboxes turn on (Seyi, 2026-12-25: "show less or more detail"). */
@@ -54,7 +56,9 @@ export interface OrgUiInput {
 
 export function useOrgUi(input: OrgUiInput) {
   const { model: base, address, go } = input;
-  const [edits, setEdits] = useState<readonly OrgEdit[]>([]);
+  const workspaceId = input.workspace.id;
+  const { edits } = useOrgDraft(workspaceId);
+  const setEdits = useCallback((make: (was: readonly OrgEdit[]) => readonly OrgEdit[]) => setOrgDraft(workspaceId, (was) => ({ edits: make(was.edits) })), [workspaceId]);
   const [show, setShow] = useState<OrgShow>(SHOW_FIRST);
   const [pills, setPills] = useState<"rings" | "color">("rings");
   /** Positions whose team is folded away, and those whose area-less positions are unfolded. */
@@ -87,19 +91,23 @@ export function useOrgUi(input: OrgUiInput) {
   const undo = useCallback(() => {
     setToasts([]);
     setEdits((was) => was.slice(0, -1));
-  }, []);
+  }, [setEdits]);
   /** Makes one change, shown at once and kept back until Publish. False, with the reason said, where it can't be made. */
   const edit = useCallback(
     (change: OrgEdit, said?: string): boolean => {
       if (!input.canEdit) return false;
       const why = problemWith(model, change);
       if (why !== null) return say(why, { tone: "warn" }), false;
-      if (applyEdit(model, change) === model) return false;
+      const next = applyEdit(model, change);
+      if (next === model) return false;
+      // What it would take to publish, tried now, so nothing is kept back that could never go through.
+      const cannot = planProblem(base, publishPlan(base, next));
+      if (cannot !== null) return say(cannot, { tone: "warn" }), false;
       setEdits((was) => [...was, change]);
       if (said !== undefined) say(said, { undo });
       return true;
     },
-    [model, input.canEdit, say, undo],
+    [base, model, input.canEdit, say, undo, setEdits],
   );
   /** An id for an area or metric that is not published yet. */
   const newId = useCallback(() => `new:${Date.now().toString(36)}-${(made.current += 1)}`, []);

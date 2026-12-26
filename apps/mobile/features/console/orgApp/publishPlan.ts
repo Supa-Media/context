@@ -8,7 +8,8 @@
  */
 import { AREA_KEY, metricLine } from "../files/folderPage/areas/seat";
 import { ABOUT_NOTE } from "../files/paths";
-import type { OrgArea, OrgMetric, OrgModel, OrgSeat } from "./model";
+import { setNoteProperty } from "../../../../mcp/src/lists.js";
+import { metricSaid, type OrgArea, type OrgMetric, type OrgModel, type OrgSeat } from "./model";
 
 export type Fields = Readonly<Record<string, string | null>>;
 export type Change = readonly [key: string, value: string | readonly string[] | null];
@@ -18,8 +19,10 @@ export type PublishStep =
   | { readonly kind: "seat.create"; readonly path: string; readonly fields: Fields; readonly says: string }
   /** Lines of a position's note, against the version read. */
   | { readonly kind: "seat.write"; readonly path: string; readonly etag: string; readonly fields: Fields; readonly says: string }
-  /** Lines of an area's or a metric's note; `create` where the note may not be there yet. */
-  | { readonly kind: "props"; readonly path: string; readonly changes: readonly Change[]; readonly create: boolean; readonly says: string }
+  /** A new area's note, at a path nothing has yet. */
+  | { readonly kind: "area.create"; readonly path: string; readonly changes: readonly Change[]; readonly says: string }
+  /** Lines of an area's or a metric's note, against what it said (`areaSaid`, `metricSaid`) when it was read. */
+  | { readonly kind: "props"; readonly of: "area" | "metric"; readonly path: string; readonly changes: readonly Change[]; readonly was: string; readonly says: string }
   | { readonly kind: "move"; readonly from: string; readonly to: string; readonly says: string }
   | { readonly kind: "trash"; readonly path: string; readonly says: string };
 
@@ -74,11 +77,11 @@ export function publishPlan(base: OrgModel, next: OrgModel): PublishStep[] {
     if (was.order !== area.order) changes.push(["order", area.order === null ? null : String(area.order)]);
     // `metric:` and `target:` written by hand would win over the line that now says them (`metricsOf`).
     if (!same(lines(was), lines(area))) changes.push(["metrics", area.metrics.length === 0 ? null : lines(area)], ["metric", null], ["target", null]);
-    if (changes.length > 0) steps.push({ kind: "props", path: at(area.id), changes, create: true, says: `Change ${area.name || "the workspace"}` });
+    if (changes.length > 0) steps.push({ kind: "props", of: "area", path: at(area.id), changes, was: was.said, says: `Change ${area.name || "the workspace"}` });
   }
   for (const area of base.areas) {
     if (kept.has(area.id)) continue;
-    steps.push({ kind: "props", path: at(area.id), changes: [[AREA_KEY, "false"], ["position", null]], create: true, says: `Take ${area.name} off the chart` });
+    steps.push({ kind: "props", of: "area", path: at(area.id), changes: [[AREA_KEY, "false"], ["position", null]], was: area.said, says: `Take ${area.name} off the chart` });
   }
 
   // One write for a metric's note, however many areas track it.
@@ -94,7 +97,7 @@ export function publishPlan(base: OrgModel, next: OrgModel): PublishStep[] {
     if (was.every !== metric.every) changes.push(["every", metric.every]);
     if (changes.length === 0) continue;
     told.add(metric.note);
-    steps.push({ kind: "props", path: metric.note, changes, create: false, says: `Change ${metric.name}` });
+    steps.push({ kind: "props", of: "metric", path: metric.note, changes, was: metricSaid(was), says: `Change ${metric.name}` });
   }
 
   steps.push(...folderSteps(base, next, areas));
@@ -103,6 +106,38 @@ export function publishPlan(base: OrgModel, next: OrgModel): PublishStep[] {
     steps.push({ kind: "trash", path: seat.path.endsWith(`/${ABOUT_NOTE}`) ? folderOf(seat.path) : seat.path, says: `Remove ${seat.title}` });
   }
   return steps;
+}
+
+/** A step this app itself refuses, said in words a person can be shown. */
+export class Refused extends Error {}
+
+/** Lines of front matter put into a note's text; throws, in words, one that can't be written. */
+export function withLines(text: string, changes: readonly Change[]): string {
+  return changes.reduce((at, [key, value]) => {
+    const made = setNoteProperty(at, key, value) as { text: string } | { error: string };
+    if ("error" in made) throw new Refused(`That can’t be saved: ${made.error}.`);
+    return made.text;
+  }, text);
+}
+export const EMPTY_NOTE = "---\n---\n";
+
+/** Why this plan could not be carried out, or null: a folder it would need that is there already, or a line no note can hold. */
+export function planProblem(base: OrgModel, steps: readonly PublishStep[]): string | null {
+  const taken = new Set(base.folders);
+  for (const step of steps) {
+    if (step.kind === "props" || step.kind === "area.create") {
+      try {
+        withLines(EMPTY_NOTE, step.changes);
+      } catch (issue) {
+        return (issue as Error).message;
+      }
+    }
+    const to = step.kind === "move" ? step.to : step.kind === "area.create" ? folderOf(step.path) : null;
+    if (to === null || (step.kind === "move" && step.from.toLowerCase() === to.toLowerCase())) continue;
+    if (taken.has(to.toLowerCase())) return `There is already a folder called ${to.slice(to.lastIndexOf("/") + 1)} there. Pick another name, or publish first if you have just renamed or deleted it.`;
+    taken.add(to.toLowerCase());
+  }
+  return null;
 }
 
 /** New areas' notes, and the folders of renamed and moved ones, the deepest first so a move never carries another away unseen. */
@@ -117,7 +152,7 @@ function folderSteps(base: OrgModel, next: OrgModel, was: ReadonlyMap<string, Or
     const folder = `${home(area)}/${folderName(area.name)}`;
     now.set(area.id, folder);
     const changes: Change[] = [[AREA_KEY, "true"], ["position", area.seat], ...(area.order === null ? [] : [["order", String(area.order)] as const]), ...(area.metrics.length === 0 ? [] : [["metrics", lines(area)] as const])];
-    out.push({ kind: "props", path: `${folder}/${ABOUT_NOTE}`, changes, create: true, says: `Add ${area.name}` });
+    out.push({ kind: "area.create", path: `${folder}/${ABOUT_NOTE}`, changes, says: `Add ${area.name}` });
   };
   // A new area before anything that goes into it. One inside another new one waits for it.
   const fresh = next.areas.filter((area) => !was.has(area.id));

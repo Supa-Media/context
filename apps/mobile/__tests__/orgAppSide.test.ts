@@ -11,6 +11,7 @@ import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
 import { OrgSide } from "../features/console/orgApp/OrgSide";
+import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
 
@@ -35,6 +36,7 @@ const box = (id: string) => [find(`org-show-${id}`)?.getAttribute("aria-checked"
 const rows = (start: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid^="${start}"]`)].map((row) => row.dataset.testid!.slice(start.length));
 
 beforeEach(() => {
+  forgetOrgDrafts();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

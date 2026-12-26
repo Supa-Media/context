@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useCleanUrls } from "../../urls/cleanUrls";
 import type { ConsoleRouter } from "../layout/types";
 import { browseHref, noteHref } from "../nav";
+import { orgDraft } from "../orgApp/draft";
 import { ORG_HOME, orgHref, type OrgAddress } from "../orgApp/orgAddress";
 
 /**
@@ -99,7 +100,10 @@ export function useConsoleOrgRoute(
   useEffect(() => {
     const changed = last.current !== selectedPath;
     last.current = selectedPath;
-    if (changed && open && selectedPath !== null) close?.();
-  }, [selectedPath, open, close]);
+    if (!changed || !open || selectedPath === null) return;
+    // The note behind the app was moved by the publish under way: nobody chose another, so the app stays.
+    const draft = workspaceId === null ? null : orgDraft(workspaceId);
+    if (draft?.busy !== true && draft?.settling == null) close?.();
+  }, [selectedPath, open, close, workspaceId]);
   return route;
 }

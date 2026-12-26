@@ -24,7 +24,12 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   moves up a level, or leaves the chart with it. A removed position's folder goes to the trash.
 - **`order:`** in a position's or area's note is its place beside the others. Nothing but the drawing reads it.
 - **Publishing stops at the first write that fails** and says how far it got. Publish goes on from there; it never writes
-  a step twice, and writes over somebody else's change only when pressed again after saying so.
+  a step twice, finds one whose answer was lost already done, and writes over somebody else's change only when pressed
+  again after saying so. An area's note is checked by what its own lines said, so a colleague's words in it stop nothing.
+- **What could not be published is refused when it is made**: a folder name that is taken on disk, even by an area just
+  renamed or deleted in the same draft, a line a note can't hold, two metrics of one name in an area.
+- **The draft outlives the page.** It is kept in memory for each workspace (`orgApp/draft.ts`), so opening a note or Mail
+  loses nothing; a reload asks first, and signing out forgets it.
 - **What waits** is the live office's read, added up per holder: a holder has one pile, whichever of their positions it came
   through. `oldestAt`, when the oldest open ask was asked, counts only asks in notes the reader may open, as every count
   there does. Busy is twice what is usual here.
@@ -33,5 +38,6 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
 reads, by accident. Trashing a deleted area's folder would delete the work inside it.
 
 **The tests that fail:** `apps/mobile/__tests__/orgAppModel.test.ts` (what each change does, and exactly what Publish
-writes), `orgAppChartPlan.test.ts` (nothing overlaps, nobody is missing), `orgAppPanel.test.ts`, `orgAppSide.test.ts`,
+writes), `orgAppPublish.test.ts` (the same writes run over notes in
+memory, with other people's changes and lost answers), `orgAppChartPlan.test.ts` (nothing overlaps, nobody is missing), `orgAppPanel.test.ts`, `orgAppSide.test.ts`,
 `orgAppOfficePlan.test.ts`, and `apps/mcp/test/orgLive.test.mjs`.

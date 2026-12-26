@@ -16,7 +16,7 @@ import type { ListNote } from "../files/listBlock/model";
 import type { OrgLiveSnapshot } from "../office/officeModel";
 import { useOrgLiveIO } from "../office/useOrgLiveIO";
 import { usePeopleNames } from "../orgPage/peopleNames";
-import { useAreaNotes } from "../orgPage/useAreaNotes";
+import { readAreaNotes, useAreaNotes } from "../orgPage/useAreaNotes";
 import { useOrgAreas, type OrgAreas } from "../orgPage/useOrgAreas";
 import { MCP_ENDPOINT } from "../placeholderData";
 import { requestAuthority, type Request } from "../settings/organization/projectAuthority";
@@ -130,7 +130,7 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
   const source = host?.source;
   const reload = useCallback(async () => {
     setSeats((was) => (was?.data ? was : null));
-    await Promise.all([read(), source?.loadAbouts?.(root).catch(() => null)]);
+    await Promise.all([read(), source === undefined ? null : readAreaNotes(source, root)]);
     setRound((n) => n + 1);
   }, [read, source, root]);
 

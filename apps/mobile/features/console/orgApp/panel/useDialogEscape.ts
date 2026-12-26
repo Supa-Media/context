@@ -11,7 +11,7 @@ export function useDialogEscape(menuOpen: () => boolean, close: () => void): () 
   latest.current = menuOpen;
   const menuTook = useRef(false);
   useEffect(() => {
-    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    if (Platform.OS !== "web" || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       menuTook.current = latest.current();

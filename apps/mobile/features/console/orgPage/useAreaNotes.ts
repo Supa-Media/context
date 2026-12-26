@@ -25,6 +25,18 @@ const kept = new WeakMap<FolderListSource, Map<string, AreaNotes>>();
 const keptFor = (source: FolderListSource | undefined, folder: string): AreaNotes =>
   source === undefined ? NONE : (kept.get(source)?.get(folder) ?? LOADING);
 
+/** Reads them now and keeps what came; the same rules as the page's own reads. */
+export async function readAreaNotes(source: FolderListSource, folder: string, current: () => boolean = () => true): Promise<boolean> {
+  const list = await (source.loadAbouts?.(folder) ?? source.load(folder, true)).catch(() => null);
+  if (!current()) return false;
+  const before = keptFor(source, folder);
+  // A read that fails, or answers nothing whole, never empties areas already drawn.
+  if ((list === null || (!list.complete && list.notes.length === 0)) && before.kind === "ready") return false;
+  const folders = kept.get(source) ?? new Map<string, AreaNotes>();
+  kept.set(source, folders.set(folder, list === null ? { kind: "failed" } : { kind: "ready", notes: list.notes }));
+  return true;
+}
+
 /** `round`: a new number reads again now, for a page that has just written some of them itself. */
 export function useAreaNotes(source: FolderListSource | undefined, folder: string, round = 0): AreaNotes {
   const [, setLanded] = useState(0);
@@ -34,15 +46,8 @@ export function useAreaNotes(source: FolderListSource | undefined, folder: strin
     let asked = 0;
     const read = async () => {
       const mine = (asked += 1);
-      const list = await (source.loadAbouts?.(folder) ?? source.load(folder, true)).catch(() => null);
       // Only the newest ask is drawn: an older one may answer after it with what has since changed.
-      if (!current || mine !== asked) return;
-      const before = keptFor(source, folder);
-      // A read that fails, or answers nothing whole, never empties areas already drawn.
-      if ((list === null || (!list.complete && list.notes.length === 0)) && before.kind === "ready") return;
-      const folders = kept.get(source) ?? new Map<string, AreaNotes>();
-      kept.set(source, folders.set(folder, list === null ? { kind: "failed" } : { kind: "ready", notes: list.notes }));
-      setLanded((count) => count + 1);
+      if (await readAreaNotes(source, folder, () => current && mine === asked)) setLanded((count) => count + 1);
     };
     void read();
     const stop = source.subscribe?.(() => void read());

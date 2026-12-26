@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { OrgAddress } from "../features/console/orgApp/orgAddress";
 import { ORG_HOME } from "../features/console/orgApp/orgAddress";
+import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
 import { OrgOffice } from "../features/console/orgApp/office/OrgOffice";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
@@ -33,6 +34,7 @@ async function draw(address: Partial<OrgAddress> = {}, compact = false) {
 const desk = (id: string) => host.querySelector<HTMLElement>(`[data-testid="org-desk-${id}"]`);
 
 beforeEach(() => {
+  forgetOrgDrafts();
   go.mockClear();
   for (const [key, size] of [["offsetWidth", 1120], ["offsetHeight", 800], ["clientWidth", 1120], ["clientHeight", 800]] as const)
     Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => size });

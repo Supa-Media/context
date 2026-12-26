@@ -9,7 +9,7 @@ import { COMPANY, COMPANY_LIVE, COMPANY_NOW } from "../features/e2e/orgAppCompan
 const seat = (id: string, parent: string | null, holder: string | null = `h-${id}`): OrgSeat => ({
   id, title: `Title ${id}`, parent, holder: holder === null ? null : { id: holder, name: holder, kind: "bot" }, order: null, path: null, etag: null, writable: false,
 });
-const company = (seats: OrgSeat[]): OrgModel => ({ seats, areas: [], root: "areas" });
+const company = (seats: OrgSeat[]): OrgModel => ({ seats, areas: [], root: "areas", folders: [], unread: [] });
 const NONE: ReadonlyMap<string, OrgLoad> = new Map();
 const WIDTHS = [240, 460, 700, 1072, 1600];
 

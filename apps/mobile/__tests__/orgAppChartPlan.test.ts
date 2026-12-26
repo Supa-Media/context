@@ -44,7 +44,7 @@ function planned({ model = COMPANY, team = "pos-1", show: more = {}, folded = NO
 }
 
 const seat = (id: string, parent: string | null): OrgSeat => ({ id, title: `Position ${id}`, holder: null, parent, order: null, path: null, etag: null, writable: true });
-const company = (seats: OrgSeat[]): OrgModel => ({ seats, areas: [], root: "areas" });
+const company = (seats: OrgSeat[]): OrgModel => ({ seats, areas: [], root: "areas", folders: [], unread: [] });
 const overlap = (a: Placed, b: Placed) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 function holds({ plan, forest }: { plan: Plan; forest: readonly Branch[] }) {

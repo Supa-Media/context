@@ -11,6 +11,7 @@ import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
 import { OrgChart } from "../features/console/orgApp/chart/OrgChart";
+import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
 import { areaIn, seatIn } from "../features/console/orgApp/model";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
@@ -42,6 +43,7 @@ function carry(from: string, over: string) {
 }
 
 beforeEach(() => {
+  forgetOrgDrafts();
   for (const [key, size] of [["clientWidth", 1120], ["clientHeight", 844]] as const) Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => size });
   host = document.createElement("div");
   document.body.append(host);

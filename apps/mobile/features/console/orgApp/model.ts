@@ -7,9 +7,9 @@
  * line in that note and, where one has its name, a metric note. Pure.
  */
 import type { MetricNote } from "../files/data/metrics";
-import { AREA_KEY, areaTitle, isArea, seatOf, type Metric } from "../files/folderPage/areas/seat";
+import { AREA_KEY, areaTitle, isArea, metricKey, metricLine, metricsOf, seatOf, type Metric } from "../files/folderPage/areas/seat";
 import { workspaceMetricFor } from "../files/folderPage/areas/areaMetric";
-import type { ListNote } from "../files/listBlock/model";
+import type { ListNote, PropertyValue } from "../files/listBlock/model";
 import { ABOUT_NOTE, baseName } from "../files/paths";
 import type { OrgLiveSnapshot } from "../office/officeModel";
 import { personWords } from "../orgPage/people";
@@ -76,6 +76,8 @@ export interface OrgArea {
   readonly metrics: readonly OrgMetric[];
   /** Its note's first words, for the panel. */
   readonly about: string;
+  /** What its note said when it was read (`areaSaid`), so Publish can tell that somebody changed it since. */
+  readonly said: string;
 }
 
 export interface OrgModel {
@@ -83,6 +85,10 @@ export interface OrgModel {
   readonly areas: readonly OrgArea[];
   /** The Areas folder's path: an area with this id is the whole workspace's, held by the top position. */
   readonly root: string;
+  /** Every area folder with a note as read, drawn or not, in lower case: a new or moved area can't take one of these. */
+  readonly folders: readonly string[];
+  /** Positions that run an area whose note was not read here, so what taking them away would leave behind is unknown. */
+  readonly unread: readonly string[];
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -90,6 +96,13 @@ const orderOf = (value: unknown): number | null => {
   const n = typeof value === "number" ? value : Number.parseFloat(text(value));
   return Number.isFinite(n) ? n : null;
 };
+
+/** What an area's note says of the lines this app writes, the same however it was spelled. */
+export const areaSaid = (props: Readonly<Record<string, PropertyValue>>): string =>
+  JSON.stringify([metricsOf(props).map(metricLine), text(props.position), text(props.order)]);
+/** The same for a metric's own note. */
+export const metricSaid = (metric: Pick<OrgMetric, "name" | "formula" | "every"> & { readonly short?: string }): string =>
+  JSON.stringify([metricKey(metric.name), metric.short ?? "", metric.formula, metric.every]);
 
 /** By the order somebody gave them, then by name; anything without one after those with one. */
 export function inOrder<T extends { readonly order: number | null; readonly id: string }>(list: readonly T[], name: (item: T) => string): T[] {
@@ -166,11 +179,14 @@ export function buildModel(input: ModelInput): OrgModel {
     order: orderOf(abouts.get(folder)?.properties.order),
     metrics: seatOf(folder, root, notes).metrics.map((metric) => metricFrom(folder, metric, input.metrics)),
     about: abouts.get(folder)?.lede?.trim() ?? "",
+    said: areaSaid(abouts.get(folder)?.properties ?? {}),
   });
   const whole = make(root, holder.get("") ?? (tops.length === 1 ? tops[0]!.id : null));
   return {
     seats,
     root,
+    folders: [...abouts.keys()].map((folder) => folder.toLowerCase()),
+    unread: positions.filter((position) => position.areas.some((area) => area !== "" && !abouts.has(`${root}/${area}`))).map((position) => position.id),
     areas: [...(whole.metrics.length > 0 ? [whole] : []), ...drawn.map((folder) => make(folder, holder.get(folder.slice(root.length + 1)) ?? null))],
   };
 }
