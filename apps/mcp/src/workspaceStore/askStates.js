@@ -332,10 +332,15 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       );
     },
     /** The dead-letter owner, or the delegate it escalated to, closed it here: it leaves their list. */
-    closeFor(owner, { noteId = null, note = "" }, at = now()) {
+    closeFor(owner, { noteId = null, note = "" }, at = now(), thread = null) {
       const name = mailJoinName(owner ?? "");
       if (name === "") return 0;
       const key = keyOf(noteId, note);
+      if (thread !== null) {
+        const dead = all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE dead_owner = ? AND note_key = ? AND thread_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", name, key, thread))[0]?.n ?? 0;
+        sql.exec("UPDATE ws_ask_states SET dead_closed_at = ? WHERE dead_owner = ? AND note_key = ? AND thread_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", at, name, key, thread);
+        return Number(dead);
+      }
       const dead = all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE dead_owner = ? AND note_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", name, key))[0]?.n ?? 0;
       const escalated = all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE escalated_to = ? AND note_key = ? AND escalation_closed_at IS NULL", name, key))[0]?.n ?? 0;
       sql.exec("UPDATE ws_ask_states SET dead_closed_at = ? WHERE dead_owner = ? AND note_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", at, name, key);
@@ -534,6 +539,7 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
       return out;
     },
     close(bot, note, options) {
+      if (typeof options?.thread === "string") return { closed: states.closeFor(bot, note, now(), options.thread) };
       const out = inbox.close(bot, note, options);
       states.settle(bot, note);
       const held = states.closeFor(bot, note);

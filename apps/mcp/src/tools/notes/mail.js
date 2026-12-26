@@ -238,6 +238,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     return toolError('mail must be an object: pass { join: "name" } to join, or { text, to, topic } to send');
   }
   // A thread's close (`close: "t_8f2"`) or rename is a line in that thread, sent like any other (`mailThread.js`).
+  if (typeof args.mail?.close === "string" && args.mail.close.startsWith("lifecycle:") && /(?:^|\/)lifecycle\.csv$/.test(args.path)) return toolCloseMail(store, scope, rules, overrides, args);
   const asLine = threadLineRequest(args.mail);
   if (asLine.error) return toolError(asLine.error);
   const request = asLine.request;

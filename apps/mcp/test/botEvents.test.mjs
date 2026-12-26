@@ -430,6 +430,24 @@ test("through the object: a dead-letter owner's close on a lifecycle .csv closes
   }
 });
 
+test("a lifecycle dead letter closes only its named row", { skip }, async () => {
+  const w = await objectWorld();
+  const sheetId = "0199a000-0000-7000-8000-0000000000d2";
+  const path = "areas/ops/lifecycle.csv";
+  w.store.rows.put([{ id: "row-sheet", noteId: sheetId, path, kind: "file", storageKey: `files/${sheetId}.csv`, etag: "e1", at: 3 }]);
+  const at = Date.now() - 10800000;
+  for (const thread of ["lifecycle:qa", "lifecycle:ux"]) w.sql.exec(
+    "INSERT INTO ws_ask_states (bot, note_key, thread_key, note_id, note, kind, sender, sent_at, limit_at, escalated_at, dead_at, dead_owner, dead_reason) VALUES ('workhorse', ?, ?, ?, ?, 'doc', 'steve-jobs', ?, ?, ?, ?, 'grok-bot', 'unseen')",
+    sheetId, thread, sheetId, path, at, at, at, at,
+  );
+  const closed = await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path, thread: "lifecycle:qa" });
+  assert.equal(closed.closed, 1);
+  const rows = w.sql.exec("SELECT thread_key, dead_closed_at FROM ws_ask_states ORDER BY thread_key").toArray();
+  assert.notEqual(rows[0].dead_closed_at, null);
+  assert.equal(rows[1].dead_closed_at, null);
+  assert.equal((await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path, thread: "invalid" })).closed, 0);
+});
+
 test("a bot's last own act is found at the end of the index, whatever else it holds", { skip }, () => {
   const { sql } = durableSqlite();
   const { record } = botEvents(sql, { now: () => 10_000 });

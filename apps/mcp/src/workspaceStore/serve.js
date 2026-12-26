@@ -408,11 +408,13 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const where = typeof fields.where === "string" ? fields.where : null;
       const reason = typeof fields.reason === "string" ? fields.reason : null;
       // Its comment items in the note close with it (`commentPings.js`).
-      const comments = noteId === null || !store.commentPings ? 0 : store.commentPings.answer(bot, noteId, null);
+      const thread = typeof fields.thread === "string" && /^lifecycle:[^\s]+$/.test(fields.thread) && /(?:^|\/)lifecycle\.csv$/.test(row.path) ? fields.thread : null;
+      if (fields.thread != null && thread === null) return Response.json({ served: true, closed: 0 });
+      const comments = thread !== null || noteId === null || !store.commentPings ? 0 : store.commentPings.answer(bot, noteId, null);
       // A lifecycle sheet is a file (`files/<id>.csv`), so its id is the row's, not the storage key's: its asks are
       // keyed by that id (`lifecycleAsks.js`), and a close keyed by path found nothing for them (Antigravity, t_52bp).
       const sheetId = noteId ?? rows.byPath?.(row.path)?.noteId ?? null;
-      const closed = store.areaRoutines.inbox.close(bot, { noteId: sheetId, note: row.path }, { where, reason });
+      const closed = store.areaRoutines.inbox.close(bot, { noteId: sheetId, note: row.path }, { where, reason, thread });
       // A pinned lifecycle step never closes; the gateway refuses naming it (`lifecycleAsks.js` `pinnedIn`).
       const pinned = sheetId === null ? [] : (store.lifecycleAsks?.pinnedIn?.(bot, sheetId) ?? []);
       return Response.json({ served: true, ...closed, closed: closed.closed + comments, pinned });

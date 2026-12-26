@@ -182,10 +182,10 @@ export function objectFirstBots(options) {
      * A won't-reply close: `{closed, pinned}`, the items that left the bot's queue and the lifecycle steps pinned there
      * that did not (`lifecycleAsks.js` `pinnedIn`), or null where unserved.
      */
-    async close(bot, path, { where = null, reason = null } = {}) {
+    async close(bot, path, { where = null, reason = null, thread = null } = {}) {
       if (typeof client.botsClose !== "function") return null;
       try {
-        const answer = await client.botsClose({ ...judged, bot, path, where, reason });
+        const answer = await client.botsClose({ ...judged, bot, path, where, reason, thread });
         return answer?.served === true ? { closed: Number(answer.closed) || 0, pinned: Array.isArray(answer.pinned) ? answer.pinned : [] } : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
