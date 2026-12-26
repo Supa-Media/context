@@ -254,7 +254,8 @@ test("a call naming another workspace times that open too", async () => {
 test("a refused token is timed too, and its answer is the refusal it always was", async () => {
   const { status, points } = await post({ jsonrpc: "2.0", id: 3, method: "tools/list" }, `cat_wrong_${"1".repeat(28)}`);
   assert.equal(status, 401);
-  assert.deepEqual(steps(points).filter((n) => !n.startsWith("cp:")), ["session", "to_response"]);
+  // `uncovered` is there only when the machine was slow enough to leave time unexplained.
+  assert.deepEqual(steps(points).filter((n) => !n.startsWith("cp:") && n !== "uncovered"), ["session", "to_response"]);
   assert.ok(!steps(points).includes("open_store"), "no store opens for a refused token");
 });
 
