@@ -32,7 +32,7 @@ function spaced<T extends { detail?: string }>(rows: T[]): T[] {
  * console layout renders is exactly the one it rendered when this was inline:
  * no extra fibre in `AppFrame`'s slots, nothing a render test can find twice.
  */
-export function consolePalette({
+export function ConsolePalette({
   paletteOpen,
   paletteItems,
   recent = [],
