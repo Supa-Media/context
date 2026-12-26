@@ -46,6 +46,7 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
     if (Object.keys(patch).length > 0) assert.equal((await w.call("ws.machine.set", { id, by: ownerId, patch })).ok, true);
   }
   const ops = [];
+  const noted = []; // Each start of a bot's own turn, as the object notes it (`workspaceStore/texGiven.js`).
   const env = {
     WORKSPACE_STORE: {
       idFromName: (name) => name,
@@ -53,7 +54,7 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
         fetch: async (request) => {
           ops.push(opOf(request));
           if (given !== null && opOf(request) === "ws.machine.given") return Response.json(given);
-          return await serveMachineCall({ machines: w.machines, machineSockets: w.sockets }, opOf(request), JSON.parse(await request.text()));
+          return await serveMachineCall({ machines: w.machines, machineSockets: w.sockets, sql: {}, rows: { home: () => "object" }, texGiven: { turnStart: (...said) => noted.push(said) } }, opOf(request), JSON.parse(await request.text()));
         },
       }),
     },
@@ -117,7 +118,7 @@ async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NOD
       if (frame.type === "checkRun") queueMicrotask(() => void w.frame(server, { type: "runState", runId: frame.runId, askId: frame.askId, state: "running", idleMs: 1200 }));
     };
   };
-  return { w, env, servers, notesWorld, controlPlane, deps, calls, live, bound, ops, ask, asked, helper, sent, answering };
+  return { w, env, servers, notesWorld, controlPlane, deps, calls, live, bound, ops, noted, ask, asked, helper, sent, answering };
 }
 
 test("a bot starts a helper on its person's computer, on a grant that is the bot's and that run's alone", async () => {
@@ -256,7 +257,7 @@ test("a bot on Tex with our own models starts a helper on the computer its card 
     forgetPlaces();
     const s = await setup(onTex({ computer }));
     const started = await s.ask("assign", s.helper({ machineId: undefined }));
-    assert.deepEqual([started.ok, started.machineId, s.sent()[0].forBot], [true, "mac_nora", true], computer);
+    assert.deepEqual([started.ok, started.machineId, s.sent()[0].forBot], [true, "mac_nora", true], `${computer}, and nothing of the helpers`);
   }
   for (const [lines, fields, code] of [
     [{}, {}, "notComputer"],
@@ -511,6 +512,18 @@ test("a bot's own turn starts on a server whose long work has all its places, an
   assert.equal((await s.ask("assign", s.helper({ jobId: "t_6" }))).ok, true);
   // It may still use as much memory as heavy work.
   assert.equal(s.w.machines.liveRuns("mac_nora").filter((run) => run.turn !== undefined).every((run) => run.memoryMb === 6144), true);
+});
+
+test("the object notes a bot's own turn it had no place for, by the bot's mail name, and forgets it once one starts", async () => {
+  for (const [computer, code] of [["mac_nora", "busy"], ["any", "noComputer"]]) {
+    const s = await setup({ notes: { "bots/nora/ledger/about.md": onComputer({ computer }) } });
+    s.w.machines.set("mac_nora", { limits: { ...s.w.machines.get("mac_nora").limits, slots: 1, keepOneForOwner: false } });
+    const [first] = [await s.ask("assign", s.helper()), await s.ask("assign", s.helper({ jobId: "thread_2" }))];
+    assert.equal((await s.ask("assign", turnOf(), turnBot())).code, code);
+    s.w.machines.end(first.runId, { outcome: "finished" });
+    assert.equal((await s.ask("assign", turnOf(), turnBot())).ok, true);
+    assert.deepEqual(s.noted, [["ledger", "busy"], ["ledger", null]], `${computer}, and nothing of the helpers`);
+  }
 });
 
 test("nobody else is shown a turn's thread tools or has a call taken", async () => {
