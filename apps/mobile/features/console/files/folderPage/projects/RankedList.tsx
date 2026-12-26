@@ -64,8 +64,6 @@ import {
   type ProjectGroupBy,
   type ProjectQuick,
 } from "./projectFilters";
-import type { LeadChart } from "./projectLeads";
-import { EVERYONE, useProjectLead } from "./useProjectLead";
 import { useDerivedProjectItems } from "./useDerivedProjectItems";
 import { planGroupDrop, runGroupDrop } from "./dropPlans";
 import { prUrl, type PrWritten } from "./prState";
@@ -99,7 +97,7 @@ export const RANKED_WIDTH = NAME_WIDTH + 620;
 export const RANKED_PANEL_WIDTH = 380;
 
 const GROUP_WORDS: Record<ProjectGroupBy, string> = { priority: "Priority", status: "Status", owner: "Owner", area: "Area" };
-const MENU_TITLES = { lead: "Lead", filter: "Filter", group: "Group" } as const;
+const MENU_TITLES = { filter: "Filter", group: "Group" } as const;
 const BYS: readonly ProjectGroupBy[] = ["priority", "status", "owner", "area"];
 
 export interface RankedListProps {
@@ -134,13 +132,11 @@ export interface RankedListProps {
   readonly lifecycleSource?: FolderListSource;
   /** The pull requests sheet's index by project id (`sheetPrs.ts`), so a row counts what its panel lists. */
   readonly sheet?: ReadonlyMap<string, readonly PrWritten[]>;
-  /** The org chart the Lead menu is made from (`projectLeads.ts`); null or absent, there is no menu. */
-  readonly leadChart?: LeadChart | null;
 }
 
 export function RankedList(props: RankedListProps) {
   const { items: rawItems, rows, by, filter, onState, now, canWrite, pageWidth } = props;
-  const everyItem = useDerivedProjectItems(rawItems, props.lifecycleSource);
+  const items = useDerivedProjectItems(rawItems, props.lifecycleSource);
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const screen = useWindowDimensions();
@@ -156,14 +152,11 @@ export function RankedList(props: RankedListProps) {
   // A column's name sorts inside each group; the third press goes back to the list's own order.
   const [sorted, setSorted] = useState<Sorted | null>(null);
   const sortBy = (key: string) => setSorted(sorted?.key === key && sorted.dir === "desc" ? null : nextSort(sorted, key));
-  const [menu, setMenu] = useState<{ kind: "lead" | "filter" | "group"; anchor: Anchor } | null>(null);
+  const [menu, setMenu] = useState<{ kind: "filter" | "group"; anchor: Anchor } | null>(null);
   const filtering = filter.owner.length + filter.status.length + filter.area.length > 0;
   const [quick, setQuick] = useState<ProjectQuick>("active");
   const doneWords = props.doneWords;
   const isDone = useCallback((status: string) => doneWords?.includes(status.toLowerCase()) === true, [doneWords]);
-  const { items, lead, leadItems } = useProjectLead({ items: everyItem, chart: props.leadChart ?? null, picked: filter.lead, isDone, owners: props.owners });
-  // One lead's projects are a narrowed list too: its empty priorities are not drawn as drop places.
-  const narrowed = filtering || lead !== null;
   const counts = useMemo(() => quickCounts(items, now, isDone), [items, now, isDone]);
 
   const visible = useMemo(
@@ -174,7 +167,7 @@ export function RankedList(props: RankedListProps) {
     const found = groupProjects(visible, by, isDone);
     // A priority with nothing in it is still a group to drop on, in its place, when nothing is filtered out.
     if (by === "priority") {
-      if (narrowed || quick !== "active") return found;
+      if (filtering || quick !== "active") return found;
       const present = new Map(found.map((group) => [group.key, group]));
       const priorities = PRIORITY_GROUPS.map(
         (priority) => present.get(priorityKey(priority)) ?? { key: priorityKey(priority), label: priorityWord(priority), count: 0, items: [] as FolderItem[] },
@@ -182,11 +175,11 @@ export function RankedList(props: RankedListProps) {
       return [...priorities, ...found.filter((group) => !/^p[0-4]$/.test(group.key))];
     }
     // A status with nothing in it is still a column to drop on, when nothing is filtered out.
-    if (by !== "status" || narrowed || props.statusWords === undefined) return found;
+    if (by !== "status" || filtering || props.statusWords === undefined) return found;
     const present = new Set(found.map((group) => group.key));
     const empty = props.statusWords.filter((word) => !present.has(word)).map((word) => ({ key: word, label: word, count: 0, items: [] as FolderItem[] }));
     return [...found, ...empty];
-  }, [visible, by, narrowed, quick, isDone, props.statusWords]);
+  }, [visible, by, filtering, quick, isDone, props.statusWords]);
   // A phone names P0 and P1 only; later priorities fold under one "Other" head (the approved mock, 2026-12-09).
   const groups = useMemo(() => (by === "priority" && density === "narrow" ? foldLowPriorities(allGroups) : allGroups), [allGroups, by, density]);
 
@@ -212,9 +205,7 @@ export function RankedList(props: RankedListProps) {
   const menuItems =
     menu === null
       ? []
-      : menu.kind === "lead"
-        ? leadItems
-        : menu.kind === "group"
+      : menu.kind === "group"
         ? BYS.map((each) => ({ id: `by:${each}`, label: GROUP_WORDS[each], checked: each === by }))
         : [
             ...ownerOptions.map((owner) => ({ id: `owner:${owner}`, label: owner, checked: filter.owner.includes(owner) })),
@@ -223,11 +214,6 @@ export function RankedList(props: RankedListProps) {
           ];
 
   const pick = (id: string) => {
-    if (menu?.kind === "lead") {
-      const { lead: _was, ...rest } = filter;
-      setFilter(id === EVERYONE ? rest : { ...rest, lead: id });
-      return;
-    }
     if (menu?.kind === "group") {
       onState({ by: id.slice(3) as ProjectGroupBy, filter });
       return;
@@ -250,9 +236,6 @@ export function RankedList(props: RankedListProps) {
   ));
   const tools = (
     <View style={styles.tools}>
-      {leadItems.length === 0 ? null : (
-        <Anchored label={`Lead: ${lead ?? "Everyone"}`} filtering={lead !== null} open={menu?.kind === "lead"} onOpen={(anchor) => setMenu({ kind: "lead", anchor })} testID="projects-lead" />
-      )}
       <Anchored label="Filter" filtering={filtering} open={menu?.kind === "filter"} onOpen={(anchor) => setMenu({ kind: "filter", anchor })} testID="projects-filter" />
       <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} open={menu?.kind === "group"} onOpen={(anchor) => setMenu({ kind: "group", anchor })} testID="projects-group" />
     </View>

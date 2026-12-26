@@ -1,69 +1,83 @@
 /**
- * The Projects List's "Lead" menu (Seyi, 2026-12-26: "the project page will be filtered into teams, based on their
- * areas"; the org chart has no teams, only who reports to whom). A lead's projects are those in the areas their position
- * is responsible for, and in the areas of everyone under them. Pure: no React, no storage.
+ * Whose a project is on the org chart (Seyi, 2026-12-26: "the project page will be filtered into teams, based on their
+ * areas"; the chart has no teams, only who reports to whom). Pure: no React, no storage.
  *
- * - An area is the nearest one up its folder path that a position holds, so a sub-area no note gives a position counts
- *   for its parent's holder. The Areas folder itself is the whole workspace, never an area a project falls back to.
+ * - **Its lead** is who holds the area it serves: the highest folder on its `area:` path that a position holds, then up
+ *   the chart to the last position before a person, or before the one position over everybody. The highest, not the
+ *   nearest: the product area's projects are the product lead's, whoever looks after one corner of it.
+ * - A project whose area nobody holds, or that names none, is its owner's lead's, then its assignee's. With neither on
+ *   the chart it has no lead.
  * - A project's `area:` is written whole ("organization/areas/growth/SEO") or from the Areas folder ("growth/SEO").
- * - One lead can hold several positions; they are one row. The position at the top of the whole chart is left out:
- *   everything is under it, which is what "Everyone" says.
  */
 
-import { orgTrees, type OrgNode } from "../../../orgPage/orgTree";
+import { botKey } from "../../../faces/botIdentity";
 import type { Position } from "../../../settings/organization/projectAuthority";
 import { areaKey, projectAreaTag } from "../areas/areaProjects";
+import { assigneeOf, ownersOf } from "../taskProps";
 import type { ProjectRow } from "./projectFilters";
 
-/** The workspace's chart as the menu needs it: its positions, and the folder their `areas` are under. */
+/** The workspace's chart as the Projects page needs it: its positions, and the folder their `areas` are under. */
 export interface LeadChart {
   readonly positions: readonly Position[];
   readonly root: string;
 }
 
-export interface ProjectLead {
-  /** Who holds the position (its `actor`), or the position's own id while it is vacant: what the choice is remembered by. */
-  readonly key: string;
-  /** One of the positions they hold, which names them. */
-  readonly position: Position;
-  /** The paths of their projects. */
-  readonly projects: ReadonlySet<string>;
-}
-
-/** The id of the position responsible for a project's area, or null where nobody on the chart is. */
-function holderFor(item: Pick<ProjectRow, "properties">, root: string, holders: ReadonlyMap<string, string>): string | null {
-  const folder = projectAreaTag(item.properties, null)?.folder;
-  if (folder === undefined || folder === null) return null;
-  const said = areaKey(folder);
+/** The folders of a project's `area:` line from the Areas folder down, as written; none for a project that names no area. */
+export function areaParts(item: Pick<ProjectRow, "properties">, root: string): string[] {
+  const folder = projectAreaTag(item.properties, null)?.folder?.trim().replace(/^@+/, "").replace(/^\/+|\/+$/g, "") ?? "";
   const top = `${areaKey(root)}/`;
-  let area = said.startsWith(top) ? said.slice(top.length) : said;
-  while (area !== "") {
-    const holder = holders.get(area);
-    if (holder !== undefined) return holder;
-    area = area.includes("/") ? area.slice(0, area.lastIndexOf("/")) : "";
-  }
-  return null;
+  return (folder.toLowerCase().startsWith(top) ? folder.slice(top.length) : folder).split("/").filter((part) => part !== "");
 }
 
-/** Everyone with a project of `items` in their areas or their reports', in the chart's order. */
-export function projectLeads(items: readonly Pick<ProjectRow, "path" | "properties">[], { positions, root }: LeadChart): ProjectLead[] {
-  const holders = new Map<string, string>();
-  for (const position of positions) for (const area of position.areas) if (area !== "" && !holders.has(areaKey(area))) holders.set(areaKey(area), position.id);
-  const held = new Map<string, string[]>();
-  for (const item of items) {
-    const holder = holderFor(item, root, holders);
-    if (holder !== null) held.set(holder, [...(held.get(holder) ?? []), item.path]);
+export interface ChartIndex {
+  /** The position that holds the first of an area path's folders anybody holds. */
+  holding(parts: readonly string[]): Position | null;
+  /** The position a name in a project's front note holds; of several, the first one `prefer` likes. */
+  heldBy(name: string, prefer?: (position: Position) => boolean): Position | null;
+  /** A position and everyone over it, up to and with its lead: the lead first. */
+  line(position: Position): Position[];
+}
+
+/** `namesOf`: every word a position's holder goes by in a front note (a bot's names, a person's handle). */
+export function chartIndex({ positions }: LeadChart, namesOf: (position: Position) => readonly string[]): ChartIndex {
+  const byId = new Map(positions.map((position) => [position.id, position]));
+  const byArea = new Map<string, Position>();
+  const byName = new Map<string, Position[]>();
+  for (const position of positions) {
+    for (const area of position.areas) if (area !== "" && !byArea.has(areaKey(area))) byArea.set(areaKey(area), position);
+    for (const key of new Set(namesOf(position).map(botKey))) if (key !== "") byName.set(key, [...(byName.get(key) ?? []), position]);
   }
-  const trees = orgTrees(positions);
-  const leads = new Map<string, { key: string; position: Position; projects: Set<string> }>();
-  const walk = (node: OrgNode, whole: boolean): string[] => {
-    const key = node.position.actor?.trim() || node.position.id;
-    // Placed before its reports, so the menu reads down the chart; one with no projects is dropped below.
-    if (!whole && !leads.has(key)) leads.set(key, { key, position: node.position, projects: new Set() });
-    const projects = [...(held.get(node.position.id) ?? []), ...node.reports.flatMap((report) => walk(report, false))];
-    if (!whole) for (const path of projects) leads.get(key)!.projects.add(path);
-    return projects;
+  const over = (position: Position) => (!position.parent || position.parent === position.id ? undefined : byId.get(position.parent));
+  const tops = positions.filter((position) => over(position) === undefined);
+  return {
+    holding(parts) {
+      for (let depth = 1; depth <= parts.length; depth += 1) {
+        const holder = byArea.get(areaKey(parts.slice(0, depth).join("/")));
+        if (holder !== undefined) return holder;
+      }
+      return null;
+    },
+    heldBy(name, prefer) {
+      const held = byName.get(botKey(name)) ?? [];
+      return (prefer === undefined ? undefined : held.find(prefer)) ?? held[0] ?? null;
+    },
+    line(position) {
+      const line = [position];
+      // A reporting loop ends at the first position met twice.
+      for (let up = over(position); up !== undefined && !line.includes(up); up = over(up)) {
+        if (up.kind === "human" || (tops.length === 1 && up === tops[0])) break;
+        line.unshift(up);
+      }
+      return line;
+    },
   };
-  for (const tree of trees) walk(tree, trees.length === 1);
-  return [...leads.values()].filter((lead) => lead.projects.size > 0);
+}
+
+/** The position a project's work is under, or null where nobody on the chart has it. */
+export function leadOf(item: Pick<ProjectRow, "properties">, root: string, chart: ChartIndex): Position | null {
+  const holder =
+    chart.holding(areaParts(item, root)) ??
+    [...ownersOf(item.properties), assigneeOf(item.properties)].flatMap((name) => (name === undefined ? [] : [chart.heldBy(name)])).find((position) => position !== null) ??
+    null;
+  return holder === null ? null : chart.line(holder)[0]!;
 }
