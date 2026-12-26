@@ -24,7 +24,7 @@ export function OfficeReplay({ replay, phone, wide, flying }: { replay: Replay; 
   const touch = phone ? { minOptionHeight: layout.minTouchTarget, labelSize: touchType.ui } : {};
   const words = [styles.words, phone && styles.touchWords];
   const play = (
-    <View key="play" style={styles.group}>
+    <View key="play" style={[styles.group, styles.play]}>
       {state === "failed" ? (
         <Button label="Try again" size={size} onPress={replay.again} testID="org-replay-again" />
       ) : (
@@ -74,9 +74,9 @@ export function OfficeReplay({ replay, phone, wide, flying }: { replay: Replay; 
 
 /** What the desks show, since the list, the panel and the numbers around them stay today's. */
 function saidOf({ state, truncated }: Replay): string {
-  if (state === "failed") return "This day couldn’t be loaded. The desks show now.";
-  if (state === "loading") return "The desks change once the day is here.";
-  return truncated ? "Too much happened to play it all, so the end of this day is missing." : "The desks play this day. Everything else shows now.";
+  if (state === "failed") return "Couldn’t load this. Desks are live.";
+  if (state === "loading") return "Desks are live until it loads.";
+  return truncated ? "Too much happened to play it all, so the end is missing." : "Desks show this time. Everything else is live.";
 }
 
 const makeStyles = (colors: Colors) =>
@@ -88,6 +88,8 @@ const makeStyles = (colors: Colors) =>
     words: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: leading(pointerType.meta, 1.5), color: colors.muted },
     touchWords: { fontSize: touchType.meta, lineHeight: leading(touchType.meta, 1.5) },
     group: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    /** As wide with one button as with another, so the hours keep their place. */
+    play: { minWidth: 164 },
     day: { minWidth: 96, textAlign: "center", fontSize: pointerType.ui, lineHeight: leading(pointerType.ui, 1.4), fontWeight: "600", color: colors.text },
     clockBox: { minWidth: 72 },
     waits: { minHeight: 0, padding: 0, paddingVertical: 0, height: 20, justifyContent: "center" },

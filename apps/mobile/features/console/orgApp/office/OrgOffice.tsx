@@ -41,13 +41,17 @@ export function OrgOffice() {
   const load = useMemo(() => (past ? loads(then) : ui.load), [past, then, ui.load]);
   const usual = useMemo(() => (past ? usualLoad(load) : ui.usual), [past, load, ui.usual]);
   const [page, setPage] = useState<{ width: number; height: number } | null>(null);
+  // Replay's strip is taller than Live's, and the floor stays as it was laid out, so the same desks are where they were.
+  const tall = useRef({ width: 0, height: 0 });
+  if (page !== null && (!replay.on || tall.current.width !== page.width)) tall.current = page;
+  const height = tall.current.height;
   const edge = compact ? PHONE_EDGE : EDGE;
-  const rooms = useMemo(() => (team === null ? [] : roomsOf(model, team, everyone, load, !past)), [model, team, everyone, load, past]);
+  const rooms = useMemo(() => (team === null ? [] : roomsOf(model, team, everyone, load, ui.load)), [model, team, everyone, load, ui.load]);
   const plan = useMemo(() => {
     if (page === null) return null;
     const width = page.width - edge * 2;
-    return compact ? planColumn(rooms, width) : planFloor(rooms, { width, height: page.height - edge * 2 });
-  }, [rooms, page, compact, edge]);
+    return compact ? planColumn(rooms, width) : planFloor(rooms, { width, height: height - edge * 2 });
+  }, [rooms, page, height, compact, edge]);
   const desks = useMemo(() => deskOf(model, rooms), [model, rooms]);
   seated.current = desks;
   useLiveMail(ui.live, desks, !replay.on && flying, send);
@@ -61,7 +65,7 @@ export function OrgOffice() {
 
   const scroll = useRef<ScrollView | null>(null);
   const scrolled = useRef(0);
-  const top = compact || page === null || plan === null ? (compact ? space.x1 : edge) : topOf(plan, page.height, edge);
+  const top = compact || page === null || plan === null ? (compact ? space.x1 : edge) : topOf(plan, height, edge);
   /* Whoever is asked for, or picked, is brought into sight, and again when the panel has made the floor narrower. */
   const wanted = (ui.sight === null ? undefined : desks.get(ui.sight.id)) ?? picked;
   useEffect(() => {
@@ -98,7 +102,7 @@ export function OrgOffice() {
           <View style={{ width: plan.width, height: plan.height, marginTop: top, marginBottom: edge, marginLeft: (page.width - plan.width) / 2 }}>
             {plan.rooms.map((room, i) => (
               <View key={room.key} role="group" aria-label={`${room.name}${room.waiting > 0 ? `, ${room.waiting} waiting` : ""}`} style={[styles.at, { left: room.x, top: room.y }]}>
-                <RoomHead room={room} phone={compact} first={i === 0} onTeam={ui.setTeam} />
+                <RoomHead room={room} past={past} phone={compact} first={i === 0} onTeam={ui.setTeam} />
                 {room.desks.map((desk) => (
                   <OfficeDesk
                     key={desk.seat.id}
@@ -111,7 +115,7 @@ export function OrgOffice() {
                     usual={usual}
                     now={ui.now}
                     picked={desk.seat.id === picked}
-                    resting={room.rest}
+                    resting={room.rest && !past}
                     ground={compact ? colors.noteSheet : colors.cardSurface}
                     onOpen={onOpen}
                     onMenu={onMenu}

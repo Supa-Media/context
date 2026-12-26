@@ -121,13 +121,14 @@ test("live, an envelope is a message that has just been sent, flown once; older 
   expect(envelopes()).toBe(0);
 });
 
-test("a day played again shows its own piles, moves nobody to the break room, and gives back today", async () => {
+test("a day played again shows its own piles, moves nobody, and gives back today", async () => {
   await draw();
   expect(at("org-room-rest")).not.toBeNull();
   await act(async () => at("org-office-replay")!.click());
   await wait(20);
   expect(replay.mock.calls.at(-1)!.map((each, i, all) => each - all[0]!)).toEqual([0, 24 * HOUR]);
-  expect(at("org-room-rest")).toBeNull();
+  expect(at("org-room-rest")!.textContent).toContain("On a break now");
+  expect(at("org-replay-hours")!.getAttribute("aria-valuetext")).toContain("this hour");
   await act(async () => at("org-replay-play")!.click());
   key("ArrowRight");
   key("ArrowRight");
@@ -150,7 +151,7 @@ test("an earlier day is asked for by its own midnight, and a day that can't be r
   expect(replay).toHaveBeenCalledTimes(asked); // Not until the day has stayed picked.
   await wait(450);
   expect(new Date(replay.mock.calls.at(-1)![0]).getHours()).toBe(0);
-  expect(at("org-replay-said")!.textContent).toContain("couldn’t be loaded");
+  expect(at("org-replay-said")!.textContent).toContain("Couldn’t load this");
   expect(desk("pos-3")!.getAttribute("aria-label")).toContain("33 waiting");
   await act(async () => at("org-replay-again")!.click());
   await wait(450);

@@ -64,8 +64,8 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
 - **An envelope is one message, flown once, a minute after it was sent** (Seyi, 2026-12-26: "are the mail animations here
   realtime/legit? can I replay?"). The office is read once a minute, so it plays the minute before. It used to loop the
   day's newest few, which looked live and was not. **Replay** plays the last 24 hours, or any of the last 29 days, from
-  the same read with a window: piles grow and shrink as asks were opened and answered, and nobody is moved to the break
-  room. The chart, the cards and the list on the left stay today's, and the strip says so. At most ten envelopes are in
+  the same read with a window: piles grow and shrink as asks were opened and answered, and everyone
+  stays where they sit now. The chart, the cards and the list on the left stay today's, and the strip says so. At most ten envelopes are in
   the air at once, so a busy hour of a replay does not draw them all; the piles count every ask.
 - **The office reads little, and writes nothing** (Seyi, 2026-12-26: "make sure you arent blowing up the DO with a crazy
   amount of row reads or writes"). A refresh read about 70,000 rows, most of them every line ever written about a bot, to

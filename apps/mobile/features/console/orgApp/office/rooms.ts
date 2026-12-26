@@ -45,8 +45,8 @@ function placed(model: OrgModel, team: OrgSeat): { seat: OrgSeat; room: string }
   return out;
 }
 
-/** Without `breaks` everyone keeps their own desk, so a day played again moves nobody from room to room as it goes. */
-export function roomsOf(model: OrgModel, team: OrgSeat, everyone: boolean, load: ReadonlyMap<string, OrgLoad>, breaks = true): OfficeRoom[] {
+/** `seating` is who sits where, and `load` what waits: a day played again changes the piles and moves nobody. */
+export function roomsOf(model: OrgModel, team: OrgSeat, everyone: boolean, load: ReadonlyMap<string, OrgLoad>, seating = load): OfficeRoom[] {
   const all = placed(model, team);
   const sitting = new Set<string>();
   const desks = new Map<string, OfficeDesk[]>();
@@ -55,7 +55,7 @@ export function roomsOf(model: OrgModel, team: OrgSeat, everyone: boolean, load:
       if (sitting.has(seat.holder.id)) continue;
       sitting.add(seat.holder.id);
     }
-    const key = breaks && seat.holder !== null && isResting(load.get(seat.holder.id)) ? REST : room;
+    const key = seat.holder !== null && isResting(seating.get(seat.holder.id)) ? REST : room;
     const more = seat.holder === null ? 0 : seatsHeldBy(model, seat.holder.id).length - 1;
     desks.set(key, [...(desks.get(key) ?? []), { seat, more }]);
   }

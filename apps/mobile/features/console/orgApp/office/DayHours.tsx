@@ -1,9 +1,11 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import { FocusRing } from "../../../design/components/FocusRing";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { layout, leading, pointerType, space, touchType } from "../../../design/tokens";
+import { layout, leading, pointerType, radii, space, touchType } from "../../../design/tokens";
 import { clockWords } from "../../office/officeReplay";
+import { counted } from "../readingWords";
 import type { Replay } from "./officeTime";
 
 const HOUR = 3_600_000;
@@ -23,6 +25,10 @@ export function DayHours({ replay, phone, every }: { replay: Replay; phone: bool
   const hours = ready ? replay.hours : WAITING;
   const busiest = Math.max(1, ...hours);
   const at = ready ? Math.max(0, Math.min(hours.length - 1, Math.floor((t - span.from) / HOUR))) : -1;
+  const [focused, setFocused] = useState(false);
+  const said = ready ? `${clockWords(t)}, ${hours[at] === 0 ? "nothing happened" : counted(hours[at]!, "event")} this hour` : "";
+  /** The day's tallest bar fills the track, which on a phone is a finger tall. */
+  const tall = phone ? layout.minTouchTarget - space.x1 : TALL;
   const track = useRef<View>(null);
   const box = useRef({ left: 0, width: 1 });
   const measure = () => {
@@ -46,8 +52,14 @@ export function DayHours({ replay, phone, every }: { replay: Replay; phone: bool
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="Time of day"
-        accessibilityState={{ disabled: !ready }}
-        accessibilityValue={{ min: 0, max: hours.length - 1, now: Math.max(0, at), text: ready ? `${clockWords(t)}, ${hours[at] === 0 ? "nothing happened" : `${hours[at]} things happened`} this hour` : "" }}
+        // The web reads only these; a phone reads them as its own.
+        aria-disabled={!ready}
+        aria-valuemin={0}
+        aria-valuemax={hours.length - 1}
+        aria-valuenow={Math.max(0, at)}
+        aria-valuetext={said}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={({ nativeEvent }) => go(at + (nativeEvent.actionName === "increment" ? 1 : -1))}
         {...({
@@ -69,9 +81,10 @@ export function DayHours({ replay, phone, every }: { replay: Replay; phone: bool
       >
         {hours.map((n, hour) => (
           <View key={hour} style={[styles.hour, styles.still]}>
-            <View style={[styles.fill, hour <= at && styles.past, { height: n === 0 ? 1 : Math.max(2, Math.round((n / busiest) * TALL)) }]} />
+            <View style={[styles.fill, hour <= at && styles.past, { height: n === 0 ? 1 : Math.max(2, Math.round((n / busiest) * tall)) }]} />
           </View>
         ))}
+        <FocusRing visible={focused} radius={radii.xs} />
       </View>
       {/* A name for every few hours, as wide as they are, so it never has to fit under one. */}
       <View style={styles.hours} aria-hidden>
