@@ -55,7 +55,8 @@ test("a request leaves by the runner's way out with the person's sign-in, and th
   assert.deepEqual([out.status, out.state, out.tries.length], [200, "used", 0], "nothing goes straight from the gateway");
   const [sent] = c.asked();
   assert.deepEqual([sent.url, sent.method, sent.redirect], [RESPONSES, "POST", "manual"]);
-  const { "content-type": _type, ...headers } = sent.headers;
+  const { "content-type": _type, "x-context-line-bot": line, "x-context-line-own": own, ...headers } = sent.headers;
+  assert.deepEqual([/^[0-9a-f]{64}$/.test(line), own], [true, "1"], "whose turn it is, for the account's waiting line");
   assert.deepEqual(headers, { authorization: `Bearer ${ONE.access_token}`, "chatgpt-account-id": ONE.account_id, "x-openai-account-routing-override": "us", originator: "codex_exec", session_id: "s", "session-id": "n", "x-codex-turn-state": "s0", "x-openai-internal-codex-responses-lite": "true", "x-context-chosen": "1", "content-encoding": "zstd" });
   assert.match(sent.body, new RegExp(PRIVATE));
   assert.deepEqual([out.response.headers.get("x-codex-turn-state"), out.response.headers.get("set-cookie")], ["s1", null]);
@@ -116,6 +117,16 @@ test("being asked to slow down is no used-up plan: the request waits and is sent
   assert.ok(waits.every((ms) => ms >= 30_000 && ms <= 40_000), `${waits}`);
   assert.equal(c.asked()[0].headers["x-openai-account-routing-override"], undefined, "the tool never says how an account is routed");
   assert.equal((await environmentSignInFacts(w.vault("nora"), "prod", { now: w.clock.at })).find((each) => each.harness === "codex").resting, false);
+});
+
+test("a new turn that waited in the account's own line is not waited for again, and goes there as this bot's, whoever it says it is", async () => {
+  const c = chatgpt(() => Response.json({ error: { code: "turn_rate_limit_exceeded" } }, { status: 429, headers: { "retry-after": "56", "x-context-line": "waited" } }));
+  const { w, assign } = await started(c);
+  const waits = [];
+  const out = await w.out(assign, { ...ask, headers: { "x-context-line-bot": "another", "x-context-line-own": "no" } }, { deps: { codexWait: async (ms) => waits.push(ms) } });
+  assert.deepEqual([out.status, c.asked().length, waits.length], [429, 1, 0]);
+  assert.match(c.asked()[0].headers["x-context-line-bot"], /^[0-9a-f]{64}$/);
+  assert.notEqual(c.asked()[0].headers["x-context-line-own"], "no");
 });
 
 test("a request refused once at a busy minute is answered, whole and once", async () => {

@@ -82,6 +82,13 @@ account (its conversations, settings, apps and plugins) is refused.
 minute, and is sent again, up to three times. Codex itself tries five times and then ends its run: on 2026-12-26 that ended six of
 nine runs of one bot. It was refused before it ran, so nothing is done twice. A used-up plan is not waited for.
 
+**One line per ChatGPT account for new turns** (`infra/bot-runner/src/codexLine.js`, 2026-12-26). ChatGPT starts only a few new
+turns a minute on an account and refuses the rest with `turn_rate_limit_exceeded`; a turn that has started is never refused. The
+account's own transport object holds the requests that start a turn and sends them in order: bots take turns, a bot's own turn goes
+before its helpers, and one refusal stops the line for as long as ChatGPT asks. It never sends more than ChatGPT takes. After 170
+seconds a request is handed the refusal, its conversation keeps its place, and the gateway doesn't wait again. The line is in
+memory only and is no way round the limit: more turns than ChatGPT starts still means a second account or fewer turns.
+
 **Codex's own headers go with every request**, from a cloud bot's box and a computer alike (`codexTransport.js`): `session-id`,
 `thread-id`, `x-codex-*` and `x-openai-*`. ChatGPT finds what it has already read of a conversation by them. Until 2026-12-26 a cloud
 box's were left behind, and 2 to 5% of its input came from ChatGPT's memory of the conversation, against 90 to 95% for the same bot,

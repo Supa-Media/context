@@ -129,11 +129,11 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
   if (session.workspaceId !== workspaceId || session.actorUserId !== run.ownerId || bot !== run.bot || !computerLoginsOn(session)) return null;
   const store = await openStore(session, env, controlPlane);
   store.actor = actorFor(session);
-  return { session, store };
+  return { session, store, own: helperOfClient(session.actorClientId) === null };
 }
 
 /** One request with its login: `{response, secrets, kind}`, or null when none could be used. */
-async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
+async function sent({ env, url, run, own, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
   const environment = run.environment;
   const send = (base) => async (header, value) => {
     const all = new Headers(base);
@@ -154,7 +154,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     const known = accountsAnswer(url);
     if (known !== null) return { response: known, secrets: [], kind: "codex" };
     if (out === null) return null;
-    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, now, given: headers, bytes: body?.byteLength, fetcher: renew, signal, wait: codexWait, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
+    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, own, now, given: headers, bytes: body?.byteLength, fetcher: renew, signal, wait: codexWait, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
     return answer === null ? null : { ...answer, kind: "codex" };
   }
   if (GITHUB_HOSTS.includes(url.hostname)) {
@@ -314,7 +314,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
   try {
-    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
+    answer = await sent({ env, url, run, own: person.own, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
   } catch {
     watch.stop();
     log({ ...where, outcome: reached ? "unreachable" : "vault_unread" });
