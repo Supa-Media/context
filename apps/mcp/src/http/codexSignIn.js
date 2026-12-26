@@ -15,7 +15,7 @@
 
 import { codexFetch } from "../botRunner/codexVault.js";
 import { sha256Hex } from "../controlPlane.js";
-import { ENVIRONMENT_ACCOUNT_REST_MS, environmentSignInFacts, openEnvironmentCodex, restEnvironmentAccount } from "../botRunner/environmentSignIns.js";
+import { ENVIRONMENT_ACCOUNT_BUSY_MS, ENVIRONMENT_ACCOUNT_REST_MS, environmentSignInFacts, openEnvironmentCodex, restEnvironmentAccount } from "../botRunner/environmentSignIns.js";
 import { runnerBound } from "../botRunner/runnerClient.js";
 
 export const CHATGPT_HOST = "chatgpt.com";
@@ -122,7 +122,16 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
     if (opened === null) {
       // Two requests that renew one sign-in at the same moment: the one that lost reads what the other saved.
       const facts = (await environmentSignInFacts(store, environment, { now: now() })).find((each) => each.harness === "codex");
-      if (!facts?.healthyCount) return null;
+      if (!facts?.healthyCount) {
+        // Every one rests. A minute's rest is waited for, a used-up plan's is not.
+        const until = Math.min(...(facts?.accounts ?? []).filter((each) => each.connected && each.resting).map((each) => each.restingUntil));
+        if (!(until - now() <= ENVIRONMENT_ACCOUNT_BUSY_MS) || busy >= BUSY_TRIES || signal?.aborted) return null;
+        busy += 1;
+        console.log(JSON.stringify({ event: "codex_busy", bot, tries: busy, resting: true }));
+        await wait(Math.max(until - now(), 0) + Math.random() * 10_000);
+        signal?.throwIfAborted();
+        continue;
+      }
       await wait(1000);
       opened = await open();
       if (opened === null) return null;
