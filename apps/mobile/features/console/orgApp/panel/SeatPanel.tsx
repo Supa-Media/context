@@ -11,7 +11,7 @@ import { problemWith } from "../edits";
 import { HolderFace } from "../HolderFace";
 import { areaName, areasRunBy, reports, seatIn, seatsHeldBy, under, type OrgSeat } from "../model";
 import { holderWords, useOrg } from "../orgUi";
-import { removedSaid } from "./menuActs";
+import { removedSaid, removingSays } from "./menuActs";
 import { Group, MetricRow, PanelRow, PanelTitle } from "./panelParts";
 import { HolderPicker, SeatPicker } from "./pickers";
 import { WaitingOn } from "./WaitingOn";
@@ -81,7 +81,7 @@ export function SeatPanel({ seat }: { seat: OrgSeat }) {
             onPress={() => ui.edit({ kind: "seat.remove", id: seat.id }, removedSaid(model, seat.id))}
             testID="org-remove-seat"
           />
-          <Text variant="paneSub" style={styles.quiet} testID="org-remove-says">{stays ?? (seat.path === null ? "It isn’t published yet." : "Its note goes to the trash when you publish.")}</Text>
+          <Text variant="paneSub" style={styles.quiet} testID="org-remove-says">{stays ?? removingSays(model, seat.id)}</Text>
         </View>
       ) : null}
       {picker === null ? null : picking!.what === "holder" ? (

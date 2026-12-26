@@ -90,6 +90,27 @@ test("a press on a card leaves the chart still; the same card asked for from the
   }
 });
 
+test("the second of two presses is kept from the panel that opened under it, and the keyboard comes back to the card", async () => {
+  await draw();
+  const under = document.createElement("button");
+  const took = jest.fn();
+  under.addEventListener("click", took);
+  document.body.append(under);
+  const press = (target: EventTarget, x: number) => ["pointerdown", "mousedown", "pointerup", "mouseup", "click"].forEach((type) => point(target, type, x, 10));
+  press(at("org-seat-pos-11")!, 700);
+  press(under, 700);
+  expect(took).not.toHaveBeenCalled();
+  expect((at("org-card-name") as HTMLInputElement).value).toBe("CFO");
+  act(() => void at("org-card-name")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+  expect(document.activeElement).toBe(at("org-seat-pos-11"));
+  // Somewhere else is a press of its own.
+  press(at("org-seat-pos-11")!, 700);
+  press(under, 760);
+  expect(took).toHaveBeenCalledTimes(1);
+  under.remove();
+});
+
 test("folding a team keeps its card where it was pressed", async () => {
   await draw();
   const onScreen = () => {

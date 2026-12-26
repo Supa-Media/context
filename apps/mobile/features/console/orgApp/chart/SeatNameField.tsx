@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextField } from "../../../design/components/Input";
 import { problemWith } from "../edits";
@@ -8,11 +8,19 @@ import { mark } from "./cardParts";
 
 /**
  * A position's name, written where it stands after two presses on its card (Seyi, 2026-12-25). Enter or a press elsewhere
- * keeps it, Escape or an empty name leaves it as it was.
+ * keeps it, Escape or an empty name leaves it as it was. The keyboard is then back on the card, unless it went elsewhere.
  */
 export function SeatNameField({ seat }: { seat: OrgSeat }) {
   const ui = useOrg();
   const [title, setTitle] = useState(seat.title);
+  useEffect(
+    () => () =>
+      void setTimeout(() => {
+        const at = document.activeElement;
+        if (at === null || at === document.body) document.querySelector<HTMLElement>(`[data-testid="org-seat-${seat.id}"]`)?.focus();
+      }),
+    [seat.id],
+  );
   // Enter takes the field away, and that is a blur too.
   const ended = useRef(false);
   const end = (keep: boolean) => {

@@ -243,7 +243,7 @@ test("Back goes to what was open, and Escape shuts a menu before the panel", asy
 
 test("a position is removed from its own panel", async () => {
   await draw({ seat: "pos-13" });
-  expect(find("org-remove-says")?.textContent).toBe("Its note goes to the trash when you publish.");
+  expect(find("org-remove-says")?.textContent).toBe("Its note goes to the trash when you publish. Its team and 1 area will move to Product & Growth.");
   await press("org-remove-seat");
   expect(ui.model.seats.some((seat) => seat.id === "pos-13")).toBe(false);
   expect(find("org-panel")).toBeNull();
