@@ -160,6 +160,8 @@ Yes. Each tool has its own access, and you can revoke it in your Context setting
 ## Start
 
 Sign up at [context.lc](https://context.lc), then connect your first tool with the address above.
+
+Learn more about [shared memory for AI agents](/shared-ai-memory).
 `;
 
 const STOP_RE_EXPLAINING = `# How to stop re-explaining your project to every AI

@@ -198,7 +198,7 @@ describe("the homepage a crawler reads", () => {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
-      description: "Context does not charge for an account. Anyone can sign up with an email or a phone number.",
+      description: "Context does not charge for an account. Anyone can sign up at context.lc.",
     });
     const faq = graphNode(data, "FAQPage");
     const questions = (faq.mainEntity as { name: string; acceptedAnswer: { text: string } }[]).map((entry) => entry.name);
@@ -318,36 +318,34 @@ describe("/shared-ai-memory", () => {
     expect(response.headers.get("X-Robots-Tag")).toBeNull();
     const html = await response.text();
     expect(html).toContain(
-      "<title>Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC</title>",
+      "<title>Shared memory for AI agents: notes your AI tools can share</title>",
     );
     expect(SHARED_MEMORY_TITLE).toBe(
-      "Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC",
+      "Shared memory for AI agents: notes your AI tools can share",
     );
     expect(html).toContain(`<meta name="description" content="${SHARED_MEMORY_DESCRIPTION}">`);
     expect(SHARED_MEMORY_DESCRIPTION).toBe(
-      "Share memory between ChatGPT, Claude, Grok Build (formerly Cursor), and other MCP-compatible clients with Context.LC. " +
-        "The same plain Markdown notes stay in files you own.",
+      "Context is a shared notes workspace for people, groups, and their AI tools. The notes are plain Markdown files you own.",
     );
     expect(html).toContain('<link rel="canonical" href="https://context.lc/shared-ai-memory">');
     expect(html).toContain(`<h1>${SHARED_MEMORY_H1}</h1>`);
-    expect(SHARED_MEMORY_H1).toBe("Shared AI memory, backed by notes you own");
+    expect(SHARED_MEMORY_H1).toBe("Shared memory for AI agents: notes your AI tools can share");
     expect(html).not.toMatch(/noindex/i);
     expect(html).toContain("<code>https://mcp.context.lc/mcp</code>");
-    expect(html).toContain('<a href="/claude">');
+    expect(html).toContain('<a href="/guides/mcp-configuration">');
     for (const heading of [
-      "How Context gives AI tools shared memory",
-      "Share memory between ChatGPT and Claude",
-      "An MCP memory server in files you own",
-      "Persistent context across Claude Code and Grok Build (formerly Cursor)",
-      "What stays true",
+      'What "shared memory" should mean',
+      "How Context works",
+      "How a session uses the shared memory",
+      "Connect your tools",
     ]) {
       expect(html).toContain(`<h2>${heading}</h2>`);
     }
   });
 
-  it("has six questions, shown on the page and matched word for word by its FAQPage data", async () => {
+  it("has five questions, shown on the page and matched word for word by its FAQPage data", async () => {
     const html = await (await get("https://context.lc/shared-ai-memory/", BROWSER)).text();
-    expect(SHARED_MEMORY_FAQ).toHaveLength(6);
+    expect(SHARED_MEMORY_FAQ).toHaveLength(5);
     const faq = graphNode(jsonLd(html), "FAQPage");
     const entries = faq.mainEntity as { name: string; acceptedAnswer: { text: string } }[];
     expect(entries.map((entry) => [entry.name, entry.acceptedAnswer.text])).toEqual(
