@@ -271,7 +271,7 @@ describe("what an allowed connection can do", () => {
     const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     const safe = [
       "runner.helper-classes", "runner.session-diagnostics",
-      "tex.invite-confirm", "design.kit-loading",
+      "tex.invite-confirm",
       "mail.agent-mail-app", "pages.context-style", "onboarding.text-tex", "urls.clean-urls",
       "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
