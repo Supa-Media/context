@@ -3,7 +3,8 @@
  * object (docs/decisions/app-and-console/computer-logins.md). The object holds everything the answer hangs on: the
  * computer's key and mark, the run, and the person's yes to the exact card and environment the run was started from.
  *
- * - `approve` keeps that yes: one version for each person and bot. The gateway takes it from the person in the app alone
+ * - `approve` keeps that yes: one version for each person and bot and, on the person's own server kept for bots, one for all
+ *   of their bots in that environment. The gateway takes it from the person in the app alone
  *   (`botRunner/loginApproval.js`), never from a bot or a connected app, which write notes as that same person.
  * - `use` answers one request: signed with this computer's key, for this address, now and never before, by a run that is
  *   live here and holds the grant it was started with. A refusal says `unknown_run` whatever was wrong, so nobody learns
@@ -18,11 +19,13 @@ import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { keptForAll } from "./machineRoom.js";
 import { dedicatedTo } from "./machines.js";
 import { verifyEd25519 } from "./machineSockets.js";
+import { noteSavers } from "./noteSavers.js";
 
 const { machineOutSigningText } = protocol;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_login_approvals (owner TEXT NOT NULL, bot TEXT NOT NULL, version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, bot))`,
+  `CREATE TABLE IF NOT EXISTS ws_login_approvals_all (owner TEXT NOT NULL, environment TEXT NOT NULL, version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, environment))`,
   `CREATE TABLE IF NOT EXISTS ws_login_nonces (machine TEXT NOT NULL, nonce TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (machine, nonce))`,
   `CREATE INDEX IF NOT EXISTS ws_login_nonces_at ON ws_login_nonces (at)`,
 ];
@@ -35,15 +38,43 @@ export const LOGIN_VERSION = /^[0-9a-f]{64}$/;
 const NONCE = /^[A-Za-z0-9_-]{22}$/;
 const METHOD = /^[A-Z]{3,7}$/;
 
+const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** What one approval names, and the card's note it is asked about: `readForLogins`'s `wide`. */
+const validWide = (wide) => wide !== null && typeof wide === "object" && ENVIRONMENT.test(wide.environment ?? "") && LOGIN_VERSION.test(wide.version ?? "") && typeof wide.note === "string" && wide.note !== "";
+
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 /** The approvals and the used nonces, on the object's SQL. */
-export function loginApprovals(sql, now) {
+export function loginApprovals(sql, now, savers = noteSavers(sql, now)) {
   for (const statement of SCHEMA) sql.exec(statement);
   // Which of the two notes changed since, for the app to say. No rule reads them: `version` alone is what was approved.
   const columns = all(sql.exec("PRAGMA table_info(ws_login_approvals)")).map(({ name }) => name);
   for (const column of ["card", "environment"]) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_login_approvals ADD COLUMN ${column} TEXT`);
-  return {
+  /** When the owner approved all their bots in `wide`'s environment, as it is now; null when they did not. */
+  const allAt = (ownerId, wide) => (validWide(wide) ? (all(sql.exec("SELECT at FROM ws_login_approvals_all WHERE owner = ? AND environment = ? AND version = ?", String(ownerId ?? ""), wide.environment, wide.version))[0]?.at ?? null) : null);
+  /** When they approved an earlier state of that environment, which this one replaced; null when they did not. */
+  const beforeAt = (ownerId, wide) => (validWide(wide) ? (all(sql.exec("SELECT at FROM ws_login_approvals_all WHERE owner = ? AND environment = ? AND version <> ?", String(ownerId ?? ""), wide.environment, wide.version))[0]?.at ?? null) : null);
+  const anyAll = (ownerId) => all(sql.exec("SELECT 1 AS yes FROM ws_login_approvals_all WHERE owner = ? LIMIT 1", String(ownerId ?? ""))).length > 0;
+  const approvals = {
+    savers,
+    /**
+     * Whether the owner's one approval for all their bots in that environment holds on `machine`: their own server, kept
+     * for bots, where each run has its own box. Anywhere else each bot is approved by itself.
+     */
+    allHere: (machine, ownerId, wide) => keptForAll(machine) && machine.ownerId === ownerId && allAt(ownerId, wide) !== null,
+    /** Whether `bot` may start on `machine` as `ask` says it is: approved word for word, or by the one approval and with nobody else's hand in its card. */
+    covers(machine, bot, { version, wide }) {
+      if (version !== undefined && approvals.approved(bot.ownerId, bot.name) === version) return true;
+      return version !== undefined && approvals.allHere(machine, bot.ownerId, wide) && savers.onlyBy(wide.note, bot.ownerId);
+    },
+    /** For the app: `{all, before, others, any}`, when the one approval was given, or was for the environment before it changed, whether somebody else saved the card since it was last settled, and whether there is one in any environment. */
+    givenAll: (ownerId, wide) => ({ ...(validWide(wide) ? { all: allAt(ownerId, wide), before: beforeAt(ownerId, wide), others: !savers.onlyBy(wide.note, ownerId) } : { all: null, before: null, others: false }), any: anyAll(ownerId) }),
+    /** Keeps the owner's yes to every bot of theirs in the environment as it is, and to the card they were shown. */
+    approveAll(ownerId, wide) {
+      if (!ID.test(ownerId ?? "") || !validWide(wide)) return false;
+      sql.exec("INSERT INTO ws_login_approvals_all (owner, environment, version, at) VALUES (?, ?, ?, ?) ON CONFLICT(owner, environment) DO UPDATE SET at = CASE WHEN version = excluded.version THEN at ELSE excluded.at END, version = excluded.version", ownerId, wide.environment, wide.version, now());
+      return true;
+    },
     /** The version of `bot` its owner last said yes to, or null. */
     approved(ownerId, bot) {
       if (typeof ownerId !== "string" || typeof bot !== "string") return null;
@@ -61,8 +92,16 @@ export function loginApprovals(sql, now) {
       sql.exec("INSERT INTO ws_login_approvals (owner, bot, version, at, card, environment) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner, bot) DO UPDATE SET version = excluded.version, at = excluded.at, card = excluded.card, environment = excluded.environment", ownerId, bot, version, now(), card, environment);
       return true;
     },
-    /** Takes the yes back: the bot's runs lose their logins at the next look, which an open answer's is within a second or two. */
+    /**
+     * Takes the yes back: the bot's runs lose their logins at the next look, which an open answer's is within a second or
+     * two. One approval was for all of the person's bots, so where there is one, every yes of theirs goes with it. The
+     * environment isn't asked for: a card that can't be read must not keep its logins.
+     */
     withdraw(ownerId, bot) {
+      if (anyAll(ownerId)) {
+        sql.exec("DELETE FROM ws_login_approvals_all WHERE owner = ?", ownerId);
+        sql.exec("DELETE FROM ws_login_approvals WHERE owner = ?", ownerId);
+      }
       sql.exec("DELETE FROM ws_login_approvals WHERE owner = ? AND bot = ?", String(ownerId ?? ""), String(bot ?? ""));
     },
     /** Marks a nonce used; false when it was already. Kept until its request's time is no longer taken. */
@@ -73,6 +112,7 @@ export function loginApprovals(sql, now) {
       return true;
     },
   };
+  return approvals;
 }
 
 /**
@@ -87,7 +127,8 @@ function standing(machines, { machineId, runId }) {
   if (!machine || !logins || run.machineId !== machine.id || run.state === "ended" || run.stoppedAt !== undefined) return null;
   if (!Number.isSafeInteger(run.deadline) || run.deadline <= machines.now()) return null;
   if (!dedicatedTo(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
-  if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version) return null;
+  // One started under the one approval goes on when its card changes, as one approved word for word does; a changed environment, or the yes taken back, ends it.
+  if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version && !machines.logins.allHere(machine, logins.ownerId, logins.wide)) return null;
   return { ...logins, deadline: run.deadline, own: run.kind !== "helper" || run.turn !== undefined };
 }
 
@@ -126,8 +167,13 @@ async function use(machines, fields) {
 export async function serveLogins(machines, fields) {
   if (fields.act === "use") return await use(machines, fields);
   if (fields.act === "live") return await live(machines, fields);
-  if (fields.act === "approved") return { ok: true, version: null, ...machines.logins.given(fields.ownerId, fields.bot) };
-  if (fields.act === "approve") return machines.logins.approve(fields.ownerId, fields.bot, fields.version, fields.parts) ? { ok: true } : refused("bad_call");
+  if (fields.act === "approved") return { ok: true, version: null, ...machines.logins.given(fields.ownerId, fields.bot), ...machines.logins.givenAll(fields.ownerId, fields.wide) };
+  if (fields.act === "approve") {
+    if (!machines.logins.approve(fields.ownerId, fields.bot, fields.version, fields.parts)) return refused("bad_call");
+    if (fields.wide !== undefined && !machines.logins.approveAll(fields.ownerId, fields.wide)) return refused("bad_call");
+    if (fields.wide !== undefined) machines.logins.savers.settle(fields.wide.note, fields.ownerId, fields.wide.etag);
+    return { ok: true };
+  }
   if (fields.act === "withdraw") {
     machines.logins.withdraw(fields.ownerId, fields.bot);
     return { ok: true };

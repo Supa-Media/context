@@ -286,6 +286,25 @@ test("the org section names policies changed in the last day where there is no l
   assert.doesNotMatch(orgGuideText(chartOf(), mine, { policies: [policies[1]], now: NOW, ruleNews: true }), /Rules changed/);
 });
 
+// On a preview, 2026-12-26: over MCP `orient` has no session flags, so no `treeEntriesUnder`, and a check-in stayed silent
+// about a policy just edited. Sabotage: drop the `objectLists` branch from `policyReader` (`orient/area.js`) → fails.
+test("a check-in names a changed policy where no flag narrows the listing, asking for the policy folders alone", async () => {
+  const store = seatedWorld(Date.now() - 60_000);
+  const asked = [];
+  store.treeChildren = async () => null;
+  store.treeManifest = async ({ folder }) => {
+    asked.push(folder);
+    const paths = ["organization/policies/team/merge.md", "organization/policies/secret/pay.md"].filter((path) => path.startsWith(`${folder}/`));
+    return { served: true, entries: paths.map((path) => ({ path, updatedAt: Date.now() })), cursor: null };
+  };
+  assert.equal(store.treeEntriesUnder, undefined);
+  const rules = [...RULES, { prefix: "organization/policies/secret", vis: "private" }];
+  const out = said(await toolOrient(store, "team", rules, new PrivacyOverrides(), { for: "Kite", check: true }));
+  assert.match(out, /Rules changed since your last check-in: `organization\/policies\/team\/merge\.md`\./);
+  assert.doesNotMatch(out, /secret/);
+  assert.deepEqual(asked.sort(), ["organization/policies", "policies"]);
+});
+
 // Through the tool, so the wiring is held too. Sabotage: drop `policies` from `botCheckAnswer`'s call, or `ruleNews` from `orgAboutAnswer`.
 test("a policy this connection can't see is never named", async () => {
   const store = seatedWorld(Date.now() - 60_000);

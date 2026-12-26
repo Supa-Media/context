@@ -23,6 +23,8 @@ its next hourly look.
 - **Waiting on another bot is a handoff, not a block** (`projectHandoff.js` `refusedFor`). The holder's block is refused,
   with the bot to pass it to, found by its name or the position it holds. The runner keeps the claim and shows those
   words. A wait on a date, a check or somebody outside is still a block, because nobody here could go on.
+- **A bot written as a person is still a bot** (`botByHandle`). On 2026-12-26 a block on another bot was refused, and a
+  minute later the same bot recorded it on "@" and that bot's name. A handle no person card here has is read as the bot's.
 - **Waiting on a person with a mailbox gives them the project** (2026-12-26; Seyi: "if its a person, why isnt the person
   the assignee and therefore in that persons mail"). The holder's block is refused with their handle, found by handle,
   the name on their card or their position. `assignee:` naming them is an ask on them, shown as the project's title and

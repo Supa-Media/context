@@ -33,7 +33,8 @@ function objectSide({ home = "object", backfilled = true, rowKey = KEY, mirrored
       depth -= 1;
     }
   };
-  const store = { sql, transact, objects: texObjects(sql), rows: workspaceRows(sql), soon: 0, queued: [] };
+  const puts = [];
+  const store = { sql, transact, puts, objects: texObjects(sql, { onPut: (key, change) => puts.push({ key, saver: change.saver ?? null, own: change.own === true }) }), rows: workspaceRows(sql), soon: 0, queued: [] };
   if (mirrored) {
     const mirror = mirrorOutbox(sql);
     const enqueue = mirror.enqueue;
@@ -414,4 +415,37 @@ test("a state put that finds its row moved makes the flush report a conflict: th
   assert.equal(await text(client.bodies, KEY), before, "the Markdown moved though the state's condition failed");
   assert.equal(answer.writes.length, 0);
   assert.equal(await text(bucket, KEY), before);
+});
+
+test("a save says whose it is and whether only they can be behind it, whichever way it lands", async () => {
+  // One approval for all of a person's bots rests on this (`workspaceStore/noteSavers.js`).
+  for (const [clientId, own] of [["some_ai", true], ["context_console", false], [undefined, false]]) {
+    const { routed, store, saved } = await started();
+    routed.actor = { userId: "user_nora", clientId };
+    const noted = () => store.puts.splice(0).filter(({ key }) => key === KEY);
+    noted();
+    const answer = await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: saved.etag, text: "# Plan\n\nThird words.\n" });
+    assert.equal(answer?.served, true);
+    assert.deepEqual(noted(), [{ key: KEY, saver: "user_nora", own }], `a save in the object, ${clientId}`);
+    await routed.put(KEY, "# Plan\n\nFourth words.\n");
+    assert.deepEqual(noted(), [{ key: KEY, saver: "user_nora", own: false }], `a save from the gateway is nobody's, ${clientId}`);
+  }
+});
+
+test("a save that finishes one somebody else left half done is nobody's", async () => {
+  const { routed, store, saved } = await started();
+  // Another person's save from the gateway stops after the document's state, before the note.
+  const stopped = { ...atPath(routed), put: async (key, ...rest) => { if (key === PATH) throw new Error("stopped"); return await atPath(routed).put(key, ...rest); } };
+  await assert.rejects(replaceText(stopped, PATH, { expectedEtag: saved.etag, onlyCurrent: true, text: "# Plan\n\nTheir words.\n" }));
+  routed.actor = { userId: "user_nora", clientId: "some_ai" };
+  store.puts.length = 0;
+  const answer = await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: saved.etag, text: "# Plan\n\nSecond words.\n\nNora's.\n", onlyCurrent: false });
+  assert.equal(answer?.served, true);
+  const [put] = store.puts.filter(({ key }) => key === KEY);
+  assert.match(await text(new R2Store(texBucket({ fetch: (request) => serveWorkspaceStore(store, request) })), KEY), /Their words/, "the save carried them");
+  assert.equal(put.own, false);
+  // The next one is Nora's again.
+  store.puts.length = 0;
+  await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: answer.result.etag, text: "# Plan\n\nThird words.\n" });
+  assert.equal(store.puts.find(({ key }) => key === KEY).own, true);
 });

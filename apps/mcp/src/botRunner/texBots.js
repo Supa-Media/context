@@ -269,7 +269,7 @@ async function computerFree(ask, env, workspaceId, want) {
 async function approvedNow({ card, store, session }, env, free, { readNote = readNoteForGateway } = {}) {
   if (!computerLoginsOn(session)) return true;
   const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
-  return read.skip ? null : await free({ version: read.version, environment: read.environment?.name ?? null });
+  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: read.environment?.name ?? null });
 }
 
 /**
@@ -290,7 +290,7 @@ function limitsOf(tools, env, workspaceId, bot, opened) {
       if (said?.first !== true) return;
       const owner = mine.owner.replace(/^@/, "");
       const mailed = await (limit === "bot_limit"
-        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner, env) }, tools)
+        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner) }, tools)
         : noticeToPerson({ store, session, callTool: tools.callTool }, card, owner, CAP_NOTICE).then((refused) => refused === null)
       ).catch(() => false);
       if (!mailed) await ask({ act: "untold", who: said.who });

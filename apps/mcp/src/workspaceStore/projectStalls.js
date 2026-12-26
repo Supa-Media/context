@@ -26,7 +26,6 @@ import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSt
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects } from "./ownedProjects.js";
 import { roomNow } from "./projectRoom.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
-import { isReadingOnce } from "./readOnce.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
@@ -350,13 +349,12 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (mail === "") return [];
       const table = fromTable(root, sees);
       const listed = table === null ? listedNow(root) : table.projects;
-      const together = table === null && isReadingOnce(sql) ? propsTogether(listed.map((row) => row.path).filter(sees)) : null;
-      const readProps = table?.propsAt ?? (together === null ? propsAt : (path) => together.get(path) ?? null);
+      const readProps = table?.propsAt ?? propsAt;
       const raised = raisedNow();
       /** How much room each bot has, or each of `only`. */
       const roomFor = (only = null) => {
         const paths = listed.map((row) => row.path).filter(sees);
-        const props = table === null ? together ?? propsTogether(paths) : null;
+        const props = table === null ? propsTogether(paths) : null;
         const directory = bots();
         return roomNow({ projects: paths.map((path) => (props === null ? readProps(path) : props.get(path) ?? null)), seats: (chainAt(at).seats ??= seats()), mailOf: botMail, cardOf: (name) => directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null, only });
       };

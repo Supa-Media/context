@@ -16,6 +16,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { createMeaningClient } from "../../../../mcp/src/search/meaning/client.js";
 import { createRestEmbedder } from "../../../../mcp/src/search/meaning/embed.js";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET } from "../d1";
+import type { PrivacyState } from "../fileOps/privacyState";
 import { projectMeaningIndex, type MeaningPassResult } from "../fileOps/meaningProjection";
 import { MEANING_PASS_CHAIN } from "../meaningFns/rows";
 import { isRetryableMeaningError, meaningMessageFor } from "../vectorize";
@@ -108,9 +109,11 @@ export async function runMeaningPass(
   args: { workspaceId: Id<"workspaces">; scope: "private" | "team"; operation: { passes?: number } },
   store: FileStore,
   meaning: MeaningPassContext,
+  /** The access rules as they are now, read again for each pass of a run. */
+  rules: () => Promise<PrivacyState>,
 ): Promise<MeaningResult> {
   const passes = Math.max(0, Math.floor(args.operation.passes ?? 0));
-  const pass = await projectMeaningIndex(store, meaning);
+  const pass = await projectMeaningIndex(store, meaning, { rules });
   const next = (delay: number) =>
     ctx.scheduler.runAfter(delay, internal.functions.files.runFileOperation, {
       workspaceId: args.workspaceId,

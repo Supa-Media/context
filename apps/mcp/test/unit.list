@@ -2,6 +2,7 @@ test/blockLog.test.mjs
 test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
+test/oneApproval.test.mjs
 test/orientBatchedReads.test.mjs
 test/fetchOneHop.test.mjs
 test/agentMakeLogin.test.mjs
@@ -301,6 +302,7 @@ test/accessMirror.test.mjs
 test/objectGrants.test.mjs
 test/personTopics.test.mjs
 test/objectFacts.test.mjs
+test/moveLinks.test.mjs
 test/objectForwarding.test.mjs
 test/objectManifest.test.mjs
 test/objectTree.test.mjs
@@ -785,9 +787,8 @@ test/mailGroupPeople.test.mjs
 test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
 test/orientLatency.test.mjs
-test/orientOneTrip.test.mjs
 test/checkInCard.test.mjs
-test/oneTripLostAnswer.test.mjs
+test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs
@@ -842,7 +843,7 @@ test/grantFacts.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
-test/checkInReadsOnce.test.mjs
+test/checkInCost.test.mjs
 test/requestRows.workerd.test.mjs
 test/phoneAlerts.test.mjs
 test/phoneAlertsTexInbox.test.mjs

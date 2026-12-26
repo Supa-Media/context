@@ -9,6 +9,7 @@ import { toolOrient } from "../src/orient/tool.js";
 import { explicitOrientation, explicitWords } from "../src/mcp/chatgpt/orientation.js";
 import { chatgptTools } from "../src/mcp/chatgpt/tools.js";
 import { ORG_MAIL_LINES } from "../src/orient/orgGuide.js";
+import { noCard } from "./cardRead.mjs";
 
 const tools = await chatgptTools({ scope: "team", scopes: ["context:read", "context:write"], contexts: [] });
 const SIX = /\b(fetch|write|manage) \{|\bmanage (area|asks|connect)|\bwrite action\b/;
@@ -32,9 +33,10 @@ const answer = (extra = {}) => ({
 /** The orient tool as a ChatGPT connection bound as Forge reaches it; `contract: null` is any other client. */
 async function check(contract = explicitOrientation(async () => tools), extra = {}) {
   const store = {
-    orientOneTripCheck: true,
     actor: { name: "@ada", grantId: "g1", clientId: "chatgpt" },
-    objectBots: { check: async () => null, checkIn: async () => ({ bot: "Forge", answer: answer(extra) }) },
+    objectBots: { check: async () => answer(extra) },
+    objectReading: { client: { mail: { bound: async () => ({ served: true, bots: [{ bot: "forge", name: "Forge" }] }) } }, home: "object", scope: "team", names: [], workspaceId: "ws_chatgpt" },
+    treeFacts: noCard,
     treeEntries: async () => [],
     get: async () => null,
     ...(contract ? { explicitToolContract: contract } : {}),

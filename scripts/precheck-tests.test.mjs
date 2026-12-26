@@ -69,6 +69,9 @@ function fixture() {
     mkdirSync(join(root, "apps/mcp/test"), { recursive: true });
     copyFileSync(join(REPO, "apps/mcp/test", file), join(root, "apps/mcp/test", file));
   }
+  // run.mjs loads it for its number of test workers.
+  mkdirSync(join(root, "scripts"), { recursive: true });
+  copyFileSync(join(REPO, "scripts/test-workers.cjs"), join(root, "scripts/test-workers.cjs"));
   write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\n");
   write(root, "apps/mcp/test/reached.test.mjs", REACHED_TEST);
   write(root, "apps/mcp/test/other.test.mjs", OTHER_TEST);

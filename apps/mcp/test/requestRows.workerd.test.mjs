@@ -15,7 +15,7 @@
 // before (SUPA-460, SUPA-474) (Seyi, 2026-12-26: "make sure you arent blowing up the DO").
 //
 // Sabotage, confirmed: `readers` in `projectLadder.js` keyed by the bot, not its person, fails "a bot checks in". Reading the org
-// chart from its notes each time (`orgTables.js`) fails "a bot checks in, nothing looked up once" and "the list of asks".
+// chart from its notes each time (`orgTables.js`) fails "a bot checks in" and "the list of asks".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -32,8 +32,7 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * statements that read most. Raise one only with the reason, in the same pull request; lower it when a request gets cheaper.
  */
 const MOST_ROWS = {
-  "a bot checks in": 28_000,
-  "a bot checks in, nothing looked up once": 36_500,
+  "a bot checks in": 36_500,
   "what waits for a bot": 1_400,
   "opening the workspace": 50,
   "opening a note": 50,
@@ -44,6 +43,7 @@ const MOST_ROWS = {
   "one area's projects": 4_000,
   "one note's facts": 50,
   "the lifecycle check": 50,
+  "a moved project's links": 1_500,
   "a search": 1_400,
   "the bots page": 1_300,
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
@@ -95,9 +95,7 @@ export class WorkspaceStore extends Real {
     const client = workspaceClient({ WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: (each) => super.fetch(each) }) } }, "ws_big");
     const who = { scope: "team", groups: [], audience: "member", userId: "acct-p0" };
     const requests = {
-      "a bot checks in": () => client.botsCheck({ bot: "bot0", once: true, work: true, ...who }),
-      // As production runs it while flag \`mcp.orient-check-once\` is off: whatever it asks for twice, it looks up twice.
-      "a bot checks in, nothing looked up once": () => client.botsCheck({ bot: "bot0", work: true, ...who }),
+      "a bot checks in": () => client.botsCheck({ bot: "bot0", work: true, ...who }),
       "what waits for a bot": () => client.mail.waiting({ bot: "bot0", ...who }),
       "opening the workspace": () => client.open("acct-p0"),
       "opening a note": () => client.rows.lookup({ paths: ["projects/p3/about.md"], withBody: true, ...who }),
@@ -108,6 +106,7 @@ export class WorkspaceStore extends Real {
       "one area's projects": () => client.facts({ ask: "areaProjects", area: "areas/a0", ...who }),
       "one note's facts": () => client.facts({ ask: "props", paths: ["projects/p3/about.md"], ...who }),
       "the lifecycle check": () => client.lifecycle.stale({ ...who }),
+      "a moved project's links": () => client.factRows({ ask: "moveLinks", sources: ["projects/p3/about.md"], names: ["about"], shared: ["about"], folders: ["projects/p3"] }),
       "a search": () => client.search([{ table: "notes_team_fts", match: '"note"', prefix: "", limit: 20 }]),
       "the bots page": () => client.botsState({ ...who, scorecards: true }),
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),

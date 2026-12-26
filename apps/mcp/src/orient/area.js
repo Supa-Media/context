@@ -115,6 +115,18 @@ export async function visibleEntries(store, scope, rules, overrides, folders = n
 }
 
 /**
+ * The policy notes this reader sees, for a check-in to name one changed since: each folder is its own small ask of the
+ * workspace's object, with no flag, because `orient` over MCP is handed no session flags and so never has
+ * `treeEntriesUnder` there. Null where only the whole tree could answer, which a check-in never reads.
+ */
+export function policyReader(store, scope, rules, overrides) {
+  if (objectLists(store)) {
+    return async () => (await Promise.all(POLICIES_ROOTS.map((root) => folderEntries(store, root)))).flat().filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
+  }
+  return typeof store?.treeEntriesUnder === "function" ? () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS) : null;
+}
+
+/**
  * The entries the seats are read from: each area's `about.md` and the person cards (`<areas>/people/<handle>.md`).
  * Where the workspace's object lists (`tree/level.js`), it is asked for those alone, in one call: the `about.md` notes and the
  * folder's first two levels, where the cards are. The areas folder whole is every mail, routine and task file beside them

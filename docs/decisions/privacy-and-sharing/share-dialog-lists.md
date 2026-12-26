@@ -46,3 +46,18 @@ public link and copied the workspace link, so whoever got it met a sign-in page.
 (`publications.ts`) and copies the public link. When that link is refused it copies nothing and says so in the
 dialog, because quietly handing over the other kind of link is the same mistake. A press taken back is forgotten, so
 Copy link never publishes a note again on its own. `copyLinkWhilePublishing.test.ts` holds each part.
+
+### A public link opens one note (Dev, 2026-12-26)
+
+A link to a note that anyone can open serves that note and nothing else. It used to serve the notes it links to as
+well, and the page drew them in a file tree. The list came from the note's text, so a stranger was shown the names
+and folders of linked notes, private ones included, though those would not open.
+
+- `readSharedNote` answers a public note link with no `links`, refuses a linked note like any other miss, and names
+  the note by its file name with no folder. Someone who can edit the note still gets its path, to be sent to it.
+- The page has no file tree, tabs, search, path, ‹ or ••• (`VisitorActions.oneNote`), and a link to a note is drawn as
+  plain words (`NoteLinkContext.closed`). Web links still open. The words of a link stay as the author wrote them.
+- This holds for links already sent, since the reach is worked out on each read.
+- A public link to a folder still shows what is in it, and a share with a person or the members still reaches one hop.
+
+`shareAnyone.test.ts`, `shareImages.test.ts` and `noteLinksClosed.test.ts` hold it.

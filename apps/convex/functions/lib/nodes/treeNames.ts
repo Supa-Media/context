@@ -25,7 +25,7 @@
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { internal } from "../../../_generated/api";
-import { objectCandidates, objectFactRows, objectLinking, type FactRows } from "./objectFacts";
+import { objectCandidates, objectFactRows, objectLinking, objectMoveLinks, type FactRows } from "./objectFacts";
 import type { FileStore } from "../fileOps/store";
 import type { TreeNames } from "../fileOps/treeChecks";
 import { notServed, servedStoreOrNotServed } from "./treeGate";
@@ -59,6 +59,8 @@ export function attachTreeListing(ctx: ActionCtx, workspaceId: Id<"workspaces">,
       if (fromObject !== undefined) return fromObject;
       return await ctx.runQuery(internal.functions.nodeFacts.candidates, { workspaceId, sources, names });
     },
+    // Only the object looks these up; anywhere else the rewrite lists.
+    moveLinks: async (ask) => await objectMoveLinks(await objectRows(), ask),
     linking: async (paths) => {
       const fromObject = await objectLinking(await objectRows(), paths);
       if (fromObject !== undefined) return fromObject;
