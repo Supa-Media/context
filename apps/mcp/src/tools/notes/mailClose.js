@@ -31,7 +31,8 @@ export const isMailClose = (request) => request !== null && typeof request === "
 
 export async function toolCloseMail(store, scope, rules, overrides, args) {
   const request = args.mail;
-  if (request.close !== true) return toolError("mail.close is true, to close what waits for you here without replying");
+  const thread = typeof request.close === "string" && /^lifecycle:[^\s]+$/.test(request.close) && /(?:^|\/)lifecycle\.csv$/.test(args.path) ? request.close : null;
+  if (request.close !== true && thread === null) return toolError("mail.close is true, to close what waits for you here without replying");
   const extra = ["join", "text", "to", "kind", "used", "reply_to", "read_only", "device", "wait"].find((key) => request[key] !== undefined);
   if (extra) return toolError(`mail.close goes alone with where and reason: drop ${extra}, then close again`);
   if (request.where !== undefined && (typeof request.where !== "string" || request.where.trim() === "" || request.where.length > MAX_WHERE || /[\u0000-\u001f]/.test(request.where))) {
@@ -44,17 +45,17 @@ export async function toolCloseMail(store, scope, rules, overrides, args) {
   if (store.actor?.helper) return toolError("refused: a bot's helper does not close its bot's mail; its bot closes it");
   const bots = await boundBotsOf(store);
   if (bots.length === 0) return toolError("refused: only a bot closes its own mail, and this connection is bound as no bot here. Run manage area { bind_bot: \"<your name>\" } from your main chat, then close again");
-  const read = await toolReadNote(store, scope, rules, overrides, args.path);
+  const read = thread === null ? await toolReadNote(store, scope, rules, overrides, args.path) : null;
   if (read?.isError) return read;
-  const parsed = parseRead(read);
-  const path = parsed?.fields?.path;
+  const parsed = thread === null ? parseRead(read) : null;
+  const path = thread === null ? parsed?.fields?.path : args.path;
   if (typeof path !== "string" || path === "") return toolError("this note cannot carry mail: close mail in a mail note");
   const speaking = botFor(bots, { path, named: request.as === undefined ? null : mailName(request.as) });
   if (speaking.error) return toolError(`refused: ${speaking.error}, then close again`);
   const bot = speaking.bot?.bot;
   if (typeof bot !== "string" || bot === "") return toolError("refused: say which bot is closing with mail.as");
   if (typeof store.objectBots?.close !== "function") return toolError("this workspace can't close mail yet: answer in the note instead");
-  const answer = await store.objectBots.close(bot, path, { where: request.where?.trim() ?? null, reason: request.reason?.trim() ?? null });
+  const answer = await store.objectBots.close(bot, path, { where: request.where?.trim() ?? null, reason: request.reason?.trim() ?? null, thread });
   if (answer === null) return toolError("the workspace could not be reached. Wait a moment, then close again");
   const pinned = Array.isArray(answer.pinned) ? answer.pinned : [];
   if (answer.closed === 0 && pinned.length > 0) return toolError(`refused: ${pinnedWords(pinned, path)}`);

@@ -50,6 +50,7 @@ export const ASK_STATES_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_ask_states (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', note_id TEXT, note TEXT NOT NULL, area TEXT, sender TEXT, kind TEXT NOT NULL, sent_at INTEGER NOT NULL, limit_at INTEGER NOT NULL, seen_at INTEGER, seen_by TEXT, accepted_at INTEGER, done_at INTEGER, done_by TEXT, due_at INTEGER, escalated_at INTEGER, escalated_to TEXT, escalation_closed_at INTEGER, dead_at INTEGER, dead_owner TEXT, dead_principal TEXT, dead_reason TEXT, dead_closed_at INTEGER, legacy INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, note_key, thread_key))",
   "CREATE INDEX IF NOT EXISTS ws_ask_states_open ON ws_ask_states (done_at, sent_at)",
+  "CREATE INDEX IF NOT EXISTS ws_ask_states_dead_owner_note_thread ON ws_ask_states (dead_owner, note_key, thread_key)",
   "CREATE TABLE IF NOT EXISTS ws_ask_retry (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, PRIMARY KEY (bot, note_key, thread_key))",
 ];
 
@@ -332,10 +333,15 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       );
     },
     /** The dead-letter owner, or the delegate it escalated to, closed it here: it leaves their list. */
-    closeFor(owner, { noteId = null, note = "" }, at = now()) {
+    closeFor(owner, { noteId = null, note = "" }, at = now(), thread = null) {
       const name = mailJoinName(owner ?? "");
       if (name === "") return 0;
       const key = keyOf(noteId, note);
+      if (thread !== null) {
+        const dead = all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE dead_owner = ? AND note_key = ? AND thread_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", name, key, thread))[0]?.n ?? 0;
+        sql.exec("UPDATE ws_ask_states SET dead_closed_at = ? WHERE dead_owner = ? AND note_key = ? AND thread_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", at, name, key, thread);
+        return Number(dead);
+      }
       const dead = all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE dead_owner = ? AND note_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", name, key))[0]?.n ?? 0;
       const escalated = all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE escalated_to = ? AND note_key = ? AND escalation_closed_at IS NULL", name, key))[0]?.n ?? 0;
       sql.exec("UPDATE ws_ask_states SET dead_closed_at = ? WHERE dead_owner = ? AND note_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", at, name, key);
@@ -534,6 +540,7 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
       return out;
     },
     close(bot, note, options) {
+      if (typeof options?.thread === "string") return { closed: states.closeFor(bot, note, now(), options.thread) };
       const out = inbox.close(bot, note, options);
       states.settle(bot, note);
       const held = states.closeFor(bot, note);
