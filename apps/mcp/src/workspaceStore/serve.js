@@ -20,8 +20,8 @@ import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
-import { isTokenIndexCall, serveTokenIndex } from "./tokenIndex.js";
-import { isPhoneIndexCall, servePhoneIndex } from "./phoneIndex.js";
+import { isIndexCall, serveIndex } from "./serveIndexes.js";
+import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
@@ -32,7 +32,7 @@ import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
-import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
+import { shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
@@ -279,7 +279,7 @@ function listingAnswer(store, fields) {
  */
 export async function serveWorkspaceStore(store, request, timing = {}) {
   const op = opOf(request);
-  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isTokenIndexCall(op) || isShareIndexCall(op) || isPhoneIndexCall(op))) {
+  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isIndexCall(op))) {
     // A note's text written or removed reaches the word index by its own triggers (`searchIndex.js`).
     return serveTexStore(store.objects, request);
   }
@@ -290,9 +290,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     return Response.json({ error: "bad_call" }, { status: 400 });
   }
   const { rows } = store;
-  if (isTokenIndexCall(op) && store.sql) return serveTokenIndex(store.sql, op, fields); // These three are index objects, never a workspace: none pins one.
-  if (isShareIndexCall(op) && store.sql) return serveShareIndex(store.sql, op, fields);
-  if (isPhoneIndexCall(op) && store.sql) return servePhoneIndex(store.sql, op, fields);
+  if (isIndexCall(op) && store.sql) return serveIndex(store.sql, op, fields); // An index object is never a workspace: none pins one.
   // A person object's calls (`workspaceStore/access.js`): the personal workspace's reach, shares and connections.
   if (isPersonCall(op) && store.person) {
     const answered = await servePersonCall(store, op, fields);
@@ -474,6 +472,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const bugs = store.bugRoutes;
       return Response.json(op === "ws.bugs.route" ? bugs.plan(fields) : op === "ws.bugs.failed" ? bugs.failed(fields) : bugs.holder(fields));
     }
+    // Where the red-main mail reaches each position's bot (`redMainBoxes.js`).
+    if (op === "ws.redmain.boxes") return serveRedMainBoxes(store, fields.positions);
     // The search split's outbox, resync listing, read-back and access judge (SUPA-461, `serveSearchSplit.js`).
     if (isSearchSplitOp(op)) return await serveSearchSplit(store, op, fields, rows, { settledAnswer, judge: () => judgeFor(rows, fields, store.members ?? null, store.access ?? null) });
     switch (op) {

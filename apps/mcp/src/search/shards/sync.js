@@ -318,8 +318,9 @@ export async function syncShardedIndex(
   // that count is a floor and the shard count is therefore low — the honest
   // failure, since the alternative is refusing to index the largest workspaces at
   // all, and re-sharding is deleting the manifest.
-  const { entries, regionComplete, truncated } = targeted
-    ? writtenEntries(only, isIndexable, manifest)
+  // A written-notes pass reads no listing, so its listing counts are zero.
+  const { entries, regionComplete, truncated, listing } = targeted
+    ? { ...writtenEntries(only, isIndexable, manifest), listing: { pages: 0, objects: 0 } }
     : await listNoteObjects(store, ops, callerReserve, isIndexable);
 
   let manifestChanged = false;
@@ -825,6 +826,8 @@ export async function syncShardedIndex(
     shards,
     pending,
     listingTruncated: truncated,
+    // What the listing read, as counts: pages and objects. See `listNoteObjects`.
+    listing,
     manifestOverflow,
     // What moved, for the other derivative of these same notes. See
     // `touchedPaths` above; nothing in the R2 index reads either of these.
