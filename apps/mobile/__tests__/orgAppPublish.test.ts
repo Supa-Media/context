@@ -43,7 +43,12 @@ function workspace(first: Record<string, string> = FIRST) {
     move: async (from, to) => {
       const inside = [...notes].filter(([path]) => path.startsWith(`${from}/`));
       if (inside.length === 0 || [...notes.keys()].some((path) => path.startsWith(`${to}/`))) throw new Error("no");
-      for (const [path, note] of inside) notes.delete(path), notes.set(to + path.slice(from.length), note), moved.set(path, to + path.slice(from.length));
+      for (const [path, note] of inside) {
+        const now = to + path.slice(from.length);
+        notes.delete(path);
+        notes.set(now, note);
+        moved.set(path, now);
+      }
     },
     trash: async (path) => {
       const inside = [...notes.keys()].filter((each) => each.startsWith(`${path}/`));
