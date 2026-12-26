@@ -29,7 +29,8 @@
  * the browser's own checker, which is what it had before. Nothing goes silent.
  */
 
-import { createSpeller, type Speller } from "./engine";
+import { whenIdle } from "../../../app/whenIdle";
+import { createSpeller, createSpellerInSteps, type Speller } from "./engine";
 
 export const SPELLING_LANGUAGES = [
   { key: "en-US", label: "English (US)" },
@@ -151,6 +152,7 @@ export function setSpellingLanguage(language: SpellingLanguage): void {
 export function resetSpellingForTests(loader?: (language: SpellingLanguage) => Promise<{ aff: string; dic: string }>): void {
   fetchDictionary = loader ?? defaultFetch;
   spellers.clear();
+  afterNote = false;
   saver = null;
   prefs = { enabled: true, language: "en-US", words: [], showMarkdown: false };
   snapshot = derive(prefs, null, "loading");
@@ -164,7 +166,9 @@ export function ensureDictionary(): void {
   if (snapshot.speller !== null && snapshot.language === language) return;
   let pending = spellers.get(language);
   if (pending === undefined) {
-    pending = fetchDictionary(language).then(({ aff, dic }) => createSpeller(aff, dic));
+    // Building it in one go holds a slow phone for about 0.4 s: too long before the note is drawn, and too long after
+    // it, when somebody scrolls or taps.
+    pending = fetchDictionary(language).then(({ aff, dic }) => (afterNote ? createSpellerInSteps(aff, dic, idleMoments()) : createSpeller(aff, dic)));
     spellers.set(language, pending);
     // A failed fetch is forgotten, so the next note opened tries again.
     pending.catch(() => spellers.delete(language));
@@ -200,6 +204,28 @@ function publish(next: SpellingSnapshot): void {
 
 function derive(from: SpellingPrefs, speller: Speller | null, status: SpellingStatus): SpellingSnapshot {
   return { ...from, speller, status, known: new Set(from.words.map((word) => word.toLowerCase())) };
+}
+
+/** The longest a busy page puts off starting the dictionary, and then each step of it. */
+const DICTIONARY_WAIT_MS = 2_000;
+const STEP_WAIT_MS = 100;
+
+/** `notes.dictionary-after-note`, as `useSpellingSync` hears it. */
+export const DICTIONARY_AFTER_NOTE_FLAG = "notes.dictionary-after-note";
+let afterNote = false;
+export function buildDictionaryAfterNote(on: boolean): void {
+  afterNote = on;
+}
+
+/** Waits for the browser to be idle, each time it is asked. */
+function idleMoments(): () => Promise<void> {
+  let wait = DICTIONARY_WAIT_MS;
+  return () => {
+    if (typeof requestIdleCallback !== "function" && typeof requestAnimationFrame !== "function") return Promise.resolve();
+    const longest = wait;
+    wait = STEP_WAIT_MS;
+    return new Promise((done) => void whenIdle(done, longest));
+  };
 }
 
 async function defaultFetch(language: SpellingLanguage): Promise<{ aff: string; dic: string }> {

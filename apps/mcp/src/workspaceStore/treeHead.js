@@ -85,19 +85,21 @@ export function movedNarrower(held, moves) {
   });
 }
 
+/** Every live file's path and version, in path order: what a head is a digest of. One read serves a whole pass. */
+export const headFiles = (sql) => all(sql.exec("SELECT path, etag FROM ws_rows WHERE gone = 0 AND kind = 'file' ORDER BY path"));
+
 /**
  * The head for one clearance, or `null` where nothing may be seen (no rules held: failing closed, as a listing does).
- * @param {{exec: Function}} sql
+ * @param {() => {path: string, etag: string|null}[]} files  the live files (`headFiles`), asked only when rules are held
  * @param {object|null} held  the rules as `rows.rules("member")` holds them
  * @param {{scope: "private"|"team", names: ReadonlySet<string>}} clearance
  * @param {string} salt  the object's own secret and its count of narrowing moves (`treeSockets.js` `ws_tree_mark`)
  */
-export async function headFor(sql, held, clearance, salt) {
+export async function headFor(files, held, clearance, salt) {
   if (held === null || held === undefined) return null;
   const { rules, overrides } = parsedRules(held);
   const lines = [`${held.accessVersion ?? ""}|${held.etag ?? ""}`];
-  const files = all(sql.exec("SELECT path, etag FROM ws_rows WHERE gone = 0 AND kind = 'file' ORDER BY path"));
-  for (const file of files) {
+  for (const file of files()) {
     if (typeof file.path !== "string" || !canSee(file.path, clearance.scope, rules, overrides, clearance.names)) continue;
     lines.push(`${file.path}\u0000${file.etag ?? ""}`);
   }

@@ -248,9 +248,10 @@ test("a lifecycle sheet's project holder is its nearest about.md's assignee, by 
   assert.deepEqual(watch.holder("keeper", "projects/launch/lifecycle.csv"), { assignee: "Ops Bot", holds: false });
   assert.equal(watch.holder("ops-bot", "projects/plain/lifecycle.csv"), null);
   assert.equal(watch.holder("ops-bot", "elsewhere/lifecycle.csv"), null);
+  // With no assignee line, its owner is on the hook for it (SUPA-473).
   // The assignee who neither owns nor builds gets the project in its check-in.
   assert.deepEqual(watch.owned("ops-bot", () => true).map((each) => [each.path, each.role, each.holds ?? null]),
-    [["projects/launch/about.md", "assignee", true], ["projects/plain/about.md", "owner", null]]);
+    [["projects/launch/about.md", "assignee", true], ["projects/plain/about.md", "owner", true]]);
 });
 
 // SUPA-250: backlog projects count in the owned-project list, so an "in progress" backlog project shows as owned work.

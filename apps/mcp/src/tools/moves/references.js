@@ -102,6 +102,7 @@ export async function rewriteReferences(store, scope, rules, overrides, renames,
   const wasAt = new Map();
   for (const [from, to] of renames) wasAt.set(to, from);
   const byName = indexByName(allVisibleKeys.map((key) => wasAt.get(key) ?? key));
+  const names = indexByName(allVisibleKeys); // as they are after the move
   // The forwarding ledger includes earlier moves whose link sweeps could not
   // run in a large workspace. Owner sweeps can repair those stale references
   // while preserving the relative style of each link.
@@ -162,7 +163,7 @@ export async function rewriteReferences(store, scope, rules, overrides, renames,
         narrowerVisibility(referrerVisibility, effectiveVisibility(destination, rules, overrides)) ===
           referrerVisibility;
       const rewritten = withAreaLine(
-        rewriteLinks(text, { fromPath, toPath: key, renames, byName, forwardTarget, allowTarget }),
+        rewriteLinks(text, { fromPath, toPath: key, renames, byName, names, forwardTarget, allowTarget }),
         text,
         renames,
         allowTarget,

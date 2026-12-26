@@ -6,12 +6,14 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
-import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
+import { correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
+import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, roomIn, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
-import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
+import { changeDone, goOn } from "./keepBusy.mjs";
+import { blockerOf } from "./blockers.mjs";
+import { addToThread, carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
 export { STEER_NOTICE, takeSteers };
-export { correctiveHint } from "./workHints.mjs";
+export { correctiveHint, inboxCode } from "./workHints.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
@@ -290,12 +292,6 @@ function candidates(state) {
       rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
 }
 
-function validDeadline(value) {
-  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z)?$/.exec(value);
-  if (!match) return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(match[1]);
-}
 
 // Read a single atomic ledger snapshot. A changed assignment must never be
 // substituted for the version the orchestrator reviewed.
@@ -343,7 +339,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   const inbox = join(dir, "inbox");
   if (action === "snapshot") {
     const now = read(file);
-    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
+    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, room: roomIn(dir, now, now.helperLimit), late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
   }
   if (action === "budget") return budgetOf(dir, existsSync(file) ? read(file) : null);
   if (action === "wait") {
@@ -435,6 +431,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
         if (state.deliveryReviews[claim]) task.deliveryReview = true;
       }
     }
+    if (coordinating() && action !== "start") goOn(state);
     // A steer can leave the inbox while this read runs (`takeSteers`, from an unlocked `work wait`): skip it.
     const signalOf = (name) => { try { return read(join(inbox, name)); } catch { return null; } };
     for (const name of names) {
@@ -502,6 +499,15 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   // Keep older claims visible until the orchestrator explicitly releases them.
   if (action === "claimed") {
     return held.map(([claim, job]) => ({ claim, group: job.group ?? claim, stale: !current.has(claim), ...job.route }));
+  }
+  if (action === "add") {
+    if (Date.now() - state.startedAt > LAST_DISPATCH_MS) throw Error("Late");
+    const [text, ...keys] = words;
+    const rows = keys.map((each) => pending.find((task) => key(task) === each) ?? null);
+    if (rows.includes(null)) throw Error("Stale");
+    const answer = addToThread(dir, state, id, text, rows);
+    save();
+    return answer;
   }
   const claimed = new Set(held.map(([k]) => k.split(":")[0]));
   const later = new Set(heldBack(state).map(key));
@@ -600,24 +606,22 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     const job = state.jobs[id];
     if (job.dispatch) {
       if (!existsSync(resultFile(job.group))) throw Error("Helper running");
-      if (action === "verified" && read(resultFile(job.group)).status !== "done") throw Error("Stale claim");
+      const { status, left = [] } = read(resultFile(job.group));
+      // `left`: rows it was given while it worked and did not reach before it ended (`threadMore.mjs`).
+      if (action === "verified" && (status !== "done" || left.includes(id))) throw Error("Stale claim");
     }
     if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
-    if (action === "blocked") {
-      const [owner, condition, deadline, reference] = words.map(word => word.trim());
-      if (words.length !== 4 || !owner || !condition || !reference ||
-          !validDeadline(deadline)) throw Error("Blocker required");
-    }
+    const blocker = action === "blocked" ? blockerOf(words, { self: process.env.INBOX_BOT }) : null;
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     const route = state.jobs[id]?.route;
+    if (action === "verified" && coordinating()) changeDone(dir, state, id, job, evidence);
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     // The next helper on this row reads these words (`dispatchedGroups`): with only a hash, a retry repeated the first try.
     if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
     let saved = action === "verified" && route?.kind === "comment" ? await settleComment(call, id) : "";
     if (action === "blocked" && route?.kind !== "task") {
-      const deadline = words[2].trim();
-      const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);
+      const { due } = blocker;
       // Overdue holds get a short cooldown. External dependencies may change
       // without a Context revision, so recheck even long holds within a day.
       const now = Date.now();
@@ -626,7 +630,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       // The blocker is kept on the ask itself in Context (its inbox row and its obligation), where the office, the
       // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
       const [taskId, version] = id.split(":");
-      const on = words[0].trim().slice(0, 80);
+      const on = blocker.on.slice(0, 80);
       const keep = async (at, task = taskId) => {
         const answer = await call({ block: { id: task, version: at, on, until } });
         return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
@@ -638,7 +642,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       try {
         saved = await keep(version);
       } catch (error) {
-        first = why(error);
+        first = why(handedOver(error));
         // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
         // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
         // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
@@ -654,7 +658,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
           if (!latest || (latest.id === taskId && latest.version === version)) throw Error(latest ? "Stale" : "Gone from the work list");
           saved = await keep(latest.version, latest.id);
         } catch (error) {
-          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
+          saved = ` (not saved in Context: ${first}; then ${why(handedOver(error))}; the next run will see it again)`;
         }
       }
     }
@@ -664,16 +668,6 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
   const rows = windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
   return later.size ? [...rows, { note: SHORT_RUN, heldBack: later.size }] : rows;
-}
-
-export function inboxCode(error) {
-  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
-  if (error?.name === "TimeoutError") return "timeout";
-  if (error?.message === "Work changed") return "changed";
-  if (error?.message === "Check-in unavailable") return "unavailable";
-  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
-  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
-  return "unavailable";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

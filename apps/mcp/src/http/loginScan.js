@@ -69,8 +69,10 @@ function heldBack(text, spellings) {
 /**
  * `body` passed on piece by piece. Only an ending that could be the start of a login waits for the next piece, so a
  * streamed answer is not held up. One that holds a login is cut there, with none of it handed on, and `found` is told.
+ * A cut is an error to the reader. With `last`, the stream ends with those bytes instead, for a format that has its own
+ * way to say so: an error doesn't always reach the far end as one.
  */
-export function withoutLogins(body, spellings, { found, done } = {}) {
+export function withoutLogins(body, spellings, { found, done, last } = {}) {
   const reader = body.getReader();
   const decoder = new TextDecoder(LATIN);
   let rest = new Uint8Array(0);
@@ -79,6 +81,11 @@ export function withoutLogins(body, spellings, { found, done } = {}) {
     if (over) return;
     over = true;
     done?.(how);
+  };
+  const cutShort = (controller) => {
+    if (last === undefined) return controller.error(new Error("stopped"));
+    controller.enqueue(last);
+    controller.close();
   };
   return new ReadableStream({
     async pull(controller) {
@@ -99,7 +106,7 @@ export function withoutLogins(body, spellings, { found, done } = {}) {
             found?.();
             end("login");
             void reader.cancel().catch(() => null);
-            return controller.error(new Error("stopped"));
+            return cutShort(controller);
           }
           const keep = heldBack(text, spellings);
           rest = joined.slice(joined.length - keep);
@@ -108,7 +115,7 @@ export function withoutLogins(body, spellings, { found, done } = {}) {
       } catch {
         // What went wrong could quote the request.
         end("cut");
-        controller.error(new Error("stopped"));
+        cutShort(controller);
       }
     },
     async cancel() {

@@ -28,11 +28,10 @@ function spaced<T extends { detail?: string }>(rows: T[]): T[] {
 /**
  * ⌘K, while it is open, with its handoff to the search page.
  *
- * A function returning the element rather than a component, so the tree the
- * console layout renders is exactly the one it rendered when this was inline:
- * no extra fibre in `AppFrame`'s slots, nothing a render test can find twice.
+ * Reached through `ConsolePaletteEntry`, which fetches this file apart from the
+ * first load.
  */
-export function consolePalette({
+export function ConsolePalette({
   paletteOpen,
   paletteItems,
   recent = [],

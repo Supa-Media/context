@@ -274,6 +274,15 @@ function entryOf(note: OpenNote, now: number, previous?: MirrorEntry): MirrorEnt
 }
 
 /**
+ * A note no listing named yet is now here. Neither a list like the last nor what changed since it would say when the
+ * note is lost, so the next list is whole, and read.
+ */
+function leaveUnnamed(index: MirrorIndex): void {
+  delete index.said;
+  delete index.changes;
+}
+
+/**
  * Put notes the bucket just returned into the mirror, in one index write.
  *
  * The one writer both halves use: a note opened online (`rememberNote`) and a
@@ -300,8 +309,7 @@ export function putMirroredNotes(
     for (const note of notes) {
       if (!index.entries.has(note.path)) {
         if (options.listedOnly === true) continue;
-        // A note no listing named yet: a list like the last would not say when it is lost, so the next is read.
-        delete index.said;
+        leaveUnnamed(index);
       }
       const placed = await placeBody(
         store,
@@ -579,8 +587,7 @@ export function adoptCachedNotes(
       });
       if (!written) return false;
       index.entries.set(note.path, entryOf(note, copy.cachedAt));
-      // As in `putMirroredNotes`: no list has named it, so the next is read.
-      delete index.said;
+      leaveUnnamed(index);
       adopted = true;
     }
     return adopted;

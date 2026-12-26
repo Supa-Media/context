@@ -65,14 +65,15 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "finance.usage-pools": { guarded: true, label: "Usage pools", description: "Finance records company AI plans and what each bot should run on, and an applied plan re-orders a bot's own ranked harnesses at its next run. Off by default; the sheet's kill row also turns it off for one workspace.", added: "2026-12-26", expires: "2027-01-02", defaultOn: false },
   "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. On for staff first; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false, staff: true },
   "mcp.orient-card-answer": { guarded: true, label: "Check-in reads the bot's card", description: "A bot's check-in is settled by the bot's card, read once in the workspace. On for everyone; set its console row to off to go back to the earlier card lookup.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  "mcp.handover-told-after": { guarded: true, label: "Handover notice kept until shown", description: "A bot is told its ask moved only once an answer has shown it, so a failed or lost check-in shows it next time. On for everyone; set its console row to off to mark it told as soon as it is read.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
   "mcp.orient-check-once": { label: "Check-in looks each thing up once", description: "A bot's check-in looks up each note, the org chart and its projects once in the workspace, instead of again for every ask it lists. Off by default.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "mcp.orient-one-trip-check": { label: "Bot check-in in one trip", description: "A bot's check-in asks the workspace object once: it finds the binding, looks for unread lifecycle sheets and answers, where there were three trips. Off: the three trips.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "mcp.tree-changes": { label: "App asks only for changed files", description: "An open app asks the workspace for the files that changed since it last asked, instead of the whole file list. Off: whole lists, for apps already holding a marker too.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mobile.message-alerts": { label: "Phone alerts for new messages", description: "A new message to a person shows on their iPhone, with who wrote it and never what it says. Off by default; the gateway also needs CONTEXT_PHONE_ALERTS on.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
-  "bots.grant-per-run": { guarded: true, label: "A sign-in for each bot run", description: "Each run of a cloud bot gets its own short sign-in to Context, and ending a run ends only its own. Judged for the bot's owner. Off: a bot has one, which its next run replaces and any run's end ends.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
   "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
@@ -306,6 +307,12 @@ const FLAGS = Object.freeze({
     expires: "2026-12-31",
     defaultOn: true,
   },
+  "notes.dictionary-after-note": {
+    label: "Dictionary built after the note shows",
+    description: "The spelling dictionary, which holds the browser for about a tenth of a second, is built once the note is on screen, a little at a time. Off: it is built in one go as soon as it arrives (SUPA-430).",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
@@ -332,23 +339,34 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  // One kind of bot (SUPA-367; Seyi, 2026-12-25): what only bots see is on for everyone; what a person texting Tex could
-  // notice is on for staff until it has worked for real once. docs/decisions/app-and-console/one-kind-of-bot.md
-  "bots.engine-choice": { label: "Choose what answers", description: "A person or a bot picks the engine that answers (Claude Code, Codex, Antigravity or our models), on their own plan. Off: today's engine.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  // One kind of bot (SUPA-367; Seyi, 2026-12-25): what a person texting Tex could notice is on for staff until it has worked for real once. docs/decisions/app-and-console/one-kind-of-bot.md
   "bots.own-computers": { guarded: true, label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, and it needs `bots.own-computers`: Bug Basher's review and the owner's yes come before `staff: true`.
   "bots.dedicated-computers": { guarded: true, label: "A server only for your bots", description: "A person can mark a computer of theirs as only for their bots. A bot that needs a repository or saved secrets may then run there on the computer's own sign-ins, for two hours at most. Off: such a bot stays in the cloud.", added: "2026-12-25", expires: "2027-01-01" },
   // Off for staff too, and it needs both switches above: Bug Basher's written pass comes first (computers.md, "Logins on a kept computer").
   "bots.computer-logins": { guarded: true, label: "Environment logins on your computer", description: "On a computer kept only for a person's bots, requests to the websites their environment has logins for go through Context, which adds the login. The computer never holds it. Off: a bot there uses the computer's own sign-ins.", added: "2026-12-25", expires: "2027-01-01" },
-  "bots.one-home": { label: "One home for Tex and bots", description: "Tex and the bots a person makes keep the same files in the same places. Off: each keeps today's.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
-  "bots.on-tex": { guarded: true, label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
-  "bots.turns-on-computers": { guarded: true, label: "A bot's own turns on a computer", description: "A bot on Tex whose card says runs_on: computer thinks there. Off: the bot runner starts it there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "bots.helpers-box": { guarded: true, label: "Our cloud's box for bots on Tex", description: "A bot on Tex's system may run its coding helpers in our cloud. For our own bots only, and going away: everyone else's helpers run on a computer of their own. Off: Tex starts none there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
-  "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
   "tex.group-roster": { guarded: true, label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  // Thin WorkspaceStore search split (SUPA-461): both default off for staged rollout and safe rollback.
+  "search.split-shadow": {
+    guarded: true,
+    label: "SearchStore shadow mode",
+    description: "Runs SearchStore beside WorkspaceStore (trigger outbox, text copy, pull, and authorize parity checks) without answering searches (SUPA-461). Off by default.",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+    defaultOn: false,
+  },
+  "search.split-serve": {
+    guarded: true,
+    label: "SearchStore serves agent and Tex search",
+    description: "Routes agent and Tex exact-text, word and meaning searches through SearchStore with WorkspaceStore as the only access judge (SUPA-461). Off by default until shadow parity holds.",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+    defaultOn: false,
+  },
   "bots.run-order": {
     guarded: true,
     label: "Bot run order",

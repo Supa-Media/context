@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { treeAnswer, treeThroughGateway, treeUrl } from "../features/offline/gatewayTree";
+import { changesAnswer, changesThroughGateway, treeAnswer, treeThroughGateway, treeUrl } from "../features/offline/gatewayTree";
 import { walkServerTree } from "../features/offline/serverTree";
 
 /**
@@ -103,5 +103,50 @@ describe("through the gateway", () => {
     const whole = trees[trees.length - 1]!;
     expect(whole.complete).toBe(true);
     expect(whole.value.get("areas")!.entries.map((entry) => entry.path)).toEqual(["areas/a.md", "areas/b.md"]);
+  });
+});
+
+/**
+ * What changed since a marker (SUPA-203). Sabotage, confirmed: reading a 503 as "take the whole list" fails "a busy
+ * gateway…"; dropping the `gone` check fails "anything unreadable…".
+ */
+describe("what changed", () => {
+  const MARKER = "object:0f8fad5b-d9cb-469f-a165-70867728950e";
+  const CHANGES = { changes: true, entries: [ENTRY], gone: ["b.md"], folders: [{ path: "areas", visibility: "team" }], goneFolders: ["old"], marker: MARKER, manifestUsable: true, source: "object" };
+  const ask = (answers: { status: number; body: unknown }[], sent: { url: string; init: RequestInit }[] = []) =>
+    changesThroughGateway({ url: URL_, token, marker: MARKER, fetchImpl: fakeFetch(answers, sent) });
+
+  test("a whole list's marker is kept as the place to ask from, and one of any other shape is not", () => {
+    expect(treeAnswer({ ...PAGE, marker: MARKER })).toMatchObject({ since: 0, privacy: MARKER });
+    for (const marker of [undefined, 4, "nodes:e1", ""]) expect(treeAnswer({ ...PAGE, marker })).not.toHaveProperty("privacy");
+    expect(treeAnswer({ ...PAGE, unsure: true })).toMatchObject({ unsure: true });
+  });
+
+  test("sends the marker and nothing else, and reads the changes", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const { noteId: _noteId, ...drawn } = ENTRY;
+    expect(await ask([{ status: 200, body: CHANGES }], sent)).toEqual({
+      full: false, entries: [drawn], gone: ["b.md"], folders: CHANGES.folders, goneFolders: ["old"], since: 0, after: "", more: false, privacy: MARKER, manifestUsable: true,
+    });
+    expect(JSON.parse(String(sent[0]!.init.body))).toEqual({ since: MARKER });
+  });
+
+  test("the whole list is taken when the gateway says so, or is one that does not know the ask", async () => {
+    for (const answer of [{ status: 200, body: { full: true, source: "object" } }, { status: 400, body: { error: "invalid_request" } }, { status: 403, body: {} }, { status: 200, body: PAGE }]) {
+      expect((await ask([answer])).full).toBe(true);
+    }
+  });
+
+  test("a busy gateway, or none, is an ask that failed, never a reason for a whole list", async () => {
+    for (const status of [500, 503, 429, 408]) await expect(ask([{ status, body: { error: "unavailable" } }])).rejects.toThrow();
+    await expect(ask([])).rejects.toThrow();
+    // The connection went after the 200, or a network's sign-in page answered: no body this app can read.
+    await expect(ask([{ status: 200, body: null }])).rejects.toThrow();
+  });
+
+  test("anything unreadable is a whole list, never changes in part", () => {
+    for (const broken of [{ marker: "nodes:e1" }, { marker: undefined }, { gone: [3] }, { gone: undefined }, { goneFolders: "x" }, { entries: [{ ...ENTRY, visibility: undefined }] }, { folders: [null] }, { manifestUsable: false }]) {
+      expect(changesAnswer({ ...CHANGES, ...broken }).full).toBe(true);
+    }
   });
 });

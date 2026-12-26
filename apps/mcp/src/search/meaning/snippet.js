@@ -4,6 +4,7 @@
  * (`workspaceStore/meaningIndex.js` `snippets`).
  */
 
+import { isCodeResult } from "../../privacy/strangerNotes.js";
 import { extractFields } from "../indexer.js";
 import { noteTitle } from "../resultText.js";
 import { meaningPassages } from "./project.js";
@@ -13,7 +14,7 @@ import { meaningPassages } from "./project.js";
  * @param {string} text the note's Markdown
  * @param {number} chunk the passage that matched
  * @param {number} chars how much of it to show
- * @returns {{title: string, snippets: string[]}}
+ * @returns {{title: string, snippets: string[], untrusted?: true}} `untrusted` for a saved code result: a stranger's words
  */
 export function snippetFromText(path, text, chunk, chars = 200) {
   // An encrypted note's passages are its title alone (`meaningPassages` reads
@@ -25,5 +26,5 @@ export function snippetFromText(path, text, chunk, chars = 200) {
   const indexedTitle = String(extractFields(path, text).title ?? "").trim();
   const body = passage.startsWith(indexedTitle) ? passage.slice(indexedTitle.length) : passage;
   const line = body.replace(/\s+/g, " ").trim().slice(0, chars);
-  return { title: noteTitle(path, text), snippets: line ? [line] : [] };
+  return { title: noteTitle(path, text), snippets: line ? [line] : [], ...(isCodeResult(path, text) ? { untrusted: true } : {}) };
 }

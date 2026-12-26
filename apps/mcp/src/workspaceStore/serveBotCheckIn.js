@@ -53,7 +53,7 @@ async function botOf(store, fields, factsOf) {
 
 /**
  * @param {any} store the workspace object's store
- * @param {{asked?: unknown, grantId?: unknown, clientId?: unknown, names?: unknown, after?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown, once?: boolean}} fields
+ * @param {{asked?: unknown, grantId?: unknown, clientId?: unknown, names?: unknown, after?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown, once?: boolean, keepNotices?: boolean}} fields
  * @param {() => {sees: (row: {path: string}) => boolean}} judgeOf this reader's clearance, as the rules stand when asked
  * @param {(request: object) => object} factsOf a note facts ask, judged for this reader (`serve.js` `answerFacts`)
  * @param {{arrived?: number}} timing when the call began here. Only a recorded check-in is timed: a refusal says no more than it did
@@ -67,6 +67,6 @@ export async function serveBotCheckIn(store, fields, judgeOf, factsOf, timing = 
   const sees = (path) => judge.sees({ path });
   const stale = store.lifecycleAsks === undefined ? [] : staleSheets(store, sees);
   if (stale.length > 0) return { served: true, bot, stale };
-  const { after, fullAfterMs, work, id, once } = fields;
-  return withArrival({ served: true, bot, check: await serveBotCheck(store, { bot, after, fullAfterMs, work, id, once }, sees, { judge }) }, timing);
+  const { after, fullAfterMs, work, id, once, keepNotices } = fields;
+  return withArrival({ served: true, bot, check: await serveBotCheck(store, { bot, after, fullAfterMs, work, id, once, keepNotices }, sees, { judge }) }, timing);
 }
