@@ -239,6 +239,7 @@ export function renderGuideHtml(markdown: string, page: { path: string; markdown
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <link rel="canonical" href="${GUIDE_ORIGIN}${page.path}">
+<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", url: `${GUIDE_ORIGIN}${page.path}`, name: title }).replace(/</g, "\\u003c")}</script>
 <style>
 body{margin:0 auto;max-width:42rem;padding:32px 20px 64px;font:18px/1.5 ui-sans-serif,system-ui,sans-serif;color:#1A1714;background:#FFFDF9}
 h1{font-size:2rem;line-height:1.15;font-weight:500}

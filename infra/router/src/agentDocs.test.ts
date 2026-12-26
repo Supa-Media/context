@@ -24,6 +24,18 @@ const notesPage = readFileSync(
 );
 
 describe("agent docs", () => {
+  it("marks each HTML guide with its visible heading and canonical URL", async () => {
+    for (const doc of ["agents", "grokbot", "claude"] as const) {
+      const html = await agentDocResponse(doc, "GET").text();
+      const script = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/);
+      expect(script).not.toBeNull();
+      const data = JSON.parse(script![1]!);
+      expect(data["@type"]).toBe("WebPage");
+      expect(data.url).toBe(`https://context.lc/${doc}`);
+      expect(html).toContain(`<h1>${data.name}</h1>`);
+    }
+  });
+
   it("llms.txt is plain text and points at both guides", async () => {
     const response = agentDocResponse("llms", "GET");
     expect(response.status).toBe(200);
