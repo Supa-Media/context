@@ -23,6 +23,38 @@ export const searchAnsweredByValidator = v.union(
 );
 
 /**
+ * What a miss did to the index before it answered, for the console's and the
+ * gateway's index searches: `none` (no miss, or no refresh asked for), `listed`
+ * (the bucket was listed, the index did not change and the miss stood),
+ * `rechecked` (the listing changed the index, the re-ask found no hit and the
+ * miss stood), `found` (the re-ask turned up the hit), `failed` (the listing
+ * could not run, and the first answer stood).
+ */
+export const searchRefreshValidator = v.union(
+  v.literal("none"),
+  v.literal("listed"),
+  v.literal("rechecked"),
+  v.literal("found"),
+  v.literal("failed"),
+);
+
+/**
+ * What a refresh's listing did, as counts, on the rows where it ran: the
+ * documents it moved and removed, the notes still pending after it, whether
+ * the listing was cut short, and how much it read: `pages` store list calls and
+ * the `objects` those pages returned. `pages` and `objects` are optional because
+ * rows written before they existed have neither.
+ */
+export const searchRefreshWorkValidator = v.object({
+  touched: v.number(),
+  removed: v.number(),
+  pending: v.number(),
+  truncated: v.boolean(),
+  pages: v.optional(v.number()),
+  objects: v.optional(v.number()),
+});
+
+/**
  * Who searched, for the search quality log: set on the one quality row per
  * search (the app's `screen` row, an AI client's or Tex's gateway row). Rows
  * without it are timing-only and never counted as quality.
@@ -48,6 +80,10 @@ export const searchTimingTables = {
     answeredBy: v.optional(searchAnsweredByValidator),
     /** Whether anything came back, so a slow miss can be told from a slow hit. */
     found: v.boolean(),
+    /** Index searches only: what the miss refresh did (`searchRefreshValidator`). Absent elsewhere. */
+    refresh: v.optional(searchRefreshValidator),
+    /** Index searches whose refresh listed: the listing's counts (`searchRefreshWorkValidator`). */
+    refreshWork: v.optional(searchRefreshWorkValidator),
     ms: v.number(),
     at: v.number(),
     /**

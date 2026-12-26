@@ -893,5 +893,6 @@ test/loginCodex.test.mjs
 test/loginGithub.test.mjs
 test/settledReplies.test.mjs
 test/searchSplitFoundation.test.mjs
+test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
 test/checkInChatgpt.test.mjs
