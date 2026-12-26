@@ -266,6 +266,7 @@ test("a seated bot's ordinary check-in names the policies changed since its last
   assert.equal(told.refresh, false);
   assert.match(told.line, /^Rules changed since your last check-in: `organization\/policies\/team\/merge\.md`\. Read each/);
   assert.match(told.line, /wins over an older line in a project note/);
+  assert.match(told.line, /never clears a hold, a failed check or QA, an open objection, a yes a named person still owes, or a change that has to go in first/);
   assert.equal((await check("kite", LATER)).line, null); // told once
   assert.equal((await check("stray", EARLIER + 1)).line, null); // holds no seat
   assert.equal((await check("kite", EARLIER + 1, null)).line, null); // can't list the folders alone

@@ -40,7 +40,7 @@ const POLICIES_READ = 80;
 export const RULE_NEWS_MS = 24 * 60 * 60 * 1000;
 /** Changed policies named at once, newest first; the rest are counted. */
 const RULE_NEWS_SHOWN = 8;
-const RULE_WINS = "A policy wins over an older line in a project note, brief, step sheet or routine, and over your memory. A hold, a failed check or an open objection still stands.";
+const RULE_WINS = "A policy wins over an older line in a project note, brief, step sheet or routine, and over your memory. This never clears a hold, a failed check or QA, an open objection, a yes a named person still owes, or a change that has to go in first.";
 /** Positions said in full; the rest are counted. */
 const POSITIONS_SHOWN = 12;
 /** Held seats whose MEMORY.md and about.md mandate are included directly in orient. */
