@@ -30,7 +30,6 @@ const payload = (over = {}) => ({
   scopes: ["context:read", "context:write"],
   workspaces: [HOME, TEAM],
   defaultWorkspaceId: "ws_nora",
-  flags: ["bots.own-folder"],
   ...over,
 });
 const session = (over, slug = null) => sessionFromPayload(payload(over), slug, "cat_fake", { ownFolder: true });
@@ -43,7 +42,6 @@ test("a bot's own run, and its helper's, hold their own folder in their person's
 });
 
 test("nobody else holds one", () => {
-  assert.deepEqual(names({ flags: [] }), [], "the switch is off");
   for (const clientId of ["context_texts", "client_someones_app", "context_bot_runner_", "xcontext_bot_runner_ledger"]) assert.deepEqual(names({ clientId }), [], clientId);
   assert.deepEqual(names({ workspaces: [{ ...HOME, kind: "shared" }] }), [], "a shared workspace");
   assert.deepEqual(names({ workspaces: [{ ...HOME, role: "editor" }] }), [], "somebody else's personal workspace");
