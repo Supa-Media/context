@@ -10,6 +10,7 @@
 // - The sheet's step kept for a reader who may not see it, or a Timeline step hidden with it → the same case.
 // - The id told whoever's it is → "which notes are projects"; no `row.top === row.key` → "two live notes at one path".
 // - `page` left out of `abouts`, or `held` kept with it → "only the pages asked for".
+// - `area` not asked of a row, or a note behind left out of it, or `sees` not passed on → "one area's projects".
 // - A tie given to the lifecycle, or an owner waited on by their own step → "on a tie".
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -126,6 +127,25 @@ test("only the pages asked for, with no other row read, even one that is behind"
   assert.deepEqual(w.facts.projectRows({ page: top }, everyone), [at(all, KITCHEN)]);
   const filled = w.sql.exec("SELECT key FROM ws_project_index WHERE filled IS NOT NULL").toArray().map(({ key }) => key);
   assert.deepEqual(filled, [`notes/${id}.md`]);
+});
+
+test("one area's projects: its own and its sub-areas', finished ones too, judged for each reader, and a moved one at once", { skip }, async () => {
+  const w = world();
+  await w.write(KITCHEN, about("id: SUPA-7\nstatus: to do\nowner: ada\narea: '@Areas/Finance/'"));
+  await w.write("projects/audit/about.md", about("status: done\narea: areas/finance/payroll"));
+  await w.write("projects/other/about.md", about("status: to do\narea: areas/financeX"));
+  await w.write("projects/none/about.md", about("status: to do"));
+  const ask = (sees = everyone, area = "areas/finance") => w.facts.areaProjects({ area }, sees);
+  await w.write("projects/two/about.md", about("status: to do\narea: [areas/finance, areas/ops]"));
+  const [audit, two] = ["projects/audit/about.md", "projects/two/about.md"];
+  assert.deepEqual(ask(), { served: true, paths: [audit, KITCHEN, two] });
+  assert.deepEqual(ask((path) => path !== KITCHEN).paths, [audit, two]);
+  // A list's first item is the area, as every reader of the notes takes it.
+  assert.deepEqual(ask(everyone, "areas/ops").paths, []);
+  await w.unmarked(() => w.write("projects/other/about.md", about("status: to do\narea: areas/finance"), T0 + 1));
+  await w.unmarked(() => w.write(KITCHEN, about("id: SUPA-7\nstatus: to do\narea: areas/ops"), T0 + 1));
+  assert.deepEqual(ask().paths, [audit, "projects/other/about.md", two]);
+  for (const area of ["", "/", null, "x".repeat(5_000)]) assert.deepEqual(ask(everyone, area), { served: false });
 });
 
 test("finished ones only when asked, and one that reopens is open at the next read", { skip }, async () => {
