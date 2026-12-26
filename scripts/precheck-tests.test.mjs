@@ -342,12 +342,14 @@ test("skipsTypecheck: only a bot's machine does, and only for a change that can'
   assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: false }), false, "a person's precheck always typechecks");
 });
 
-test("onBotMachine: needs the runner's variable and its folder, and is never true in CI", () => {
-  assert.equal(onBotMachine({ INBOX_BOT: "x" }, REPO), true);
-  assert.equal(onBotMachine({ INBOX_BOT: "x" }, join(REPO, "no-such-folder")), false);
-  assert.equal(onBotMachine({}, REPO), false);
-  assert.equal(onBotMachine({ INBOX_BOT: "x", CI: "true" }, REPO), false);
-  assert.equal(onBotMachine({ INBOX_BOT: "x", HEAVY_LOCK: "0" }, REPO), false, "the runner's off switch turns this off too");
+test("onBotMachine: off by default, on with BOT_LEAVE_FULL_RUNS=1 and the runner's folder, never in CI", () => {
+  assert.equal(onBotMachine({ INBOX_BOT: "x", BOT_LEAVE_FULL_RUNS: "1" }, REPO), true);
+  assert.equal(onBotMachine({ INBOX_BOT: "x" }, REPO), false, "off unless the machine opts in");
+  assert.equal(onBotMachine({ INBOX_BOT: "x", HEAVY_LOCK: "1" }, REPO), false, "the build lock alone does not turn it on");
+  assert.equal(onBotMachine({ INBOX_BOT: "x", BOT_LEAVE_FULL_RUNS: "1" }, join(REPO, "no-such-folder")), false);
+  assert.equal(onBotMachine({ BOT_LEAVE_FULL_RUNS: "1" }, REPO), false);
+  assert.equal(onBotMachine({ INBOX_BOT: "x", BOT_LEAVE_FULL_RUNS: "1", CI: "true" }, REPO), false);
+  assert.equal(onBotMachine({ INBOX_BOT: "x", BOT_LEAVE_FULL_RUNS: "1", HEAVY_LOCK: "0" }, REPO), false, "the runner's off switch turns this off too");
 });
 
 test("fullRun: a whole large suite or an export is one; named files, small packages and other commands are not", () => {
@@ -375,6 +377,8 @@ const machine = (root, bot, extra = {}) => {
   for (const key of ["CI", "NODE_TEST_CONTEXT", ...(bot ? [] : ["INBOX_BOT"])]) delete env[key];
   if (!("BOT_FULL_RUN" in extra)) delete env.BOT_FULL_RUN;
   env.HEAVY_LOCK = "1";
+  if (bot) env.BOT_LEAVE_FULL_RUNS = "1";
+  else delete env.BOT_LEAVE_FULL_RUNS;
   return env;
 };
 

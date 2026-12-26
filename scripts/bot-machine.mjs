@@ -13,7 +13,8 @@
  *
  * It exits 3 with the reason when the command is a whole suite or an app
  * export, and 0 for anything else. `BOT_FULL_RUN="<why>"` runs it anyway and
- * prints the reason. The runner's HEAVY_LOCK=0 turns all of this off.
+ * prints the reason. The rule is off unless the machine sets BOT_LEAVE_FULL_RUNS=1
+ * (the runner's switch, set per machine); HEAVY_LOCK=0 turns it off too.
  *
  * `pnpm run build:e2e-web` is a whole export and is allowed on purpose: it is
  * how a bot gets a local app to take screenshots of.
@@ -33,10 +34,11 @@ const NARROWS = /^(-o$|--(changed|changedSince|lastCommit|findRelatedTests|onlyC
 
 /**
  * The bot runner sets INBOX_BOT and keeps its run in /tmp/botrun (BOT_RUN_DIR in a test); both, so a person's stray
- * variable is not enough. HEAVY_LOCK=0, the runner's switch for the build lock, is this rule's off switch too.
+ * variable is not enough. The rule is opt-in: BOT_LEAVE_FULL_RUNS=1 turns it on for a machine (off by default, SUPA-403
+ * decision (b)). HEAVY_LOCK=0, the runner's switch for the build lock, turns it off too.
  */
 export function onBotMachine(env = process.env, runDir = env.BOT_RUN_DIR || "/tmp/botrun") {
-  return Boolean(env.INBOX_BOT) && !env.CI && env.HEAVY_LOCK !== "0" && existsSync(runDir);
+  return Boolean(env.INBOX_BOT) && !env.CI && env.BOT_LEAVE_FULL_RUNS === "1" && env.HEAVY_LOCK !== "0" && existsSync(runDir);
 }
 
 /** The reason a bot gave for a full run, or "" when it gave none. */

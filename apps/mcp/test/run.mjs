@@ -72,8 +72,8 @@ if (onlyFiles) {
 // A bot's machine is billed by the processor second and GitHub runs these (SUPA-403). The integration half is allowed:
 // `pnpm check` runs it for every gateway change. The rule is scripts/bot-machine.mjs; it is repeated here because this
 // file also runs copied into a fixture without that one.
-const { INBOX_BOT, CI, HEAVY_LOCK, BOT_FULL_RUN, BOT_RUN_DIR } = process.env;
-if (!onlyFiles && mode !== "integration" && INBOX_BOT && !CI && HEAVY_LOCK !== "0" && !BOT_FULL_RUN?.trim() && existsSync(BOT_RUN_DIR || "/tmp/botrun")) {
+const { INBOX_BOT, CI, HEAVY_LOCK, BOT_LEAVE_FULL_RUNS, BOT_FULL_RUN, BOT_RUN_DIR } = process.env;
+if (!onlyFiles && mode !== "integration" && INBOX_BOT && !CI && BOT_LEAVE_FULL_RUNS === "1" && HEAVY_LOCK !== "0" &&!BOT_FULL_RUN?.trim() && existsSync(BOT_RUN_DIR || "/tmp/botrun")) {
   console.error("Not started: this would run a whole gateway suite on a bot's machine, and GitHub runs it on main.\n" +
     'Name files with `node test/run.mjs unit --only <file...>`, or put BOT_FULL_RUN="<why>" in front.');
   process.exit(3);

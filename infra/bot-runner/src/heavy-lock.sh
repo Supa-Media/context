@@ -372,7 +372,7 @@ case "$name $heavy" in *" typecheck"|*" typecheck:"*|*" tsc"|*" precheck"|*" pre
 
 # A repository may leave a heavy command to GitHub (SUPA-403): its scripts/bot-machine.mjs, found from here up, exits 3
 # with the reason. Any other end, a crash or ten seconds without an answer included, never blocks the command.
-if [ -n "$heavy" ] && [ "${HEAVY_LOCK:-1}" != 0 ] && [ -z "${HEAVY_LOCK_HELD:-}" ]; then
+if [ -n "$heavy" ] && [ "${BOT_LEAVE_FULL_RUNS:-0}" = 1 ] && [ "${HEAVY_LOCK:-1}" != 0 ] && [ -z "${HEAVY_LOCK_HELD:-}" ]; then
   dir=$PWD
   while [ -n "$dir" ]; do
     if [ -f "$dir/scripts/bot-machine.mjs" ]; then

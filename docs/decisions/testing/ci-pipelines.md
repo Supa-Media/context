@@ -462,8 +462,9 @@ Measured on one bot machine, in processor seconds: 100 gateway test files 160,
 architecture check 3. Of 30 changes merged before the decision, 15 reached a
 gateway test and 14 of those reached over 100, so the cap was the usual size.
 
-On a bot's machine, and nowhere else (`scripts/bot-machine.mjs`: the runner's
-`INBOX_BOT` and `/tmp/botrun`, never in CI):
+On a bot's machine that opts in with `BOT_LEAVE_FULL_RUNS=1`, and nowhere else
+(`scripts/bot-machine.mjs`: the runner's `INBOX_BOT` and `/tmp/botrun`, never in
+CI). It is off by default; a machine turns it on by setting that variable:
 
 - `pnpm check` runs the branch's own changed tests and the ten nearest reached
   ones per suite (`BOT_CAPS`), not 100, 150 and 60. The Convex credential
@@ -476,8 +477,9 @@ On a bot's machine, and nowhere else (`scripts/bot-machine.mjs`: the runner's
   started directly. Named files, installs, typechecks and small packages' tests run.
 - `BOT_FULL_RUN="<why>"` in front runs any of them in full and prints the reason.
   `build:e2e-web`, a whole export, is allowed: screenshots need it.
-- `HEAVY_LOCK=0` on the runner turns all of it off. A revert reaches only branches
-  that take main afterwards, so that switch is the fast way back.
+- Without `BOT_LEAVE_FULL_RUNS=1` none of it runs. `HEAVY_LOCK=0` on the runner
+  turns it off on a machine that opted in. A revert reaches only branches that
+  take main afterwards, so that switch is the fast way back.
 
 No check left GitHub: `Merge check` runs the same command there with the caps of
 100, 150 and 60 and the typecheck always on, so a red test past the ten shows on
