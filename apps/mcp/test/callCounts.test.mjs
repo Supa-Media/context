@@ -474,8 +474,8 @@ test("one check-in in ten names every lookup it made, with its rows and how ofte
   object.costed("ws.bots.check", "gateway", Date.now());
   object.costed("ws.open", "gateway", Date.now());
   assert.deepEqual(CALL_COUNTS.points.filter((point) => point.blobs[0] === "lookup"), [
-    { indexes: ["object-id-3"], blobs: ["lookup", "ws.bots.check", "SELECT b FROM t"], doubles: [1, LOOKUP_ROWS * 4, 1] },
-    { indexes: ["object-id-3"], blobs: ["lookup", "ws.bots.check", "SELECT a FROM t WHERE n = ?"], doubles: [1, LOOKUP_ROWS, 2] },
+    { indexes: ["lookup:object-id-3"], blobs: ["lookup", "ws.bots.check", "SELECT b FROM t"], doubles: [1, LOOKUP_ROWS * 4, 1] },
+    { indexes: ["lookup:object-id-3"], blobs: ["lookup", "ws.bots.check", "SELECT a FROM t WHERE n = ?"], doubles: [1, LOOKUP_ROWS, 2] },
   ]);
 });
 
