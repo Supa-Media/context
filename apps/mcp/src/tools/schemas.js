@@ -37,6 +37,7 @@ import { mailArchiveToolDefinitions } from "./schemas/mailArchive.js";
 import { asksToolDefinitions } from "./schemas/asks.js";
 import { mailPinsToolDefinitions } from "./schemas/mailPins.js";
 import { dataSyncToolDefinitions } from "./schemas/dataSync.js";
+import { usagePoolsToolDefinitions } from "./schemas/usagePools.js";
 import { areaToolDefinitions } from "./schemas/areas.js";
 import { deviceToolDefinitions } from "./schemas/devices.js";
 import { attentionToolDefinitions } from "./schemas/attention.js";
@@ -74,6 +75,7 @@ export function baseToolDefinitions() {
     ...asksToolDefinitions(),
     ...mailPinsToolDefinitions(),
     ...dataSyncToolDefinitions(),
+    ...usagePoolsToolDefinitions(),
     ...areaToolDefinitions(),
     ...deviceToolDefinitions(),
     ...texLineToolDefinitions(),

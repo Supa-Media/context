@@ -41,6 +41,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-26",
+    newTool: true,
+    text:
+      "manage action usage_pools (behind the finance.usage-pools flag; args { op: \"list\" | \"plan\" | \"what_if\" | \"set\" | \"read\" | \"rate\" | \"apply\" | \"kill\" }) keeps the company's AI plans, " +
+      "suggests which plan each bot should run on and applies it to the bot's next run. Changes are Finance's.",
+  },
+  {
     date: "2026-12-25",
     text: 'manage action mail_pins mutes mail for the person: args { op: "mute", chat }, or { op: "mute", note, thread } for one thread, keeps it from ever showing as unread for them, and unmute ends it. What waits on them still shows.',
   },
@@ -821,7 +828,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f3a16053";
+export const TOOL_SHAPE = "eaa21d46";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
