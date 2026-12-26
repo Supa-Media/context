@@ -23,6 +23,10 @@ export const AGENT_SENTENCE =
  * Clipped, not `aria-hidden`: some readers drop what is hidden from assistive
  * technology, and this is the part of the page that names the server. A
  * screen reader hears a short "for AI agents" section first, which is true.
+ *
+ * Its links are out of the Tab order (`untabbable`): somebody on a keyboard
+ * cannot see them, and had to press Tab past all of them to reach the page. A
+ * reader of the HTML, and a screen reader browsing the page, still find them.
  */
 const block = (guideLinks: string) => `<div id="context-for-agents" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">
 <nav aria-label="Context">
@@ -51,6 +55,10 @@ ${guideLinks}
 </footer>
 </div>`;
 
+function untabbable(html: string): string {
+  return html.replace(/<a (href="[^"]*")/g, '<a $1 tabindex="-1"');
+}
+
 /** Ahead of everything else in `<head>`, so a reader that stops early still finds the guide. */
 const ALTERNATE = `<link rel="alternate" type="text/markdown" href="/agents.md" title="${"Context for AI agents"}">`;
 
@@ -63,7 +71,7 @@ export function injectAgentFront(html: string, guideLinks = ""): string {
   const open = /<body[^>]*>/i.exec(html.slice(at));
   if (open === null) return html;
   const insert = at + open[0].length;
-  return `${html.slice(0, insert)}${block(guideLinks)}${html.slice(insert)}`;
+  return `${html.slice(0, insert)}${untabbable(block(guideLinks))}${html.slice(insert)}`;
 }
 
 /** The one command that adds Context to Claude Code (`agentDocs.ts`'s Claude guide). */
