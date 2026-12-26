@@ -111,7 +111,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
   mkdirSync(home, { recursive: true });
   const model = humanReplyModel(env);
-  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "KEEP_BUSY", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
+  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "KEEP_BUSY", "THREAD_MORE", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
     .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
   const harness = Object.hasOwn(COORDINATOR_MODELS, env.HELPER_HARNESS ?? "") ? env.HELPER_HARNESS : "claude-code";
   const models = COORDINATOR_MODELS[harness];
@@ -187,14 +187,14 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     roomAt = 0;
     const seen = await look();
     if (!busy || atLimit || !fresh) return false;
-    const { threads, refused } = await startPicks(picksOf(seen, startedAgo).filter(({ keys }) => keys.every((key) => warned.has(key))), async (args) => {
+    const { threads, added, refused } = await startPicks(picksOf(seen, startedAgo).filter(({ keys }) => keys.every((key) => warned.has(key))), async (args) => {
       const { code, cut, stdout } = await program(join(dir, "work"), args, { timeoutMs: 30_000 });
       return { ok: code === 0 && !cut, out: stdout };
     }, startedAgo);
     if (refused) roomAt = Date.now() + times.room;
+    if (threads.length || added) try { saveStarts(home, startedAgo); } catch { /* it may be started once more */ }
     if (!threads.length) return false;
     started.push(...threads);
-    try { saveStarts(home, startedAgo); } catch { /* it may be started once more */ }
     await look();
     return true;
   };

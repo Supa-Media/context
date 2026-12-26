@@ -1,6 +1,7 @@
 import type { CacheScope } from "./keys";
 import { treeOf, type MirrorEntry, type MirrorIndex, type MirroredTree } from "./mirror";
-import type { ManifestEntry, ManifestPage } from "./mirrorSync";
+import { FULL_WALK_MS, isObjectMarker } from "./mirrorListing";
+import type { ChangesPage, ManifestEntry, ManifestPage } from "./mirrorSync";
 import type { FileEntry, FolderListing, Visibility } from "../console/files/types";
 
 /**
@@ -50,6 +51,22 @@ export type LiveTree = MirroredTree & { live: true };
 interface Held {
   epoch: number;
   tree: LiveTree;
+  /** What `tree` was drawn from, when the object gave a marker for it. */
+  base?: TreeBase;
+}
+
+/**
+ * A whole list walked this session, and the object's marker for it: what changes are applied to
+ * (`askTreeChanges`). In memory only, on the tree it drew, so it goes wherever that tree goes: never a part of a walk,
+ * and never the copy read back from `sessionStorage`, which has no marker to ask with.
+ */
+export interface TreeBase {
+  marker: string;
+  listed: ReadonlyMap<string, ManifestEntry>;
+  folders: ReadonlyMap<string, Visibility>;
+  manifestUsable: boolean;
+  /** When the list was last walked whole: after `FULL_WALK_MS` it is walked again. */
+  walkedAt: number;
 }
 
 const held = new Map<string, Held>();
@@ -89,6 +106,57 @@ export function holdServerTree(
   return true;
 }
 
+/** Keep what the held tree was drawn from. Dropped unless that very tree is the one held. */
+export function holdTreeBase(scope: CacheScope, workspaceId: string, epoch: number, listedAt: number, base: TreeBase): void {
+  const found = held.get(keyOf(scope, workspaceId));
+  if (found?.epoch === epoch && found.tree.complete && found.tree.listedAt === listedAt) found.base = base;
+}
+
+/**
+ * Bring the held tree up to date from what changed since its marker. `"walk"` when only a whole list will do: no whole
+ * list from this session, one an hour old, or the server saying so. `"unanswered"` when the object could not say: the
+ * tree and its marker stand, to be asked with again.
+ */
+export async function askTreeChanges(io: {
+  scope: CacheScope;
+  workspaceId: string;
+  epoch: number;
+  changes: (marker: string) => Promise<ChangesPage>;
+  mine: () => boolean;
+  now: () => number;
+  onTree: (tree: LiveTree) => void;
+}): Promise<"walk" | "unanswered" | "told"> {
+  const { scope, workspaceId, epoch } = io;
+  const found = held.get(keyOf(scope, workspaceId));
+  const base = found?.epoch === epoch ? found.base : undefined;
+  const listedAt = io.now();
+  if (found === undefined || base === undefined || listedAt - base.walkedAt >= FULL_WALK_MS) return "walk";
+  let result: ChangesPage;
+  try {
+    result = await io.changes(base.marker);
+  } catch {
+    return "unanswered";
+  }
+  if (!io.mine()) return "told";
+  if (result.full || !isObjectMarker(result.privacy)) return "walk";
+  const next = { ...base, marker: result.privacy, manifestUsable: result.manifestUsable };
+  if (result.entries.length + result.folders.length + result.gone.length + result.goneFolders.length === 0) {
+    // The same tree, as of now.
+    io.onTree({ ...found.tree, cachedAt: listedAt, listedAt });
+  } else {
+    const listed = new Map(base.listed);
+    const folders = new Map(base.folders);
+    for (const path of result.gone) listed.delete(path);
+    for (const entry of result.entries) if (!entry.path.endsWith("/")) listed.set(entry.path, entry);
+    for (const folder of result.goneFolders) folders.delete(folder);
+    for (const folder of result.folders) folders.set(folder.path, folder.visibility);
+    Object.assign(next, { listed, folders });
+    io.onTree(treeOfWalk(listed, folders, result.manifestUsable, listedAt, io.now()));
+  }
+  holdTreeBase(scope, workspaceId, epoch, listedAt, next);
+  return "told";
+}
+
 /** Sign-out: every tree, in memory and in this tab's session storage. */
 export function forgetServerTrees(): void {
   held.clear();
@@ -123,6 +191,8 @@ interface WalkIO {
   now: () => number;
   /** A tree to draw: each finished part, then the whole. */
   onTree: (tree: LiveTree) => void;
+  /** After the whole tree, when the object gave a marker for it: what to ask for changes with. */
+  onBase?: (base: TreeBase) => void;
   maxPages?: number;
 }
 
@@ -141,6 +211,8 @@ export async function walkServerTree(io: WalkIO): Promise<boolean> {
   let cursor: string | undefined;
   const seen = new Set<string>();
   const maxPages = io.maxPages ?? SERVER_TREE_MAX_PAGES;
+  let marker: string | null = null;
+  let unsure = false;
   for (let page = 0; page < maxPages; page += 1) {
     let result: ManifestPage;
     try {
@@ -150,6 +222,8 @@ export async function walkServerTree(io: WalkIO): Promise<boolean> {
     }
     if (!io.mine()) return false;
     manifestUsable = result.manifestUsable;
+    if (page === 0 && isObjectMarker(result.privacy)) marker = result.privacy;
+    if (result.unsure === true) unsure = true;
     for (const entry of result.entries) {
       if (!entry.path.endsWith("/")) listed.set(entry.path, entry);
     }
@@ -157,6 +231,7 @@ export async function walkServerTree(io: WalkIO): Promise<boolean> {
     const tree = treeOfWalk(listed, folders, manifestUsable, listedAt, io.now());
     if (result.cursor === null && !result.truncated) {
       io.onTree({ ...tree, complete: true });
+      if (marker !== null && !unsure) io.onBase?.({ marker, listed, folders, manifestUsable, walkedAt: listedAt });
       return true;
     }
     // A page that cannot be continued ends the walk; what it finished stays drawn.

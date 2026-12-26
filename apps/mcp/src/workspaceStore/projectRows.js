@@ -136,15 +136,17 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
     return { note: NOTE_KEY.exec(row.key)?.[1] ?? null, path: row.path, id: row.id !== null && own(row.id) ? row.id : null, ...said, updated_at: updatedAt(row), steps_known: known };
   }
 
-  const isPage = (path) => path.startsWith(`${root()}/`) && path.endsWith("/about.md");
+  /** Whether a path is a page under the projects folder. The folder is looked up once a call, not once a row. */
+  const pagesUnder = (folder) => (path) => path.startsWith(`${folder}/`) && path.endsWith("/about.md");
   /** Whether a row is a project here: one of the workspace's own ids, or a page under the projects folder. */
-  const isProject = (row, own) => (row.id !== null && own(row.id)) || isPage(row.path);
+  const isProject = (row, own, isPage) => (row.id !== null && own(row.id)) || isPage(row.path);
 
   function answer(keys, { open = false, ...reader }) {
     const rows = current(keys);
     if (rows === null) return null;
+    const isPage = pagesUnder(root());
     return rows
-      .filter(({ row }) => isProject(row, reader.own) && !(open && isFinished(row.status)) && reader.sees(row.path))
+      .filter(({ row }) => isProject(row, reader.own, isPage) && !(open && isFinished(row.status)) && reader.sees(row.path))
       .map((each) => out(each, reader))
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
@@ -179,6 +181,7 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
       // Judged before it is read, so a path the reader may not see is never read.
       const asked = [...byPath].filter(([path, key]) => typeof key === "string" && isNotePath(path) && sees(path));
       const held = new Set(kept(asked.map(([, key]) => key)).filter((row) => row.id !== null && own(row.id)).map((row) => row.key));
+      const isPage = pagesUnder(root());
       for (const [path, key] of asked) if (held.has(key) || isPage(path)) keys.add(key);
       return answer([...keys], { own, sees });
     },

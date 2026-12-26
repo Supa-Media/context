@@ -7,7 +7,7 @@
 // The sizes matter: 172 projects of which 40 have nobody, 30 bots of 4 people, 400 areas, 1,200 asks in
 // mail, 24,000 notes and 16,000 access rows. Each request is measured right after a note is saved, as it would be in a busy workspace.
 //
-// Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, alarms and open sockets.
+// Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, other alarms and open sockets.
 // `context_calls` counts those in production.
 //
 // The live office is asked for once a minute by every open window, so it is measured with a month of history: 45,000 bot
@@ -32,9 +32,9 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * statements that read most. Raise one only with the reason, in the same pull request; lower it when a request gets cheaper.
  */
 const MOST_ROWS = {
-  "a bot checks in": 70_000,
-  "a bot checks in, nothing looked up once": 80_000,
-  "what waits for a bot": 1_000,
+  "a bot checks in": 30_000,
+  "a bot checks in, nothing looked up once": 40_000,
+  "what waits for a bot": 1_400,
   "opening the workspace": 50,
   "opening a note": 50,
   "opening a folder": 500,
@@ -44,10 +44,13 @@ const MOST_ROWS = {
   "one note's facts": 50,
   "the lifecycle check": 50,
   "a search": 1_000,
-  "the bots page": 1_000,
+  "the bots page": 1_300,
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
   "the bots' work log": 13_000,
   "the list of asks": 11_000,
+  "the stall alerts": 4_700,
+  "the organization page's areas": 600,
+  "the organization page's bot cards": 100,
   "the live office": 9_000,
   "the live office, the week counted again": 33_000,
   "the office replayed, the last day": 22_000,
@@ -64,7 +67,10 @@ import { commentPings } from "./src/workspaceStore/commentPings.js";
 
 const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, AREAS = 400, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
 const DAY = 86_400_000, OFFICE_DAYS = 30, BOT_LINES = 45_000, ASK_LINES = 40_000;
-let seen = null, later = 0;
+let seen = null, later = 0, ahead = 0;
+// What the object keeps for a moment (the bots' cards, 2 seconds) is past it at every count, never only on a slow machine.
+const clock = Date.now;
+Date.now = () => clock() + ahead;
 const over = (target, own) => new Proxy(target, {
   get(of, key) {
     if (key in own) return own[key];
@@ -104,6 +110,11 @@ export class WorkspaceStore extends Real {
       "the bots page": () => client.botsState({ ...who, scorecards: true }),
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
       "the list of asks": () => client.asks.list({ ...who, handles: ["p0"] }),
+      // Not a request: the object's own alarm, after every save of a project's page.
+      "the stall alerts": () => this.ready().projectStalls.run(),
+      // What the page asks the object for besides each position's own note.
+      "the organization page's areas": () => client.facts({ ask: "orgAreas", ...who }),
+      "the organization page's bot cards": () => client.rows.manifest({ folder: "bots", only: "abouts", ...who }),
       "the live office": () => client.orgLive({ ...who }),
       "the live office, the week counted again": async () => {
         const now = Date.now;
@@ -127,6 +138,7 @@ export class WorkspaceStore extends Real {
       await ask();
       // Something is always being saved in a busy workspace, so nothing kept from the last call may be counted on.
       await this.put("projects/p" + (PROJECTS - 1) + "/about.md", "title: Saved before " + name, "status: in progress", "owner: bot1", "assignee: bot2");
+      ahead += 3_000;
       seen = [];
       const answer = await ask();
       const heaviest = new Map();

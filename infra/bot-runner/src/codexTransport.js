@@ -4,6 +4,7 @@ import { boxOf } from "./box.js";
 import { objectByName } from "../../../packages/shared/src/texContract/objectPlace.cjs";
 import { freshOptions } from "./workspace.js";
 import { codexFailure } from "./codexFailure.js";
+import { turnLine } from "./codexLine.js";
 
 // A 400 may become a generic CLI error. Inspect a bounded copy only for
 // JSON rejections. Never log arbitrary provider fields or read an SSE stream.
@@ -45,7 +46,12 @@ const routes = new Set([
   "POST /backend-api/codex/responses/compact",
 ]);
 
-export async function sendCodex(env, request) {
+/** Whose request it is, for the waiting line alone (`codexLine.js`). `server` below passes neither on. */
+const LINE_BOT = "x-context-line-bot";
+const LINE_OWN = "x-context-line-own";
+
+/** `trusted`: the gateway asks, whose word on the bot is taken. A bot's own box is known by its Codex, whatever it says. */
+export async function sendCodex(env, request, { trusted = false } = {}) {
   const url = new URL(request.url);
   const account = request.headers.get("chatgpt-account-id");
   if (url.origin !== "https://chatgpt.com" || !routes.has(request.method + " " + url.pathname) ||
@@ -59,7 +65,12 @@ export async function sendCodex(env, request) {
   const stub = objectByName(binding, name);
   const compact = url.pathname.endsWith("/compact");
   try {
-    const response = await stub.fetch(new Request("http://transport" + url.pathname + url.search, request));
+    const headers = new Headers(request.headers);
+    if (!trusted) {
+      headers.set(LINE_BOT, request.headers.get("x-codex-installation-id") ?? "");
+      headers.delete(LINE_OWN);
+    }
+    const response = await stub.fetch(new Request("http://transport" + url.pathname + url.search, new Request(request, { headers, signal: request.signal })));
     if (!response.ok || compact) {
       const reason = response.status === 400 ? await rejectionReason(response).catch(() => "other") : undefined;
       console.log(JSON.stringify({ worker: "bot-runner", event: "codex_response", compact, status: response.status, reason }));
@@ -112,7 +123,16 @@ http.createServer((req, res) => {
 }).listen(8080, "0.0.0.0");
 `;
 
+/** One line per account, since each account has one of these objects. */
+const lines = new WeakMap();
+
 export async function transportFetch(ctx, request) {
+  if (!lines.has(ctx)) lines.set(ctx, turnLine());
+  const who = { bot: request.headers.get(LINE_BOT) ?? "", own: request.headers.get(LINE_OWN) === "1" };
+  return await lines.get(ctx)(request, (one) => throughBox(ctx, one), who);
+}
+
+async function throughBox(ctx, request) {
   const box = boxOf(ctx);
   if (!box.running) {
     box.start(freshOptions(box, { enableInternet: true, entrypoint: ["node", "-e", server] }));

@@ -8,11 +8,17 @@
 //  3. `ws_org_row_changed` left out → "every way a note can change" fails.
 //  4. `last.version !== Number(version)` in `orgSeats` made always false → "a save rolled back" fails.
 //  5. `orgRowsReplaced(sql)` dropped from `rows.js` → "a tree replaced whole" fails.
+//  6. `sees(path)` dropped from `areas` or from `unread` in `areasFromTables` → "the areas one reader may see" fails.
+//  7. `names AS position` made `position` in `areasFromTables` → "a position this reader can't see" fails.
+//  8. The `ALTER TABLE` dropped from `prepareOrgTables` → "tables made before `names`" fails.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
-import { orgChart, orgChartFacts, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
+import { orgAreasAsk, orgChart, orgChartFacts, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
 import { seatsFromTables } from "../src/workspaceStore/orgTables.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
+import { noteProperties } from "../src/lists/properties.js";
+import { positionsFromNotes } from "../src/projects/positionsFromNotes.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const position = (pos, actor, more = "") => `---\npos: ${pos}\nkind: bot\ntitle: T ${pos}\nactor: ${actor}\nreports_to: lead\n${more}---\n# Position\n`;
@@ -77,7 +83,7 @@ async function world() {
     seen = null;
     return ran;
   };
-  return { raw, put, sql: meter, plain, transact, save, ids, rowFor, folder, fromNotes, stale, statements };
+  return { object, raw, put, sql: meter, plain, transact, save, ids, rowFor, folder, fromNotes, stale, statements };
 }
 
 /** The tables hold what the notes say, before anybody reads them. */
@@ -185,4 +191,64 @@ test("a save elsewhere costs the chart nothing, and reading it unchanged is one 
   assert.equal(version(), was, "no rows were written again");
   const ran = w.statements(() => seatsFromNotes(w.sql));
   assert.deepEqual(ran, ["SELECT stale, version FROM ws_org_state WHERE id = 1"]);
+});
+
+test("the areas one reader may see, from the rows, and the pages the rows can't answer for", async () => {
+  const w = await world();
+  const ask = (sees) => orgAreasAsk(w.sql, sees);
+  assert.deepEqual(ask(() => true), {
+    served: true,
+    areasRoot: "areas",
+    areas: [
+      { area: "infra", path: "areas/infra/about.md", position: "cto", metrics: ["Uptime, target 99", "Deploys"] },
+      { area: "infra/ci", path: "areas/infra/ci/about.md", position: "pos-3", metrics: ["Deploys"] },
+      { area: "unheld", path: "areas/unheld/about.md", position: null, metrics: ["Cost"] },
+    ],
+    unread: [],
+  });
+  // One too long to keep the front matter of is the reader's to open.
+  await w.save("areas/long/about.md", `---\nposition: cto\nnotes: ${"x".repeat(40_000)}\n---\n`);
+  assert.deepEqual(ask(() => true).unread, ["areas/long/about.md"]);
+  assert.deepEqual(ask(() => true).areas.map(({ area }) => area), ["infra", "infra/ci", "unheld"]);
+  // Judged now, for whoever asks: nothing of a page they can't open, its name included.
+  const hidden = new Set(["areas/infra/about.md", "areas/long/about.md"]);
+  const seen = ask((path) => !hidden.has(path));
+  assert.deepEqual([seen.areas.map(({ area }) => area), seen.unread], [["infra/ci", "unheld"], []]);
+  assert.ok(!JSON.stringify(seen).includes("Uptime"));
+  // A save shows on the next ask.
+  await w.save("areas/unheld/about.md", "---\nposition: lead\nmetrics: Spend\n---\n");
+  assert.deepEqual(ask(() => true).areas.find(({ area }) => area === "unheld"), { area: "unheld", path: "areas/unheld/about.md", position: "lead", metrics: ["Spend"] });
+});
+
+test("asked through the object's door, each reader is judged by the rules there", async () => {
+  const w = await world();
+  const client = workspaceClient({ WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: (request) => w.object.fetch(request) }) } }, "ws_org");
+  const ask = (scope) => client.facts({ ask: "orgAreas", scope, groups: [], audience: "member" });
+  assert.equal((await ask("team")).served, false, "no rules to judge by");
+  w.raw.rows.putRules({ etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }], notes: [{ path: "areas/infra/about.md", visibility: "private" }] }, "member");
+  assert.deepEqual((await ask("team")).areas.map(({ area }) => area), ["infra/ci", "unheld"]);
+  assert.deepEqual((await ask("private")).areas.map(({ area }) => area), ["infra", "infra/ci", "unheld"]);
+});
+
+test("a position this reader can't see never changes whose an area is on their chart", async () => {
+  const w = await world();
+  // Both can be called `cto`: `pos-3` by its note's name, and a hidden one by its own `id:`.
+  await w.save("organization/positions/shadow/about.md", "---\npos: pos-9\nid: cto\nkind: bot\nactor: ghost\n---\n");
+  const hidden = "organization/positions/shadow/about.md";
+  const paths = Object.keys(NOTES).filter((path) => path.startsWith("organization/"));
+  const seats = paths.map((path) => ({ path, properties: noteProperties(NOTES[path]) }));
+  const areasOf = (areas) => positionsFromNotes(seats, areas, true).positions.map(({ id, areas: held, metrics }) => [id, held, metrics]);
+  const read = Object.keys(NOTES).filter((path) => path.startsWith("areas/")).map((path) => ({ area: path.slice(6, -9), ...noteProperties(NOTES[path]) })).sort((a, b) => (a.area < b.area ? -1 : 1));
+  const { areas } = orgAreasAsk(w.sql, (path) => path !== hidden);
+  assert.deepEqual(areasOf(areas), areasOf(read));
+  assert.deepEqual(areasOf(areas).find(([id]) => id === "pos-3")[1], ["infra", "infra/ci"]);
+  assert.ok(!JSON.stringify(areas).includes("pos-9"));
+});
+
+test("tables made before `names` get it, and their areas read whole", async () => {
+  const w = await world();
+  w.plain.exec("ALTER TABLE ws_org_areas DROP COLUMN names");
+  const fresh = { exec: (query, ...binds) => w.plain.exec(query, ...binds) };
+  orgChartFacts(fresh, w.raw.objects, "on", "on");
+  assert.deepEqual(orgAreasAsk(fresh, () => true).areas.map(({ area, position }) => [area, position]), [["infra", "cto"], ["infra/ci", "pos-3"], ["unheld", null]]);
 });

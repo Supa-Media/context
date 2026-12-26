@@ -110,6 +110,29 @@ themselves went from 8% to 50% of helpers used (`--starts 0.5 --projects 12 --ho
 reports can still be wrong about what is done, which no simulated day shows. Off switch: `KEEP_BUSY` set to `0` on the
 runner Worker. `test/keepBusy.test.mjs`, `test/blockers.test.mjs` and `test/sim.test.mjs` fail if one of these rules is reversed.
 
+**One thread keeps a project's asks.** Seyi, 2026-12-26: "if there's a bunch of asks related to a project ... that should
+probably just be one helper", and "helpers should run for like a decent amount of time". That night 4 in 5 threads were
+started on one ask and half were over in 6 minutes. A thread on Codex reads nothing while it works, so a new ask on its
+project had to wait for its end or go to somebody new, who read the project from the start.
+
+- **The rules say to bundle first** (rule 5 in `coordinatorPrompt.js`), before any thread is started: one bundle to a
+  project, and small asks about no project five to ten together. Seyi, the same night: "we should have clear instructions
+  to the orchestrator". The old rule only said to group rows of one outcome.
+- **A running thread can be given more** (`add_to_thread`, `threadMore.mjs`). What is added waits until the thread is
+  through with what it is on. The pool then goes on in the same conversation under the same id, and the parts end as one
+  result. A nudge to a Codex thread takes the same way. A row it never reached goes back on the list.
+- **A start takes the project's other open rows along, and goes to the thread already on the project if there is one.**
+  The bot keeps the choice, from a list of reasons and not in its own words (`apart`): an independent review, work on
+  other files, or something that can't wait. A person's message, an urgent row and a QA, UX or
+  live check are never moved: the first two can't wait, and who did the work can't check it.
+- **Something new in a row a thread has is shown at once** (`news`), where it used to stay hidden until the thread ended.
+- **What a bot leaves is batched as well**: a project's rows go to its thread, and mail about no project three to a
+  thread. Three, because nobody has read how big each is; at five, bots with free helpers finished later in the simulator.
+
+A thread holds 10 rows at most. The cost is that asks on one project are done one after another, and that a thread that
+fails takes its whole batch back to the list. Off switch: `THREAD_MORE` set to `0` on the runner Worker.
+`test/threadMore.test.mjs` fails if one of these rules is reversed.
+
 **One run is one connection to Context.** Every turn is a new model process, and each opened its own connection and asked
 for the same instructions and tools: one bot opened 118 in 30 minutes on 2026-12-24, a load everyone in its workspace
 felt. A turn now connects to the loop (`coordinatorRelay.mjs`), which asks Context those opening questions once and

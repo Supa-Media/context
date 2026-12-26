@@ -19,7 +19,7 @@ import type { ChangeCursor, IncompleteReason, MirrorEntry } from "./mirror";
 import type { Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
 import { isNotePath, readIndex, type MirrorIndex } from "./mirror";
-import type { ChangesPage, ManifestEntry, ManifestPage, MirrorSyncDeps } from "./mirrorSync";
+import type { ChangesPage, ManifestEntry, ManifestPage, MirrorSyncDeps } from "./mirrorSyncTypes";
 
 /**
  * Manifest pages one run will follow. Ten thousand entries a page, so this is
@@ -50,6 +50,8 @@ export interface ContextListing {
    * are exactly what left. Nothing is pruned by absence.
    */
   delta?: { gone: Set<string>; goneFolders: Set<string> };
+  /** The place a catch-up was asked from. */
+  askedFrom?: ChangeCursor;
   /** Where the next catch-up resumes; `null` when it cannot, and the next run walks. */
   changes?: ChangeCursor | null;
   /** The mark of a list that came whole in one page (`ManifestPage`). */
@@ -67,7 +69,7 @@ export interface ContextListing {
  * `incomplete` when not one page arrived.
  */
 export async function listContext(
-  deps: Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "maxPages">,
+  deps: Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "maxPages" | "onlineOnly">,
   target: { workspaceId: string; tier: VisibilityTier },
   /** The mark of the list already here, for a store that is asked to mark them. */
   known?: string,
@@ -84,6 +86,8 @@ export async function listContext(
   const { workspaceId } = target;
   if (!deps.mine()) return null;
   const listedAt = deps.now();
+  // Asked before the first page: a switch flipped while this runs leaves the older choice here, and the next run walks.
+  const onlineOnly = deps.onlineOnly?.(workspaceId) === true;
 
   const listed = new Map<string, ManifestEntry>();
   let folders: Map<string, Visibility> | null = new Map();
@@ -95,6 +99,7 @@ export async function listContext(
   const maxPages = deps.maxPages ?? MAX_MANIFEST_PAGES;
   let pagesListed = 0;
   let resume: { since: number; privacy: string } | null = null;
+  let unsure = false;
   let mark: string | undefined;
 
   for (let page = 0; ; page += 1) {
@@ -115,6 +120,7 @@ export async function listContext(
     if (!deps.mine()) return "aborted";
     pagesListed += 1;
     manifestUsable = result.manifestUsable;
+    if (result.unsure === true) unsure = true;
     if (page === 0 && result.same === true) return sameList(target.workspaceId, scope, listedAt);
     if (page === 0) mark = result.mark;
     if (page === 0 && typeof result.since === "number" && typeof result.privacy === "string") {
@@ -157,8 +163,8 @@ export async function listContext(
     manifestUsable,
     listedAt,
     pagesListed,
-    // Only a whole walk is a base to catch up from.
-    changes: complete && resume !== null ? { ...resume, after: "", walkedAt: listedAt } : null,
+    // Only a whole walk is a base to catch up from, and only one no page of which the server doubted.
+    changes: complete && !unsure && resume !== null ? { ...resume, after: "", walkedAt: listedAt, ...(onlineOnly ? { onlineOnly } : {}) } : null,
     ...(complete && mark !== undefined ? { mark } : {}),
   };
 }
@@ -195,6 +201,14 @@ export const FULL_WALK_MS = 60 * 60_000;
  */
 export const NODES_FULL_WALK_MS = 24 * 60 * 60_000;
 
+/**
+ * Whether a cursor is the workspace object's marker (`gatewayTree.ts`) rather than a place in the control plane's log.
+ * Each goes back only to the road that gave it.
+ */
+export function isObjectMarker(privacy: unknown): privacy is string {
+  return typeof privacy === "string" && privacy.startsWith("object:");
+}
+
 /** How long a copy may catch up from this cursor before it is walked whole. */
 export function fullWalkAfter(cursor: ChangeCursor): number {
   return cursor.privacy.startsWith("nodes:") ? NODES_FULL_WALK_MS : FULL_WALK_MS;
@@ -208,7 +222,7 @@ export function fullWalkAfter(cursor: ChangeCursor): number {
  * JS thread: Dev2's phone stopped answering taps for a minute at a time
  * (2026-10-16) with three notes that would not download. A copy a dropped
  * connection left short (`interrupted`) is not held back: its next run walks
- * and resumes the downloads.
+ * and resumes the downloads, or asks again from the object's marker.
  */
 export const INCOMPLETE_WALK_MS = 10 * 60_000;
 
@@ -220,7 +234,7 @@ export const MAX_CHANGE_PAGES = 20;
  * The same answers as `listContext`.
  */
 export async function listForSync(
-  deps: Pick<MirrorSyncDeps, "manifest" | "changes" | "mine" | "now" | "maxPages" | "store" | "keepsBody">,
+  deps: Pick<MirrorSyncDeps, "manifest" | "changes" | "mine" | "now" | "maxPages" | "store" | "keepsBody" | "onUnanswered" | "onlineOnly">,
   target: { workspaceId: string; tier: VisibilityTier },
 ): Promise<(ContextListing & { pagesListed: number }) | "aborted" | null> {
   if (target.tier === "unknown" || deps.changes === undefined) return await listContext(deps, target);
@@ -230,11 +244,22 @@ export async function listForSync(
   const caughtUp =
     cursor !== undefined &&
     index?.listedComplete === true &&
+    (cursor.onlineOnly === true) === (deps.onlineOnly?.(target.workspaceId) === true) &&
     age < fullWalkAfter(cursor) &&
-    (index.complete === true || (index.incomplete === "read-failed" && age < INCOMPLETE_WALK_MS));
-  if (!caughtUp) return await listContext(deps, target, markToAsk(deps, target.workspaceId, index));
+    (index.complete === true ||
+      (index.incomplete === "read-failed" && age < INCOMPLETE_WALK_MS) ||
+      // The object's marker moves on only once every note named is here (`commitListing`), so asking from it names what
+      // a dropped download left. A walk that was interrupted kept no marker.
+      (index.incomplete === "interrupted" && isObjectMarker(cursor.privacy)));
+  // A walk taken while a cursor stands is for a new one, which a list put down unread would not bring.
+  if (!caughtUp) return await listContext(deps, target, cursor === undefined ? markToAsk(deps, target.workspaceId, index) : "");
   const delta = await listChanges(deps, target, cursor);
-  return delta === "walk" ? await listContext(deps, target, markToAsk(deps, target.workspaceId, index)) : delta;
+  if (delta === "walk") return await listContext(deps, target, "");
+  // Nothing is written for an ask that failed, so the copy and its marker stand; a whole list would only add to a busy object.
+  if (delta !== null && delta !== "aborted" && delta.pagesListed === 0 && isObjectMarker(cursor.privacy)) deps.onUnanswered?.(target.workspaceId);
+  // A download that stopped marked the copy short, and what it was owed may have left since: looked at again, not skipped.
+  if (delta !== null && delta !== "aborted" && index?.incomplete === "interrupted") delete delta.unchanged;
+  return delta;
 }
 
 /**
@@ -326,7 +351,8 @@ export async function listChanges(
     listedAt,
     pagesListed,
     delta: { gone, goneFolders },
-    changes: { ...at, walkedAt: cursor.walkedAt },
+    askedFrom: cursor,
+    changes: { ...at, walkedAt: cursor.walkedAt, ...(cursor.onlineOnly === true ? { onlineOnly: true } : {}) },
     ...(listed.size === 0 &&
     gone.size === 0 &&
     folders.size === 0 &&
@@ -348,28 +374,22 @@ export async function stillStands(deps: Pick<MirrorSyncDeps, "store">, listing: 
   return (listing.changes ? index?.changes : index?.said) !== undefined;
 }
 
+/**
+ * Whether another answer moved the copy's place while this catch-up was on its way. The two may have been answered in
+ * the other order, so this one can put back a note that left before the place the copy is now at, which nothing after it
+ * would name again. Not when both came to the same place: they say the same.
+ */
+export function overtaken(index: MirrorIndex, listing: ContextListing): boolean {
+  const at = index.changes;
+  if (listing.askedFrom === undefined || at === undefined) return false;
+  return !samePlace(at, listing.askedFrom) && !samePlace(at, listing.changes);
+}
+
+function samePlace(a: ChangeCursor, b: ChangeCursor | null | undefined): boolean {
+  return b != null && a.since === b.since && a.after === b.after && a.privacy === b.privacy;
+}
+
 /** Whether this device's copy of a listed note is missing, or at another version. A version nobody gave is never current. */
 export function isStale(local: MirrorEntry | undefined, entry: ManifestEntry): boolean {
   return local === undefined || !local.body || entry.etag === undefined || (local.rawEtag ?? local.etag) !== entry.etag;
-}
-
-/**
- * The same listing, for a caller that commits it without downloading all it names (`refreshMetadata`,
- * `freshenFolder`). Its place in the change log is not taken while a note it names is stale here: a catch-up after
- * that place would hear of nothing, and the text would stay missing or old until the next whole walk. After a
- * catch-up the old place stands, so the next pass is told of the note again; after a walk there is none, so the next
- * pass walks.
- */
-export async function leavingOwed<L extends ContextListing>(
-  deps: Pick<MirrorSyncDeps, "store" | "keepsBody">,
-  listing: L,
-): Promise<L> {
-  if (!listing.changes) return listing;
-  const { scope, workspaceId, listed, delta } = listing;
-  const index = await readIndex(deps.store, scope, workspaceId);
-  for (const entry of listed.values()) {
-    if (!isNotePath(entry.path) || !(deps.keepsBody?.(workspaceId, entry.path) ?? true)) continue;
-    if (isStale(index?.entries.get(entry.path), entry)) return { ...listing, changes: delta ? undefined : null };
-  }
-  return listing;
 }

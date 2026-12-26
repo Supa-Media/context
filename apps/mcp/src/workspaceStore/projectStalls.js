@@ -196,7 +196,8 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
   const listedNow = (root) => rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root)).slice(0, MAX_PROJECTS);
 
   /**
-   * The unfinished projects a check-in lists, from the projects table (`projectRows.js`, SUPA-474), no note opened:
+   * The unfinished projects, from the projects table (`projectRows.js`, SUPA-474), no note opened, for a check-in's list,
+   * the stall alerts and the limits on one nobody moves:
    * `{projects, propsAt, nextOf, updatedAt}`, or null when the table can't answer for certain and the notes are read
    * instead. A row's front matter is as written, so what reads a note's reads it the same. A sub-project is not listed,
    * as it never was, and a step of a sheet the reader may not see is not in its row.
@@ -235,15 +236,19 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     const soonest = (time) => {
       if (Number.isFinite(time) && time > at && (next === null || time < next)) next = time;
     };
-    const projects = rows.filesUnder(`${root}/`).filter((row) => isProjectAbout(row.path, root)).slice(0, MAX_PROJECTS);
+    // Which projects and their front matter come from the projects table; only one still going is opened, for its steps.
+    const table = fromTable(root, () => true);
+    const projects = (table?.projects ?? listedNow(root)).filter((row) => isProjectAbout(row.path, root));
+    const readProps = table?.propsAt ?? propsAt;
+    const lastUpdate = table?.updatedAt ?? updatedAt;
     for (const row of projects) {
-      const props = propsAt(row.path);
-      if (props === null || isResting(props.status)) continue;
+      const props = readProps(row.path);
+      if (props === null || isResting(props.status) || isFinished(props.status)) continue;
       const text = textOf(row.noteId);
       if (text === null) continue;
       const steps = projectSteps(text);
       if (steps.length === 0) continue;
-      const updated = Math.max(updatedAt(row, props), since);
+      const updated = Math.max(lastUpdate(row, props), since);
       const step = stalledStep(steps, updated, at);
       if (step === null) {
         for (const each of steps) if (each.due > updated) soonest(each.due);

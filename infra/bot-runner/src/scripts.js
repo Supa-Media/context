@@ -241,6 +241,8 @@ export function runEnvOf(run, extra, worker) {
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
     KEEP_BUSY: restartRetryOf(worker?.KEEP_BUSY),
+    // Whether a running thread can be given more, and keeps a project's asks (`threadMore.mjs`), on unless "0" or "off".
+    THREAD_MORE: restartRetryOf(worker?.THREAD_MORE),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,

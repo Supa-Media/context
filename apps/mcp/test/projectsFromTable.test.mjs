@@ -7,6 +7,8 @@
 //  3. `more: propsAt` left as the table's → "the same projects" fails (a blocked one loses what it waits for).
 //  4. `sees` not passed to `projectRows` → "only what the reader may open" fails (a step of a sheet they may not see).
 //  5. `fromTable` answering `[]` for null → "a table that can't answer" fails.
+//  6. `isProjectAbout` left out of `scan` → "the same stall alerts" fails (one in the backlog is alerted).
+//  7. `lastUpdate` made `() => 0` in `scan` → the same case fails (a step before the last update is late).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
@@ -153,4 +155,31 @@ test("a table that can't answer leaves it to the notes", async () => {
     assert.deepEqual(w.stalls.owned("forge", everyone, NOW), before);
     w.store.facts.projectRows = projectRows;
   }
+});
+
+test("the same stall alerts as from the notes, with only projects still going opened", async () => {
+  const late = "ship,forge,2026-12-26 2:00 PM ET";
+  const more = {
+    "projects/late/about.md": note("status: in progress\nowner: forge\narea: areas/shop", late),
+    "projects/late-paused/about.md": note("status: paused\nowner: forge", late),
+    "projects/late-over/about.md": note("status: finished\nowner: forge", late),
+    "projects/backlog/late/about.md": note("status: in progress\nowner: forge", late),
+    "projects/late/part/about.md": note("status: in progress\nowner: forge", late),
+  };
+  const LATE = ["projects/late/about.md"];
+  const at = Date.parse("2026-12-27T03:00:00Z");
+  const run = async (from) => {
+    const w = await world();
+    w.store.sql.exec("UPDATE ws_project_meta SET v = ? WHERE k = 'since'", String(NOW));
+    for (const [path, body] of Object.entries(more)) await w.save(path, body);
+    w.store.facts.projectRows({}, everyone);
+    let next;
+    const work = () => (next = w.stalls.run(at));
+    const opened = w.openedBy(() => (from === "table" ? work() : w.fromNotes(work)));
+    return { next, stalls: w.stalls.stalls(), opened };
+  };
+  const table = await run("table");
+  assert.deepEqual(table.stalls.map((each) => each.path).sort(), LATE);
+  const notes = await run("notes");
+  assert.deepEqual(table, notes);
 });
