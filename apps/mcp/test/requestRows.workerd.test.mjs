@@ -44,6 +44,7 @@ const MOST_ROWS = {
   "one area's projects": 4_000,
   "one note's facts": 50,
   "the lifecycle check": 50,
+  "a moved project's links": 1_500,
   "a search": 1_400,
   "the bots page": 1_300,
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
@@ -108,6 +109,7 @@ export class WorkspaceStore extends Real {
       "one area's projects": () => client.facts({ ask: "areaProjects", area: "areas/a0", ...who }),
       "one note's facts": () => client.facts({ ask: "props", paths: ["projects/p3/about.md"], ...who }),
       "the lifecycle check": () => client.lifecycle.stale({ ...who }),
+      "a moved project's links": () => client.factRows({ ask: "moveLinks", sources: ["projects/p3/about.md"], names: ["about"], shared: ["about"], folders: ["projects/p3"] }),
       "a search": () => client.search([{ table: "notes_team_fts", match: '"note"', prefix: "", limit: 20 }]),
       "the bots page": () => client.botsState({ ...who, scorecards: true }),
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),

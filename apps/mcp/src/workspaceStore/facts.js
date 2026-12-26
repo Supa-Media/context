@@ -31,7 +31,8 @@ import { folderJobsAnswer } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { projectIdAsks } from "./projectIdFacts.js";
-import { projectIndex } from "./projectIndex.js";
+import { SWEEP_KEYS, projectIndex } from "./projectIndex.js";
+import { moveLinks, unreadNotes } from "./moveLinks.js";
 import { projectRows } from "./projectRows.js";
 import { projectSheets } from "./projectSheets.js";
 import { workspaceMailIndex } from "./mailIndex.js";
@@ -192,7 +193,9 @@ export function workspaceFacts(sql, objects) {
   const projectsRoot = () => jobsFor(() => true).jobs.projects ?? "projects";
   const isProject = (path) => path.endsWith("/about.md") && path.startsWith(`${projectsRoot()}/`);
   // Which notes hold a project id and each project's columns, kept as they change (`projectIndex.js`, SUPA-310, SUPA-474).
-  const index = projectIndex({ sql, objects, read, sheets, isProject });
+  const unread = unreadNotes(sql);
+  const index = projectIndex({ sql, objects, read, unread, sheets, isProject });
+  const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return {
@@ -226,12 +229,15 @@ export function workspaceFacts(sql, objects) {
      *   pointing at it by path and by bare name, unfiltered (the control plane's `nodeFacts.neighbors`).
      * - `jobs`: `{served, jobs, roots}`, which folder does each built-in job and the root folder names, unfiltered (the
      *   control plane's `folderJobsOf`), for the barrier's job lens once Convex's copy of the tree has stopped (SUPA-93).
+     * - `moveLinks`: `{links: {pointing, unparsed, shared, areas} | null}`, all a move's link rewrite needs, each looked
+     *   up in an index rather than from every note (`moveLinks.js`).
      * `{served: false}` when more changed than one ask reads.
      */
     rows(fields) {
       if (fields.ask === "jobs") return this.jobs(fields, () => true, () => true);
       if (fields.ask === "props") return { served: true, ...this.props({ paths: fields.paths }, () => true) };
       if (fields.ask === "candidates") return this.links({ sources: fields.sources, names: fields.names }, () => true);
+      if (fields.ask === "moveLinks") return { served: true, links: linksOfMove(fields) };
       if (fields.ask === "linking") return { served: true, linking: this.linking({ paths: fields.paths }) };
       if (fields.ask === "neighborRows") return this.neighborRows({ path: fields.path });
       const byPath = current();
@@ -386,4 +392,4 @@ export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", 
  * `nodeFacts.neighbors`, `nodeLinkSources.linking`), because
  * every caller judges each path itself. Never sent on a person's behalf by the gateway.
  */
-export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "neighborRows", "jobs"]);
+export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "neighborRows", "moveLinks", "jobs"]);

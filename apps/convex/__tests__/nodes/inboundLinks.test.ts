@@ -10,13 +10,15 @@
  *
  * Sabotage, each failing here or in `linkRepair.test.ts`: drop the queue's paths or either end of the ledger's from `movedNotes`; keep a followed relative link relative; drop a
  * file at an old name from the notes an `inbound` pass visits, in `visibleNoteKeys` or `linkCandidates`; write
- * `sub/a.md` for `./sub/a.md` (the app's moves).
+ * `sub/a.md` for `./sub/a.md` (the app's moves); ask the lookup for the old names alone, or drop a file at an old name
+ * from what it reads (`lookedUp`).
  */
 
 import { describe, expect, test } from "vitest";
-import { dirOf, indexByName, parseLinks, relativePath, resolveLink, type Link } from "@context/shared/src/links";
+import { dirOf, indexByName, looseName, parseLinks, relativePath, resolveLink, type Link } from "@context/shared/src/links";
 import { forwardPath, readForwarding, recordForwarding } from "../../../mcp/src/forwarding.js";
 import { rewriteReferences } from "../../functions/lib/fileOps/references";
+import { objectMoveLinks } from "../../functions/lib/nodes/objectFacts";
 import { loadPrivacyState } from "../../functions/lib/fileOps/privacyState";
 import type { FileStore } from "../../functions/lib/fileOps/store";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
@@ -28,7 +30,7 @@ const FOLDERS = ["2-areas", "2-areas/sub", "3-resources"];
 const NOTES = [...FOLDERS.map((folder) => `${folder}/about.md`), "2-areas/x.md", "2-areas/y.md", "2-areas/sub/s.md", "3-resources/z.md"];
 
 /** The tree's link facts over what `store` holds, so a pass reads only the notes they name, as in production. */
-function attachLinkFacts(store: MemoryStore) {
+function attachLinkFacts(store: MemoryStore, lookup = false) {
   const notes = async () => await Promise.all(noteKeys(store).map(async (key) => ({ key, links: parseLinks(await (await store.get(key))!.text()) })));
   const { treeListing } = store as unknown as { treeListing: object };
   const facts = {
@@ -45,6 +47,15 @@ function attachLinkFacts(store: MemoryStore) {
       unparsed: [],
     }),
     linking: async (paths: string[]) => paths.filter((path) => store.objects.has(path)),
+    // The workspace object's lookup (`moveLinks.js`), and no list of every file to fall back on.
+    ...(!lookup ? {} : {
+      list: async () => { throw new Error("the whole file list was asked for"); },
+      moveLinks: async (ask: { sources: string[]; names: string[]; shared: string[] }) => {
+        const wanted = new Set(ask.shared.map(looseName));
+        const shared = noteKeys(store).filter((key) => wanted.has(looseName(key.slice(key.lastIndexOf("/") + 1, -3))));
+        return { ...(await facts.links(ask)), shared, areas: [] };
+      },
+    }),
   };
   Object.defineProperty(store, "treeListing", { configurable: true, value: facts });
 }
@@ -72,7 +83,7 @@ async function run(seed: number) {
   const { chance, pick } = random(seed);
   const store = memoryStore() as MemoryStore & FileStore;
   store.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
-  if (seed % 2 === 0) attachLinkFacts(store);
+  if (seed % 2 === 0) attachLinkFacts(store, seed % 4 === 0);
   // The gateway records a move's forwarding behind its answer, so a pass can run first.
   const lateLedger = seed % 3 === 0;
   const at = [...NOTES]; // where each note is now, by its number
@@ -201,6 +212,65 @@ test("a note back at its old name since its folder moved is still read, so its l
   const renames = new Map(["s.md", "about.md"].map((name) => [`2-areas/sub/${name}`, `3-resources/sub/${name}`]));
   await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames, inbound: { queued: [] } });
   expect(await (await store.get("2-areas/sub/s.md"))!.text()).toBe("[about](3-resources/sub/about.md)\n");
+});
+
+describe("a pass that looks up what it needs", () => {
+  const renames = new Map([["2-areas/sub/about.md", "3-resources/sub/about.md"]]);
+  const found = { pointing: ["2-areas/x.md"], unparsed: [], shared: ["2-areas/about.md", "3-resources/sub/about.md"], areas: ["2-areas/y.md", "3-resources/about.md"] };
+  async function looked(moveLinks: () => Promise<unknown>) {
+    const store = memoryStore() as MemoryStore & FileStore;
+    store.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
+    store.seed("2-areas/x.md", "[a](2-areas/sub/about.md)\n");
+    for (const path of ["2-areas/y.md", "3-resources/about.md"]) store.seed(path, "---\narea: 2-areas/sub\n---\n");
+    const { treeListing } = store as unknown as { treeListing: object };
+    const asked: unknown[] = [];
+    const listed: unknown[] = [];
+    Object.defineProperty(store, "treeListing", {
+      configurable: true,
+      value: {
+        ...treeListing,
+        list: async (options: unknown) => (listed.push(options), await (treeListing as FileStore).list(options as never)),
+        linking: async () => [],
+        moveLinks: async (ask: unknown) => (asked.push(ask), await moveLinks()),
+      },
+    });
+    const rewrite = async (more = {}) => await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames, ...more });
+    return { store, asked, listed, rewrite, text: async (key: string) => await (await store.get(key))!.text() };
+  }
+
+  test("asks for the folder that moved, and follows a front note's area line, without the file list", async () => {
+    const f = await looked(async () => found);
+    expect(await f.rewrite()).toMatchObject({ notes: 2, capped: false, failed: [] });
+    expect(f.asked).toEqual([{ sources: ["2-areas/sub/about.md"], names: ["about"], shared: ["about"], folders: ["2-areas/sub"] }]);
+    expect(f.listed).toEqual([]);
+    expect(await f.text("2-areas/x.md")).toBe("[a](3-resources/sub/about.md)\n");
+    expect(await f.text("3-resources/about.md")).toContain("area: 3-resources/sub\n");
+    // Not a front note: no pass has followed its line.
+    expect(await f.text("2-areas/y.md")).toContain("area: 2-areas/sub\n");
+  });
+
+  test("takes only the notes an earlier pass left", async () => {
+    const f = await looked(async () => found);
+    expect(await f.rewrite({ only: ["3-resources/about.md"] })).toMatchObject({ notes: 1 });
+    expect(await f.text("2-areas/x.md")).toBe("[a](2-areas/sub/about.md)\n");
+  });
+
+  test.each([["is not sure", async () => null], ["fails", async () => { throw new Error("away"); }]])("lists where the lookup %s", async (_, moveLinks) => {
+    const f = await looked(moveLinks);
+    expect(await f.rewrite()).toMatchObject({ capped: false });
+    expect(f.listed.length).toBeGreaterThan(0);
+    expect(await f.text("2-areas/x.md")).toBe("[a](3-resources/sub/about.md)\n");
+  });
+
+  test("an answer that is not one is no answer", async () => {
+    const ask = { sources: [], names: [], shared: [], folders: [] };
+    const answers = async (answer: Record<string, unknown>) => await objectMoveLinks(async () => answer, ask);
+    expect(await answers({ served: true, links: found })).toEqual(found);
+    expect(await answers({ served: false })).toBeNull();
+    expect(await answers({ served: true, links: null })).toBeNull();
+    expect(await answers({ served: true, links: { ...found, areas: undefined } })).toBeNull();
+    expect(await objectMoveLinks(null, ask)).toBeNull();
+  });
 });
 
 describe("a relative link", () => {
