@@ -16,7 +16,7 @@
 
 // The placing itself is a contract Tex's code reads too (`packages/shared/src/texContract/objectPlace.cjs`).
 import { objectByName } from "../../../packages/shared/src/texContract/objectPlace.cjs";
-export { OBJECT_LOCATION, objectByName, objectIdOf } from "../../../packages/shared/src/texContract/objectPlace.cjs";
+export { OBJECT_LOCATION, objectByName, objectById, objectIdOf } from "../../../packages/shared/src/texContract/objectPlace.cjs";
 
 /**
  * The live-typing room or activity room keyed `key`, under a name placed in

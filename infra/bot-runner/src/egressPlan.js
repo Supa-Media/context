@@ -51,7 +51,7 @@ export function egressPlan(run) {
   const intercepts = secrets.map((secret) => ({ kind: "inject", protocol: "https", host: secret.host, props: { ...secret } }));
   if (network === "allowlist") {
     const listed = (Array.isArray(environment.hosts) ? environment.hosts : []).map(hostOf).filter((host) => host !== null);
-    if (Array.isArray(environment.repos) && environment.repos.length > 0) listed.push("github.com");
+    if (Array.isArray(environment.repos) && environment.repos.length > 0) listed.push("github.com", "api.github.com");
     const allowed = [];
     for (const host of listed) {
       // A secret's host keeps its injecting handler, and a wildcard covering one never shadows it (hosts go first).
@@ -59,6 +59,12 @@ export function egressPlan(run) {
       allowed.push(host);
     }
     for (const protocol of ["https", "http"]) for (const host of allowed) intercepts.push({ kind: "allow", protocol, host, props: { host, protocol } });
+  } else if (network === "full" && Array.isArray(environment?.repos) && environment.repos.length > 0) {
+    // Full network stays open; these passthroughs only route GitHub API calls through the per-runner cache and
+    // observe writes made by git over github.com.
+    for (const host of ["github.com", "api.github.com"]) {
+      if (!secrets.some((secret) => secret.host === host)) intercepts.push({ kind: "allow", protocol: "https", host, props: { host, protocol: "https" } });
+    }
   }
   const dropped = Math.max(0, intercepts.length - MAX_INTERCEPTS);
   return { network, enableInternet: network === "full", intercepts: intercepts.slice(0, MAX_INTERCEPTS), dropped };
@@ -68,8 +74,12 @@ export function egressPlan(run) {
  * Registers the plan on `box` (`box.js`) before it starts. Hostnames first, in the plan's order, so each secret's host
  * is held by its own handler.
  */
-export function registerEgress(box, plan) {
-  for (const intercept of plan.intercepts) box.route(intercept);
+export function registerEgress(box, plan, github = {}) {
+  for (const intercept of plan.intercepts) {
+    const props = ["github.com", "api.github.com"].includes(intercept.host)
+      ? { ...intercept.props, ...github } : intercept.props;
+    box.route({ ...intercept, props });
+  }
 }
 
 const refuse = () => new Response("Refused by the bot's environment.", { status: 403 });

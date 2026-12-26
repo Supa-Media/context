@@ -82,13 +82,13 @@ export async function park(container, storage, run, kept, now = Date.now()) {
  * Opens the run's box: the warm one when it may take this run, otherwise as a cold run does (any running box
  * destroyed first, since intercepts are registered before a start). `{restored, warm, note}`.
  */
-export async function openBox(container, storage, plan, instance, now = Date.now()) {
+export async function openBox(container, storage, plan, instance, now = Date.now(), github = {}) {
   const warm = (await storage.get("warm")) ?? null;
   await storage.delete("warm");
   if (container.running && warm !== null && warm.until > now && warm.shape === shapeOf(plan, instance) && (await boxIsCurrent(container, storage))) {
     try {
       if ((await exitOf(container, checkCommand(warm.id))) === 0) {
-        registerEgress(container, plan);
+        registerEgress(container, plan, github);
         return { restored: true, warm: true, note: null };
       }
     } catch {
@@ -97,7 +97,7 @@ export async function openBox(container, storage, plan, instance, now = Date.now
   }
   if (container.running) await container.destroy().catch(() => null);
   if (container.running) throw Error("Previous container still running");
-  const opened = await openWorkspace(container, storage, { enableInternet: plan.enableInternet, instance, beforeStart: async () => registerEgress(container, plan) });
+  const opened = await openWorkspace(container, storage, { enableInternet: plan.enableInternet, instance, beforeStart: async () => registerEgress(container, plan, github) });
   return { ...opened, warm: false };
 }
 

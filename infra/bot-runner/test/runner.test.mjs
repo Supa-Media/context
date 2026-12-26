@@ -4,6 +4,7 @@ import test from "node:test";
 import { askOf } from "../src/asks.js";
 import { BATCH_MS, MAX_QUEUE, PAUSED_RECHECK_MS, charge, deliveryRoute, enqueue, errorOf, freshLedger, ledgerFor, nextAlarm, raise, statusOf, usageCost } from "../src/ledger.js";
 import { helperAgentsOf, loginFailedOf, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, promptOf, runCommand } from "../src/scripts.js";
+import { GITHUB_ALLOWANCE } from "../src/prompts.js";
 
 const deliver = (extra = {}) => JSON.stringify({ workspaceId: "ws_1", bot: "tex-worker", owner: "@ada", botName: "Tex Worker", item: { type: "mail", note: "a/mail/ada.md" }, urgent: true, ...extra });
 
@@ -94,9 +95,11 @@ test("the orchestrator hands every ask but a person's to a helper and does no ot
   assert.match(prompt, /Start all of them before you wait on any/);
   assert.match(prompt, /Do not do the work of an ask that is not a person's message yourself/);
   assert.match(prompt, /mail that arrives now comes to you there/);
+  assert.ok(prompt.includes(GITHUB_ALLOWANCE));
   const agents = JSON.parse(helperAgentsOf("Tex Worker"));
   assert.match(agents.helper.prompt, /exactly one ask/);
   assert.match(agents.helper.prompt, /do not write MEMORY\.md/i);
+  assert.ok(agents.helper.prompt.includes(GITHUB_ALLOWANCE));
   assert.match(runCommand().join(" "), /--agents "\$AGENTS"/);
 });
 

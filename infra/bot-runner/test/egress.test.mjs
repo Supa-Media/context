@@ -19,12 +19,90 @@ import { prepareErrorOf, runCommand, runEnvOf } from "../src/scripts.js";
 register("./stubs/loader.mjs", import.meta.url);
 const { BotRunner } = await import("../src/runner.js");
 const { AllowHost, InjectSecrets } = await import("../src/egress.js");
+const { createGithubState, githubFetch } = await import("../src/githubCalls.js");
 
 const MODEL = { host: "api.anthropic.com", header: "Authorization", value: "Bearer sk-ant-oat01-" + "m".repeat(40) };
 const GRANT = { host: "mcp.example.invalid", header: "Authorization", value: "Bearer cat_" + "g".repeat(64) };
 const NET = { host: "registry.npmjs.org", header: "Authorization", value: "Bearer net-" + "n".repeat(30) };
 const ENVIRONMENT = { network: "allowlist", hosts: ["registry.npmjs.org", "*.pypi.org", "api.anthropic.com"], repos: ["acme/site"], setup: "npm ci", variables: { NODE_ENV: "production" } };
 const run = (extra = {}) => ({ model: "claude-sonnet-5-5", mcpUrl: "https://mcp.example.invalid/mcp", env: { CLAUDE_CODE_OAUTH_TOKEN: "placeholder-injected", CONTEXT_TOKEN: "placeholder-injected" }, secrets: [MODEL, GRANT, NET], environment: ENVIRONMENT, ...extra });
+
+test("GitHub cache separates runs and Accept headers, caches only 200, and clears on writes", async () => {
+  let calls = 0;
+  const props = { state: createGithubState(), runKey: "run-a", cacheEnabled: true, reserveMode: "off" };
+  const fetcher = async () => new Response(String(++calls), { status: 200 });
+  const get = (accept = "application/vnd.github+json") => new Request("https://api.github.com/repos/acme/app", { headers: { accept } });
+  assert.equal(await (await githubFetch(get(), props, fetcher)).text(), "1");
+  assert.equal(await (await githubFetch(get(), props, fetcher)).text(), "1");
+  assert.equal(await (await githubFetch(get("application/json"), props, fetcher)).text(), "2");
+  assert.equal(await (await githubFetch(get(), { ...props, runKey: "run-b" }, fetcher)).text(), "3");
+  await githubFetch(new Request("https://api.github.com/repos/acme/app", { method: "POST" }), props, fetcher);
+  assert.equal(await (await githubFetch(get(), props, fetcher)).text(), "5");
+  assert.equal(calls, 5);
+});
+
+test("GitHub cache never stores errors or non-200 answers, and bypasses search, GraphQL and rate_limit", async () => {
+  let calls = 0;
+  const props = { state: createGithubState(), runKey: "run", cacheEnabled: true, reserveMode: "off" };
+  const fetcher = async (request) => {
+    calls += 1;
+    if (new URL(request.url).pathname === "/repos/acme/fail") throw new Error("temporary");
+    return new Response("ok", { status: 403 });
+  };
+  const failed = new Request("https://api.github.com/repos/acme/fail");
+  await assert.rejects(githubFetch(failed, props, fetcher), /temporary/);
+  await assert.rejects(githubFetch(failed, props, fetcher), /temporary/);
+  for (const path of ["/search/issues?q=x", "/graphql", "/rate_limit"]) {
+    const request = new Request(`https://api.github.com${path}`);
+    await githubFetch(request, props, fetcher);
+    await githubFetch(request, props, fetcher);
+  }
+  assert.equal(calls, 8);
+});
+
+test("GitHub reservation is log-only by default, passes writes and bypass resources, and enforces the unknown-run cap only when on", async () => {
+  let calls = 0;
+  const props = { state: createGithubState(), runKey: "run", cacheEnabled: false, reserveMode: "log" };
+  const fetcher = async () => {
+    calls += 1;
+    return new Response("ok", { status: 200, headers: { "x-ratelimit-remaining": "10", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600) } });
+  };
+  for (let i = 0; i < 31; i += 1) await githubFetch(new Request("https://api.github.com/repos/acme/app/actions/runs/100"), props, fetcher);
+  assert.equal(calls, 31, "log mode never refuses");
+  const strict = { ...props, state: createGithubState(), reserveMode: "on" };
+  for (let i = 0; i < 30; i += 1) await githubFetch(new Request("https://api.github.com/repos/acme/app/actions/runs/200"), strict, fetcher);
+  const capped = await githubFetch(new Request("https://api.github.com/repos/acme/app/actions/runs/200"), strict, fetcher);
+  assert.equal(capped.status, 429);
+  const write = await githubFetch(new Request("https://api.github.com/repos/acme/app", { method: "POST" }), strict, fetcher);
+  assert.equal(write.status, 200);
+  const search = await githubFetch(new Request("https://api.github.com/search/issues?q=x"), strict, fetcher);
+  assert.equal(search.status, 200);
+  assert.equal(calls, 63);
+});
+
+test("GitHub reservation learns pull request head checks and keeps unknown check reads capped", async () => {
+  const props = { state: createGithubState(), runKey: "run", cacheEnabled: false, reserveMode: "on" };
+  const headers = { "x-ratelimit-remaining": "10", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600) };
+  const fetcher = async (request) => {
+    const path = new URL(request.url).pathname;
+    if (path.endsWith("/pulls/4/commits")) return Response.json([{ sha: "abc123" }], { headers });
+    if (path.endsWith("/commits/abc123/check-runs")) return Response.json({ check_runs: [{ id: 77 }] }, { headers });
+    return Response.json({ id: 77 }, { headers });
+  };
+  await githubFetch(new Request("https://api.github.com/repos/acme/app/pulls/4/commits"), props, fetcher);
+  await githubFetch(new Request("https://api.github.com/repos/acme/app/commits/abc123/check-runs"), props, fetcher);
+  assert.equal((await githubFetch(new Request("https://api.github.com/repos/acme/app/check-runs/77"), props, fetcher)).status, 200);
+  for (let i = 0; i < 30; i += 1) await githubFetch(new Request(`https://api.github.com/repos/acme/app/check-runs/${100 + i}`), props, fetcher);
+  assert.equal((await githubFetch(new Request("https://api.github.com/repos/acme/app/check-runs/999"), props, fetcher)).status, 429);
+});
+
+test("GitHub allowlist writes invalidate runner answers", async () => {
+  const routes = [];
+  registerEgress({ route: (route) => routes.push(route) }, egressPlan(run()), { runnerKey: "runner", runKey: "run", cacheEnabled: true, reserveMode: "off" });
+  const github = routes.find((route) => route.host === "github.com" && route.protocol === "https");
+  assert.equal(github.props.runnerKey, "runner");
+  assert.equal(github.props.runKey, "run");
+});
 
 test("allowlist: closed, secrets' hosts first, then each listed host and github.com let through on both protocols", () => {
   const plan = egressPlan(run());
@@ -37,8 +115,10 @@ test("allowlist: closed, secrets' hosts first, then each listed host and github.
       "inject https registry.npmjs.org",
       "allow https *.pypi.org",
       "allow https github.com",
+      "allow https api.github.com",
       "allow http *.pypi.org",
       "allow http github.com",
+      "allow http api.github.com",
     ],
   );
   assert.deepEqual(plan.intercepts[0].props, MODEL);
@@ -56,10 +136,12 @@ test("none: closed but for the secrets' hosts; full and no environment: open, wi
   const none = egressPlan(run({ environment: { ...ENVIRONMENT, network: "none" } }));
   assert.equal(none.enableInternet, false);
   assert.deepEqual(none.intercepts.map((each) => each.host), ["api.anthropic.com", "mcp.example.invalid", "registry.npmjs.org"]);
-  for (const open of [egressPlan(run({ environment: { ...ENVIRONMENT, network: "full" } })), egressPlan(run({ environment: null }))]) {
-    assert.equal(open.enableInternet, true);
-    assert.deepEqual(open.intercepts.map((each) => each.kind), ["inject", "inject", "inject"]);
-  }
+  const full = egressPlan(run({ environment: { ...ENVIRONMENT, network: "full" } }));
+  assert.equal(full.enableInternet, true);
+  assert.deepEqual(full.intercepts.map((each) => each.kind), ["inject", "inject", "inject", "allow", "allow"]);
+  const noEnvironment = egressPlan(run({ environment: null }));
+  assert.equal(noEnvironment.enableInternet, true);
+  assert.deepEqual(noEnvironment.intercepts.map((each) => each.kind), ["inject", "inject", "inject"]);
 });
 
 test("malformed secrets are dropped, a host keeps its first, and the intercepts stay under Cloudflare's ceiling", () => {
@@ -245,7 +327,7 @@ test("a full environment starts with the internet open and only the secrets inte
   const { runner, order } = world({ run: run({ environment: { ...ENVIRONMENT, network: "full" } }) });
   await runner.start();
   assert.deepEqual(order.find(([kind]) => kind === "start")[1], { enableInternet: true });
-  assert.equal(order.filter(([kind]) => kind === "https" || kind === "http").length, 3);
+  assert.equal(order.filter(([kind]) => kind === "https" || kind === "http").length, 5);
 });
 
 test("a skipped environment tells its person why", async () => {
