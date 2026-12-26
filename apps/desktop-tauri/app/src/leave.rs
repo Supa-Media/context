@@ -7,16 +7,20 @@
 /// first asks for one after that aborts the process, so a request to the server
 /// that began as the app quit became "Context quit unexpectedly". All that has
 /// to be kept is on the disk before this is called.
+///
+/// Windows needs nothing else: `std::process::exit` is `ExitProcess` there,
+/// which runs no `atexit` handler. A C `exit` would run AWS-LC's and abort, so
+/// the test below holds on Windows too.
 pub fn now(code: i32) -> ! {
     use std::io::Write;
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();
-    #[cfg(any(unix, windows))]
+    #[cfg(unix)]
     // SAFETY: `_exit` takes a number, touches no memory of ours and never returns.
     unsafe {
         libc::_exit(code)
     }
-    #[cfg(not(any(unix, windows)))]
+    #[cfg(not(unix))]
     std::process::exit(code)
 }
 
