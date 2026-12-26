@@ -82,6 +82,16 @@ test("it is the page's own list, each ask with its facts", async () => {
   assert.equal(tent.facts.age_days, 0);
 });
 
+test("an ask still says its words with more than ten newer messages under it", async () => {
+  const w = await office();
+  const later = Array.from({ length: 12 }, (_, n) => line(at(10 + n), "planner", "role:pos-1", `Nudge ${n}.`, { re: at(2) })).join("\n");
+  await w.space.put(idOf(1), w.notes[MAIL].replace("Still waiting.\n", `Still waiting.\n${later}\n`));
+  const tent = w.list(ADA).you.find((ask) => ask.topic === "Tent");
+  assert.ok(tent.facts.messages > 10, "the ask is past the newest ten");
+  assert.equal(tent.facts.last_text, "Nudge 11.");
+  assert.equal(tent.facts.asked, "See projects/tent/ first, and FAIR-9.");
+});
+
 test("the projects an ask names say whether they are finished, by id and by folder", async () => {
   const mine = (await office()).list(ADA);
   const work = (topic) => mine.you.find((ask) => ask.topic.startsWith(topic)).facts.work.map(({ id, finished }) => [id, finished]);

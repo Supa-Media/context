@@ -31,7 +31,7 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { isFinished } from "../ownedProjects.js";
 import { serveMailRowAsk, standing } from "../mailRows/reads.js";
 import { mailReader } from "../mailRows/reader.js";
-import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
+import { MAIL_ROW_TABLES as T, seqOf } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
 import { assistantsOf, cardsIn } from "./looks.js";
 import { readerNamed } from "./named.js";
@@ -115,13 +115,18 @@ function wordsOf(said) {
   return line.length <= MAX_ASKED ? line : `${line.slice(0, MAX_ASKED - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`;
 }
 
+/** The ask's own message, looked up by when it was asked: any number of newer ones may have been written under it. */
+function askedIn(store, thread, at) {
+  return all(store.sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND archived IS ? AND seq >= ? AND seq < ? AND at = ? ORDER BY mail_kind = 'ask' DESC, seq LIMIT 1`, thread.id, thread.archived, seqOf(at), seqOf(at + 1), at))[0]?.text;
+}
+
 /** Each ask with its facts. Every note a fact came from is added to `notes`, which the gateway judges again. */
 function withFacts(store, judge, answer, now, person) {
   const asks = SECTIONS.flatMap((section) => answer[section]);
   const read = asks.map((ask) => {
     const thread = threadOf(store, judge, ask);
     if (thread?.copy) answer.notes[thread.copy] = thread.copy;
-    const said = thread === null ? [] : all(store.sql.exec(`SELECT text, at FROM ${T.messages} WHERE thread = ? AND archived IS ? ORDER BY seq DESC LIMIT ?`, thread.id, thread.archived, READ_MESSAGES));
+    const said = thread === null ? [] : all(store.sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND archived IS ? ORDER BY seq DESC LIMIT ?`, thread.id, thread.archived, READ_MESSAGES));
     return { thread, said, named: namedIn([ask.topic ?? "", ask.note, ...said.map((row) => row.text)].join("\n")) };
   });
   const workOf = projectsFor(store, judge, read.map((each) => each.named), answer.notes);
@@ -132,7 +137,7 @@ function withFacts(store, judge, answer, now, person) {
       last_at: thread?.last_at ?? null,
       last_from: thread?.last_from ?? null,
       messages: thread?.count ?? null,
-      ...(answer.you.includes(ask) && ask.with_tex !== true ? { asked: wordsOf(said.find((row) => row.at === ask.since)?.text) } : {}),
+      ...(answer.you.includes(ask) && ask.with_tex !== true ? { asked: thread === null ? null : wordsOf(askedIn(store, thread, ask.since)) } : {}),
       last_text: said.length > 1 ? excerptOf(said[0].text) : null,
       asker_waiting: thread === null ? null : standing(thread, now).state === "waiting",
       asker_gone: ask.from === null ? null : answer.people[ask.from]?.kind === "app" || (thread !== null && hasLeft(store, thread.note_id, ask.from)),
