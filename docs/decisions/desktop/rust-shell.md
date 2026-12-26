@@ -89,3 +89,8 @@ closed the recording, saved and swapped in an update, and after Tauri's own
 cleanup. Going back to `std::process::exit`, or letting `App::run` end the
 process, brings the abort back. Held by `leave::tests::no_exit_handler_runs`, and
 for a real Quit on a Mac by `packaging/quit-mac.sh`.
+
+Windows stays on `std::process::exit`. There it is `ExitProcess`, which runs no
+`atexit` handler, and AWS-LC's is one (checked 2026-12-26: 500 of 500 exits
+under load were clean that way, and 498 of 500 aborted through C `exit`). The
+same test holds it on Windows.

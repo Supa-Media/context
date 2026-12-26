@@ -66,3 +66,7 @@ rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.18", default-features = false }
 tauri-winrt-notification = "0.8"
+
+# For `leave`'s test.
+[target.'cfg(windows)'.dev-dependencies]
+libc = "0.2"
