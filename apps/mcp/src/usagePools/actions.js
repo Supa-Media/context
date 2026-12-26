@@ -26,13 +26,13 @@ function setPool(state, { pool }) {
   if (!isId(account)) return { error: "pool.account is the environment's account slot (account-1) or own, never a login." };
   const models = pool.models ?? old?.models ?? [];
   if (!Array.isArray(models) || models.length > 20 || !models.every(validUsageModel)) return { error: "pool.models is a list of model names." };
-  const allowedBots = pool.allowed_bots ?? old?.allowedBots ?? [];
-  if (!ids(allowedBots)) return { error: "pool.allowed_bots is a list of bot names." };
-  if (pool.price_usd !== undefined && !amount(pool.price_usd)) return { error: "pool.price_usd is a number of dollars a month." };
+  const allowedBots = pool.bots ?? old?.allowedBots ?? [];
+  if (!ids(allowedBots)) return { error: "pool.bots is a list of the bot names that may use it." };
+  if (pool.price !== undefined && !amount(pool.price)) return { error: "pool.price is a number of dollars a month." };
   for (const key of ["free", "personal", "enabled"]) if (pool[key] !== undefined && typeof pool[key] !== "boolean") return { error: `pool.${key} is true or false.` };
   const next = {
     id: pool.id, harness, account, models, allowedBots,
-    priceUsd: pool.price_usd ?? old?.priceUsd ?? null,
+    priceUsd: pool.price ?? old?.priceUsd ?? null,
     free: pool.free ?? old?.free ?? false,
     personal: pool.personal ?? old?.personal ?? false,
     enabled: pool.enabled ?? old?.enabled ?? true,

@@ -236,11 +236,6 @@ const ACTIONS = {
       summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one; leave the ones they must decide, close settled ones, reopen one still needed, put theirs off until a time, and teach a standing rule for a kind of ask.",
       take: plain,
     },
-    usage_pools: {
-      tool: "usage_pools",
-      summary: "Keep the company's AI plans and bot model ratings, suggest which plan each bot should run on, and apply or stop it (op list, set, read, remove, rate, plan, what_if, apply, clear, kill); Finance's.",
-      take: plain,
-    },
     mail_pins: {
       tool: "mail_pins",
       summary: "List the chats this person pinned to the top of Agent Mail, or pin or unpin one (chat: a position, a @handle, a bot or a mail note; section puts it under a heading of their own instead), or mark a thread unread.",
@@ -249,6 +244,11 @@ const ACTIONS = {
     data_sync: {
       tool: "data_sync",
       summary: "Start or restart a Fetch from a URL source's hourly sync (op arm, about: its about.md), or read its status (op status); owners and editors.",
+      take: plain,
+    },
+    usage_pools: {
+      tool: "usage_pools",
+      summary: "Keep the company's AI plans and bot model ratings, suggest which plan each bot should run on, and apply or stop it (op list, set, read, remove, rate, plan, what_if, apply, clear, kill); Finance's.",
       take: plain,
     },
     pair_device: {

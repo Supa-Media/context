@@ -90,8 +90,8 @@ test("with the flag off, or from someone who is not an owner, nothing is written
 test("pools, ratings and readings are saved, planned and listed through manage", async () => {
   const { bucket, restore } = await setUp();
   try {
-    await ok({ op: "set", pool: { id: "claude-main", harness: "claude-code", account: "account-1", models: ["opus"], allowed_bots: ["ledger"] } });
-    await ok({ op: "set", pool: { id: "codex-pro", harness: "codex", account: "account-1", models: ["astra"], allowed_bots: ["ledger"] } });
+    await ok({ op: "set", pool: { id: "claude-main", harness: "claude-code", account: "account-1", models: ["opus"], bots: ["ledger"] } });
+    await ok({ op: "set", pool: { id: "codex-pro", harness: "codex", account: "account-1", models: ["astra"], bots: ["ledger"] } });
     await ok({ op: "rate", bot: "ledger", model: "opus" });
     await ok({ op: "rate", bot: "ledger", model: "astra" });
     await ok({ op: "read", pool: "claude-main", window: "week", left_percent: 2, reset_at: RESET, points_per_hour: 1 });
@@ -145,7 +145,7 @@ test("a rate is measured only from two readings an hour apart before one reset",
 
 test("a failed probe or the kill switch assigns nothing", async () => {
   const state = changed([
-    ["set", { pool: { id: "a", harness: "codex", models: ["astra"], allowed_bots: ["ledger"] } }],
+    ["set", { pool: { id: "a", harness: "codex", models: ["astra"], bots: ["ledger"] } }],
     ["rate", { bot: "ledger", model: "astra" }],
     ["read", { pool: "a", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 }],
   ]);
@@ -211,7 +211,7 @@ async function start(store, { flags = [USAGE_FLAG], body = {} } = {}) {
 
 async function assigned(store, { harness, account, model }) {
   const state = changed([
-    ["set", { pool: { id: "chosen", harness, account, models: [model], allowed_bots: ["ledger"] } }],
+    ["set", { pool: { id: "chosen", harness, account, models: [model], bots: ["ledger"] } }],
     ["rate", { bot: "ledger", model }],
     ["read", { pool: "chosen", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 }],
   ]);
