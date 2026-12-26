@@ -161,6 +161,8 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
   const { sql } = store;
   for (const statement of SCHEMA) sql.exec(statement);
   const pending = new Set();
+  // THROWAWAY (SUPA-254 seat-path test): why a wake was or was not asked for. Codes and counts only.
+  const why = (reason, extra = {}) => console.log(JSON.stringify({ event: "seat_wake", reason, ...extra }));
   let scheduled = false;
 
   function drain() {
@@ -200,7 +202,7 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
       fresh = index >= 0 ? lines.slice(index + 1) : Number.isFinite(seenAt) ? lines.filter((line) => Date.parse(line.at) > seenAt) : [];
     }
     fresh = fresh.slice(-MAX_LINES);
-    if (fresh.length === 0 || !enabled()) return [];
+    if (fresh.length === 0 || !enabled()) { why("no_fresh_lines"); return []; }
     let seats = null;
     const byOwner = new Map();
     for (const line of fresh) {
@@ -211,15 +213,15 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
       if (targets.length === 0) continue;
       if (typeof line.from !== "string" || line.from.toLowerCase() === "tex") continue;
       seats ??= texSeats(store);
-      if (seats.size === 0) continue;
+      if (seats.size === 0) { why("no_seats"); continue; }
       const savedBy = seatLineSaver(store.sql, noteId, seatLineKey(noteText, line));
-      if (savedBy === null) continue;
+      if (savedBy === null) { why("no_saver"); continue; }
       const writer = savedBy;
-      if (savedBy !== null && !handlesKept(store.sql).some((each) => each.account === savedBy)) continue;
+      if (savedBy !== null && !handlesKept(store.sql).some((each) => each.account === savedBy)) { why("saver_not_member"); continue; }
       for (const [owner, ids] of seats) {
-        if (!targets.some((id) => ids.has(id))) continue;
+        if (!targets.some((id) => ids.has(id))) { why("not_addressed_to_seat"); continue; }
         // Tex's inbox already has this ask (#1845): do not wake Tex a second time for it.
-        if (inboxTakes(store, line, owner, noteId)) continue;
+        if (inboxTakes(store, line, owner, noteId)) { why("inbox_takes"); continue; }
         const held = byOwner.get(owner) ?? { since: lineAt, asks: [] };
         held.since = Math.min(held.since, lineAt);
         held.asks.push({ at: line.at, from: line.from, writer });
@@ -236,10 +238,12 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
     for (const { owner, path, since, asks } of found) {
       try {
         const answer = await ask(id, path, owner, since, asks);
+        why(answer === null ? "control_plane_refused" : "control_plane_kept", { asks: asks.length });
         if (answer === null) continue;
         await wake(answer.owner, answer.mailboxId);
         woke.push(owner);
       } catch (error) {
+        why("error", { error: String(error?.name ?? "error").slice(0, 40) });
         log(String(error?.name ?? "error"));
       }
     }
