@@ -122,6 +122,10 @@ function deviceStore(): KeyValueStore {
         return null;
       }
     },
+    getOrThrow: async (key) => {
+      if (copy !== null && isKept(key)) await copy.ready();
+      return storage.getItem(key) ?? copy?.heldBack.get(key) ?? null;
+    },
     set: async (key, value) => {
       // Deliberately unguarded — see the file comment. A quota failure has to
       // reach the caller, because for the outbox it means "this is not written

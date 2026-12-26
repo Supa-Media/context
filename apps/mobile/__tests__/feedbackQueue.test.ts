@@ -84,6 +84,30 @@ describe("the report's own rules", () => {
 });
 
 describe("sending, and keeping what cannot go", () => {
+  test("a failed queue read cannot replace reports already stored", async () => {
+    await queue.enqueue(draft("kept"));
+    const read = jest.spyOn(storeModule.__store, "get");
+    read.mockImplementation(async (key) => {
+      if (key === "context.feedback.queue.v1") throw new Error("read failed");
+      return null;
+    });
+    await expect(queue.enqueue(draft("new"))).rejects.toThrow("read failed");
+    read.mockRestore();
+    expect(await queue.queuedCount()).toBe(1);
+  });
+
+  test("a failed write cannot strip existing report attachments", async () => {
+    const shot = { base64: "AQ==", contentType: "image/jpeg" };
+    await queue.enqueue(draft("kept", { screenshot: shot }));
+    const set = jest.spyOn(storeModule.__store, "set");
+    set.mockRejectedValueOnce(new Error("storage full"));
+    await expect(queue.enqueue(draft("new"))).rejects.toThrow("storage full");
+    set.mockRestore();
+    await queue.drainQueue(NOON);
+    expect(mockSent).toHaveLength(1);
+    expect(mockSent[0]?.screenshot).toBeDefined();
+  });
+
   test("online, it goes at once and nothing is left waiting", async () => {
     const outcome = await queue.submit(draft("a"), { online: true, now: NOON });
     expect(outcome).toEqual({ kind: "sent", code: "FB-7F2C9A" });

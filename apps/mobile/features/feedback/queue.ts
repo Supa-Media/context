@@ -40,13 +40,11 @@ const listeners = new Set<Listener>();
 type QueuedReport = FeedbackDraft & { session?: string };
 
 async function readQueue(): Promise<QueuedReport[]> {
-  try {
-    const raw = await openStore().get(QUEUE_KEY);
-    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as QueuedReport[]) : [];
-  } catch {
-    return [];
-  }
+  const store = openStore();
+  const raw = await (store.getOrThrow ?? store.get)(QUEUE_KEY);
+  const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error("Invalid feedback queue");
+  return parsed as QueuedReport[];
 }
 
 function belongsTo(item: QueuedReport, session: string): boolean {
@@ -70,16 +68,7 @@ async function writeQueue(queue: QueuedReport[], session: string): Promise<void>
   if (queue.length === 0) {
     await store.remove(QUEUE_KEY);
   } else {
-    try {
-      await store.set(QUEUE_KEY, JSON.stringify(queue));
-    } catch {
-      // Usually the storage quota, and the screenshot is what fills it. Keep
-      // every message; drop the pictures rather than the reports.
-      await store.set(
-        QUEUE_KEY,
-        JSON.stringify(queue.map(({ screenshot: _dropped, ...rest }) => rest)),
-      );
-    }
+    await store.set(QUEUE_KEY, JSON.stringify(queue));
   }
   tell(queue.filter((item) => belongsTo(item, session)).length);
 }
