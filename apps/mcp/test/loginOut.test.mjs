@@ -107,6 +107,8 @@ test("a run that is over, its computer unmarked, or its approval gone uses no lo
     "stopped in the app": (w) => w.computers.stop("ledger"),
     unmarked: (w) => void w.machines.set("mch_nora", { dedicated: false }),
     "unmarked and marked again": (w) => (w.machines.set("mch_nora", { dedicated: false }), void w.machines.set("mch_nora", { dedicated: true })),
+    // SABOTAGE: ask `dedicatedTo` in place of `takesLogins` in `standing` → this one goes on.
+    "its computer says it is a Mac after all": (w) => void w.machines.seen("mch_nora", { facts: { ...w.machines.get("mch_nora").facts, os: "macos" } }),
     disconnected: (w) => void w.machines.remove("mch_nora"),
     "approval taken back": (w) => void w.machines.logins.withdraw("user_nora", "ledger"),
     "another version approved since": (w) => void w.machines.logins.approve("user_nora", "ledger", "a".repeat(64)),
@@ -134,7 +136,7 @@ test("another run, bot, person or workspace gets the same answer as no run at al
   assert.equal(await code({ runId: "run_none" }), "unknown_run");
   assert.equal(await code({ runGrant: `${TOKEN}nora.99` }), "unknown_run", "the same bot's other run's grant");
   const session = { workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger", flags: FLAGS };
-  for (const [what, more] of Object.entries({ "another person": { actorUserId: "user_ade" }, "another bot": { actorClientId: "context_bot_runner_other" }, "the person's own app": { actorClientId: "context_console" }, "another workspace": { workspaceId: "ws_other" }, "the switch off": { flags: FLAGS.slice(0, 2) }, "kept computers off": { flags: FLAGS.filter((flag) => flag !== "bots.dedicated-computers") } })) {
+  for (const [what, more] of Object.entries({ "another person": { actorUserId: "user_ade" }, "another bot": { actorClientId: "context_bot_runner_other" }, "the person's own app": { actorClientId: "context_console" }, "another workspace": { workspaceId: "ws_other" }, "the switch off": { flags: FLAGS.filter((flag) => flag !== "bots.computer-logins") }, "kept computers off": { flags: FLAGS.filter((flag) => flag !== "bots.dedicated-computers") } })) {
     assert.equal(await code({}, { resolve: async () => ({ ...session, ...more }) }), "unknown_run", what);
   }
 });

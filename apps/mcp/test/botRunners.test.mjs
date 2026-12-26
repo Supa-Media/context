@@ -21,7 +21,7 @@ import { FACTS, machineWorld } from "./machineWorld.mjs";
 import { card, FLAGS, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
 
 const NODE_FACTS = { ...FACTS, whenRule: true, botRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true };
-const ON = [...FLAGS, "bots.own-computers"];
+const ON = FLAGS;
 const TOKEN = `synthetic-${"x".repeat(40)}`;
 function jwt(label) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -142,7 +142,7 @@ test("a server nothing is signed in on is offered for the tools its person's env
   const s = await setup({
     lines: COMPUTER,
     environment: environmentNote(),
-    computers: { srv: { patch: kept, facts: server }, old: { patch: kept, facts: { ...server, loginForwarder: false } }, bare: { patch: kept, facts: { ...server, tools: [{ ...tools[0], installed: false }] } }, mac: { facts: server } },
+    computers: { srv: { patch: kept, facts: server }, old: { patch: kept, facts: { ...server, loginForwarder: false } }, bare: { patch: kept, facts: { ...server, tools: [{ ...tools[0], installed: false }] } }, mac: { facts: server }, kept_mac: { patch: kept, facts: { ...server, os: "macos" } } },
   });
   // Nora's key for Claude, and Kim's for OpenAI in an environment of the same name.
   s.deps.listVault = async () => [key(NORA, "api.anthropic.com", "x-api-key"), key(KIM, "api.openai.com", "Authorization")];
@@ -153,7 +153,7 @@ test("a server nothing is signed in on is offered for the tools its person's env
   const { version } = s.asked.at(-1)[2];
   s.m.machines.logins.approve(NORA, "ledger", version);
   // Only the tool Nora has a login for, only where the runner passes requests on, and only on a computer kept for her bots.
-  assert.deepEqual(await said(), { srv: [["claude-code"], null], old: [[], "runnerTooOld"], bare: [[], null], mac: [[], "needsSecrets"] });
+  assert.deepEqual(await said(), { srv: [["claude-code"], null], old: [[], "runnerTooOld"], bare: [[], null], mac: [[], "needsSecrets"], kept_mac: [[], "needsSecrets"] });
   // Names of tools alone went to the object, and no host or login came back.
   assert.deepEqual(s.asked.at(-1)[2].loginTools, ["claude"]);
   assert.ok(!JSON.stringify(await s.runners(runOf("ledger", { flags }))).includes("anthropic"));
@@ -181,7 +181,7 @@ test("a computer nobody lent to the bot is not there, and a colleague's only whe
   assert.equal("mine" in theirs, false);
 });
 
-test("only the bot's person and its own run may ask, and own-computers off lists no computer", async () => {
+test("only the bot's person and its own run may ask", async () => {
   const s = await setup({ lines: COMPUTER, computers: { mac_a: {} } });
   assert.equal((await s.runners(sessionOf({ flags: ON }))).length, 2);
   for (const session of [runOf("money", { flags: ON }), runOf("ledger", { flags: ON, helper: { name: "Helper" } }), sessionOf({ flags: ON, texChatId: "chat1" }), sessionOf({ flags: ON, actorClientId: "context_console" })]) {
@@ -190,9 +190,6 @@ test("only the bot's person and its own run may ask, and own-computers off lists
   }
   const kim = sessionOf({ flags: ON, actorUserId: KIM });
   assert.equal((await s.ask(kim, {}, "@kim")).structuredContent.why, "no such bot");
-  s.asked.length = 0;
-  assert.deepEqual((await s.runners(runOf("ledger", { flags: FLAGS }))).map(({ id }) => id), ["environment"]);
-  assert.deepEqual(s.asked, []);
 });
 
 test("what couldn't be read is an error, never a shorter list", async () => {

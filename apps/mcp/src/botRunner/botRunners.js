@@ -9,7 +9,6 @@
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
-import { flagOn } from "../flags.js";
 import { call } from "../machines/jobCalls.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { listMeta } from "../vault/entries.js";
@@ -82,7 +81,7 @@ export async function botRunners({ store, session, env, bot, card }, { readNote 
   const picked = await environmentOf(card, { store, session, readNote });
   const box = await environmentRunner({ store, session, env, bot, card, picked, settings });
   const machineId = helperComputerOf(card.props);
-  if (machineId === null || !flagOn(session, "bots.own-computers")) return [box];
+  if (machineId === null) return [box];
   const needs = !picked.skip && (await environmentNeedsSecrets(store, picked.environment, { list: listVault }));
   const asked = picked.skip || !computerLoginsOn(session) ? {} : await loginsAsked(card, { store, session, env, needs, readNote, listVault });
   const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId, ...asked });

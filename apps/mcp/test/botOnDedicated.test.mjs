@@ -16,7 +16,7 @@ import { dedicatedTo } from "../src/workspaceStore/machines.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { opOf } from "../src/texStore/move.js";
 
-const ON = ["bots.own-computers", "bots.dedicated-computers"];
+const ON = ["bots.dedicated-computers"];
 const KEPT = { bots: "mine", dedicated: true };
 const NOTE = "---\nnetwork: allowlist\nhosts: [api.example.invalid]\nrepos: [acme/app, acme/site]\n---\n";
 const VAULT = [{ id: "v1", meta: { createdBy: "user_nora", runnerNetwork: { environment: "prod", host: "api.example.invalid", header: "Authorization", scheme: "Bearer" }, value: SECRET } }];
@@ -48,17 +48,15 @@ test("a bot that needs a repository and a secret runs on its person's kept compu
   assert.equal(w.live.size, 0);
 });
 
-test("with either switch off it stays in the cloud, and nothing about it changes", async () => {
-  for (const off of ["bots.own-computers", "bots.dedicated-computers"]) {
-    const w = secretive({ flags: ON.filter((flag) => flag !== off) });
-    const server = await w.connect(await w.add("mch_nora", "user_nora", KEPT));
-    await w.deliver();
-    assert.equal(w.assigns(server).length, 0, off);
-    assert.equal(reason(w), off === "bots.own-computers" ? "notOn" : "needsSecrets");
-    assert.equal(w.live.size, 0);
-  }
+test("with the switch off it stays in the cloud, and nothing about it changes", async () => {
+  const off = secretive({ flags: ON.filter((flag) => flag !== "bots.dedicated-computers") });
+  const kept = await off.connect(await off.add("mch_nora", "user_nora", KEPT));
+  await off.deliver();
+  assert.equal(off.assigns(kept).length, 0);
+  assert.equal(reason(off), "needsSecrets");
+  assert.equal(off.live.size, 0);
   // A bot that needs nothing runs there as on any computer: an hour, and today's words.
-  const w = world({ flags: ["bots.own-computers"] });
+  const w = world({ flags: [] });
   const server = await w.connect(await w.add("mch_nora", "user_nora", KEPT));
   await w.deliver();
   assert.equal(w.assigns(server)[0].deadline, w.clock.at + 60 * MINUTE);
@@ -213,7 +211,7 @@ test("only its owner says so, in the app, and only while the switch is on for th
   };
   assert.equal((await set({ dedicated: true }, who("user_boss", "owner"))).code, "not_allowed");
   assert.equal((await set({ dedicated: true }, who("user_editor", "editor"))).code, "unknown_machine");
-  assert.equal((await set({ dedicated: true }, who("user_owner", "member", ["bots.own-computers"]))).code, "notOn");
+  assert.equal((await set({ dedicated: true }, who("user_owner", "member", []))).code, "notOn");
   assert.equal((await set({ dedicated: true }, who("user_owner", "member", ON, "context_bot_runner_ledger"))).error, "forbidden");
   assert.equal(w.machines.get("mch_1").dedicated, undefined);
   assert.equal((await set({ dedicated: true }, who("user_owner", "member"))).machine.dedicated, true);

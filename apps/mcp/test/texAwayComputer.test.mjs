@@ -20,7 +20,6 @@ import { WS, cardText, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
 const MINUTE = 60 * 1000;
 /** Noon in New York. A wait never passes the Eastern day's end, so on the real clock these failed from 11:45 PM ET to midnight. */
 const NOON = Date.parse("2026-12-25T17:00:00Z");
-const ON = ["bots.own-computers"];
 const LINES = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "srv", only_my_computers: "on" };
 const NOTE = (n) => `areas/mail/n${n}.md`;
 const line = (n, over = {}) => ({ bot: "ledger", note: NOTE(n), from: "@ada", thread: `t_${n}`, text: `words ${n}`, ...over });
@@ -33,7 +32,7 @@ async function office(t, { lines = {}, at = NOON, ...options } = {}) {
   t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true, status: 200 }));
   const props = { ...LINES, ...lines };
   const sockets = [];
-  const w = gateway({ card: { props }, flags: ON, status: async () => ({ state: "idle" }), ...options });
+  const w = gateway({ card: { props }, flags: [], status: async () => ({ state: "idle" }), ...options });
   w.deps.computers = async (_env, id, fields) => await w.objects.get(id).call(BOT_COMPUTER_OP, fields);
   w.deps.machines = async (_env, id, op, fields) => await w.objects.get(id).call(op, fields);
   const TexBotGate = { fetch: async (_url, init) => await serveTexBotMessage(new Request("https://tex-bots/message", init), w.env, w.deps) };
@@ -174,7 +173,7 @@ test("a computer that reports does not end another wait early", async (t) => {
 });
 
 test("a bot whose logins its person has not approved for that computer waits, untold, until they press Approve", async (t) => {
-  const o = await office(t, { flags: [...ON, "bots.dedicated-computers", "bots.computer-logins"] });
+  const o = await office(t, { flags: ["bots.dedicated-computers", "bots.computer-logins"] });
   o.store.machines.set("srv", { dedicated: true });
   let text = cardText(LINES);
   const readNote = async () => ({ opened: { text, noteId: o.space.botId } });

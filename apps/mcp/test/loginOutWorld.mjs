@@ -18,7 +18,7 @@ import { protocol } from "./machineWorld.mjs";
 import { logged, sessionOf, world as noteSide } from "./texBotWorld.mjs";
 
 export { logged, removeNetworkSecret };
-export const FLAGS = ["bots.own-computers", "bots.dedicated-computers", "bots.computer-logins"];
+export const FLAGS = ["bots.dedicated-computers", "bots.computer-logins"];
 export const KEPT = { bots: "mine", dedicated: true };
 export const CLAUDE = `sk-ant-oat01-nora-${"b".repeat(40)}`;
 export const SITE = `site-key-${"d".repeat(30)}`;

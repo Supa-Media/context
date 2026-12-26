@@ -251,7 +251,7 @@ describe("a grant for each run of a bot", () => {
 });
 
 describe("a longer grant, for a computer kept for the person's bots", () => {
-  const NEEDED = ["bots.own-computers", "bots.dedicated-computers"];
+  const NEEDED = ["bots.dedicated-computers"];
   const run = (supa: Id<"workspaces">, extra: Record<string, unknown> = {}) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance", long: true, ...extra });
   const hours = async (t: TestConvex, body: Record<string, unknown>) => {
     const before = Date.now();

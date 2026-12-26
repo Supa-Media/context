@@ -337,10 +337,9 @@ const FLAGS = Object.freeze({
     staff: true,
   },
   // One kind of bot (SUPA-367; Seyi, 2026-12-25): what a person texting Tex could notice is on for staff until it has worked for real once. docs/decisions/app-and-console/one-kind-of-bot.md
-  "bots.own-computers": { guarded: true, label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31", staff: true },
-  // Off for staff too, and it needs `bots.own-computers`: Bug Basher's review and the owner's yes come before `staff: true`.
+  // Off for staff too: Bug Basher's review and the owner's yes come before `staff: true`.
   "bots.dedicated-computers": { guarded: true, label: "A server only for your bots", description: "A person can mark a computer of theirs as only for their bots. A bot that needs a repository or saved secrets may then run there on the computer's own sign-ins, for two hours at most. Off: such a bot stays in the cloud.", added: "2026-12-25", expires: "2027-01-01" },
-  // Off for staff too, and it needs both switches above: Bug Basher's written pass comes first (computers.md, "Logins on a kept computer").
+  // Off for staff too, and it needs the switch above: Bug Basher's written pass comes first (computers.md, "Logins on a kept computer").
   "bots.computer-logins": { guarded: true, label: "Environment logins on your computer", description: "On a computer kept only for a person's bots, requests to the websites their environment has logins for go through Context, which adds the login. The computer never holds it. Off: a bot there uses the computer's own sign-ins.", added: "2026-12-25", expires: "2027-01-01" },
   "bots.helpers-box": { guarded: true, label: "Our cloud's box for bots on Tex", description: "A bot on Tex's system may run its coding helpers in our cloud. For our own bots only, and going away: everyone else's helpers run on a computer of their own. Off: Tex starts none there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
