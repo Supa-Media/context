@@ -14,7 +14,12 @@
  *   - **One holder.** A project's `assignee:` line names the one bot or person who holds it now (Dev2, 2026-12-17: "every
  *     project should have 1 person its currently assigned to"). The assignee sees it as theirs to act on, even when it
  *     neither owns nor builds it; an owner or builder who isn't the assignee sees it waiting on the assignee. Whoever
- *     finishes their part passes it on by rewriting that one line. No `assignee:` line: as before.
+ *     finishes their part passes it on by rewriting that one line.
+ *   - **Never without a holder** (SUPA-473; Seyi, 2026-12-25: "every single project should have an assignee on the hook
+ *     for moving it forward"). A project being worked on with no `assignee:` line is held by the first bot its
+ *     `builder:` names, else the first its `owner:` names (`actingHolder`). One put off, or with no status, is not.
+ *   - **Not for long without moving.** One that stood still goes to its holder's manager (`projectLimits.js`).
+ *   - **What is asked.** The `ask:` line says what the holder is to do next; only the holder is shown it.
  *   - **Look again.** A backlog project whose page says `look_again: YYYY-MM-DD` is marked `later` until that day
  *     starts in Eastern Time, so the work list shows it without offering it for review (`orient/workList.js`). A
  *     missing, unreadable or past date changes nothing.
@@ -25,7 +30,7 @@
 
 import { KNOWN_WORDS, foldStatus } from "../lists/statuses.js";
 import { shortWords } from "./lifecycleAsks.js";
-import { PROJECT_ZONE, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
+import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
 
 /** Projects one check-in lists at most. */
 export const MAX_OWNED = 40;
@@ -56,6 +61,13 @@ export function assigneeOf(props) {
   return namesIn(props?.assignee)[0] ?? null;
 }
 
+/** Who holds a project with no `assignee:` line while it is being worked on: its first builder that is a bot, else its first such owner. */
+export function actingHolder(props, isKnown) {
+  const status = said(props?.status);
+  if (status === "" || isResting(status) || /^to[ -]?do\b/i.test(status) || isFinished(status)) return null;
+  return [...namesIn(props.builder), ...namesIn(props.owner)].find((name) => isKnown(name)) ?? null;
+}
+
 const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : value === null || value === undefined ? "" : String(value)).trim();
 
 /** Whether a backlog project's page puts its next look after today, Eastern Time: `look_again: 2026-12-29`. */
@@ -73,12 +85,13 @@ function lookAgainLater(props, now) {
 /**
  * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
  *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
+ *   isKnown?: (name: string) => boolean, raisedFor?: (noteId: string | undefined, holder: string) => {to: string, ask: string} | null,
  *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null}} deps
  * @param {string} bot the bot's mail name
  * @param {(path: string) => boolean} sees this reader's clearance
  * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null, blocker?: {owner: string, doneWhen: string, due: number | null}}>}
  */
-export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
+export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () => false, raisedFor = () => null, updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
   const found = [];
   for (const row of projects()) {
     if (!sees(row.path)) continue;
@@ -86,7 +99,10 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
     if (props === null || isFinished(props.status)) continue;
     const owns = namesIn(props.owner).some((name) => isBot(name, bot));
     const builds = namesIn(props.builder).some((name) => isBot(name, bot));
-    const assignee = assigneeOf(props);
+    const named = assigneeOf(props) ?? actingHolder(props, isKnown);
+    // One nobody moved is its holder's manager's until its note is saved (`projectLimits.js`).
+    const raised = named === null ? null : raisedFor(row.noteId, named);
+    const assignee = raised?.to ?? named;
     const holds = assignee !== null && isBot(assignee, bot);
     if (!owns && !builds && !holds) continue;
     const role = owns && builds ? "owner and builder" : owns ? "owner" : builds ? "builder" : "assignee";
@@ -114,6 +130,8 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
     if (since > 0) item.since = since;
     if (lookAgainLater(props, now)) item.later = true;
     if (assignee !== null) Object.assign(item, { assignee: shortWords(assignee, 80), holds });
+    const ask = shortWords(raised?.ask ?? said(props.ask), 300);
+    if (holds && ask) item.ask = ask;
     if (assignee !== null && !holds) {
       // Someone else holds it: it waits on them until they pass it back.
       item.state = "blocked";
@@ -127,8 +145,8 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
     }
     found.push(item);
   }
-  // Soonest due first, then the ones with no date, each by priority (P0 first) and path.
+  // What it holds first, so a long list never cuts off work that is its to do. Then soonest due first, then the ones with no date, each by priority (P0 first) and path.
   const rank = (item) => (item.priority !== null && /^p\d$/i.test(item.priority) ? Number(item.priority.slice(1)) : 9);
-  found.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  found.sort((a, b) => Number(b.holds === true) - Number(a.holds === true) || (a.due ?? Infinity) - (b.due ?? Infinity) || rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return found.slice(0, MAX_OWNED);
 }

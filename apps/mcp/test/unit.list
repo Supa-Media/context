@@ -738,6 +738,8 @@ test/decisionSweep.test.mjs
 test/decisionWriteback.test.mjs
 test/deliverResume.test.mjs
 test/projectAuthoritySurface.test.mjs
+test/projectHandoff.test.mjs
+test/projectLimits.test.mjs
 test/positionCards.test.mjs
 test/authorityParity.test.mjs
 test/decisionDelegation.test.mjs

@@ -15,6 +15,7 @@
 import { toolError, toolText } from "../results.js";
 import { toolWriteNote } from "./write.js";
 import { noteProperties } from "../../lists/properties.js";
+import { isResting } from "../../workspaceStore/projectSteps.js";
 import { projectRootsOf } from "../../projects/projectIds.js";
 import { FRONT_NOTES } from "../../lists/grammar.js";
 
@@ -84,6 +85,8 @@ export function projectAboutNote({ title, priority, builder, owner, area, status
     `status: ${frontMatterValue(status)}`,
     `priority: ${priority}`,
     `builder: ${frontMatterValue(builder)}`,
+    // Its builder holds it from the start, unless it is put off (`workspaceStore/ownedProjects.js` One holder, SUPA-473).
+    ...(isResting(status) ? [] : [`assignee: ${frontMatterValue(builder)}`]),
     ...(owner ? [`owner: ${frontMatterValue(owner)}`] : []),
     ...(area ? [`area: ${frontMatterValue(area)}`] : []),
     "---",

@@ -55,10 +55,20 @@ const hints = new Map([
 ]);
 
 export function correctiveHint(error) {
-  // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)").
-  if (error?.message === "Light full" && typeof error.hint === "string") return error.hint;
+  // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)", SUPA-473's "Hand it over: ...").
+  if (["Light full", "Hand it over"].includes(error?.message) && typeof error.hint === "string") return error.hint;
   if (process.env.COORDINATOR === "1") return coordinatorHint(error?.message);
   return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
+}
+
+/**
+ * Throws the gateway's refusal to block a held project on another bot (`apps/mcp/src/workspaceStore/projectHandoff.js`,
+ * SUPA-473). It is thrown before the block is saved, so the claim stands and the bot is told who to pass the project to. Any
+ * other error is given back.
+ */
+export function handedOver(error) {
+  if (String(error?.detail ?? "").startsWith("Hand it over:")) throw Object.assign(Error("Hand it over"), { hint: error.detail });
+  return error;
 }
 
 /**

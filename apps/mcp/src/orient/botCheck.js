@@ -29,6 +29,7 @@ import { boundAs } from "./boundAs.js";
 import { wordAsked } from "./judgeBotCard.js";
 import { orgCheckIn } from "./orgGuide.js";
 import { forPeopleLines, unansweredLines } from "./forPeople.js";
+import { handOverLine } from "../workspaceStore/projectHandoff.js";
 
 /** A gap this long between check-ins starts a new working session, answered in full. */
 export const FULL_AFTER_MS = 6 * 60 * 60 * 1000;
@@ -410,7 +411,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       if (target === null && typeof id === "string" && typeof version === "string") {
         // A project, a lifecycle step or a decision: kept by task id and version, if it's in this work list as it was.
         const task = (await workTasks(boundMail, answer, reviews)).find((each) => each.id === id);
-        if (task && task.version === version && task.disposition !== "info") target = { task: id, version };
+        if (task && task.version === version && task.disposition !== "info") target = { task: id, version, ...(task.kind === "project" && task.holds === true ? { project: true } : {}) };
       }
       if (target === null) return toolError("Stale: that task isn't in your work list at that version. Run overview again.");
       let after = null;
@@ -420,6 +421,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
         after = null;
       }
       if (after === null) return toolError("Work list unavailable. The blocker wasn't saved; try again.");
+      if (after.handTo) return toolError(handOverLine(after.handTo));
       return workList(boundMail, after, { reviews, managed, blocked: after.blocked === true });
     }
     // Only the list's last page marks them: marking sooner changes the list under the pages still to come.
