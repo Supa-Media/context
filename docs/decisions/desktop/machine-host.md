@@ -57,4 +57,13 @@ service is one for the whole computer and works for one person, so on a Mac that
 several people share, only that person's app gives way. (Claude, for Dev,
 2026-12-25.)
 
-Held by `crates/machine-host/tests/host.rs` and the runner's `tests/e2e.rs`.
+"Set up" is read from the service's file: it exists and names this person. A
+file left by an install or uninstall that stopped half way reads the same, and
+the app then gives back its pairing and nothing does the work. So a test build
+(Context Preview) also asks the system whether the service is loaded, launchd
+on a Mac and systemd's `ActiveState` on Linux, and otherwise runs its own
+runner. The released app still reads the file alone until the project's owner
+turns the check on. (Claude, 2026-12-26.)
+
+Held by `crates/machine-host/tests/host.rs`, the tests in
+`crates/machine-host/src/service.rs` and the runner's `tests/e2e.rs`.
