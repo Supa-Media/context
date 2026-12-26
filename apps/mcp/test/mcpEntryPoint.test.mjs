@@ -397,7 +397,13 @@ test("connectorResultCause reads only isError and held: ok, held, or refused, ne
   assert.equal(connectorResultCause(null), "refused");
   assert.equal(connectorResultCause(undefined), "refused");
   assert.equal(connectorResultCause({ isError: true, get content() { throw new Error("text must not be read"); } }), "refused");
-  assert.deepEqual(CONNECTOR_CAUSES, ["", "held", "refused", "thrown", "5xx"]);
+  assert.deepEqual(CONNECTOR_CAUSES, ["", "held", "refused", "refused:scope", "refused:approval", "refused:target", "thrown", "5xx"]);
+  assert.equal(connectorResultCause({ isError: true, refusal: "scope" }), "refused:scope");
+  assert.equal(connectorResultCause({ isError: true, refusal: "approval" }), "refused:approval");
+  assert.equal(connectorResultCause({ isError: true, refusal: "target" }), "refused:target");
+  assert.equal(connectorResultCause({ isError: true, refusal: "the person's secret text" }), "refused", "an unknown reason falls back to plain refused");
+  assert.equal(connectorResultCause({ isError: true, held: true, refusal: "scope" }), "held");
+  assert.equal(connectorResultCause({ refusal: "scope" }), "", "a result that did its job is ok whatever it carries");
   assert.equal(Object.isFrozen(CONNECTOR_CAUSES) && Object.isFrozen(CONNECTOR_CALLS), true);
 });
 

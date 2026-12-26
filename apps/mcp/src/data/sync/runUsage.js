@@ -303,7 +303,7 @@ const REFERENCE = /^[0-9a-f]{32}$/;
 /** A connector call's tool and action, as the gateway names them (`send`, `email`). */
 const CONNECTOR_CODE = /^[a-z][a-z0-9_]{0,31}$/;
 /** The fixed cause codes a connector call can carry (`apps/mcp/src/mcp/connectorCalls.js`), and "other" for anything else. */
-const CONNECTOR_CAUSES = new Set(["", "held", "refused", "thrown", "5xx"]);
+const CONNECTOR_CAUSES = new Set(["", "held", "refused", "refused:scope", "refused:approval", "refused:target", "thrown", "5xx"]);
 const CONNECTOR_SURFACES = new Set(["mcp", "tex"]);
 /** A client's product name as the gateway writes it (`CLIENT` in `lib/usagePeopleTimings.ts`). */
 const CLIENT_NAME = /^[A-Za-z0-9 ._-]{0,40}$/;

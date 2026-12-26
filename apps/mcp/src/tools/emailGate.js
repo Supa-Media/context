@@ -30,6 +30,7 @@
 
 import { DETAIL_CAP, createPending, disarmTexting, findPending, ALREADY_ASKED, shownBefore, takeDone } from "./approvals.js";
 import { toolError } from "./results.js";
+import { refusal } from "../mcp/connectorCalls.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { EMAIL_TOOL, REFUSED, emailCopy, emailSummary, namedEmail, readEmail, refusalText, sendRefusedText } from "./email.js";
 import { readPinnedSetupNote } from "../orient/globalNote.js";
@@ -125,7 +126,7 @@ export async function emailGate(supplied, { store, session, target }) {
   if (session.egress?.approved === true) return null;
 
   if (!namesOwnAccount(session, target)) {
-    return toolError("Not sent: send_email sends only as the person, from their own Gmail, never from another workspace. Leave context out.");
+    return refusal("scope", toolError("Not sent: send_email sends only as the person, from their own Gmail, never from another workspace. Leave context out."));
   }
   const read = readEmail(supplied);
   if (read.error) return toolError(refusalText("Not sent:", read.error));
@@ -327,7 +328,7 @@ export async function emailGate(supplied, { store, session, target }) {
     }));
   stages.pending = Date.now() - pendingAt;
   if (record === null) {
-    return { ...toolError("Not sent: the person has too many things waiting for their OK. Ask them to clear some first."), ...stagesPart(stages) };
+    return { ...refusal("approval", toolError("Not sent: the person has too many things waiting for their OK. Ask them to clear some first.")), ...stagesPart(stages) };
   }
   if (ledger && !ledger.asked.some((asked) => asked.id === record.id)) ledger.asked.push(record);
   if (texting) recordMail(session, email, { ...mailVerdict(checked, { held: true }), ask: record.id }); // kept under the held ask's id, so its yes or no names it (`tools/approvals.js`)
