@@ -8,6 +8,7 @@
  *   the `check` moved after the claim in `settlePending` -> "leaves the question open" fails.
  *   `chat` dropped from `yesFor` -> "a yes given in one chat" fails.
  *   `needsFlag` always false -> "with the flag off" fails.
+ *   `noteArmed` handed the newest first -> "of two questions sent together" fails.
  * One yes per question (`payAsks`) is guarded by `answerOnce.test.mjs`.
  */
 
@@ -386,6 +387,17 @@ test("a yes with two questions somehow open pays nothing", async () => {
   await w.action(ANN, { action: "arm", ids: asked, shown: SHOWN });
   for (const id of asked) assert.equal((await w.answer(ANN, id)).status, "two_open");
   assert.deepEqual(await w.yeses(), []);
+});
+
+test("of two questions sent together, the newer one is the one a later yes is about", async () => {
+  const w = await world("text", CARDS["the asker's own"].meta);
+  const [older] = (await w.fill(ANN)).asked;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const [newer] = (await w.fill(ANN, { total: "$15.00" })).asked;
+  await w.action(ANN, { action: "arm", ids: [older, newer], shown: SHOWN });
+  await w.action(ANN, { action: "withdraw", ids: [older] });
+  assert.equal((await w.answer(ANN, newer)).ok, true);
+  assert.equal((await w.state(ANN)).own, "accepted", "never told that the question they said yes to had closed");
 });
 
 test("how a question stands: open, accepted, closed, and only that one is open to anybody else", async () => {
