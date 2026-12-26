@@ -128,6 +128,21 @@ test("a request refused once at a busy minute is answered, whole and once", asyn
   assert.ok(waits[0] >= 60_000 && waits[0] <= 70_000, "a minute when ChatGPT doesn't say");
 });
 
+test("an account check refused at a busy minute rests the only sign-in a minute, not hours, and the request waits for it", async () => {
+  let refusals = 1;
+  const c = chatgpt(undefined, { check: () => (refusals-- > 0 ? new Response("{}", { status: 429 }) : null) });
+  const { w, assign } = await started(c);
+  const waits = [];
+  const codexWait = async (ms) => {
+    const facts = (await environmentSignInFacts(w.vault("nora"), "prod", { now: w.clock.at })).find((each) => each.harness === "codex");
+    waits.push([facts.accounts[0].restingUntil - w.clock.at, ms]);
+    w.clock.at += ms;
+  };
+  const out = await w.out(assign, ask, { deps: { codexWait } });
+  assert.deepEqual([out.status, c.asked().length, waits.length, waits[0][0]], [200, 1, 1, 60_000]);
+  assert.ok(waits[0][1] >= 60_000 && waits[0][1] <= 70_000, `${waits}`);
+});
+
 test("a run that ends while its request waits sends nothing more", async () => {
   const c = chatgpt(() => Response.json({ error: { type: "rate_limit_exceeded" } }, { status: 429 }));
   const { w, assign } = await started(c);
