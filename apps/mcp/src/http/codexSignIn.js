@@ -9,7 +9,8 @@
  *
  * WHICH SIGN-IN. The one this bot is on until that one is at its limit: a conversation holds pieces only its own account
  * can read, so nothing is moved to another while a request is on its way. A limit is OpenAI's own word for a used-up plan;
- * any other "too many requests" is handed back to Codex, which waits by itself.
+ * any other "too many requests" passes within a minute or so. Codex tries five times and then ends its run, so the
+ * request waits here first and is sent again; only one refused all along is handed back.
  */
 
 import { codexFetch } from "../botRunner/codexVault.js";
@@ -84,13 +85,39 @@ function restFor(text, now) {
   return left > 0 ? Math.min(Math.max(left, 60_000), 8 * 24 * 60 * 60_000) : ENVIRONMENT_ACCOUNT_REST_MS;
 }
 
+/** How often a request that came at a busy minute is sent again, and how long one wait may be. Codex waits for a first byte. */
+const BUSY_TRIES = 3;
+const BUSY_WAIT_MS = 65_000;
+
+/** What `retry-after` asks for, a minute when it says nothing, and up to ten seconds more so those refused together don't come back together. */
+function busyWait(response, now) {
+  const said = response.headers.get("retry-after");
+  const seconds = Number(said ?? NaN);
+  const asked = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(said ?? "") - now;
+  return Math.min(Number.isFinite(asked) ? Math.max(asked, 1000) : 60_000, BUSY_WAIT_MS) + Math.random() * 10_000;
+}
+
+/** A wait that ends at once with its run. */
+const waitOr = (signal) => (ms) => new Promise((resolve) => {
+  const done = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", done);
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
+  if (signal?.aborted) done();
+  else signal?.addEventListener("abort", done, { once: true });
+});
+
 /**
  * `{response, secrets}`, or null when no sign-in could be used. `send(headers)` sends the request once with them, and
  * throws as it does. A request ChatGPT refused to sign in never ran, so it alone is sent a second time, on a renewed one.
  */
-export async function withCodexSignIn(store, environment, { env, bot, now, given, fetcher, send, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export async function withCodexSignIn(store, environment, { env, bot, now, given, fetcher, send, signal, wait = waitOr(signal) }) {
   const open = () => openEnvironmentCodex(store, environment, withKeptAccounts(codexFetch(env, fetcher), now), undefined, { bot, now: now() });
-  for (let again = false; ; again = true) {
+  let busy = 0;
+  let again = false;
+  for (;;) {
     let opened = await open();
     if (opened === null) {
       // Two requests that renew one sign-in at the same moment: the one that lost reads what the other saved.
@@ -104,6 +131,7 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
     const secrets = [`Bearer ${opened.token}`, opened.codexAccount];
     const response = await send(codexHeaders(given, opened));
     if (response.status === 401 && !again) {
+      again = true;
       kept.delete(await keyOf(opened.token));
       await response.body?.cancel().catch(() => null);
       continue;
@@ -111,6 +139,14 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
     if (response.status !== 429) return { response, secrets };
     const text = await response.text();
     const durationMs = restFor(text, now());
+    // Refused before it ran, so nothing is done twice. The sign-in is opened again: the wait may have outlived it.
+    if (durationMs === null && busy < BUSY_TRIES && !signal?.aborted) {
+      busy += 1;
+      console.log(JSON.stringify({ event: "codex_busy", bot, tries: busy }));
+      await wait(busyWait(response, now()));
+      signal?.throwIfAborted();
+      continue;
+    }
     if (durationMs !== null) await restEnvironmentAccount(store, environment, "codex", opened.account, { durationMs, now: now() }).catch(() => null);
     const headers = new Headers(response.headers);
     headers.delete("content-encoding");
