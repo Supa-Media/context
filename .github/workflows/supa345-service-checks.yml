@@ -64,6 +64,15 @@ jobs:
           LOG="$OUT/server.log"; : > "$LOG"
           node scripts/supa345/stand-in.mjs "$PORT" "$LOG" > "$OUT/server.out" 2>&1 &
           sleep 1
+          # The login keychain asks a person before another program reads an item; nobody is here.
+          # Use an empty keychain of our own, as packaging/test-on-mac.sh does.
+          KC="$OUT/supa345.keychain-db"
+          security create-keychain -p empty "$KC"
+          security set-keychain-settings "$KC"
+          security unlock-keychain -p empty "$KC"
+          security list-keychains -d user -s "$KC"
+          security default-keychain -d user -s "$KC"
+          security list-keychains -d user
           PLIST=/Library/LaunchDaemons/lc.context.machine.system.plist
           ME="$(id -un)"
           APP=/Applications/Context.app/Contents/MacOS/Context
@@ -99,8 +108,8 @@ jobs:
             echo "planted-key" > "$dir/machine/key"
             local acct; acct="$(account_for "$dir")"
             local stored; stored="$(printf 'ws://127.0.0.1:%s/socket\nsupa345-%s\nstand-in-grant-%s-0123456789' "$PORT" "$name" "$name")"
-            security add-generic-password -U -s lc.context.desktop -a "$acct" -w "$stored" && echo "[$name] planted pairing in keychain account $acct" || echo "[$name] could not plant pairing"
-            plist_for "$who"
+            security add-generic-password -U -A -s lc.context.desktop -a "$acct" -w "$stored" "$KC" && echo "[$name] planted pairing in keychain account $acct" || echo "[$name] could not plant pairing"
+            if [ "$name" = control ]; then sudo rm -f "$PLIST"; echo "[$name] no service file: $([ -e "$PLIST" ] && echo present || echo absent)"; else plist_for "$who"; fi
             echo "[$name] service file --for $who, this user is $ME"
             sudo cat "$PLIST" | grep -A1 -- '--for'
             echo "=== CASE $name START $(date -u +%T)" >> "$LOG"
@@ -118,7 +127,7 @@ jobs:
               fi
             done
             kill "$pid" 2>/dev/null; sleep 2; pkill -x Context 2>/dev/null; pkill -f context-machine 2>/dev/null; sleep 1
-            echo "[$name] pairing in keychain after: $(security find-generic-password -s lc.context.desktop -a "$acct" -w 2>&1 | tr '\n' ' ')"
+            echo "[$name] pairing in keychain after: $(security find-generic-password -s lc.context.desktop -a "$acct" -w "$KC" 2>&1 | tr '\n' ' ')"
             echo "[$name] key file after: $([ -e "$dir/machine/key" ] && echo present || echo gone)"
             echo "[$name] settings after: $(cat "$dir/settings.json")"
             echo "[$name] app output:"; sed 's/^/    /' "$OUT/app-$name.log" | tail -40
