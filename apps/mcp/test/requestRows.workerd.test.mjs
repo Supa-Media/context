@@ -34,7 +34,7 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
 const MOST_ROWS = {
   "a bot checks in": 70_000,
   "a bot checks in, nothing looked up once": 80_000,
-  "what waits for a bot": 3_000,
+  "what waits for a bot": 1_000,
   "opening the workspace": 50,
   "opening a note": 50,
   "opening a folder": 500,
@@ -44,11 +44,12 @@ const MOST_ROWS = {
   "one note's facts": 50,
   "the lifecycle check": 50,
   "a search": 1_000,
-  "the bots page": 3_000,
-  "the bots' work log": 2_500,
+  "the bots page": 1_000,
+  // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
+  "the bots' work log": 13_000,
   "the list of asks": 11_000,
-  "the live office": 10_000,
-  "the live office, the week counted again": 35_000,
+  "the live office": 9_000,
+  "the live office, the week counted again": 33_000,
   "the office replayed, the last day": 22_000,
   "the office replayed, 29 days ago": 66_000,
 };
@@ -101,7 +102,7 @@ export class WorkspaceStore extends Real {
       "the lifecycle check": () => client.lifecycle.stale({ ...who }),
       "a search": () => client.search([{ table: "notes_team_fts", match: '"note"', prefix: "", limit: 20 }]),
       "the bots page": () => client.botsState({ ...who, scorecards: true }),
-      "the bots' work log": () => client.obligationLog({ ...who }),
+      "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
       "the list of asks": () => client.asks.list({ ...who, handles: ["p0"] }),
       "the live office": () => client.orgLive({ ...who }),
       "the live office, the week counted again": async () => {
@@ -122,7 +123,7 @@ export class WorkspaceStore extends Real {
     while ((await client.searchBuild()).waiting > 0);
     const answers = {};
     for (const [name, ask] of Object.entries(requests)) {
-      if (name === "the live office") this.fillOffice();
+      if (name === "the bots page") this.fillOffice();
       await ask();
       // Something is always being saved in a busy workspace, so nothing kept from the last call may be counted on.
       await this.put("projects/p" + (PROJECTS - 1) + "/about.md", "title: Saved before " + name, "status: in progress", "owner: bot1", "assignee: bot2");
@@ -141,7 +142,7 @@ export class WorkspaceStore extends Real {
     }
     return Response.json(answers);
   }
-  // Filled in only when the office is measured, so the other requests keep their own numbers.
+  // Filled in only when the bots page and the office are measured, so the other requests keep their own numbers.
   fillOffice() {
     const { sql } = this.ready();
     const many = "WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < ? - 1) ";
