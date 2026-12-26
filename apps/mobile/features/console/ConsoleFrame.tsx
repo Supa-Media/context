@@ -84,7 +84,7 @@ import {
   consoleSyncSheet,
 } from "./layout/sheets";
 import { consoleBarDialogs } from "./layout/barDialogs";
-import { consolePalette } from "./layout/palette";
+import { ConsolePalette } from "./layout/ConsolePaletteEntry";
 import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
@@ -714,12 +714,13 @@ export function ConsoleFrame({
         */}
         <OpenAsideOn at={openAsideAt} />
 
-        {consolePalette({
-          paletteOpen, paletteItems, recent, search, setPaletteOpen, router, data,
-          scope: searchScope, setScope: setSearchScope,
-          places: phone ? { ...places, rootLabel: current?.displayName ?? "Your workspace" } : undefined,
-          findOrCreate: shell.on ? { onCreate: data.files.canEdit ? createNamed : undefined } : undefined,
-        })}
+        <ConsolePalette
+          paletteOpen={paletteOpen} paletteItems={paletteItems} recent={recent} search={search}
+          setPaletteOpen={setPaletteOpen} router={router} data={data}
+          scope={searchScope} setScope={setSearchScope}
+          places={phone ? { ...places, rootLabel: current?.displayName ?? "Your workspace" } : undefined}
+          findOrCreate={shell.on ? { onCreate: data.files.canEdit ? createNamed : undefined } : undefined}
+        />
         {/*
           The meeting sheet, rendered once and inside the frame so it sits over
           the console the way every other overlay here does. It is `null` until
