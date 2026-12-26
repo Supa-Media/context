@@ -163,9 +163,9 @@ export function wakesFor(work, { work: was = null, still = 0, wokeAt = null, res
  * each look whether the bot is free with nothing it can move (`assignWork.js`), or is null where nobody asks.
  *
  * @param {any} sql
- * @param {{cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, workOf: (bot: string, card: any, at: number) => Promise<{work: string[][], moves?: number, plan?: object}>, recent?: (since: number) => string[], tell: (message: object) => any, idle?: ((bot: string, isIdle: boolean, at: number) => void) | null, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
+ * @param {{cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, workOf: (bot: string, card: any, at: number) => Promise<{work: string[][], moves?: number, plan?: object}>, recent?: (since: number) => string[], tell: (message: object) => any, atRest?: (bot: string, projects: string[]) => void, idle?: ((bot: string, isIdle: boolean, at: number) => void) | null, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
  */
-export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tell, idle = null, enabled = () => true, arm = () => {}, now = Date.now }) {
+export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tell, atRest = () => {}, idle = null, enabled = () => true, arm = () => {}, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const known = new Set(all(sql.exec("SELECT bot FROM ws_work_wakes")).map((row) => row.bot)); // full-scan-ok: one row for each managed bot, once per object start
   let seeded = false;
@@ -213,7 +213,7 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
     const status = await statusOf(bot);
     const why = notFree(status, card);
     if (why !== null) return { bot, woke: false, why };
-    const { work: seen, plan = {}, moves = seen.length, soonestDue = null, held = [], young = [] } = await workOf(bot, card, at);
+    const { work: seen, plan = {}, moves = seen.length, soonestDue = null, held = [], young = [], projects = [] } = await workOf(bot, card, at);
     const due = Number.isFinite(soonestDue) ? soonestDue : null;
     const prior = before(row);
     // A project already tried and saved again, by the bot's own run perhaps, is not forgotten: its return is no news.
@@ -235,6 +235,8 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
     const still = wake && (moves === 0 || status.health?.why === FAILING) ? MAX_STILL - 1 : tries;
     const keep = (wokeAt) => sql.exec("UPDATE ws_work_wakes SET woke_at = ?, work = ?, still = ?, rested = ? WHERE bot = ?", wokeAt, JSON.stringify(work), still, rested ? 1 : 0, bot);
     if (!wake) {
+      // Two tries and nothing moved: the projects it could have moved are its manager's now (`projectLimits.js`).
+      if (rested && Number(row.rested) !== 1 && projects.length > 0) atRest(bot, projects);
       // The list as it stands now the run is over is what a later change is told from.
       // A wait that left is dropped from the list, so it counts as new if it comes back.
       const left = onlyOldWaits && work.length < prior.work.length;
@@ -336,6 +338,7 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
     work: open.map((task) => [task.id, task.version]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
     moves: moves.filter((task) => task.kind !== "sent").length,
     plan: planOf(open),
+    projects: moves.filter((task) => task.kind === "project").map((task) => task.note),
     soonestDue: dues.length === 0 ? null : Math.min(...dues),
     held: dated.map((task) => task.id),
     // Projects saved too lately to count as waiting yet. A blocked one is `held` alone, or its carried row reads as new.
@@ -369,6 +372,7 @@ export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
     idle: store.assignWork ? (bot, isIdle, at) => store.assignWork.idle(bot, isIdle, at) : null,
     enabled: () => workWakeOn(env),
+    atRest: (bot, projects) => store.projectLimits?.left(bot, projects),
     tell,
     arm,
   });

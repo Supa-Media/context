@@ -234,6 +234,15 @@ test("a day with coordinators on never plays, or scores, like one with them off"
   assert.ok(on.usdPerTask < 0.75 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
 });
 
+test("a bot that leaves its helpers idle has them started, and goes straight on to a project's next change", async () => {
+  const both = async (name) => [(await named(name)).facts, (await named(name, { switches: { KEEP_BUSY: "0" } })).facts];
+  const [slots, slotsBefore] = await both("left-slots");
+  assert.deepEqual([slots.tasksFinished, slotsBefore.tasksFinished], [10, 0]);
+  const [next, nextBefore] = await both("next-change");
+  assert.equal(next.tasksFinished, 4);
+  assert.ok(nextBefore.tasksFinished < 4, `${nextBefore.tasksFinished} of 4 changes without it`);
+});
+
 test("a simulated card starts helpers on the class its helper_models line allows", () => {
   const opus = { model: "claude-opus-5-5", billing: "subscription", harness: "claude-code" };
   const sonnet = { model: "claude-sonnet-5-5", billing: "subscription", harness: "claude-code" };
@@ -245,7 +254,7 @@ test("a simulated card starts helpers on the class its helper_models line allows
   assert.equal(code.modelFor({ ...opus, helper_models: "sonnet or less" }, "large"), "claude-sonnet-5-5");
 });
 
-test("a day from a list of projects: only what is started moves today, and a bot with room takes the rest when it pulls, or later when the CTO assigns it", async () => {
+test("a day from a list of projects: only what is started moves today, and a bot with room takes the rest when it pulls, or later when its manager assigns it", async () => {
   const { RULES, listDay } = await import("../sim/backlog.mjs");
   const list = {
     bots: [{ mail: "harbor", helpers: 2 }, { mail: "quill", helpers: 4 }, { mail: "maple", helpers: 1 }],
@@ -266,7 +275,7 @@ test("a day from a list of projects: only what is started moves today, and a bot
   }
   assert.deepEqual(taken.today, ["going:harbor"]);
   assert.deepEqual(taken.pull, ["going:harbor", "nobody:quill", "waiting:quill"]);
-  assert.deepEqual(taken.assign, taken.pull, "the CTO hands out the same projects");
-  assert.ok(first.assign > first.pull + 1, `later, by the CTO's own delay: ${first.assign} against ${first.pull}`);
+  assert.deepEqual(taken.assign, taken.pull, "managers hand out the same projects");
+  assert.ok(first.assign > first.pull + 1, `later, by the manager's own delay: ${first.assign} against ${first.pull}`);
   assert.throws(() => listDay(code, list, { rule: "other", seed: 1, hours: 1 }), /no rule called "other"/);
 });

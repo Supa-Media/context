@@ -237,6 +237,8 @@ export function runEnvOf(run, extra, worker) {
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
+    // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
+    KEEP_BUSY: restartRetryOf(worker?.KEEP_BUSY),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,

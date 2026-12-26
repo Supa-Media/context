@@ -18,6 +18,7 @@
  *   - **Never without a holder** (SUPA-473; Seyi, 2026-12-25: "every single project should have an assignee on the hook
  *     for moving it forward"). A project being worked on with no `assignee:` line is held by the first bot its
  *     `builder:` names, else the first its `owner:` names (`actingHolder`). One put off, or with no status, is not.
+ *   - **Not for long without moving.** One that stood still goes to its holder's manager (`projectLimits.js`).
  *   - **What is asked.** The `ask:` line says what the holder is to do next; only the holder is shown it.
  *   - **Look again.** A backlog project whose page says `look_again: YYYY-MM-DD` is marked `later` until that day
  *     starts in Eastern Time, so the work list shows it without offering it for review (`orient/workList.js`). A
@@ -88,13 +89,13 @@ export function looksAgainLater(props, now) {
 /**
  * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
  *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
- *   isKnown?: (name: string) => boolean,
+ *   isKnown?: (name: string) => boolean, raisedFor?: (noteId: string | undefined, holder: string) => {to: string, ask: string} | null,
  *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null}} deps
  * @param {string} bot the bot's mail name
  * @param {(path: string) => boolean} sees this reader's clearance
  * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null, blocker?: {owner: string, doneWhen: string, due: number | null}}>}
  */
-export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () => false, updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
+export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () => false, raisedFor = () => null, updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
   const found = [];
   for (const row of projects()) {
     if (!sees(row.path)) continue;
@@ -102,7 +103,10 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     if (props === null || isFinished(props.status)) continue;
     const owns = namesIn(props.owner).some((name) => isBot(name, bot));
     const builds = namesIn(props.builder).some((name) => isBot(name, bot));
-    const assignee = assigneeOf(props) ?? actingHolder(props, isKnown);
+    const named = assigneeOf(props) ?? actingHolder(props, isKnown);
+    // One nobody moved is its holder's manager's until its note is saved (`projectLimits.js`).
+    const raised = named === null ? null : raisedFor(row.noteId, named);
+    const assignee = raised?.to ?? named;
     const holds = assignee !== null && isBot(assignee, bot);
     if (!owns && !builds && !holds) continue;
     const role = owns && builds ? "owner and builder" : owns ? "owner" : builds ? "builder" : "assignee";
@@ -130,7 +134,7 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     if (since > 0) item.since = since;
     if (lookAgainLater(props, now)) item.later = true;
     if (assignee !== null) Object.assign(item, { assignee: shortWords(assignee, 80), holds });
-    const ask = shortWords(said(props.ask), 300);
+    const ask = shortWords(raised?.ask ?? said(props.ask), 300);
     if (holds && ask) item.ask = ask;
     if (assignee !== null && !holds) {
       // Someone else holds it: it waits on them until they pass it back.

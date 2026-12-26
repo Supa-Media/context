@@ -12,11 +12,18 @@ pnpm sim --scenario after-main    one known failure
 pnpm sim --against ../main        the same days on another checkout too ("was" is that one)
 pnpm sim --var HUMAN_REPLY_SLOT=0 one of the runner Worker's settings changed
 pnpm sim --card coordinator=on    one line changed on every bot's card
+pnpm sim --starts 0.5 --projects 12  bots that leave their helpers idle, each builder with 12 projects to go on with
 pnpm sim --orchestrator <file>    an orchestrator that runs outside the box, beside the box coordinator
 ```
 
 `--against` takes a checkout with its own `pnpm install`. `--days`, `--hours`, `--calm` (no trouble) and `--json` also
 work. A pull request that changes the runner gets this beside its base in the Workers job's summary.
+
+**Bots that leave their helpers idle.** The scripted bots start everything they can, which real ones don't: about 12% of
+their helpers were running on the afternoon of Dec 25, 2026. `--starts 0.5` has a coordinator start only half its work by
+itself, however often it is shown the rest (it turns `coordinator: on` for every bot). `--projects 12` gives each builder 12
+projects it holds, a row on its list with no mail, one change after another. Add `--var KEEP_BUSY=0` for the runner without
+the rules that start the rest (`keepBusy.mjs`). `--scenario left-slots` and `next-change` play each rule alone.
 
 `pnpm sim` and `pnpm sim:org` each take under a minute on 4 processors (41 and 43 seconds on Dec 25, 2026). If one
 gets slower, profile a single day: `node --cpu-prof infra/bot-runner/sim/run.mjs --seed 1`. A simulated box must never
@@ -162,9 +169,9 @@ its limit or failing, or there was no work. It is not part of the score out of 1
 tasks an hour, so a low share there is mostly a lack of work.
 
 `--backlog <file>` gives the days a list of open projects instead, with the bots that hold them (`backlog.mjs` has the
-file's shape; a real list is never committed here). `--rule today` moves only what a bot has started, with the measured
+file's shape; a real list is never committed here). `--rule today` moves only what a bot has started, with the estimated
 wait between a project's pull requests. `--rule pull` has a bot go straight on, and take the next project nobody holds
-when it has a free helper. `--rule assign` is the same, but the CTO hands the project out, after a wait that is guessed and
+when it has a free helper. `--rule assign` is the same, but its manager hands the project out, after a wait that is guessed and
 printed with the result (`backlog.mjs` `GUESSED`). All three take it that a bot starts a helper for every piece it can, which real bots don't yet
 always do. One such day takes a few minutes: `--hours 4` is the quick look.
 
@@ -187,6 +194,17 @@ bot to the next (asked for by Dev, 2026-12-25). It takes about 2 seconds. `--fit
 | No merge turns | 20 hours | 12 hours |
 | Hand-offs, no merge turns | 13 hours | 8 hours |
 | Hand-offs, merge turns kept | 15 hours | 9 hours |
+
+A hand-off can also be sat on. With 1 in 10 sat on (assumed) and found by a person a day later, the last lines of the
+report compare time limits after which the project goes to the manager:
+
+| Limit | Average project | Handed to the manager too early |
+| --- | --- | --- |
+| 1 hour | 10.8 hours | 14.3% of hand-offs |
+| 2 hours, in use | 11.6 hours | 7.3% |
+| 4 hours | 12.8 hours | 3.5% |
+| 8 hours | 14.9 hours | 1.6% |
+| None | 22.5 hours | none |
 
 ## Adding to it
 

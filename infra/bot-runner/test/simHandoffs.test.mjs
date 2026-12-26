@@ -35,6 +35,16 @@ test("a work list that keeps a blocked project in view takes the stall away", ()
   assert.ok(HABITS.missed > 0);
 });
 
+test("a time limit on hand-offs pays when some are sat on, and changes nothing but the early ones when none are", () => {
+  const limited = (limit, sat = HABITS.missed) => handoffsOf("handoff", { shown, sat, limit });
+  const [one, two, eight, none] = [1, 2, 8, Infinity].map((limit) => limited(limit));
+  assert.ok(one.projectHours.mean < two.projectHours.mean && two.projectHours.mean < eight.projectHours.mean);
+  assert.ok(two.projectHours.mean < 0.6 * none.projectHours.mean);
+  assert.ok(two.earlyShare < 0.6 * one.earlyShare);
+  assert.equal(none.earlyShare, 0);
+  assert.deepEqual(limited(Infinity, 0), handoffsOf("handoff", { shown }));
+});
+
 test("the helper utilization counts every slot of every minute once, and says why the free ones were free", () => {
   const minute = (at, more) => ({ minute: at, slots: 10, helpers: 0, waiting: 0, stopped: false, ...more });
   const found = utilizationOf([minute(1, { helpers: 4, waiting: 3 }), minute(60, { helpers: 10, waiting: 5 }), minute(61, { stopped: true, waiting: 2 }), minute(62, { waiting: 20 })]);

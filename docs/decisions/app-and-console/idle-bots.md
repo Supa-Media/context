@@ -64,7 +64,7 @@ hour (`stuck-work`); without the rest it would be tried at every look.
 
 A bot found running is looked at again 10 minutes later, not an hour (2026-12-26), so one that has just ended is not
 taken for busy; what counts as a try, and the rest after two, are unchanged. An idle bot with nothing it can move is
-shown to the CTO ([assign-work](./assign-work.md)).
+shown to its manager ([assign-work](./assign-work.md)).
 
 Off switch: `CONTEXT_WORK_WAKE=off` on the gateway. Each look logs `work_wake` with `trigger: "timer"` and why, so
 timer-started runs can be counted. Reversing it:

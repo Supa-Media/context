@@ -16,8 +16,15 @@ its next hourly look.
 - **The bot it is passed to is looked at now** (`workWake.js` `soon`), if it is idle and under its limit.
 - **Lifecycle steps are unchanged:** a step still reads its project's written `assignee:` only, because a step has an
   owner of its own.
+- **One nobody moves goes to its holder's manager** (`projectLimits.js`), the bot in the seat above, or the next one up
+  when that bot is offline too. It goes up when its holder has not checked in for 2 hours, when the holder was started
+  for it twice and left it (`workWake.js` comes to rest), or when it went back and forth between the same two bots three
+  times in a day. The note is not written: the manager holds the project in the work lists, with why as its `ask:`, until
+  the note is next saved, with the same holder or another.
+- **Two hours** came from `pnpm sim:handoffs`. If the next bot sits on 1 hand-off in 10 (assumed), a project takes 22.5
+  hours with no limit, 11.6 with 2 hours and 10.8 with 1, and at 1 hour the manager gets twice as many too early.
 - **What it can't do:** a project held by a name that is no bot in Agent Mail (a person, a Claude project's thread) is in
   no bot's inbox.
 
-On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal and the early look. `apps/mcp/test/projectHandoff.test.mjs`
-and `infra/bot-runner/test/workReconcile.test.mjs` fail if any of it is reversed.
+On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look and the move to a manager.
+`apps/mcp/test/projectHandoff.test.mjs`, `apps/mcp/test/projectLimits.test.mjs` and `infra/bot-runner/test/workReconcile.test.mjs` fail if any of it is reversed.

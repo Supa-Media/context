@@ -6,9 +6,9 @@
  *
  *   - **An idle bot** is one the hourly look (`workWake.js`) found free to start, under its limit, with no row it can
  *     move. It is dropped as soon as a look finds it busy or with work, or a project is passed to it.
- *   - **Its manager** is whoever holds the nearest position above its own (`managersOf`): a bot, or for a person the bot
- *     that is their delegate, as with every other alert, since a person is never sent one. A vacant position, or a
- *     person with no such bot, is passed over for the next one up. A bot with nobody above it is shown to nobody.
+ *   - **Its manager** is whoever holds the position above its own (`darkRelay.js` `managerOf`, as for a project nobody
+ *     moves): a bot, or for a person the bot that is their delegate, as with every other alert, since a person is never
+ *     sent one. With neither, the bot is shown to nobody.
  *   - **A project to assign** says it is in the backlog or to do and names no `assignee:`. One a person put off (paused,
  *     parked, on hold), one with no status, and one whose `look_again:` day has not come are left out. Most urgent first.
  *   - **Whose it is to assign.** One that names a bot in `builder:` is for that bot's manager. Any other is shown to each
@@ -29,6 +29,7 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { delegateOf } from "./commentReach.js";
+import { managerOf } from "./darkRelay.js";
 import { shortWords } from "./lifecycleAsks.js";
 import { seatsFromNotes } from "./orgChart.js";
 import { actingHolder, assigneeOf, isFinished, looksAgainLater, namesIn } from "./ownedProjects.js";
@@ -59,33 +60,6 @@ export function assignWorkOn(env) {
   return !["off", "0", "false", "no"].includes(value);
 }
 
-/**
- * Who gives each bot its work: `Map<bot, Map<manager, note>>`, every name a mail name and `note` the manager's position.
- * For each position a bot holds, the nearest one above it that a bot answers for, never the bot itself.
- */
-export function managersOf(seats, { mailOf, delegateOf: delegate = () => null }) {
-  const byId = new Map(seats.map((seat) => [seat.id, seat]));
-  const answers = (seat) => (!seat.actor ? null : seat.kind === "bot" ? mailOf(seat.actor) : seat.handle ? delegate(seat.handle) : null);
-  const managers = new Map();
-  for (const seat of seats) {
-    const bot = seat.kind === "bot" && seat.actor ? mailOf(seat.actor) : null;
-    if (bot === null) continue;
-    let above = byId.get(seat.parent);
-    for (let hops = 0; above && hops < seats.length; hops += 1) {
-      const manager = answers(above);
-      // Another of its own positions: whoever is above that one is found from there.
-      if (manager === bot && above.kind === "bot") break;
-      if (manager !== null && manager !== bot) {
-        if (!managers.has(bot)) managers.set(bot, new Map());
-        if (!managers.get(bot).has(manager)) managers.get(bot).set(manager, above.path ?? "");
-        break;
-      }
-      above = byId.get(above.parent);
-    }
-  }
-  return managers;
-}
-
 /** Whether a project is one to hand out: not started, nobody's, and not put off. */
 export function unstarted(props, now) {
   const assignee = assigneeOf(props);
@@ -105,34 +79,41 @@ function projectRow(path, props) {
 
 /**
  * `{idle, given, rowFor}` over the object's SQL. `seats()` is the org chart, `mailOf(name)` a bot's mail name or null,
- * `delegateOf(handle)` the bot that answers for a person,
+ * `managerBot(seat)` the bot that answers for a position,
  * `helpersOf(bot)` how many helpers its card allows, `projects(sees)` every project note as `{path, props}`, and
  * `soon(bot)` has a bot looked at now.
  *
  * @param {any} sql
  * @param {{seats: () => any[], mailOf: (name: string) => string | null, helpersOf: (bot: string) => number,
- *   delegateOf?: (handle: string) => string | null, projects: (sees: (path: string) => boolean) => Array<{path: string, props: any}>, soon?: (bot: string, at: number) => void,
+ *   managerBot: (seat: any) => string | null, projects: (sees: (path: string) => boolean) => Array<{path: string, props: any}>, soon?: (bot: string, at: number) => void,
  *   enabled?: () => boolean, now?: () => number}} deps
  */
-export function assignWork(sql, { seats, mailOf, delegateOf: delegate = () => null, helpersOf, projects, soon = () => {}, enabled = () => true, now = Date.now }) {
+export function assignWork(sql, { seats, mailOf, managerBot, helpersOf, projects, soon = () => {}, enabled = () => true, now = Date.now }) {
   sql.exec(SCHEMA);
-  const chart = () => managersOf(seats(), { mailOf, delegateOf: delegate });
+  const managerFor = (bot) => managerOf(bot, { seats, managerBot });
 
   /** The titles of the positions `bot` holds. */
   const titlesOf = (bot) => seats().filter((seat) => seat.kind === "bot" && seat.actor && mailOf(seat.actor) === bot).map((seat) => seat.title ?? seat.id);
 
-  /** Whether `manager` may be the one to assign this project: it names no bot to build it, or one of `manager`'s. */
-  function forManager(props, manager, managers) {
-    const builders = namesIn(props?.builder).map(mailOf).filter((bot) => bot !== null && managers.has(bot));
-    return builders.length === 0 || builders.some((bot) => managers.get(bot).has(manager));
+  /** The note of the position `manager` answers for that has bots under it. */
+  function seatOf(manager) {
+    const chart = seats();
+    const parents = new Set(chart.filter((seat) => seat.kind === "bot" && seat.actor).map((seat) => seat.parent));
+    return chart.find((seat) => seat.actor && parents.has(seat.id) && managerBot(seat) === manager)?.path ?? "";
   }
 
-  function rowOf(manager, managers, sees, at) {
-    const idle = all(sql.exec("SELECT bot FROM ws_idle_bots WHERE at > ? ORDER BY bot", at - IDLE_KEPT_MS)).map((row) => row.bot).filter((bot) => managers.get(bot)?.has(manager)); // full-scan-ok: at most one row for each managed bot
+  /** Whether `manager` may be the one to assign this project: it names no bot with a manager to build it, or one of `manager`'s. */
+  function forManager(props, manager) {
+    const managers = namesIn(props?.builder).map(mailOf).map((bot) => (bot === null ? null : managerFor(bot))).filter((each) => each !== null);
+    return managers.length === 0 || managers.includes(manager);
+  }
+
+  function rowOf(manager, sees, at) {
+    const idle = all(sql.exec("SELECT bot FROM ws_idle_bots WHERE at > ? ORDER BY bot", at - IDLE_KEPT_MS)).map((row) => row.bot).filter((bot) => managerFor(bot) === manager); // full-scan-ok: at most one row for each managed bot
     if (idle.length === 0) return null;
     const listed = projects(sees);
     const open = listed
-      .filter(({ props }) => unstarted(props, at) && forManager(props, manager, managers))
+      .filter(({ props }) => unstarted(props, at) && forManager(props, manager))
       .map(({ path, props }) => projectRow(path, props))
       .sort((a, b) => rankOf(a) - rankOf(b) || (a.note < b.note ? -1 : 1));
     if (open.length === 0) return null;
@@ -143,7 +124,7 @@ export function assignWork(sql, { seats, mailOf, delegateOf: delegate = () => nu
       if (bot !== null) holds.set(bot, (holds.get(bot) ?? 0) + 1);
     }
     return {
-      note: managers.get(idle[0]).get(manager),
+      note: seatOf(manager),
       ...(open[0].priority ? { priority: open[0].priority } : {}),
       bots: idle.map((bot) => ({ bot, positions: titlesOf(bot), helpers: helpersOf(bot), holds: holds.get(bot) ?? 0 })),
       projects: open.slice(0, MAX_PROJECTS_SHOWN),
@@ -163,8 +144,8 @@ export function assignWork(sql, { seats, mailOf, delegateOf: delegate = () => nu
       }
       sql.exec("INSERT INTO ws_idle_bots (bot, at) VALUES (?, ?) ON CONFLICT(bot) DO UPDATE SET at = excluded.at", bot, at);
       if (known) return;
-      const managers = chart();
-      for (const manager of managers.get(bot)?.keys() ?? []) if (rowOf(manager, managers, () => true, at) !== null) soon(manager, at);
+      const manager = managerFor(bot);
+      if (manager !== null && rowOf(manager, () => true, at) !== null) soon(manager, at);
     },
     /** A project was just passed to `bot`: it has work, before any look says so. */
     given(bot) {
@@ -173,7 +154,7 @@ export function assignWork(sql, { seats, mailOf, delegateOf: delegate = () => nu
     /** The row for `bot`'s work list at `sees`, or null: none of its bots is idle, or there is nothing to assign. */
     rowFor(bot, sees, at = now()) {
       if (!enabled()) return null;
-      return rowOf(mailJoinName(bot), chart(), sees, at);
+      return rowOf(mailJoinName(bot), sees, at);
     },
   };
 }
@@ -182,14 +163,15 @@ export function assignWork(sql, { seats, mailOf, delegateOf: delegate = () => nu
 export function assignWorkHere(store, { env }) {
   const bots = () => store.areaRoutines?.bots;
   const cardOf = (name) => bots()?.cardOfMail?.(mailJoinName(name)) ?? bots()?.cardOf?.(name) ?? null;
+  const mailOf = (name) => {
+    const card = cardOf(name);
+    const mail = card === null ? null : cardMailName(card);
+    return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
+  };
   return assignWork(store.sql, {
     seats: () => seatsFromNotes(store.sql),
-    mailOf: (name) => {
-      const card = cardOf(name);
-      const mail = card === null ? null : cardMailName(card);
-      return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
-    },
-    delegateOf: (handle) => delegateOf(bots(), store.facts, () => store.areasRootNow?.() ?? null, handle),
+    mailOf,
+    managerBot: (seat) => (seat.kind === "bot" ? mailOf(seat.actor) : seat.handle ? delegateOf(bots(), store.facts, () => store.areasRootNow?.() ?? null, seat.handle) : null),
     helpersOf: (bot) => runSettings(cardOf(bot)?.props).helperLimit,
     projects: (sees) => store.projectStalls?.projects?.(sees) ?? [],
     soon: (bot, at) => store.workWake?.soon(bot, at),

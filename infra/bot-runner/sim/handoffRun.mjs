@@ -9,7 +9,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { HABITS, LIVE, WAYS, fitHandoffs, handoffsOf, shownBy } from "./handoffs.mjs";
+import { HABITS, LIMITS, LIVE, WAYS, fitHandoffs, handoffsOf, shownBy } from "./handoffs.mjs";
 
 const { values: options } = parseArgs({
   options: { repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, seed: { type: "string", default: "1" }, fit: { type: "boolean" }, json: { type: "boolean" } },
@@ -28,6 +28,11 @@ if (options.fit) {
     for (const [way, { about }] of Object.entries(WAYS)) {
       const { projectHours, idleShare } = found[way];
       lines.push(`  ${way.padEnd(20)} ${hours(projectHours.mean)} on average, ${hours(projectHours.median)} in the middle case, 1 in 10 over ${projectHours.slow.toFixed(0)}`, `    ${about}; ${percent(idleShare)} of that time the next bot could go on and did not know it.`);
+    }
+    lines.push("", `Hand-offs with a time limit, when the next bot sits on ${percent(HABITS.missed)} of them (assumed: as often as it misses an answer today) and a person finds those a day later:`);
+    for (const limit of LIMITS) {
+      const { projectHours, earlyShare } = handoffsOf("handoff", { shown, seed: Number(options.seed), sat: HABITS.missed, limit });
+      lines.push(`  ${limit === Infinity ? "no limit" : `after ${limit} ${limit === 1 ? "hour" : "hours"}`}: ${projectHours.mean.toFixed(1)} hours on average, 1 in 10 over ${projectHours.slow.toFixed(0)}; the manager is handed ${(earlyShare * 100).toFixed(1)}% of hand-offs too early`);
     }
     const { open, approvedShare, sinceApprovalHours } = found.today;
     lines.push("", "As things stand, beside the real pull requests of Dec 24 and 25, 2026:",

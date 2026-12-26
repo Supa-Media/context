@@ -64,6 +64,10 @@ test("creating a project's about.md with an assignee opens an obligation for tha
     assert.equal(answer.served, true, JSON.stringify(answer));
     await w.settle();
     assert.deepEqual(w.events(), ["opened:qa-bot-one"]);
+    // The limits on a project nobody moves read the same holder, in the object's own wiring (`projectLimits.js`).
+    assert.deepEqual(w.store.projectHolders.held().map(({ holder, path }) => [holder, path]), [["qa-bot-one", "projects/fake/about.md"]]);
+    w.store.projectLimits.run(Date.now() + 86_400_000);
+    assert.equal(w.store.projectLimits.wake(), null, "QA Bot One has no card here, so it is no bot to wait on");
   } finally {
     w.restore();
   }

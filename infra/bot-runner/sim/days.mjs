@@ -38,9 +38,9 @@ function workFor(random, to, builders) {
 
 /**
  * A whole random day. The seed fixes all of it, trouble included. `bots` are led by the first of them, and `work`
- * hands out work until that minute of the day in place of the random tasks.
+ * hands out work until that minute of the day in place of the random tasks. Each builder also holds `projects` of them.
  */
-export function randomDay(code, { seed, hours = 8, trouble = true, bots = FLEET, work: handOut, ...options }) {
+export function randomDay(code, { seed, hours = 8, trouble = true, bots = FLEET, work: handOut, projects = 0, ...options }) {
   const world = new World(code, { seed, bots, ...options });
   const [lead, ...builders] = bots.map((bot) => bot.mail);
   const random = seeded(seed * 7919 + 17);
@@ -66,6 +66,8 @@ export function randomDay(code, { seed, hours = 8, trouble = true, bots = FLEET,
     const to = random.chance(0.5) ? lead : random.pick(builders.filter((mail) => mail !== from));
     at(minute, () => world.context.send({ from, to, kind: "question" }));
   });
+  // Projects the builders hold all day, one change after another, which nobody mails them about.
+  for (const bot of builders) for (let i = 1; i <= projects; i += 1) world.context.hold({ bot, project: `${bot}-plan-${i}`, changes: Array.from({ length: hours * 4 }, () => pieceOfWork(random)) });
   if (trouble) {
     // One of each kind, at a random moment, to a random bot.
     for (const kind of TROUBLE) world.fault(random.whole(10, open), kind, random.pick(bots).mail, random.whole(...({ outage: [1, 4], limit: [60, 120] }[kind] ?? [10, 30])));
@@ -199,6 +201,27 @@ export const SCENARIOS = Object.freeze({
       });
     },
   }),
+  "next-change": small({
+    about: "A bot holds a project of four changes and nobody mails it: each should follow the last, not wait for an hourly look",
+    minutes: 240,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
+      world.context.hold({ bot: "harbor", project: "harbor-plan", changes: Array.from({ length: 4 }, () => ({ size: "medium", minutes: 20 })) });
+      // What wakes it the first time.
+      world.context.send({ from: LEAD, to: "harbor", kind: "question" });
+    },
+  }),
+  "left-slots": small({
+    about: "A bot with ten free helpers and ten pieces of work starts none of them by itself (Dec 25, 2026)",
+    minutes: 120,
+    starts: 0,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
+      for (let i = 0; i < 10; i += 1) world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 25 });
+    },
+  }),
   restart: small({
     about: "A deploy restarts the runner mid-run, just as a person writes",
     minutes: 90,
@@ -213,7 +236,7 @@ export const SCENARIOS = Object.freeze({
 export function namedDay(code, name, options) {
   const scenario = SCENARIOS[name];
   if (!scenario) throw new Error(`no scenario called "${name}": pick one of ${Object.keys(SCENARIOS).join(", ")}`);
-  const world = new World(code, { bots: scenario.bots, ...options });
+  const world = new World(code, { bots: scenario.bots, starts: scenario.starts, ...options });
   scenario.play(world);
   return { world, minutes: scenario.minutes };
 }

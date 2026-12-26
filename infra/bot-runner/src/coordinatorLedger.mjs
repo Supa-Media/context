@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { keepBusyOn, threadOn } from "./keepBusy.mjs";
 import { messagesOf } from "./threadMessages.mjs";
 import { earlierThreads, readRecords } from "./threadRecords.mjs";
 
@@ -146,7 +147,8 @@ const compact = (t) => Object.fromEntries(Object.entries({
 
 /**
  * `work snapshot`: what a wake starts from, read without the work lock. `people` still wait for an answer, `threads`
- * are the unsettled ones, `work` is the rest of the list in order. `moved` changes whenever the ledger does.
+ * are the unsettled ones, `work` is the rest of the list in order, each row `with` the thread already on its project, and
+ * `rest` the rows after those a wake prints (`keepBusy.mjs` reads them). `moved` changes whenever the ledger does.
  */
 export function snapshotOf(dir, state, { rows, people, limit, late, max = 20 }) {
   const held = new Set(Object.entries(state.jobs).filter(([, job]) => job.status === "claimed").map(([claim]) => claim.split(":")[0]));
@@ -156,9 +158,15 @@ export function snapshotOf(dir, state, { rows, people, limit, late, max = 20 }) 
   const running = threads.filter((t) => !t.ended).length;
   // The old thread that last worked on a row, so a follow-up can go back to the one that knows it.
   const earlier = earlierThreads(process.env.COORDINATOR_HOME);
+  const more = (t) => {
+    const on = keepBusyOn() ? threadOn(state, threads, t) : null;
+    const changes = state.projects?.[t.id]?.pulls.length;
+    return { ...(on ? { with: on } : {}), ...(changes ? { changes } : {}) };
+  };
   const row = (t) => ({ ...compact(t), ...(t.note && earlier.has(t.note + "#" + (t.thread ?? "")) ? { earlier: earlier.get(t.note + "#" + (t.thread ?? "")) } : {}) });
+  const shown = work.slice(0, Math.max(max, 50)).map((t) => ({ ...row(t), ...more(t), ...(state.jobs[keyOf(t)]?.remains ? { remains: state.jobs[keyOf(t)].remains } : {}) }));
   return {
-    people: people.map(row), threads, work: work.slice(0, max).map((t) => ({ ...row(t), ...(state.jobs[keyOf(t)]?.remains ? { remains: state.jobs[keyOf(t)].remains } : {}) })), moreWork: Math.max(0, work.length - max),
+    people: people.map(row), threads, work: shown.slice(0, max), rest: shown.slice(max), moreWork: Math.max(0, work.length - max),
     running, free: Math.max(0, limit - running), late, messages: messagesOf(dir),
     moved: Object.entries(state.jobs).map(([claim, job]) => claim + job.status + (job.group ?? "")).sort().join("|") + "#" + Object.keys(state.forms).length,
   };

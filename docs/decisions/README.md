@@ -494,7 +494,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
 - [A project is always in one bot's inbox](./app-and-console/project-handoff.md) (2026-12-25)
-- [The CTO is shown idle bots and unstarted projects, and assigns them](./app-and-console/assign-work.md) (2026-12-26)
+- [Every manager is shown its idle bots and the unstarted projects, and assigns them](./app-and-console/assign-work.md) (2026-12-26)
 - [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)
 - [Test users are marked, never deleted, and kept out of the figures and the mail](./app-and-console/test-users.md#test-users-are-marked-never-deleted-and-kept-out-of-the-figures-and-the-mail-2026-12-07) (2026-12-07)
 - [The Growth page leaves staff out too](./app-and-console/test-users.md#the-growth-page-leaves-staff-out-too-2026-12-24-supa-347) (2026-12-24)

@@ -40,23 +40,27 @@ const SCHEMA = [
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 /**
+ * The mail name of the bot in the seat above `bot`'s, or null when there is no such seat, or no bot in it. A bot in
+ * several seats may hold the one above another of them: it is not its own manager, so its next seat is asked.
+ */
+export function managerOf(bot, { seats, managerBot }) {
+  const chart = seats();
+  for (const seat of chart) {
+    if (seat.kind !== "bot" || !seat.actor || mailJoinName(seat.actor) !== bot || !seat.parent) continue;
+    const parent = chart.find((each) => each.id === seat.parent);
+    const manager = parent?.actor ? managerBot(parent) : null;
+    if (typeof manager === "string" && manager !== "" && mailJoinName(manager) !== bot) return mailJoinName(manager);
+  }
+  return null;
+}
+
+/**
  * @param {any} sql
  * @param {{seats: () => any[], lastCheck: (bot: string) => number | null, managerBot: (seat: any) => string | null,
  *   inbox: () => any, enabled?: () => boolean, now?: () => number}} deps
  */
 export function darkRelay(sql, { seats, lastCheck, managerBot, inbox, enabled = () => true, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
-
-  /** The manager's mail name for a dark bot, or null when there is nobody to tell. */
-  function managerOf(bot) {
-    const all_ = seats();
-    const seat = all_.find((each) => each.kind === "bot" && each.actor && mailJoinName(each.actor) === bot);
-    if (!seat?.parent) return null;
-    const parent = all_.find((each) => each.id === seat.parent);
-    if (!parent?.actor) return null;
-    const manager = managerBot(parent);
-    return typeof manager === "string" && manager !== "" && manager !== bot ? mailJoinName(manager) : null;
-  }
 
   return {
     /**
@@ -70,7 +74,7 @@ export function darkRelay(sql, { seats, lastCheck, managerBot, inbox, enabled = 
       const at = now();
       const checked = lastCheck(bot);
       if (!Number.isFinite(checked) || checked === null || at - checked <= DARK_AFTER_MS) return "skipped";
-      const manager = managerOf(bot);
+      const manager = managerOf(bot, { seats, managerBot });
       if (manager === null) return "skipped";
       if (held === undefined) sql.exec("INSERT INTO ws_ask_relays (note_id, step, bot, thread, status, attempts) VALUES (?, ?, ?, ?, 'pending', 0)", noteId, step, bot, thread);
       const attempts = Number(held?.attempts ?? 0) + 1;
