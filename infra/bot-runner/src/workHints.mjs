@@ -86,3 +86,14 @@ export async function settleComment(call, claim) {
     return "";
   }
 }
+
+/** Why an inbox read failed, as one word the runner keeps (`inbox-error`). */
+export function inboxCode(error) {
+  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
+  if (error?.name === "TimeoutError") return "timeout";
+  if (error?.message === "Work changed") return "changed";
+  if (error?.message === "Check-in unavailable") return "unavailable";
+  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
+  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
+  return "unavailable";
+}

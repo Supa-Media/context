@@ -11,6 +11,8 @@
  *   pnpm sim --against ../main     the same days on another checkout too, side by side
  *   pnpm sim --var RELIABLE_ASKS=0  with one of the runner's own settings changed
  *   pnpm sim --card coordinator=on with one line changed on every bot's card
+ *   pnpm sim --starts 0.2          bots that start helpers for only a fifth of their work by themselves
+ *   pnpm sim --projects 12         each builder also holds 12 projects, one change after another
  *   pnpm sim --orchestrator <file> an orchestrator outside the box, beside the box coordinator
  *   pnpm sim --seed 7 --trace      what the runner and its work command did, minute by minute
  */
@@ -34,6 +36,7 @@ const { values: options } = parseArgs({
   options: {
     seed: { type: "string" }, days: { type: "string", default: "7" }, backlog: { type: "string" }, rule: { type: "string" }, hours: { type: "string", default: "24" }, scenario: { type: "string" },
     repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true }, card: { type: "string", multiple: true },
+    starts: { type: "string" }, projects: { type: "string", default: "0" },
     calm: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
     // `alone` is this command's own, for the processes it shares its days out to: no other side to compare with.
     orchestrator: { type: "string" }, alone: { type: "boolean" },
@@ -43,6 +46,8 @@ const { values: options } = parseArgs({
 /** Runner settings to try, as `--var HUMAN_REPLY_SLOT=0`; the box and gateway have none of their own. */
 const pairs = (list = []) => Object.fromEntries(list.map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
 const [switches, cardFields] = [pairs(options.var), pairs(options.card)];
+// Only a coordinator's turn chooses what to start.
+if (options.starts !== undefined) cardFields.coordinator ??= "on";
 
 const mean = (list) => list.reduce((sum, each) => sum + each, 0) / Math.max(1, list.length);
 const clockOf = (minute) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`;
@@ -66,15 +71,15 @@ let orchestrator = null;
 const backlog = options.backlog ? JSON.parse(readFileSync(resolvePath(options.backlog), "utf8")) : null;
 
 async function play(code, { name, seed }) {
-  const shared = { seed, switches, cardFields, orchestrator };
-  const day = { ...shared, hours: Number(options.hours), trouble: options.calm !== true };
+  const shared = { seed, switches, cardFields, orchestrator, ...(options.starts === undefined ? {} : { starts: Number(options.starts) }) };
+  const day = { ...shared, hours: Number(options.hours), projects: Number(options.projects), trouble: options.calm !== true };
   const { world, minutes } = name ? namedDay(code, name, shared) : backlog ? listDay(code, backlog, { ...day, rule: options.rule }) : randomDay(code, day);
   await traced(world).run(minutes);
   return scoreOf(world);
 }
 
 /** This command again in a process of its own, for its JSON. */
-const passed = ["hours", "backlog", "rule", "calm"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
+const passed = ["hours", "backlog", "rule", "starts", "projects", "calm"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
 const another = (args) => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, ["--no-warnings", fileURLToPath(import.meta.url), "--json", ...passed, ...args], { stdio: ["ignore", "pipe", "inherit"] });
   const parts = [];
