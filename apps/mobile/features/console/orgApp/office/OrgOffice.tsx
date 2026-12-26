@@ -21,7 +21,7 @@ const PHONE_EDGE = space.x4;
 
 /**
  * The office: the picked team as a flat floor plan. Each team below it has a room, everyone has one desk with what waits
- * on them piled on it, and whoever has nothing waiting is on a break. On a phone the rooms are lists, one under another.
+ * on them piled on it, and whoever has nothing waiting and is not at work is on a break. On a phone the rooms are lists, one under another.
  */
 export function OrgOffice() {
   const ui = useOrg();

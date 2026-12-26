@@ -54,6 +54,9 @@ whole folder has been read. Held by `apps/mobile/__tests__/botsTexFirst.test.ts`
 - **A row claims only what is read.** Tex shows no status, and neither does a bot on a computer or our models: a webhook
   or a check-in says nothing about them, and "Offline" drawn from one would be false.
 - **Someone else's computer is never called yours**, and a `computer:` line that can't be read is "No computer chosen".
+- **The rows ask for their bots' statuses four at a time** (`areas/fewAtOnce.ts`), and only while the page is looked at.
+  Sent together, 57 rows' asks were refused together by a busy workspace, every minute the list was open (2026-12-26).
+  Held by `apps/mobile/__tests__/botStatusReads.test.ts`.
 
 ## One owner per turn
 

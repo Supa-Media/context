@@ -111,6 +111,7 @@ export async function loginWorld({ signIn = true, site = true, flags = FLAGS, fa
           callWorkspace,
           spendOf: () => ({ over: async () => false, add: async (...each) => void spent.push(each) }),
           now: () => m.clock.at,
+          againAfterMs: [1, 1],
           ...deps,
         });
         if (read) text = await got.text().catch(() => "(cut)");

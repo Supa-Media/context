@@ -12,7 +12,7 @@ import { fonts, pointerType, radii, space } from "../../../design/tokens";
 import { useHoverTitle } from "../../../design/useHoverTitle";
 import { useRightClick } from "../../files/rightClick";
 import { HolderFace } from "../HolderFace";
-import { isBusy, type OrgLoad } from "../model";
+import { isBusy, isResting, type OrgLoad } from "../model";
 import { holderWords } from "../orgUi";
 import { counted, waitedWords } from "../readingWords";
 import { DESK_BOX, deskPaths, pile, tablePaths } from "./floorDrawing";
@@ -80,7 +80,7 @@ export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, hei
           <View style={styles.face}>
             <HolderFace holder={seat.holder} size={FACE} />
           </View>
-          <View style={styles.drawn}>{load?.open === 0 ? <Table id={seat.id} /> : <Desk id={seat.id} ground={ground} free={seat.holder === null} open={open} busy={busy} />}</View>
+          <View style={styles.drawn}>{isResting(load) ? <Table id={seat.id} /> : <Desk id={seat.id} ground={ground} free={seat.holder === null} open={open} busy={busy} />}</View>
           {open > 0 ? <Text style={styles.count}>{open}</Text> : null}
         </View>
         <PickedName on={picked} seed={`desk:${seat.id}`} centered>

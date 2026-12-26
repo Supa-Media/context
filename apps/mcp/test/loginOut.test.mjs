@@ -432,6 +432,36 @@ test("what can't be checked is refused and says nothing of why", async () => {
   assert.equal(unreachable.code, "unreachable");
 });
 
+test("a check that fails for a moment is made again, and never lets one request through twice", async () => {
+  const { w, assign } = await started();
+  const flaky = (times, then) => {
+    let failed = 0;
+    return async (...args) => {
+      if (failed++ < times) throw new Error("Durable Object is overloaded. Requests queued for too long.");
+      return await then(...args);
+    };
+  };
+  for (const [times, code, sent] of [[2, null, 1], [3, "busy", 0]]) {
+    const out = await w.out(assign, {}, { deps: { callWorkspace: flaky(times, w.callWorkspace) } });
+    assert.deepEqual([out.code, out.tries.length], [code, sent], `${times} times`);
+    assert.equal((await w.out(assign, {}, { deps: { spendOf: () => ({ over: flaky(times, async () => false), add: async () => {} }) } })).code, code);
+  }
+  // Taken by the object, and its answer lost on the way: not sent, and not said to be a stranger's either.
+  let lost = false;
+  const losing = async (...args) => {
+    const answer = await w.callWorkspace(...args);
+    if (args[3].act !== "use" || lost) return answer;
+    lost = true;
+    throw new Error("Network connection lost.");
+  };
+  const out = await w.out(assign, {}, { deps: { callWorkspace: losing } });
+  assert.deepEqual([out.code, out.tries.length], ["busy", 0]);
+  // The same request twice is still refused at once.
+  const request = await w.request(assign);
+  assert.equal((await w.out(assign, request.clone())).code, null);
+  assert.equal((await w.out(assign, request)).code, "unauthorized");
+});
+
 test("the door takes any method, and a browser's page is refused", async () => {
   for (const method of ["GET", "OPTIONS", "DELETE", "POST"]) {
     const { answer } = await logged(() => route(new Request("https://mcp.example.invalid/machines/out", { method }), ENV, {}));

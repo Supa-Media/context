@@ -269,11 +269,13 @@ export function cleanSiteLookupFrom(
   const routePath = siteRoutePath(rawRest);
   if (routePath === null) return null;
 
-  const single = routePath === "/" ? "" : routePath.slice(1);
-  const legacySlug =
-    single !== "" && !single.includes("/") && SHORT_LINK_SLUG.test(single) ? single : null;
+  return { handle, routePath, legacySlug: shortLinkSlugIn(routePath) };
+}
 
-  return { handle, routePath, legacySlug };
+/** The short link's name a site path may be (`/intake`), or `null` when it cannot be one. */
+export function shortLinkSlugIn(routePath: string): string | null {
+  const single = routePath.slice(1);
+  return SHORT_LINK_SLUG.test(single) ? single : null;
 }
 
 /** What the published-site check learned about a clean site address. */

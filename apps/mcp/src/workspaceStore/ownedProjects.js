@@ -79,7 +79,7 @@ export function isPutOff(status) {
 /** What the lowest owner of a project with no holder is asked. `step` is its open lifecycle step, `{name, owner}`, or null. */
 export function triageAsk(step) {
   const next = step === null ? "its first lifecycle step" : `its open lifecycle step, ${shortWords(step.name, 60)}${step.owner ? ` (${shortWords(step.owner, 60)})` : ""}`;
-  return `Nobody holds this project, and you are its nearest owner. In its about.md set assignee to whoever does ${next}, ask to what they do first, and status to in progress. Name yourself if that is you. room lists who may take more: a bot holds at most 1.5 projects per helper. If it can't start yet, keep status: backlog and set look_again: YYYY-MM-DD.`;
+  return `Nobody holds this project, and you are its nearest owner. In its about.md set assignee to whoever does ${next}, ask to what they do first, and status to in progress. Name yourself if that is you. room lists who may take more: a bot holds at most 1.5 projects per helper. If it can't start yet, keep status: backlog, name yourself and say in ask what it waits on, with no date.`;
 }
 
 /** Who holds a project with no `assignee:` line while it is being worked on: its first builder that is a bot, else its first such owner. */

@@ -53,6 +53,10 @@ event stream ends with an error event, and an answer of a known length comes up 
 their own (`forwarder/pieces.rs`, from runner 0.3.1), and one without that end is an error to the program. **Stop ends the
 logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
+When one of these checks doesn't answer, it is made twice more, after 1 and 3 seconds, before the request is refused as
+busy (2026-12-26). git never asks again by itself, so a workspace too busy for a few seconds left runs without a
+repository. Nothing has gone to the website by then, and a request the object already took is never sent.
+
 ## Where a login may go, and what comes back
 
 - The exact website it was saved for, over https, and nowhere a redirect points: redirects are handed back.
