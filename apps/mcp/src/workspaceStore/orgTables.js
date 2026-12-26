@@ -3,10 +3,10 @@
  * note also edits the table atomically"; `docs/decisions/identity-and-access/org-chart-is-the-notes.md`). The notes stay
  * the source of truth: every row here is worked out from them again, and dropping the tables loses nothing.
  *
- * - `ws_org_positions`: a row a position. `ws_org_areas`: a row an area, with the position it names. `ws_org_metrics`: a
- *   row for each metric an area lists.
- * - `ws_org_unread`: the page of an area whose row can't answer for it: the object could not read its front matter (it is
- *   sealed, or too long), or it names a position the chart has no seat for. A reader opens those itself.
+ * - `ws_org_positions`: a row a position. `ws_org_areas`: a row an area, with the seat it belongs to and, in `names`, its
+ *   own `position:` as the note says it. `ws_org_metrics`: a row for each metric an area lists.
+ * - `ws_org_unread`: the page of an area whose front matter the object could not read (it is sealed, or too long). A
+ *   reader opens those itself.
  * - `ws_org_notes`: the storage key of every note the chart was read from.
  * - `ws_org_state`: whether a note changed since (`stale`), and which build the rows are (`version`).
  *
@@ -25,7 +25,7 @@ const TABLES = [
   "INSERT OR IGNORE INTO ws_org_state (id, stale, version, areas) VALUES (1, 1, 0, 'areas')",
   "CREATE TABLE IF NOT EXISTS ws_org_notes (key TEXT PRIMARY KEY) WITHOUT ROWID",
   "CREATE TABLE IF NOT EXISTS ws_org_positions (id TEXT PRIMARY KEY, path TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, actor TEXT, parent TEXT, handle TEXT, ord REAL, slug TEXT)",
-  "CREATE TABLE IF NOT EXISTS ws_org_areas (n INTEGER PRIMARY KEY, area TEXT NOT NULL, path TEXT NOT NULL, position TEXT)",
+  "CREATE TABLE IF NOT EXISTS ws_org_areas (n INTEGER PRIMARY KEY, area TEXT NOT NULL, path TEXT NOT NULL, position TEXT, names TEXT)",
   "CREATE TABLE IF NOT EXISTS ws_org_metrics (area INTEGER NOT NULL, n INTEGER NOT NULL, metric TEXT NOT NULL, PRIMARY KEY (area, n)) WITHOUT ROWID",
   "CREATE TABLE IF NOT EXISTS ws_org_unread (path TEXT PRIMARY KEY) WITHOUT ROWID",
 ];
@@ -61,6 +61,8 @@ export function prepareOrgTables(sql) {
   if (kept.has(sql)) return true;
   if (!hasTable(sql, "ws_rows") || !hasTable(sql, "objects")) return false;
   for (const statement of [...TABLES, ...TRIGGERS]) sql.exec(statement);
+  // Made without `names` where the tables are older. Every row is written again before it is read, so none is missing it.
+  if (!all(sql.exec("SELECT name FROM pragma_table_info('ws_org_areas')")).some(({ name }) => name === "names")) sql.exec("ALTER TABLE ws_org_areas ADD COLUMN names TEXT");
   kept.set(sql, null);
   return true;
 }
@@ -106,9 +108,7 @@ function write(sql, { seats, areasRoot, areaNotes, unread, keys }, version) {
   }
   for (const path of unread) sql.exec("INSERT INTO ws_org_unread (path) VALUES (?)", path);
   areaNotes.forEach(({ area, position, metrics }, at) => {
-    const names = (Array.isArray(position) ? position : [position]).some((name) => typeof name === "string" && name.trim() !== "");
-    if (names && !heldBy.has(area)) sql.exec("INSERT INTO ws_org_unread (path) VALUES (?)", `${areasRoot}/${area}/about.md`);
-    sql.exec("INSERT INTO ws_org_areas (n, area, path, position) VALUES (?, ?, ?, ?)", at, area, `${areasRoot}/${area}/about.md`, heldBy.get(area) ?? null);
+    sql.exec("INSERT INTO ws_org_areas (n, area, path, position, names) VALUES (?, ?, ?, ?, ?)", at, area, `${areasRoot}/${area}/about.md`, heldBy.get(area) ?? null, typeof position === "string" ? position : null);
     (Array.isArray(metrics) ? metrics : [metrics]).forEach((metric, n) => {
       if (typeof metric === "string" && metric.trim() !== "") sql.exec("INSERT INTO ws_org_metrics (area, n, metric) VALUES (?, ?, ?)", at, n, metric.trim());
     });
@@ -138,17 +138,17 @@ export function seatsFromTables(sql) {
 }
 
 /**
- * The areas one reader may see, from the rows: `{areas: [{area, path, position, metrics}], unread: [path]}`. `sees` is
- * asked about every page now; no row says who may see it. Call it on rows brought up to date (`orgSeats`).
+ * The areas one reader may see, from the rows: `{areas: [{area, path, position, metrics}], unread: [path]}`. `position` is
+ * what the note says, never the seat this object made of it: that seat can be one the reader may not see, and which
+ * position a name means is worked out among theirs alone. `sees` is asked about every page now; no row says who may see it. Call it on rows brought up to date (`orgSeats`).
  */
 export function areasFromTables(sql, sees) {
   // full-scan-ok: every area is what is asked for, and these tables hold nothing else.
-  const areas = all(sql.exec("SELECT n, area, path, position FROM ws_org_areas ORDER BY n")).filter(({ path }) => sees(path)).map((row) => ({ ...row, metrics: [] }));
+  const areas = all(sql.exec("SELECT n, area, path, names AS position FROM ws_org_areas ORDER BY n")).filter(({ path }) => sees(path)).map((row) => ({ ...row, metrics: [] }));
   const byRow = new Map(areas.map((area) => [area.n, area]));
   // full-scan-ok: as above.
   for (const { area, metric } of all(sql.exec("SELECT area, metric FROM ws_org_metrics ORDER BY area, n"))) byRow.get(area)?.metrics.push(metric);
   // full-scan-ok: as above.
   const unread = all(sql.exec("SELECT path FROM ws_org_unread ORDER BY path")).map(({ path }) => path).filter((path) => sees(path));
-  const opened = new Set(unread);
-  return { areas: areas.filter(({ path }) => !opened.has(path)).map(({ n: _n, ...area }) => area), unread };
+  return { areas: areas.map(({ n: _n, ...area }) => area), unread };
 }

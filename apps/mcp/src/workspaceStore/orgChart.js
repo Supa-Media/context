@@ -38,7 +38,7 @@ export function orgChartFacts(sql, objects, orgCore, actorLinks) {
   registerOrgSource(sql, { facts, orgCore, actorLinks });
   prepareOrgTables(sql);
   // An ask like the notes' own (`serve.js` `answerFacts`), answered from the chart's tables.
-  return Object.assign(facts, { orgAreas: (fields, sees) => orgAreasAsk(sql, fields, sees) });
+  return Object.assign(facts, { orgAreas: (_fields, sees) => orgAreasAsk(sql, sees) });
 }
 
 /**
@@ -120,13 +120,13 @@ export function seatsSeen(sql, seats, sees) {
 }
 
 /**
- * `{ask: "orgAreas", numbered}`: every area the reader may see with the position it names and its metrics, from the chart's
+ * `{ask: "orgAreas"}`: every area the reader may see with the position it names and its metrics, from the chart's
  * tables, for the gateway's reading of the chart (`projects/organizationFiles.js`). `unread` is the areas it must open
- * itself. Not served where the two read a `pos:` differently (`numbered`), as the rows then name other positions.
+ * itself.
  */
-export function orgAreasAsk(sql, fields, sees) {
+export function orgAreasAsk(sql, sees) {
   const source = sources.get(sql);
-  if (!source?.facts || fields.numbered !== source.numbered || !prepareOrgTables(sql)) return { served: false };
+  if (!source?.facts || !prepareOrgTables(sql)) return { served: false };
   seatsFromNotes(sql);
   return { served: true, areasRoot: areasRootOf(sql), ...areasFromTables(sql, sees) };
 }

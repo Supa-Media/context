@@ -61,9 +61,9 @@ const FACTS_PATHS = 1_000;
  * Every area's position and metrics in one ask of the workspace's object, which keeps them as a table that changes with
  * the notes (`workspaceStore/orgTables.js`), or null where it does not answer: the areas are listed and read as before.
  */
-async function areasTable(store, numbered) {
+async function areasTable(store) {
   if (typeof store?.objectFacts !== "function") return null;
-  const answer = await store.objectFacts({ ask: "orgAreas", numbered }).catch(() => null);
+  const answer = await store.objectFacts({ ask: "orgAreas" }).catch(() => null);
   return answer?.served === true && typeof answer.areasRoot === "string" && Array.isArray(answer.areas) && Array.isArray(answer.unread) ? answer : null;
 }
 
@@ -96,7 +96,7 @@ export async function organizationFiles({ store, session, markdownReads = false,
   // valid position note, so a workspace with none reads no areas tree.
   let areaReads = null;
   const startAreaReads = () => (areaReads ??= (async () => {
-    const table = tables ? await areasTable(store, numbered) : null;
+    const table = tables ? await areasTable(store) : null;
     if (table !== null) {
       // The object judged each page for this reader; judged again here, as a listing's keys are.
       const seen = (path) => typeof path === "string" && canSee(path, scope, rules, overrides);

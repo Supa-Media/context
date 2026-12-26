@@ -107,7 +107,7 @@ export class WorkspaceStore extends Real {
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
       "the list of asks": () => client.asks.list({ ...who, handles: ["p0"] }),
       // What the page asks the object for besides each position's own note.
-      "the organization page's areas": () => client.facts({ ask: "orgAreas", numbered: true, ...who }),
+      "the organization page's areas": () => client.facts({ ask: "orgAreas", ...who }),
       "the organization page's bot cards": () => client.rows.manifest({ folder: "bots", only: "abouts", ...who }),
       "the live office": () => client.orgLive({ ...who }),
       "the live office, the week counted again": async () => {
