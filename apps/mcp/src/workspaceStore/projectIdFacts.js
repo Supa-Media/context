@@ -38,7 +38,7 @@
  *    (`projectSheets.js` `lifecycleOf`); in shadow, `lifecycleCheck` names up to `LIFECYCLE_CHECKS` lifecycles it
  *    would have served, for the gateway to compare with the sheets as stored.
  *    With `sheets: false` an answer from the index carries no lifecycle and none is looked for: the projects alone.
- *  - `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held}`: which sheets `projectList` already tells the reader of.
+ *  - `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held}`: which sheets `projectList` tells the reader of, at which save.
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
@@ -343,8 +343,9 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
     },
 
     /**
-     * `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held: [path]}`: of these lifecycle sheets, those `projectList`
-     * tells the reader of, each as its newest save. Only the projects folder's own listing asks, and only while the
+     * `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held: [{path, etag}]}`: of these lifecycle sheets, those `projectList`
+     * tells the reader of, each at its newest save (`etag`, as that answer names it, so a reader whose answer is from before
+     * that save knows). Only the projects folder's own listing asks, and only while the
      * index serves: nothing is held anywhere else, so every sheet is read as stored.
      */
     projectSheetsHeld({ folder, paths, label, index: switched } = {}, sees) {
@@ -355,7 +356,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
       if (holders === null) return { served: true, held: [] };
       const listed = new Set(holders.filter(({ path, id }) => own(id) && sees(path)).map(({ path }) => lifecycleCandidatesOf(path)?.paths[0]));
       const versions = sheets.versions(asked);
-      return { served: true, held: asked.filter((path) => listed.has(path) && sees(path) && versions.get(path)?.told === true) };
+      return { served: true, held: asked.filter((path) => listed.has(path) && sees(path) && versions.get(path)?.told === true).map((path) => ({ path, etag: versions.get(path).etag })) };
     },
 
     /** `{ask: "projectIndexParity", same, missing?, extra?, differ?}`: one lifecycle check's result, counted (`projectListRoute.js`). */

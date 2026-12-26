@@ -111,8 +111,9 @@ const FIELDS = new Set(["folder", "subfolders", "cursor", "depth", "fronts", "wo
  * A fourth is the Projects page's, on a level listing of the projects folder (Dev2, 2026-12-26: "reads from the table?"):
  *
  *  - `indexed`: the reader also asks `POST /files/projects`, which tells each project's lifecycle from the project index.
- *    A sheet that answer holds at its newest save is named here `{path, indexed: true}` and its file is not opened: the
- *    page is read again on every change, and each reading opened every project's file. Any other sheet comes as before.
+ *    A sheet that answer holds at its newest save is named here `{path, indexed: true, etag}` and its file is not opened: the
+ *    page is read again on every change, and each reading opened every project's file. `etag` is that save's, as that
+ *    answer names it: a reader whose answer names another reads the sheet by name. Any other sheet comes as before.
  *
  * What a kind of folder adds on top is kept beside this, judged as the notes are: a level listing's lifecycle sheets
  * (projects) today.
@@ -268,7 +269,7 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
     (async () => {
       const held = indexed && sheetEntries.length > 0 ? await heldSheets(reader, sheetEntries, { folder, label: projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug), index: projectIndexMode(indexSwitch) }) : NONE_HELD;
       const read = await lifecycleSheets(store, sheetEntries.filter((entry) => !held.has(entry.path)));
-      return [...read, ...[...held].map((path) => ({ path, indexed: true }))];
+      return [...read, ...[...held].map(([path, etag]) => ({ path, indexed: true, etag }))];
     })(),
     words ? aboutWords(store, session, privacy, notes) : Promise.resolve(null),
   ]);
@@ -276,15 +277,15 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
   return json({ kind: "folderNotes", available: true, notes: answered, cursor: next, missing, fill: false, ...(depth === null ? {} : { sheets }) });
 }
 
-const NONE_HELD = new Set();
+const NONE_HELD = new Map();
 
-/** The paths of the sheets the project index already tells this reader of (`workspaceStore/projectIdFacts.js` `projectSheetsHeld`); none where it cannot say. */
+/** The sheets the project index already tells this reader of, each path with its save's etag (`workspaceStore/projectIdFacts.js` `projectSheetsHeld`); none where it cannot say. */
 async function heldSheets({ client, judged, settledBehind }, entries, asking) {
   const asked = entries.map((entry) => entry.path);
   const answer = await client.facts({ ask: "projectSheetsHeld", paths: asked, ...asking, ...judged }).catch(() => null);
   if (answer?.served !== true || settledBehind(answer) || !Array.isArray(answer.held)) return NONE_HELD;
-  const said = new Set(answer.held);
-  return new Set(asked.filter((path) => said.has(path)));
+  const said = new Map(answer.held.filter((sheet) => typeof sheet?.etag === "string").map((sheet) => [sheet.path, sheet.etag]));
+  return new Map(asked.filter((path) => said.has(path)).map((path) => [path, said.get(path)]));
 }
 
 /** The words of the answer's `about.md` notes, within the bounds `words` promises; a path left out is read by name. */
