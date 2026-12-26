@@ -1,0 +1,141 @@
+# SUPA-345: the two service-file cases on the signed Mac app from Deploy Desktop run 51911727091.
+# Check only. Reads no secret, signs nothing, publishes nothing. Draft; not for merge.
+name: SUPA-345 signed Mac service checks
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/supa345-service-checks.yml"
+      - "scripts/supa345/**"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  signed:
+    name: Service cases on the signed app (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15, artifact: context-rust-release-arm64, zip: Context-0.2.26-arm64-mac.zip, dmg: Context-mac-arm64.dmg, zipsha: c0bc7a03636e1a4136f6484a65c68ffb9e675e1a0e43a31d1ef7b4e817f7672e, dmgsha: bdbf8452367c6c8d0ecb5b0fec3dfbc5de34f2564fe8a6f51e46ffbd8605aa77, appsha: 80d164d2a14ebfa5ccfe86ba04eb0049576e7db0f8654ad90629857e2e57c12b }
+          - { arch: x64, os: macos-15-intel, artifact: context-rust-release-x64, zip: Context-0.2.26-mac.zip, dmg: Context-mac-x64.dmg, zipsha: 9680e12c08fbc882e17d5d9ee06496d021d43afbca813463ddc3ebd66664239d, dmgsha: 329749bb2fa4bf4b68afbb748577a3c92929982da3be03b0b65db760069211a4, appsha: 027bc8d407b017f2cc117d7ea0271634cd1fcc5dc60eb7f17311855bdd8a1573 }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PORT: "48731"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 51911727091
+          github-token: ${{ github.token }}
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/signed
+      - name: Check the signed files are the ones from run 51911727091
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/signed"
+          shasum -a 256 ./*
+          echo "${{ matrix.zipsha }}  ${{ matrix.zip }}" | shasum -a 256 -c -
+          echo "${{ matrix.dmgsha }}  ${{ matrix.dmg }}" | shasum -a 256 -c -
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "./${{ matrix.dmg }}" > /dev/null
+          ditto "$mount/Context.app" /Applications/Context.app
+          hdiutil detach "$mount" -quiet
+          xattr -dr com.apple.quarantine /Applications/Context.app || true
+          shasum -a 256 /Applications/Context.app/Contents/MacOS/Context /Applications/Context.app/Contents/MacOS/context-machine
+          echo "${{ matrix.appsha }}  /Applications/Context.app/Contents/MacOS/Context" | shasum -a 256 -c -
+          codesign --verify --deep --strict --verbose=2 /Applications/Context.app
+          codesign -dv --verbose=2 /Applications/Context.app 2>&1 | grep -E 'Authority|TeamIdentifier|Identifier' || true
+          xcrun stapler validate /Applications/Context.app && echo "stapled"
+          spctl --assess --type execute -vv /Applications/Context.app 2>&1 || true
+          defaults read /Applications/Context.app/Contents/Info.plist CFBundleShortVersionString
+          echo "user: $(id -un)"
+          sw_vers
+      - name: Run both service-file cases
+        run: |
+          set -uo pipefail
+          OUT="$RUNNER_TEMP/supa345"; mkdir -p "$OUT"
+          LOG="$OUT/server.log"; : > "$LOG"
+          node scripts/supa345/stand-in.mjs "$PORT" "$LOG" > "$OUT/server.out" 2>&1 &
+          sleep 1
+          PLIST=/Library/LaunchDaemons/lc.context.machine.system.plist
+          ME="$(id -un)"
+          APP=/Applications/Context.app/Contents/MacOS/Context
+
+          account_for() {
+            local hex; hex="$(printf '%s' "$1" | shasum -a 256 | cut -c1-32)"
+            echo "machine-connection-$hex"
+          }
+          plist_for() {
+            sudo tee "$PLIST" > /dev/null <<PL
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>Label</key><string>lc.context.machine.system</string>
+          <key>ProgramArguments</key><array>
+            <string>/Library/Application Support/Context/context-machine</string>
+            <string>guard</string>
+            <string>--for</string>
+            <string>$1</string>
+          </array>
+          <key>RunAtLoad</key><false/>
+          </dict></plist>
+          PL
+            sudo chmod 644 "$PLIST"
+          }
+          runners() { pgrep -lf context-machine || true; }
+
+          run_case() {
+            local name="$1" who="$2"
+            local dir="$OUT/profile-$name"
+            rm -rf "$dir"; mkdir -p "$dir/machine"
+            printf '{"version":1,"machineEnabled":true,"gatewayEndpoint":"http://127.0.0.1:%s/mcp"}\n' "$PORT" > "$dir/settings.json"
+            echo "planted-key" > "$dir/machine/key"
+            local acct; acct="$(account_for "$dir")"
+            local stored; stored="$(printf 'ws://127.0.0.1:%s/socket\nsupa345-%s\nstand-in-grant-%s-0123456789' "$PORT" "$name" "$name")"
+            security add-generic-password -U -s lc.context.desktop -a "$acct" -w "$stored" && echo "[$name] planted pairing in keychain account $acct" || echo "[$name] could not plant pairing"
+            plist_for "$who"
+            echo "[$name] service file --for $who, this user is $ME"
+            sudo cat "$PLIST" | grep -A1 -- '--for'
+            echo "=== CASE $name START $(date -u +%T)" >> "$LOG"
+            echo "[$name] runners before: $(runners | tr '\n' ';')"
+            CONTEXT_DESKTOP_UI_URL="http://127.0.0.1:$PORT/?case=$name" "$APP" --user-data-dir="$dir" > "$OUT/app-$name.log" 2>&1 &
+            local pid=$!
+            local seen=""
+            for i in $(seq 1 45); do
+              sleep 1
+              local now; now="$(runners | tr '\n' ';')"
+              if [ -n "$now" ] && [ "$now" != "$seen" ]; then echo "[$name] t=${i}s runners: $now"; seen="$now"; fi
+              if [ "$i" = 5 ] || [ "$i" = 15 ] || [ "$i" = 30 ] || [ "$i" = 45 ]; then
+                echo "[$name] t=${i}s runners: ${now:-none}"
+                screencapture -x "$OUT/$name-t$i.png" && echo "[$name] screenshot $name-t$i.png" || echo "[$name] screenshot failed"
+              fi
+            done
+            kill "$pid" 2>/dev/null; sleep 2; pkill -x Context 2>/dev/null; pkill -f context-machine 2>/dev/null; sleep 1
+            echo "[$name] pairing in keychain after: $(security find-generic-password -s lc.context.desktop -a "$acct" -w 2>&1 | tr '\n' ' ')"
+            echo "[$name] key file after: $([ -e "$dir/machine/key" ] && echo present || echo gone)"
+            echo "[$name] settings after: $(cat "$dir/settings.json")"
+            echo "[$name] app output:"; sed 's/^/    /' "$OUT/app-$name.log" | tail -40
+            echo "[$name] stand-in log for this case:"; awk -v c="=== CASE $name START" 'index($0,c){p=1} p' "$LOG" | sed 's/^/    /'
+          }
+
+          echo "##### control: no service file"
+          sudo rm -f "$PLIST"
+          run_case control "$ME" || true
+          echo "##### case 1: same-user service"
+          run_case same-user "$ME" || true
+          echo "##### case 2: another user's service"
+          run_case other-user "someone-else" || true
+          sudo rm -f "$PLIST"
+          ls -la "$OUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supa345-service-checks-${{ matrix.arch }}
+          path: ${{ runner.temp }}/supa345/
