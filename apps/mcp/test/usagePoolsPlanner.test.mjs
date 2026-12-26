@@ -26,3 +26,11 @@ test('never recommends without observations, a permitted rating or company owner
   const result = planUsage({ now, pools: [pool('empty', { windows: [] }), pool('unknown', { companyOwned: undefined }), pool('denied')], bots: [{ id: 'b', ratings: [rating('empty'), rating('unknown'), { ...rating('denied'), allowed: false }] }] });
   assert.equal(result.recommendations[0].choice, null);
 });
+
+test('prefers viable free pools and rejects ambiguous or absent identities', () => {
+  const pools = [pool('paid'), pool('free', { free: true })];
+  const bots = [{ id: 'b', ratings: [rating('paid', 0), rating('free', 1)] }];
+  assert.equal(planUsage({ now, pools, bots }).recommendations[0].choice.poolId, 'free');
+  assert.throws(() => planUsage({ now, pools: [pool('same'), pool('same')], bots }), /duplicate pool id/);
+  assert.equal(planUsage({ now, pools, bots: [{ ratings: [rating('free')] }] }).recommendations[0].choice, null);
+});
