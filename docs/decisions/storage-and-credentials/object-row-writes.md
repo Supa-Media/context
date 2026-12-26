@@ -142,6 +142,16 @@ move to the object. Tests: `apps/mcp/test/accessWrite.test.mjs`, `apps/mcp/test/
 `apps/convex/__tests__/objectAccessMirror.test.ts` ("a tier change from an object behind Convex keeps the list as
 Convex holds it").
 
+## A stopped copy is not sent changes (2026-12-25)
+
+With `files.tree-copy-stopped` on for a workspace, the control plane skips each change as `stopped`. The object now
+believes that answer for 60 seconds (`workspaceStore/mirrorFlush.js`) and sends only the changes the control plane
+still writes a record for: a removed account's grants, and a trash, restore, move or visibility change a person asked
+for, which have audit lines. The rest are answered in the object as the control plane would answer them. The time is
+short because nothing replays what was skipped, so turning the flag off again leaves at most that much more behind.
+What a simplification would cost: not queueing at all loses those audit lines, and a mark with no end never notices the
+copy resuming. The alarm step stays until those records have another way there.
+
 ## Keeping a push in step with the object (2026-12-24)
 
 The object and the control plane each change access, and each hears of the other's changes a little later. The object
