@@ -373,6 +373,17 @@ class_name = "BotStore"
 tag = "v18-bot-store"
 new_sqlite_classes = ["BotStore"]
 
+# Each workspace's search copy: note text plus the word, grep and meaning indexes, one SQLite-backed object per
+# workspace (src/searchStore.js, SUPA-461). It pulls WorkspaceStore's trigger outbox in shadow only while
+# `search.split-shadow` and CONTEXT_SEARCH_OUTBOX are on, both off by default, and answers no search.
+[[durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
+
+[[migrations]]
+tag = "v19-search-store"
+new_sqlite_classes = ["SearchStore"]
+
 # Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind
 # and an outcome per turn, never words, a person or a workspace. Read with the
 # account's Analytics Engine SQL API (`SELECT ... FROM tex_timing`). The code
@@ -732,6 +743,10 @@ class_name = "SearchTestSet"
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
 
+[[env.staging.durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
+
 [[env.staging.analytics_engine_datasets]]
 binding = "TEX_TIMING"
 dataset = "tex_timing_staging"
@@ -914,6 +929,10 @@ class_name = "SearchTestSet"
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
+
+[[env.preview.durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
 
 # Analytics Engine datasets, each the staging name with `_preview` in place of `_staging`.
 [[env.preview.analytics_engine_datasets]]

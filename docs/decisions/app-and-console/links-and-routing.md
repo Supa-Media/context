@@ -251,6 +251,14 @@ rooted stays rooted. Normalising would mean a move that reformats notes it was
 not asked to touch, in files the customer also opens in Obsidian and syncs to
 their own machine.
 
+One exception, because the path of a note at the top level is only its name: a
+link written `folder/note` to a note moved there becomes the bare name while no
+other note has it. When one does, a wikilink becomes `[[/note]]` and an inline
+link a relative path, `[x](../note.md)`, because a website reads `/note.md` as a
+page's address (`topLevelPath`, both engines, 2026-12-24, SUPA-375). Dropping it
+sends those links to the nearer note, and fails "a note linked from the root by
+folder, moved to the top level" in `linkParity.test.ts`.
+
 **A bare `[[overview]]` is rewritten only when exactly one note answers to that
 name.** Obsidian's shortest-path-wins rule is not implemented here and must not
 be guessed at: a link that still resolves the way it always did beats one this

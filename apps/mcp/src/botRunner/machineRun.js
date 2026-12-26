@@ -506,6 +506,8 @@ export function botComputers(sql, deps) {
         // Its person approved its logins (`loginApproval.js`): a run that waits for that is tried now. Nothing else starts.
         sql.exec("UPDATE ws_bot_computer SET try_at = 0, hold = 0 WHERE bot = ? AND state = 'waiting' AND reason = 'loginApproval'", bot);
         later(tryBot(bot));
+        // A bot on Tex's system waits elsewhere (`workspaceStore/texBatch.js`).
+        deps.approved?.(card);
         return Response.json({ ok: true });
       }
       return Response.json({ ok: false, code: "bad_call" });

@@ -120,7 +120,8 @@ test("the same answer, in far fewer statements", { skip }, async () => {
       assert.deepEqual(after.answer, before.answer);
       assert.ok(before.answer.projects.length > 0, "the fixture gives it projects");
       // Was 0.75: a bot's own last 24 hours now looks each note up once without the flag too (`obligationLog.js`).
-      assert.ok(after.statements.length < before.statements.length * 0.8, `${bot}: ${after.statements.length} of ${before.statements.length}`);
+      // Was 0.8: the org chart read again without the flag is now one statement, not a dozen (`orgTables.js`).
+      assert.ok(after.statements.length < before.statements.length * 0.85, `${bot}: ${after.statements.length} of ${before.statements.length}`);
       const lookups = after.statements.filter((query) => query.startsWith("SELECT * FROM ws_rows WHERE note_id = ? AND gone = 0 AND kind = 'file' ORDER BY"));
       assert.equal(new Set(lookups).size, lookups.length, "no note is looked up twice");
       assert.equal(after.statements.filter((query) => query.endsWith("\nws_decisions") && query.includes("pragma_table_info")).length, 1, "the chart is read once");

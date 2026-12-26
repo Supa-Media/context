@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { closedFor, currentOf, findRecords, readRecords, recordsOn } from "./threadRecords.mjs";
+import { WAITS_ON, WHICH, overAlready } from "./blockers.mjs";
 
 const text = (description) => ({ type: "string", description });
 const THREAD = text("The thread's id, such as t-3.");
@@ -27,7 +28,7 @@ export const TOOLS = [
   tool("resume_thread", "Reopen a thread that ended, now or in an earlier run, with its whole conversation, and give it something more to do. It goes on under a new id.",
     { thread: THREAD, message: text("What it should do now, what has changed since, and where to reply."), keys: { type: "array", items: { type: "string" }, description: "Keys of the work rows this covers, copied exactly." }, size: SIZE }, ["thread", "message"]),
   tool("settle_work", "Settle one work row that has no running thread: done, cancelled (someone entitled to said so), or blocked.",
-    { key: text("The row's key, copied exactly."), outcome: { type: "string", enum: ["done", "cancelled", "blocked"] }, evidence: text("What proves it, who cancelled it, or what was tried."), waits_on: text("Blocked: who it waits on."), until: text("Blocked: what would clear it."), deadline: text("Blocked: YYYY-MM-DD.") }, ["key", "outcome", "evidence"]),
+    { key: text("The row's key, copied exactly."), outcome: { type: "string", enum: ["done", "cancelled", "blocked"] }, evidence: text("What proves it, who cancelled it, or what was tried."), waits_on: { type: "string", enum: [...WAITS_ON], description: "Blocked: what it waits on. If it is none of these, it isn't blocked." }, which: text(`Blocked: which one. ${WHICH}.`), deadline: text("Blocked: when to look again, YYYY-MM-DD.") }, ["key", "outcome", "evidence"]),
   tool("check_work", "Your people, threads and work list as they are now.", {}, []),
   tool("read_report", "An ended thread's whole report.", { thread: THREAD }, ["thread"]),
   tool("check_pull_request", "A pull request's state and checks.", { repo: text("owner/name"), number: { type: "integer" } }, ["repo", "number"]),
@@ -149,6 +150,10 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
       return { ok: true, text: started.text + (closed ? `. It is a new thread with the old brief and result, not the old conversation, because ${closed}.` : `. It is ${record.id} reopened, with its whole conversation.`) };
     }
     case "settle_work": {
+      if (args.outcome === "blocked") {
+        const over = await overAlready(args.waits_on, args.which, gh);
+        if (over) return fail(over);
+      }
       const held = (await snapshot("--all"))?.threads.find((t) => t.keys.includes(args.key));
       if (held && !held.ended) return fail(`${held.id} is still working on that. Stop it first.`);
       // An ended thread lets the row go first, so a failed or stopped thread's work can be settled too.
@@ -156,7 +161,7 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
       const claimed = await work(["claim", args.key]);
       if (!claimed.ok) return held ? { ok: true, text: "Settled: that work is no longer on your list." } : fail(claimed.error);
       const result = await work(args.outcome === "blocked"
-        ? ["blocked", args.key, args.waits_on ?? "", args.until ?? "", args.deadline ?? "", args.evidence]
+        ? ["blocked", args.key, args.waits_on ?? "", args.which ?? "", args.deadline ?? (args.waits_on === "date" ? args.which : "") ?? "", args.evidence]
         : ["verified", args.key, (args.outcome === "cancelled" ? "Cancelled: " : "") + args.evidence]);
       if (!result.ok) await work(["retry", args.key, "Not settled: " + args.evidence]);
       return answer(result, args.outcome === "blocked" ? "Recorded as blocked." : "Settled.");

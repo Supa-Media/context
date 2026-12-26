@@ -185,7 +185,7 @@ test("the Google prompt supports role work and older asks", () => {
   for (const phrase of ["action comment", "reply_to", "project_authority", "expectedVersion", "review rows", "older asks"]) assert.ok(prompt.includes(phrase));
 });
 test("blocked role work passes the four fields required by the ledger", () => {
-  const fields = {owner:"lead",condition:"confirm access",deadline:"2026-12-17",reference:"projects/test/about.md"};
+  const fields = {waits_on:"bot",which:"lead",deadline:"2026-12-17",reference:"projects/test/about.md"};
   assert.deepEqual(argsOf({action:"blocked",keys:["a:b"],...fields}),["blocked","a:b",...Object.values(fields)]);
   assert.throws(() => argsOf({action:"blocked",keys:["a:b"],evidence:"not a blocker"}));
 });
