@@ -5,10 +5,14 @@
 // what a whole request reads, so either fails here. Fake values only.
 //
 // The sizes matter: 172 projects of which 40 have nobody, 30 bots of 4 people, 1,200 asks in mail, 24,000 notes and
-// 16,000 access rows, with 60,000 bot events and 40,000 obligation events. Each request is measured right after a note is saved, as it would be in a busy workspace.
+// 16,000 access rows. Each request is measured right after a note is saved, as it would be in a busy workspace.
 //
 // Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, alarms and open sockets.
 // `context_calls` counts those in production.
+//
+// The live office is asked for once a minute by every open window, so it is measured with a month of history: 45,000 bot
+// lines, 40,000 lines of asks and a check-in every five minutes. It read 73,000 rows a refresh and a replay 582,000
+// before (SUPA-460, SUPA-474) (Seyi, 2026-12-26: "make sure you arent blowing up the DO").
 //
 // Sabotage, confirmed: `readers` in `projectLadder.js` keyed by the bot, not its person, fails "a bot checks in".
 import { test } from "node:test";
@@ -39,20 +43,26 @@ const MOST_ROWS = {
   "the lifecycle check": 50,
   "a search": 1_000,
   "the bots page": 1_200,
-  "the bots' work log": 1_700,
+  // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
+  "the bots' work log": 13_000,
   "the list of asks": 12_500,
-  "the live office": 8_000,
+  "the live office": 9_000,
+  "the live office, the week counted again": 33_000,
+  "the office replayed, the last day": 22_000,
+  "the office replayed, 29 days ago": 66_000,
 };
 
 const WORKER = `
 import { WorkspaceStore as Real } from "./src/workspaceStore.js";
 import { workspaceClient } from "./src/workspaceStore/api.js";
 import mail from "../../packages/shared/src/mail.cjs";
+import { logCheck } from "./src/workspaceStore/botCheckLog.js";
 import { indexPositionLine } from "./src/workspaceStore/positionMail.js";
 import { commentPings } from "./src/workspaceStore/commentPings.js";
 
-const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000, BOT_EVENTS = 60_000, OBLIGATION_EVENTS = 40_000;
-let seen = null;
+const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
+const DAY = 86_400_000, OFFICE_DAYS = 30, BOT_LINES = 45_000, ASK_LINES = 40_000;
+let seen = null, later = 0;
 const over = (target, own) => new Proxy(target, {
   get(of, key) {
     if (key in own) return own[key];
@@ -91,6 +101,17 @@ export class WorkspaceStore extends Real {
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
       "the list of asks": () => client.asks.list({ ...who, handles: ["p0"] }),
       "the live office": () => client.orgLive({ ...who }),
+      "the live office, the week counted again": async () => {
+        const now = Date.now;
+        Date.now = () => now() + (later += 11 * 60_000);
+        try {
+          return await client.orgLive({ ...who });
+        } finally {
+          Date.now = now;
+        }
+      },
+      "the office replayed, the last day": () => client.orgLive({ ...who, from: Date.now() - DAY, to: Date.now() }),
+      "the office replayed, 29 days ago": () => client.orgLive({ ...who, from: Date.now() - 29 * DAY, to: Date.now() - 28 * DAY }),
     };
     // The word index is built, as it is in a workspace in use. Rows alone have no words, so they don't wait for it.
     await client.searchBuild();
@@ -98,6 +119,7 @@ export class WorkspaceStore extends Real {
     while ((await client.searchBuild()).waiting > 0);
     const answers = {};
     for (const [name, ask] of Object.entries(requests)) {
+      if (name === "the bots page") this.fillOffice();
       await ask();
       // Something is always being saved in a busy workspace, so nothing kept from the last call may be counted on.
       await this.put("projects/p" + (PROJECTS - 1) + "/about.md", "title: Saved before " + name, "status: in progress", "owner: bot1", "assignee: bot2");
@@ -115,6 +137,19 @@ export class WorkspaceStore extends Real {
       answers[name] = { rows, top, size: JSON.stringify(answer ?? null).length };
     }
     return Response.json(answers);
+  }
+  // Filled in only when the bots page and the office are measured, so the other requests keep their own numbers.
+  fillOffice() {
+    const { sql } = this.ready();
+    const many = "WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < ? - 1) ";
+    // A month of the office's history: every bot's lines and check-ins (one every five minutes), and each ask opened and
+    // answered. Real names repeat, so the notes they sit in do too.
+    const month = OFFICE_DAYS * DAY, start = Date.now() - month;
+    sql.exec(many + "INSERT INTO ws_bot_events (bot, event, note_key, note, mail_kind, sender, at) SELECT 'bot' || (x % 30), CASE x % 4 WHEN 0 THEN 'read' WHEN 1 THEN 'answered' ELSE 'asked' END, 'notes/n' || (x % 3000), 'notes/n' || (x % 3000) || '.md', 'ask', 'bot' || ((x + 1) % 30), ? + x * ? FROM n", BOT_LINES, start, Math.floor(month / BOT_LINES));
+    logCheck(sql, "bot0", start);
+    sql.exec(many + "INSERT OR IGNORE INTO ws_bot_check_log (bot, at) SELECT 'bot' || (x % 30), ? + (x / 30) * 300000 FROM n", 30 * OFFICE_DAYS * 288, start);
+    const between = Math.floor(month / (ASK_LINES / 2));
+    sql.exec(many + "INSERT INTO ws_obligation_events (event, obligation_id, obligation_kind, bot, note_id, source_path, opened_at, at) SELECT CASE x % 2 WHEN 0 THEN 'opened' ELSE 'fulfilled' END, 'ask' || (x / 2), 'mail', 'bot' || (x / 2 % 30), 'notes/n' || (x / 2 % 3000), 'notes/n' || (x / 2 % 3000) || '.md', ? + (x / 2) * ?, ? + (x / 2) * ? + (x % 2) * 3600000 FROM n", ASK_LINES, start, between, start, between);
   }
   async fill() {
     const { rows, members, access, objects, sql, areaRoutines } = this.ready();
@@ -178,10 +213,6 @@ export class WorkspaceStore extends Real {
     notes("notes/n", NOTES);
     // What each bot read and answered over the last year, none of it recent.
     sql.exec(many + "INSERT INTO ws_bot_events (bot, event, note_key, note, at) SELECT 'bot' || (x % ?), CASE x % 2 WHEN 0 THEN 'read' ELSE 'answered' END, 'notes/n' || x || '.md', 'notes/n' || x || '.md', ? + x FROM n", OLD_EVENTS, BOTS, Date.now() - 200 * 86_400_000);
-    // A month of the bots' mail events and a week of their obligations, more than @supa wrote (2026-12-26).
-    const day = 86_400_000;
-    sql.exec(many + "INSERT INTO ws_bot_events (bot, event, note_key, note, mail_kind, addressed, at) SELECT 'bot' || (x % " + BOTS + "), CASE x % 2 WHEN 0 THEN 'asked' ELSE 'answered' END, 'ev' || (x / 2), 'projects/p1/about.md', 'ask', 'one', ? + x * 40000 FROM n", BOT_EVENTS, Date.now() - 29 * day);
-    sql.exec(many + "INSERT INTO ws_obligation_events (event, obligation_id, obligation_kind, bot, source_path, at) SELECT CASE x % 2 WHEN 0 THEN 'opened' ELSE 'fulfilled' END, 'ob' || (x / 2), 'mail', 'bot' || (x % " + BOTS + "), 'projects/p1/about.md', ? + x * 14000 FROM n", OBLIGATION_EVENTS, Date.now() - 6.9 * day);
     sql.exec(many + "INSERT INTO ws_access (token, kind, path, base, grantees) SELECT 'notes/n' || x, 'file', 'notes/n' || x || '.md', 'team', '[]' FROM n", ACCESS_ROWS);
   }
 }

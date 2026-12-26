@@ -87,7 +87,7 @@ export function obligationLog(sql, { now = Date.now } = {}) {
   if (made.has(sql)) return made.get(sql);
   let ready = false;
   let writes = 0;
-  const week = recentEvents(sql, { table: "ws_obligation_events", columns: ["event", "obligation_id", "obligation_kind", "bot", "position", "note_id", "source_path", "duration_ms"], span: Math.max(...Object.values(LOG_WINDOWS)) });
+  const week = recentEvents(sql, { table: "ws_obligation_events", columns: ["event", "obligation_kind", "bot", "position", "note_id", "source_path", "duration_ms"], span: Math.max(...Object.values(LOG_WINDOWS)) });
   const prepare = () => {
     if (ready) return;
     for (const statement of SCHEMA) sql.exec(statement);
@@ -247,13 +247,6 @@ export function obligationLog(sql, { now = Date.now } = {}) {
       }
       bots.sort((a, b) => b.open_backlog - a.open_backlog || b.opened - a.opened || (a.bot < b.bot ? -1 : a.bot > b.bot ? 1 : 0));
       return { served: true, window, since, at, bots, truncated: (own ? events.length >= MAX_SUMMARY_ROWS : recent.dropped) || open.length >= MAX_SUMMARY_ROWS };
-    },
-
-    /** What was fulfilled or cleared in the week up to `at`, newest first, held between asks (`recentEvents.js`). */
-    closedInWeek(at = now()) {
-      prepare();
-      const { events, since } = week.read(at);
-      return events.filter((row) => row.at >= since && (row.event === "fulfilled" || row.event === "cleared")).reverse().sort((a, b) => b.at - a.at);
     },
 
     /** Forget events older than the keep window; the open rows and daily rollups stay. */
