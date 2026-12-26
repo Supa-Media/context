@@ -50,6 +50,7 @@ export const ASK_STATES_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_ask_states (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', note_id TEXT, note TEXT NOT NULL, area TEXT, sender TEXT, kind TEXT NOT NULL, sent_at INTEGER NOT NULL, limit_at INTEGER NOT NULL, seen_at INTEGER, seen_by TEXT, accepted_at INTEGER, done_at INTEGER, done_by TEXT, due_at INTEGER, escalated_at INTEGER, escalated_to TEXT, escalation_closed_at INTEGER, dead_at INTEGER, dead_owner TEXT, dead_principal TEXT, dead_reason TEXT, dead_closed_at INTEGER, legacy INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, note_key, thread_key))",
   "CREATE INDEX IF NOT EXISTS ws_ask_states_open ON ws_ask_states (done_at, sent_at)",
+  "CREATE INDEX IF NOT EXISTS ws_ask_states_dead_owner_note_thread ON ws_ask_states (dead_owner, note_key, thread_key)",
   "CREATE TABLE IF NOT EXISTS ws_ask_retry (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, PRIMARY KEY (bot, note_key, thread_key))",
 ];
 

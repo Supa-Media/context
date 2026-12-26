@@ -16,7 +16,7 @@
     "apps/mcp/src/workspaceStore/accessRows.js": 3,
     "apps/mcp/src/workspaceStore/accessSockets.js": 1,
     "apps/mcp/src/workspaceStore/areaRoutines.js": 5,
-    "apps/mcp/src/workspaceStore/askStates.js": 8,
+    "apps/mcp/src/workspaceStore/askStates.js": 6,
     "apps/mcp/src/workspaceStore/askUntil.js": 1,
     "apps/mcp/src/workspaceStore/botEvents.js": 1,
     "apps/mcp/src/workspaceStore/botFeedback.js": 2,
