@@ -1,0 +1,327 @@
+/**
+ * Links follow a move by the object's log of moves, through the real queue, control plane and object
+ * (`lib/nodes/movedLinks.ts`, `lib/nodes/movedNames.ts`,
+ * `docs/decisions/storage-and-credentials/moved-note-links.md`, SUPA-378). The object's own half is
+ * `apps/mcp/test/moveLog.test.mjs`; random orders are `movedLinksOrders.helpers.ts`.
+ */
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { asUser, drainScheduled } from "../fixtures.helpers";
+import { BEHIND_MS, REPAIR_ATTEMPTS } from "../../functions/linkRepairs";
+import { api, internal } from "../../_generated/api";
+import { movedWorld } from "./movedLinks.helpers";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const settle = async (w: Awaited<ReturnType<typeof movedWorld>>) => {
+  await drainScheduled(w.t);
+  expect(await w.queue()).toEqual([]);
+};
+
+describe("links follow a move by the log", () => {
+  test("a moved note's own relative links are followed, and so are the links to it", async () => {
+    const w = await movedWorld({
+      "projects/a/plan.md": "See [b](./brief.md) and [[../b/other]].\n",
+      "projects/a/brief.md": "Back to [plan](./plan.md).\n",
+      "projects/b/other.md": "And [[projects/a/plan]].\n",
+      "projects/c/about.md": "C\n",
+    });
+    const [plan, brief, other] = [w.idAt("projects/a/plan.md"), w.idAt("projects/a/brief.md"), w.idAt("projects/b/other.md")];
+    await w.move("projects/a/plan.md", "projects/c/plan.md");
+    await settle(w);
+    expect(w.opens("projects/c/plan.md")).toEqual([brief, other]);
+    expect(w.opens("projects/a/brief.md")).toEqual([plan]);
+    expect(w.opens("projects/b/other.md")).toEqual([plan]);
+    // Nothing waits, so the log is empty again.
+    expect(w.stats()).toMatchObject({ rows: 0, leftAlone: 0 });
+  });
+
+  test("the target first, then the note that links to it", async () => {
+    const w = await movedWorld({ "projects/a/plan.md": "[b](./brief.md)\n", "projects/a/brief.md": "B\n", "projects/c/about.md": "C\n" });
+    const brief = w.idAt("projects/a/brief.md");
+    await w.move("projects/a/brief.md", "projects/c/brief.md");
+    await w.move("projects/a/plan.md", "projects/c/plan.md");
+    await settle(w);
+    expect(w.opens("projects/c/plan.md")).toEqual([brief]);
+  });
+
+  test("a note moved away and back, with about.md in both folders", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[about](./about.md)\n", "projects/a/about.md": "A\n", "projects/b/about.md": "B\n" });
+    const about = w.idAt("projects/a/about.md");
+    await w.move("projects/a/x.md", "projects/b/x.md");
+    await w.move("projects/b/x.md", "projects/a/x.md");
+    await settle(w);
+    expect(w.opens("projects/a/x.md")).toEqual([about]);
+  });
+
+  test("a folder moved away and back keeps the links between its notes", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[y](./y.md)\n", "projects/a/y.md": "[x](./x.md)\n", "projects/b/about.md": "B\n" });
+    const [x, y] = [w.idAt("projects/a/x.md"), w.idAt("projects/a/y.md")];
+    await w.move("projects/a", "projects/b/a");
+    await w.move("projects/b/a", "projects/a");
+    await settle(w);
+    expect(w.opens("projects/a/x.md")).toEqual([y]);
+    expect(w.opens("projects/a/y.md")).toEqual([x]);
+  });
+
+  test("a note edited, then moved again while its first repair waits", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[about](./about.md)\n", "projects/a/about.md": "A\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" });
+    const [a, b] = [w.idAt("projects/a/about.md"), w.idAt("projects/b/about.md")];
+    w.fail("ws.links.waiting");
+    await w.move("projects/a/x.md", "projects/b/x.md");
+    await w.save("projects/b/x.md", "[about](./about.md)\n\n[here](././about.md)\n");
+    await w.move("projects/b/x.md", "projects/c/x.md");
+    await drainScheduled(w.t);
+    expect(await w.queue()).not.toEqual([]);
+    w.fail();
+    await w.repair();
+    await settle(w);
+    expect(w.opens("projects/c/x.md")).toEqual([a, b]);
+  });
+
+  test("a move while the repair works is followed by the next page", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[y](./y.md)\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" });
+    const y = w.idAt("projects/a/y.md");
+    let once = false;
+    w.onCall(async (op) => {
+      if (op !== "ws.links.save" || once) return;
+      once = true;
+      await w.move("projects/a/y.md", "projects/c/y.md");
+    });
+    await w.move("projects/a/x.md", "projects/b/x.md");
+    await settle(w);
+    expect(once).toBe(true);
+    expect(w.opens("projects/b/x.md")).toEqual([y]);
+  });
+
+  test("a move the mirror has not taken uses up no attempt", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[y](./y.md)\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" });
+    w.onCall(async (op) => {
+      if (op !== "ws.links.waiting") return;
+      w.onCall(async () => {});
+      await w.move("projects/a/y.md", "projects/b/y.md", { mirrored: false });
+    });
+    await w.move("projects/a/x.md", "projects/b/x.md");
+    await drainScheduled(w.t);
+    expect(await w.queue()).toMatchObject([{ attempts: 0, error: "OBJECT_BEHIND" }]);
+    // And it is asked for again by itself, soon.
+    const later = await w.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.state.kind === "pending" && job.name.includes("linkRepairs")));
+    expect(later).toHaveLength(1);
+    expect(later[0]!.scheduledTime - Date.now()).toBeLessThanOrEqual(BEHIND_MS);
+    const y = w.idAt("projects/b/y.md");
+    await w.mirror();
+    await w.repair();
+    await settle(w);
+    expect(w.opens("projects/b/x.md")).toEqual([y]);
+  }, 60_000);
+
+  test("an entry stays while a note it could not save still waits", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[y](./y.md)\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" });
+    const y = w.idAt("projects/a/y.md");
+    w.fail("ws.links.save");
+    await w.move("projects/a/x.md", "projects/b/x.md");
+    await drainScheduled(w.t);
+    expect(await w.queue()).toHaveLength(1);
+    w.fail();
+    await w.repair();
+    await settle(w);
+    expect(w.opens("projects/b/x.md")).toEqual([y]);
+  });
+
+  test("an entry is told which of its files a later one moves on", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "X\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" });
+    w.fail("ws.links.waiting");
+    await w.move("projects/a/x.md", "projects/b/x.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    await w.move("projects/b/x.md", "projects/c/x.md");
+    await drainScheduled(w.t);
+    const claimed = [];
+    for (;;) {
+      const entry = await w.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: w.workspaceId, now: Date.now() });
+      if (entry === null) break;
+      claimed.push([entry.pairs.map(({ to }) => to), entry.movedOn]);
+      await w.t.run(async (ctx) => await ctx.db.delete(entry.id));
+    }
+    expect(claimed).toEqual([[["projects/b/x.md"], ["projects/b/x.md"]], [["projects/b/y.md"], undefined], [["projects/c/x.md"], undefined]]);
+  });
+
+  test("a repair dropped after its tries leaves what waited alone, and nothing else", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[about](./about.md)\n", "projects/a/about.md": "A\n", "projects/b/about.md": "B\n" });
+    w.fail("ws.links.waiting");
+    await w.move("projects/a/x.md", "projects/b/x.md");
+    await drainScheduled(w.t);
+    for (let attempt = 1; attempt <= REPAIR_ATTEMPTS; attempt += 1) await w.repair();
+    await drainScheduled(w.t);
+    expect(await w.queue()).toEqual([]);
+    expect(w.asked).toContain("ws.links.expire");
+    for (let slice = 0; slice < 4 && w.stats().rows > 0; slice += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      w.raw.moveLinks.run();
+    }
+    expect(w.stats()).toMatchObject({ rows: 0, leftAlone: 1 });
+    w.fail();
+    // Left alone for good: another move and its repair do not touch it.
+    await w.move("projects/b/x.md", "projects/x.md");
+    await settle(w);
+    expect(w.textOf("projects/x.md")).toBe("[about](./about.md)\n");
+  });
+
+  test("a link is never pointed where its note's readers may not go", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[y](./y.md)\n", "projects/a/y.md": "Y\n", "hr/about.md": "H\n" }, { access: { hr: "private" } });
+    await w.move("projects/a/y.md", "hr/y.md");
+    await settle(w);
+    expect(w.textOf("projects/a/x.md")).toBe("[y](./y.md)\n");
+  });
+
+  // The control plane's own trash and restore, which bring a note with no setting of its own back private
+  // (`lib/nodes/trashPin.ts`), and never the object's, which give it the access it had.
+  describe("a note trashed and restored through the control plane", () => {
+    const [X, K] = ["projects/a/x.md", "projects/a/k.md"];
+    const TEXT = "[k](./k.md) and [k](projects/a/k.md)\n";
+    const restored = async (access: Record<string, "team" | "private"> = {}) => {
+      const w = await movedWorld({ [X]: TEXT, [K]: "K\n", "projects/b/about.md": "B\n" }, { access });
+      const { workspaceId } = w;
+      const k = w.idAt(K);
+      const as = asUser(w.t, w.owner);
+      const { to } = await as.action(api.functions.files.trashEntry, { workspaceId, path: K });
+      await settle(w);
+      expect(w.idAt(K)).toBeNull();
+      await as.action(api.functions.files.restoreTrashEntry, { workspaceId, from: to, to: K });
+      await settle(w);
+      expect(w.idAt(K)).toBe(k);
+      return { w, k };
+    };
+    const openToTeam = async (w: Awaited<ReturnType<typeof movedWorld>>) => {
+      const { t, owner, workspaceId } = w;
+      expect(await t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: K, base: "team", kind: "file", actor: { userId: owner, role: "owner" } })).toMatchObject({ ok: true });
+      await w.push();
+    };
+    const moves = [
+      { what: "the restored note", from: K, to: "projects/b/k.md", at: X },
+      { what: "the note that links to it", from: X, to: "projects/b/x.md", at: "projects/b/x.md" },
+    ];
+    for (const { what, from, to, at } of moves) {
+      test(`${what} moves: a team note's links to it, now private, keep their text`, async () => {
+        const { w } = await restored();
+        await w.move(from, to);
+        await settle(w);
+        expect(w.textOf(at)).toBe(TEXT);
+      });
+
+      test(`${what} moves after its owner opened it again: the links follow`, async () => {
+        const { w, k } = await restored();
+        await openToTeam(w);
+        await w.move(from, to);
+        await settle(w);
+        expect(w.opens(at)).toEqual([k, k]);
+      });
+
+      test(`${what} moves in a private folder: the links follow`, async () => {
+        const { w, k } = await restored({ projects: "private" });
+        await w.move(from, to);
+        await settle(w);
+        expect(w.opens(at)).toEqual([k, k]);
+      });
+    }
+  });
+
+  test("a gateway that does not know the call yet is repaired as it was before the log", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md)\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
+    const y = w.idAt("projects/a/y.md");
+    w.answer("ws.links.waiting", () => Response.json({ error: "unknown_op" }, { status: 400 }));
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([y]);
+  });
+
+  test("a call refused for any other reason is tried again, and never read as no log", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md)\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" });
+    w.answer("ws.links.waiting", () => Response.json({ error: "refused" }, { status: 400 }));
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    await w.repair();
+    expect(w.textOf("projects/x.md")).toBe("[y](/projects/a/y.md)\n");
+    expect(await w.queue()).toHaveLength(1);
+  });
+
+  test("a move from before the log, still queued when it starts, is followed by its names", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "[z](./z.md)\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n" }, { flag: "off" });
+    const y = w.idAt("projects/a/y.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    w.restart("on");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([y, y]);
+    // The moved note's own link was written in a folder nothing says: it keeps its text.
+    expect(w.textOf("projects/b/y.md")).toBe("[z](./z.md)\n");
+  });
+
+  test("but not where another note has taken the old name since", async () => {
+    const w = await movedWorld({ "projects/x.md": "X\n", "projects/a/y.md": "Y\n", "projects/n.md": "N\n", "projects/b/about.md": "B\n" }, { flag: "off" });
+    const n = w.idAt("projects/n.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    await w.move("projects/n.md", "projects/a/y.md");
+    w.restart("on");
+    await w.save("projects/x.md", "[n](/projects/a/y.md)\n");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([n]);
+  });
+
+  test("with the switch off the object says so, and the queue works as it did", async () => {
+    const w = await movedWorld({ "projects/a/x.md": "[y](./y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
+    const y = w.idAt("projects/a/y.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    await settle(w);
+    expect(w.opens("projects/a/x.md")).toEqual([y, y]);
+  });
+});
+
+describe("bare names and area lines, beside the log", () => {
+  test("foo.md become foo/about.md is followed by its name, as a path", async () => {
+    const w = await movedWorld({ "projects/x.md": "[[foo]]\n", "projects/foo.md": "F\n", "projects/about.md": "P\n", "projects/foo/z.md": "Z\n" });
+    const foo = w.idAt("projects/foo.md");
+    await w.move("projects/foo.md", "projects/foo/about.md");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([foo]);
+  });
+
+  test("a name whose note has moved on since is written where the note is, and never where it was", async () => {
+    const w = await movedWorld({ "projects/x.md": "[[foo]]\n", "projects/foo.md": "F\n", "projects/about.md": "P\n", "projects/foo/z.md": "Z\n", "projects/b/z.md": "Z\n", "projects/new.md": "N\n" });
+    const foo = w.idAt("projects/foo.md");
+    let once = false;
+    w.onCall(async (op) => {
+      if (op !== "ws.links.waiting" || once) return;
+      once = true;
+      // Its place taken by another note, before this repair has read anything.
+      await w.move("projects/foo/about.md", "projects/b/about.md");
+      await w.move("projects/new.md", "projects/foo/about.md");
+    });
+    await w.move("projects/foo.md", "projects/foo/about.md");
+    await settle(w);
+    expect(once).toBe(true);
+    for (const opened of w.opens("projects/x.md")) expect([foo, null]).toContain(opened);
+  });
+
+  test("a name's note moving during the save is caught, and followed", async () => {
+    const w = await movedWorld({ "projects/x.md": "[[foo]]\n", "projects/foo.md": "F\n", "projects/about.md": "P\n", "projects/foo/z.md": "Z\n", "projects/b/z.md": "Z\n" });
+    const foo = w.idAt("projects/foo.md");
+    let once = false;
+    w.onCall(async (op) => {
+      if (op !== "ws.links.save" || once) return;
+      once = true;
+      await w.move("projects/foo/about.md", "projects/b/about.md");
+    });
+    await w.move("projects/foo.md", "projects/foo/about.md");
+    await settle(w);
+    expect(once).toBe(true);
+    expect(w.opens("projects/x.md")).toEqual([foo]);
+  });
+
+  test("a project's area line follows its area's folder", async () => {
+    const w = await movedWorld({ "projects/p/about.md": "---\narea: areas/ops\n---\n\n# P\n", "areas/ops/about.md": "# Ops\n", "areas/z.md": "Z\n" }, { access: { areas: "team" } });
+    await w.move("areas/ops", "areas/running");
+    await settle(w);
+    expect(w.textOf("projects/p/about.md")).toContain("area: areas/running\n");
+  });
+});

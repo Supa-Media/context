@@ -429,7 +429,7 @@ export async function runFileOperationHandler(
     // did not have. `storeForBinding` reads the probed capability itself now, for every caller and every backend.
     // Note texts go to the workspace's object where they live there (`lib/rowWatch/consoleRouting.ts`).
     // Labelled with the operation, so the gateway counts which file operation reads the object (2026-11-06).
-    const routing = await consoleWorkspaceRouting(ctx, args.workspaceId, { caller: `file:${args.operation.kind}` });
+    const routing = await consoleWorkspaceRouting(ctx, args.workspaceId, { caller: `file:${args.operation.kind}`, links: args.operation.kind === "repairLinks" });
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
       noteCap,
@@ -505,7 +505,7 @@ export async function runFileOperationHandler(
   if (args.operation.kind === "repairLinks") {
     const written = recordWrites(store);
     const clearance = clearanceOf(args.scope, args.grantedNames ?? []);
-    const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued);
+    const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued, { onRewritten: (path) => written.add(path), movedOn: args.operation.movedOn, expire: args.operation.expire });
     if (written.size > 0) await announceTreeChange(ctx, store, args, { paths: [...written], narrows: false }, result, null);
     return result;
   }

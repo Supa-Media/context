@@ -438,7 +438,7 @@ export function resolveLink(
   return /\.[a-z0-9]{1,8}$/i.test(path) ? path : `${path}.md`;
 }
 
-function safeDecode(value: string): string {
+export function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {

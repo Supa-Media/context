@@ -1,0 +1,183 @@
+/**
+ * What the control plane does with each answer the workspace object can give while it follows moved links
+ * (`lib/nodes/movedLinks.ts`, `lib/nodes/movedNames.ts`, SUPA-378), against an object that answers as each test says.
+ * The real object refuses what these rules would get wrong, so a test over both (`movedLinks.test.ts`) passes without
+ * them. Each rule here was taken out once, and its test failed.
+ */
+
+import { describe, expect, test } from "vitest";
+import { type LinksInObject, type MoveRow, repairMovedLinks } from "../../functions/lib/nodes/movedLinks";
+import { pairsNow, saveNames } from "../../functions/lib/nodes/movedNames";
+import type { PrivacyState } from "../../functions/lib/fileOps/privacyState";
+import { NO_NAMES } from "../../functions/lib/clearance";
+
+type Fields = { skip?: string[]; since?: number; of?: string[]; [name: string]: unknown };
+type Note = { key: string; path: string; etag: string; rev: number; record: { saved: number; flag: number; links: [string, unknown][] }; text: string };
+
+const RULES: PrivacyState = { rules: ["a", "b", "c", "d", "e", "p"].map((prefix) => ({ prefix, vis: "team" as const })), overrides: new Map(), text: null, etag: null, invalid: false };
+const row = (seq: number, from: string, to: string | null): MoveRow => ({ seq, from, to, lost: false });
+const note = (path: string, text: string, more: Partial<Note> = {}): Note => ({ key: `notes/${path.replace(/\W/g, "-")}.md`, path, etag: "e1", rev: 0, record: { saved: 0, flag: 0, links: [] }, text, ...more });
+/** `x.md` went from `a` to `b`, and its link means the note it left behind. */
+const MOVED = [row(1, "a/x.md", "b/x.md")];
+const X = note("b/x.md", "[y](./y.md)");
+
+/** An object holding `notes`, each done with once it is saved or settled, that answers a save and a settle as told. */
+function object(notes: Note[], { rows = MOVED, page = 50, save, settle, live = () => true, waiting }: {
+  rows?: MoveRow[]; page?: number; save?: (nth: number) => Record<string, unknown> | null; settle?: () => string[]; live?: (path: string) => boolean; waiting?: (nth: number) => unknown;
+} = {}) {
+  const left = new Map(notes.map((each) => [each.key, each]));
+  const calls = { waiting: 0, saved: [] as Fields[], settled: [] as { key: string; record: Note["record"] }[] };
+  const links = {
+    async waiting({ skip = [], of }: Fields) {
+      calls.waiting += 1;
+      if (calls.waiting > 20) throw new Error("the repair never stops asking");
+      const said = waiting?.(calls.waiting);
+      if (said !== undefined) return said;
+      const found = [...left.values()].filter((each) => !skip.includes(each.key) && (of === undefined || of.includes(each.path)));
+      return { served: true, tip: rows.length, base: 0, losses: 0, rows, moved: rows, notes: found.slice(0, page), more: found.length > page };
+    },
+    live: async ({ paths }: { paths: string[] }) => ({ served: true, live: paths.map(live) }),
+    async settle({ notes: done }: { notes: { key: string; record: Note["record"] }[] }) {
+      calls.settled.push(...done);
+      const stale = settle?.() ?? [];
+      for (const { key } of done) if (!stale.includes(key)) left.delete(key);
+      return { served: true, stale };
+    },
+    async save(fields: Fields) {
+      calls.saved.push(fields);
+      const said = save?.(calls.saved.length) ?? null;
+      if (said !== null) return { served: true, saved: false, ...said };
+      const path = left.get(fields.key as string)?.path;
+      left.delete(fields.key as string);
+      return { served: true, saved: true, path };
+    },
+    expire: async () => ({ served: true }),
+  } as unknown as LinksInObject;
+  return { links, calls };
+}
+const repair = (links: LinksInObject, onRewritten?: (path: string) => void) =>
+  repairMovedLinks(links, { clearance: { scope: "team", names: NO_NAMES }, rules: async () => RULES, onRewritten, pairs: pairsNow([], []) });
+
+describe("the repair of links that are paths", () => {
+  test("a rewritten note is told of, once it is saved", async () => {
+    const { links, calls } = object([X]);
+    const told: string[] = [];
+    expect(await repair(links, (path) => told.push(path))).toEqual({ notes: 1, links: 1, failed: 0, behind: false });
+    expect(calls.saved[0]!.text).toBe("[y](a/y.md)");
+    expect(told).toEqual(["b/x.md"]);
+  });
+
+  test("every page is asked for", async () => {
+    const { links } = object(["b/x.md", "b/x1.md", "b/x2.md"].map((path) => note(path, "[y](./y.md)")), { page: 1, rows: [row(1, "a", "b")], live: () => true });
+    const carried = object(["c/x.md", "d/x.md", "e/x.md"].map((path) => note(path, "[y](./y.md)")), { page: 1, rows: [row(1, "a/x.md", "c/x.md"), row(2, "a/w.md", "d/x.md"), row(3, "a/v.md", "e/x.md")] });
+    // Carried with what it names, a note keeps its text.
+    expect(await repair(links)).toMatchObject({ notes: 0, failed: 0 });
+    expect(await repair(carried.links)).toMatchObject({ notes: 3, failed: 0 });
+  });
+
+  test("a target its readers have lost is left alone, and the note's other links are saved", async () => {
+    const both = note("b/x.md", "[y](./y.md) [z](./z.md)");
+    const { links, calls } = object([both], { save: (nth) => (nth === 1 ? { reason: "readers", blocked: ["a/y.md"] } : null) });
+    expect(await repair(links)).toMatchObject({ notes: 1, links: 1, failed: 0 });
+    expect(calls.saved.map(({ text }) => text)).toEqual(["[y](a/y.md) [z](a/z.md)", "[y](./y.md) [z](a/z.md)"]);
+    expect((calls.saved[1]!.record as Note["record"]).links).toEqual([["i./y.md", { mark: true }]]);
+  });
+
+  test("a target that no longer stands is left alone", async () => {
+    const { links, calls } = object([X], { live: () => false });
+    expect(await repair(links)).toMatchObject({ notes: 0, failed: 0 });
+    expect(calls.saved).toEqual([]);
+    expect(calls.settled[0]!.record.links).toEqual([["i./y.md", { mark: true }]]);
+  });
+
+  test("a pass waits a moment for the mirror before it hands back", async () => {
+    const { links } = object([X], { waiting: (nth) => (nth <= 2 ? { served: true, behind: true } : undefined) });
+    expect(await repair(links)).toMatchObject({ notes: 1, behind: false });
+  });
+
+  test("a save refused because a move is on its way is no try of the note's", async () => {
+    const { links } = object([X], { save: (nth) => (nth <= 4 ? { reason: "behind" } : null) });
+    expect(await repair(links)).toMatchObject({ notes: 1, failed: 0 });
+  });
+
+  test("a note that changes under every try is given up on, and said to have failed", async () => {
+    const { links, calls } = object([X, note("b/w.md", "[y](./y.md)", { record: { saved: 1, flag: 0, links: [] } })], { save: () => ({ reason: "changed" }) });
+    expect(await repair(links)).toMatchObject({ notes: 0, failed: 1 });
+    expect(calls.saved).toHaveLength(3);
+  });
+
+  test("so is one whose text stays, where what was decided of it no longer holds", async () => {
+    const still = note("b/x.md", "[y](/a/y.md)");
+    const { links, calls } = object([still], { settle: () => [still.key] });
+    expect(await repair(links)).toMatchObject({ failed: 1 });
+    expect(calls.settled).toHaveLength(3);
+  });
+
+  test("an encrypted note has no links to follow", async () => {
+    const sealed = note("b/x.md", "---\ncontext_encryption: v1\n---\n\n```context-encrypted\nAAAA\n```\n\n[y](./y.md)\n");
+    const { links, calls } = object([sealed]);
+    await repair(links);
+    expect(calls.saved).toEqual([]);
+    expect(calls.settled[0]!.record.links).toEqual([]);
+  });
+});
+
+describe("where a renamed note's name leads now", () => {
+  const page = (moved: MoveRow[], tip: number, base = 0) => ({ moved, tip, base });
+  const PAIR = [{ from: "a/foo.md", to: "b/foo.md" }];
+  const first = page([row(1, "a/foo.md", "b/foo.md")], 1);
+
+  test("a move read on a later page is followed", () => {
+    const pairs = pairsNow(PAIR, []);
+    pairs.follow(first);
+    expect(pairs.follow(page([row(2, "b/foo.md", "c/foo.md")], 2))).toBe(true);
+    expect([...pairs.renames()]).toEqual([["a/foo.md", "c/foo.md"]]);
+  });
+
+  test("a name two notes left is dropped: nothing says which was meant", () => {
+    const pairs = pairsNow(PAIR, []);
+    pairs.follow(page([row(1, "a/foo.md", "c/foo.md"), row(2, "a/foo.md", "b/foo.md")], 2));
+    expect([...pairs.renames()]).toEqual([]);
+  });
+
+  test("a file a later entry moves on is left to that entry", () => {
+    const pairs = pairsNow(PAIR, ["b/foo.md"]);
+    pairs.follow(page([], 5, 5));
+    expect([...pairs.renames()]).toEqual([]);
+  });
+
+  test("a log emptied by somebody else since the last page says nothing any more", () => {
+    const pairs = pairsNow(PAIR, []);
+    pairs.follow(first);
+    pairs.follow(page([], 4, 4));
+    expect([...pairs.renames()]).toEqual([]);
+  });
+});
+
+describe("the save of a note's rewritten names", () => {
+  const PAIR = [{ from: "a/foo.md", to: "b/foo.md" }];
+  const ROWS = [row(1, "a/foo.md", "b/foo.md")];
+  const rewrite = (text: string) => ({ text: text.replace("[[foo]]", "[[b/foo]]"), changed: 1 });
+  const saveOne = async (text: string, record: Partial<Note["record"]> = {}, live: (path: string) => boolean = () => true) => {
+    const { links, calls } = object([note("p/x.md", text, { record: { saved: 1, flag: 0, links: [], ...record } })], { rows: ROWS, live });
+    const pairs = pairsNow(PAIR, []);
+    pairs.follow({ moved: ROWS, base: 0, tip: 1 });
+    return { changed: await saveNames(links, pairs)("p/x.md", rewrite), saved: calls.saved.map((fields) => fields.text) };
+  };
+
+  test("a name is written as the path its note is at", async () => {
+    expect(await saveOne("[[foo]]")).toEqual({ changed: 1, saved: ["[[b/foo]]"] });
+  });
+
+  test("never as a path nothing stands at: it is tried again", async () => {
+    expect(await saveOne("[[foo]]", {}, () => false)).toEqual({ changed: null, saved: [] });
+  });
+
+  test("never as a text the note already holds for a link left alone", async () => {
+    expect(await saveOne("[[foo]] [[b/foo]]", { links: [["wb/foo", { mark: true }]] })).toEqual({ changed: 0, saved: [] });
+  });
+
+  test("not before the note's paths that wait have been followed", async () => {
+    expect(await saveOne("[[foo]] [[a/foo]]", { saved: 0 })).toEqual({ changed: null, saved: [] });
+  });
+});

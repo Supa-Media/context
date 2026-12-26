@@ -253,7 +253,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "packages/shared/src/htmlMocks.cjs": "fec0a8abcfdd7027f313d7d7734059426c8ffd42d721574da8b8ce56327ee2e6",
   "packages/shared/src/ink/texFigure.cjs": "adde2a8d39c12fe76c58380600e46df4b4e9a4a9c632206450488137da4a1a72",
   "packages/shared/src/linkedHeading.ts": "8166e8ca2c94f521fb216fad5d20b3a4065c95a7452e399efe7e702f8882673f",
-  "packages/shared/src/links.ts": "f65254326b28f2a33bde55d00dae58b3c2aac31d19c4b9c20c761cd19cc6261d",
+  "packages/shared/src/links.ts": "1ad998dea5c278e2519b40628a57c608e521e039c77af25805553e927818ef85",
   "packages/shared/src/listingSort.cjs": "bf3b7e55967d894e885b5e7557efcd50a9221da0161ed3e90d5dfc1cf84edd72",
   "packages/shared/src/mail.cjs": "fee2c1b8a8cfc596a6f7b05e9ee94849d7361171efacbb5885333cd93404c04c",
   "packages/shared/src/mailJoinName.cjs": "0165cf51b48ec644083bd99e96c01988e861578a6934b058bd6e207e4efd00e7",
