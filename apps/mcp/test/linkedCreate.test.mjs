@@ -354,6 +354,13 @@ test("a marker is kept for thirty days, past the app's twenty-nine, then pruned"
   assert.equal(ledger.completed(id), false);
 }));
 
+test("a note for Tex's folder is never written to the workspace's own notes", { skip }, async () => {
+  const w = await world();
+  const fields = { workspaceId: PWID, path: "tex/plan.md", identityPath: "tex/plan.md", actor: USER, pressedAt: PRESS, text: "# plan\n\n", tier: "private", at: 1 };
+  assert.deepEqual(await serveCreateLinked(w.object.store, fields), { outcome: "retry", reason: "tex" });
+  assert.equal(await stored(w, `notes/${await idOf(fields)}.md`), null);
+});
+
 test("the object refuses a create it cannot attribute", { skip }, async () => {
   assert.deepEqual(await serveCreateLinked({}, { workspaceId: PWID, path: "a.md", identityPath: "a.md", pressedAt: PRESS, text: "", tier: "team", at: 1 }), { outcome: "retry", reason: "bad_call" });
 });

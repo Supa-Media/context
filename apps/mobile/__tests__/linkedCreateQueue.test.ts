@@ -3,7 +3,7 @@
  * how long an untouched press is kept, and what a rename or delete on the device does to it.
  */
 import { describe, expect, test } from "@jest/globals";
-import { emptyOutbox, enqueue, find, forceMine, opsOf, queueMove, queueRemoval, type Outbox } from "../features/offline/outbox";
+import { answerLinked, emptyOutbox, linkedSlot, enqueue, find, forceMine, opsOf, queueMove, queueRemoval, type Outbox } from "../features/offline/outbox";
 import { classifyWriteFailure, drainOutbox, MAX_ATTEMPTS, type DrainDeps, type WriteOutcome } from "../features/offline/sync";
 import { linkedSeed, LINKED_UNTOUCHED_MS } from "../features/offline/linkedCreate";
 import { reconcile } from "../features/offline/offlineNotes/reconcile";
@@ -124,4 +124,25 @@ describe("renaming or deleting on the device", () => {
 test("the server's two answers about a press are not ordinary failures", () => {
   expect(classifyWriteFailure({ code: "LINKED_REPEAT", message: "m" })).toEqual({ kind: "repeated" });
   expect(classifyWriteFailure({ code: "LINKED_RETRY", message: "m" })).toEqual({ kind: "later", message: "m" });
+});
+
+describe("the page's own send answering", () => {
+  test("lands the press and hands a waiting rename the version it was made at", () => {
+    const after = answerLinked(renamed(queued()), PRESS, { etag: "e1" });
+    expect(after.writes).toEqual([]);
+    expect(opsOf(after)).toMatchObject([{ baseEtag: "e1" }]);
+  });
+
+  test("never lets go of words typed into the entry meanwhile", () => {
+    const typed = queued(`${SEED}mine\n`);
+    expect(find(answerLinked(typed, PRESS, null), PATH)?.text).toBe(`${SEED}mine\n`);
+    expect(find(answerLinked(typed, PRESS, { etag: "e1" }), PATH)).toMatchObject({ baseEtag: "e1", text: `${SEED}mine\n` });
+  });
+
+  test("a press is never kept over words already waiting under that name", () => {
+    expect(linkedSlot(emptyOutbox("w1"), PATH)).toEqual({ free: true });
+    expect(linkedSlot(queued(), PATH)).toEqual({ free: true, pressedAt: PRESS });
+    expect(linkedSlot(queued(`${SEED}mine\n`), PATH)).toEqual({ free: false });
+    expect(linkedSlot(enqueue(emptyOutbox("w1"), { path: PATH, text: "other", baseEtag: null, now: 1 }), PATH)).toEqual({ free: false });
+  });
 });

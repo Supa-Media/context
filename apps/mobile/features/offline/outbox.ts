@@ -36,6 +36,7 @@
  * `__tests__/offlineSync.test.ts`, not an assumption made here.
  */
 
+import { isUntouchedLink } from "./linkedCreate";
 import { claimedPaths, claimsWithin, folderOpBlocked, isFolderOp, serverPathOf } from "./outboxPaths";
 
 /** What a queued write is waiting on. */
@@ -231,6 +232,31 @@ export function enqueue(
       conflict turns into an overwrite without anybody deciding to.
     */
   });
+}
+
+/**
+ * A link's press that was sent from the page has been answered (`linkedCreate.ts`): `landed` with the version it was
+ * made at, or `null` where the server settled that this send saves nothing. Words typed into the entry meanwhile are
+ * never let go: they stay, to be sent over that version or judged by the next pass.
+ */
+export function answerLinked(outbox: Outbox, pressedAt: number, landed: { etag: string } | null): Outbox {
+  const held = outbox.writes.find((write) => write.pressedAt === pressedAt);
+  if (held === undefined) return outbox;
+  const typed = !isUntouchedLink(held.path, held.text);
+  if (landed === null) return typed ? outbox : discard(outbox, held.path);
+  // Anything asked of the note while it was on the way follows it onto the version it was made at.
+  const behind = opsOf(outbox).find((op) => op.path === held.path && op.baseEtag === null);
+  const { pressedAt: _old, ...ordinary } = held;
+  const next = replace(outbox, held.path, typed ? { ...ordinary, baseEtag: landed.etag } : null);
+  return behind === undefined ? next : rebaseOp(next, behind.id, landed.etag);
+}
+
+/** Whether a press may be kept under `path`: never over somebody's waiting words. */
+export function linkedSlot(outbox: Outbox, path: string): { free: boolean; pressedAt?: number } {
+  const waiting = find(outbox, path);
+  if (waiting === undefined) return { free: true };
+  const same = waiting.pressedAt !== undefined && waiting.state === "pending" && isUntouchedLink(path, waiting.text);
+  return same ? { free: true, pressedAt: waiting.pressedAt } : { free: false };
 }
 
 /** The write landed. Nothing is left to say about this note. */

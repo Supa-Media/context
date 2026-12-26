@@ -71,6 +71,8 @@ export async function serveCreateLinked(store, fields) {
   const { rows, sql, objects } = store;
   if (!sql || !objects || typeof store.transact !== "function" || typeof store.mirror?.enqueue !== "function") return retry("not_held");
   if (rows.home() !== HOMES.OBJECT || typeof rows.backfilledAt() !== "number") return retry("not_held");
+  // A note in Tex's folder is kept in Tex's own store, which this op does not write: nothing goes here instead.
+  if (/^tex\//i.test(path)) return retry("tex");
   rows.pinWorkspace(workspaceId);
   const noteId = await linkedNoteId({ actor, workspace: workspaceId, path: identityPath, pressTime: pressedAt });
   return await inTurn(sql, async () => await create(store, { ...fields, noteId }));

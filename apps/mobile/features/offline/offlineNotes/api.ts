@@ -27,7 +27,9 @@ import { deviceFirst } from "../deviceFirst";
 import { keptServerTree, serverTree } from "../serverTree";
 import type { KeyValueStore } from "../memory";
 import {
+  answerLinked,
   claimedPaths,
+  linkedSlot,
   counts,
   discard,
   dropOp as dropOpFrom,
@@ -352,10 +354,11 @@ export function buildOfflineNotesApi({
       ),
     holdLinked: async (save) => {
       const path = serverPathOf(outboxRef.current, save.path);
-      const pressedAt = find(outboxRef.current, path)?.pressedAt ?? Date.now();
+      const slot = linkedSlot(outboxRef.current, path);
+      const pressedAt = slot.pressedAt ?? Date.now();
+      // With no queue loaded, or other words waiting under this name, there is nowhere to keep it: it is only sent.
+      if (!slot.free || !ready || workspaceId === null || !typing()) return pressedAt;
       linkedSending.add(pressedAt);
-      // With no queue loaded there is nowhere to keep it; the send still carries its press.
-      if (!ready || workspaceId === null || !typing()) return pressedAt;
       const next = enqueue(outboxRef.current, { path, text: save.text, baseEtag: null, pressedAt, now: Date.now() });
       commit(next, true);
       // On the device before it is sent. A store that refuses keeps the queue in memory, as for any save.
@@ -366,14 +369,9 @@ export function buildOfflineNotesApi({
       linkedSending.delete(pressedAt);
       // Another workspace is open now: its queue is on the device, and the next pass there settles it as a repeat.
       if (outboxRef.current.workspaceId !== workspaceId) return;
-      const held = outboxRef.current.writes.find((write) => write.pressedAt === pressedAt);
-      if (held === undefined) return;
-      if (how === "keep") return commit({ ...outboxRef.current }, true);
-      if (how === "discard") return commit(discard(outboxRef.current, held.path), true);
-      // Landed. Anything asked of the note while it was on the way follows it onto the version it was made at.
-      const behind = opsOf(outboxRef.current).find((op) => op.path === held.path && op.baseEtag === null);
-      const settled = settle(outboxRef.current, held.path);
-      commit(behind === undefined ? settled : rebaseOpIn(settled, behind.id, how.etag), true);
+      // Committed even when nothing changed, so a press kept for later is drawn as waiting.
+      const next = how === "keep" ? outboxRef.current : answerLinked(outboxRef.current, pressedAt, how === "discard" ? null : how);
+      commit({ ...next }, true);
     },
     // The three below all take work *out* of the queue or change what it will
     // do, so they are written through rather than debounced.
