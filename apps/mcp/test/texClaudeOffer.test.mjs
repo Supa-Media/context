@@ -4,9 +4,12 @@ import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "../src/machines/reach.js
 
 const session = { actorClientId: TEXTS_CLIENT_ID, workspaceKind: "personal", role: "owner", workspaceId: "team-person", flags: ["tex.claude-offer"] };
 const env = { CLAUDE_OFFER_ROLLOUT: "team", CLAUDE_OFFER_TEAM_WORKSPACES: "team-person, another" };
-const store = { access: { claudeOffer: { get: async () => null, connection: async () => "none" } } };
+const store = { access: { claudeOffer: { get: async () => null, connection: async () => "none", readiness: async () => true } } };
 const read = async (s = store, identity = session, config = env) => (await texClaudeOffer(s, identity, config)).structuredContent.may_offer;
 assert.equal(await read(), true);
+assert.equal(await read({ access: { claudeOffer: { ...store.access.claudeOffer, readiness: undefined } } }), false);
+assert.equal(await read({ access: { claudeOffer: { ...store.access.claudeOffer, readiness: async () => false } } }), false);
+assert.equal(await read({ access: { claudeOffer: { ...store.access.claudeOffer, readiness: async () => { throw Error("unavailable"); } } } }), false);
 assert.equal(await read(store, session, {}), false);
 assert.equal(await read(store, session, { ...env, CLAUDE_OFFER_ROLLOUT: "everyone" }), false);
 assert.equal(await read(store, session, { ...env, CLAUDE_OFFER_TEAM_WORKSPACES: "another" }), false);

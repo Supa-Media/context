@@ -16,10 +16,10 @@ export async function texClaudeOffer(store, session, env = {}) {
   if (env.CLAUDE_OFFER_ROLLOUT === "team" && team && ownChat && flagOn(session, "tex.claude-offer")) {
     try {
       const offers = store?.access?.claudeOffer;
-      if (typeof offers?.get === "function" && typeof offers?.connection === "function") {
-        const [record, aiConnection] = await Promise.all([offers.get(), offers.connection()]);
+      if (typeof offers?.get === "function" && typeof offers?.connection === "function" && typeof offers?.readiness === "function") {
+        const [record, aiConnection, ready] = await Promise.all([offers.get(), offers.connection(), offers.readiness()]);
         const offered = record === null ? false : record && typeof record === "object" && Number.isFinite(record.offeredAt) ? true : undefined;
-        mayOffer = mayOfferClaude({ rollout: "team", team, ownChat, aiConnection, offered });
+        mayOffer = ready === true && mayOfferClaude({ rollout: "team", team, ownChat, aiConnection, offered });
       }
     } catch {
       // A missing or failed authoritative read must never become permission.
