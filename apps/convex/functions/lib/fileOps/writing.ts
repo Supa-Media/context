@@ -81,14 +81,20 @@ async function createLinkedFile(
   }
   const inherited = visibilityOf(path, state.rules);
   if (options.clearance.scope !== "private" && inherited !== "team" && !options.clearance.names.has(inherited)) throw notFound();
-  await assertNoNameTwin(store, path, options.clearance, "file");
+  // A twin by case stops a new note, never a repeat: the object is told, and answers a repeat first.
+  let twin: FileOpError | null = null;
+  await assertNoNameTwin(store, path, options.clearance, "file").catch((error: unknown) => {
+    if (!(error instanceof FileOpError)) throw error;
+    twin = error;
+  });
   await assertMemoAllows(store, { path, stored: null, next: options.text, actorName: options.actorName });
 
   const unsettled = () => new FileOpError("LINKED_RETRY", "That note is not saved yet. It will be sent again.");
   const create = (store as LinkedStore).createLinked;
   // A folder held back to a group keeps its access on the path, which this once-only create does not write.
   if (create === undefined || (inherited !== "private" && inherited !== "team")) throw unsettled();
-  const answer = await create({ path, identityPath: sentPath, pressedAt, text: options.text, tier: inherited, at: options.now });
+  const answer = await create({ path, identityPath: sentPath, pressedAt, text: options.text, tier: inherited, at: options.now, ...(twin === null ? {} : { twinned: true }) });
+  if (answer.outcome === "twin" && twin !== null) throw twin;
   if (answer.outcome === "repeat") throw new FileOpError("LINKED_REPEAT", "That note was already made.");
   if (answer.outcome === "taken") throw new FileOpError("CONFLICT", "A file already exists at that path. Reload to see it.", answer.etag);
   if (answer.outcome === "refused") throw new FileOpError("MAIL_READ_ONLY", answer.message ?? "You can't post here.");
@@ -97,8 +103,8 @@ async function createLinkedFile(
 }
 
 type LinkedStore = FileStore & {
-  createLinked?: (fields: { path: string; identityPath: string; pressedAt: number; text: string; tier: "private" | "team"; at: number }) => Promise<{
-    outcome: "created" | "repeat" | "taken" | "refused" | "retry";
+  createLinked?: (fields: { path: string; identityPath: string; pressedAt: number; text: string; tier: "private" | "team"; at: number; twinned?: boolean }) => Promise<{
+    outcome: "created" | "repeat" | "taken" | "twin" | "refused" | "retry";
     etag?: string;
     message?: string;
   }>;

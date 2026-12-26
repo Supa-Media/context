@@ -21,6 +21,8 @@ import type { LinkedNote } from "../features/console/files/useLinkedNote";
 const actions: Record<string, (args: never) => Promise<unknown>> = {};
 const bound: Record<string, (args: never) => Promise<unknown>> = {};
 let mockFlags: string[] = [];
+/** What `study/` says its notes are shared with. */
+let studyDefault: string;
 jest.mock("convex/react", () => {
   const { getFunctionName } = require("convex/server") as typeof import("convex/server");
   const record = (ref: never) => {
@@ -61,6 +63,7 @@ beforeEach(() => {
   bucket = new Map([[HERE, "see [[Romans 8]]\n"]]);
   held = true;
   asked = [];
+  studyDefault = "private";
   const row = { visibility: "private", inherited: "private", exception: false, readOnly: false };
   actions[at("listFiles")] = async (args: never) => {
     const { path } = args as { path: string };
@@ -68,7 +71,7 @@ beforeEach(() => {
     const entries = path === ""
       ? [{ kind: "folder", name: "study", path: "study", ...row }]
       : inside.map((key) => ({ kind: "file", name: key.slice("study/".length), path: key, ...row }));
-    return { path, folderDefault: "private", truncated: false, manifestUsable: true, entries };
+    return { path, folderDefault: path === "study" ? studyDefault : "private", truncated: false, manifestUsable: true, entries };
   };
   actions[at("notePaths")] = async () => ({ kind: "notePaths", paths: [...bucket.keys()] });
   actions[at("readNote")] = async (args: never) => {
@@ -167,4 +170,46 @@ test("a press that was answered leaves nothing to send again", async () => {
   unmount?.();
   await open();
   expect(asked).toHaveLength(1);
+});
+
+/** A press left unsent: the page is gone and only the device's queue is left. */
+async function leftWhileHeld() {
+  await open();
+  await pressLink();
+  unmount?.();
+  linkedSending.reload();
+  held = false;
+}
+
+test("two accounts on one device: a waiting press is never sent as the second, and goes once when its writer is back", async () => {
+  await leftWhileHeld();
+  setCurrentAccount("ben");
+  await open();
+  await settle();
+  expect(asked).toEqual([MADE]);
+  unmount?.();
+  setCurrentAccount("ana");
+  await open();
+  await settle();
+  expect(asked).toEqual([MADE, MADE]);
+  expect(presses[1]).toBe(presses[0]);
+});
+
+test("rolled back with a press still waiting: it is sent, with its press", async () => {
+  await leftWhileHeld();
+  mockFlags = [NOTE_UX_FLAG];
+  await open();
+  await settle();
+  expect(asked).toEqual([MADE, MADE]);
+  expect(presses[1]).toBe(presses[0]);
+  expect(bucket.has(MADE)).toBe(true);
+});
+
+test("in a folder held back to a group, which the once-only create cannot write, a press saves as before", async () => {
+  studyDefault = "@leaders";
+  held = false;
+  await open();
+  await pressLink();
+  expect(presses).toEqual([undefined]);
+  expect(bucket.has(MADE)).toBe(true);
 });

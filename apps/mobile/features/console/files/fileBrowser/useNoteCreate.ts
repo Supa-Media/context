@@ -38,7 +38,7 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { RunOperationValues } from "./useRunOperation";
 import type { SavingValues } from "./useSaving";
 import { useFlag } from "../../../flags/useFlag";
-import { LINKED_CREATE_FLAG } from "../../../offline/linkedCreate";
+import { heldToGroup, LINKED_CREATE_FLAG } from "../../../offline/linkedCreate";
 import { classifyWriteFailure } from "../../../offline/sync";
 
 type NoteCreateDeps =
@@ -145,7 +145,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       const problem = describeNameProblem(name) ?? collision(listings, folder, name);
       if (problem !== null) return setNotice(problem);
       const path = joinPath(folder, name);
-      const linked = keepLinked && opened !== undefined && !isDrawingPath(name) && !isSheetPath(name);
+      const linked = keepLinked && opened !== undefined && !isDrawingPath(name) && !isSheetPath(name) && !heldToGroup(listings, folder);
       /*
         Offline, the note is made on the device and opened at once — the core
         of taking notes offline. It is a queued create (`baseEtag: null`), so

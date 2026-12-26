@@ -24,6 +24,19 @@ export function isUntouchedLink(path: string, text: string): boolean {
   return text === linkedSeed(path);
 }
 
+/**
+ * Whether `folder`, as far as the listings on screen say, is shared with a group. The once-only create writes only
+ * private and team notes, so a press there would wait for ever: it saves as before instead. The nearest listed folder
+ * answers, since a folder's rule covers what is under it.
+ */
+export function heldToGroup(listings: Record<string, { folderDefault?: string } | undefined>, folder: string): boolean {
+  for (let at = folder; ; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) {
+    const known = listings[at]?.folderDefault;
+    if (known !== undefined) return known.startsWith("@");
+    if (at === "") return false;
+  }
+}
+
 /*
   Presses this page is sending right now. The queue holds them for the page that may not live to hear the answer, so
   until then nothing else here sends them or shows them as waiting. In memory on purpose: after a reload they are

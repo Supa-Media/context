@@ -14,7 +14,7 @@
  * person's access themselves. Calls for one workspace are taken one at a time.
  *
  * Answers: `{outcome: "created", etag, size, writes}`, `{outcome: "repeat"}`, `{outcome: "taken", etag}` (another note
- * holds the name), `{outcome: "cap"}`, or `{outcome: "retry", reason}` (nothing can be said; send it again later).
+ * holds the name), `{outcome: "twin"}` (the caller found a name differing only in case), `{outcome: "cap"}`, or `{outcome: "retry", reason}` (nothing can be said; send it again later).
  */
 
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
@@ -56,7 +56,7 @@ const retry = (reason) => ({ outcome: "retry", reason });
 
 /**
  * `store` is the object's ready store. `fields`: `{workspaceId, path, identityPath, actor, pressedAt, text, tier, at,
- * atCap?, writer?}`. `path` is where the note goes; `identityPath` is the path the app sent, before any folder name
+ * atCap?, twinned?, writer?}`. `path` is where the note goes; `identityPath` is the path the app sent, before any folder name
  * was swapped for the workspace's own, so both routes derive one id. `actor` and `workspaceId` come from the sign-in.
  */
 export async function serveCreateLinked(store, fields) {
@@ -80,7 +80,7 @@ export async function serveCreateLinked(store, fields) {
   return await inTurn(sql, async () => await create(store, { ...fields, noteId }));
 }
 
-async function create(store, { workspaceId, path, noteId, text, tier, at, atCap, writer }) {
+async function create(store, { workspaceId, path, noteId, text, tier, at, atCap, twinned, writer }) {
   const { sql, objects } = store;
   const ledger = linkedCreateLedger(sql);
   const now = Date.now();
@@ -96,6 +96,8 @@ async function create(store, { workspaceId, path, noteId, text, tier, at, atCap,
     const etag = sql.exec("SELECT etag FROM ws_rows WHERE id = ?", there.id).toArray()[0]?.etag;
     return { outcome: "taken", ...(typeof etag === "string" ? { etag } : {}) };
   }
+  // Refused only now, so a repeat is answered alike when its note has since been renamed in case alone.
+  if (twinned === true) return { outcome: "twin" };
   if (atCap === true) return { outcome: "cap" };
   const refused =
     memoRefusedHere(store, { path, stored: null, next: text, writer }) ??

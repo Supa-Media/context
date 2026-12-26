@@ -364,3 +364,65 @@ test("a note for Tex's folder is never written to the workspace's own notes", { 
 test("the object refuses a create it cannot attribute", { skip }, async () => {
   assert.deepEqual(await serveCreateLinked({}, { workspaceId: PWID, path: "a.md", identityPath: "a.md", pressedAt: PRESS, text: "", tier: "team", at: 1 }), { outcome: "retry", reason: "bad_call" });
 });
+
+// The brief's cases about what changes between two sends of one press.
+
+test("a repeat after the note's name changed only in its case is the same plain answer", { skip }, withBucket(async () => {
+  const w = await world();
+  assert.equal((await save(w, LINKED)).status, 200);
+  rename(w, "areas/Plan.md");
+  const before = noteFiles(w);
+  assert.deepEqual(await save(w, LINKED), REPEAT);
+  assert.equal(noteFiles(w), before);
+}));
+
+test("a first send at a name that differs only in case from a note is still not made", { skip }, withBucket(async () => {
+  const w = await world();
+  const before = noteFiles(w);
+  const sent = await save(w, { ...LINKED, path: "areas/Daniel-2.md" });
+  assert.deepEqual(sent, { status: 409, body: { error: "not_object" } });
+  assert.equal(noteFiles(w), before);
+}));
+
+test("a repeat after a full recopy dropped the note's row is answered by the marker", { skip }, withBucket(async () => {
+  const w = await world();
+  assert.equal((await save(w, LINKED)).status, 200);
+  // Confirmed by the control plane (no ownership held), then erased there: a later copy names no such row.
+  w.object.store.sql.exec("UPDATE ws_rows SET own_at = 0, own_fields = NULL");
+  w.object.store.rows.snapshot({ epoch: "recopy", last: true, rows: ROWS });
+  assert.equal(liveAt(w, "areas/plan.md").length, 0);
+  assert.equal(w.object.store.sql.exec("SELECT COUNT(*) AS n FROM ws_rows WHERE note_id = ?", await idOf()).toArray()[0].n, 0);
+  assert.deepEqual(await save(w, LINKED), REPEAT);
+  assert.equal(liveAt(w, "areas/plan.md").length, 0);
+}));
+
+test("access taken away between two sends: the second is refused before anything is said about the first", { skip }, withBucket(async () => {
+  const w = await world();
+  assert.equal((await save(w, LINKED)).status, 200);
+  await workspaceClient(w.env, PWID).access.connections.put([
+    { grantId: "gAlice", clientId: "context_console", clientName: "Context", workspaceId: PWID, scopes: ["context:read"], tokenHash: await sha256Hex(w.token), refreshHash: await sha256Hex(`${w.token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 2 },
+  ]);
+  const again = await save(w, LINKED);
+  assert.equal(again.status, 403, JSON.stringify(again.body));
+  assert.notEqual(again.body.code, "LINKED_REPEAT");
+}));
+
+test("a workspace that was deleted keeps no connection, so a waiting press makes nothing", { skip }, withBucket(async () => {
+  const w = await world();
+  await workspaceClient(w.env, PWID).access.connections.put([
+    { grantId: "gAlice", clientId: "context_console", clientName: "Context", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(w.token), refreshHash: await sha256Hex(`${w.token}r`), expiresAt: Date.now() + 3_600_000, status: "revoked", at: 2 },
+  ]);
+  const sent = await save(w, LINKED);
+  assert.equal(sent.status, 401, JSON.stringify(sent.body));
+  assert.equal(liveAt(w, "areas/plan.md").length, 0);
+}));
+
+test("both routes name one note from the path as sent, whatever folder it was carried to", { skip }, withBucket(async () => {
+  const w = await world();
+  const fields = { workspaceId: PWID, identityPath: "inbox/plan.md", actor: USER, pressedAt: PRESS, text: LINKED.text, tier: "team", at: 1 };
+  // The control plane's route carries `inbox/` to the folder doing that job; the gateway's writes the path as sent.
+  const first = await serveCreateLinked(w.object.store, { ...fields, path: "areas/plan.md" });
+  assert.equal(first.outcome, "created", JSON.stringify(first));
+  assert.deepEqual(await serveCreateLinked(w.object.store, { ...fields, path: "inbox/plan.md" }), { outcome: "repeat" });
+  assert.equal(liveAt(w, "inbox/plan.md").length, 0);
+}));

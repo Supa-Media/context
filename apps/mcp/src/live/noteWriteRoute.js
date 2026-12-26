@@ -277,12 +277,13 @@ async function createLinked(store, session, rules, overrides, { path, text, sent
   const inherited = visibilityOf(path, rules);
   if (inherited !== "private" && inherited !== "team") return notServed(store, "group_folder");
   if (session.scope !== "private" && inherited !== "team") return notServed(store, "hidden");
-  if (await nameTwinRefusal(store, session.scope, rules, overrides, path).catch(() => "unknown")) return notServed(store, "name_twin");
+  // A twin by case stops a new note, never a repeat: the object is told, and answers a repeat first.
+  const twinned = Boolean(await nameTwinRefusal(store, session.scope, rules, overrides, path).catch(() => "unknown"));
   // No once-only create here: the control plane answers, and it never falls back to an ordinary one.
   if (typeof store.createLinked !== "function") return notServed(store, "no_linked_create");
   let answer;
   try {
-    answer = await store.createLinked({ path, identityPath: sentPath, pressedAt, text, tier: inherited, at: Date.now() });
+    answer = await store.createLinked({ path, identityPath: sentPath, pressedAt, text, tier: inherited, at: Date.now(), ...(twinned ? { twinned } : {}) });
   } catch (error) {
     if (error?.name === "NoteCapReached") return notServed(store, "note_cap");
     throw error;
@@ -290,6 +291,7 @@ async function createLinked(store, session, rules, overrides, { path, text, sent
   if (answer?.outcome === "repeat") return json({ error: "linked_repeat", code: "LINKED_REPEAT" }, 409);
   if (answer?.outcome === "taken") return conflict("exists", answer.etag);
   if (answer?.outcome === "refused") return refusedMemo(String(answer.message));
+  if (answer?.outcome === "twin") return notServed(store, "name_twin");
   if (answer?.outcome !== "created") return notServed(store, "linked_retry");
   return await created(store, session, rules, overrides, path, text, { etag: answer.etag, noteId: answer.noteId });
 }

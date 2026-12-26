@@ -10,7 +10,7 @@ import { withActorSaver } from "../functions/lib/filesFns/actorSaver";
 
 const PRESS = 1_790_000_000_000;
 
-function built(answer: Record<string, unknown>, { home = "object", noteCap = null as number | null, count = 0 } = {}) {
+function built(answer: Record<string, unknown>, { home = "object", noteCap = null as number | null, count = 0, listed = [] as string[] } = {}) {
   const calls: Record<string, unknown>[] = [];
   const puts: string[] = [];
   const bodies = {
@@ -42,6 +42,8 @@ function built(answer: Record<string, unknown>, { home = "object", noteCap = nul
     ),
     "user-1",
   );
+  // The names tree the credential barrier attaches, which the twin check lists (`fileOps/walk.ts` `namesListing`).
+  Object.assign(store as object, { treeListing: { list: async () => ({ objects: listed.map((key) => ({ key, size: 1, etag: "e" })), delimitedPrefixes: [], truncated: false }) } });
   return { store: store as never, calls, puts };
 }
 
@@ -78,6 +80,15 @@ describe("a link's new note through the control plane", () => {
     await expect(write(store)).rejects.toMatchObject({ code: "LINKED_RETRY" });
     expect(calls).toEqual([]);
     expect(puts).toEqual([]);
+  });
+
+  test("a name differing only in case: a repeat still answers, and a new note is refused as before", async () => {
+    const repeat = built({ outcome: "repeat" }, { listed: ["Plan.md"] });
+    await expect(write(repeat.store)).rejects.toMatchObject({ code: "LINKED_REPEAT" });
+    expect(repeat.calls[0]).toMatchObject({ twinned: true });
+    const fresh = built({ outcome: "twin" }, { listed: ["Plan.md"] });
+    await expect(write(fresh.store)).rejects.toMatchObject({ code: "DESTINATION_EXISTS" });
+    expect(fresh.puts).toEqual([]);
   });
 
   test("at the free plan's cap the object is told, so a repeat still answers and a new note does not land", async () => {
