@@ -850,6 +850,7 @@ test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
+test/serverForAll.test.mjs
 test/boxEnvironment.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
