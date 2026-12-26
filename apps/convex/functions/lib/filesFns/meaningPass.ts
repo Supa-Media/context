@@ -149,7 +149,7 @@ export async function runMeaningPass(
         error: meaningMessageFor(pass.failure),
       });
     }
-    const { failure, failureCause: _cause, failureOperation: _operation, providerCodes: _codes, probeStatus: _probe, inputChars: _chars, priorities: _priorities, ...counts } = pass;
+    const { failure, stuck: _left, failureCause: _cause, failureOperation: _operation, providerCodes: _codes, probeStatus: _probe, inputChars: _chars, priorities: _priorities, ...counts } = pass;
     return { kind: "meaningProjected", ...counts, failure };
   }
 
@@ -162,8 +162,11 @@ export async function runMeaningPass(
       ready: pass.ready,
     });
   }
-  if (pass.moved && !pass.ready && passes > 0) await next(0);
-  const { failure: _none, failureCause: _noCause, failureOperation: _operation, providerCodes: _codes, probeStatus: _probe, inputChars: _chars, priorities: _byPriority, ...counts } = pass;
+  // Not where a pass got nowhere: a note that cannot be read stays pending, and with somebody always writing every link
+  // found one new note, went on at once and listed every file again, beside the chain each five busy minutes starts
+  // (2026-12-26: up to twelve listings a minute in one workspace). The next change's catch-up tries it again.
+  if (pass.moved && !pass.ready && !pass.stuck && passes > 0) await next(0);
+  const { failure: _none, stuck: _stuck, failureCause: _noCause, failureOperation: _operation, providerCodes: _codes, probeStatus: _probe, inputChars: _chars, priorities: _byPriority, ...counts } = pass;
   return { kind: "meaningProjected", ...counts };
 }
 

@@ -19,6 +19,7 @@
  *   one pass to a listing, or the first pass's counts alone → "until nothing is left…" fails
  *   the rules read once for a whole run                    → "rules changed during a run…" fails
  *   the barrier handing a run the rules it opened with     → "a folder made private during a run…" fails
+ *   the chain going on past a pass that got nowhere       → "a note that cannot be read ends the chain…" fails
  *   no end to a run but its last note                      → "until its time is up…" fails
  */
 
@@ -332,6 +333,7 @@ describe("one listing serves a run of passes", () => {
     expect(pass).toMatchObject({ embedded: 10, ready: false, moved: true, notesPending: 12 });
     expect(listings).toBe(1);
     // The next link is a run of its own, over a listing of its own.
+    expect(pass.stuck).toBe(false);
     expect(await again()).toEqual({ embedded: 10, listings: 2 });
   });
 
@@ -440,6 +442,21 @@ describe("through the barrier", () => {
     expect(tiers.filter((tier) => tier === "team")).toHaveLength(MEANING_PASS_NOTE_CAP);
     expect(tiers.filter((tier) => tier === "private")).toHaveLength(10);
   }, 60_000);
+
+  test("a note that cannot be read ends the chain, and the notes that can are in", async () => {
+    const { t, workspaceId } = await workspace({ notes: 3 });
+    await copyTree(t, workspaceId);
+    // Its row stays, so every listing names it.
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: URL | RequestInfo, init?: RequestInit) => {
+      const answer = await send(input, init);
+      const text = (init?.method ?? "GET") === "GET" ? await answer.clone().text() : "";
+      return text.startsWith("# Note 1\n") ? new Response("", { status: 404 }) : answer;
+    });
+    expect(await pass(t, workspaceId, 5)).toMatchObject({ moved: true, ready: false, embedded: 4, notesPending: 1 });
+    const links = (await queued(t, "runFileOperation")).filter((job) => (job.args[0] as { operation?: { kind?: string } }).operation?.kind === "projectMeaning");
+    expect(links).toHaveLength(0);
+  }, 30_000);
 
   test("a row turned off is handed nothing, and no bucket is opened", async () => {
     const { t, workspaceId, bucket } = await workspace({ enabled: false, status: "releasing" });
