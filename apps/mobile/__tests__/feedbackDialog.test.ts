@@ -23,6 +23,7 @@ jest.mock("react-native-safe-area-context", () => ({
 const mockSubmits: Array<{ draft: Record<string, unknown>; online: boolean }> = [];
 const mockOutcome: { next: unknown } = { next: { kind: "sent", code: "FB-7F2C9A" } };
 const mockQueued: string[] = [];
+let mockEnqueueFails = false;
 
 jest.mock("../features/feedback/queue", () => ({
   submit: async (draft: Record<string, unknown>, options: { online: boolean }) => {
@@ -30,6 +31,7 @@ jest.mock("../features/feedback/queue", () => ({
     return mockOutcome.next;
   },
   enqueue: async (draft: { clientReportId: string }) => {
+    if (mockEnqueueFails) throw new Error("storage full");
     mockQueued.push(draft.clientReportId);
   },
   discard: async () => {},
@@ -59,6 +61,7 @@ afterEach(() => {
   while (live.length > 0) live.pop()!();
   mockSubmits.length = 0;
   mockQueued.length = 0;
+  mockEnqueueFails = false;
   mockOutcome.next = { kind: "sent", code: "FB-7F2C9A" };
   setCurrentAccount(null);
   activity.resetActivityForTests();
@@ -188,6 +191,7 @@ describe("the report screen", () => {
     ui.type("Hi");
     await ui.press("feedback-send");
     expect(ui.find("feedback-offline")?.textContent).toContain("saved on this device");
+    expect(ui.find("feedback-offline")?.textContent).toContain("signed in to this account");
     await ui.press("feedback-delete");
     expect(ui.closed).toEqual(["closed"]);
   });
@@ -200,6 +204,19 @@ describe("the report screen", () => {
     expect(ui.find("feedback-failed")?.textContent).toContain("Your report is still here");
     await ui.press("feedback-later");
     expect(mockQueued).toHaveLength(1);
+  });
+
+  test("when 'Send later' cannot save, the dialog stays open and says so, with the report kept", async () => {
+    mockOutcome.next = { kind: "failed" };
+    mockEnqueueFails = true;
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    await ui.press("feedback-later");
+    expect(ui.closed).toEqual([]);
+    expect(mockQueued).toHaveLength(0);
+    expect(ui.find("feedback-save-failed")?.textContent).toContain("wasn't kept");
+    expect(ui.find("feedback-later")).not.toBeNull();
   });
 
   test("from the broken page, the error is on the list and cannot be unticked", async () => {

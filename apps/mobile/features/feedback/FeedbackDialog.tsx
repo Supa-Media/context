@@ -46,6 +46,7 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
   const [includeShot, setIncludeShot] = useState(true);
   const [shot, setShot] = useState<ShotState>({ kind: "taking" });
   const [phase, setPhase] = useState<Phase>({ kind: "editing" });
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -130,8 +131,10 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
             phase={phase}
             onDone={onClose}
             onRetry={send}
+            saveFailed={saveFailed}
             onLater={() => {
-              void enqueue(draft()).then(onClose);
+              setSaveFailed(false);
+              enqueue(draft()).then(onClose, () => setSaveFailed(true));
             }}
             onDelete={() => {
               void discard(clientReportId, report.writerId).then(onClose);
@@ -145,12 +148,14 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
 
 function Outcome({
   phase,
+  saveFailed,
   onDone,
   onRetry,
   onLater,
   onDelete,
 }: {
   phase: SubmitOutcome;
+  saveFailed: boolean;
   onDone: () => void;
   onRetry: () => void;
   onLater: () => void;
@@ -165,6 +170,11 @@ function Outcome({
           ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`
           : copy.body}
       </Text>
+      {saveFailed ? (
+        <Text variant="paneSub" style={styles.problem} testID="feedback-save-failed">
+          Couldn't save this report on this device, so it wasn't kept. It's still here: try again, or send it now.
+        </Text>
+      ) : null}
       <DialogActions>
         {phase.kind === "failed" ? (
           <>
@@ -188,11 +198,11 @@ export const OUTCOME_COPY: Record<SubmitOutcome["kind"], { title: string; body: 
   sent: { title: "Thanks, we got it", body: "" },
   offline: {
     title: "You're offline",
-    body: "Your report is saved on this device and sends when you're back online.",
+    body: "Your report is saved on this device. It sends when you're back online and signed in to this account.",
   },
   limited: {
     title: "That's a lot of reports today",
-    body: "You can send 10 a day. This one is saved on this device and sends when there's room again.",
+    body: "You can send 10 a day. This one is saved on this device and sends from this account when there's room again.",
   },
   rejected: {
     title: "Couldn't send this report",
