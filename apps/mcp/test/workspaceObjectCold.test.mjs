@@ -26,7 +26,8 @@ test("the first ws.open an object instance answers says cold, the next does not"
 // Sabotage: drop `{ arrived, cold, alarm }` from `workspaceStore.js`'s `serveWorkspaceStore` call → this test fails.
 test("a move through the object's fetch says when it arrived, that the instance was cold, and when the alarm ran", async () => {
   const { sql, transact } = durableSqlite();
-  const state = { storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} }, getWebSockets: () => [], acceptWebSocket() {}, setWebSocketAutoResponse() {} };
+  const pending = [];
+  const state = { storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} }, waitUntil(promise) { pending.push(promise); }, getWebSockets: () => [], acceptWebSocket() {}, setWebSocketAutoResponse() {} };
   const object = new WorkspaceStore(state, {});
   const call = async (op, body) =>
     await (await object.fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ workspaceId: "ws", ...body }) }))).json();
@@ -63,4 +64,5 @@ test("a move through the object's fetch says when it arrived, that the instance 
   const third = await call("ws.write.move", { from: "projects/plan-3.md", to: "projects/plan-4.md", scope: "private" });
   assert.equal(third.ok, true, JSON.stringify(third));
   assert.equal(third.alarmDuring, true, JSON.stringify(third));
+  await Promise.all(pending);
 });
