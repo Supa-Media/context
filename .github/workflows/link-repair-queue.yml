@@ -12,6 +12,7 @@ on:
 
 jobs:
   report:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 10
