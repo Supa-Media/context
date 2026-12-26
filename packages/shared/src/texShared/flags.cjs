@@ -133,7 +133,9 @@ const FLAGS = Object.freeze({
     label: "Grants judged by the workspace object",
     description: "Reading, saving or listing a note granted to somebody outside the workspace asks the workspace object whether the grant still opens it, instead of Convex's copy of the rows. Only for an object-home workspace whose every member has the flag, or everyone.",
     added: "2026-12-24",
-    expires: "2026-12-31",
+    expires: "2027-01-15",
+    // On hold as it is: neither launched nor removed yet. The date still counts: featureFlags.test.ts.
+    longLived: true,
     staff: true,
   },
   "tex.invite-confirm": {
