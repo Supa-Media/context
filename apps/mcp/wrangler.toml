@@ -124,6 +124,10 @@ USAGE_WORKSPACE = "supa"
 # production since its tests and Bug Basher's gate were green; anything but "on"
 # turns it off. Self-hosting: leave it out unless you run the usage source.
 CONTEXT_BUG_ROUTING = "on"
+# The mail when main's full checks fail (docs/decisions/testing/red-main-mail.md, `src/redMain/door.js`): this
+# repository's revert-red-main.yml, by its GitHub run token, may have the bots that merged told. Production only;
+# anything but "on" closes the door. Self-hosting: leave it out.
+CONTEXT_RED_MAIN_MAIL = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).

@@ -54,6 +54,7 @@ import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
 import { isTokenIndexCall, tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { isRedMainCall } from "./workspaceStore/redMainIndex.js";
 import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
 import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
 import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
@@ -787,7 +788,8 @@ export class WorkspaceStore {
     }
     // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
     // made for it: they were about 255 rows written for each new token (SUPA-399).
-    if (isTokenIndexCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
+    // The red-main mail's object is the same (`redMainIndex.js`).
+    if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {

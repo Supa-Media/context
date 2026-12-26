@@ -26,6 +26,8 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { PROPS_ASK_PATHS } from "../workspaceStore/facts.js";
+import { projectIdPrefix } from "../projects/projectPaths.js";
+import { projectIndexMode } from "../workspaceStore/projectIndex.js";
 import { ONLY_ABOUTS, depthOf, withinDepth } from "../workspaceStore/manifest.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { FRONT_NOTES } from "../lists/grammar.js";
@@ -87,7 +89,7 @@ async function lifecycleSheets(store, entries) {
 
 const MAX_BODY_BYTES = 4 * 1024;
 const MAX_PATH = 1024;
-const FIELDS = new Set(["folder", "subfolders", "cursor", "depth", "fronts", "words", "abouts"]);
+const FIELDS = new Set(["folder", "subfolders", "cursor", "depth", "fronts", "words", "abouts", "indexed"]);
 
 /**
  * A folder page's data in one call (Dev, 2026-12-21: "consolidate all the calls into a unified folderPageDataFetch
@@ -105,6 +107,13 @@ const FIELDS = new Set(["folder", "subfolders", "cursor", "depth", "fronts", "wo
  *  - `abouts`: every `about.md` beneath the folder, however deep, and nothing else, listed on those notes' own index
  *    (`manifest.js` `ONLY_ABOUTS`). An area can sit any number of folders down, and a folder of areas also holds their
  *    mail and logs, which a whole-subtree listing would read the front matter of to throw away.
+ *
+ * A fourth is the Projects page's, on a level listing of the projects folder (Dev2, 2026-12-26: "reads from the table?"):
+ *
+ *  - `indexed`: the reader also asks `POST /files/projects`, which tells each project's lifecycle from the project index.
+ *    A sheet that answer holds at its newest save is named here `{path, indexed: true, etag}` and its file is not opened: the
+ *    page is read again on every change, and each reading opened every project's file. `etag` is that save's, as that
+ *    answer names it: a reader whose answer names another reads the sheet by name. Any other sheet comes as before.
  *
  * What a kind of folder adds on top is kept beside this, judged as the notes are: a level listing's lifecycle sheets
  * (projects) today.
@@ -155,7 +164,7 @@ async function inBatches(items, limit, work) {
 }
 
 /** Serves one folder page for `session` on `store`, the request's own store (`objectReading` names its object). */
-export async function handleFolderNotes(request, store, session) {
+export async function handleFolderNotes(request, store, session, indexSwitch = undefined) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
@@ -166,14 +175,15 @@ export async function handleFolderNotes(request, store, session) {
   const cursor = body.cursor === undefined || body.cursor === null ? null : body.cursor;
   if (cursor !== null && (typeof cursor !== "string" || cursor.length > MAX_PATH || cursor.includes("\0"))) return json({ error: "invalid_request" }, 400);
   const subfolders = body.subfolders === true;
-  for (const option of ["fronts", "words", "abouts"]) if (body[option] !== undefined && typeof body[option] !== "boolean") return json({ error: "invalid_request" }, 400);
+  for (const option of ["fronts", "words", "abouts", "indexed"]) if (body[option] !== undefined && typeof body[option] !== "boolean") return json({ error: "invalid_request" }, 400);
   // `depth`: only the levels a folder page draws (`manifest.js` `withinDepth`), its subfolders' front notes included.
   const depth = depthOf(body.depth);
   if (depth === undefined) return json({ error: "invalid_request" }, 400);
   const fronts = body.fronts === true;
   const words = body.words === true;
   // Both shape a level listing; a whole-subtree listing has no front notes of its own to keep.
-  if ((fronts || words) && depth === null) return json({ error: "invalid_request" }, 400);
+  const indexed = body.indexed === true;
+  if ((fronts || words || indexed) && depth === null) return json({ error: "invalid_request" }, 400);
   const abouts = body.abouts === true;
   if (abouts && (depth !== null || !subfolders)) return json({ error: "invalid_request" }, 400);
   // The object lists only what this answer keeps: one level for a folder without its subfolders, never the subtree.
@@ -256,11 +266,26 @@ export async function handleFolderNotes(request, store, session) {
             canSee(entry.path, session.scope, rules, overrides, names),
         );
   const [sheets, texts] = await Promise.all([
-    lifecycleSheets(store, sheetEntries),
+    (async () => {
+      const held = indexed && sheetEntries.length > 0 ? await heldSheets(reader, sheetEntries, { folder, label: projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug), index: projectIndexMode(indexSwitch) }) : NONE_HELD;
+      const read = await lifecycleSheets(store, sheetEntries.filter((entry) => !held.has(entry.path)));
+      return [...read, ...[...held].map(([path, etag]) => ({ path, indexed: true, etag }))];
+    })(),
     words ? aboutWords(store, session, privacy, notes) : Promise.resolve(null),
   ]);
   const answered = texts === null ? notes : notes.map((note) => (texts.has(note.path) ? { ...note, text: texts.get(note.path) } : note));
   return json({ kind: "folderNotes", available: true, notes: answered, cursor: next, missing, fill: false, ...(depth === null ? {} : { sheets }) });
+}
+
+const NONE_HELD = new Map();
+
+/** The sheets the project index already tells this reader of, each path with its save's etag (`workspaceStore/projectIdFacts.js` `projectSheetsHeld`); none where it cannot say. */
+async function heldSheets({ client, judged, settledBehind }, entries, asking) {
+  const asked = entries.map((entry) => entry.path);
+  const answer = await client.facts({ ask: "projectSheetsHeld", paths: asked, ...asking, ...judged }).catch(() => null);
+  if (answer?.served !== true || settledBehind(answer) || !Array.isArray(answer.held)) return NONE_HELD;
+  const said = new Map(answer.held.filter((sheet) => typeof sheet?.etag === "string").map((sheet) => [sheet.path, sheet.etag]));
+  return new Map(asked.filter((path) => said.has(path)).map((path) => [path, said.get(path)]));
 }
 
 /** The words of the answer's `about.md` notes, within the bounds `words` promises; a path left out is read by name. */

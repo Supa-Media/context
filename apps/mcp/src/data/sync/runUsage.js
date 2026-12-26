@@ -32,6 +32,7 @@ import { mergeSynced } from "./keep.js";
 import { routeBugReports } from "./bugRouting.js";
 import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
+import { redMainIndex } from "../../workspaceStore/redMainIndex.js";
 import { sourceFolderOf } from "./run.js";
 import { writeSignupTotal } from "./signupTotal.js";
 import { ownerReader } from "./runApp.js";
@@ -601,6 +602,8 @@ async function runUsageOnce(deps) {
   const opened = await openStoreFor(deps, workspaceId, source.armedBy);
   if (opened.result) return opened.result;
   const { store } = opened;
+  // This workspace and owner, both just checked, are where the red-main mail goes (`redMain/door.js`). Never fails a run.
+  if (env?.CONTEXT_RED_MAIN_MAIL === "on") await redMainIndex(env)?.arm({ workspaceId, userId: source.armedBy }).catch(() => console.log(JSON.stringify({ event: "red_main_arm_failed" })));
   const read = {};
   for (const name of present) {
     const sheet = await readSheet(store, rowOf[name].key, pathOf[name]);
