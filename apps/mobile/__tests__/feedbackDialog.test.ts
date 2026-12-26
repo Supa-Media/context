@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import type { SubmitOutcome } from "../features/feedback/queue";
 
 /**
  * The report screen as a tester meets it.
@@ -191,14 +192,14 @@ describe("the report screen", () => {
     expect(ui.closed).toEqual(["closed"]);
   });
 
-  test.each([
+  test.each<[SubmitOutcome, string]>([
     [{ kind: "failed", saved: true }, "feedback-retry"],
     [{ kind: "failed", saved: false }, "feedback-retry"],
     [{ kind: "offline" }, "feedback-keep"],
     [{ kind: "limited" }, "feedback-done"],
     [{ kind: "rejected" }, "feedback-done"],
     [{ kind: "sent", code: "FB-7F2C9A" }, "feedback-done"],
-  ] as const)("the keyboard lands on the main answer to %o", async (outcome, id) => {
+  ])("the keyboard lands on the main answer to %o", async (outcome, id) => {
     mockOutcome.next = outcome;
     const ui = await mount();
     ui.type("Hi");
