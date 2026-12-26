@@ -101,6 +101,10 @@ Reversing any of this fails a test in `src/boxes/tests.rs`, `src/boxes/room.rs`,
 `src/forwarder/tests/boxes.rs`. The last one starts real boxes and tries every wall from inside; it runs on Linux in the
 full checks.
 
+How often long work waits is in the log: `computer_full` for each start refused for room, with the long work and turns
+running then, and `freeMb` on every `tex_bot_runners` line. Context doesn't know the processor's load; a runner would
+have to send it.
+
 ## One full plan never stops the server
 
 2026-12-26, 4:51 PM ET: one person's Claude plan reached 95%, the runner paused Claude until its reset three days later,
