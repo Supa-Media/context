@@ -26,13 +26,14 @@ jobs:
         with:
           path: /tmp/Context.app.tar
           key: ios-editor-name-app-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/**', 'packages/**') }}
+          restore-keys: ios-editor-name-app-
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           package-manager-cache: false
       - name: Build the app for the simulator
-        if: steps.app.outputs.cache-hit != 'true'
+        if: steps.app.outputs.cache-matched-key == ''
         run: |
           set -eo pipefail
           pnpm install --frozen-lockfile
@@ -45,14 +46,18 @@ jobs:
             CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- > /tmp/xcodebuild.log 2>&1 || { grep -E "error:|error " /tmp/xcodebuild.log | head -40; tail -60 /tmp/xcodebuild.log; exit 1; }
           mv "$(ls -d /tmp/dd/Build/Products/Release-iphonesimulator/*.app | head -1)" /tmp/Context.app
           tar -cf /tmp/Context.app.tar -C /tmp Context.app
-      - if: steps.app.outputs.cache-hit != 'true'
+      - if: steps.app.outputs.cache-matched-key == ''
         uses: actions/cache/save@v4
         with:
           path: /tmp/Context.app.tar
           key: ios-editor-name-app-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/**', 'packages/**') }}
-      - name: Unpack the cached app
-        if: steps.app.outputs.cache-hit == 'true'
-        run: tar -xf /tmp/Context.app.tar -C /tmp && pnpm install --frozen-lockfile
+      # The native code is unchanged, so only this commit's JavaScript goes into the cached app.
+      - name: Put this commit's JavaScript in the cached app
+        if: steps.app.outputs.cache-matched-key != ''
+        run: |
+          pnpm install --frozen-lockfile
+          tar -xf /tmp/Context.app.tar -C /tmp
+          cd apps/mobile && npx expo export:embed --platform ios --dev false --reset-cache --entry-file node_modules/expo-router/entry.js --bundle-output /tmp/Context.app/main.jsbundle --assets-dest /tmp/Context.app
       - name: Install Maestro
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash

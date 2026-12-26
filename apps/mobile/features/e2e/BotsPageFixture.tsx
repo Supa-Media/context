@@ -53,7 +53,7 @@ const RUN: Record<string, Record<string, string>> = {
   socials: { runs_on: "cloudflare", harness: "claude-code", model: "claude-haiku-5-5", billing: "anthropic-key", daily_limit: "5" },
 };
 
-const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
+const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location?.search).get(name));
 
 /**
  * `?computer=waiting|running|idle`: Capabilities runs on a computer its people lend (`runs_on: computer`;
@@ -326,9 +326,9 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
   const [notes, setNotes] = useState(() => NOTES(cards));
   // What "+ New environment" and Refresh write, in memory; read back like the fixture's own notes.
   const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT, ...chatSeed() }));
-  const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
+  const seatOn = typeof window === "undefined" || new URLSearchParams(window.location?.search).get("seat") !== "off";
   // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
-  const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
+  const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location?.search).get("runner") !== "off";
   const [mail] = useState(() => new Map<string, string>(Object.entries(chatSeed())));
   const [pictures] = useState(() => new Map<string, string>());
   const botRun = useMemo(() => (runnerOn ? fakeRunIO(mail) : undefined), [mail, runnerOn]);
