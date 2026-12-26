@@ -538,6 +538,7 @@ test/movedFolderWrite.test.mjs
 test/areaRoutinesRoute.test.mjs
 test/botCursor.test.mjs
 test/botInbox.test.mjs
+test/countedInboxRows.test.mjs
 test/botWake.test.mjs
 test/principals.test.mjs
 test/askStates.test.mjs
