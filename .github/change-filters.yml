@@ -171,6 +171,7 @@ convex:
   - 'apps/mcp/src/tools/calendarEdit.js'
   - 'apps/mcp/src/tools/calendarTimes.js'
   - 'apps/mcp/src/tools/calendarWrite.js'
+  - 'apps/mcp/src/tools/claudeOfferPolicy.js'
   - 'apps/mcp/src/tools/emailRead.js'
   - 'apps/mcp/src/tools/etagPlace.js'
   - 'apps/mcp/src/tools/fileParts.js'

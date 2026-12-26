@@ -15,6 +15,7 @@ test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
+test/personClaudeOffer.test.mjs
 test/personHolds.test.mjs
 test/recentEvents.test.mjs
 test/workWake.test.mjs

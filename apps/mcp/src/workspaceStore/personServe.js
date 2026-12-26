@@ -9,6 +9,7 @@ import { ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { CONSOLE_CLIENT_ID, sessionFor, withoutHashes } from "./personRows.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { FLAGS_OPS } from "./personFlags.js";
+import { CLAUDE_OFFER_OPS } from "./personClaudeOffer.js";
 import { PHONES_OPS } from "./personPhones.js";
 import { servePhones } from "./phoneSend.js";
 
@@ -78,6 +79,11 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
         return Response.json(person.flags.put(fields.record));
       case FLAGS_OPS.GET:
         return Response.json({ record: person.flags.get() });
+      case CLAUDE_OFFER_OPS.GET:
+        return Response.json({ record: person.claudeOffer.get() });
+      case CLAUDE_OFFER_OPS.RECORD:
+        if (!["offered", "yes", "connected"].includes(fields.event)) throw new AccessRowRefused("unknown Claude offer event");
+        return Response.json({ record: person.claudeOffer.record(fields.event, now) });
       case PHONES_OPS.SAVE:
       case PHONES_OPS.REMOVE:
       case PHONES_OPS.STATE:
