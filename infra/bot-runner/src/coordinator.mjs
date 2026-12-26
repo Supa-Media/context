@@ -284,7 +284,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
     const messages = focus ? [] : (before.messages ?? []).filter((m) => !told.has(m.id)).slice(0, 20);
-    const leftNow = again === "left" || (again === "work" && idle > 0) ? leaves(before) : [];
+    const leftNow = before.room !== 0 && (again === "left" || (again === "work" && idle > 0)) ? leaves(before) : [];
     const turnAt = Date.now();
     const outcome = await turn((recaps) => wakeText({ snapshot: before, messages, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people", started, left: leftNow.length }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
     lastTurnAt = Date.now();
@@ -325,6 +325,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // The run doesn't rest, or end, on work a free thread could do: it is told once, and then the work is started for it.
     if (!again) {
       const open = leaves(after);
+      // With no room on the box, telling it would only cost a turn: the work is started when there is room.
+      if (after.room === 0) for (const key of open) warned.add(key);
       if (open.some((key) => !warned.has(key))) again = "left";
       else if (open.length) await fill();
     }

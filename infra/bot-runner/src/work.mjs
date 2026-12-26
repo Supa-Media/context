@@ -7,9 +7,9 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
-import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
+import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, roomIn, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
-import { changeDone, goOn } from "./keepBusy.mjs";
+import { changeDone, goOn, keepBusyOn, onlyNoHelper } from "./keepBusy.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
 export { STEER_NOTICE, takeSteers };
 export { correctiveHint, inboxCode } from "./workHints.mjs";
@@ -344,7 +344,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   const inbox = join(dir, "inbox");
   if (action === "snapshot") {
     const now = read(file);
-    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
+    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, room: roomIn(dir, now, now.helperLimit), late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
   }
   if (action === "budget") return budgetOf(dir, existsSync(file) ? read(file) : null);
   if (action === "wait") {
@@ -609,6 +609,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       const [owner, condition, deadline, reference] = words.map(word => word.trim());
       if (words.length !== 4 || !owner || !condition || !reference ||
           !validDeadline(deadline)) throw Error("Blocker required");
+      if (coordinating() && keepBusyOn() && onlyNoHelper(condition)) throw Error("No helper free");
     }
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");

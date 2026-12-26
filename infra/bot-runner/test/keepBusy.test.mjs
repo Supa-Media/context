@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { AGAIN_MS, MAX_CHANGES, MAX_STARTS, changeDone, forgetMoved, goOn, keepBusyOn, picksOf, projectOf, saveStarts, startPicks, startsIn, threadOn } from "../src/keepBusy.mjs";
+import { AGAIN_MS, MAX_CHANGES, MAX_STARTS, changeDone, forgetMoved, goOn, keepBusyOn, onlyNoHelper, picksOf, projectOf, saveStarts, startPicks, startsIn, threadOn } from "../src/keepBusy.mjs";
 import { snapshotOf } from "../src/coordinatorLedger.mjs";
 import { runCommand, runEnvOf } from "../src/scripts.js";
 import { box, linux, mail, scratch, until } from "./coordinatorBox.mjs";
@@ -130,6 +130,19 @@ test("a project does not go round for ever, or come back when it is cancelled, p
   }
 });
 
+test("a blocker that only says no helper is free is told from one on somebody or something", () => {
+  // The first four are the words bots used on 2026-12-26.
+  const none = ["a running thread settles and frees a slot", "until thread helper capacity frees up", "a helper is available to resume t-1071", "a helper can restart the work", "a light helper is free", "a thread slot opens up"];
+  assert.deepEqual(none.filter((words) => !onlyNoHelper(words)), []);
+  const real = ["context#2199 merges", "Ada approves the plan", "a calendar slot opens at the dentist", "the helper-classes pull request merges", "the mail thread is open to the client", "storage capacity is available", undefined];
+  assert.deepEqual(real.filter(onlyNoHelper), []);
+});
+
+test("a snapshot says when the box has room for fewer threads than are free, and only then", (t) => {
+  const shot = (room) => snapshotOf(scratch(t, "keep-busy-room-"), { view: { tasks: [] }, forms: {}, jobs: {} }, { rows: [], people: [], limit: 6, late: false, room });
+  assert.deepEqual([0, 4, 6, null].map((room) => [shot(room).free, shot(room).room]), [[6, 0], [6, 4], [6, undefined], [6, undefined]]);
+});
+
 // ── The shipped loop, ledger and helper pool ──
 
 const TWO = [mail("a", "bot-x"), mail("b", "bot-y")];
@@ -157,4 +170,22 @@ test("a bot at its daily limit is started on nothing", linux, async (t) => {
   assert.equal(threadsOf(b).length, 1);
   writeFileSync(join(b.base, "thread-done"), "");
   await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+});
+
+test("with no room on the box, work can't be blocked for it, no turn is spent on it, and it starts when there is room", linux, async (t) => {
+  const block = `await tool("settle_work", { key: "b:1", outcome: "blocked", evidence: "the start was refused", waits_on: "Worker", until: "a helper is available", deadline: "2099-01-01" });`;
+  const b = await box(t, TWO, LOOK.replace(/ }$/, ` ${block} }`) + SETTLE);
+  // A box with room for one helper beside its heavy command.
+  const full = join(b.base, "one-fits.sh");
+  writeFileSync(full, "echo box_mib=4096; echo fit=1; echo counted_slots=1\n");
+  b.shell(runCommand(), { HEAVY_LOCK_SCRIPT: full });
+  await until(() => b.log("tools").some((line) => line.startsWith("settle_work")), "the block");
+  assert.match(b.log("tools").find((line) => line.startsWith("settle_work")), /No free thread is not a blocker/);
+  await sleep(1500);
+  assert.equal(threadsOf(b).length, 1);
+  assert.equal(b.wakes().filter(({ input }) => input.includes("You left")).length, 0);
+  writeFileSync(join(b.base, "thread-done"), "");
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+  assert.deepEqual([threadsOf(b).length, b.world.tasks.length], [2, 0]);
+  assert.ok(b.wakes().every(({ input }) => !input.includes("You left")));
 });

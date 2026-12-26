@@ -80,6 +80,17 @@ export function threadOn(state, threads, row) {
   return threads.find((t) => notes.get(t.id)?.includes(project) || said(t))?.id ?? null;
 }
 
+const SLOT = "(?:(?:free|open|running|other|spare|light|new|thread|helper)[ -]+)*(?:helpers?|threads?|(?:(?<=\\b(?:a|an|any|one|the|free|open|spare|light|thread|helper) )slots?)|(?<=\\b(?:helper|thread) )capacity)";
+const FREES = "(?:frees?(?: up)?|is freed|(?:is|are|becomes?) (?:free|available)|opens?(?: up)?|can (?:re)?(?:start|sume|run|take|pick))";
+const NO_HELPER = new RegExp(`\\b${SLOT} ${FREES}\\b|\\bfrees? (?:up )?(?:a|an|one|the)?\\s*${SLOT}\\b`, "i");
+
+/**
+ * Whether a blocker only says that no helper is free. That is never one: it clears by itself in minutes, and a row
+ * recorded as blocked is hidden for up to a day, so nothing starts it when a helper frees (Tex Worker, 2026-12-26). Read
+ * from what would clear it alone; the words are those bots used that night.
+ */
+export const onlyNoHelper = (condition) => NO_HELPER.test(String(condition ?? ""));
+
 /** The rows of a snapshot that a free thread could be on: the bot's to do now, not a person's, and with no thread on them. */
 export const startable = (snapshot) => (snapshot.free > 0 && !snapshot.late
   ? [...snapshot.work, ...(snapshot.rest ?? [])].filter((row) => row.disposition === "actionable" && !row.onIt && !row.with && !fromPerson(row)) : []);
