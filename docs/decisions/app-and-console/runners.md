@@ -65,6 +65,9 @@ A computer its owner marked as kept for their own bots (`dedicated`) is counted 
   never more than its runner says is free. So work that has only just started is already counted.
 - **One 2 GB turn for every 16 GB, up to eight, is kept for quick turns.** Long work never takes it, so a full server still
   answers. That gives 24, 52 and 84 heavy runs on 64, 128 and 192 GB, or 8, 17 and 28 where each counts as its most.
+- **Long work, everything but a turn, stops at three for every four threads** (2026-12-26), so 12 on 16 threads. A server
+  ran out of processor long before memory: 90% busy with 12 long tasks at once, 15 of 125 GB used. What is over waits, as
+  for memory. A computer whose threads aren't known has no such limit.
 - **Heavy work starts only where its whole 6 GB is really free, and the system's share besides.** So a server whose runs
   have grown takes no more until some end.
 - **A small computer with nothing running takes one heavy run,** or it would never take any.
