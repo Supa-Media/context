@@ -16,6 +16,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { RowExtrasProvider, rowExtras } from "../features/console/files/folderPage/rowExtras";
+import { FolderRow } from "../features/console/files/FolderRow";
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { DROP_FINISHED_NOTE, DROP_HEADER_NOTE, planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
 import { RankedList, STATUS_MAX, densityOf, healthWordsOf } from "../features/console/files/folderPage/projects/RankedList";
@@ -369,6 +370,14 @@ describe("the list by priority", () => {
     expect(container.textContent).not.toContain("80%");
     expect(container.textContent).not.toContain("On track");
     expect(container.textContent).toContain("At risk");
+  });
+
+  test("at 1180 wide each project row measures 44px tall", async () => {
+    windowOf(1180);
+    const container = await mount(() =>
+      createElement(FolderRow, { row: ENTRIES[0]!, onSelect: () => undefined }),
+    );
+    expect(getComputedStyle(testIds(container, "folder-row")[0]!).height).toBe("44px");
   });
 
   test("on a phone the ring's slot stays empty and the health word takes the second line, so the name has the room (Mock Verifier, 2026-12-07)", async () => {
