@@ -65,7 +65,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
-  "finance.usage-pools": { guarded: true, label: "Usage pools", description: "Finance records company AI plans and what each bot should run on, and an applied plan re-orders a bot's own ranked harnesses at its next run. Off by default; the sheet's kill row also turns it off for one workspace.", added: "2026-12-26", expires: "2027-01-02", defaultOn: false },
   "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. On for staff first; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false, staff: true },
   "mcp.orient-card-answer": { guarded: true, label: "Check-in reads the bot's card", description: "A bot's check-in is settled by the bot's card, read once in the workspace. On for everyone; set its console row to off to go back to the earlier card lookup.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mcp.handover-told-after": { guarded: true, label: "Handover notice kept until shown", description: "A bot is told its ask moved only once an answer has shown it, so a failed or lost check-in shows it next time. On for everyone; set its console row to off to mark it told as soon as it is read.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },

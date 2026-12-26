@@ -49,7 +49,7 @@ function restsOf(list) {
  * `body.resting` the steps to pass over, and `body.step` the one step a going run renews. `more` says whether another
  * step that is not resting comes after this one.
  */
-export async function chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment, openers, limitUsd, log, prefer = null }) {
+export async function chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment, openers, limitUsd, log }) {
   const { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle } = openers;
   const pinned = body.step === undefined ? null : stepOf(body.step);
   if (body.step !== undefined && pinned === null) return { refused: { reason: "no key", extra: { limitUsd } } };
@@ -62,9 +62,7 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
   // A vault that could not say counts as "it has one".
   const hasOwn = (each) => Promise.resolve().then(() => ownPresent(store, body.bot, each.harness)).catch(() => true);
   const places = shares ? [ENVIRONMENT, OWN] : [OWN, ENVIRONMENT];
-  // A usage plan that names the bot's own sign-in puts it ahead of the environment's for that harness (SUPA-240).
-  const placesFor = (each) => (prefer?.harness === each.harness && prefer.account === OWN ? [OWN, ENVIRONMENT] : places);
-  const chain = steps.flatMap((each) => placesFor(each).map((place) => ({ each, place })))
+  const chain = steps.flatMap((each) => places.map((place) => ({ each, place })))
     .filter(({ place }) => pinned === null || (place === OWN) === (pinned.account === null));
   /** Whether `each` may use its environment's accounts: its card shares them, or the bot has no sign-in of its own. */
   const mayShare = async (each) => environment !== null && Boolean(harnessOf(each.harness).environmentCredential) && (shares || pinned !== null || (await hasOwn(each)) === false);
@@ -80,8 +78,7 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
   const open = async ({ each, place }, rests) => {
     const tried = harnessOf(each.harness);
     if (place === OWN) return tried.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings: each, env, fetcher });
-    const preferred = prefer?.harness === each.harness && prefer.account !== OWN ? { prefer: prefer.account } : {};
-    const accounts = pinned === null ? { excludeAccounts: rests.accounts(each.harness), ...preferred } : { account: pinned.account };
+    const accounts = pinned === null ? { excludeAccounts: rests.accounts(each.harness) } : { account: pinned.account };
     return Promise.resolve()
       .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store, environment, bot: body.bot, settings: each, env, fetcher, accounts }))
       .catch(() => null);

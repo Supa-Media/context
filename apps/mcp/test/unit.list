@@ -896,6 +896,3 @@ test/searchSplitFoundation.test.mjs
 test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
 test/checkInChatgpt.test.mjs
-test/usagePoolsMeasurements.test.mjs
-test/usagePoolsPlanner.test.mjs
-test/usagePoolsTool.test.mjs
