@@ -56,7 +56,7 @@ export function ConsoleNavProvider({
   value,
   children,
 }: {
-  value: ConsoleNav;
+  value: ConsoleNav | null;
   children: ReactNode;
 }) {
   return <ConsoleNavContext.Provider value={value}>{children}</ConsoleNavContext.Provider>;

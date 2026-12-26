@@ -52,6 +52,9 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 
+/** What a public link's reader is told of a path: the file name, no folder (Dev, 2026-12-26). */
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -258,7 +261,7 @@ describe("what a short link reaches", () => {
     await shortLink(f, "intake");
 
     const result = await openAnonymously(f, "intake");
-    expect(result.path).toBe(ENTRY);
+    expect(result.path).toBe(fileName(ENTRY));
     expect(result.text).toContain("# New project intake");
     expect(result.openToAnyone).toBe(true);
   });
@@ -267,7 +270,7 @@ describe("what a short link reaches", () => {
     const f = await fixture();
     await shortLink(f, "intake");
     const result = await openAnonymously(f, "INTAKE");
-    expect(result.path).toBe(ENTRY);
+    expect(result.path).toBe(fileName(ENTRY));
   });
 
   test("and a private note is absent through it, exactly as through its token", async () => {
@@ -358,7 +361,7 @@ describe("what a short link reaches", () => {
   test("an expired short link refuses exactly as an unclaimed name does (off-convex bug 1)", async () => {
     const f = await fixture();
     const share = await shortLink(f, "intake");
-    expect((await openAnonymously(f, "intake")).path).toBe(ENTRY);
+    expect((await openAnonymously(f, "intake")).path).toBe(fileName(ENTRY));
 
     await f.t.run(async (ctx) => {
       await ctx.db.patch(share.shareId, { expiresAt: Date.now() - 1_000 });
@@ -463,7 +466,7 @@ describe("claiming a name", () => {
 
     // And the link already pasted somewhere still points where it did.
     const result = await openAnonymously(f, "intake");
-    expect(result.path).toBe(ENTRY);
+    expect(result.path).toBe(fileName(ENTRY));
   });
 
   test("re-claiming the same name on the same link is not a collision with itself", async () => {
@@ -473,7 +476,7 @@ describe("claiming a name", () => {
       shareId: share.shareId,
       slug: "intake",
     });
-    expect((await openAnonymously(f, "intake")).path).toBe(ENTRY);
+    expect((await openAnonymously(f, "intake")).path).toBe(fileName(ENTRY));
   });
 
   test("a revoked link's name is free again", async () => {
@@ -488,7 +491,7 @@ describe("claiming a name", () => {
       shareId: second.shareId,
       slug: "intake",
     });
-    expect((await openAnonymously(f, "intake")).path).toBe(OTHER);
+    expect((await openAnonymously(f, "intake")).path).toBe(fileName(OTHER));
   });
 
   test("a rejected name is refused with the reason, and nothing is written", async () => {

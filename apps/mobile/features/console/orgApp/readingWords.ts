@@ -36,6 +36,12 @@ export function numberWords(reading: Reading, metric: OrgMetric): readonly [now:
   return [same ? value.slice(0, -unit.length).trimEnd() : value, `/${sign !== "" && value.replace(/^-/, "").startsWith(sign) ? bar.slice(sign.length) : bar}`];
 }
 
+/** The room to keep for a number that is not here yet: about as long as its target, or a number of four digits. */
+export function likelyNumber(metric: OrgMetric): readonly [now: string, goal: string] {
+  const bar = metric.target === null ? "" : barOf(metric.target);
+  return /\d/.test(bar) ? [bar.replace(/\s?[a-z%]+$/i, "").replace(/\d/g, "0"), `/${bar.replace(/^[^\d.-]+/, "")}`] : ["0,000", ""];
+}
+
 /** How far a number has come to its target, 0 to 1. On target is all the way; nothing short of it quite looks full. */
 export function along(reading: Reading, metric: OrgMetric, now: number = Date.now()): number {
   const standing = standingOf(reading);

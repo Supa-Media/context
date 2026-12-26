@@ -180,9 +180,10 @@ export function mountEditor({
         typingSoon,
         editableCompartment: editableCompartment.current,
         handlers: bridged,
-        // Absent when this surface has nowhere to navigate to; the extension
-        // is then not installed at all and links are plain text.
-        links: onOpenNote === undefined ? undefined : links,
+        // An editable surface with nowhere to navigate to has none of this. A
+        // page only being read keeps its web links, and draws a link to a
+        // note as plain text (`NoteLinkContext.closed`).
+        links: onOpenNote === undefined && editable ? undefined : links,
         forms,
         /*
           Images. Passed unconditionally: the ref is the thing that is empty

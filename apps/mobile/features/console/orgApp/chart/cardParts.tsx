@@ -93,6 +93,7 @@ export function MetricLine({ metric, touch = false, gone = false }: { metric: Or
 function waitWords(ui: Pick<OrgUi, "model" | "load" | "now">, seat: string, holder: OrgHolder): { count: number; rest: string } {
   const first = seatsHeldBy(ui.model, holder.id)[0];
   if (first !== undefined && first.id !== seat) return { count: 0, rest: `Counted with ${first.title}` };
+  if (ui.load.size === 0) return { count: 0, rest: "Not counted yet" };
   const load = ui.load.get(holder.id);
   if (load === undefined || load.open === 0) return { count: 0, rest: "Nothing waiting" };
   return { count: load.open, rest: load.oldestAt === null ? "waiting" : `waiting, oldest ${waitedWords(load.oldestAt, ui.now)}` };
