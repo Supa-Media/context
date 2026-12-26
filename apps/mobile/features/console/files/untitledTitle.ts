@@ -74,6 +74,7 @@ class PlaceholderTitle extends WidgetType {
     // `cm-lp-h1` is what the heading's own mark drew before this replaced it:
     // the same size and weight as the title it stands for, only greyed.
     word.className = "cm-lp-h1 cm-untitled-title";
+    word.dataset.testid = "note-title-placeholder";
     // The heading's own ink, faded: --lp-muted is near-black on a phone (it is
     // the second text colour there), so it cannot say "placeholder" by itself.
     // Board 3's grey is the ink at about 40%, in either theme.

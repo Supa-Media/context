@@ -33,6 +33,9 @@ describe("a new note's title line", () => {
     const view = mount("# \n\n");
     expect(emptyTitle(view.state)).not.toBeNull();
     expect(view.contentDOM.querySelector(".cm-untitled-title")?.textContent).toBe("Title");
+    expect(view.contentDOM.querySelector('[data-testid="note-title-placeholder"]')).toBe(
+      view.contentDOM.querySelector(".cm-untitled-title"),
+    );
     // The file is untouched: drawing, not editing.
     expect(view.state.doc.toString()).toBe("# \n\n");
   });
