@@ -154,7 +154,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     const known = accountsAnswer(url);
     if (known !== null) return { response: known, secrets: [], kind: "codex" };
     if (out === null) return null;
-    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, now, given: headers, fetcher: renew, signal, wait: codexWait, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
+    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, now, given: headers, bytes: body?.byteLength, fetcher: renew, signal, wait: codexWait, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
     return answer === null ? null : { ...answer, kind: "codex" };
   }
   if (GITHUB_HOSTS.includes(url.hostname)) {

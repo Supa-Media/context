@@ -8,7 +8,7 @@ import { beforeEach, test } from "node:test";
 
 import { allowedAddress } from "../src/botRunner/computerLogins.js";
 import { environmentSignInFacts, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
-import { forgetAccounts } from "../src/http/codexSignIn.js";
+import { busyWhy, forgetAccounts } from "../src/http/codexSignIn.js";
 import { protocol } from "./machineWorld.mjs";
 import { chatgptOf, loginWorld, PRIVATE } from "./loginOutWorld.mjs";
 
@@ -126,6 +126,17 @@ test("a request refused once at a busy minute is answered, whole and once", asyn
   assert.deepEqual([out.status, out.text, c.asked().length], [200, "ok", 2]);
   assert.equal(c.asked()[1].body, c.asked()[0].body);
   assert.ok(waits[0] >= 60_000 && waits[0] <= 70_000, "a minute when ChatGPT doesn't say");
+});
+
+test("a busy minute is logged with ChatGPT's code and numbers, never with its sentence", () => {
+  const response = new Response(null, { headers: { "retry-after": "31" } });
+  const text = JSON.stringify({ error: { type: "tokens", code: "rate_limit_exceeded", message: "Rate limit reached for gpt in organization org-secret on tokens per min (TPM): Limit 2,000,000, Used 1990000, Requested 58000. Please try again." } });
+  const why = busyWhy(text, response, 1234);
+  assert.deepEqual(why, { shape: "error", type: "tokens", code: "rate_limit_exceeded", limit: 2_000_000, used: 1_990_000, requested: 58_000, retryAfter: 31, bytes: 1234 });
+  assert.doesNotMatch(JSON.stringify(why), /secret|organization/);
+  const odd = JSON.stringify(busyWhy(JSON.stringify({ detail: "someone@example.com", "Bad Key": 1, error: { type: "Someone's plan", code: 7 } }), new Response(null), undefined));
+  assert.equal(odd, JSON.stringify({ shape: "detail error" }));
+  assert.equal(JSON.stringify(busyWhy("<html>", new Response(null), 5)), JSON.stringify({ bytes: 5 }));
 });
 
 test("an account check refused at a busy minute rests the only sign-in a minute, not hours, and the request waits for it", async () => {
