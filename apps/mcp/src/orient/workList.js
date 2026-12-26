@@ -128,8 +128,15 @@ async function taskOf(bot, item, kind = item.kind) {
   const { state, ...unacked } = task;
   const unblocked = unblockedMail(item, kind);
   const version = unblocked !== null ? (await taskOf(bot, unblocked, kind)).version : await fingerprint([ackedRoleMail(task) ? unacked : task, step?.unblock]);
-  // Told beside the version, not in it: `seen` moves on every check, and the ask has not.
-  return { ...task, version, ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}) };
+  // Told beside the version, not in it: `seen` moves on every check, and the ask has not. A project's `since` moves on
+  // every save, and `until` is the end of the bot's own block (`askBlockers.js`), which `blocker.due` is not always.
+  return {
+    ...task,
+    version,
+    ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}),
+    ...(kind === "project" && item.since != null ? { since: item.since } : {}),
+    ...(item.blocker?.until != null ? { until: item.blocker.until } : {}),
+  };
 }
 
 async function decisionTask(bot, review) {
@@ -218,7 +225,7 @@ export function withTaskBlock(task, blocks) {
   const owner = typeof hold.owner === "string" ? shortWords(hold.owner, 80) || null : null;
   const blocker = { owner, doneWhen: null, due: Number.isFinite(hold.due) ? hold.due : null };
   blocker.needsTriage = Object.keys(blocker).filter((key) => blocker[key] === null);
-  return { ...task, disposition: "waiting", state: "blocked", blocker };
+  return { ...task, disposition: "waiting", state: "blocked", blocker, until: blocker.due };
 }
 
 export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined, onLastPage = undefined }) {
