@@ -81,10 +81,9 @@ export async function world({ cards = {}, hidden = [], bound = [["forge", "Forge
       return fault === "unserved" ? { served: false } : real(...args);
     };
   };
-  async function checkIn(way, { asked = "Forge", clientId = "claude", off = false, hold = {} } = {}) {
+  async function checkIn(way, { asked = "Forge", clientId = "claude", hold = {} } = {}) {
     ops.length = 0;
     const store = {
-      ...(off ? { orientCardAnswerOff: true } : {}),
       actor: { name: "@ada", workspaceId: WS, grantId: "g1", clientId },
       objectReading: reading,
       objectBots: objectFirstBots(reading),

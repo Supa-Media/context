@@ -154,3 +154,16 @@ test("an error in the timing loses neither the answer nor a waiting notice", { s
   assert.ok(threw > 0, "the timer was used");
   assert.match(told.text, /your ask in \S+ \(thread t_paint\) passed from anvil to quill/);
 });
+
+// SUPA-483. An app's `orient` is handed no flags, so the card must settle its check-in with no switch to read.
+// Sabotage: put a `flagOn(options.session, …)` guard back in front of the card's answer → the count is 0.
+test("a connected app's check-in is settled by the bot's card", { skip }, async () => {
+  const w = await settled();
+  let asked = 0;
+  const botCard = w.raw.facts.botCard;
+  w.raw.facts.botCard = (...args) => ((asked += 1), botCard(...args));
+  const answer = await w.checkIn({ session: { scope: "team", workspaceId: w.workspaceId, userId: "acct-ada", grantId: "g1", clientId: "claude" } });
+  assert.equal(answer.isError, false, answer.text);
+  assert.equal(asked, 1, answer.ops.join(" "));
+  assert.match(answer.text, /^Nothing new/);
+});

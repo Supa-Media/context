@@ -4,35 +4,14 @@ import { botCheckAnswer } from '../src/orient/botCheck.js';
 import { bindBot } from '../src/mail/boundBot.js';
 import { cardRead, noCard } from './cardRead.mjs';
 
-test('flagged check overlaps only its own card read with binding and waits for authorization before inbox', async () => {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  const seen = [];
-  const store = {
-    // Only the earlier card lookup overlaps the two; the card's answer needs the binding first (`mcp.orient-card-answer`).
-    orientCardAnswerOff: true,
-    orientParallelBinding: true,
-    actor: { name: '@nora' },
-    treeFacts: async ({ ask }) => { seen.push(ask); return ask === 'jobs' ? { served: true, jobs: { areas: 'areas' }, roots: [] } : { served: true, props: [] }; },
-    objectBots: { check: async () => { seen.push('inbox'); return { items: [] }; } },
-  };
-  const pending = botCheckAnswer(store, 'Forge', null, Date.now(), async () => { seen.push('bound'); await gate; return [{ bot: 'forge', name: 'Forge' }]; });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.ok(seen.includes('props'), 'own card read begins before binding returns');
-  assert.ok(!seen.includes('inbox'), 'inbox waits for the binding');
-  release();
-  await pending;
-  assert.ok(seen.includes('inbox'));
-});
-
-test('unbound flagged caller never reads the inbox', async () => {
+test('unbound caller never reads the inbox', async () => {
   let checked = false;
-  const store = { orientParallelBinding: true, actor: { name: '@nora' }, treeFacts: async () => ({ served: false }), objectBots: { check: async () => { checked = true; } } };
+  const store = { actor: { name: '@nora' }, treeFacts: async () => ({ served: false }), objectBots: { check: async () => { checked = true; } } };
   await botCheckAnswer(store, 'Forge', null, Date.now(), async () => []);
   assert.equal(checked, false);
 });
 
-test('without the flag the card read waits for binding', async () => {
+test('the card read waits for binding', async () => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const seen = [];
