@@ -68,6 +68,8 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
       live={data.live}
       {...(data.replay === undefined ? {} : { replay: data.replay })}
       holders={data.holders}
+      projects={data.projects}
+      readProjects={data.readProjects}
       reading={data.reading}
       metricNames={data.metricNames}
       workspace={{ id: context.id, name: place.name }}

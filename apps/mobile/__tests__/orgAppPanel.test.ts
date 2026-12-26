@@ -16,7 +16,7 @@ import { areaIn } from "../features/console/orgApp/model";
 import { targetWritten } from "../features/console/orgApp/panel/panelWords";
 import { OrgOverlays } from "../features/console/orgApp/panel/OrgOverlays";
 import { OrgPanel } from "../features/console/orgApp/panel/OrgPanel";
-import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,7 +29,7 @@ const burn = areaIn(COMPANY, "areas/finance")!.metrics[0]!;
 function Page({ start, canEdit, workspace }: { start: Partial<OrgAddress>; canEdit: boolean; workspace: string }) {
   const [address, go] = useState<OrgAddress>({ ...ORG_HOME, ...start });
   ui = useOrgUi({
-    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading: companyReading, workspace: { id: workspace, name: "Lumio" }, me: null,
+    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects: COMPANY_PROJECTS, reading: companyReading, workspace: { id: workspace, name: "Lumio" }, me: null,
     metricNames: COMPANY.areas.flatMap((area) => area.metrics.map((metric) => metric.name)),
     address, go, canEdit, compact: false, now: COMPANY_NOW, mail,
   });

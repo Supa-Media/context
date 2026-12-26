@@ -12,7 +12,7 @@ import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgBar } from "../features/console/orgApp/OrgBar";
 import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
-import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLElement;
@@ -22,7 +22,7 @@ const publishing = { busy: false, left: null, said: null, publish: async () => t
 
 function Page() {
   const [address, go] = useState<OrgAddress>(ORG_HOME);
-  ui = useOrgUi({ model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading: companyReading, metricNames: [], workspace: { id: "ws-bar", name: "Lumio" }, me: null, address, go, canEdit: true, compact: false, now: COMPANY_NOW });
+  ui = useOrgUi({ model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects: COMPANY_PROJECTS, reading: companyReading, metricNames: [], workspace: { id: "ws-bar", name: "Lumio" }, me: null, address, go, canEdit: true, compact: false, now: COMPANY_NOW });
   return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgBar, { publishing, onPublish: () => undefined, onDrop: () => undefined, areasFailed: false }));
 }
 const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);

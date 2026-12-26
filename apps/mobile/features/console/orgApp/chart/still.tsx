@@ -10,7 +10,7 @@ import { useOrg, type OrgUi } from "../orgUi";
 import type { ChartCard } from "./forest";
 
 /** Everything they read that is not a way to change something. */
-const DRAWN = ["model", "base", "reading", "show", "pills", "load", "usual", "now", "top", "team", "everyone", "inTeam", "holders", "view", "canEdit", "compact"] as const satisfies readonly (keyof OrgUi)[];
+const DRAWN = ["model", "base", "reading", "show", "pills", "load", "projects", "usual", "now", "top", "team", "everyone", "inTeam", "holders", "view", "canEdit", "compact"] as const satisfies readonly (keyof OrgUi)[];
 type Drawn = (typeof DRAWN)[number];
 type Acts = { [K in keyof OrgUi as OrgUi[K] extends (...args: never[]) => unknown ? (K extends Drawn ? never : K) : never]: OrgUi[K] };
 /** What they may read: anything else is a type error, so nothing drawn from it can go stale unnoticed. */

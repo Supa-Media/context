@@ -6,7 +6,7 @@
  *
  * SABOTAGE: light a card `canDrop` says no to, or drop the Escape key's handler, and the carrying tests fail. Let a
  * press on a card ask for it to be shown, and the test of the still chart fails. Slide the cards for any new plan, and
- * the test of news that arrives fails.
+ * the test of news that arrives fails. Draw projects as they come, and the test that they move no card fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
@@ -15,8 +15,9 @@ import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress
 import { OrgChart } from "../features/console/orgApp/chart/OrgChart";
 import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
+import type { OrgProjects } from "../features/console/orgApp/orgProjects";
 import { areaIn, seatIn } from "../features/console/orgApp/model";
-import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 let mockReduced = true;
 jest.mock("../features/design/components/Reveal", () => ({
@@ -33,13 +34,16 @@ let ui: OrgUi;
 const reading = jest.fn(companyReading);
 
 let setModel: (model: typeof COMPANY) => void;
+let setProjects: (projects: OrgProjects) => void;
 
 function Chart({ canEdit, compact }: { canEdit: boolean; compact: boolean }) {
   const [address, go] = useState<OrgAddress>(ORG_HOME);
   const [model, set] = useState(COMPANY);
   setModel = set;
+  const [projects, setMine] = useState<OrgProjects>(COMPANY_PROJECTS);
+  setProjects = setMine;
   ui = useOrgUi({
-    model, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
+    model, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects, reading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
     address, go, canEdit, compact, now: COMPANY_NOW,
   });
   return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgChart));
@@ -80,6 +84,46 @@ test("cards and pills say in words everything they draw", async () => {
   expect(label("org-seat-pos-3")).toBe("CTO, Pipeline, 33 waiting, oldest 33 hours, more than usual");
   expect(label("org-seat-pos-8")).toBe("Evaluations lead, Pipeline, Counted with CTO, more than usual");
   expect(label("org-seat-pos-1")).toBe("Company lead, @ada, Nothing waiting");
+});
+
+test("a card says how many projects its holder has, once for all their positions, and names the most urgent", async () => {
+  await draw();
+  act(() => ui.toggleShow("projects"));
+  expect(label("org-seat-pos-3")).toBe("CTO, Pipeline, 2 projects, 2 started");
+  expect(label("org-seat-pos-8")).toBe("Evaluations lead, Pipeline, Projects are on CTO");
+  expect(label("org-seat-pos-1")).toBe("Company lead, @ada, No projects");
+  expect(at("org-card-pos-3")!.textContent).not.toContain("Limits on long jobs");
+  act(() => ui.toggleShow("titles"));
+  expect(at("org-card-pos-3")!.textContent).toContain("Move the store to one serviceP0");
+  expect(at("org-card-pos-8")!.textContent).not.toContain("Limits on long jobs");
+  // Eight projects: five by name, and the rest counted.
+  const longest = [...host.querySelectorAll<HTMLElement>('[data-testid^="org-card-"]')].find((card) => card.textContent!.includes("Shorter replies"))!;
+  expect(longest.textContent).toContain("3 more");
+  expect(longest.textContent).not.toContain("Fewer questions");
+  // Any line of a card opens the card.
+  act(() => [...longest.querySelectorAll<HTMLElement>("div")].filter((each) => each.textContent === "3 more").at(-1)!.click());
+  expect(ui.open).toEqual({ kind: "seat", id: longest.dataset.seat });
+  act(() => setProjects({ kind: "failed" }));
+  act(() => ui.toggleShow("titles"));
+  expect(label("org-seat-pos-1")).toBe("Company lead, @ada, Projects couldn’t be read");
+});
+
+test("projects that arrive while their names are read move no card", async () => {
+  await draw();
+  act(() => ui.toggleShow("projects"));
+  act(() => ui.toggleShow("titles"));
+  const where = () => [...host.querySelectorAll<HTMLElement>("[data-node]")].map((card) => `${card.dataset.node} ${card.style.left} ${card.style.top} ${card.style.height}`);
+  const was = where();
+  if (COMPANY_PROJECTS.kind !== "ready") throw new Error("the fixture has projects");
+  const { of } = COMPANY_PROJECTS;
+  const [holder, mine] = [...of][0]!;
+  act(() => setProjects({ kind: "ready", of: new Map([...of, [holder, mine.slice(1)]]) }));
+  expect(where()).toEqual(was);
+  expect(at("org-card-pos-3")!.textContent).toContain(mine[0]!.name);
+  // As tall as before, it is drawn at once.
+  act(() => setProjects({ kind: "ready", of: new Map([...of, [holder, mine.map((each) => ({ ...each, name: `New ${each.name}` }))]]) }));
+  expect(at("org-card-pos-3")!.textContent).toContain(`New ${mine[0]!.name}`);
+  expect(where()).toEqual(was);
 });
 
 test("a press on a card leaves the chart still; the same card asked for from the list comes out from behind the panel", async () => {

@@ -7,12 +7,13 @@ import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { layout, leading, pointerType, radii, space, touchType } from "../../../design/tokens";
 import { HolderFace } from "../HolderFace";
-import { areaName, areasRunBy, inOrder, type OrgArea, type OrgSeat } from "../model";
+import { areaName, areasRunBy, inOrder, seatsHeldBy, type OrgArea, type OrgSeat } from "../model";
 import { holderWords, useOrg } from "../orgUi";
 import { ChartKey } from "./ChartKey";
 import { AreaButton, MetricLine, ringed, waitSaid, WaitLine } from "./cardParts";
-import { areaRows } from "./cardRows";
+import { areaRows, projectRows } from "./cardRows";
 import { forestOf, type Branch } from "./forest";
+import { MoreLine, ProjectLine, projectsSaid, ProjectsLine } from "./projectParts";
 import { INSET } from "./sizes";
 import { StillCard, useStill } from "./still";
 import { textWidth } from "./textWidth";
@@ -97,16 +98,18 @@ function TreeRow({ seat, team, folded, depth, root }: { seat: OrgSeat; team: num
   const holder = holderWords(seat.holder);
   const areas = ui.show.areas ? areasRunBy(ui.model, seat.id) : [];
   const waits = ui.show.waiting && seat.holder !== null;
+  const projects = seat.holder === null ? [] : projectRows(seat.holder, seatsHeldBy(ui.model, seat.holder.id)[0]?.id === seat.id, ui.show, ui.projects);
   const picked = ui.open?.kind === "seat" && ui.open.id === seat.id;
+  const openIt = () => ui.openPanel({ kind: "seat", id: seat.id });
   const words = space.x2 + depth * IN + layout.accountAvatar + space.x3;
   return (
     <>
       <View style={[styles.row, { paddingLeft: space.x2 + depth * IN }]}>
         <Pressable
           role="button"
-          aria-label={`${seat.title}, ${holder}${waits ? `, ${waitSaid(ui, seat.id, seat.holder!)}` : ""}`}
+          aria-label={`${seat.title}, ${holder}${waits ? `, ${waitSaid(ui, seat.id, seat.holder!)}` : ""}${ui.show.projects && seat.holder !== null ? `, ${projectsSaid(ui, seat.id, seat.holder)}` : ""}`}
           aria-current={picked}
-          onPress={() => ui.openPanel({ kind: "seat", id: seat.id })}
+          onPress={openIt}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           style={({ pressed }) => [ringed, styles.open, pressed && styles.pressed]}
@@ -128,6 +131,13 @@ function TreeRow({ seat, team, folded, depth, root }: { seat: OrgSeat; team: num
         ) : null}
       </View>
       {waits ? <View style={{ paddingLeft: words - space.x1 }}><WaitLine seat={seat.id} holder={seat.holder!} touch /></View> : null}
+      {projects.length === 0 ? null : (
+        <View style={{ paddingLeft: words - space.x1 }}>
+          {projects.map((row) =>
+            row.kind === "projects" ? <ProjectsLine key="projects" seat={seat.id} holder={row.holder} onPress={openIt} touch /> : row.kind === "project" ? <ProjectLine key={row.project.path} project={row.project} onPress={openIt} touch /> : row.kind === "more" ? <MoreLine key="more" count={row.count} onPress={openIt} touch /> : null,
+          )}
+        </View>
+      )}
       {areas.length > 0 ? <Areas areas={areas} left={words} /> : null}
     </>
   );
