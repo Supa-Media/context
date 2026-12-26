@@ -264,7 +264,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       const who = writer();
       // The saver rides on note writes: an object key under `notes/`, or a key whose name ends in `.md` as written (a bare `.md`
       // name too). `isNotePath` also takes `.MD`, which the earlier `endsWith` check did not, so the written ending is kept.
-      const putOptions = who?.userId && typeof key === "string" && (key.startsWith("notes/") || ((isNotePath(key) || key.slice(key.lastIndexOf("/") + 1) === ".md") && key.slice(-3) === ".md")) ? { ...options, saver: who.userId, ...(who.own === true ? { own: true } : {}) } : options;
+      const putOptions = who?.userId && typeof key === "string" && (key.startsWith("notes/") || ((isNotePath(key) || key.slice(key.lastIndexOf("/") + 1) === ".md") && key.slice(-3) === ".md")) ? { ...options, saver: who.userId } : options;
       const written = await routed.primary.put(key, bytes, putOptions);
       if (written !== null) {
         await mirror("put", key, () => routed.secondary.put(key, bytes, plainOptions(options)));

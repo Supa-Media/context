@@ -296,6 +296,8 @@ describe("one approval for all of a person's bots, on their own server", () => {
     await press(one("bot-run-row-logins", container));
     const lets = strip(one("bot-run-logins-lets", container).textContent);
     expect(lets).toBe(loginsLetsAll("prod"));
+    const given = strip(one("bot-run-logins", container).textContent);
+    for (const words of ["They can use your saved logins", "Context gives them no GitHub access", "steer them"]) expect(given).toContain(words);
     for (const words of ["all your bots that use the Prod environment", "any you add later", "without asking you again"]) expect(lets).toContain(words);
     expect(strip(one("bot-run-logins-stand", container).textContent)).toContain("a change to a bot's card that somebody else makes, or that you make in the app");
     expect(strip(one("bot-run-logins-approve", container).textContent)).toBe("Approve all my bots");

@@ -32,7 +32,7 @@ import { BOT_COMPUTER_OP, botComputers, routeMachineEvent } from "./botRunner/ma
 import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
-import { noteSavers } from "./workspaceStore/noteSavers.js";
+import { noteSavers, watchMovedCards } from "./workspaceStore/noteSavers.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
 import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
@@ -269,6 +269,7 @@ export class WorkspaceStore {
       },
     });
     const rows = workspaceRows(sql);
+    watchMovedCards(sql);
     // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
     rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);

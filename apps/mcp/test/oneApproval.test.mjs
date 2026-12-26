@@ -9,7 +9,8 @@ import { test } from "node:test";
 
 import { ownSave } from "../src/store/ownSave.js";
 import { texObjects } from "../src/texStore/objects.js";
-import { noteSavers, SETTLE_MS } from "../src/workspaceStore/noteSavers.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { noteSavers, SETTLE_MS, watchMovedCards } from "../src/workspaceStore/noteSavers.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { CARD, KEPT, loginWorld, noteIdOf, PROD } from "./loginOutWorld.mjs";
 
@@ -188,6 +189,24 @@ test("taking it back takes back every bot's, and says so", async () => {
   assert.equal(await w.starts(), "loginApproval");
   assert.equal(await w.starts(w.scout), "loginApproval");
   assert.equal((await w.status()).backAll, undefined);
+});
+
+test("a card that was moved, renamed or brought back is asked about again, and another note isn't", () => {
+  const { sql } = durableSqlite();
+  const savers = noteSavers(sql, Date.now, () => "e");
+  const rows = workspaceRows(sql);
+  watchMovedCards(sql);
+  const row = (id, path, at) => ({ id, noteId: id, path, kind: "file", at, storageKey: `notes/${id}.md` });
+  const mine = (id) => savers.onlyBy(id, NORA);
+  rows.put([row("n1", CARD, 1), row("n2", "archive/scout/about.md", 1), row("n3", "a/plan.md", 1)]);
+  rows.put([row("n1", CARD, 2)]);
+  assert.deepEqual(["n1", "n2", "n3"].map(mine), [true, true, true], "made, or saved in place");
+  rows.put([row("n2", SCOUT, 3), row("n3", "b/plan.md", 3)]);
+  assert.deepEqual(["n1", "n2", "n3"].map(mine), [true, false, true]);
+  sql.exec("UPDATE ws_rows SET gone = 1 WHERE note_id = 'n1'");
+  assert.equal(mine("n1"), true);
+  sql.exec("UPDATE ws_rows SET gone = 0 WHERE note_id = 'n1'");
+  assert.equal(mine("n1"), false);
 });
 
 test("the object keeps who saved each note from the write itself, and a miss covers nobody", async () => {

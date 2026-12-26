@@ -163,7 +163,7 @@ function texBucket(stub) {
     },
     async put(key, value, options = {}) {
       const bytes = await wholeBytes(value);
-      const fields = { key, options: { onlyIf: options.onlyIf, httpMetadata: options.httpMetadata, customMetadata: options.customMetadata, ...(typeof options.saver === "string" && options.saver !== "" ? { saver: options.saver, ...(options.own === true ? { own: true } : {}) } : {}) } };
+      const fields = { key, options: { onlyIf: options.onlyIf, httpMetadata: options.httpMetadata, customMetadata: options.customMetadata, ...(typeof options.saver === "string" && options.saver !== "" ? { saver: options.saver } : {}) } };
       return r2Shaped(unpack((await call("put", fields, bytes)).headers.get(META)), undefined);
     },
     async delete(keys) {

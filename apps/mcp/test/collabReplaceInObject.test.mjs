@@ -428,6 +428,24 @@ test("a save says whose it is and whether only they can be behind it, whichever 
     assert.equal(answer?.served, true);
     assert.deepEqual(noted(), [{ key: KEY, saver: "user_nora", own }], `a save in the object, ${clientId}`);
     await routed.put(KEY, "# Plan\n\nFourth words.\n");
-    assert.deepEqual(noted(), [{ key: KEY, saver: "user_nora", own }], `a save from the gateway, ${clientId}`);
+    assert.deepEqual(noted(), [{ key: KEY, saver: "user_nora", own: false }], `a save from the gateway is nobody's, ${clientId}`);
   }
+});
+
+test("a save that finishes one somebody else left half done is nobody's", async () => {
+  const { routed, store, saved } = await started();
+  // Another person's save from the gateway stops after the document's state, before the note.
+  const stopped = { ...atPath(routed), put: async (key, ...rest) => { if (key === PATH) throw new Error("stopped"); return await atPath(routed).put(key, ...rest); } };
+  await assert.rejects(replaceText(stopped, PATH, { expectedEtag: saved.etag, onlyCurrent: true, text: "# Plan\n\nTheir words.\n" }));
+  routed.actor = { userId: "user_nora", clientId: "some_ai" };
+  store.puts.length = 0;
+  const answer = await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: saved.etag, text: "# Plan\n\nSecond words.\n\nNora's.\n", onlyCurrent: false });
+  assert.equal(answer?.served, true);
+  const [put] = store.puts.filter(({ key }) => key === KEY);
+  assert.match(await text(new R2Store(texBucket({ fetch: (request) => serveWorkspaceStore(store, request) })), KEY), /Their words/, "the save carried them");
+  assert.equal(put.own, false);
+  // The next one is Nora's again.
+  store.puts.length = 0;
+  await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: answer.result.etag, text: "# Plan\n\nThird words.\n" });
+  assert.equal(store.puts.find(({ key }) => key === KEY).own, true);
 });

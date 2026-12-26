@@ -7,6 +7,8 @@
  *   theirs. The gateway says so (`store/workspaceRouting.js` `ownSave`), from the session and never from the request.
  * - Anything else is kept as nobody's: a save from the app, whose text can carry what somebody else typed in the same open
  *   note, a group chat's, a synced table's, the control plane's, and one with no name on it. Nobody's is somebody else's.
+ * - Only a save made whole in the object counts (`collabReplace.js`, `createNote.js`). One written from the gateway in two
+ *   steps, one that finished a save somebody else left half done, and a card moved, renamed or brought back, are nobody's.
  * - A person's Approve on that bot's page settles what was saved until then (`settle`).
  *
  * Every note and not only the cards, because a note may be made a card later. A row is written the first time somebody saves
@@ -23,6 +25,18 @@ const NOBODY = "";
  * before the words that were approved; the bot's own approval, of the exact words, is what lets it start meanwhile.
  */
 export const SETTLE_MS = 60_000;
+
+/**
+ * A card that comes to another place, or comes back, may be an old one of the person's own, put there by somebody else:
+ * asked about again. Whoever changes the row, by whatever path, comes by here. Once the rows' table is there.
+ */
+export function watchMovedCards(sql) {
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS ws_note_savers_moved AFTER UPDATE ON ws_rows
+    WHEN NEW.note_id IS NOT NULL AND NEW.gone = 0 AND (OLD.path <> NEW.path OR OLD.gone <> 0) AND NEW.path LIKE '%/about.md'
+    BEGIN
+      INSERT INTO ws_note_savers (note_id, account, settled) VALUES (NEW.note_id, '', NULL) ON CONFLICT(note_id, account) DO UPDATE SET settled = NULL;
+    END`);
+}
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
