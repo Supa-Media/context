@@ -16,7 +16,7 @@
 import { boxOf } from "./box.js";
 import { BOT_USER, HOME, PATH } from "./container.js";
 import { COORDINATOR_HOME, restartRetryOf } from "./scripts.js";
-import { within } from "./within.js";
+import { within, whyFailed } from "./within.js";
 
 export const SAVE_MS = 5 * 60_000;
 /** What all of one bot's conversations may weigh here, packed: the newest are kept, and a fresh box takes them all. */
@@ -118,8 +118,8 @@ export async function saveThreads(runner, run, log, { all = false } = {}) {
       if (!did?.more) break;
     }
     if (saved) log({ event: "threads_saved", files: saved });
-  } catch {
-    log({ event: "threads_save_failed" });
+  } catch (error) {
+    log({ event: "threads_save_failed", why: whyFailed(error) });
   }
 }
 

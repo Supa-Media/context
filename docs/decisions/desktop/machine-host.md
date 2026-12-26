@@ -46,4 +46,15 @@ somebody chose on the Tex page. Only turning the switch on by hand does.
 Code 3 is the one today's Electron app reads, and it registers again by itself.
 The runner is shared, so its numbers are too; only what the app does differs.
 
+### It gives way to the system service
+
+A computer that runs bots has the runner as a system service, with its key in an
+account of its own ([the runner](../../../apps/machine-runner/README.md)). The
+app then starts no second runner: it looks before every start and while its own
+runner is idle, and says the Mac is already set up. It also gives its own
+pairing back and deletes that key, which sits in the person's account. The
+service is one for the whole computer and works for one person, so on a Mac that
+several people share, only that person's app gives way. (Claude, for Dev,
+2026-12-25.)
+
 Held by `crates/machine-host/tests/host.rs` and the runner's `tests/e2e.rs`.
