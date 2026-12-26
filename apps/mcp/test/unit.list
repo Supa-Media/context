@@ -14,6 +14,7 @@ test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
+test/personHolds.test.mjs
 test/workWake.test.mjs
 test/finishedAsks.test.mjs
 test/settleComment.test.mjs
@@ -794,6 +795,7 @@ test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
 test/openProject.test.mjs
 test/botSignInBound.test.mjs
+test/assigneeInbox.test.mjs
 test/assigneeRoutes.test.mjs
 test/obligationLog.test.mjs
 test/obligationLogNewProject.test.mjs
