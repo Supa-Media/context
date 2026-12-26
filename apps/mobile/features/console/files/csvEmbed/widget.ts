@@ -36,6 +36,7 @@ import {
   type CsvGap,
 } from "./model";
 import { icon } from "./icons";
+import { typeMark } from "./typeMark";
 
 /**
  * Rows last shown per file, so a table drawn again (a note reopened, the
@@ -201,7 +202,7 @@ export function csvGrid(preview: CsvPreview): HTMLElement {
     const cell = el("th", "");
     const glyph = TYPE_GLYPH[(preview.types[index] ?? "text") as ColumnType] ?? TYPE_GLYPH.text;
     const words = el("div", "cm-lp-csv-cell");
-    words.append(el("span", "cm-lp-csv-glyph", glyph), name);
+    words.append(typeMark(glyph), name);
     cell.append(words);
     head.append(cell);
   });

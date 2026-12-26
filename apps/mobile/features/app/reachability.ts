@@ -1,6 +1,7 @@
 import { APP_PANE_REACHABILITY } from "./appPaneReachability";
 import { DOCUMENT_SLOT_ENTRIES } from "./documentSlotReachability";
 import { MAIL_REACHABILITY } from "./mailReachability";
+import { ORG_REACHABILITY } from "./orgReachability";
 import { DELIBERATELY_UNREACHABLE } from "./unreachableRoutes";
 import { INSTALL_REACHABILITY } from "./installReachability";
 
@@ -235,21 +236,6 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
     file: "app/(home)/index.tsx",
     reachable: true,
     from: [
-      {
-        surface: "Context.lc home, on the sign-in screen",
-        control: {
-          file: "features/auth/LoginScreen.tsx",
-          contains: ['accessibilityLabel="Context.lc home"'],
-        },
-        navigation: [
-          {
-            file: "features/auth/LoginScreen.tsx",
-            contains: ["router.replace(LANDING_ROUTE)"],
-          },
-        ],
-        region: "screen",
-        densities: EVERY_DENSITY,
-      },
       {
         surface:
           "the way out of a consent screen somebody does not want to complete",
@@ -580,6 +566,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
   ...APP_PANE_REACHABILITY,
   ...INSTALL_REACHABILITY,
   ...MAIL_REACHABILITY,
+  ...ORG_REACHABILITY,
   {
     route: "/invite",
     file: "app/invite/index.tsx",
@@ -845,7 +832,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
           "the way out of an invitation for somebody with no workspace of their own",
         control: {
           file: "features/invite/InviteScreen.tsx",
-          contains: ['testID="invite-welcome"'],
+          contains: ['testID: "invite-welcome"'],
         },
         navigation: [
           {
@@ -913,38 +900,14 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
     ],
   },
   {
-    route: "/preview/onboarding",
-    file: "app/preview/onboarding/index.tsx",
-    reachable: false,
-    reason:
-      "The design review index for the redesigned onboarding screens. A dev " +
-      "surface — nothing in the app links here — so a reviewer can look at " +
-      "each new step's presentational half with mock props before the flow " +
-      "state machine has been rewired. Kept in the tree rather than a " +
-      "Storybook because the tokens, the theme provider and the type scale " +
-      "come from this app and drift in either direction the moment they are " +
-      "duplicated.",
-    marker: "the design review index",
-  },
-  {
-    route: "/preview/onboarding/[step]",
-    file: "app/preview/onboarding/[step].tsx",
-    reachable: false,
-    reason:
-      "One redesigned onboarding step, rendered with mock props. Reached " +
-      "only from `/preview/onboarding`, which the reachability rule above " +
-      "already marks as a dev surface not linked from the app itself.",
-    marker: "one redesigned onboarding step, rendered with mock props",
-  },
-  {
     route: "/preview/kit",
     file: "app/preview/kit.tsx",
     reachable: false,
     reason:
       "The component sheet: every shared component in the theme kit laid " +
       "out by family on fake data, so the design can be reviewed and " +
-      "commented on piece by piece (SUPA-337). A dev surface like " +
-      "`/preview/onboarding`: nothing in the app links here.",
+      "commented on piece by piece (SUPA-337). A dev surface: " +
+      "nothing in the app links here.",
     marker: "the component sheet",
   },
 ];

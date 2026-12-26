@@ -65,7 +65,7 @@ test("a runner frame is parsed only when it is valid", () => {
 test("the protocol has no message that runs a command", () => {
   // Design, "Security": the workspace object can only assign, deliver, mail, interrupt and cancel.
   const types = protocol.schema.$defs.ServerMessage.oneOf.map((o) => protocol.schema.$defs[o.$ref.replace("#/$defs/", "")].properties.type.const);
-  assert.deepEqual(types.sort(), ["assign", "cancel", "challenge", "goodbye", "install", "interrupt", "mail", "message", "rules", "signIn", "welcome"]);
+  assert.deepEqual(types.sort(), ["assign", "cancel", "challenge", "checkRun", "goodbye", "install", "interrupt", "mail", "message", "rules", "signIn", "welcome"]);
   // Signing a tool in from the app (2026-11-05) starts only that tool's own fixed sign-in on the runner
   // (`sign_in.rs` `command`): it names the tool from the enum and carries the code typed into it, never a command.
   assert.deepEqual(Object.keys(protocol.schema.$defs.SignIn.properties).sort(), ["code", "signInId", "tool", "type"]);
@@ -74,7 +74,14 @@ test("the protocol has no message that runs a command", () => {
   // what it downloads (`install.rs` `source`), from the maker's npm package, checked against its sha512.
   assert.deepEqual(Object.keys(protocol.schema.$defs.Install.properties).sort(), ["installId", "tool", "type"]);
   assert.deepEqual(protocol.schema.$defs.Install.properties.tool, { $ref: "#/$defs/Tool" });
-  for (const key of Object.keys(protocol.schema.$defs.Assign.properties)) assert.doesNotMatch(key, /command|shell|exec|argv|env/i);
+  // Asking after a run names it and the question, nothing more.
+  assert.deepEqual(Object.keys(protocol.schema.$defs.CheckRun.properties).sort(), ["askId", "runId", "type"]);
+  // One exception, on a server and nowhere else (owner, 2026-12-25, server-boxes.md): the setup script and variables of
+  // the environment a run's owner wrote and approved, run inside that run's own throwaway box. A runner without boxes
+  // refuses the whole assignment (`boxes.rs` `turned_away`), so no message runs a command on anybody's computer.
+  for (const key of Object.keys(protocol.schema.$defs.Assign.properties)) if (key !== "environment") assert.doesNotMatch(key, /command|shell|exec|argv|env/i);
+  assert.deepEqual(protocol.schema.$defs.Assign.properties.environment, { $ref: "#/$defs/RunEnvironment" });
+  assert.deepEqual(Object.keys(protocol.schema.$defs.RunEnvironment.properties).sort(), ["hosts", "network", "repos", "setup", "variables"]);
   // Mail to a whole machine is words for its session and nothing else (2026-11-04).
   for (const key of Object.keys(protocol.schema.$defs.Mail.properties)) assert.doesNotMatch(key, /command|shell|exec|argv|env|run/i);
 });

@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { MEANING_ONLY_LABEL, WHY_LABEL, type Match, type PaletteItem } from "../../console/files/palette";
 import { space } from "../tokens";
-import { useThemedStyles, type Colors } from "../theme";
+import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon, type IconName } from "./Icon";
+import { PickedName } from "./PickedName";
 import { Text } from "./Text";
 
 /**
@@ -107,6 +108,7 @@ export function PaletteRow({
   testID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const [hovered, setHovered] = useState(false);
   const labelVariant = touch ? "treeTouch" : "tree";
   const runs = highlightRuns(match.item.label, match.ranges);
@@ -128,33 +130,36 @@ export function PaletteRow({
         styles.row,
         touch ? styles.rowTouch : styles.rowPointer,
         hovered && !selected && styles.rowHover,
-        // A phone has no arrow keys to move a picked row, so none is painted.
-        selected && !touch && styles.rowSelected,
       ]}
     >
       {touch ? (
-        <Icon name={ICONS[match.item.kind]} size={20} />
+        <Icon name={ICONS[match.item.kind]} size={20} color={colors.muted} />
       ) : match.item.kind === "filter" ? (
         <Icon name={ICONS.filter} size={16} />
       ) : null}
 
       <View style={styles.rowText}>
-        <Text variant={labelVariant} numberOfLines={1} style={styles.label}>
-          {runs.map((run, index) =>
-            run.matched ? (
-              <Text
-                key={`${index}-${run.text}`}
-                variant={labelVariant}
-                style={styles.mark}
-                testID="palette-mark"
-              >
-                {run.text}
-              </Text>
-            ) : (
-              run.text
-            ),
-          )}
-        </Text>
+        {/* A phone has no arrow keys to move a picked row, so none is marked. */}
+        <View style={styles.name}>
+          <PickedName cursor on={selected && !touch} seed={testID ?? match.item.id}>
+            <Text variant={labelVariant} numberOfLines={1} style={[styles.label, selected && !touch && styles.mark]}>
+              {runs.map((run, index) =>
+                run.matched ? (
+                  <Text
+                    key={`${index}-${run.text}`}
+                    variant={labelVariant}
+                    style={styles.mark}
+                    testID="palette-mark"
+                  >
+                    {run.text}
+                  </Text>
+                ) : (
+                  run.text
+                ),
+              )}
+            </Text>
+          </PickedName>
+        </View>
 
         {/* Under the label where there is a whole screen, beside it where a
             pointer means the row can afford to be one line tall. */}
@@ -198,9 +203,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowPointer: { height: POINTER_ROW_HEIGHT },
   rowTouch: { height: TOUCH_ROW_HEIGHT, gap: space.x3 },
   rowHover: { backgroundColor: colors.surface2 },
-  rowSelected: { backgroundColor: colors.accentDim },
   rowText: { flex: 1, minWidth: 0 },
-  label: { color: colors.text2 },
+  // A row, so a long name gives way inside the highlighter.
+  name: { flexDirection: "row" },
+  label: { flexShrink: 1, color: colors.text2 },
   /** The whole reason `Match.ranges` is carried out of the ranker. */
   mark: { color: colors.text, fontWeight: "600" },
   detailUnder: { marginTop: 1 },

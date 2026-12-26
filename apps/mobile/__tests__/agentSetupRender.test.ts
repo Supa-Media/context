@@ -15,7 +15,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { AGENT_SETUP_PREVIEWS, type AgentSetupPreviewKey } from "../features/agentSetup/previews";
+import { AGENT_SETUP_PREVIEWS, type AgentSetupPreviewKey } from "../features/e2e/agentSetupScreens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -106,7 +106,7 @@ describe("the connect steps", () => {
     gpt.done();
   });
 
-  test("ChatGPT's free plan is pointed at Claude rather than a dead end", () => {
+  test("another ChatGPT plan is pointed at Claude rather than a dead end", () => {
     const calls: string[] = [];
     const guide = draw("guide-chatgpt-create", { onSwitchAgent: () => calls.push("switch") });
     expect(guide.byId("agent-setup-switch")?.getAttribute("aria-label")).toBe("Set up Claude instead");

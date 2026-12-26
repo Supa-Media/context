@@ -13,8 +13,8 @@
 #   (about one per vCPU), or HEAVY_SLOTS, or INBOX_BUILD_LIMIT (1 to 6).
 # - Helper starts and heavy starts decide under one short lock, `admission.lock`, and keep this bound:
 #     1 GiB + 0.5 GiB x live light processes + 1.5 GiB x held heavy slots <= box memory
-#   A heavy start also needs the live free memory (the lower of MemAvailable and the cgroup's limit minus its use) to
-#   hold about 1.5 GiB more, plus what the slots already held may still grow to before their peak.
+#   A heavy start also needs the live free memory (the lower of MemAvailable and the cgroup's limit minus its use, file
+#   cache the kernel can drop not counted as used) to hold about 1.5 GiB more, plus what the slots already held may still grow to before their peak.
 # - A typecheck or a precheck is a big heavy command: the app's typecheck alone peaks at 4.4 GiB (measured 2026-12-24),
 #   so it wants 4.5 GiB free, or all but 2 GiB of a smaller box. After HEAVY_PATIENCE_S (5 minutes) it
 #   starts on the ordinary 1.5 GiB, so threads that all wait for one another's memory never wait for good.
@@ -81,16 +81,34 @@ cgroup_limit() {
   [[ "$v" =~ ^[0-9]{1,15}$ ]] && echo $(( v / 1048576 ))
 }
 
-# The cgroup's free room in MiB (limit minus use), or nothing when it has no limit.
+# Bytes of file cache in the cgroup that the kernel drops when a program wants the memory: file and slab pages, less
+# those still to be written and those running programs have mapped. A box fills with cache as it reads files, and
+# `memory.current` counts all of it (3.4 GiB "free" on a box with 7.1 GiB available, measured 2026-12-24). 0 when the
+# numbers can't be read. $1: memory.stat; v1's hierarchy totals are named total_*.
+cgroup_cache() {
+  local bytes
+  bytes=$(awk '{ v[$1] = $2 } END {
+    t = ("total_active_file" in v) ? "total_" : ""
+    c = v[t "active_file"] + v[t "inactive_file"] + v["slab_reclaimable"]
+    c -= t == "" ? v["file_dirty"] + v["file_writeback"] + v["file_mapped"] : v["total_dirty"] + v["total_writeback"] + v["total_mapped_file"]
+    printf "%.0f", (c > 0 ? c : 0) }' "$1" 2>/dev/null)
+  [[ "$bytes" =~ ^[0-9]{1,15}$ ]] && echo "$bytes" || echo 0
+}
+
+# The cgroup's free room in MiB (limit minus use, droppable file cache not counted as used), or nothing when it has no
+# limit.
 cgroup_free() {
-  local max="" cur=""
+  local max="" cur="" stat="$CGROUP/memory.stat" cache
   if [ -r "$CGROUP/memory.max" ] && [ -r "$CGROUP/memory.current" ]; then
     max=$(< "$CGROUP/memory.max"); cur=$(< "$CGROUP/memory.current")
   elif [ -r "$CGROUP/memory/memory.limit_in_bytes" ] && [ -r "$CGROUP/memory/memory.usage_in_bytes" ]; then
     max=$(< "$CGROUP/memory/memory.limit_in_bytes"); cur=$(< "$CGROUP/memory/memory.usage_in_bytes")
+    stat="$CGROUP/memory/memory.stat"
   fi
   [[ "$max" =~ ^[0-9]{1,15}$ ]] && [[ "$cur" =~ ^[0-9]+$ ]] || return 0
-  local free=$(( (max - cur) / 1048576 ))
+  cache=$(cgroup_cache "$stat")
+  [ "$cache" -gt "$cur" ] && cache=$cur
+  local free=$(( (max - cur + cache) / 1048576 ))
   [ "$free" -lt 0 ] && free=0
   echo "$free"
 }
@@ -452,8 +470,8 @@ while :; do
     # Counted as waiting before the admission lock is let go, so no helper starts in between.
     if [ -z "$waiting" ]; then
       { ensure "$lockdir/heavy.wait.$$" && exec 6<"$lockdir/heavy.wait.$$"; } 2>/dev/null || { flock -u 5; cannot_open; }
-      flock -n -x 6
-      waiting=1
+      # A status check may hold the file for a moment while it looks, so wait for it; still refused, try again next time.
+      flock -w 5 -x 6 && waiting=1
     fi
     flock -u 5
     [ "$WHY" != "$said" ] && echo "$WHY" >&2

@@ -22,7 +22,9 @@
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
+import { acceptWait, unansweredEnd } from "./acceptWait.js";
 import { rulesOf } from "./machines.js";
+import { checkKey, delivered, failures, progress, runnerAnswers, skipped } from "./nodeRuns.js";
 
 const { PROTOCOL_VERSION, parseRunnerFrame, helloSigningText } = protocol;
 
@@ -83,7 +85,8 @@ export function machineHeaderOf(raw) {
  * @param {{acceptWebSocket: Function, getWebSockets: Function}} state
  * @param {{exec: Function}} sql
  * @param {ReturnType<import("./machines.js").workspaceMachines>} machines
- * @param {{now?: () => number, pair?: () => [WebSocket, WebSocket], upgraded?: (client: WebSocket) => Response, nonce?: () => string, verify?: typeof verifyEd25519, notify?: (event: object) => Promise<void> | void}} [deps]
+ * @param {{now?: () => number, pair?: () => [WebSocket, WebSocket], upgraded?: (client: WebSocket) => Response, nonce?: () => string, verify?: typeof verifyEd25519, notify?: (event: object) => Promise<void> | void, arm?: () => void}} [deps]
+ *   `arm` is told when a run was sent, so the object's alarm comes back for one nobody answers (`acceptWait.js`).
  */
 export function machineSockets(state, sql, machines, deps = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
@@ -95,6 +98,8 @@ export function machineSockets(state, sql, machines, deps = {}) {
   const upgraded = deps.upgraded ?? ((client) => new Response(null, { status: 101, webSocket: client }));
   const nonce = deps.nonce ?? (() => base64url(crypto.getRandomValues(new Uint8Array(32))));
   const verify = deps.verify ?? verifyEd25519;
+  const answers = runnerAnswers();
+  const waits = acceptWait(sql, now);
   const notify = async (event) => {
     try {
       await deps.notify?.(event);
@@ -149,6 +154,35 @@ export function machineSockets(state, sql, machines, deps = {}) {
     return updated;
   };
 
+  /** Whether this computer's run is over here, whatever it says of it. */
+  const endedHere = (machineId, runId) => {
+    const run = machines.run(runId);
+    return run?.machineId === machineId && run.state === "ended";
+  };
+
+  /**
+   * Takes back runs whose computer did not answer. It is not there, whatever its socket says, so the socket goes first:
+   * whoever hears that the run is over picks another place, not this one again. A runner that was only slow connects
+   * again by itself.
+   */
+  async function takeBack(runs) {
+    for (const machineId of new Set(runs.map((run) => run.machineId))) {
+      const theirs = runs.filter((run) => run.machineId === machineId);
+      const ws = socketFor(machineId);
+      if (ws !== null) {
+        // Behind the assignment on the same socket, for a computer that wakes and reads both.
+        for (const run of theirs) send(ws, { type: "cancel", runId: run.runId, reason: "superseded" });
+        forget(socketId(ws));
+        close(ws, CLOSE_REAUTH, "no answer");
+      }
+      for (const run of theirs) {
+        const { event, result } = unansweredEnd(run);
+        await runEvent(machineId, run.runId, event, { result }, "ended");
+      }
+      if (ws !== null) await notify({ kind: "offline", machineId });
+    }
+  }
+
   async function hello(ws, row, message) {
     const machine = machines.get(row.machine);
     if (!machine || message.machineId !== row.machine || !(await verify(machine.publicKey, helloSigningText(row.machine, row.nonce), message.signature))) {
@@ -176,10 +210,11 @@ export function machineSockets(state, sql, machines, deps = {}) {
       const reported = held.get(live.runId);
       if (reported) {
         keepRuns.push(live.runId);
-        const patch = {};
+        // It has it, so it took it: an `accept` lost with the last socket is not waited for (`acceptWait.js`).
+        const patch = skipped(live, reported.lastStep);
         if (reported.session) patch.session = reported.session;
         if (Number.isSafeInteger(reported.lastStep)) patch.lastStep = Math.max(live.lastStep ?? 0, reported.lastStep);
-        await runEvent(row.machine, live.runId, { kind: "resumed", alive: reported.alive, session: patch.session ?? live.session ?? null }, patch);
+        await runEvent(row.machine, live.runId, { kind: "resumed", alive: reported.alive, session: patch.session ?? live.session ?? null }, { ...patch, ...(live.state === "assigned" ? progress(live, now()) : {}) }, live.state === "assigned" ? "running" : undefined);
       } else {
         await runEvent(row.machine, live.runId, { kind: "result", outcome: "lost", session: live.session ?? null }, { result: { outcome: "lost", session: live.session ?? null } }, "ended");
       }
@@ -199,19 +234,21 @@ export function machineSockets(state, sql, machines, deps = {}) {
         close(ws, CLOSE_PROTOCOL, "hello twice");
         return;
       case "accept":
-        await runEvent(machineId, message.runId, { kind: "accepted" }, {}, "running");
+        // Taken back, or stopped, before this computer said so: it is told to stop, never left to do it.
+        if (endedHere(machineId, message.runId)) return void send(ws, { type: "cancel", runId: message.runId, reason: "superseded" });
+        await runEvent(machineId, message.runId, { kind: "accepted" }, progress(machines.run(message.runId), now()), "running");
         return;
       case "refuse":
         await runEvent(machineId, message.runId, { kind: "refused", code: message.code, until: message.until ?? null }, { result: { outcome: "failed", error: `refused: ${message.code}`, refused: message.code, wallMs: 0 } }, "ended");
         return;
       case "session":
-        await runEvent(machineId, message.runId, { kind: "session", session: message.session }, { session: message.session });
+        await runEvent(machineId, message.runId, { kind: "session", session: message.session }, { session: message.session, ...progress(machines.run(message.runId), now()) });
         return;
       case "step": {
         const held = machines.run(message.runId);
         if (!held || held.machineId !== machineId || message.seq <= (held.lastStep ?? 0)) return; // a resend after a reconnect
         const step = { seq: message.seq, tool: message.tool, action: message.action ?? null, target: message.target ?? null, at: message.at };
-        await runEvent(machineId, message.runId, { kind: "step", step }, { lastStep: message.seq, steps: [...(held.steps ?? []), step].slice(-STEPS_KEPT) });
+        await runEvent(machineId, message.runId, { kind: "step", step }, { lastStep: message.seq, steps: [...(held.steps ?? []), step].slice(-STEPS_KEPT), ...progress(held, now(), { seq: message.seq, step }) });
         return;
       }
       case "said": {
@@ -220,7 +257,7 @@ export function machineSockets(state, sql, machines, deps = {}) {
         const held = machines.run(message.runId);
         if (!held || held.machineId !== machineId || held.state === "ended" || message.seq <= (held.lastStep ?? 0)) return;
         const said = { seq: message.seq, kind: message.kind, text: message.text, at: message.at };
-        machines.update(message.runId, { lastStep: message.seq, said: [...(held.said ?? []), said].slice(-SAID_KEPT) });
+        machines.update(message.runId, { lastStep: message.seq, said: [...(held.said ?? []), said].slice(-SAID_KEPT), ...progress(held, now(), { seq: message.seq }) });
         return;
       }
       case "usage": {
@@ -228,16 +265,27 @@ export function machineSockets(state, sql, machines, deps = {}) {
         if (message.planLimited === true && machine?.limits.pauseNearPlanLimit) {
           machines.seen(machineId, { pausedUntil: Number.isSafeInteger(message.planResetsAt) ? message.planResetsAt : now() + 60 * 60 * 1000 });
         }
-        await runEvent(machineId, message.runId, { kind: "usage", wallMs: message.wallMs, planLimited: message.planLimited === true }, { wallMs: message.wallMs, tokens: message.tokens ?? null });
+        await runEvent(machineId, message.runId, { kind: "usage", wallMs: message.wallMs, planLimited: message.planLimited === true }, { wallMs: message.wallMs, tokens: message.tokens ?? null, ...(message.busy === true ? progress(machines.run(message.runId), now()) : {}) });
         return;
       }
       case "result": {
         const result = { outcome: message.outcome, answer: message.answer ?? "", session: message.session ?? null, lastStep: message.lastStep ?? null, wallMs: message.wallMs, error: message.error ?? null, branch: message.branch ?? null };
-        await runEvent(machineId, message.runId, { kind: "result", ...result }, { result, ...(result.session ? { session: result.session } : {}) }, "ended");
+        const held = machines.run(message.runId);
+        await runEvent(machineId, message.runId, { kind: "result", ...result }, { result, ...(result.session ? { session: result.session } : {}), ...skipped(held, message.lastStep), ...failures(held, message) }, "ended");
         return;
       }
+      case "delivered":
+        delivered(machines, answers, machineId, message);
+        return;
+      case "runState":
+        // Its computer no longer has it, so no result will ever come.
+        if (message.state === "unknown") await runEvent(machineId, message.runId, { kind: "result", outcome: "lost", session: null }, { result: { outcome: "lost", session: null } }, "ended");
+        answers.give(checkKey(message.runId, message.askId), message);
+        return;
       case "status":
         machines.seen(machineId, { status: { ready: message.ready, notReady: message.notReady ?? null, busy: message.busy, freeMemoryMb: message.freeMemoryMb, tools: message.tools ?? null }, ...(message.pausedUntil !== undefined ? { pausedUntil: message.pausedUntil } : {}) });
+        // A bot waiting for a computer is tried again when one reports (`botRunner/machineRun.js`); never sent to Tex.
+        await notify({ kind: "status", machineId });
         return;
       case "signInState": {
         // Only the sign-in this machine's owner started last: an old or unknown id changes nothing.
@@ -261,6 +309,8 @@ export function machineSockets(state, sql, machines, deps = {}) {
   return {
     owns: (ws) => socketId(ws) !== null,
     online: (machineId) => socketFor(machineId) !== null,
+    /** What a runner owes an answer to (`nodeRuns.js`). */
+    answers,
 
     /** A socket the gateway already resolved the grant of; the challenge goes first. */
     accept(request) {
@@ -325,7 +375,21 @@ export function machineSockets(state, sql, machines, deps = {}) {
     /** Sends a server frame to a machine's verified socket; false when it is offline. */
     send(machineId, message) {
       const ws = socketFor(machineId);
-      return ws !== null && send(ws, message);
+      const sent = ws !== null && send(ws, message);
+      if (sent && message.type === "assign") deps.arm?.();
+      return sent;
+    },
+
+    /** When a run nobody answered for is next given up on, or null (`acceptWait.js`). */
+    wake: waits.wake,
+
+    /** Takes back every run nobody answered for in time. */
+    giveUp: () => takeBack(waits.over()),
+
+    /** A run being stopped: taken back now when its computer has been silent, else left to its runner. */
+    async stopping(runId) {
+      const run = machines.run(runId);
+      if (waits.silent(run)) await takeBack([run]);
     },
 
     /** The owner changed the rules: the runner takes them for new assignments. */

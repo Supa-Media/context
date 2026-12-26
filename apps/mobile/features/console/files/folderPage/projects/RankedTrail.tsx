@@ -12,41 +12,43 @@ import { StatusWords, type StatusTone } from "../../../../design/components/Stat
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { useHoverTitle } from "../../../../design/useHoverTitle";
 import { OwnerFace, type Face } from "../Glyphs";
 import { ownerLabel, type OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
 import { faceFor } from "../taskFace";
-import { ownersOf } from "../taskProps";
+import { assigneeOf, ownersOf } from "../taskProps";
 import type { Column } from "../../../../design/components/Table";
-import { daysAgo, daysBetween, shortAgo, STALE_DAYS } from "./projectFilters";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
 import { sheetPrsOf, withLinePrs } from "./sheetPrs";
 import { isProjectId } from "./projectIds";
 
-/** The table's columns after the name, as the mock lays them out: health, owner, updated, links. */
-export const COLUMNS = { health: 176, owner: 124, updated: 72, links: 56 } as const;
+/**
+ * The table's columns after the name: health, owner, assignee, links. Assignee took the place of the mock's Updated
+ * (Dev2, 2026-12-26).
+ */
+export const COLUMNS = { health: 176, owner: 124, assignee: 124, links: 56 } as const;
 /** The same columns, named over the table; pressed, each sorts inside its groups. */
 export const RANKED_COLUMNS: readonly Column[] = [
   { label: "Name", sortKey: "name" },
   { label: "Health", width: COLUMNS.health, sortKey: "health", hint: "From its updated date and status" },
   { label: "Owner", width: COLUMNS.owner, sortKey: "owner" },
-  { label: "Updated", width: COLUMNS.updated, sortKey: "updated" },
+  { label: "Assignee", width: COLUMNS.assignee, sortKey: "assignee" },
   { label: "Links", width: COLUMNS.links, align: "right" },
 ];
-/** Beside a panel: the widest the health words grow, and the narrowest a name is squeezed to make room for them. */
-export const MID_HEALTH_MAX = 320;
+/** Beside a panel: the widest the health words grow (the table's column), and the narrowest a name is squeezed to make room for them. */
+export const MID_HEALTH_MAX = COLUMNS.health;
 export const MID_NAME_MIN = 120;
 /** How much the List has room for (`densityOf` in `RankedList.tsx`). */
 export type ListDensity = "wide" | "mid" | "narrow";
 
 /**
- * A row's end, in the mock's columns: health, owner, Updated, and Links. On a phone, the owner's face alone; the health
+ * A row's end, in the table's columns: health, owner, assignee, and Links. On a phone, the owner's face alone; the health
  * words sit on the row's second line (`RankedList.tsx`). Beside an open panel the health words are kept for a row that
  * needs a look, and a done row says nothing there.
  */
 export function RankedTrail({
   item,
-  now,
   density,
   done,
   health,
@@ -54,7 +56,6 @@ export function RankedTrail({
   owners,
 }: {
   item: FolderItem;
-  now: number;
   density: ListDensity;
   done: boolean;
   /** The row's health words and tone (`healthWordsOf`). */
@@ -64,9 +65,9 @@ export function RankedTrail({
 }) {
   const styles = useThemedStyles(makeStyles);
   const owner = ownersOf(item.properties)[0];
-  const face = faceFor({ ...(faceOf === undefined ? {} : { faceOf }), ...(owners === undefined ? {} : { owners }) }, owner);
-  const stale = !done && item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
-  const updated = item.updatedAt === null ? null : shortAgo(item.updatedAt, now);
+  const assignee = assigneeOf(item.properties);
+  const faces = { ...(faceOf === undefined ? {} : { faceOf }), ...(owners === undefined ? {} : { owners }) };
+  const face = faceFor(faces, owner);
   const narrow = density === "narrow";
   // Wide, every row says its health (Done too); beside a panel or on a phone only a row that needs a look does.
   const healthWords =
@@ -83,44 +84,43 @@ export function RankedTrail({
       </StatusWords>
     ) : null;
   if (narrow) return <OwnerFace face={face} size={24} />;
-  const updatedCell = (
-    <View style={density === "wide" ? styles.updatedCell : styles.updatedCellMid}>
-      {updated === null ? null : (
-        <Text
-          variant="meta"
-          style={stale ? styles.warn : styles.muted}
-          accessibilityLabel={`Updated ${daysAgo(item.updatedAt!, now)}`}
-          testID="projects-updated"
-        >
-          {updated}
-        </Text>
-      )}
-    </View>
-  );
+  // Nobody assigned leaves the cell empty: the owner beside it is who answers for it.
+  const assigneeFace = assignee === undefined ? null : faceFor(faces, assignee);
   if (density === "mid") {
-    // Beside an open panel in a laptop window: the name keeps the room, health is words where it needs a look, the owner a face.
+    // Beside an open panel in a laptop window: the name keeps the room, health is words where it needs a look, the owner and then the assignee a face.
     return (
       <View style={[styles.trail, styles.trailMid]} testID="projects-trail">
         {healthWords}
-        <OwnerFace face={face} size={18} />
-        {updatedCell}
+        <WhoCell role="Owner" face={face} name={owner && ownerLabel(owners, owner)} faceOnly />
+        <WhoCell role="Assignee" face={assigneeFace} name={assignee && ownerLabel(owners, assignee)} faceOnly />
       </View>
     );
   }
   return (
     <View style={styles.trail} testID="projects-trail">
       <View style={styles.healthCell}>{healthWords}</View>
-      <View style={styles.ownerCell}>
-        <OwnerFace face={face} size={18} />
-        {owner === undefined ? null : (
-          <Text variant="meta" numberOfLines={1} style={styles.ownerName} testID="projects-owner">
-            {ownerLabel(owners, owner)}
-          </Text>
-        )}
-      </View>
-      {updatedCell}
+      <WhoCell role="Owner" face={face} name={owner && ownerLabel(owners, owner)} />
+      <WhoCell role="Assignee" face={assigneeFace} name={assignee && ownerLabel(owners, assignee)} />
       {/* The room `RankedLinks` is drawn over: a button of its own, beside the row's. */}
       <View style={styles.linksCell} />
+    </View>
+  );
+}
+
+/** Who a row names, as a face and a name, or the face alone beside a panel. The pointer resting there says it in full. */
+function WhoCell({ role, face, name, faceOnly = false }: { role: "Owner" | "Assignee"; face: Face | null; name: string | undefined; faceOnly?: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  const cell = useRef<View>(null);
+  useHoverTitle(cell, name === undefined ? null : `${role}: ${name}`);
+  const testID = role === "Owner" ? "projects-owner" : "projects-assignee";
+  return (
+    <View ref={cell} style={faceOnly ? styles.faceCell : styles.whoCell} testID={`${testID}-cell`}>
+      {face === null ? null : <OwnerFace face={face} size={18} />}
+      {faceOnly || name === undefined ? null : (
+        <Text variant="meta" numberOfLines={1} style={styles.whoName} testID={testID}>
+          {name}
+        </Text>
+      )}
     </View>
   );
 }
@@ -195,17 +195,15 @@ const makeStyles = (colors: Colors) =>
      * 2026-12-17).
      */
     healthWordsMid: { maxWidth: MID_HEALTH_MAX },
-    ownerCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
-    ownerName: { color: colors.text2, flexShrink: 1 },
-    updatedCell: { width: COLUMNS.updated },
+    whoCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
+    whoName: { color: colors.text2, flexShrink: 1 },
     linksCell: { width: COLUMNS.links },
     links: { position: "absolute", top: 0, right: 0, bottom: 0, justifyContent: "center" },
     link: { minHeight: 32, minWidth: 32, justifyContent: "center", alignItems: "flex-end" },
-    /** The mid row's narrower cell: "3d", its right edge the row's. */
-    updatedCellMid: { width: 36, alignItems: "flex-end" },
-    // Never narrower than the face and "3d", so a long name gives way and the two columns stay in line.
-    trailMid: { gap: space.x3, flexShrink: 1, minWidth: 18 + space.x3 + 36 },
+    /** A mid row's face, its room kept when there is none so the owners stay in line. */
+    faceCell: { width: 18 },
+    // Never narrower than the two faces, so a long name gives way and they stay in line.
+    trailMid: { gap: space.x3, flexShrink: 1, minWidth: 18 + space.x3 + 18 },
     linkHover: { color: colors.noteLink, textDecorationLine: "underline" },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
-    warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },
   });

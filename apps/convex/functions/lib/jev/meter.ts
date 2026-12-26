@@ -9,7 +9,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { planFor, statusOf } from "../billing/plan";
 import { premiumFeaturesOn } from "../premium";
-import { ALL_JEV_FEATURES, JEV_FEATURES, type JevFeatureName } from "./features";
+import { ALL_JEV_FEATURES, JEV_FEATURES, type JevFeature, type JevFeatureName } from "./features";
 import { OPUS_MODEL, SONNET_MODEL } from "./models";
 
 /** Clef's published price: input tokens (Cloudflare's model page, 2026-10-05). Was Jev's $0.042. */
@@ -42,6 +42,10 @@ export const MODEL_USD_PER_MTOK: ReadonlyMap<string, ModelUsdPerMtok> = new Map(
   // Before this row they fell back to GLM's rates, so a planned turn's Opus rounds were counted at a fiftieth of their price or less.
   [OPUS_MODEL, { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }],
   [SONNET_MODEL, { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }],
+  // What a bot's card may name (`packages/shared/src/botRunner.cjs` has the same list prices).
+  ["anthropic/claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 }],
+  ["anthropic/claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }],
+  ["anthropic/claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.8, cacheWrite: 10 }],
   // Tex's make_picture (its `gateway/agent/pictureMaker.js`): Google's list price, 2026-10-19.
   // A 1K picture is 1,290 output tokens on 2.5 Flash Image, about $0.039; 1,120 on 3.1 Flash-Lite, $0.034.
   ["google/gemini-2.5-flash-image", { input: 0.3, output: 30, cacheRead: 0.03, cacheWrite: 0.3 }],
@@ -140,9 +144,11 @@ export async function isPaying(ctx: QueryCtx, workspaceId: Id<"workspaces">): Pr
 /**
  * The daily cap that applies to this workspace: the paying cap, or for a
  * free workspace on a feature open to every plan, its free cap (none: zero).
+ * Null for a feature no count refuses.
  */
-export function capFor(feature: JevFeatureName, paying: boolean): number {
-  const def = JEV_FEATURES[feature];
+export function capFor(feature: JevFeatureName, paying: boolean): number | null {
+  const def: JevFeature = JEV_FEATURES[feature];
+  if (def.dailyCallsPerWorkspace === null) return null;
   if (def.plan === "everyone" && !paying) return def.dailyCallsFree ?? 0;
   return def.dailyCallsPerWorkspace;
 }
@@ -175,11 +181,13 @@ export async function gate(
   if (!(await featureIsOn(ctx, feature))) return { allowed: false, reason: "switched_off" };
   const paying = await isPaying(ctx, workspaceId);
   if (JEV_FEATURES[feature].plan === "premium" && !paying) return { allowed: false, reason: "not_premium" };
+  const cap = capFor(feature, paying);
+  if (cap === null) return { allowed: true, remaining: Number.MAX_SAFE_INTEGER };
   const used = await usageRow(ctx, utcDay(now), feature, workspaceId);
   // A background job's turn is held only to its own runaway ceiling, never to the person's cap (Dev2, 2026-10-31).
   const remaining = background
     ? BACKGROUND_TURNS_PER_DAY - (used?.background ?? 0)
-    : capFor(feature, paying) - ((used?.calls ?? 0) + (used?.failed ?? 0));
+    : cap - ((used?.calls ?? 0) + (used?.failed ?? 0));
   if (remaining <= 0) return { allowed: false, reason: "daily_cap" };
   return { allowed: true, remaining };
 }

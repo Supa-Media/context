@@ -123,6 +123,13 @@ now one per tab, and a replay names the newest acknowledged revision
 fail if either is reversed. Deleted base text is judged per run as well, so
 letters of a title the writer replaced are not read as kept.
 
+A replacement is applied once. Its base and text are remembered in the same
+state write that applies it (the last 64 per document), so a resend whose first
+answer was lost returns the current note instead of merging again over whatever
+was edited since. `packages/collaboration/test/replay.mjs` fails if this is
+reversed. It does not help when what a peer added reads the same as the writer's
+own late typing: only the sender can say which it is (SUPA-415).
+
 ## Permission and identity boundaries
 
 Every server request rechecks access. A revision token or document ID is not
@@ -244,6 +251,16 @@ control plane refusing to mint (`WORKSPACE_NOT_FOUND`, `NO_SCOPES_GRANTED`)
 and the gateway's `4003` close; both end the room quietly. A refreshed
 credential can never restore access, because minting re-checks membership.
 
+A note joins its room only once the server has it. A new note is written by
+the first save of something typed in it, so until then the gateway answers its
+room as it answers any missing note, and joining it said "Reconnecting" over
+an empty page for as long as it stayed empty (SUPA-343, M10, 2026-12-24;
+`isUnsaved`, `useNoteRoom`). "Reconnecting" is for a connection that was open
+and is lost, or a first one that has failed three times or taken ten
+seconds; before that a first connection is still opening and the header says
+nothing (`FIRST_OPEN_TRIES`, `FIRST_OPEN_MS`).
+`newNoteTakenName.test.ts` and `presenceRecovery.test.ts` hold both.
+
 The durable HTTP path follows the same rule: a 401 is retried once with the
 refused token named, and a 401 against the replacement or any 403 is revoked.
 Its errors carry the HTTP status, not the gateway's body code; the body codes
@@ -335,6 +352,53 @@ browser and note room and fails if the note stops taking typing at any render
 of the rename, or if words typed during it are lost;
 `durableOfflineDraft.test.ts` fails if a kept record is written over before it
 is read.
+
+## Words waiting to sync are shown, and never typed over (2026-12-24)
+
+An offline draft lives in the note's durable record. Opening a note looked for
+waiting work in the full-text queue and the draft store, and not there. So
+with sync refused (the hourly limit, or a service answering with errors) and
+no shared document on the device, a reload showed the device's copy or the
+server's text without the words; the restored draft left the editor `clean`,
+so a late read replaced it; and the next keystroke was stored as the whole
+draft, over words nobody could see (SUPA-368).
+
+Now an open reads the record too (`keptTypingIn` in
+`collaboration/record.ts`) and shows its words with the first text on screen,
+over a copy included. Unconfirmed words make the editor `dirty`, and a version
+arriving behind a held copy goes in under them (`arrived`). A read that comes
+back without the note's shared version opens at the version the record is of,
+so its controller still shows and sends the words. The words stay the record's
+to send: the editor never hands them over as a draft of its own, which could
+send them twice. If the editor is ever showing something else when typing
+starts, the edit is merged into the kept words (`unseenWords.ts`).
+
+While sync is turning requests away the note's foot says so and the save mark
+says "Queued". Somebody who can no longer write the note is not promised a
+sync, and nothing is sent for them. A held browser copy is still read-only and
+still dropped when access is refused.
+
+When sync comes back, a send can go out mid-sentence, and somebody else may have
+added words at the same spot. The texts alone cannot say whose are whose ("Call
+OlaCall"), so `answerEdits.ts` reads it from the shared document, which knows who
+put in each piece: what was typed since goes on from this person's own words,
+and a send the server took for one it already had is put in after all. That is
+said only when no way of reading the pieces has the words there, pieces somebody
+has taken out since included, so a line that landed and was then deleted is not
+put back. A search that gives up says nothing, and such a send goes again once,
+never twice, because words wrongly called missing are put in a second time.
+
+The editor draws that merge while its person types on, and the texts cannot say
+where the caret goes either: theirs after "Call Bob today." reads just as well as
+theirs in the middle of it. `UnseenWords` keeps who wrote what for each merge the
+editor may not have drawn yet, and the editor asks it (`placeOf`). The phone apps'
+editor has no such answer and goes by the texts.
+`sameSpotTyping.test.ts` runs that against the server's real merge code and
+fails if either person's sentence is cut.
+
+`apps/mobile/__tests__/unsentTypingReopen.test.ts` fails if kept words leave
+the screen or are typed over, on the web, with the browser copy, or with a
+device copy.
 
 ## A closed shared note's unsent typing is sent without opening it
 

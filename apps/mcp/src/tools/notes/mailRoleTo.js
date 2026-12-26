@@ -2,7 +2,7 @@
 // alias resolves to a name. New seats never need a change to this file.
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
-import { areasRootOf } from "./botCards.js";
+import { areasRootOf, onceFor } from "./botCards.js";
 import { botCardOf } from "./botBind.js";
 import { withTexSeats } from "../../workspaceStore/orgChart.js";
 import { seatOfPerson, texSeated } from "./personSeat.js";
@@ -30,6 +30,9 @@ export function listed(store) {
   return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries(), treeEntriesUnder: (folders) => listing.treeEntriesUnder(folders), cardLevels: true });
 }
 
+/** Said when the org chart could not be read: nothing was sent, and the same line may be sent again. */
+const CHART_BUSY = "conflict: the org chart can't be read right now, so nothing was sent. Try again in a few seconds.";
+
 /** Why a position address was refused, logged by reason (never a note's words), so a refusal can be traced. */
 function refuse(reason, role, error = null) {
   try {
@@ -37,6 +40,8 @@ function refuse(reason, role, error = null) {
   } catch {
     // Logging never breaks the answer.
   }
+  // A chart that could not be read says nothing about the seat, so it is never told as a wrong address (2026-12-24).
+  if (reason === "chart-unreadable") return { error: CHART_BUSY };
   return { error: "refused: no verified destination for this position. Check the org chart and bot card." };
 }
 
@@ -47,9 +52,9 @@ function refuse(reason, role, error = null) {
  * message in the app for about twelve seconds (SUPA-292, 2026-12-23). Null for anything but a clear answer, and the
  * whole chart is read as before to say why.
  */
-async function seatHere(store, role) {
+export async function seatHere(store, role) {
   if (typeof store.objectBots?.position !== "function") return null;
-  const answer = await store.objectBots.position("seat", { as: role }).catch(() => null);
+  const answer = await onceFor(store, `seat ${role}`, () => store.objectBots.position("seat", { as: role })).catch(() => null);
   const seat = answer?.ok === true && Number.isSafeInteger(answer.version) && answer.version >= 1 ? answer.seat : null;
   if (seat?.id !== role) return null;
   const address = "role:" + seat.id;

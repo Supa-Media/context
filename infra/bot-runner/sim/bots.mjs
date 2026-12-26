@@ -8,6 +8,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { luckOf } from "./clock.mjs";
 
 /** Tokens one turn reports, and how they are weighed as one number: a cached token costs a tenth of a fresh one. */
 export const TURN = {
@@ -25,16 +26,19 @@ export const neededFor = (thread) => (thread.kind === "work" ? weigh(TURN.helper
 
 const MAX_TURNS = 150;
 const LIMITED = "You've hit your session limit";
+/** How often the box reads whether a helper's processes are busy (`MEMORY_SAMPLE_MS` in `helperPool.mjs`). */
+const BUSY_MS = 5000;
 const isList = (answer) => Array.isArray(answer);
 const noteOf = (answer) => (isList(answer) ? answer.map((row) => row.note).filter((note) => typeof note === "string") : [String(answer?.note ?? answer)]).join(" ");
 
 /** The model's turns for one process: each takes time, counts tokens and can meet a slow or limited provider. */
-function session(world, host, kind, say, modelName) {
+function session(world, host, kind, say, modelName, backup = false) {
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   let turns = 0;
   return {
     get turns() { return turns; },
-    limited: () => host.limitedUntil > world.clock.now,
+    // The model every user gets is not on the bot's own plan, so that plan's limit does not stop it.
+    limited: () => !backup && host.limitedUntil > world.clock.now,
     async turn(low, high, attempt = null) {
       let seconds = world.random.between(low, high);
       // "Slow down": the program is turned away once or more and tries again, so every turn takes far longer.
@@ -43,7 +47,7 @@ function session(world, host, kind, say, modelName) {
       turns += 1;
       const spent = TURN[kind];
       for (const key of Object.keys(usage)) usage[key] += spent[key];
-      world.spend(kind, { tokens: weigh(spent), model: modelName, usage: spent, attempt });
+      world.spend(kind, { tokens: weigh(spent), model: modelName, usage: spent, attempt, host });
       say({ type: "assistant", message: { id: `m${turns}`, usage: spent, content: [{ type: "tool_use", id: `t${turns}`, name: kind === "wake" ? "mcp__context__fetch" : "work", input: {} }] } });
       say({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `t${turns}`, content: "done" }] } });
     },
@@ -59,6 +63,9 @@ export function stagehands(world) {
 
   /** One process's go at one piece of mail: its turns count as finished work only if it is the one that closes it. */
   const trying = (id) => ({ thread: context.find(id), finished: false });
+
+  /** The piece of work behind a row: a piece of mail, or the change a project the bot holds is on. */
+  const jobOf = (row) => context.find(row.thread) ?? context.changeOf(row.note);
 
   /** Answers every person's message on the list, one at a time; true when there was one. */
   async function answerPeople(box, model, rows) {
@@ -103,7 +110,7 @@ export function stagehands(world) {
         const recorded = status === "done" ? await box.work("verified", claim, "checked the helper's evidence") : null;
         if (recorded && !recorded.error) continue;
         if ((tries.get(claim) ?? 0) < 3 || recorded?.error) await box.work("retry", claim, "the helper stopped before it finished; carry on from its worktree");
-        else await box.work("blocked", claim, "owner", "the work can be finished", context.dayAfter(), "three helpers stopped on it");
+        else await box.work("blocked", claim, "person", "@owner", context.dayAfter(), "three helpers stopped on it");
       }
     }
     return groups.filter((group) => group.status === "running").length;
@@ -161,15 +168,14 @@ export function stagehands(world) {
 
   /** A thread's messages between two turns: it reads what came, and sends one to each other thread when the day says so. */
   function messages(box, group) {
-    const { threadMessages, helperMessages } = world.code;
-    if (!threadMessages) return;
-    seenIn(helperMessages.takeNudges(box.dir, group), "its thread read it");
+    if (!box.canMessage()) return;
+    seenIn(box.takeNudges(group), "its thread read it");
     if (!world.takeFault("message", box.host)) return;
-    for (const [, to] of threadMessages.otherThreads(box.dir, `t-${group}`).matchAll(/^(t-\d+) /gm)) {
+    for (const to of box.otherThreads(group)) {
       const words = `Scripted message from t-${group} to ${to}.`;
       const sent = world.stalled(box.host, `message to ${to}`);
       sent.words = words;
-      threadMessages.sendMessage(box.dir, `t-${group}`, to, words, clock.now);
+      box.sendMessage(group, to, words);
     }
   }
   /** Marks the messages whose words are in `text` as having arrived. */
@@ -191,6 +197,7 @@ export function stagehands(world) {
 
   async function helper(box, child, input) {
     const { host } = box;
+    world.helperStarted(host);
     const model = session(world, host, "helper", (event) => child.say(event), child.scope.env.MODEL);
     const group = Number(/for group (\d+):/.exec(input)?.[1] ?? 0);
     const tasks = JSON.parse(input.slice(input.indexOf("\n[", input.indexOf(`for group ${group}:`)) + 1).split("\n")[0]);
@@ -199,9 +206,11 @@ export function stagehands(world) {
       return 1;
     }
     if (!conversation(box, child.scope.env, input)) return 1;
-    for (const thread of tasks.map((task) => context.find(task.thread)).filter(Boolean)) {
+    for (const thread of tasks.map(jobOf).filter(Boolean)) {
       context.read(thread.id);
       thread.workers.add(child);
+      // A silent helper that went with its box is dealt with once its work is taken up again.
+      for (const stall of world.stalls) if (stall.on === thread.id && !stall.child.scope.alive) stall.noticed("started again");
       const attempt = trying(thread.id);
       if (thread.kind !== "work") {
         await model.turn(15, 40, attempt);
@@ -211,20 +220,27 @@ export function stagehands(world) {
       while (thread.left > 0) {
         messages(box, group);
         if (world.takeFault("hang", host)) {
-          const stall = world.stalled(host, `helper ${group}`);
+          const stall = Object.assign(world.stalled(host, `helper ${group}`), { on: thread.id, child });
           child.silent = true;
           child.onDie = () => stall.noticed("stopped");
           return hang();
         }
         if (thread.heavy > 0 && thread.left <= thread.heavy) {
-          // One long silent command, such as a full test run.
-          await box.withHeavySlot(() => clock.sleep(thread.left * 60_000));
+          // One long silent command, such as a full test run. Its processes are busy, which counts as progress
+          // (`sampleHelpers`); waiting for the slot does not.
+          await box.withHeavySlot(async () => {
+            for (const end = clock.now + thread.left * 60_000; clock.now < end;) {
+              await clock.sleep(Math.min(BUSY_MS, end - clock.now));
+              child.thread?.progress();
+            }
+          });
           thread.left = 0;
         } else {
           await model.turn(HELPER_TURN_SECONDS * 0.7, HELPER_TURN_SECONDS * 1.3, attempt);
           thread.left -= HELPER_TURN_SECONDS / 60;
         }
       }
+      if (thread.held) child.thread?.opened?.(`example/project#${Number(thread.id.slice(2))}`);
       attempt.finished = context.answer(thread.id, host.bot.mail, "helper");
     }
     model.end("Did the work and replied in its thread.");
@@ -247,35 +263,48 @@ export function stagehands(world) {
     return 0;
   }
 
-  /**
-   * One wake of a coordinator (`coordinator.mjs`): reads what the loop wrote for it, answers people, settles threads
-   * that ended, starts the waiting work and ends its turn. It acts only through the real thread tools.
-   */
-  async function wake(box, child, input) {
-    const model = session(world, box.host, "wake", (event) => child.say(event), child.scope.env.MODEL);
-    child.say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
-    if (model.limited()) {
-      model.end(LIMITED, { is_error: true });
-      return 1;
-    }
-    if (world.takeFault("hang-main", box.host)) {
-      const stall = world.stalled(box.host, "coordinator turn");
-      child.onDie = () => stall.noticed("cut off");
-      return hang();
-    }
+  /** One wake of the box coordinator (`coordinator.mjs`): what the loop wrote for it, and the real thread tools. */
+  function wake(box, child, input) {
     const work = async (args) => {
       const answer = await box.work(...args);
       return answer?.error ? { ok: false, error: answer.hint } : { ok: true, out: typeof answer === "string" ? answer : JSON.stringify(answer) };
     };
-    const used = (name) => child.say({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
-    const tool = (name, args) => (used("mcp__threads__" + name), world.code.coordinatorTools.callTool(name, args, { dir: box.dir, env: child.scope.env, work, gh: async () => ({ ok: false, error: "no GitHub here" }) }));
     const [people = "", rest = ""] = input.split(/\nYour threads:|\nYou have no threads\./);
     const rows = (text) => text.split("\n").filter((line) => line.startsWith("- {")).map((line) => JSON.parse(line.slice(2)));
-    const tries = (box.host.tries ??= new Map());
+    return turn({
+      host: box.host, say: (event) => child.say(event), modelName: child.scope.env.MODEL, onCut: (told) => { child.onDie = told; }, text: input,
+      people: rows(people), waiting: rows(rest),
+      ended: [...rest.matchAll(/^- (t-\d+) "[^"]*": (\w+).*Ended: settle it now/gm)].map(([, id, state]) => ({ id, state })),
+      quiet: [...input.matchAll(/^- Thread (t-\d+) has been quiet/gm)].map(([, id]) => id),
+      free: Number(/\((\d+) thread slots? free\)/.exec(rest)?.[1] ?? 0),
+      callTool: (name, args) => world.code.coordinatorTools.callTool(name, args, { dir: box.dir, env: child.scope.env, work, gh: async () => ({ ok: false, error: "no GitHub here" }) }),
+    });
+  }
 
-    seenIn(input, "its coordinator read it");
+  /**
+   * One turn of a bot's main chat, whichever orchestrator gave it: answers people, settles threads that ended, stops
+   * quiet ones, starts the waiting work and ends its turn. It acts only through the thread tools it is handed, so two
+   * orchestrators are scored on the same decisions. `text` is all it was told; `onCut` takes what to do if it is stopped.
+   */
+  async function turn({ host, say, modelName, backup = false, onCut, text, people, waiting, ended, quiet, free, callTool }) {
+    const model = session(world, host, "wake", say, modelName, backup);
+    say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
+    if (model.limited()) {
+      model.end(LIMITED, { is_error: true });
+      return 1;
+    }
+    if (world.takeFault("hang-main", host)) {
+      const stall = world.stalled(host, "coordinator turn");
+      onCut(() => stall.noticed("cut off"));
+      return hang();
+    }
+    const used = (name) => say({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
+    const tool = (name, args) => (used("mcp__threads__" + name), callTool(name, args));
+    const tries = (host.tries ??= new Map());
+
+    seenIn(text, "its coordinator read it");
     await model.turn(4, 9);
-    for (const row of rows(people)) {
+    for (const row of people) {
       context.read(row.thread);
       const attempt = trying(row.thread);
       await model.turn(6, 12, attempt);
@@ -286,33 +315,31 @@ export function stagehands(world) {
         if (old) await tool("resume_thread", { thread: old.id, message: "The person asks for one more change." });
       }
       used("mcp__context__write");
-      attempt.finished = context.answer(row.thread, box.bot.mail, "coordinator");
+      attempt.finished = context.answer(row.thread, host.bot.mail, "coordinator");
     }
-    const ended = [...rest.matchAll(/^- (t-\d+) "[^"]*": (\w+).*Ended: settle it now/gm)];
-    const quiet = [...input.matchAll(/^- Thread (t-\d+) has been quiet/gm)];
-    const waiting = rows(rest);
-    const free = /\((\d+) thread slots? free\)/.exec(rest);
     if (ended.length + quiet.length + waiting.length > 0) await model.turn(4, 10);
-    for (const [, thread] of quiet) await tool("stop_thread", { thread });
+    for (const thread of quiet) await tool("stop_thread", { thread });
     const listed = ended.length ? await tool("check_work", {}) : null; // refused once a stopped run's folder is gone
     const reports = listed?.ok ? JSON.parse(listed.text).threads : [];
-    for (const [, id, state] of ended) {
+    for (const { id, state } of ended) {
       const { keys = [] } = reports.find((each) => each.id === id) ?? {};
       if (state !== "failed") await tool("finish_thread", { thread: id, evidence: "checked the thread's report" });
       else if (keys.every((key) => (tries.get(key) ?? 0) < 3)) {
         for (const key of keys) tries.set(key, (tries.get(key) ?? 0) + 1);
         await tool("restart_thread", { thread: id, change: "The last thread stopped before it finished; carry on from its worktree." });
-      } else for (const key of keys) await tool("settle_work", { key, outcome: "blocked", evidence: "three threads stopped on it", waits_on: "owner", until: "the work can be finished", deadline: context.dayAfter() });
+      } else for (const key of keys) await tool("settle_work", { key, outcome: "blocked", evidence: "three threads stopped on it", waits_on: "person", which: "@owner", deadline: context.dayAfter() });
     }
-    const job = (row) => context.find(row.thread);
+    const job = jobOf;
+    // With `starts` under 1 it takes only that share of the work by itself, however often it is shown the rest.
+    const takes = (row) => world.starts >= 1 || luckOf(`${world.seed} starts ${job(row)?.id}`).next() < world.starts;
     const quick = waiting.filter((row) => job(row)?.kind !== "work").slice(0, 6);
     const starts = [...(quick.length ? [{ name: "Answer the bots' questions", description: "Questions from other bots.", size: "small", keys: quick.map((row) => row.key) }] : []),
-      ...waiting.filter((row) => job(row)?.kind === "work").map((row) => ({ name: "Do the work asked for", description: "One piece of the day's work.", size: job(row).size, keys: [row.key] }))];
-    for (const start of starts.slice(0, Number(free?.[1] ?? 0))) await tool("start_thread", { ...start, brief: "Do what the ask says and reply in its thread." });
+      ...waiting.filter((row) => job(row)?.kind === "work" && !row.with && takes(row)).map((row) => ({ name: "Do the work asked for", description: "One piece of the day's work.", size: job(row).size, keys: [row.key] }))];
+    for (const start of starts.slice(0, free)) await tool("start_thread", { ...start, brief: "Do what the ask says and reply in its thread." });
     await model.turn(3, 6);
     model.end("Answered who was waiting and handed out the work.");
     return 0;
   }
 
-  return { main, wake, helper, reply };
+  return { main, wake, turn, helper, reply };
 }

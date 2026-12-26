@@ -29,6 +29,8 @@
  * the same shape as `consoleVisibility.test.ts` pinning the console's tier
  * logic against `scopeForRole`.
  *
+ * Rewriting a note's links after a move is `linkRewrite.ts`, beside this file.
+ *
  * Everything below is a port, not a redesign. **Read the gateway's file for the
  * reasoning** — why the three target styles are preserved rather than
  * normalised, why a bare link is only rewritten when one note answers to the
@@ -59,17 +61,6 @@ export interface Link {
 
 /** The three shapes a target can be written in. */
 export type LinkStyle = "relative" | "rooted" | "bare";
-
-export interface RewriteOptions {
-  /** Where the referring note was when its links were written. */
-  fromPath: string;
-  /** Where the referring note is now — the same string if it did not move. */
-  toPath: string;
-  /** Every moved note, old path to new. */
-  renames: ReadonlyMap<string, string>;
-  /** Basename to every path carrying it, for bare links. See `indexByName`. */
-  byName?: ReadonlyMap<string, string[]>;
-}
 
 /* ------------------------------- scanning -------------------------------- */
 
@@ -352,7 +343,7 @@ function isExternal(target: string): boolean {
  * untouched: where somebody was pointing *inside* a note is not something a
  * move knows anything about.
  */
-function splitAnchor(target: string): { file: string; anchor: string } {
+export function splitAnchor(target: string): { file: string; anchor: string } {
   const hash = target.indexOf("#");
   if (hash === -1) return { file: target, anchor: "" };
   return { file: target.slice(0, hash), anchor: target.slice(hash) };
@@ -493,17 +484,17 @@ export function expressLink(
   if (style === "bare") {
     file = targetPath.slice(targetPath.lastIndexOf("/") + 1);
   } else if (style === "rooted") {
-    file = targetPath;
+    // `/index.md` keeps its slash: without it a top-level note's path is a bare name, which another note can carry.
+    file = written.startsWith("/") ? `/${targetPath}` : targetPath;
   } else {
     const relative = relativePath(dirOf(referrerPath), targetPath);
     /*
       Two notes in the same folder produce a bare relative path, which would
       read as a *bare* link on the way back in and resolve by name instead of by
-      position. `./` is what keeps that round trip honest, and is also kept when
-      the person wrote one.
+      position, and one in a folder beside it (`sub/a.md`) would read as a path
+      from the root. `./` is what keeps that round trip honest.
     */
-    const needsDot = !relative.startsWith("..") && (!relative.includes("/") || written.startsWith("./"));
-    file = needsDot ? `./${relative}` : relative;
+    file = relative.startsWith("../") ? relative : `./${relative}`;
   }
 
   if (link.kind === "wiki") return `${file.replace(/\.md$/, "")}${anchor}`;
@@ -511,72 +502,19 @@ export function expressLink(
 }
 
 /**
- * Percent-encode the characters that would end an inline link early.
+ * Percent-encode the characters that would end an inline link early or be read back as something else.
  *
  * Not `encodeURIComponent`, which would eat the slashes that make it a path.
- * Spaces, parentheses and angle brackets are the ones that actually break the
- * grammar; everything else in a bucket path is already safe.
+ * Spaces of any kind, parentheses and angle brackets break the grammar; a `#`
+ * in a name would start an anchor, and a `%` would be decoded. `file` is a path, never
+ * text already encoded, so nothing is encoded twice.
  */
 function encodeTarget(file: string): string {
-  return file.replace(/[ ()<>]/g, (character: string) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  // `encodeURIComponent` leaves parentheses as they are.
+  return file.replace(/[%#\s()<>]/g, (character: string) => (character === "(" ? "%28" : character === ")" ? "%29" : encodeURIComponent(character)));
 }
 
-/* -------------------------------- rewrite -------------------------------- */
-
-/**
- * Rewrite every link in one note so it still points where it pointed.
- *
- * `fromPath` is where the note was when its links were written and `toPath` is
- * where it is now — the same string for a note that did not itself move.
- * **Both are needed even when they are equal**, and when they differ this is
- * the whole job: a note carried along by a folder move keeps every link it had,
- * and every relative one of them now needs a different number of `../`.
- *
- * `renames` maps a moved note's old path to its new one. A link resolving to a
- * path that is not in it is still re-expressed when the *referrer* moved, and
- * otherwise left byte-identical.
- *
- * Returns `null` when nothing changed, so a caller can skip the write rather
- * than stamp a new etag and a `.history/` entry on an unchanged file — and
- * otherwise the new text with the number of targets it moved, because the count
- * is what a move reports back and deriving it by diffing afterwards would be a
- * second, disagreeing implementation of "what changed".
- */
-export function rewriteLinks(
-  text: string,
-  { fromPath, toPath, renames, byName }: RewriteOptions,
-): { text: string; changed: number } | null {
-  const links = parseLinks(text);
-  if (links.length === 0) return null;
-
-  let out = "";
-  let cursor = 0;
-  let changed = 0;
-
-  for (const link of links) {
-    const resolved = resolveLink(link, fromPath, byName, { strict: true });
-    if (resolved === null) continue;
-    const destination = renames.get(resolved) ?? resolved;
-    // The referrer stayed put and the target stayed put: nothing to say.
-    if (destination === resolved && fromPath === toPath) continue;
-    /*
-      A bare name resolves by name wherever the referrer lives, so a target
-      that stayed put needs nothing however far the referrer moved — and
-      re-expressing it would rewrite `[[Eve]]` to `[[eve]]`, the file's own
-      spelling, which is a change nobody asked for. See `looselyNamed`.
-    */
-    if (destination === resolved && link.kind === "wiki" && styleOf(splitAnchor(link.target.trim()).file) === "bare") continue;
-
-    const replacement = expressLink(link, toPath, destination);
-    if (replacement === link.target) continue;
-
-    out += text.slice(cursor, link.start) + replacement;
-    cursor = link.end;
-    changed += 1;
-  }
-
-  return changed === 0 ? null : { text: out + text.slice(cursor), changed };
-}
+/* --------------------------------- names --------------------------------- */
 
 /**
  * The notes a bare name matches when no basename matches it exactly: the same
@@ -635,7 +573,8 @@ function nearestNamed(candidates: readonly string[], fromPath: string): string |
   return tied ? null : best;
 }
 
-function looseName(name: string): string {
+/** A name with case, spaces, underscores and hyphens set aside: two names equal here are one name to a link. */
+export function looseName(name: string): string {
   return name.trim().toLowerCase().replace(/[\s_-]+/g, "-");
 }
 

@@ -4,7 +4,7 @@
  * grouped. Each group head is `GroupHead` (the Board's own); each project is a
  * `FolderRow` called by its note's heading (its file name when it has none:
  * Steve Jobs, 2026-12-05) and ending in its health words, owner and
- * "N days ago".
+ * assignee.
  *
  * A project is dragged by its row: grouped by priority, dropped anywhere in a
  * group it takes that group's priority; grouped otherwise, dropped on a head or
@@ -17,8 +17,8 @@
  * nothing like the mock"): count chips over the list (active, in progress,
  * to do, need attention, no priority; each one filters), then a table of
  * compact rows: its priority (P0 and P1 only), the short name, its health
- * words (the Board card's, `cardStatus`), the owner, Updated ("today", "3d")
- * and Links (the pull requests the project's `prs:` line names).
+ * words (the Board card's, `cardStatus`), the owner, the assignee (in
+ * place of the mock's Updated: Dev2, 2026-12-26) and Links (the pull requests the project's `prs:` line names).
  */
 
 import type { FolderListSource } from "../../listBlock/model";
@@ -46,7 +46,6 @@ import { ownerLabel, type OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
 import {
   areaLabelOf,
-  daysAgo,
   filterProjects,
   foldLowPriorities,
   formatStatusLabel,
@@ -67,7 +66,7 @@ import { useDerivedProjectItems } from "./useDerivedProjectItems";
 import { planGroupDrop, runGroupDrop } from "./dropPlans";
 import { prUrl, type PrWritten } from "./prState";
 import { COLUMNS, MID_NAME_MIN, RANKED_COLUMNS, RankedLinks, RankedTrail, type ListDensity } from "./RankedTrail";
-import { ownersOf, priorityOf, priorityWord } from "../taskProps";
+import { assigneeOf, ownersOf, priorityOf, priorityWord } from "../taskProps";
 import { projectAreaTag } from "../areas/areaProjects";
 import { useCardLifecycle, type CardLifecycle } from "./CardSteps";
 import { cardStatus } from "./cardStatus";
@@ -77,7 +76,7 @@ export const NARROW_BELOW = 880;
 /**
  * The List draws by its own width, not the page's (Dev2, 2026-12-07: with the panel open in a laptop window the
  * names were squeezed to nothing and "12 PRs" ran past the panel's rule): from `WIDE_FROM` the mock's full table,
- * from `MID_FROM` a row of priority, name, health words, face, Updated and Links, and under it the phone's row.
+ * from `MID_FROM` a row of priority, name, health words and the owner's and assignee's faces, and under it the phone's row.
  */
 export const WIDE_FROM = 760;
 export const MID_FROM = 520;
@@ -87,6 +86,8 @@ export function densityOf(width: number): ListDensity {
 }
 /** A name's width at its widest; longer names wrap or are cut. */
 export const NAME_WIDTH = 360;
+/** The widest a row's status word is drawn. */
+export const STATUS_MAX = 160;
 export { COLUMNS };
 /** A wide page's List keeps this much: its priority and name, and the columns after it. */
 export const RANKED_WIDTH = NAME_WIDTH + 620;
@@ -359,10 +360,8 @@ export function sortedItems(items: readonly FolderItem[], sorted: Sorted | null,
       ? projectName(item).toLowerCase()
       : sorted.key === "owner"
         ? (ownersOf(item.properties)[0]?.toLowerCase() ?? null)
-        : sorted.key === "updated"
-          ? item.updatedAt === null
-            ? null
-            : -item.updatedAt
+        : sorted.key === "assignee"
+          ? (assigneeOf(item.properties)?.toLowerCase() ?? null)
           : HEALTH_ORDER[healthOf(item, now).tone];
   const way = sorted.dir === "asc" ? 1 : -1;
   return [...items].sort((a, b) => {
@@ -493,7 +492,6 @@ function RankedRow({
   const trail = (
     <RankedTrail
       item={item}
-      now={now}
       density={density}
       done={done}
       health={health}
@@ -521,18 +519,19 @@ function RankedRow({
   const showStep = lifecycleSource !== undefined && !narrow;
   const titleAfter =
     statusLabel !== "" || showStep ? (
-      <View style={styles.titleAfter}>
+      <>
         {statusLabel !== "" ? (
           <Text variant="meta" style={styles.statusLabel} numberOfLines={1} testID="projects-status">
             {statusLabel}
           </Text>
         ) : null}
         {showStep ? <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> : null}
-      </View>
+      </>
     ) : undefined;
-  // Said whole, since the row is one button: where it stands, whose it is and when it last changed.
+  // Said whole, since the row is one button: where it stands, whose it is and whose turn it is.
   const owner = ownersOf(item.properties)[0];
-  const spoken = [projectName(item), statusLabel, done && statusLabel !== "" ? "" : health.words, owner === undefined ? "" : ownerLabel(owners, owner), item.updatedAt === null ? "" : `updated ${daysAgo(item.updatedAt, now)}`]
+  const assignee = assigneeOf(item.properties);
+  const spoken = [projectName(item), statusLabel, done && statusLabel !== "" ? "" : health.words, owner === undefined ? "" : ownerLabel(owners, owner), assignee === undefined ? "" : `assigned to ${ownerLabel(owners, assignee)}`]
     .filter((each) => each !== "")
     .join(", ");
   return (
@@ -550,7 +549,7 @@ function RankedRow({
                 ) : (
                   <>
                     {done ? "" : `${health.words} · `}
-                    <Text variant="treeMeta" testID="projects-status">
+                    <Text variant="meta" testID="projects-status">
                       {statusLabel}
                     </Text>
                   </>
@@ -617,8 +616,7 @@ const makeStyles = (colors: Colors) =>
     // The scroll cuts what is past its edges, so it holds the room a thumb has round a word.
     chipScroll: { marginLeft: -6, marginVertical: -7, flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: space.x2 },
-    // What the name leaves of its column, and no more: a long step ends in an ellipsis. It once kept its full width and
-    // ran under the health words (Seyi, 2026-12-23).
-    titleAfter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minWidth: 0, overflow: "hidden" },
-    statusLabel: { color: colors.chromeMuted, flexShrink: 0 },
+    // Always whole: beside a long name the step goes first (`RowStep`), then the name is cut, and never this (A-H27).
+    // Up to a width no usual status reaches: a sentence written as a status ends in "…" and leaves the name its room (A-P40).
+    statusLabel: { color: colors.chromeMuted, flexShrink: 0, maxWidth: STATUS_MAX },
   });

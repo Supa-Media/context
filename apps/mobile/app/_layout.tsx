@@ -3,12 +3,13 @@ import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { SupaConvexProvider } from "@supa-media/core/providers";
 import { ErrorBoundary } from "../features/app/ErrorBoundary";
 import { Observability } from "../features/observability/Observability";
 import { noteNobodySignedIn } from "../features/observability/client";
+import { timeConvex } from "../features/observability/timing/requests";
 import { RootShellTitleBand } from "../features/app/ShellTitleBandView";
 import { holdSplash, releaseSplash } from "../features/app/splash";
+import { AccountConnection } from "../features/auth/AccountConnection";
 import { shouldHandleCodeHere } from "../features/auth/handleCode";
 import { useSignInDevice } from "../features/auth/useSignInDevice";
 // Kept before the first link push replaces the URL: where this browser first came from (`firstTouch.ts`).
@@ -16,15 +17,19 @@ import "../features/auth/firstTouch";
 // Before the router first draws, which is when it starts its record of steps.
 import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
+import { HoverLabel } from "../features/design/components/HoverLabel";
+import { listenForHoverNames } from "../features/design/hoverNames";
+import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
 import { useColors, useScheme } from "../features/design/theme";
-import { useConvexAuth } from "convex/react";
-import { useEffect, useState } from "react";
+import { useConvex, useConvexAuth } from "convex/react";
+import { useEffect, useMemo, useState } from "react";
 import { appearanceLoaded } from "../features/design/appearance";
 import { useAccountAppearanceSync } from "../features/design/useAccountAppearanceSync";
 import { useSpellingSync } from "../features/console/files/spelling/useSpellingSync";
 import { SiteRoot } from "../features/site/SiteRoot";
 import { EmailProofHost } from "../features/account/EmailProofDialog";
+import { AlertTaps } from "../features/notifications/alerts/AlertTaps";
 import { RenderLanding } from "../features/renderPage/RenderPassScreen";
 import { siteHostname } from "../features/site/host";
 
@@ -34,7 +39,7 @@ const SITE_HOSTNAME = siteHostname();
 /**
  * Root layout for Context.
  *
- * `SupaConvexProvider` provides both the Convex client and auth context
+ * `AccountConnection` provides both the Convex client and auth context
  * (it wraps @convex-dev/auth's ConvexAuthProvider with platform-aware secure
  * token storage). Route groups under `(app)` and `(auth)` handle gating.
  *
@@ -56,6 +61,8 @@ const SITE_HOSTNAME = siteHostname();
  * message and no way back. See `features/app/ErrorBoundary.tsx`.
  */
 ensureFontsLoaded();
+listenForLinkKeys();
+listenForHoverNames();
 
 /*
   Before anything renders, and beside the fonts for the same reason: what both
@@ -97,13 +104,13 @@ export default function RootLayout() {
             The console owns that question: `useUnsavedGuard` prompts only for
             a conflict or a failed save, and flushes everything else.
           */}
-            <SupaConvexProvider
+            <AccountConnection
               url={process.env.EXPO_PUBLIC_CONVEX_URL}
               shouldHandleCode={shouldHandleCodeHere}
               unsavedChangesWarning={false}
             >
               <AppGround />
-            </SupaConvexProvider>
+            </AccountConnection>
           </SafeAreaProvider>
         </KeyboardProvider>
     </Observability>
@@ -121,6 +128,9 @@ export default function RootLayout() {
 function AppGround() {
   const colors = useColors();
   const scheme = useScheme();
+  const client = useConvex();
+  // Before any route draws, so its first calls are timed; a client is only ever timed once.
+  useMemo(() => timeConvex(client), [client]);
   useAccountAppearanceSync();
   useSignInDevice(); // which device this session signed in from (sign-in alerts, SUPA-5)
   // The note editor's spelling settings and added words, from the account.
@@ -206,8 +216,12 @@ function AppGround() {
                 <Slot />
                 {/* "Check it's you" for big changes, from any screen. See `features/account/emailProofGate.ts`. */}
                 <EmailProofHost />
+                {/* A tapped phone alert opens its thread, signed in or not. Nothing in a browser. */}
+                <AlertTaps />
                 {/* The page-picture browser's landing page says it is drawn. See `features/renderPage/renderPass.ts`. */}
                 <RenderLanding />
+                {/* What an icon button does, while the pointer rests on it. See `features/design/hoverNames.ts`. */}
+                <HoverLabel />
               </>
             )}
           </ErrorBoundary>

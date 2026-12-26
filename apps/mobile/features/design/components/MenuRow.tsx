@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type Role } from "react-native";
 import type { MenuItem } from "../../console/files/menu";
-import { fonts, pointerType, radii, space } from "../tokens";
+import { fonts, pointerType, radii, space, touchType } from "../tokens";
 import { DETAIL_BLOCK, GROUP_NAME_HEIGHT, ICON_BLOCK, ICON_SIZE, PADDING_X, ROW_HEIGHT, ROW_REACH, SEPARATOR_BLOCK, TITLE_LINE, TOUCH_ROW_MIN_HEIGHT } from "./menuGeometry";
 import { menuIcon } from "./menuIcons";
 import { useColors, useThemedStyles, type Colors } from "../theme";
@@ -45,10 +45,12 @@ import { Text } from "./Text";
  * the two are only valid together — a `menuitemradio` with no state and a
  * `menuitem` with one are each invalid ARIA.
  */
-function roleFor(checked: boolean | undefined): {
+function roleFor(checked: boolean | undefined, option: boolean): {
   role: Role;
   "aria-checked"?: boolean;
+  "aria-selected"?: boolean;
 } {
+  if (option) return { role: "option", "aria-selected": checked === true };
   if (checked === undefined) return { role: "menuitem" };
   return { role: "menuitemradio" as Role, "aria-checked": checked };
 }
@@ -70,6 +72,7 @@ export function Row({
   checked,
   disabled = false,
   focused = false,
+  option = false,
   onActivate,
   onHover,
   testID,
@@ -107,6 +110,8 @@ export function Row({
    */
   disabled?: boolean;
   focused?: boolean;
+  /** One of the results under a search field, not an act of a menu. */
+  option?: boolean;
   onActivate: () => void;
   onHover?: () => void;
   /** `MenuItem.testID`, or the `menu-item-<id>` default. */
@@ -122,7 +127,7 @@ export function Row({
 
   return (
     <Pressable
-      {...roleFor(checked)}
+      {...roleFor(checked, option)}
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID ?? `menu-item-${id}`}
       aria-disabled={disabled || undefined}
@@ -141,8 +146,8 @@ export function Row({
         One column, so a detail line stacks under its label instead of sitting
         beside it and pushing the chord and the chevron off the edge.
       */}
-      <View style={styles.labelColumn} testID={`menu-labels-${id}`}>
-        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={checked === true ? styles.picked : undefined}>
+      <View style={[styles.labelColumn, checked === true && styles.pickedColumn]} testID={`menu-labels-${id}`}>
+        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={[styles.held, checked === true && styles.pickedReach]}>
           <Text
             variant={touch ? "treeTouch" : "tree"}
             numberOfLines={1}
@@ -153,7 +158,7 @@ export function Row({
           </Text>
         </SketchBox>
         {detail === undefined ? null : (
-          <Text variant="treeMeta" numberOfLines={2} testID={`menu-detail-${id}`}>
+          <Text variant="treeMeta" numberOfLines={2} style={checked === true && styles.pickedReach} testID={`menu-detail-${id}`}>
             {detail}
           </Text>
         )}
@@ -170,19 +175,19 @@ export function Row({
       )}
       {!submenu ? null : (
         <View style={styles.chevron}>
-          <Icon name="chevronRight" size={16} />
+          <Icon name="chevronRight" size={16} color={touch ? colors.muted : undefined} />
         </View>
       )}
     </Pressable>
   );
 }
 
-/** What the menu is about, above its rows. */
-export function MenuHeading({ title, detail }: { title: string; detail?: string }) {
+/** What the menu is about, above its rows: a little over the size of a row's words, never a page title. */
+export function MenuHeading({ title, detail, touch }: { title: string; detail?: string; touch: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.heading}>
-      <Text numberOfLines={1} role="heading" aria-level={2} testID="menu-title" style={styles.title}>
+      <Text numberOfLines={1} role="heading" aria-level={2} testID="menu-title" style={[styles.title, touch && styles.titleTouch]}>
         {title}
       </Text>
       {detail === undefined ? null : (
@@ -222,7 +227,8 @@ export function ItemRow({
   const styles = useThemedStyles(makeStyles);
   if (item.groupName === true) {
     return (
-      <View style={styles.groupName} testID={`menu-item-${item.id}`}>
+      <View style={[styles.groupName, item.leading !== undefined && styles.groupMark]} testID={`menu-item-${item.id}`}>
+        {item.leading}
         <Text variant="treeMeta" numberOfLines={1}>
           {item.label}
         </Text>
@@ -254,7 +260,7 @@ export function ItemRow({
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: PADDING_X },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PADDING_X },
   rowTouch: { minHeight: TOUCH_ROW_MIN_HEIGHT, paddingVertical: space.x2 },
   rule: { position: "absolute", top: 0, right: PADDING_X, height: 1, backgroundColor: colors.line },
   /** Hover and keyboard focus are the same state, on purpose: there is one lit row at a time whichever device moved it. */
@@ -263,7 +269,14 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   label: { flexShrink: 1, color: colors.text },
   /** The label and its detail, stacked. */
   labelColumn: { flexShrink: 1, gap: 2, justifyContent: "center", alignItems: "flex-start" },
-  picked: { paddingHorizontal: 6, marginHorizontal: -6 },
+  /** A long name stops at the row and ends in "…", never past the menu. */
+  held: { maxWidth: "100%" },
+  /**
+   * The highlighter stands 6 outside the words, and the column makes the room for it. With the reach taken out of the
+   * box itself, `held` measured it against a column 12 too narrow, and a short name was cut with the row empty beside it.
+   */
+  pickedColumn: { marginHorizontal: -6 },
+  pickedReach: { paddingHorizontal: 6 },
   pickedLabel: { color: colors.pickInk, fontWeight: "600" },
   dangerLabel: { color: colors.crit },
   /** Present but unavailable. See `MenuItem.disabled`. */
@@ -273,6 +286,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   value: { marginLeft: "auto", flexShrink: 1, maxWidth: "50%", color: colors.muted, textAlign: "right" },
   chevron: { marginLeft: "auto" },
   groupName: { height: GROUP_NAME_HEIGHT, justifyContent: "center", paddingHorizontal: PADDING_X },
+  groupMark: { flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: space.x2 },
   heading: { paddingHorizontal: PADDING_X, paddingTop: space.x2, paddingBottom: 6 },
-  title: { fontFamily: fonts.reading, fontSize: pointerType.h3, lineHeight: TITLE_LINE, fontWeight: "600", color: colors.text },
+  title: { fontFamily: fonts.reading, fontSize: pointerType.lede, lineHeight: TITLE_LINE, fontWeight: "600", color: colors.text },
+  titleTouch: { fontSize: touchType.ui },
 });

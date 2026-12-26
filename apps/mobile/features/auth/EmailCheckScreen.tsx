@@ -1,26 +1,21 @@
 import { useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useAction } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../design/components/Button";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
-import { TextLink } from "../design/components/TextLink";
-import { fonts, layout, leading, pointerType as t, space, tracking } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { SettingsRow } from "../console/settings/rows/SettingsRow";
+import { FlowButton, FlowField, FlowFields, FlowGroup, FlowPage } from "../flow/Flow";
+import { FlowEnd } from "../flow/FlowEnd";
+import { forgetSavedCopies } from "../offline/forget";
+import { joinedMover } from "../offline/moveFiled";
 import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser } from "../observability/client";
 import { confirmError, startError } from "../console/settings/panels/signInEmails";
-import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
+import { OTP_LENGTH } from "./CodeBoxes";
+import { CodeStep } from "./CodeStep";
 
 export const EMAIL_CHECK_TITLE = "What's your email?";
-export const EMAIL_CHECK_WHY =
-  "It becomes your main email on Context: invitations go to it, and it gets you back in if you lose your phone. We'll send it a code to check it's yours.";
-/** The backup email is optional and lives in Settings › Account (Dev2, 2026-10-12). */
-export const EMAIL_CHECK_BACKUP = "You can add a backup email any time in Settings › Account.";
 
 /**
  * Asked once of an account a phone made (a number staff let in from the
@@ -36,8 +31,6 @@ export const EMAIL_CHECK_BACKUP = "You can add a backup email any time in Settin
  * the phone to land there.
  */
 export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {}) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   const { signOut } = useAuthActions();
   const startAdd = useAction(api.functions.signInEmails.startAddEmail);
@@ -46,6 +39,8 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  /** When the last code really went, for "just now". */
+  const [sentAt, setSentAt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
@@ -59,6 +54,7 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
       setError(startError(result.status));
       if (result.status === "sent" && result.email !== undefined) {
         setSentTo(result.email);
+        setSentAt(Date.now());
         setCode("");
       }
     } catch {
@@ -73,7 +69,9 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
     setBusy(true);
     setError(null);
     try {
+      const move = joinedMover();
       const result = await confirmAdd({ code: value });
+      await move(result.account);
       setError(confirmError(result.status));
       if (result.status === "moved") setMoved(true);
       else if (result.status !== "added") setCode("");
@@ -86,6 +84,7 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
 
   const signInAgain = () => {
     void (async () => {
+      await forgetSavedCopies();
       await signOut();
       // Anything asked for while signing out went with it.
       forgetConsoleGrants();
@@ -94,162 +93,77 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
     })();
   };
 
-  const spinner = busy ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  if (moved) {
+    return (
+      <FlowEnd icon="person" title="Welcome back" testID="email-check" action={{ label: "Sign in again", onPress: signInAgain, testID: "email-check-sign-in" }}>
+        {`${sentTo} already had a Context account, so your phone is on it now. Sign in again with your phone to open it.`}
+      </FlowEnd>
+    );
+  }
+
+  if (sentTo !== null) {
+    return (
+      <CodeStep
+        way="email"
+        sentTo={sentTo}
+        sentAt={sentAt}
+        code={code}
+        onCode={setCode}
+        onCheck={(digits) => void confirm(digits)}
+        onResend={() => void send()}
+        onBack={() => {
+          setSentTo(null);
+          setCode("");
+          setError(null);
+        }}
+        busy={busy}
+        error={error}
+        testID="email-check"
+      />
+    );
+  }
 
   return (
-    <View style={styles.ground}>
-      <CenteredScroll testID="email-check">
-        <View style={styles.form}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
+    <FlowPage
+      title={EMAIL_CHECK_TITLE}
+      testID="email-check"
+      foot={
+        <>
+          {onUseGmail ? <FlowButton label="Connect Gmail" accessibilityLabel="Connect Gmail instead" onPress={onUseGmail} testID="email-check-use-gmail" /> : null}
+          <FlowButton
+            kind="primary"
+            label={busy ? "Sending…" : "Email me a code"}
+            disabled={busy || email.trim() === ""}
+            onPress={() => void send()}
+            testID="email-check-send"
+          />
+        </>
+      }
+    >
+      <FlowGroup>
+        <SettingsRow icon="mail" title="Your main email on Context" value="Invitations go to it" />
+        <SettingsRow icon="key" title="Gets you back in if you lose your phone" value="You can add a backup in Settings › Account" wrap />
+      </FlowGroup>
+      <FlowFields>
+        <FlowField
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="you@example.com"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          autoComplete="email"
+          editable={!busy}
+          onSubmitEditing={() => void send()}
+          testID="email-check-address"
+        />
+        {error ? (
+          <Text variant="error" role="alert">
+            {error}
           </Text>
-          {moved ? (
-            <>
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                Welcome back.
-              </Text>
-              <Text variant="rowSub" style={styles.body}>
-                <Text style={styles.strong}>{sentTo}</Text> already had a Context account, so your phone is on it now.
-                Sign in again with your phone to open it.
-              </Text>
-              <View style={styles.primaryRow}>
-                <Button label="Sign in again" variant="accent" onPress={signInAgain} testID="email-check-sign-in" />
-              </View>
-            </>
-          ) : sentTo === null ? (
-            <>
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                {EMAIL_CHECK_TITLE}
-              </Text>
-              <Text variant="rowSub" style={styles.body}>
-                {EMAIL_CHECK_WHY}
-              </Text>
-              {onUseGmail ? null : (
-                <Text variant="foot" style={styles.backup}>
-                  {EMAIL_CHECK_BACKUP}
-                </Text>
-              )}
-              <View style={styles.field}>
-                <TextField
-                  label="Email"
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="you@example.com"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  autoComplete="email"
-                  editable={!busy}
-                  onSubmitEditing={() => void send()}
-                  testID="email-check-address"
-                />
-              </View>
-            </>
-          ) : (
-            <>
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                Check your email.
-              </Text>
-              <Text variant="rowSub" style={styles.body}>
-                We sent a six-digit code to <Text style={styles.strong}>{sentTo}</Text>.
-              </Text>
-              <Text variant="eyebrow" style={styles.label}>
-                Code
-              </Text>
-              <CodeBoxes
-                value={code}
-                editable={!busy}
-                onChange={(value) => {
-                  setCode(value);
-                  if (value.length === OTP_LENGTH) void confirm(value);
-                }}
-                testID="email-check-code"
-              />
-            </>
-          )}
-
-          {error ? (
-            <Text variant="error" role="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
-
-          {moved ? null : sentTo === null ? (
-            <View style={styles.primaryRow}>
-              <Button
-                label="Email me a code"
-                variant="accent"
-                disabled={busy || email.trim() === ""}
-                onPress={() => void send()}
-                trailing={spinner}
-                testID="email-check-send"
-              />
-              {onUseGmail ? (
-                <TextLink label="Connect Gmail instead" onPress={onUseGmail} testID="email-check-use-gmail" style={styles.link} />
-              ) : null}
-            </View>
-          ) : (
-            <>
-              <View style={styles.verifyRow}>
-                <Button
-                  label="Send a new code"
-                  variant="decision"
-                  disabled={busy}
-                  onPress={() => void send()}
-                  testID="email-check-resend"
-                />
-                <Button
-                  label="Continue →"
-                  variant="accent"
-                  disabled={busy || code.length !== OTP_LENGTH}
-                  onPress={() => void confirm()}
-                  trailing={spinner}
-                  testID="email-check-confirm"
-                />
-              </View>
-              <TextLink label="Use a different email" onPress={() => {
-                  setSentTo(null);
-                  setCode("");
-                  setError(null);
-                }} testID="email-check-change" style={styles.link} />
-            </>
-          )}
-        </View>
-      </CenteredScroll>
-    </View>
+        ) : null}
+      </FlowFields>
+    </FlowPage>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
-    form: {
-      width: "100%",
-      maxWidth: 400,
-      alignSelf: "center",
-      paddingHorizontal: layout.gutter,
-      paddingVertical: 48,
-    },
-    mark: { marginBottom: 32 },
-    markSuffix: { color: colors.accent },
-    pitch: {
-      fontFamily: fonts.display,
-      fontSize: t.h2,
-      lineHeight: leading(26, 1.25),
-      letterSpacing: tracking(26, -0.015),
-      fontWeight: "600",
-      color: colors.text,
-    },
-    backup: { marginTop: space.x2, color: colors.muted },
-    body: { marginTop: space.x3, color: colors.text2, lineHeight: leading(12.5, 1.5) },
-    strong: { fontWeight: "600", color: colors.text },
-    field: { marginTop: space.x6 },
-    label: { marginTop: space.x5, marginBottom: space.x2, color: colors.muted },
-    error: { marginTop: space.x3 },
-    primaryRow: { marginTop: space.x5, alignSelf: "stretch" },
-    verifyRow: { marginTop: space.x5, flexDirection: "row", justifyContent: "space-between", gap: space.x3 },
-    link: { marginTop: space.x4 },
-  });

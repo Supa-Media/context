@@ -16,19 +16,23 @@
  * agent, or somebody's (`agents.ts`). A name the agent list lacks is offered
  * to be added when `onAddAgent` is given, and then asks whose, the same way.
  *
- * A popover under the value with room for one, a sheet from the bottom on a
- * phone — the rule `Menu` uses, and for the same reason: the room decides,
- * not the device. Arrows move, Enter chooses, Escape closes.
+ * The shared menu's box and its rows (`Popover`, `Row`), hung from the value.
+ * On a phone it is a card near the top, because the field brings the keyboard
+ * up over the lower half. Arrows move, Enter chooses, Escape closes.
  */
 
+import { Icon } from "../../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type Role } from "react-native";
+import { StyleSheet, View, useWindowDimensions, type Role } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { BackButton } from "../../../design/components/BackButton";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
-import { place } from "../../../design/components/popoverPlacement";
-import { radii, space } from "../../../design/tokens";
+import { PADDING_X, TIGHT_ROW_HEIGHT } from "../../../design/components/menuGeometry";
+import { Row } from "../../../design/components/MenuRow";
+import { Popover } from "../../../design/components/Popover";
+import type { Anchor } from "../../../design/components/popoverPlacement";
+import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { ownerRows, whoseRows, type OwnerResults, type OwnerRow, type OwnerSearch } from "../owners";
 import { densityFor } from "../../../app/frame";
@@ -36,7 +40,9 @@ import { densityFor } from "../../../app/frame";
 /** How long the field waits for typing to pause before it asks. */
 export const OWNER_SEARCH_DELAY_MS = 150;
 const WIDTH = 280;
-const HEIGHT = 340;
+/** A phone's card: the room of a dialog, less its edges. */
+const PHONE_WIDTH = 420;
+const HEIGHT = 380;
 /** Missing from React Native's `Role` union, and forwarded to the DOM as-is (see `Palette`). */
 const LISTBOX_ROLE = "listbox" as unknown as Role;
 
@@ -57,7 +63,8 @@ export function OwnerPicker({
   prefer: readonly string[];
   /** Who this note names as its owner, or null; see `owners.ts`. */
   suggest?: (prefer: readonly string[]) => Promise<string | null>;
-  anchor: { x: number; y: number } | null;
+  /** The value it opens from, as `Menu` takes it. */
+  anchor: Anchor | null;
   savesTo: string | null;
   onChoose: (value: string | null) => void;
   onDismiss: () => void;
@@ -65,7 +72,7 @@ export function OwnerPicker({
   onAddAgent?: (name: string) => Promise<string | null>;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const view = useWindowDimensions();
+  const phone = densityFor(useWindowDimensions().width) === "compact";
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<OwnerResults | null>(null);
   const [failed, setFailed] = useState(false);
@@ -147,8 +154,6 @@ export function OwnerPicker({
     onChoose(row.value);
   };
 
-  const sheet = densityFor(view.width) === "compact" || anchor === null;
-  const box = sheet ? null : place(anchor.x, anchor.y, { width: WIDTH, height: HEIGHT }, view, { minHeight: 120 });
   const note =
     addProblem !== null ? addProblem
     : failed ? "Couldn’t search just now. Try again in a moment."
@@ -158,174 +163,129 @@ export function OwnerPicker({
     : null;
   const placeholder = whose === null ? "Search people and agents" : "Search people";
 
-  return (
-    <Modal transparent visible animationType={sheet ? "slide" : "none"} onRequestClose={onDismiss}>
-      <Pressable style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close owner picker" onPress={onDismiss}>
-        <Pressable
-          onPress={() => {}}
-          style={sheet ? styles.sheet : [styles.popover, box === null ? null : { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
-          accessibilityLabel="Owner"
-          testID="owner-picker"
-        >
-          {whose === null ? null : (
-            <View style={styles.step}>
-              <BackButton
-                to="all owners"
-                bare
-                onPress={() => {
-                  setWhose(null);
-                  setQuery("");
-                  setFocus(0);
-                }}
-                testID="owner-picker-back"
-              />
-              <Text variant="tree" style={styles.title} role="heading" testID="owner-picker-step">
-                {`Whose ${isolateForDisplay(whose)}?`}
-              </Text>
-            </View>
-          )}
-          <TextField
-            key={whose ?? ""}
-            label={placeholder}
-            labelHidden
-            size="sm"
-            containerStyle={styles.field}
-            autoFocus
-            value={query}
-            onChangeText={(text) => {
-              setQuery(text);
-              setAddProblem(null);
+  const button = anchor === null ? null : { x: anchor.x, y: anchor.y, width: anchor.width ?? 0, height: anchor.height ?? 0 };
+  const bottom = button === null ? 0 : button.y + button.height;
+  const head = (
+    <View style={phone ? null : styles.head}>
+      {whose === null ? null : (
+        <View style={styles.step}>
+          <BackButton
+            to="all owners"
+            bare
+            onPress={() => {
+              setWhose(null);
+              setQuery("");
+              setFocus(0);
             }}
-            placeholder={placeholder}
-            accessibilityLabel={placeholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            testID="owner-picker-field"
-            onKeyPress={(event) => {
-              const key = event.nativeEvent.key;
-              if (key === "Escape") onDismiss();
-              else if (key === "ArrowDown" || key === "ArrowUp") {
-                (event as unknown as { preventDefault?: () => void }).preventDefault?.();
-                if (choices.length > 0) setFocus((at) => (at + (key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length);
-              }
-            }}
-            onSubmitEditing={() => choose(rows[choices[focus] ?? -1])}
+            testID="owner-picker-back"
           />
-          <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" role={LISTBOX_ROLE} testID="owner-picker-list">
-            {rows.map((row, index) =>
-              row.kind === "heading" ? (
-                <Text key={`h:${row.label}`} variant="treeMeta" style={styles.heading}>
-                  {row.label}
-                </Text>
-              ) : row.kind === "add" ? (
-                <Pressable
-                  key={`a:${row.name}`}
-                  role="option"
-                  aria-selected={false}
-                  accessibilityLabel={row.label}
-                  onPress={() => choose(row)}
-                  onHoverIn={() => setFocus(choices.indexOf(index))}
-                  style={[styles.row, sheet && styles.rowTouch, choices[focus] === index && styles.rowLit]}
-                  testID="owner-picker-add"
-                >
-                  <Text variant="tree" style={[styles.check, styles.accent]} aria-hidden>
-                    +
-                  </Text>
-                  <Text variant="tree" numberOfLines={1} style={[styles.label, styles.accent]}>
-                    {isolateForDisplay(row.label)}
-                  </Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  key={`c:${row.value ?? ""}:${index}`}
-                  role="option"
-                  aria-selected={row.checked}
-                  accessibilityLabel={
-                    (row.detail === undefined ? row.label : `${row.label}, ${row.detail}`) +
-                    (whose === null && row.agent !== undefined ? ", choose whose" : "")
-                  }
-                  onPress={() => choose(row)}
-                  onHoverIn={() => setFocus(choices.indexOf(index))}
-                  style={[styles.row, sheet && styles.rowTouch, choices[focus] === index && styles.rowLit]}
-                  testID="owner-picker-option"
-                >
-                  <Text variant="tree" style={styles.check} aria-hidden>
-                    {row.checked ? "✓" : ""}
-                  </Text>
-                  <Text variant="tree" numberOfLines={1} style={[styles.label, row.value === null && styles.muted]}>
-                    {row.value === null ? row.label : isolateForDisplay(row.label)}
-                  </Text>
-                  {row.detail === undefined ? null : (
-                    <Text variant="treeMeta" numberOfLines={1} style={styles.detail}>
-                      {isolateForDisplay(row.detail)}
-                    </Text>
-                  )}
-                  {whose === null && row.agent !== undefined ? (
-                    <Text variant="tree" style={[styles.muted, row.detail === undefined && styles.push]} aria-hidden>
-                      ›
-                    </Text>
-                  ) : null}
-                </Pressable>
-              ),
-            )}
-            {note === null ? null : (
-              <Text variant="treeMeta" style={styles.note} role="status" testID="owner-picker-note">
-                {note}
+          <Text variant="tree" style={styles.title} role="heading" testID="owner-picker-step">
+            {`Whose ${isolateForDisplay(whose)}?`}
+          </Text>
+        </View>
+      )}
+      <TextField
+        key={whose ?? ""}
+        label={placeholder}
+        labelHidden
+        size="md"
+        autoFocus
+        value={query}
+        onChangeText={(text) => {
+          setQuery(text);
+          setAddProblem(null);
+        }}
+        placeholder={placeholder}
+        accessibilityLabel={placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        testID="owner-picker-field"
+        onKeyPress={(event) => {
+          const key = event.nativeEvent.key;
+          if (key === "Escape") onDismiss();
+          else if (key === "ArrowDown" || key === "ArrowUp") {
+            (event as unknown as { preventDefault?: () => void }).preventDefault?.();
+            if (choices.length > 0) setFocus((at) => (at + (key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length);
+          }
+        }}
+        onSubmitEditing={() => choose(rows[choices[focus] ?? -1])}
+      />
+    </View>
+  );
+
+  return (
+    <Popover
+      name="Owner"
+      anchor={phone || button === null ? null : { x: button.x, y: bottom, bottom, button }}
+      width={phone ? PHONE_WIDTH : WIDTH}
+      maxHeight={HEIGHT}
+      onDismiss={onDismiss}
+      head={head}
+      testID="owner-picker"
+    >
+      <View role={LISTBOX_ROLE} aria-label="Owners" style={phone ? styles.listPhone : null} testID="owner-picker-list">
+        {rows.map((row, index) => {
+          if (row.kind === "heading")
+            return (
+              <Text key={`h:${row.label}`} variant="treeMeta" style={styles.heading}>
+                {row.label}
               </Text>
-            )}
-            {onAddAgent === undefined || whose !== null || query !== "" || results === null ? null : (
-              <Text variant="treeMeta" style={styles.note} testID="owner-picker-add-hint">
-                Type a name to add an agent.
-              </Text>
-            )}
-            {savesTo === null ? null : (
-              <Text variant="treeMeta" style={styles.note}>
-                {`Saves to ${savesTo}`}
-              </Text>
-            )}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+            );
+          const shared = {
+            option: true,
+            touch: phone,
+            height: TIGHT_ROW_HEIGHT,
+            ruled: index > 0 && rows[index - 1]?.kind !== "heading",
+            focused: choices[focus] === index,
+            onHover: () => setFocus(choices.indexOf(index)),
+            onActivate: () => choose(row),
+          };
+          return row.kind === "add" ? (
+            <Row key={`a:${row.name}`} id="owner-add" label={isolateForDisplay(row.label)} accessibilityLabel={row.label} leading={<Icon name="plus" size={16} />} {...shared} testID="owner-picker-add" />
+          ) : (
+            <Row
+              key={`c:${row.value ?? ""}:${index}`}
+              id={`owner-${index}`}
+              label={row.value === null ? row.label : isolateForDisplay(row.label)}
+              accessibilityLabel={
+                (row.detail === undefined ? row.label : `${row.label}, ${row.detail}`) + (whose === null && row.agent !== undefined ? ", choose whose" : "")
+              }
+              {...(row.detail === undefined ? {} : { value: isolateForDisplay(row.detail) })}
+              {...(row.checked ? { checked: true } : {})}
+              submenu={whose === null && row.agent !== undefined}
+              {...shared}
+              testID="owner-picker-option"
+            />
+          );
+        })}
+      </View>
+      {note === null ? null : (
+        <Text variant="treeMeta" style={styles.note} role="status" testID="owner-picker-note">
+          {note}
+        </Text>
+      )}
+      {onAddAgent === undefined || whose !== null || query !== "" || results === null ? null : (
+        <Text variant="treeMeta" style={styles.note} testID="owner-picker-add-hint">
+          Type a name to add an agent.
+        </Text>
+      )}
+      {savesTo === null ? null : (
+        <Text variant="treeMeta" style={styles.note}>
+          {`Saves to ${savesTo}`}
+        </Text>
+      )}
+    </Popover>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: { flex: 1 },
-    scrimSheet: { backgroundColor: "rgba(3,3,4,.72)", justifyContent: "flex-end" },
-    popover: {
-      position: "absolute",
-      padding: 6,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xl,
-      backgroundColor: colors.surface3,
-      boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)",
-    },
-    sheet: {
-      maxHeight: "80%",
-      padding: space.x3,
-      paddingBottom: space.x6,
-      borderTopLeftRadius: radii.floating,
-      borderTopRightRadius: radii.floating,
-      borderTopWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface2,
-    },
-    field: { marginBottom: 4 },
-    list: { flexGrow: 0 },
-    heading: { color: colors.chromeMuted, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 2 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 28, paddingHorizontal: 10, borderRadius: radii.sm },
-    rowTouch: { height: 44 },
-    rowLit: { backgroundColor: colors.accentDim },
-    check: { width: 12, color: colors.accentText },
-    label: { flexShrink: 1, color: colors.text },
-    muted: { color: colors.text2 },
-    detail: { marginLeft: "auto", flexShrink: 1, color: colors.chromeMuted },
-    note: { color: colors.chromeMuted, paddingHorizontal: 10, paddingVertical: 6 },
-    accent: { color: colors.accentText },
-    push: { marginLeft: "auto" },
-    step: { flexDirection: "row", alignItems: "center", gap: space.x1, marginBottom: 4 },
+    // The popover leaves the field its room; a phone's card has its own.
+    head: { padding: PADDING_X - space.x1, paddingBottom: space.x1 },
+    // A phone's card is padded for its field, and its rows keep the menu's own edge inside that.
+    listPhone: { marginHorizontal: -PADDING_X, marginTop: space.x1 },
+    heading: { color: colors.chromeMuted, paddingHorizontal: PADDING_X, paddingTop: space.x2, paddingBottom: 2 },
+    note: { color: colors.chromeMuted, paddingHorizontal: PADDING_X, paddingVertical: 6 },
+    step: { flexDirection: "row", alignItems: "center", gap: space.x1, marginBottom: space.x1 },
     title: { color: colors.text, fontWeight: "600" },
   });

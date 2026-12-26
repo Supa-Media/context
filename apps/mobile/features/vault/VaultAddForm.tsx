@@ -1,14 +1,16 @@
 import { useMemo, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, type TextInput } from "react-native";
+import { StyleSheet, View, type TextInput } from "react-native";
 import { Button } from "../design/components/Button";
 import { FormError, TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
 import { leading } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
+import { FlowButton, FlowFoot } from "../flow/Flow";
 import { DotenvPaste } from "./DotenvPaste";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { SuggestionList } from "./SuggestionList";
 import { suggestSites } from "./apiHostSuggest";
+import { useApiDirectory } from "./useApiDirectory";
 import { SecretInput } from "./SecretInput";
 import { VaultFieldsEditor } from "./VaultFieldsEditor";
 import { VaultCardFields } from "./VaultCardFields";
@@ -90,8 +92,8 @@ export function VaultAddForm({
   /** The page's "Who can use it", drawn just above Save. */
   whoCanUse?: React.ReactNode;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
+  useApiDirectory();
   const [type, setType] = useState<EntryType>(initialDraft?.type ?? prefill.type);
   const [name, setName] = useState(initialDraft?.name ?? prefill.name);
   const [site, setSite] = useState(initialDraft?.site ?? prefill.site);
@@ -160,22 +162,32 @@ export function VaultAddForm({
     });
   };
 
+  const save = {
+    label: busy ? "Saving…" : "Save",
+    disabled: !ready || busy,
+    accessibilityLabel: isCard ? "Save card" : secret ? "Save secret" : "Save login",
+    onPress: submit,
+    testID: "vault-save",
+  };
+
   return (
-    <View style={[styles.form, flush && styles.flush]}>
-      <ViewSwitch
-        role="radiogroup"
-        label="What you're saving"
-        options={[
-          { value: "login", label: "Login" },
-          // Three to a row on a phone: short words, the full name for screen readers.
-          { value: "secret", label: "API key", accessibilityLabel: "API key, secret or environment variables" },
-          { value: "card", label: "Card", accessibilityLabel: "Payment card" },
-        ]}
-        value={type}
-        onChange={choose}
-        disabled={busy}
-        testID="vault-type"
-      />
+    <View style={styles.form}>
+      <View style={styles.kind}>
+        <ViewSwitch
+          role="radiogroup"
+          label="What you're saving"
+          options={[
+            { value: "login", label: "Login" },
+            // Three to a row on a phone: short words, the full name for screen readers.
+            { value: "secret", label: "API key", accessibilityLabel: "API key, secret or environment variables" },
+            { value: "card", label: "Card", accessibilityLabel: "Payment card" },
+          ]}
+          value={type}
+          onChange={choose}
+          disabled={busy}
+          testID="vault-type"
+        />
+      </View>
       <TextField
         label="Name"
         value={name}
@@ -275,24 +287,21 @@ export function VaultAddForm({
 
       {problem ? <FormError headline={problem.headline} next={problem.next} /> : null}
 
-      {blocker !== null && !busy ? (
-        <Text variant="hint" style={styles.why} testID="vault-save-why">
-          {blocker}
-        </Text>
-      ) : null}
-      <Button
-        label={busy ? "Saving…" : "Save"}
-        variant="accent"
-        style={styles.save}
-        disabled={!ready || busy}
-        accessibilityLabel={isCard ? "Save card" : secret ? "Save secret" : "Save login"}
-        onPress={submit}
-        trailing={busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
-        testID="vault-save"
-      />
       <Text variant="foot" style={styles.foot}>
         {footLine(type)}
       </Text>
+      {blocker !== null && !busy ? (
+        <Text variant="hint" testID="vault-save-why">
+          {blocker}
+        </Text>
+      ) : null}
+      {flush ? (
+        <Button {...save} kind="primary" style={styles.save} />
+      ) : (
+        <FlowFoot>
+          <FlowButton {...save} kind="primary" />
+        </FlowFoot>
+      )}
     </View>
   );
 }
@@ -343,10 +352,10 @@ export function saveBlocker(form: {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    form: { marginTop: 26, gap: 16 },
-    flush: { marginTop: 0 },
-    section: { gap: 10 },
-    why: { textAlign: "center", marginBottom: -8 },
+    // Its own line, not the first field's label.
+    kind: { marginBottom: 10 },
+    form: { gap: 16 },
+    section: { gap: 14 },
     save: { alignSelf: "stretch", justifyContent: "center", marginTop: 4 },
-    foot: { color: colors.muted, lineHeight: leading(12.5, 1.5), textAlign: "center" },
+    foot: { color: colors.muted, lineHeight: leading(12.5, 1.5) },
   });

@@ -1,5 +1,6 @@
 // A private, disposable transport for the managed CLI. No restored workspace,
 // bot code, grants, persistent credential files or caller-selected destinations.
+import { boxOf } from "./box.js";
 import { objectByName } from "../../../packages/shared/src/texContract/objectPlace.cjs";
 import { freshOptions } from "./workspace.js";
 import { codexFailure } from "./codexFailure.js";
@@ -52,7 +53,8 @@ export async function sendCodex(env, request) {
       !request.headers.get("authorization")?.startsWith("Bearer ") ||
       request.headers.has("upgrade")) return new Response(null, { status: 400 });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(account));
-  const name = "codex-transport:v1:" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("");
+  // A container keeps the program it started with: a change to `server` below needs the next number here.
+  const name = "codex-transport:v2:" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("");
   const binding = env.BOT_RUNNER_DO;
   const stub = objectByName(binding, name);
   const compact = url.pathname.endsWith("/compact");
@@ -87,6 +89,10 @@ http.createServer((req, res) => {
     "x-codex-beta-features","x-openai-subagent","x-client-request-id"]) {
     if (req.headers[key]) headers[key] = req.headers[key];
   }
+  // Codex's own families go whole, from a bot's box as from a person's computer. "session-id" and "thread-id" are how
+  // ChatGPT finds a conversation it has already read: without them it reads all of it again on every request.
+  for (const key of Object.keys(req.headers))
+    if (/^(session-id|thread-id|x-(codex|openai)-[a-z0-9-]+)$/.test(key)) headers[key] = req.headers[key];
   const upstream = https.request({
     hostname: "chatgpt.com", method: req.method, path: req.url, headers, agent: false,
   }, reply => {
@@ -107,7 +113,7 @@ http.createServer((req, res) => {
 `;
 
 export async function transportFetch(ctx, request) {
-  const box = ctx.container;
+  const box = boxOf(ctx);
   if (!box.running) {
     box.start(freshOptions(box, { enableInternet: true, entrypoint: ["node", "-e", server] }));
     ctx.waitUntil(box.monitor().catch(() => null));

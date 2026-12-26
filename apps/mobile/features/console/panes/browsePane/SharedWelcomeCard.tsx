@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
+import { StatusIcon, type StatusTone } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType as t, radii, space } from "../../../design/tokens";
@@ -39,18 +40,18 @@ export function SharedWelcomeCard({
     <View style={styles.card} testID="browse-context-intro">
       <View style={styles.head}>
         <Text style={styles.title}>Welcome to {welcome.handle}</Text>
-        <Text style={styles.pill} testID="shared-welcome-role">
+        <Text style={styles.role} testID="shared-welcome-role">
           {welcome.roleLabel}
         </Text>
       </View>
 
-      <Row mark="✓" done title="You're in" sub={text} />
+      <Row mark="ok" title="You're in" sub={text} />
       {onConnectAgent !== undefined && workspaceId !== undefined ? (
         <>
           <Row
-            mark="●"
+            mark="track"
             title={`Connect your AI to ${welcome.handle}`}
-            sub="So it knows what the team knows. Cursor, Codex and others are in Connections."
+            sub="So it knows what the team knows. Grok Build, Codex and others are in Connections."
             testID="shared-welcome-connect"
           />
           <View style={styles.tiles}>
@@ -59,20 +60,20 @@ export function SharedWelcomeCard({
         </>
       ) : (
         <Row
-          mark="●"
+          mark="track"
           title="Connect a tool to your Context"
           sub="One endpoint reads every workspace you belong to."
-          action="Open →"
+          action="Open"
           onPress={go(appSectionHref("connections"))}
           testID="shared-welcome-connect"
         />
       )}
       {welcome.offerPersonal ? (
         <Row
-          mark="○"
+          mark="quiet"
           title="Get a personal workspace of your own"
           sub="Alongside this one, whenever you like."
-          action="Set up →"
+          action="Set up"
           onPress={go(WELCOME_ROUTE)}
           testID="shared-welcome-personal"
         />
@@ -91,15 +92,13 @@ export function SharedWelcomeCard({
 
 function Row({
   mark,
-  done = false,
   title,
   sub,
   action,
   onPress,
   testID,
 }: {
-  mark: string;
-  done?: boolean;
+  mark: StatusTone;
   title: string;
   sub: string;
   action?: string;
@@ -109,9 +108,9 @@ function Row({
   const styles = useThemedStyles(makeStyles);
   const body = (
     <>
-      <Text style={[styles.mark, done && styles.markDone]} aria-hidden>
-        {mark}
-      </Text>
+      <View style={styles.mark}>
+        <StatusIcon tone={mark} size={20} />
+      </View>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle}>{title}</Text>
         <Text variant="rowSub" style={styles.rowSub}>
@@ -143,20 +142,10 @@ const makeStyles = (colors: Colors) =>
     },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, flexWrap: "wrap" },
     title: { fontSize: t.h3, fontWeight: "600", color: colors.text },
-    pill: {
-      fontSize: t.label,
-      fontWeight: "600",
-      color: colors.accent,
-      backgroundColor: colors.hintWash,
-      borderRadius: radii.pill,
-      paddingVertical: 2,
-      paddingHorizontal: space.x2,
-      overflow: "hidden",
-    },
+    role: { fontSize: t.label, color: colors.text2 },
     row: { flexDirection: "row", alignItems: "flex-start", gap: space.x3 },
-    tiles: { paddingLeft: 16 + space.x3 },
-    mark: { width: 16, fontSize: t.ui, color: colors.accent, textAlign: "center" },
-    markDone: { color: colors.okText },
+    tiles: { paddingLeft: 20 + space.x3 },
+    mark: { width: 20 },
     rowText: { flex: 1, gap: 2 },
     rowTitle: { fontSize: t.ui, fontWeight: "600", color: colors.text },
     rowSub: { color: colors.text2 },

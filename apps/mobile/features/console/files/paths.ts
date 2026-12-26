@@ -347,6 +347,11 @@ export function ensureMarkdown(name: string): string {
   return isMarkdown(trimmed) ? trimmed : `${trimmed}.md`;
 }
 
+/** Where a rename puts `path`: a note keeps its extension, anything else takes the name as typed. */
+export function renamedPath(path: string, rawName: string): string {
+  return joinPath(parentPath(path), isMarkdown(path) ? ensureMarkdown(rawName) : rawName.trim());
+}
+
 /**
  * The name New drawing creates a note under: `<name>.excalidraw`, unless the
  * person already typed it. A person names a diagram, not a file format.
@@ -556,4 +561,16 @@ export function mergeLinkPaths(
   indexed: readonly string[] | null,
 ): string[] {
   return [...new Set([...knownNotePaths(listings), ...(indexed ?? [])])].sort();
+}
+
+/**
+ * The indexed paths once `removed`, a note or a folder, has gone. The index is
+ * read once a visit, so without this a link to a note just put in the trash
+ * would go on looking like one that opens (SUPA-341).
+ */
+export function withoutRemoved(indexed: readonly string[] | null, removed: string): readonly string[] | null {
+  if (indexed === null) return null;
+  const inside = `${removed.replace(/\/$/, "")}/`;
+  const left = indexed.filter((path) => path !== removed && !path.startsWith(inside));
+  return left.length === indexed.length ? indexed : left;
 }

@@ -62,6 +62,7 @@ export function SaveMark({ editor, local = false }: { editor: EditorState; local
     return (
       <View
         accessible
+        role="img"
         accessibilityLabel={label}
         testID="save-mark"
        
@@ -75,7 +76,7 @@ export function SaveMark({ editor, local = false }: { editor: EditorState; local
 
   const tone = chip.tone === "crit" ? "blocked" : "waiting";
   return (
-    <View accessible accessibilityLabel={label} testID="save-mark" {...tip}>
+    <View accessible role="img" accessibilityLabel={label} testID="save-mark" {...tip}>
       <StatusWords
         tone={tone}
         style={styles.loud}
@@ -104,6 +105,9 @@ function isQuiet(tone: string): boolean {
  * the rest, because every one of them is a claim about the bucket.
  */
 export function saveMarkIcon(editor: EditorState, local: boolean): IconName {
+  if (editor.unsynced !== undefined && editor.status !== "conflict" && editor.status !== "error") {
+    return editor.unsynced === "refused" ? "cloudUp" : "info";
+  }
   switch (editor.status) {
     case "error":
     case "conflict":

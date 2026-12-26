@@ -8,7 +8,7 @@ import {
 } from "../privacy/engine.js";
 import { createSearchBudget } from "../search/maintain.js";
 import { generatedNoteFor, rewriteGeneratedNote } from "../notes/sealing.js";
-import { loadPrivacyState, persistExactVisibility } from "../privacy/state.js";
+import { loadPrivacyState, persistExactVisibility, PRIVACY_CONCURRENT_ERROR } from "../privacy/state.js";
 import { MEETING_RESOLVE_CANDIDATES, MEETING_RESOLVE_SEARCH_BUDGET } from "../tools/communicationsSupport.js";
 import { MeetingRefusal } from "./state.js";
 import { normalizePath } from "../notes/paths.js";
@@ -248,12 +248,21 @@ export async function publishMeetingNote(store, scope, { path, markdown, segment
       "that meeting note is encrypted and this request cannot open it; nothing was written",
     );
   }
-  if (visibility === "team") await persistExactVisibility(store, notePath, "team", rules);
+  let saved = visibility;
+  if (visibility === "team") {
+    try {
+      await persistExactVisibility(store, notePath, "team", rules);
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== PRIVACY_CONCURRENT_ERROR) throw error;
+      // The note is stored, and who can see it stays as it is now: recorded as private, and the meeting is done.
+      saved = "private";
+    }
+  }
   await recordChange(store, "meeting_note", scope, [notePath], {
     etag: put.etag,
-    visibility,
-    team_visible: visibility === "team",
+    visibility: saved,
+    team_visible: saved === "team",
     segments: segmentCount,
   });
-  return { path: notePath, etag: put.etag, visibility };
+  return { path: notePath, etag: put.etag, visibility: saved };
 }

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, PressRow } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
+import { statusForTone } from "../../design/components/Pill";
+import { StatusIcon } from "../../design/components/StatusWords";
 import { FocusRing } from "../../design/components/FocusRing";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
@@ -76,7 +77,7 @@ export function SyncPill({
       hoverStyle={styles.pillHover}
       testID="sync-pill"
     >
-      <Dot tone={pill.tone} />
+      <StatusIcon tone={statusForTone(pill.tone)} />
       <Text
         variant="pill"
         numberOfLines={1}
@@ -123,8 +124,7 @@ export function SyncSheet({
 
   /*
     A sheet about nothing closes itself — the queue draining while it is open
-    is the ordinary way that happens, and it is good news. `RecentSheet` makes
-    the same rule for the same reason: a sheet with nothing in it is a dead end
+    is the ordinary way that happens, and it is good news. A sheet with nothing in it is a dead end
     whose only way out is a scrim somebody has to guess at.
   */
   useEffect(() => {
@@ -132,10 +132,11 @@ export function SyncSheet({
   }, [sections.length, downloads.length, onDismiss]);
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onDismiss}>
-      <Pressable style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
+    <Modal aria-label="Sync" transparent animationType="slide" visible onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
         {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessibilityLabel="Sync"
@@ -187,7 +188,7 @@ function Section({
   return (
     <View style={styles.section} testID={`sync-section-${section.id}`}>
       <View style={styles.sectionHead}>
-        <Dot tone={section.tone === "quiet" ? "neutral" : section.tone} />
+        <StatusIcon tone={section.tone === "quiet" ? "quiet" : statusForTone(section.tone)} />
         <Text
           variant="rowTitle"
           style={
@@ -353,7 +354,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   warnText: { color: colors.warnText },
   critText: { color: colors.critText },
 
-  /* The sheet: `RecentSheet`'s geometry, because it is the same kind of object. */
   scrim: {
     flexGrow: 1,
     justifyContent: "flex-end",

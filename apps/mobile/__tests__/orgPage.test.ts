@@ -62,25 +62,26 @@ describe("the address", () => {
     expect(orgFromQuery(undefined)).toBe(false);
   });
 
-  test("one page in the slot at a time", () => {
+  test("the app opens at its own address, and an address of the map or trash drops the old ?org=1", () => {
+    const router = { push: jest.fn(), replace: jest.fn() };
+    const route = routeOrg(router, false, "ws", "lumio");
+    route.openOrg();
+    expect(router.push).toHaveBeenLastCalledWith("/org/lumio");
+    route.go!({ view: "office", team: "pos-3", seat: null, area: null }, "replace");
+    expect(router.replace).toHaveBeenLastCalledWith("/org/lumio?view=office&team=pos-3");
     const setParams = jest.fn();
-    routeOrg({ setParams }, false, "ws").openOrg();
-    expect(setParams).toHaveBeenLastCalledWith(expect.objectContaining({ org: "1" }));
-    expect(Object.keys(setParams.mock.lastCall![0] as object)).toEqual(
-      expect.arrayContaining(["map", "mail", "trash", "settings", "vault"]),
-    );
     routeMap({ setParams, push: jest.fn() }, false).openMap();
     expect(Object.keys(setParams.mock.lastCall![0] as object)).toContain("org");
     routeTrash({ setParams }, false, "ws").openTrash();
     expect(Object.keys(setParams.mock.lastCall![0] as object)).toContain("org");
   });
 
-  test("the rail's button toggles, and closing clears only its own key", () => {
-    const setParams = jest.fn();
-    routeOrg({ setParams }, true, "ws").toggle();
-    expect(setParams).toHaveBeenLastCalledWith({ org: undefined });
-    routeOrg({ setParams }, false, "ws").toggle();
-    expect(setParams).toHaveBeenLastCalledWith(expect.objectContaining({ org: "1" }));
+  test("the rail's button toggles, and closing goes back to the note behind it", () => {
+    const router = { push: jest.fn(), replace: jest.fn() };
+    routeOrg(router, false, "ws", "lumio").toggle();
+    expect(router.push).toHaveBeenLastCalledWith("/org/lumio");
+    routeOrg(router, true, "ws", "lumio", { behind: "projects/a.md", cleanUrls: true }).toggle();
+    expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/console\/lumio\/projects\/a/));
   });
 
   test("a click in the tree leaves the chart", () => {
@@ -216,7 +217,7 @@ describe("the page", () => {
     const p = page({ kind: "ready", positions: ORG, version: 1 });
     p.press("org-seat-pos-6");
     expect(p.onSeat).toHaveBeenCalledWith(ORG[5]);
-    expect(p.find("org-seat-pos-6")!.getAttribute("aria-selected")).toBe("true");
+    expect(p.find("org-seat-pos-6")!.getAttribute("aria-pressed")).toBe("true");
     p.press("org-close");
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });

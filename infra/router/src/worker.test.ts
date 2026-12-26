@@ -87,7 +87,7 @@ describe("every crawler gets server-rendered tags", () => {
 
     const html = await response.text();
     expect(html).toContain('<meta property="og:type" content="website">');
-    expect(html).toContain('<meta property="og:site_name" content="Context.LC">');
+    expect(html).toContain('<meta property="og:site_name" content="Context">');
     expect(html).toContain(
       '<meta property="og:image" content="https://context.lc/og/card.png">',
     );
@@ -348,6 +348,22 @@ describe("the note link Tex texts unfurls as a note", () => {
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://example-deployment.convex.site/share/note");
     expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "1-projects/launch plan.md" });
+  });
+
+  it("a clean console address shows a linked note's title, and the console's card for every other", async () => {
+    fetchSpy.mockImplementation(async () => Response.json({ title: "Launch plan" }));
+    const titled = await (await get("/console/nora/projects/launch-plan.md", IMESSAGE_UA)).text();
+    expect(titled).toContain('<meta property="og:title" content="Launch plan">');
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://example-deployment.convex.site/share/note");
+    expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "projects/launch-plan.md" });
+
+    fetchSpy.mockImplementation(async () => Response.json({ title: null }));
+    const unlinked = await (await get("/console/nora/projects/secret.md", IMESSAGE_UA)).text();
+    expect(unlinked).toContain('<meta property="og:title" content="Open in Context">');
+    // The same bytes as a workspace's own address, and as a handle nobody holds.
+    expect(unlinked).toBe(await (await get("/console/nora", IMESSAGE_UA)).text());
+    expect(unlinked).toBe(await (await get("/console/nobody-here/x.md", IMESSAGE_UA)).text());
   });
 
   it("says only that it is a note when there is no title to show, the same for every note", async () => {

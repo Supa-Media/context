@@ -28,11 +28,14 @@ import { isIndexableNote } from "../search/indexable.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
+import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { projectIdAsks } from "./projectIdFacts.js";
 import { projectIndex } from "./projectIndex.js";
+import { projectRows } from "./projectRows.js";
 import { projectSheets } from "./projectSheets.js";
 import { workspaceMailIndex } from "./mailIndex.js";
+import { isReadingOnce } from "./readOnce.js";
 
 /** Paths one props ask names: a folder or list read's in one call (`tree/facts.js` `OBJECT_PROPS_REQUEST_PATHS`). */
 export const PROPS_ASK_PATHS = 1_000;
@@ -177,14 +180,26 @@ export function workspaceFacts(sql, objects) {
     return catchUp(byPath) ? byPath : null;
   };
 
-  // Which notes hold a project id, kept as they change, for the Projects List (`projectIndex.js`, SUPA-310).
-  const index = projectIndex({ sql, objects, read });
-  // Each lifecycle sheet's steps at the version handed over, for the same List (`projectSheets.js`).
+  function jobsFor(folderSees) {
+    // Asked by nearly every other read here, so only the folders that can matter are read, off `ws_rows_jobs`, never every folder.
+    const rows = all(sql.exec(`SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL) AND +kind = 'folder'`));
+    return folderJobsAnswer(rows.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees);
+  }
+
+  // Each lifecycle sheet's steps at the version handed over, for the Projects List (`projectSheets.js`).
   const sheets = projectSheets({ sql });
+  /** Whether `path` is a project's page by where it sits: an `about.md` anywhere under the projects folder. */
+  const projectsRoot = () => jobsFor(() => true).jobs.projects ?? "projects";
+  const isProject = (path) => path.endsWith("/about.md") && path.startsWith(`${projectsRoot()}/`);
+  // Which notes hold a project id and each project's columns, kept as they change (`projectIndex.js`, SUPA-310, SUPA-474).
+  const index = projectIndex({ sql, objects, read, sheets, isProject });
+  const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return {
     // A note's text changed or went (the object's `onPut` / `onDelete`, `workspaceStore.js`): its project id is read again.
     projectIndexNoted: index.noted,
+    // A lifecycle sheet's open steps changed (`lifecycleAsks.js`): the project beside it is read again.
+    projectStepsNoted: index.sheetNoted,
     // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.
     projectSheetSaved: sheets.saved,
     // The sheets behind, for a check-in's sweep, and the row changes that flag it.
@@ -193,7 +208,9 @@ export function workspaceFacts(sql, objects) {
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, notes, parsed, stale, read, index, sheets }),
+    ...projectIdAsks({ sql, notes, parsed, stale, read, index, sheets, table }),
+    // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
+    ...botCardFacts({ sql, objects, notes, parsed, stale, local, read, areasRoot: () => jobsFor(() => true).jobs.areas }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
     ...workspaceMailIndex(sql, objects),
 
@@ -248,8 +265,10 @@ export function workspaceFacts(sql, objects) {
     props({ paths }, sees) {
       const asked = pathList(paths, PROPS_ASK_PATHS);
       const props = [];
+      // In a check-in that reads once (`readOnce.js`), every note's row is found by one statement, not one each.
+      const found = isReadingOnce(sql) && asked.length > 1 ? notes("AND r.path IN (SELECT value FROM json_each(?))", JSON.stringify(asked)) : null;
       for (const path of asked) {
-        const note = notes("AND r.path = ?", path).get(path);
+        const note = (found ?? notes("AND r.path = ?", path)).get(path);
         // Judged before it is read, so a path the reader may not see is never read.
         if (!note || !sees(path)) continue;
         if (stale(note)) read(note);
@@ -351,11 +370,7 @@ export function workspaceFacts(sql, objects) {
      * `{ask: "jobs"}`: which folder does each built-in job, and the root folders, as the reader may see them
      * (`jobsAnswer.js`, Convex's `gatewayFacts` `jobs` branch). `folderSees` is the reader's `folderVisibleAtScope`.
      */
-    jobs(_fields, _sees, folderSees) {
-      // Asked by nearly every other read here, so only the folders that can matter are read, off `ws_rows_jobs`, never every folder.
-      const rows = all(sql.exec(`SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL) AND +kind = 'folder'`));
-      return folderJobsAnswer(rows.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees);
-    },
+    jobs: (_fields, _sees, folderSees) => jobsFor(folderSees),
   };
 }
 
@@ -363,7 +378,7 @@ export function workspaceFacts(sql, objects) {
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity"]);
+export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "botCard"]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control

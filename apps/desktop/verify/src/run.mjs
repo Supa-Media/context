@@ -7,18 +7,25 @@
  *
  * `--from-electron`, on Linux with a release build, also moves a person from
  * the Electron app to this shell. `--runs N` sets how many
- * launches are timed. `--name` is what the app calls itself to the page: the
+ * launches are timed, and `--beside another.app` times that one in turn with it.
+ * `--sound` says a meeting can be recorded here, as under
+ * `linux-desk.sh` or after `mac-desk.sh`. `--messages` checks
+ * that this Mac app leaves Messages alone, and with `--reads` that Context
+ * Preview is caught reading them. `--name` is what the app calls itself to the page: the
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
-import { Gateway } from "./gateway.mjs";
+import { channelsOf, Gateway, kindsOf } from "./gateway.mjs";
 import { Origin, probeBundle } from "./server.mjs";
-import { launch, memoryOf, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
+import { launch, memoryOf, openApp, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -26,6 +33,7 @@ const option = (name, fallback = null) => (flag(name) ? argv[argv.indexOf(name) 
 const extra = argv.flatMap((each, index) => (each === "--shell-arg" ? [argv[index + 1]] : []));
 
 const shell = shellFrom({ app: option("--app"), electron: flag("--electron"), args: extra });
+const beside = option("--beside") ? shellFrom({ app: option("--beside"), electron: false, args: extra }) : null;
 const runs = Number(option("--runs", "5"));
 const script = await probeBundle();
 
@@ -121,6 +129,20 @@ const checks = {
     const escapes = all.filter((each) => each.kind === "escaped").map((each) => each.body);
     note(judge.judgeNavigation({ escapes, stillHere: seen["still-here"] ?? null }));
   },
+  /** Runs by itself: a press goes to whichever window is on top. */
+  async press({ home, page, note }) {
+    if (process.platform !== "darwin") return;
+    const running = launch(shell, { profile: profile(), url: page("press") });
+    let landed = (await home.report("press-here")) === null ? null : false;
+    // The first press may only bring the window forward.
+    for (let tries = 0; landed === false && tries < 5; tries += 1) {
+      spawnSync("swift", [fileURLToPath(new URL("./press.swift", import.meta.url)), String(running.pid)], { timeout: 60_000 });
+      landed = (await home.report("pressing", 3_000)) !== null;
+    }
+    const answer = landed ? await home.report("pressed", 10_000) : null;
+    note(judge.judgePress({ landed: landed === true, answer: answer?.body ?? null, running: running.code === undefined }));
+    await running.stop();
+  },
   async address({ smoke, note }) {
     for (const url of ["http://example.com/", "file:///etc/passwd", "not a url"]) {
       const result = await smoke(["--smoke"], { url });
@@ -145,6 +167,67 @@ const checks = {
     const { seen, all } = await visit("connect", { on, more: { gateway: gateway.url, meetings: meetings.join(",") }, reports: ["connecting", "connected"] });
     for (const each of all.filter((one) => one.kind === "connect-error")) say.push(`      the shell said: ${each.body}`);
     note(judge.judgeConnect({ ...seen, gateway, meetings, files: smallFiles(on) }));
+    await gateway.stop();
+  },
+  /**
+   * Words spoken offline must still reach the note, so the page has to hear
+   * that they are waiting. `--sound` says this machine plays something
+   * into its own microphone, and may record: `linux-desk.sh` or `mac-desk.sh`.
+   */
+  async offlineMeeting({ home, page, note, say }) {
+    if (!flag("--sound")) return;
+    const gateway = await new Gateway(home.url).start();
+    const meeting = newMeetingId();
+    const on = profile();
+    writeFileSync(join(on, "settings.json"), JSON.stringify({ version: 1, gatewayEndpoint: gateway.endpoint, transcription: "cloud", messagesBackup: false }));
+    // Not `--fake-signals`, which keeps secrets in memory: audio is only kept where it can be sealed.
+    const start = shell.bundle ? openApp : launch;
+    const running = start(shell, { profile: on, url: page("offline-meeting", { gateway: gateway.url, meeting }), installed: true });
+    const ended = await home.report("offline-ended", 90_000);
+    if (ended === null) say.push(`      no report; the shell said: ${running.output.trim().slice(-600) || "nothing"}`);
+    const early = kindsOf(gateway, meeting);
+    gateway.deaf = false;
+    // What waits is tried again every thirty seconds.
+    for (let waited = 0; waited < 90 && !kindsOf(gateway, meeting).includes("finalize"); waited += 1) await new Promise((resolve) => setTimeout(resolve, 1_000));
+    note(judge.judgeOfflineMeeting({ ended: ended?.body ?? null, early, sent: kindsOf(gateway, meeting), heard: channelsOf(gateway, meeting) }));
+    await running.stop();
+    await gateway.stop();
+  },
+  /**
+   * With `--messages`: the setting is on, as somebody coming from the Electron
+   * app has it, and still nothing reads Messages. Only on a throwaway Mac: it
+   * starts the app as a person's own copy. Twice, because a build may read them
+   * only as installed: once exactly so, and once connected to a stand-in.
+   */
+  async messages({ home, page, note, say }) {
+    if (!flag("--messages")) return;
+    if (!process.env.CI || process.platform !== "darwin" || !shell.bundle) throw new Error("--messages checks a Mac bundle, in CI only");
+    const texts = join(homedir(), "Library/Messages");
+    mkdirSync(texts, { recursive: true });
+    if (!existsSync(join(texts, "chat.db"))) writeFileSync(join(texts, "chat.db"), "");
+    const gateway = await new Gateway(home.url).start();
+    const on = profile();
+    writeFileSync(join(on, "settings.json"), JSON.stringify({ version: 1, gatewayEndpoint: gateway.endpoint, transcription: "cloud", messagesBackup: true }));
+    const watching = spawn("sudo", ["-n", "eslogger", "open"], { stdio: ["ignore", "pipe", "inherit"] });
+    const opened = [];
+    // The whole Mac's files go by, thousands a second.
+    createInterface({ input: watching.stdout }).on("line", (line) => line.includes(basename(shell.bundle)) && opened.push(line));
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    // It looks at Messages by itself, connected or not, every ten seconds.
+    const installed = openApp(shell);
+    await new Promise((resolve) => setTimeout(resolve, 25_000));
+    const stayed = installed.code === undefined;
+    await installed.stop();
+    const between = Date.now();
+    const running = openApp(shell, { profile: on, url: page("messages", { gateway: gateway.url }) });
+    const seen = await home.report("messages", 90_000);
+    if (seen === null) say.push(`      no report; the shell said: ${running.output.trim().slice(-600) || "nothing"}`);
+    await running.stop();
+    // For what it has seen and not yet written.
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    spawnSync("sudo", ["-n", "pkill", "-x", "eslogger"]);
+    const files = { installed: judge.filesOpened(opened, shell.bundle, 0, between), connected: judge.filesOpened(opened, shell.bundle, between) };
+    note(judge.judgeMessages({ stayed, body: seen?.body ?? null, gateway: gateway.url, paths: gateway.paths, ...files, reads: flag("--reads") }));
     await gateway.stop();
   },
   /** Where the shell keeps its files when nobody tells it. Only on a throwaway machine. */
@@ -205,31 +288,40 @@ const checks = {
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-async function measure({ home, page }) {
-  const cold = [];
-  const memory = [];
-  const on = profile();
+/** One launch of `using`: how long until its page reported, and what it then held. */
+async function timeOnce({ home, page }, using, on) {
+  const before = webkitHelpers();
+  home.forget();
+  const running = launch(using, { profile: on, url: page("ready") });
+  const ready = await home.report("ready", 60_000);
+  // Settled, not mid-start: both shells do their first work in this window.
+  if (ready !== null) await new Promise((resolve) => setTimeout(resolve, 4_000));
+  const memory = ready === null ? null : memoryOf(running.pid, before);
+  await running.stop();
+  // The other app is timed next, and should not start while this one's helpers are still ending.
+  await new Promise((resolve) => setTimeout(resolve, 4_000));
+  return ready === null ? null : { ms: ready.atMs - running.startedAtMs, memory };
+}
+
+/**
+ * The shells take turns, launch by launch. A cloud Mac's speed drifts by more
+ * than the two differ, and timing one after the other lays that on one of them.
+ */
+async function measure(tools, shells) {
+  const timed = shells.map((using) => ({ using, on: profile(), took: [] }));
   for (let index = 0; index < runs; index += 1) {
-    const before = webkitHelpers();
-    home.forget();
-    const running = launch(shell, { profile: on, url: page("ready") });
-    const ready = await home.report("ready", 60_000);
-    if (ready === null) {
-      await running.stop();
-      return { failed: "the page never reported" };
-    }
-    cold.push(ready.atMs - running.startedAtMs);
-    // Settled, not mid-start: both shells do their first work in this window.
-    await new Promise((resolve) => setTimeout(resolve, 4_000));
-    memory.push(memoryOf(running.pid, before));
-    await running.stop();
+    for (const each of timed) each.took.push(await timeOnce(tools, each.using, each.on));
   }
-  return {
-    launchToPageMs: { median: median(cold.slice(1).length > 0 ? cold.slice(1) : cold), first: cold[0], all: cold },
-    memoryMb: median(memory.map((each) => each.mb)),
-    processes: memory.at(-1).processes,
-    sizeMb: shell.source ? null : Math.round(sizeOf(shell.bundle ?? shell.command) / 1024 / 102.4) / 10,
-  };
+  return timed.map(({ using, took }) => {
+    if (took.includes(null)) return { failed: "the page never reported" };
+    const cold = took.map((each) => each.ms);
+    return {
+      launchToPageMs: { median: median(cold.slice(1).length > 0 ? cold.slice(1) : cold), first: cold[0], all: cold },
+      memoryMb: median(took.map((each) => each.memory.mb)),
+      processes: took.at(-1).memory.processes,
+      sizeMb: using.source ? null : Math.round(sizeOf(using.bundle ?? using.command) / 1024 / 102.4) / 10,
+    };
+  });
 }
 
 const only = option("--only")?.split(",");
@@ -256,22 +348,27 @@ async function runChecks(names, atOnce) {
 
 const line = (row) => `${row.ok ? "PASS" : "FAIL"}  ${row.id}${row.ok ? "" : ` (${row.detail})`}`;
 
-await runChecks(Object.keys(checks).filter((name) => !only || only.includes(name)), Number(option("--at-once", "3")));
+const asked = Object.keys(checks).filter((name) => !only || only.includes(name));
+await runChecks(asked.filter((name) => name !== "press"), Number(option("--at-once", "3")));
+await runChecks(asked.filter((name) => name === "press"), 1);
 
 // Alone, after everything else has gone: a timing taken beside other work is not a timing.
 let measured = null;
+let besideMeasured = null;
 if (runs > 0 && (!only || flag("--runs"))) {
   const tools = await bench();
-  measured = await measure(tools);
+  [measured, besideMeasured = null] = await measure(tools, beside ? [shell, beside] : [shell]);
   await tools.close();
   console.log(`\nmeasured  ${JSON.stringify(measured)}`);
+  if (beside) console.log(`beside it ${JSON.stringify(besideMeasured)}`);
 }
 
 for (const path of profiles) rmSync(path, { recursive: true, force: true, maxRetries: 5 });
 
 const failed = rows.filter((each) => !each.ok).length;
-const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured };
+const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured, beside: besideMeasured };
 if (option("--out")) writeFileSync(option("--out"), `${JSON.stringify(result, null, 2)}\n`);
 console.log(`\n${shell.name}: ${rows.length - failed} passed, ${failed} failed`);
-const answered = rows.length > 0 || measured?.launchToPageMs !== undefined;
+const timed = beside ? besideMeasured : measured;
+const answered = rows.length > 0 || timed?.launchToPageMs !== undefined;
 process.exit(failed === 0 && answered ? 0 : 1);

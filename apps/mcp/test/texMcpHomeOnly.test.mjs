@@ -27,6 +27,9 @@
  *     reaches opens" fails.
  * (2026-12-22) `texMcpHomeOnlyRefusal` refusing every `site` → "a reached workspace's website is published…" fails;
  *   allowing every site action → its "on" and "domain" refusals fail.
+ * (2026-12-26) `namesOwnHome` answering false → "a save that names the chat's own home…" fails ("can't pass context");
+ *   answering true for any name → it fails on every other workspace, and so do "nothing is published…" and "only a
+ *   workspace the chat reaches opens".
  */
 
 import assert from "node:assert/strict";
@@ -123,6 +126,55 @@ test("a chat whose people share a workspace writes and mails there, as an ordina
   // In the six's shape, as Tex sends a mail: the door lets it through to the workspace's own mail.
   const mailed = await doorCall(world, TOKEN_REACH_CHAT, "write", { action: "mail", context: "@egress-team", path: "notes/budget.md", args: { text: "From the chat: one-time upgrade.", used: 0 } }, { legacy: false });
   assert.doesNotMatch(textOf(mailed.result), /can't pass (mail|context) from this chat/);
+});
+
+test("a save that names the chat's own home lands there, and every other workspace is still refused", async () => {
+  for (const [at, name] of ["@context-lc", "context-lc", " @Context-LC "].entries()) {
+    const path = `${HOME}/named-${at}.md`;
+    const wrote = await call("write_note", { path, content: "# Named\n\nPorto.\n", context: name });
+    assert.notEqual(wrote.result?.isError, true, textOf(wrote.result));
+    assert.match(pinBody(world, path), /Porto/);
+  }
+  // In the six's shape, with the etag a named read gave; and a chat that reaches a workspace names its home too.
+  const read = await call("fetch", { id: `${HOME}/named-0.md`, context: "@context-lc" }, { legacy: false });
+  const etag = textOf(read.result).match(/^etag: (.+)$/m)?.[1];
+  assert.ok(etag, textOf(read.result));
+  const again = await call("write", { path: `${HOME}/named-0.md`, content: "# Named\n\nBraga.\n", expected_etag: etag, context: "@context-lc" }, { legacy: false });
+  assert.notEqual(again.result?.isError, true, textOf(again.result));
+  assert.match(pinBody(world, `${HOME}/named-0.md`), /Braga/);
+  // The name opens the home and nothing else: not the rest of the pin, another chat's home, or a note held to view.
+  for (const path of [`${OTHER_HOME}/planted.md`, "ops/planted.md", "planted.md"]) {
+    refused(await call("write_note", { path, content: "# Planted\n", context: "@context-lc" }));
+    assert.equal(pinBody(world, path), undefined, path);
+  }
+  refused(await call("write_note", { path: "guides/welcome.md", content: "# Changed\n", expected_etag: "h2", context: "@context-lc" }), /view only/);
+  const source = `${HOME}/plan.md`;
+  for (const destination of [`${OTHER_HOME}/plan.md`, "ops/plan.md"]) refused(await call("move_note", { source, destination, context: "@context-lc" }), /Not moved/);
+  refused(await call("move_note", { source, destination: "plan.md", destination_context: "@context-lc" }), /can't pass destination_context/);
+  for (const [key, value] of [["share", "anyone"], ["visibility", "team"], ["site", { action: "publish" }], ["mail", { text: "hi" }]]) {
+    for (const token of [TOKEN_HOME_CHAT, TOKEN_REACH_CHAT]) {
+      refused(await doorCall(world, token, "write_note", { path: `${HOME}/wide.md`, content: "# W\n", context: "@context-lc", [key]: value }), new RegExp(`can't pass ${key}`));
+    }
+  }
+  for (const name of HOME_ONLY_REFUSED) refused(await call(name, { path: source, context: "@context-lc" }), new RegExp(`^${name} can't be used`));
+  // Every other workspace, real or not, and anything that is no name at all.
+  for (const context of ["@egress", "@egress-team", "@nobody", "@@context-lc", "context-lc/x", "@context-lc-2", "", 7, null, ["@context-lc"]]) {
+    refused(await call("write_note", { path: `${HOME}/elsewhere.md`, content: "# E\n", context }), /can't pass context/);
+  }
+  assert.equal(pinBody(world, `${HOME}/elsewhere.md`), undefined);
+  // By the session's own rows: the name is the home's only where the grant's default row is this chat's home there.
+  const args = { path: "a.md", content: "x", context: "@context-lc" };
+  for (const row of [{ slug: "context-lc" }, { slug: "context-lc", homeOnly: true }, { slug: "other", homeOnly: true, chatHome: HOME }]) {
+    const session = { grantedGroups: new Set(["@#reads-as-chat"]), workspaceId: "ws", workspaces: [{ workspaceId: "ws", ...row }] };
+    assert.equal((await texMcpHomeOnlyRefusal({ name: "write_note", arguments: args }, {}, session, { legacy: true }))?.isError, true, JSON.stringify(row));
+  }
+});
+
+test("a chat that reaches a workspace saves in its own home by name too", async () => {
+  const path = "tex/groups/cedar-tide-lantern/named.md";
+  // Its home isn't in the rules this world serves (one set per workspace), so what is checked is the door's own word.
+  const wrote = await doorCall(world, TOKEN_REACH_CHAT, "write_note", { path, content: "# N\n", context: "@context-lc" });
+  assert.doesNotMatch(textOf(wrote.result), /can't pass context/);
 });
 
 test("a reached workspace's website is published from the chat, and never turned on, given a domain or reached from the home", async () => {

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
@@ -23,9 +23,8 @@ import { botFolderOf, knownHolder, type KnownHolder } from "./orgPanelFacts";
  * The office's side panel (Dev2's side panel mock, Dec 16, 2026): press a bot or a person in the office, or a seat on
  * the chart, and this opens beside the page without leaving it.
  *
- * - **A bot** is the Bots page's own panel (`OrgBotPanel`): its card, status, spend, Activity, Mail, Seats and
- *   Setup, where its harness, model, backup and run settings are ("use the same panel as the bots page"). Its Seats tab
- *   is the seats and assistant powers editor (`SeatSettingsView`), handed in through `botPanelOrg`, with mail to its seat before mail to the bot.
+ * - **A bot** is the one bot panel (`OrgBotPanel`), with mail to its position and, opened in place, the seats and
+ *   assistant powers editor (`SeatSettingsView`), both handed in through `botPanelOrg`.
  * - **A person** gets a card: their figure, `@handle`, seats, what their seats owe, and who assists them, then their
  *   seats and powers.
  *
@@ -45,6 +44,8 @@ type PanelProps = {
   onSelect?: (path: string) => void;
   /** Opens another holder's panel: an assistant pressed on a person's card. */
   onPick: (selection: OfficeSelection) => void;
+  /** What opened the panel is gone or hidden (a row in the last panel, the page on a phone): the keyboard starts here. */
+  takeFocus?: boolean;
   fill?: boolean;
   onClose: () => void;
   onChanged?: () => void;
@@ -69,12 +70,34 @@ export function OrgSidePanelView({
   onSelect,
   onPick,
   fill = false,
+  takeFocus = false,
   onClose,
   onChanged,
   mailSeat,
   io,
 }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
   const styles = useThemedStyles(makeStyles);
+  const panel = useRef<View>(null);
+  // Once, as it opens: a later render must not pull the keyboard back.
+  const focusAtOpen = useRef(takeFocus);
+  useEffect(() => {
+    if (focusAtOpen.current) (panel.current as { focus?: () => void } | null)?.focus?.();
+  }, []);
+  // Escape closes the panel (UI guide section 11), after anything nearer has had the key: a menu, a filled field.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const field = event.target as { tagName?: string; value?: string } | null;
+      if ((field?.tagName === "INPUT" || field?.tagName === "TEXTAREA") && field.value) return;
+      event.preventDefault();
+      close.current();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
   const positions = io.data?.chart.positions ?? [];
   const known = useMemo(() => knownHolder(snapshot, people, selection), [snapshot, people, selection]);
   const resolved = resolveSelection(positions, selection);
@@ -129,7 +152,7 @@ export function OrgSidePanelView({
   };
   const botPanel = kind === "bot" && host !== undefined && botFolder !== null && onSelect !== undefined;
   return (
-    <View style={fill ? styles.fill : styles.panel} testID="org-side-panel">
+    <View ref={panel} tabIndex={-1} style={[fill ? styles.fill : styles.panel, styles.noOutline]} testID="org-side-panel">
       {botPanel ? (
         <BotPanelOrgProvider
           value={{
@@ -188,6 +211,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { width: layout.asideWidth + space.x8, alignSelf: "stretch", borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
     fill: { flex: 1, alignSelf: "stretch" },
+    // Focused only to hold the keyboard's place; its rows and buttons draw their own rings.
+    noOutline: { outlineStyle: "none" } as never,
     head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, padding: space.x4 },
     // A person's head scrolls with their panel, inside its padding.
     headInBody: { padding: 0 },

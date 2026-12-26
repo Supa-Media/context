@@ -14,21 +14,22 @@ export function Finding({ finding, back, onRetry }: { finding: NonNullable<Follo
   return (
     <View style={styles.empty}>
       {back === null ? null : <Bar>{back}</Bar>}
-      <View style={[styles.centre, MIDDLE]}>{finding === "looking" ? <Loading words="Opening" place="pane" testID="agent-mail-finding" /> : <DidNotLoad what="This chat" retry={onRetry} />}</View>
+      <View style={[styles.centre, MIDDLE]}>{finding === "looking" ? <Loading words="Opening" place="pane" testID="agent-mail-finding" /> : <DidNotLoad place="pane" what="This chat" retry={onRetry} />}</View>
     </View>
   );
 }
 
 const MIDDLE = { alignItems: "center" } as const;
 
-export function AllClear({ back, children }: { back: ReactNode; children: ReactNode }) {
+export function AllClear({ back, finding, ways, foot, children }: { back: ReactNode; /** Whether anybody is here is still being read: nothing is said. */ finding: boolean; /** With nobody here yet, who to talk to in place of "All caught up". */ ways: ReactNode; /** What was just done to the last of it. */ foot: ReactNode; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.empty}>
       {back === null ? null : <Bar>{back}</Bar>}
       <View style={styles.centre}>
-        <EmptyState icon="checkCircle" headline="All caught up" testID="agent-mail-clear">{children}</EmptyState>
+        {finding ? null : ways ?? <EmptyState icon="checkCircle" headline="All caught up" testID="agent-mail-clear">{children}</EmptyState>}
       </View>
+      {foot}
     </View>
   );
 }

@@ -11,6 +11,12 @@ import { useMemo, useRef } from "react";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../../placeholderData";
+import { runPlaceOf, type RunComputer } from "./botComputers";
+import { computersReader } from "./botComputersIO";
+import { OWN_COMPUTERS_FLAG } from "../../../computers/ownComputersFlag";
+import { useFlagWhereConnected } from "../../../../flags/useFlag";
+import { workItemsOf, type WorkAct, type WorkItem } from "./botWork";
+import { runOrderOf, type ProviderId, type RunOrder } from "./runOrder";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
 export type Refused = { readonly error: string };
@@ -46,8 +52,18 @@ export interface BotRunIO {
   managed?: ManagedSetup;
   /** In-memory mail when the bot panel has no live workspace. */
   readonly mail?: { read(path: string): Promise<{ text: string; etag?: string }>; write(path: string, text: string, expectedEtag?: string): Promise<unknown> };
+  /**
+   * The computers of the bot's workspace the reader can see, for a bot that runs on one (`runs_on: computer`) or that
+   * Tex answers for; null
+   * where they couldn't be read. Absent where there are none to ask for, and the card then offers no computer.
+   */
+  computers?: () => Promise<readonly RunComputer[] | null>;
   /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
   status(bot: string): Promise<RunStatus | null>;
+  /** The bot's work list (SUPA-367), or null from a gateway that has none to give. Absent with no gateway to ask. */
+  work?: (bot: string) => Promise<{ items: readonly WorkItem[] } | Refused | null>;
+  /** Answers, approves, stops or restarts one item. */
+  workAct?: (bot: string, id: string, act: WorkAct) => Promise<{ ok: true } | Refused>;
   /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
   wake(bot: string): Promise<{ ok: true } | Refused>;
   urgent(bot: string): Promise<{ sender: string; at: string; path: string } | Refused>;
@@ -64,11 +80,38 @@ export interface BotRunIO {
   /** Starts a Claude sign-in: the page to open, and the id the code is finished with. */
   loginStart(bot: string): Promise<{ loginId: string; url: string } | Refused>;
   loginFinish(bot: string, loginId: string, code: string): Promise<{ ends: string | null } | Refused>;
+  /** Whether a bot's logins on its person's computer are approved (`BotLogins.tsx`); null while that is off. */
+  logins?: (bot: string) => Promise<BotLogins | null | Refused>;
+  /** Approves the version that was shown, or takes the approval back. */
+  loginsApprove?: (bot: string, version: string) => Promise<{ ok: true } | Refused>;
+  loginsWithdraw?: (bot: string) => Promise<{ ok: true } | Refused>;
   /** An environment's network secrets: hosts and headers, never a value. */
   secrets(bot: string, environment: string): Promise<{ secrets: NetworkSecret[] } | Refused>;
   /** Seals a network secret for one host of the environment (`header` Authorization and `scheme` Bearer when left out). */
   saveSecret(bot: string, secret: NewNetworkSecret): Promise<{ host: string } | Refused>;
   removeSecret(bot: string, environment: string, host: string): Promise<{ removed: boolean } | Refused>;
+  /** The model providers its runs try, in the gateway's order; on `environment` (null for none) instead of its card's when given. */
+  order?(bot: string, environment?: string | null): Promise<RunOrder | Refused>;
+  /** Saves its backups in order; `stale` when the card changed since `revision`. */
+  saveOrder?(bot: string, backups: readonly ProviderId[], revision: string): Promise<{ order: RunOrder | null } | (Refused & { stale?: boolean })>;
+}
+
+/** The person's yes to a bot's card and environment, on their own computer. */
+export interface BotLogins {
+  /** The hash of the card and environment as they are now: what Approve approves. */
+  readonly version: string;
+  readonly approved: boolean;
+  /** What changed since the person's last yes, `github` being Context's access to it; null when nothing did, or there was none. */
+  readonly changed: "card" | "environment" | "both" | "github" | null;
+  /** When that yes was, in milliseconds. */
+  readonly approvedAt: number | null;
+  readonly environment: string | null;
+  /** The websites the person saved a login for there. */
+  readonly hosts: readonly string[];
+  /** The environment's GitHub repositories, as `owner/name`. */
+  readonly repos: readonly string[];
+  /** Its card names a server that somebody else keeps for every bot here. */
+  readonly theirServer?: boolean;
 }
 
 /** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
@@ -99,6 +142,7 @@ export function botRunUrl(mcpEndpoint: string): string | null {
 
 const STATES: readonly RunState[] = ["idle", "waiting", "running", "paused", "off"];
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((each): each is string => typeof each === "string") : []);
 const textOr = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
 
@@ -137,7 +181,8 @@ export function runStatusOf(body: unknown): RunStatus | null {
   };
   const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
   const active=record(raw.active);
-  return { on: true, run: now, key: sealed, ...(typeof active?.harness==="string" && typeof active.model==="string"?{active:{harness:active.harness,model:active.model}}:{}), ...(raw.manual === true ? { manual: true as const } : {}) };
+  const place = runPlaceOf(raw);
+  return { on: true, run: now, key: sealed, ...(place === null ? {} : { place }), ...(typeof active?.harness==="string" && typeof active.model==="string"?{active:{harness:active.harness,model:active.model}}:{}), ...(raw.manual === true ? { manual: true as const } : {}) };
 }
 
 /** What a refusal says: the gateway's own words, else a plain line. */
@@ -168,6 +213,17 @@ export function botRunIOOver(ask: Ask): BotRunIO {
     status: async (bot) => {
       const answer = await call({ op: "status", bot });
       return answer?.status === 200 ? runStatusOf(answer.body) : null;
+    },
+    work: async (bot) => {
+      const answer = await call({ op: "work", bot });
+      // A gateway that doesn't know the ask refuses its shape: that is no work list, not a list that failed.
+      if (answer?.status === 400 || answer?.status === 404 || ok(answer)?.on === false) return null;
+      const items = workItemsOf(ok(answer));
+      return items === null ? refusalOf(answer, "Its work couldn't be read. Try again.") : { items };
+    },
+    workAct: async (bot, id, act) => {
+      const answer = await call({ op: "work-act", bot, id, do: act.do, ...(act.do === "answer" ? { text: act.text } : {}) });
+      return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That didn't go through. Try again.");
     },
     raise: async (bot) => {
       const answer = await call({ op: "raise", bot });
@@ -212,6 +268,22 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const body = ok(answer);
       return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That code didn't work. Start again and paste the new one.");
     },
+    logins: async (bot) => {
+      const answer = await call({ op: "logins-status", bot });
+      const body = ok(answer);
+      // Off, or a gateway that doesn't know the ask: there is no row to draw.
+      if (body?.on === false || answer?.status === 400) return null;
+      if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
+      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}) };
+    },
+    loginsApprove: async (bot, version) => {
+      const answer = await call({ op: "logins-approve", bot, version });
+      return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That wasn't approved. Try again.");
+    },
+    loginsWithdraw: async (bot) => {
+      const answer = await call({ op: "logins-withdraw", bot });
+      return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That wasn't taken back. Try again.");
+    },
     secrets: async (bot, environment) => {
       const answer = await call({ op: "secrets", bot, environment });
       const list = ok(answer)?.secrets;
@@ -232,6 +304,16 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const body = ok(answer);
       return body?.ok === true ? { removed: body.removed === true } : refusalOf(answer, "That secret wasn't removed. Try again.");
     },
+    order: async (bot, environment) => {
+      const answer = await call({ op: "order", bot, ...(environment === undefined ? {} : { environment }) });
+      return runOrderOf(ok(answer)) ?? refusalOf(answer, "Couldn’t load logins. Try again.");
+    },
+    saveOrder: async (bot, backups, revision) => {
+      const answer = await call({ op: "order-save", bot, backups, revision });
+      const body = ok(answer);
+      if (body?.ok === true) return { order: runOrderOf(record(body.order)) };
+      return { ...refusalOf(answer, "Couldn’t save."), ...(record(answer?.body)?.stale === true ? { stale: true } : {}) };
+    },
   };
 }
 
@@ -246,6 +328,7 @@ export function setupTimeout(body: Record<string, unknown>) {
 /** The live IO for a workspace, or undefined where the gateway can't be asked. */
 export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefined {
   const latest = useConsoleGrant();
+  const ownComputers = useFlagWhereConnected(OWN_COMPUTERS_FLAG);
   const grant = useRef(latest);
   grant.current = latest;
   return useMemo(() => {
@@ -253,6 +336,6 @@ export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefin
     if (workspaceId === undefined || url === null) return undefined;
     const id = workspaceId as Id<"workspaces">;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
-    return botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: setupTimeout(body) }));
-  }, [workspaceId]);
+    return { ...botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: setupTimeout(body) })), ...(ownComputers ? { computers: computersReader(MCP_ENDPOINT, workspaceId, token) } : {}) };
+  }, [workspaceId, ownComputers]);
 }

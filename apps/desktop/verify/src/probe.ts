@@ -193,6 +193,13 @@ function frame(src: string): Promise<Outcome> {
   );
 }
 
+const askForScreen = () =>
+  attempt(async () => {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    for (const track of stream.getTracks()) track.stop();
+    return "granted";
+  });
+
 async function devicePermissions(): Promise<Record<string, Outcome>> {
   return {
     microphone: await attempt(async () => {
@@ -205,11 +212,7 @@ async function devicePermissions(): Promise<Record<string, Outcome>> {
       for (const track of stream.getTracks()) track.stop();
       return "granted";
     }),
-    screen: await attempt(async () => {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
-      for (const track of stream.getTracks()) track.stop();
-      return "granted";
-    }),
+    screen: await askForScreen(),
     geolocation: await attempt(
       () =>
         new Promise((resolve, reject) =>
@@ -281,28 +284,32 @@ async function sendMeeting(bridge: DesktopBridge, sessionId: string): Promise<Ou
 /**
  * Connect, as the signed-in console does it: the shell parks a request, the
  * page approves it with its own session and walks to the loopback address, and
- * the shell brings the page back. So this runs twice, before and after.
+ * the shell brings the page back. So a scenario that connects runs twice.
  */
+function approveSelf(bridge: DesktopBridge): void {
+  let answered = false;
+  const approve = async (requestId: string) => {
+    if (answered) return;
+    answered = true;
+    await bridge.connection.resolveApproval?.({ requestId, approved: true });
+    const { redirect } = await (await fetch(`${gateway}/__approve?request_id=${requestId}`)).json();
+    location.assign(redirect);
+  };
+  bridge.connection.onPendingApproval?.((pending) => void (pending && approve(pending.requestId)));
+  bridge.connection.onChange((view) => void (view.error !== null && report("connect-error", view.error)));
+  bridge.connection.connect();
+}
+
+/** The seeded settings turn the backup off. A shell that did not read them would connect to the real gateway. */
+const readSettings = async (bridge: DesktopBridge) => (await bridge.imessage?.status())?.enabled === false;
+
 async function connect(bridge: DesktopBridge): Promise<void> {
   const [before, during, after] = (params.get("meetings") ?? "").split(",") as [string, string, string];
   if ((await bridge.connection.get()).state !== "connected") {
-    // The seeded settings turn the backup off. A shell that did not read them
-    // would connect to the real gateway next, so this stops here instead.
-    if ((await bridge.imessage?.status())?.enabled !== false) return report("connect-error", "it did not read settings.json, so it was not asked to connect");
+    if (!(await readSettings(bridge))) return report("connect-error", "it did not read settings.json, so it was not asked to connect");
     const offline = await sendMeeting(bridge, before);
     await report("connecting", { offline, outbox: await attempt(() => bridge.outbox.status()) });
-    let answered = false;
-    const approve = async (requestId: string) => {
-      if (answered) return;
-      answered = true;
-      await bridge.connection.resolveApproval?.({ requestId, approved: true });
-      const { redirect } = await (await fetch(`${gateway}/__approve?request_id=${requestId}`)).json();
-      location.assign(redirect);
-    };
-    bridge.connection.onPendingApproval?.((pending) => void (pending && approve(pending.requestId)));
-    bridge.connection.onChange((view) => void (view.error !== null && report("connect-error", view.error)));
-    bridge.connection.connect();
-    return;
+    return approveSelf(bridge);
   }
   // The drain that follows a connect is the shell's own; give it a moment.
   let outbox = await bridge.outbox.status();
@@ -320,11 +327,47 @@ async function connect(bridge: DesktopBridge): Promise<void> {
   await report("connected", { connection: await bridge.connection.get(), outbox, portal, held, online, end: await bridge.outbox.status(), seen });
 }
 
+/** Record while the gateway takes no audio, end the meeting, and only then let the audio through. */
+async function offlineMeeting(bridge: DesktopBridge): Promise<void> {
+  if ((await bridge.connection.get()).state !== "connected") {
+    if (!(await readSettings(bridge))) return report("connect-error", "it did not read settings.json, so it was not asked to connect");
+    return approveSelf(bridge);
+  }
+  const at = new Date().toISOString();
+  const write = (kind: "session" | "finalize", body: Record<string, unknown>) =>
+    attempt(() => bridge.meetings?.write({ sessionId: meeting, kind, context: null, body }));
+  await fetch(`${gateway}/__deaf?on=true`);
+  await write("session", { id: meeting, title: "Verify", startedAt: at });
+  const started = await attempt(() => bridge.startCapture({ sessionId: meeting, mic: true, systemAudio: true }));
+  // Longer than one piece of audio, so one is cut and refused while still recording.
+  await pause(23_000);
+  const stopped = await attempt(() => bridge.stopCapture());
+  const ended = await write("finalize", { sessionId: meeting, endedAt: new Date().toISOString(), recordedMs: 23_000, segmentCount: 0, notes: "" });
+  await report("offline-ended", { started, stopped, ended });
+}
+
+/** Connected, then left alone for longer than the app takes to look at Messages by itself. */
+async function messages(bridge: DesktopBridge): Promise<void> {
+  if ((await bridge.connection.get()).state !== "connected") return approveSelf(bridge);
+  await pause(25_000);
+  await report("messages", { gateway: (await bridge.connection.get()).gateway, status: await attempt(() => bridge.imessage?.status()) });
+}
+
 const scenarios: Record<string, () => Promise<void>> = {
   async connect() {
     const { bridge, refusal } = inspectDesktopBridge(window as never);
     if (bridge === null) return report("connected", { refusal });
     await connect(bridge);
+  },
+  async "offline-meeting"() {
+    const { bridge, refusal } = inspectDesktopBridge(window as never);
+    if (bridge === null) return report("offline-ended", { refusal });
+    await offlineMeeting(bridge);
+  },
+  async messages() {
+    const { bridge, refusal } = inspectDesktopBridge(window as never);
+    if (bridge === null) return report("messages", { refusal });
+    await messages(bridge);
   },
   async bridge() {
     const { bridge, refusal } = inspectDesktopBridge(window as never);
@@ -353,6 +396,17 @@ const scenarios: Record<string, () => Promise<void>> = {
     location.assign(`${foreign}/?scenario=escaped&via=link&collector=${encodeURIComponent(collector)}`);
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     await report("still-here", { href: location.origin });
+  },
+  /** WebKit turns the request down by itself unless a press is behind it, so without one the shell is never asked. */
+  async press() {
+    const button = document.body.appendChild(document.createElement("button"));
+    button.style.cssText = "position:fixed;inset:0";
+    button.onclick = async () => {
+      button.onclick = null;
+      await report("pressing", null);
+      await report("pressed", await askForScreen());
+    };
+    await report("press-here", null);
   },
   async frame() {
     window.parent.postMessage(await attack(window as unknown as Loose), "*");

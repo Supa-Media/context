@@ -8,13 +8,15 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { ago } from "./ago";
-import { confirmBox, esc, panel } from "../kit";
+import { confirmBox, esc, ic, panel, pickedIf, pill, waitBox } from "../kit";
 import { S, render, toast } from "../state";
 import type { ConsolePage } from "../types";
 
 type Listed = FunctionReturnType<typeof api.functions.featureFlags.listFlags>;
 type Flag = Listed["flags"][number];
 type Group = Listed["groups"][number];
+type Connection = Listed["connections"][number];
+type Change = Listed["changes"][number];
 type Mode = "off" | "people" | "everyone";
 
 /** The server's message for a failed call, or a flat sentence. Never `String(error)`. */
@@ -30,6 +32,7 @@ function errText(error: unknown, fallback = "That did not work. Try again.") {
 function useFlagsData() {
   const listed = useQuery(api.functions.featureFlags.listFlags, {});
   const setMode = useMutation(api.functions.featureFlags.setFlagMode);
+  const allowConnection = useMutation(api.functions.featureFlags.allowFlagConnection);
   const addPerson = useMutation(api.functions.featureFlags.addFlagPerson);
   const removePerson = useMutation(api.functions.featureFlags.removeFlagPerson);
   const addGroup = useMutation(api.functions.featureFlags.addFlagGroup);
@@ -39,13 +42,13 @@ function useFlagsData() {
   const removeGroupPerson = useMutation(api.functions.featureFlags.removeGroupPerson);
   // Stable between renders: the shell calls `onData` whenever this object changes, so a fresh one each time would loop.
   return useMemo(
-    () => ({ listed, setMode, addPerson, removePerson, addGroup, removeGroup, createGroup, addGroupPerson, removeGroupPerson }),
-    [listed, setMode, addPerson, removePerson, addGroup, removeGroup, createGroup, addGroupPerson, removeGroupPerson],
+    () => ({ listed, setMode, allowConnection, addPerson, removePerson, addGroup, removeGroup, createGroup, addGroupPerson, removeGroupPerson }),
+    [listed, setMode, allowConnection, addPerson, removePerson, addGroup, removeGroup, createGroup, addGroupPerson, removeGroupPerson],
   );
 }
 type FlagsData = ReturnType<typeof useFlagsData>;
 
-const LOADING = '<div class="empty">Loading…</div>';
+const LOADING = waitBox();
 const MODES: Array<[Mode, string]> = [
   ["off", "Off"],
   ["people", "Testers"],
@@ -72,13 +75,13 @@ function expiryWords(daysLeft: number, expires: string) {
 /** The artifact's `seg('Who gets it', …, 'flagmode')`, with the flag's id on each button. */
 function modeSeg(flagId: string, current: string) {
   return `<div class="seg" role="group" aria-label="Who gets it">${MODES.map(
-    ([v, label]) => `<button aria-pressed="${v === current}" data-act="flagmode" data-id="${esc(flagId)}" data-v="${v}">${label}</button>`,
+    ([v, label]) => `<button aria-pressed="${v === current}" data-act="flagmode" data-id="${esc(flagId)}" data-v="${v}">${pickedIf(v === current, label)}</button>`,
   ).join("")}</div>`;
 }
 
 /** A chip's remove button: `data-v` is `group:<id>` or `person:<id>`. */
 function testerChip(flag: Flag, kind: "group" | "person", key: string, name: string) {
-  return `<span class="chipx">${esc(name)}<button data-act="rmtester" data-id="${esc(flag.id)}" data-v="${kind}:${esc(key)}" aria-label="Remove ${esc(name)}">×</button></span>`;
+  return `<span class="chipx">${esc(name)}<button data-act="rmtester" data-id="${esc(flag.id)}" data-v="${kind}:${esc(key)}" aria-label="Remove ${esc(name)}">${ic("x")}</button></span>`;
 }
 
 function flagPanel(flag: Flag, confirmingAll: boolean) {
@@ -113,7 +116,7 @@ function groupRow(group: Group) {
   return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b style="min-width:120px">${esc(group.name)}</b><span class="chips" style="flex:1">${group.people
     .map(
       (p) =>
-        `<span class="chipx">${esc(p.name)}<button data-act="rmgp" data-id="${gid}" data-v="${esc(p.userId)}" aria-label="Remove ${esc(p.name)}">×</button></span>`,
+        `<span class="chipx">${esc(p.name)}<button data-act="rmgp" data-id="${gid}" data-v="${esc(p.userId)}" aria-label="Remove ${esc(p.name)}">${ic("x")}</button></span>`,
     )
     .join("")}<input class="search" data-gid="${gid}" placeholder="@handle" style="max-width:120px" aria-label="Add to ${esc(group.name)}"><button class="ghost" data-act="addgp" data-id="${gid}">Add</button></span></div>`;
 }
@@ -127,9 +130,85 @@ function groupsPanel(groups: Group[] | undefined, adding: boolean) {
   return panel("fl-groups", "Tester groups", `${groups.length}`, body + form, adding ? "" : `<button class="ghost" data-act="addppl">New group</button>`);
 }
 
+const SETTING_WORDS: Record<string, string> = { off: "Off", people: "Testers", everyone: "Everyone", default: "Default" };
+const settingWord = (s: string | null) => (s === null ? "" : (SETTING_WORDS[s] ?? s));
+
+/** A row's name over its facts. */
+const words = (name: string, facts: string, status = "") => `<span style="flex:1 1 150px;min-width:0"><span class="nm">${esc(name)}</span>${status ? ` ${status}` : ""}<div class="sub">${esc(facts)}</div></span>`;
+
+/** A row's question, on its own line on a phone so its two buttons stay side by side. */
+const asks = (question: string) => `<span class="ask">${esc(question)}</span>`;
+
+function connectionRow(c: Connection, confirming: boolean) {
+  const facts = [c.mine ? "" : c.who, `connected ${ago(c.connectedAt)}`, c.lastUsedAt === null ? "never used" : `used ${ago(c.lastUsedAt)}`].filter(Boolean).join(" · ");
+  const id = esc(c.grantId);
+  const act = c.allowed
+    ? `<button class="ghost" data-act="aistop" data-id="${id}" aria-label="Stop ${esc(c.name)}">Stop</button>`
+    : confirming
+      ? confirmBox(asks(`Let ${c.name}, and bots using it, change flags?`), "Allow", "aiallow", c.grantId)
+      : `<button class="ghost" data-act="aiask" data-id="${id}" aria-label="Allow ${esc(c.name)}">Allow</button>`;
+  return `<div class="row listed">${words(c.name, facts, c.allowed ? pill("Can change flags", "ok") : "")}${act}</div>`;
+}
+
+/** The person's own AI connections, each of which may change flags only once they press Allow here. */
+function connectionsPanel(connections: Connection[]) {
+  const allowed = connections.filter((c) => c.allowed).length;
+  const body = connections.length ? connections.map((c) => connectionRow(c, S.confirm === "aiallow" + c.grantId)).join("") : '<div class="sub">You have no AI connected.</div>';
+  return panel("fl-ai", "AI connections", allowed === 0 ? "none can change flags" : `${allowed} can change flags`, body);
+}
+
+function changeRow(c: Change, confirming: boolean) {
+  const by = c.connection === null ? c.who : `${c.who} through ${c.connection}`;
+  const line = [by, ago(c.at), c.why ?? "", c.override === null ? "" : `skipped the wait: ${c.override}`].filter(Boolean).join(" · ");
+  const moved = c.from === null ? settingWord(c.to) : `${settingWord(c.from)} to ${settingWord(c.to)}`;
+  const back = settingWord(c.undo).toLowerCase();
+  const undo =
+    c.undo === null
+      ? ""
+      : confirming
+        ? confirmBox(asks(`Turn ${c.label} on for everyone?`), "Turn on", "flagundoall", c.id)
+        : `<button class="ghost" data-act="flagundo" data-id="${esc(c.id)}" aria-label="Undo ${esc(c.label)}: back to ${back}">Back to ${back}</button>`;
+  return `<div class="row listed">${words(`${c.label}: ${moved}`, line)}${undo}</div>`;
+}
+
+function changesPanel(changes: Change[]) {
+  return changes.length ? panel("fl-changes", "Recent changes", "", changes.map((c) => changeRow(c, S.confirm === "flagundoall" + c.id)).join("")) : "";
+}
+
 /** The act's flag, by the id its button carries. */
 function flagOf(d: FlagsData | undefined, id: string | undefined): Flag | undefined {
   return d?.listed?.flags.find((f) => f.id === id);
+}
+
+function changeOf(d: FlagsData | undefined, id: string | undefined): Change | undefined {
+  return d?.listed?.changes.find((c) => c.id === id);
+}
+
+/** Put a flag back to what it was before one change, where the server says that can still be done. */
+async function undoChange(d: FlagsData | undefined, change: Change | undefined) {
+  if (!d || !change || change.undo === null) return;
+  try {
+    await d.setMode({ flagId: change.flagId, mode: change.undo, undoes: change.id });
+    toast(`${change.label} is back to ${settingWord(change.undo).toLowerCase()}`);
+  } catch (error) {
+    toast(errText(error));
+  }
+  S.confirm = null;
+  render();
+}
+
+/** Allow or stop one connection, and say which. */
+async function markConnection(d: FlagsData | undefined, id: string | undefined, allow: boolean) {
+  const connection = d?.listed?.connections.find((c) => c.grantId === id);
+  if (!d || !connection) return;
+  try {
+    await d.allowConnection({ grantId: connection.grantId, allow });
+    toast(allow ? `${connection.name} can change flags` : `${connection.name} can't change flags`);
+  } catch (error) {
+    toast(errText(error));
+  }
+  S.confirm = null;
+  render();
 }
 
 export const flagsPage: ConsolePage<FlagsData> = {
@@ -144,7 +223,7 @@ export const flagsPage: ConsolePage<FlagsData> = {
     const flags = listed.flags.length
       ? listed.flags.map((f) => flagPanel(f, S.confirm === "flagall" + f.id)).join("")
       : '<div class="empty">No flags yet. A flag is added in code, in packages/shared/src/flags.cjs, with the day it expires.</div>';
-    return flags + groupsPanel(listed.groups, S.adding);
+    return connectionsPanel(listed.connections) + flags + groupsPanel(listed.groups, S.adding) + changesPanel(listed.changes);
   },
 
   acts: {
@@ -177,6 +256,33 @@ export const flagsPage: ConsolePage<FlagsData> = {
       }
       S.confirm = null;
       render();
+    },
+
+    aiask(el) {
+      S.confirm = "aiallow" + el.dataset.id;
+      render();
+    },
+
+    async aiallow(el, d) {
+      await markConnection(d, el.dataset.id, true);
+    },
+
+    async aistop(el, d) {
+      await markConnection(d, el.dataset.id, false);
+    },
+
+    async flagundo(el, d) {
+      const change = changeOf(d, el.dataset.id);
+      // Back to everyone asks first, as the Everyone button does.
+      if (change?.undoEveryone) {
+        S.confirm = "flagundoall" + change.id;
+        return render();
+      }
+      await undoChange(d, change);
+    },
+
+    async flagundoall(el, d) {
+      await undoChange(d, changeOf(d, el.dataset.id));
     },
 
     async rmtester(el, d) {

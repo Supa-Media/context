@@ -10,6 +10,7 @@
  * listed". Dropping the `since` filter in `orgGuideText` fails "only what moved since the last check-in is flagged".
  */
 import assert from "node:assert/strict";
+import { cardRead } from "./cardRead.mjs";
 import { test } from "node:test";
 
 import { ORG_GUIDE_REVISION, orgChangedLine, orgGuideSection, orgGuideText, orgRefreshDue, powersHeld, seatsHeldBy } from "../src/orient/orgGuide.js";
@@ -148,6 +149,7 @@ test("orient { for } carries the section, flagged against the bot's previous che
   };
   store.objectReading = { home: "object", workspaceId: "ws-x", scope: "team", userId: "user-of-bot", client };
   let checks = 0;
+  store.treeFacts = cardRead({}, store.treeFacts);
   store.objectBots = { check: async () => ((checks += 1), { items: [], previousAt: EARLIER, cursor: 1 }) };
   const rules = [{ prefix: "organization", vis: "team" }, { prefix: "policies", vis: "team" }];
   const out = (await toolOrient(store, "team", rules, new PrivacyOverrides(), { for: "Kite" })).content.map((part) => part.text).join("\n");
@@ -159,6 +161,15 @@ test("orient { for } carries the section, flagged against the bot's previous che
   assert.doesNotMatch(out, /[^/]policies\/team\/mail\.md/);
   assert.match(out, /`policies\/team\/spending\.md`/);
   assert.match(out, /its folder: `organization\/positions\/ops-lead\/`/);
+  // A card that could not be read: the same page, no check-in, and the line that says so.
+  store.treeFacts = async () => ({ served: false });
+  store.actor = { ...store.actor };
+  for (const args of [{ for: "Kite" }, { about: "for Kite" }]) {
+    const page = (await toolOrient(store, "team", rules, new PrivacyOverrides(), args)).content.map((part) => part.text).join("\n");
+    assert.match(page, /No area this connection can see names Kite/);
+    assert.match(page, /\n\nCouldn't read this bot's card, so it isn't checked in\. Try again in a minute\.$/);
+    assert.equal(checks, 1, "no second check-in");
+  }
 });
 
 // Dev2, 2026-12-16: "can we just force a full refresh, a full orient?" A seated bot whose last check-in is older than
@@ -194,6 +205,7 @@ function seatedWorld(previousAt) {
     mail: { bound: async () => ({ served: true, bots: [{ bot: "kite", name: "Kite" }] }) },
   };
   store.objectReading = { home: "object", workspaceId: "ws-x", scope: "team", userId: "user-of-bot", client };
+  store.treeFacts = cardRead({}, store.treeFacts);
   store.objectBots = { check: async () => ({ items: [], previousAt, cursor: 1 }) };
   return store;
 }

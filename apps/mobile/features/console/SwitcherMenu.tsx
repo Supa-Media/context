@@ -4,7 +4,7 @@ import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { PressRow } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
-import { useThemedStyles, type Colors } from "../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { fonts, layout, radii, space, touchType } from "../design/tokens";
 import { useChaosView } from "../chaos/ChaosContext";
 import { chaosWord, scoreShown, shownScore } from "../chaos/chaosModel";
@@ -22,6 +22,7 @@ import { atName } from "./format";
 import { isOwnWorkspace, railGroup } from "./rail";
 import { useTrashRoute } from "./trash/TrashRouteContext";
 import { useMailRoute } from "./mailPage/MailRouteContext";
+import { useOrgRoute } from "./orgPage/OrgRouteContext";
 import { useVaultRoute } from "./vault/route";
 import { selectedContext, type ConsoleData } from "./types";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
@@ -92,6 +93,7 @@ export type SwitcherMenuId =
   | "shared"
   | "trash"
   | "mail"
+  | "org"
   | "vault"
   | "chaos";
 
@@ -115,6 +117,7 @@ export function SwitcherMenu({
   shared,
   trigger = "row",
   phoneNamed = false,
+  phoneFoot,
 }: {
   data: ConsoleData;
   /** The workspace you are in, as `@name` — the button's second line. */
@@ -179,10 +182,14 @@ export function SwitcherMenu({
    * (board 1 of `meeting-2026-10-17/phone-inbox/`). Below them the slot is ‹.
    */
   phoneNamed?: boolean;
+  /** The whole width of the phone's files drawer: its name over this line, with ⌄ at the far end. */
+  phoneFoot?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const trash = useTrashRoute();
   const mail = useMailRoute();
+  const org = useOrgRoute();
   const vault = useVaultRoute();
   const chaosView = useChaosView();
   const triggerRef = useRef<View>(null);
@@ -340,6 +347,7 @@ export function SwitcherMenu({
     ...(vault !== undefined ? [{ id: "vault", label: "Vault", leading: glyph("key"), testID: "switcher-vault" }] : []),
     // Mail, which a pointer layout opens from under the map on the right rail (the owner's boards, 2026-11-25).
     ...(phone && mail !== undefined ? [{ id: "mail", label: "Agent Mail", leading: glyph("robot"), testID: "switcher-mail" }] : []),
+    ...(phone && org !== undefined ? [{ id: "org", label: "Organization", leading: glyph("people"), testID: "switcher-org" }] : []),
     /*
       The phone's Folders page lost its Trash and Chaos lines to board 2 of
       meeting-2026-10-17/phone-inbox (Dev2: "EXACTLY like the mockups"), so
@@ -448,6 +456,7 @@ export function SwitcherMenu({
     else if (id === "settings") onOpenSettings?.();
     else if (id === "trash") trash?.openTrash();
     else if (id === "mail") mail?.openMail();
+    else if (id === "org") org?.openOrg();
     else if (id === "vault") vault?.openVault();
     else if (id === "chaos") chaosView?.openPanel("sheet");
     else if (id === "invite") onInviteFriends?.();
@@ -483,7 +492,7 @@ export function SwitcherMenu({
           }
           onPress={open}
           radius={radii.pill}
-          style={signedOut ? styles.signInTarget : named ? styles.phoneNamedTarget : styles.phoneTarget}
+          style={signedOut ? styles.signInTarget : named ? [styles.phoneNamedTarget, phoneFoot !== undefined && styles.footTarget] : styles.phoneTarget}
           hoverStyle={styles.hover}
           ariaHasPopup="menu"
           ariaExpanded={anchor !== null}
@@ -507,14 +516,24 @@ export function SwitcherMenu({
                   label={atName(current.slug)}
                   tone={current.status}
                   icon={iconFor(current)}
-                  size={named ? 24 : PHONE_MARK}
+                  size={phoneFoot !== undefined ? 32 : named ? 24 : PHONE_MARK}
                 />
               ) : (
                 <Avatar initial={data.viewer.initial} />
               )}
             </View>
           )}
-          {!signedOut && named ? (
+          {!signedOut && named && phoneFoot !== undefined ? (
+            <>
+              <View style={styles.footWords}>
+                <Text style={styles.phoneName} numberOfLines={1} testID="account-menu-name">
+                  {current!.displayName ?? atName(current!.slug)}
+                </Text>
+                {phoneFoot === "" ? null : <Text variant="meta" numberOfLines={1}>{phoneFoot}</Text>}
+              </View>
+              <Icon name="chevronDown" size={16} color={colors.muted} />
+            </>
+          ) : !signedOut && named ? (
             <>
               <Text style={styles.phoneName} numberOfLines={1} testID="account-menu-name">
                 {atName(current!.slug)}
@@ -621,6 +640,8 @@ const makeStyles = (colors: Colors) =>
       maxWidth: 260,
     },
     phoneName: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.body, fontWeight: "600", color: colors.text2 },
+    footTarget: { minHeight: layout.phoneRow, maxWidth: "100%", gap: space.x3 },
+    footWords: { flex: 1, minWidth: 0 },
     /** The visitor's pill, in the same slot, at the same touch height. */
     signInTarget: {
       minHeight: layout.minTouchTarget,
@@ -629,9 +650,9 @@ const makeStyles = (colors: Colors) =>
     signInPill: {
       paddingHorizontal: space.x3,
       paddingVertical: 6,
-      borderRadius: radii.pill,
-      backgroundColor: colors.chrome,
-      boxShadow: "0 2px 8px rgba(0,0,0,.08)",
+      borderRadius: radii.control,
+      borderWidth: 1,
+      borderColor: colors.lineStrong,
     },
     signInText: { fontWeight: "600" },
     markSlot: { position: "relative" },

@@ -22,7 +22,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => undefined }));
+jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => undefined, useConvex: () => undefined }));
 jest.mock("@context/convex/_generated/api", () => ({ api: new Proxy({}, { get: (t, k) => (k === "then" ? undefined : t) }) }));
 jest.mock("../features/admin/AdminPane", () => ({ AdminChrome: ({ children }: { children: unknown }) => children }));
 jest.mock("../features/admin/StaffFactorGate", () => ({ StaffFactorGate: () => null }));

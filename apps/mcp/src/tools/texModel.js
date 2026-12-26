@@ -49,6 +49,9 @@
  * this session and asked of the control plane again at `start` (`startBuiltinTurn` with `tryIt`, which decides from the
  * grant). Its spend is metered as a try (`tryIt: true`), with the router's decision tokens, as the gateway metered it.
  *
+ * `bot-run` is a turn of a bot that runs on Tex (SUPA-367), on that one run's own grant (`context_bot_runner_<bot>`),
+ * counted once and metered on the bot's person: `start`, `round`, `meter` and `share`.
+ *
  * Who pays is the session's own person, never anything in the arguments: `session.accessToken` and
  * `session.workspaceId`, the grant this call came with. Only the grant each purpose runs on, with write scope, reaches
  * it: Tex's texting grants for a job's check, the person's own texting grant for a mail run, and the console's for a
@@ -61,6 +64,9 @@ import { hasScope, SCOPE_WRITE } from "../session.js";
 import { askModel, EFFORTS, isGatewayModel, MAX_OUTPUT_TOKENS, modelConfig, sendModelBody } from "../models/client.js";
 import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
 import { DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID, HOUSEKEEPING_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
+import { BOT_OVER_LIMIT, BOT_OVER_OWN_LIMIT } from "../../../../packages/shared/src/texContract/botDoor.cjs";
+import { botSpendOf } from "../botRunner/spend.js";
+import { botOfRun } from "../botRunner/texBotCard.js";
 import { toolError } from "./results.js";
 import { editsPinnedContext } from "../context/identity.js";
 import { ROUTINES_CLIENT_ID } from "./texTurn.js";
@@ -75,6 +81,7 @@ const CONSOLE_CLIENT_ID = "context_console";
  * run, as `noteRun.js` meters it in-process. No purpose is off the cap or unmetered (Finance): a purpose is a
  * string the caller sends, so it can never buy an exemption on its own.
  */
+const BOT_RUN_PURPOSE = "bot-run";
 const PURPOSES = Object.freeze({
   "job-check": { background: true, clients: [TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID] },
   "mail-run": { noteRun: true, clients: [TEXTS_CLIENT_ID] },
@@ -89,6 +96,8 @@ const PURPOSES = Object.freeze({
   // A finished conversation's self-review (`selfReviewHere.js`), on the conversation's own texting grant: counted on
   // the cap and metered on that grant's person, as a mail run is (any texting grant can send this purpose).
   "self-review": { review: true, clients: [TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID] },
+  // A turn of a bot that runs on Tex, on that run's own grant (`botRunRefusal`): counted once on the bot's person.
+  [BOT_RUN_PURPOSE]: { bot: true, clients: [] },
 });
 const ALL_CLIENTS = new Set(Object.values(PURPOSES).flatMap((purpose) => purpose.clients));
 /**
@@ -99,6 +108,19 @@ const ALL_CLIENTS = new Set(Object.values(PURPOSES).flatMap((purpose) => purpose
  * control plane believes its `labRun` flag only for a Tex developer's grant (`builtinModel.ts` `chargedWorkspace`).
  */
 const LAB_PURPOSE = "lab-note-run";
+
+/** What a bot's turn asks of its meter: no `ask`, whose one-shot rounds are Tex's own checks. */
+const BOT_RUN_OPS = new Set(["start", "round", "meter", "share"]);
+
+/**
+ * `purpose: "bot-run"` runs on a bot's own live run grant and nothing else. Whose spend it is comes from the grant (`builtinModel.ts` `chargedWorkspace`: the bot's person's personal workspace), never the call.
+ * Null for every other purpose, whose own check already refuses a bot's grant.
+ */
+function botRunRefusal(args, session) {
+  if (args?.purpose !== BOT_RUN_PURPOSE) return null;
+  if (botOfRun(session) === null) return toolError("That purpose is a bot's own run on Tex. Use that run's grant, then try again.");
+  return BOT_RUN_OPS.has(args.op) ? null : toolError("A bot's run only starts, rounds, meters and shares here. Pass one of those.");
+}
 
 /** The top-level keys Tex's road writes into a round's body (`aiGateway.js` `gatewayBody`), and no others. */
 const ROUND_KEYS = new Set(["model", "max_tokens", "messages", "system", "tools", "tool_choice", "output_config", "thinking", "context_management"]);
@@ -113,6 +135,10 @@ const MAX_MS = 15 * 60 * 1000;
 const MAX_DECISION = 1_000_000;
 /** A Workers AI model's name, as the built-in turn may run one. */
 const WORKERS_AI_MODEL = /^@cf\/[a-z0-9._/-]{1,100}$/;
+
+/** When the day's count starts over: the meter counts by UTC day (`apps/convex/functions/lib/jev/meter.ts` `utcDay`). */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const nextDay = (at) => (Math.floor(at / DAY_MS) + 1) * DAY_MS;
 
 const ok = (data) => ({ content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data });
 const count = (value) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
@@ -146,17 +172,20 @@ function briefOf(messages) {
  * One `tex_model` call for `session`. `door` is what the Tex service's door hands an action (`texMcpDoor.js`): this
  * deployment's env and control plane; without them (Tex in-process in the gateway, which runs its own road) it refuses.
  */
-export async function texModelAction(args, session, { env = null, controlPlane = null, ask = askModel, send = sendModelBody, now = Date.now } = {}) {
+export async function texModelAction(args, session, { env = null, controlPlane = null, store = null, spend = botSpendOf(store, session), ask = askModel, send = sendModelBody, now = Date.now } = {}) {
   if (env === null || controlPlane === null || typeof controlPlane.recordBuiltinUsage !== "function") return toolError("No model door here. Call it over the TexMcp binding instead.");
   if (args?.purpose === LAB_PURPOSE) return labAction(args, session, { env, controlPlane, ask, send, now });
-  if (!ALL_CLIENTS.has(session?.actorClientId) || !(hasScope(session, SCOPE_WRITE) || readOnlyTurnSpend(args, session))) return toolError("Only Tex's own texting grants and the app's ask for a model round. Use one of those grants, then try again.");
+  const botRefused = botRunRefusal(args, session);
+  if (botRefused !== null) return botRefused;
+  const botRun = args?.purpose === BOT_RUN_PURPOSE;
+  if (!(botRun || ALL_CLIENTS.has(session?.actorClientId)) || !(hasScope(session, SCOPE_WRITE) || readOnlyTurnSpend(args, session))) return toolError("Only Tex's own texting grants and the app's ask for a model round. Use one of those grants, then try again.");
   if (typeof session.accessToken !== "string" || session.accessToken === "" || typeof session.workspaceId !== "string") return toolError("No grant to meter on. Pass a texting grant, then try again.");
   const a = args !== null && typeof args === "object" && !Array.isArray(args) ? args : {};
   const purpose = typeof a.purpose === "string" && Object.hasOwn(PURPOSES, a.purpose) ? a.purpose : null;
   if (purpose === null) return toolError("Pass a known purpose.");
   // Each purpose on its own grant: a mail run on the person's own texting grant (`http/mailRunDoor.js`), never a group
   // chat's; a note's comments on the console's (`http/noteRunDoor.js`); a job's check on Tex's texting grants.
-  if (!PURPOSES[purpose].clients.includes(session.actorClientId)) return toolError("That purpose is not this grant's. Use the grant it runs on, then try again.");
+  if (!botRun && !PURPOSES[purpose].clients.includes(session.actorClientId)) return toolError("That purpose is not this grant's. Use the grant it runs on, then try again.");
   // A try is for the people who edit `@context-lc`, asked of this session on every call (the control plane again at start).
   if (PURPOSES[purpose].tryIt === true && !editsPinnedContext(session)) return toolError("Try it is for the people who can edit @context-lc. Ask for edit access there, then try again.");
   // A texted turn's job part or report is never on the cap (`texted-turn`); every other purpose's own setting stands.
@@ -166,14 +195,20 @@ export async function texModelAction(args, session, { env = null, controlPlane =
   const routine = session.actorClientId === ROUTINES_CLIENT_ID;
   if (routine && a.op !== "start" && a.op !== "meter") return toolError("A routine's run only starts and meters here. Pass op start or meter.");
   const background = PURPOSES[purpose].background === true || (PURPOSES[purpose].turn === true && a.background === true && !routine);
-  if (a.op === "start") return startAction(session, { purpose, controlPlane, background });
+  if (botRun && a.op !== "meter") {
+    const over = await ownLimit(spend);
+    if (over?.isError) return over;
+    if (over !== null) return a.op === "start" ? ok({ allowed: false, reason: BOT_OVER_OWN_LIMIT, until: over.until }) : overLimit("This bot reached its limit for today. Try again tomorrow, or raise the limit on its card.", BOT_OVER_OWN_LIMIT, over.until);
+  }
+  if (a.op === "start") return startAction(session, { purpose, controlPlane, background, now });
   // A night's rounds run on Tex's own keys (`nightlyHere.js`): here it only starts and meters.
   if (PURPOSES[purpose].night === true && a.op !== "meter") return toolError("A night only starts and meters here. Pass op start or meter.");
   const decision = countsDecision(purpose) ? Math.min(count(a.decision), MAX_DECISION) : 0;
   const flags = { ...(PURPOSES[purpose].noteRun ? { noteRun: true } : {}), ...(PURPOSES[purpose].tryIt ? { tryIt: true } : {}) };
-  const meterAs = meterFor(session, { purpose, controlPlane, decision, background, flags });
+  const personMeter = meterFor(session, { purpose, controlPlane, decision, background, flags });
+  const meterAs = botRun ? countedOnBot(personMeter, session, spend) : personMeter;
   // A round's own place on the daily cap: counted once with its run's start, or now when it had none.
-  const gate = () => roundGate(session, { purpose, controlPlane, background, flags });
+  const gate = () => roundGate(session, { purpose, controlPlane, background, flags, now });
   return modelOp(a, session, { env, purpose, meterAs, gate, ask, send, now });
 }
 
@@ -194,13 +229,39 @@ function meterFor(session, { purpose, controlPlane, decision, background, flags 
   };
 }
 
+/** A round refused for a limit that lifts, said in words and in the contract's shape. */
+const overLimit = (words, refused, until) => ({ ...toolError(words), structuredContent: { refused, until } });
+
+/** The bot's own limit for today (`botRunner/spend.js`): null under it, `{until}` over it, or an error where it can't be read. */
+async function ownLimit(spend) {
+  try {
+    const { over, until } = await spend.check();
+    return over ? { until } : null;
+  } catch {
+    return toolError("What this bot spent today couldn't be read, so nothing was run. Try again in a minute.");
+  }
+}
+
+/** A bot's round, counted on the bot's own day before its person's meter: a count that could not be written is a round not metered. */
+function countedOnBot(meterAs, session, spend) {
+  return (model) => async (usage, failed, ms) => {
+    try {
+      await spend.add(model, usage);
+    } catch {
+      console.log(JSON.stringify({ event: "bot_spend_unwritten", workspace: String(session.workspaceId), grant: session.grantId ?? null }));
+      return false;
+    }
+    return await meterAs(model)(usage, failed, ms);
+  };
+}
+
 /**
  * May this round spend, on the daily cap (Finance's option (a))? The control plane counts each run once, by its
  * token: a round whose start was counted is allowed with no second count, and a round with no start is counted now,
  * so it is refused once over the cap. A job's check counts as a background turn, held to the background ceiling as its
  * job's turns are. A control plane that cannot be reached is a refusal that says so, never a yes. Null to go on.
  */
-async function roundGate(session, { purpose, controlPlane, background, flags }) {
+async function roundGate(session, { purpose, controlPlane, background, flags, now }) {
   let verdict;
   try {
     if (typeof controlPlane.startBuiltinTurn !== "function") throw new Error("no gate");
@@ -212,7 +273,9 @@ async function roundGate(session, { purpose, controlPlane, background, flags }) 
   if (verdict?.allowed === true) return null;
   if (verdict?.reason === "daily_cap") {
     console.log(JSON.stringify({ event: "tex_model_cap_refused", purpose, workspace: String(session.workspaceId), grant: session.grantId ?? null }));
-    return toolError("Today's model rounds are used up for this person. Try again tomorrow.");
+    const words = "Today's model rounds are used up for this person. Try again tomorrow.";
+    // A bot's run is told in data too, so its work can wait for the day to turn (`botDoor.cjs`).
+    return purpose === BOT_RUN_PURPOSE ? overLimit(words, BOT_OVER_LIMIT, nextDay(now())) : toolError(words);
   }
   return toolError("This round may not use Context's model. Check the person's plan, then try again.");
 }
@@ -249,7 +312,9 @@ async function modelOp(a, session, { env, purpose, meterAs, gate, ask, send, now
   if (!metered) return toolError("Pass a model this deployment runs.");
   const meter = meterAs(a.model);
   if (a.op === "meter") {
-    await meter(a.usage, a.failed === true, Number.isFinite(a.ms) ? Math.min(Math.max(0, Math.round(a.ms)), MAX_MS) : 0);
+    const kept = await meter(usageOf(a.usage), a.failed === true, Number.isFinite(a.ms) ? Math.min(Math.max(0, Math.round(a.ms)), MAX_MS) : 0);
+    // A bot's own spend holds its limit, so a report of it that was not kept is said, to be sent again.
+    if (!kept && purpose === BOT_RUN_PURPOSE) return toolError("That spend couldn't be counted. Send it again in a minute.");
     return ok({});
   }
   if (a.op !== "ask") return toolError("Pass op ask, round, meter or start.");
@@ -364,7 +429,7 @@ async function roundAction(body, session, { env, purpose, meterAs, gate, send, n
  * own grant and counted there (`startBuiltinTurn`, as `noteRun.js` asks in-process). Only for a purpose that counts as
  * a note run. A control plane that cannot be reached is a refusal that says so, never a yes.
  */
-async function startAction(session, { purpose, controlPlane, background }) {
+async function startAction(session, { purpose, controlPlane, background, now }) {
   if (PURPOSES[purpose].turn === true) return turnStart(session, controlPlane, background);
   // A night is counted as `openProvider` counted it in-process: on the cap, with no options.
   if (PURPOSES[purpose].night === true) return turnStart(session, controlPlane, false);
@@ -372,12 +437,14 @@ async function startAction(session, { purpose, controlPlane, background }) {
   if (PURPOSES[purpose].noteRun === true) return countedStart(session, controlPlane, { noteRun: true });
   // A self-review counts as a mail run does, on the texting grant's own person.
   if (PURPOSES[purpose].review === true) return countedStart(session, controlPlane, {});
+  // So does a bot's run, on the bot's person; over the cap, it is also told until when.
+  if (PURPOSES[purpose].bot === true) return countedStart(session, controlPlane, {}, () => ({ until: nextDay(now()) }));
   // A job's check takes no start: each of its rounds is counted as a background turn (`roundGate`).
   return toolError("That purpose takes no start: its rounds are counted as they run. Ask for a round instead.");
 }
 
 /** `op: "start"` for a run counted once on the daily cap with `options` (`startBuiltinTurn`, as `noteRun.js` asks). */
-async function countedStart(session, controlPlane, options) {
+async function countedStart(session, controlPlane, options, overCap = () => ({})) {
   if (typeof controlPlane.startBuiltinTurn !== "function") return toolError("No control plane here. Call it over the TexMcp binding instead.");
   let verdict;
   try {
@@ -385,7 +452,8 @@ async function countedStart(session, controlPlane, options) {
   } catch {
     return toolError("The control plane did not answer. Try again in a minute.");
   }
-  return ok({ allowed: verdict?.allowed === true, reason: verdict?.reason === "daily_cap" ? "daily_cap" : null });
+  const capped = verdict?.allowed !== true && verdict?.reason === "daily_cap";
+  return ok({ allowed: verdict?.allowed === true, reason: capped ? "daily_cap" : null, ...(capped ? overCap() : {}) });
 }
 
 /** A control plane's reason for a refused start, as a code only (`builtinModel.ts`): never its words. */

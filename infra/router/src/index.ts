@@ -8,12 +8,12 @@
  * resolves an upstream to a real origin, validates that configuration, and
  * turns a decision into an actual Response.
  */
-import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewForNote, previewForShortLink, previewForShare, renderPreviewHtml, SHORT_CARD_PREFIX } from "./preview";
+import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewFor, previewForNote, previewForShortLink, previewForShare, renderPreviewHtml, SHORT_CARD_PREFIX } from "./preview";
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures"; // and its pictures
 import { isSitePageRequest, sitePageResponse } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost, SITE_MISSING_HTML } from "./site";
-import { checkPublishedCleanSite } from "./cleanUrls";
+import { checkPublishedCleanSite, shortLinkSlugIn } from "./cleanUrls";
 import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
 import { homePagePreviewResponse, siteCardResponse, sitePreviewResponse } from "./siteCards";
@@ -174,7 +174,8 @@ async function respond(
         const titled = previewForNote(
           ...(await noteTitle(decision.slug, decision.path, readOrigin(env.CONVEX_ORIGIN))),
         );
-        const meta = decision.link === true && titled === GENERIC_PREVIEW ? NOTE_LINK_PREVIEW : titled;
+        const untitled = decision.link === true ? NOTE_LINK_PREVIEW : decision.clean === true ? previewFor("/console") : GENERIC_PREVIEW;
+        const meta = titled === GENERIC_PREVIEW ? untitled : titled;
         return new Response(renderPreviewHtml(meta), {
           status: 200,
           headers: {
@@ -298,7 +299,10 @@ async function respond(
         );
         // Only a definite "no" is a 404; a check that could not be answered
         // serves the app, which decides for itself (`checkPublishedCleanSite`).
-        if (published === "missing") {
+        // So does a path that may be a short link's name: `/@seyi/intake` is
+        // redirected here, is no page of the site, and 404'd every short link
+        // from 2026-12-19. The app opens the link, or says "Nothing here".
+        if (published === "missing" && shortLinkSlugIn(decision.routePath) === null) {
           return new Response(SITE_MISSING_HTML, {
             status: 404,
             headers: {

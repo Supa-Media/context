@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Image, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, Image, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { radii, space, texChatType } from "../../design/tokens";
+import { motion } from "../../design/tokens/motion";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useReducedMotion } from "../../design/useReducedMotion";
 import { isPending, type AnswerChoice, type AppChatRow, type AskChoice, type ChatLine, type ReactionEmoji } from "./appChatGateway";
 import { TexChatBar } from "./TexChatBar";
+import { useChatOnPage } from "./chatPage";
 import { chatPlainText } from "./appChatMarkdown";
 import { TexChatFileChip, formatFileSize } from "./TexChatFileChip";
 import { TexChatWords } from "./TexChatWords";
@@ -394,11 +396,12 @@ function Bubble({
   children: ReactNode;
 }) {
   const hasReactions = reactions !== undefined && reactions.length > 0;
+  const page = useChatOnPage();
   // The person's own bubble is a neutral wash with the page's ink (the approved mock), in both themes. Never a blue fill.
   return (
     <View style={styles.bubbleWrap}>
       {lit ? <View style={styles.flashRing} pointerEvents="none" testID="tex-flash" /> : null}
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>{children}</View>
+      <View style={[styles.bubble, mine ? [styles.bubbleMine, page && styles.pageMine] : page ? styles.pageTheirs : styles.bubbleTheirs]}>{children}</View>
       {hasReactions ? <Reactions reactions={reactions} mine={mine} styles={styles} reduced={reduced} /> : null}
     </View>
   );
@@ -414,13 +417,13 @@ function Reactions({ reactions, mine, styles, reduced }: { reactions: NonNullabl
   );
 }
 
-/** One tapback badge. It springs in from a fifth of its size, and not at all under reduced motion. */
+/** One tapback badge. It grows into place with no bounce (UI guide, section 6), and is simply there under reduced motion. */
 function ReactionBadge({ reaction, styles, reduced }: { reaction: NonNullable<AppChatRow["reactions"]>[number]; styles: Styles; reduced: boolean }) {
-  const pop = useRef(new Animated.Value(reduced ? 1 : 0.2)).current;
+  const pop = useRef(new Animated.Value(reduced ? 1 : 0.6)).current;
 
   useEffect(() => {
     if (reduced) return;
-    Animated.spring(pop, { toValue: 1, friction: 5, tension: 180, useNativeDriver: true }).start();
+    Animated.timing(pop, { toValue: 1, duration: motion.layoutMs, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: true }).start();
   }, [pop, reduced]);
 
   return (
@@ -505,6 +508,9 @@ const makeStyles = (colors: Colors) =>
       borderBottomRightRadius: radii.tile,
       borderBottomLeftRadius: 5,
     },
+    /** On a phone's page: the reader's words a little roomier, and Tex's straight on the page. */
+    pageMine: { paddingHorizontal: space.x4, paddingVertical: space.x3, backgroundColor: colors.surface3, borderColor: colors.surface3 },
+    pageTheirs: { paddingHorizontal: 0, paddingVertical: 0, borderWidth: 0 },
     reactions: { flexDirection: "row", gap: 2, position: "absolute", top: -10, zIndex: 2 },
     reactionsMine: { left: -12 },
     reactionsTheirs: { right: -12 },

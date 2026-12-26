@@ -31,8 +31,8 @@ async function sendGroup(store, send, group, log) {
   }
   const applied = Array.isArray(answer?.applied) ? answer.applied : [];
   const skipped = (Array.isArray(answer?.skipped) ? answer.skipped : []).map((entry) => (typeof entry === "number" ? { seq: entry, reason: null } : entry));
-  store.mirror.drop([...applied, ...skipped.map((entry) => entry.seq)]);
-  store.mirror.noteSkipped(skipped.length);
+  const run = typeof store.transact === "function" ? store.transact : (work) => work();
+  run(() => store.mirror.answered(group.items, applied, skipped));
   for (const entry of skipped) log("workspace_mirror_skipped", { seq: entry.seq, reason: entry.reason ?? null });
   const taken = new Set([...applied, ...skipped.map((entry) => entry.seq)]);
   // Anything the control plane neither took nor refused (a stop, or an answer that names none of it) stays queued.

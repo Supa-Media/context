@@ -22,6 +22,8 @@ import { LifecycleMixin } from "./controller/lifecycle";
 import { FinalizeRecoveryMixin } from "./controller/finalizeRecovery";
 import { SnapshotTypingMixin } from "./controller/snapshotTyping";
 import { PersistenceMixin } from "./controller/persistence";
+import { AccountMixin } from "./controller/account";
+import { onAccountLeaving } from "../offline/account";
 
 /**
  * The meetings feature's state, outside React.
@@ -109,6 +111,7 @@ export class MeetingsController {
   projections = new Map<string, MeetingProjection>();
   config: ConfigureInput | null = null;
   epoch = 0;
+  held = 0;
   /** A context switch asked for while a meeting records; applied once it ends. */
   deferredConfigure: ConfigureInput | null = null;
   persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -187,8 +190,9 @@ export interface MeetingsController
   extends LifecycleMixin,
     FinalizeRecoveryMixin,
     SnapshotTypingMixin,
-    PersistenceMixin {}
-applyMixins(MeetingsController, [LifecycleMixin, FinalizeRecoveryMixin, SnapshotTypingMixin, PersistenceMixin]);
+    PersistenceMixin,
+    AccountMixin {}
+applyMixins(MeetingsController, [LifecycleMixin, FinalizeRecoveryMixin, SnapshotTypingMixin, PersistenceMixin, AccountMixin]);
 
 /**
  * The controller this app uses.
@@ -198,6 +202,7 @@ applyMixins(MeetingsController, [LifecycleMixin, FinalizeRecoveryMixin, Snapshot
  * `new MeetingsController()` and never touch this one.
  */
 export const meetings = new MeetingsController();
+onAccountLeaving((options) => meetings.leaveAccount(options));
 
 /** Elapsed time for a record, re-exported so screens need one import. */
 export function recordElapsedMs(record: MeetingRecord, now: number): number {

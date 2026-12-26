@@ -159,6 +159,7 @@ function ProviderRow({
         {...(logo === undefined ? { icon: "grid" as const } : { logo })}
         title={provider.name}
         value={connected ? (connected > 1 ? `${connected} connected` : "Connected") : null}
+        {...(connected ? { tone: "ok" as const } : {})}
         valueTestID={`provider-${provider.id}-connected`}
         control={
           <RowControls>
@@ -177,14 +178,14 @@ function ProviderRow({
             ) : null}
             {onGuide ? (
               <RowButton
-                label="Connect"
+                label={connected ? "Add another" : "Connect"}
                 accessibilityLabel={`${connected ? "Connect another" : "Connect"} ${provider.name}, step by step`}
                 onPress={onGuide}
                 testID={`provider-${provider.id}-open`}
               />
             ) : (
               <RowButton
-                label={panel === "details" ? "Close" : "Connect"}
+                label={panel === "details" ? "Close" : connected ? "Add another" : "Connect"}
                 expanded={panel === "details"}
                 accessibilityLabel={panel === "details" ? `Hide how to connect ${provider.name}` : `Show how to connect ${provider.name}`}
                 onPress={() => onToggle("details")}
@@ -264,7 +265,7 @@ function ProviderRow({
           <RowNote>{AFTER_SENTENCE}</RowNote>
           <RowButtons>
             <RowButton
-              label={`Open ${provider.name}`}
+              label={`Open ${provider.shortName ?? provider.name}`}
               accessibilityLabel={
                 connected ? `Connect another ${provider.name}, opens ${provider.name}` : `${link.label}, opens ${provider.name}`
               }

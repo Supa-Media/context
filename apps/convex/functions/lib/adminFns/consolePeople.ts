@@ -19,11 +19,13 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { handleForUser } from "../identities";
+import { clientLookup, isOutsideClient } from "../outsideGrants";
 import { invitesOff, invitesTo, type InviteStatus } from "../referrals";
 import { attachedEmailsOf } from "../signInEmails";
 import { dayWindow, featureLabel, newBudget, usageBetween, usd } from "./aiCostsRead";
 import { accountSpendOf, workspaceSpendOf } from "./aiCostsReport";
 import { archivedUserIds, personOf } from "./people";
+import { staffUserIds } from "../staffAccounts";
 import { testUserIds } from "../testAccounts";
 
 /**
@@ -69,6 +71,8 @@ export const accountRowValidator = v.object({
   archived: v.boolean(),
   /** Marked as a test user (`lib/testAccounts.ts`): the People list leaves it out unless asked. */
   test: v.boolean(),
+  /** Staff, test, synthetic or archived (`lib/staffAccounts.ts`): Growth leaves these out of its lists. */
+  staff: v.boolean(),
   from: fromValidator,
   /** The inviter's handle, when `from` is `friend`. */
   invitedBy: v.union(v.string(), v.null()),
@@ -126,7 +130,8 @@ export const peopleUsageValidator = v.object({
       /** The newest use of any of this person's grants, active or revoked; rounded down to the minute. */
       lastSeenAt: v.union(v.number(), v.null()),
       /** Active grants only, newest use first. */
-      clients: v.array(v.object({ name: v.string(), lastUsedAt: v.union(v.number(), v.null()) })),
+      /** `own`: one of Context's own clients (the app, the desktop app, Tex), not an AI app the person connected. */
+      clients: v.array(v.object({ name: v.string(), lastUsedAt: v.union(v.number(), v.null()), own: v.boolean() })),
     }),
   ),
 });
@@ -203,6 +208,7 @@ export async function accountsPageHandler(
   // One read of the archive list per page, shared by every row on it.
   const hidden = await archivedUserIds(ctx);
   const test = await testUserIds(ctx);
+  const staff = await staffUserIds(ctx);
   const result = await ctx.db.query("users").order("desc").paginate(capped(paginationOpts, PAGE_MAX.accounts));
   const page: AccountRow[] = [];
   for (const user of result.page) {
@@ -218,6 +224,7 @@ export async function accountsPageHandler(
       joinedAt: person.joinedAt,
       archived: person.archived,
       test: test.has(user._id),
+      staff: staff.has(user._id),
       from: came.from,
       invitedBy: came.invitedBy,
       workspaces: person.workspaces.map((workspace) => ({
@@ -352,26 +359,19 @@ export async function peopleUsageHandler(ctx: QueryCtx): Promise<PeopleUsage> {
     if (grant.status === "active") person.active.push(grant);
     people.set(grant.userId, person);
   }
-  // A client's name is looked up once however many people hold it.
-  const names = new Map<string, string>();
+  // A client is looked up once however many people hold it. Past the cap it goes by its id, and `truncated` says so.
+  const registered = clientLookup(ctx);
   const clients: PeopleUsage["clients"] = [];
   for (const [userId, person] of people) {
     const active = [...person.active].sort((a, b) => (b.lastUsedAt ?? -1) - (a.lastUsedAt ?? -1));
     const named: PeopleUsage["clients"][number]["clients"] = [];
     for (const grant of active) {
-      let name = names.get(grant.clientId);
-      if (name === undefined) {
-        const client = await ctx.db
-          .query("oauthClients")
-          .withIndex("by_clientId", (q) => q.eq("clientId", grant.clientId))
-          .first();
-        name = client?.clientName ?? grant.clientId;
-        names.set(grant.clientId, name);
-      }
-      named.push({ name, lastUsedAt: grant.lastUsedAt === undefined ? null : minuteOf(grant.lastUsedAt) });
+      const client = await registered.get(grant.clientId);
+      named.push({ name: client?.clientName ?? grant.clientId, lastUsedAt: grant.lastUsedAt === undefined ? null : minuteOf(grant.lastUsedAt), own: !isOutsideClient(grant.clientId, client) });
     }
     clients.push({ userId, lastSeenAt: person.lastSeenAt, clients: named });
   }
+  if (registered.capped()) truncated = true;
 
   return {
     invitesOff: await invitesOff(ctx.db),

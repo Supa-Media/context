@@ -79,7 +79,7 @@ type FileBrowserValueDeps =
     | "updateFormResponse"
     | "voteForm"
   >
-  & Pick<ListingsValues, "collapseAll" | "contextId" | "ensureListing" | "openSearchResult" | "search" | "toggleFolder">
+  & Pick<ListingsValues, "collapseAll" | "contextId" | "ensureListing" | "openSearchResult" | "readNotePaths" | "search" | "toggleFolder">
   & Pick<BesideNoteValues, "beside" | "closeBeside" | "deselect" | "openBeside" | "select">
   & Pick<LinkedTitleValues, "focusTitle" | "setTitleCaret" | "titleEdit" | "titleFocus">
   & Pick<SavingValues, "flushAutosave" | "save">
@@ -99,7 +99,7 @@ type FileBrowserValueDeps =
     | "useTheirs"
   >
   & Pick<CreateAndMoveValues, "createFolder" | "move">
-  & Pick<NoteCreateValues, "createDrawing" | "createNote" | "createUntitled">
+  & Pick<NoteCreateValues, "createDrawing" | "createLinkedNote" | "createNote" | "createUntitled">
   & Pick<
     ContextMovesValues,
     | "contextMoves"
@@ -147,12 +147,12 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
   const {
     options, answerOp, applyPluginNoteWrite, archive, archiveMany, beside, busy, clipboard, closeBeside, collapseAll,
     conflict, contextId, contextMoves, copyManyTo, copyShareLink, copyTo, createDrawing,
-    createFolder, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
+    createFolder, createLinkedNote, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
     discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
     linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
-    opening, paste, pending, readFormResponses, readRaw, rename, renamed, resolveWith,
+    opening, paste, pending, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
@@ -230,6 +230,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       sync: {
         reachability: offline.reachability,
         counts: offline.counts,
+        ownCounts: offline.ownCounts,
         ready: offline.ready,
         durable: offline.durable,
         conditionalWrite: options.conditionalWrite,
@@ -259,6 +260,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       paste,
       copyTo,
       createNote,
+      createLinkedNote,
+      readNotePaths,
       createDrawing,
       createFolder,
       createUntitled,
@@ -334,6 +337,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       copyTo,
       createFolder,
       createNote,
+      createLinkedNote,
+      readNotePaths,
       createDrawing,
       createUntitled,
       destroy,

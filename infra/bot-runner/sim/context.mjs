@@ -8,10 +8,10 @@
  */
 // Not an import, so the import hooks and older tools never have to resolve it.
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+const { createHash } = process.getBuiltinModule("node:crypto");
 
 export const WORKSPACE = "sim-workspace";
 const SLUG = "sim";
-const TOKEN = `cat_${"a".repeat(64)}`;
 
 /** Node's SQLite with the one method Cloudflare's has. */
 function sqlite() {
@@ -34,13 +34,14 @@ export class Context {
     this.sql = sqlite();
     this.threads = new Map();
     this.notices = [];
+    this.grants = { made: 0, live: new Map() };
     this.mailEnv = {
       CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", PUBLIC_ORIGIN: "https://context.invalid",
       BOT_RUNNER: { fetch: (url, init) => world.runnerDoor(url, init) },
     };
     const told = (message) => this.#tell(message);
     this.wake = this.gateway.botWake.botWake(this.sql, {
-      inbox: { unread: (since) => [...this.threads.values()].filter((thread) => thread.open && !thread.readAt && thread.at >= since).map((thread) => ({ bot: thread.to, at: thread.at, note: thread.note, from: thread.from, thread: thread.id })) },
+      inbox: { unread: (since) => [...this.threads.values()].filter((thread) => thread.open && !thread.held && !thread.readAt && thread.at >= since).map((thread) => ({ bot: thread.to, at: thread.at, note: thread.note, from: thread.from, thread: thread.id })) },
       tell: told, reads: () => true,
     });
     this.workWake = this.#workWake(told);
@@ -63,7 +64,7 @@ export class Context {
       cardOf: (bot) => this.#card(bot),
       statusOf: async (bot) => (await this.world.runnerDoor("https://runner.invalid/status", { method: "POST", body: JSON.stringify({ workspaceId: WORKSPACE, bot }) })).json(),
       workOf: async (bot, _card, at) => {
-        const tasks = await workList.workTasks(bot, { items: this.#items(bot) });
+        const tasks = await workList.workTasks(bot, { items: this.#items(bot), projects: this.#projects(bot) });
         const moves = tasks.filter((task) => workWake.movable(task, at));
         const open = [...moves, ...tasks.filter((task) => !moves.includes(task) && workWake.stuck(task, at))];
         return { work: open.map((task) => [task.id, task.version]), moves: moves.length };
@@ -79,6 +80,27 @@ export class Context {
 
   find(id) {
     return this.threads.get(id) ?? null;
+  }
+
+  /** The change a held project is on now, by its page; null when `note` is no such page or nothing is left to do. */
+  changeOf(note) {
+    return [...this.threads.values()].find((thread) => thread.held && thread.open && thread.note === note) ?? null;
+  }
+
+  /**
+   * Gives `bot` a project to hold: a row on its work list, with no mail, that stays the same from one change to the next
+   * and goes when the last of `changes` is done, as a real one does (`ownedProjects.js`).
+   */
+  hold({ bot, project, changes: [next, ...later] }) {
+    const id = `t_${String(this.threads.size + 1).padStart(4, "0")}`;
+    const now = this.world.clock.now;
+    this.threads.set(id, { id, note: `projects/${project}/about.md`, from: bot, to: bot, kind: "work", heavy: 0, ...next, then: [], task: id, project, held: true, later, left: next.minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null });
+  }
+
+  /** The projects `bot` holds, as `ownedProjects.js` lists one. */
+  #projects(bot) {
+    return [...this.threads.values()].filter((thread) => thread.held && thread.open && thread.to === bot)
+      .map(({ note }) => ({ path: note, status: "in progress", priority: "P2", role: "owner and builder", due: null, step: null, assignee: bot, holds: true }));
   }
 
   isOpen(id) {
@@ -126,6 +148,7 @@ export class Context {
     const thread = this.find(id);
     if (!thread?.open || thread.to !== bot) return false;
     Object.assign(thread, { open: false, answeredAt: this.world.clock.now, by });
+    if (thread.held && thread.later.length) this.hold({ bot, project: thread.project, changes: thread.later });
     const [next, ...then] = thread.then;
     // The next step of the same piece of work goes to the bot that owns it, as an ask.
     if (next) this.send({ ...next, from: bot, kind: "work", then, task: thread.task });
@@ -140,7 +163,7 @@ export class Context {
 
   #items(bot) {
     const now = this.world.clock.now;
-    return [...this.threads.values()].filter((thread) => thread.open && thread.to === bot).map((thread) => {
+    return [...this.threads.values()].filter((thread) => thread.open && !thread.held && thread.to === bot).map((thread) => {
       if (thread.blocker && thread.blocker.due <= now) thread.blocker = null;
       return {
         kind: "mail", note: thread.note, thread: thread.id, from: thread.from, at: thread.at, workKey: [thread.note, thread.id],
@@ -164,7 +187,7 @@ export class Context {
         blocked = item !== null;
         if (item) this.find(item.thread).blocker = { owner: block.on, doneWhen: null, due: block.until };
       }
-      const result = await workList(bot, { items: block ? this.#items(bot) : items, cursor: 1 }, { ...fields, managed: true, ...(block ? { blocked } : {}) });
+      const result = await workList(bot, { items: block ? this.#items(bot) : items, projects: this.#projects(bot), cursor: 1 }, { ...fields, managed: true, ...(block ? { blocked } : {}) });
       return Response.json({ result });
     };
   }
@@ -186,11 +209,27 @@ export class Context {
     };
   }
 
+  /** The control plane's side of a run's sign-in: a grant for each run, and an end that names its own ends no other. */
+  #controlPlane() {
+    const { grants } = this;
+    return {
+      botRunGrant: async (_workspace, { bot }) => {
+        const accessToken = `cat_${String(++grants.made).padStart(64, "0")}`;
+        grants.live.set(createHash("sha256").update(accessToken).digest("hex"), bot);
+        return { grant: { accessToken, grantId: `g${grants.made}`, expiresAt: 1 } };
+      },
+      botRunEnd: async (_workspace, { bot, grants: named }) => {
+        for (const [hash, whose] of grants.live) if (whose === bot && (named?.includes(hash) ?? true)) grants.live.delete(hash);
+        return { status: "ended" };
+      },
+    };
+  }
+
   async door(request) {
     const { serveRunnerGate } = this.gateway.gate;
     const owner = (await request.clone().json()).owner ?? "";
     return serveRunnerGate(request, this.mailEnv, {
-      controlPlane: { botRunGrant: async () => ({ grant: { accessToken: TOKEN, grantId: "g1", expiresAt: 1 } }), botRunEnd: async () => ({ status: "ended" }) },
+      controlPlane: this.#controlPlane(),
       resolve: async () => ({ workspaceId: WORKSPACE, workspaceSlug: SLUG, flags: ["bots.runner", "runner.helper-classes"], workspaces: [{ kind: "personal", role: "owner", slug: owner.replace("@", "") }] }),
       openStore: async () => this.#store(),
       attach: () => {},

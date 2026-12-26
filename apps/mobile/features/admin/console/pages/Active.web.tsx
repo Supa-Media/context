@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
-import { esc, kpi, panel, pill, seg } from "../kit";
+import { esc, kpi, panel, pill, seg, waitBox } from "../kit";
 import { S, setF } from "../state";
 import type { ConsolePage } from "../types";
 
@@ -24,7 +24,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** How long an answer stands while the page is on screen, and the least time between two reads. */
 const REFRESH_MS = 2 * 60_000;
 const REFRESH_GAP_MS = 20_000;
-const LOADING = '<div class="empty">Loading…</div>';
+const LOADING = waitBox();
 
 /** The window the console shows, in days: 1, 7, 30 or 90. */
 const windowDays = () => (["1", "7", "30", "90"].includes(S.d) ? Number(S.d) : 30);
@@ -123,7 +123,7 @@ export function renderActive(d: ActiveData | undefined, now = Date.now()): strin
   const row = (p: ActiveAnswer["people"][number]) =>
     `<tr><td><span class="who">${p.handle ? `<span class="nm">@${esc(p.handle)}</span>` : '<span class="sub">no handle</span>'}${p.staff && !out ? " " + pill("staff") : ""}</span></td><td>${esc(lastWords(p.lastAt, now))}</td><td class="hp"><span class="dbar"><i style="width:${Math.round((p.activeDays / n) * 100)}%"></i></span></td><td class="r">${p.activeDays} <span class="sub">of ${n}</span></td></tr>`;
   const body = shown.length
-    ? `<div class="tbl"><table><tr><th>Person</th><th>Last active</th><th class="hp"></th><th class="r" title="Days they texted Tex or wrote a note">Active days ↓</th></tr>${shown.map(row).join("")}</table></div>`
+    ? `<div class="tbl"><table><tr><th>Person</th><th>Last active</th><th class="hp"></th><th class="r" title="Days they texted Tex or wrote a note">Active days</th></tr>${shown.map(row).join("")}</table></div>`
     : `<div class="empty">${esc(out ? `Nobody outside staff was active ${span}.` : `Nobody was active ${span}.`)}</div>`;
 
   return (

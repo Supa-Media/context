@@ -540,6 +540,8 @@ describe("every route is reachable, or says why not", () => {
       "/admin",
       // The same console at one of its tabs; `/admin` redirects to it.
       "/admin/[...section]",
+      // A tapped alert on an iPhone; its id is in that alert alone.
+      "/alert/[id]",
       "/authorize",
       "/connect/[provider]",
       "/connect/[provider]/[token]",
@@ -587,20 +589,10 @@ describe("every route is reachable, or says why not", () => {
       // Account-safety links mailed with a one-time token (Dev2, 2026-10-12).
       "/not-me",
       "/note/[...address]",
+      // An org address cut short names no workspace, and goes on to the console.
+      "/org",
       // The component sheet (SUPA-337): every kit component on fake data, opened by hand.
       "/preview/kit",
-      /*
-        Two dev-only design-review routes for the redesigned onboarding
-        screens. Nothing in the app links here — reviewers open the URL by
-        hand to see a step in isolation with mock props. The state machine
-        that decides which step a user actually sees, and the wiring from
-        each step's callbacks to the controller mutations, are still in the
-        real onboarding surface at `/welcome`. When the redesign is wired
-        into that flow, whether these two stay in the tree is a
-        maintainability question, not a routing one.
-      */
-      "/preview/onboarding",
-      "/preview/onboarding/[step]",
       "/render",
       "/s/[token]",
       "/signin/[token]",

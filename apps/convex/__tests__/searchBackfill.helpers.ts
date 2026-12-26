@@ -180,12 +180,13 @@ export function stubD1(): StubD1 {
     // them would record a provision failure instead of `backfilling`.
     if (sql.startsWith("CREATE ")) return [];
     if (sql === "SELECT path FROM notes") return [...notes.keys()].map((path) => ({ path }));
-    if (sql.includes("SELECT path, version FROM notes")) {
+    if (sql.includes("SELECT path, version, visibility FROM notes")) {
       return params
         .filter((path) => notes.has(String(path)))
         .map((path) => ({
           path: String(path),
           version: notes.get(String(path))!.version,
+          visibility: notes.get(String(path))!.visibility,
         }));
     }
     if (sql.startsWith("DELETE FROM notes WHERE")) {

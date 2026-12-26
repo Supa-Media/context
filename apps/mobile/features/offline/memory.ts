@@ -17,6 +17,7 @@
  * which one they have. `copy.ts` turns this boolean into the sentence they
  * read, so a browser that lands here is told rather than lied to.
  */
+import type { Filed } from "./filed";
 
 /**
  * The only storage primitive this feature needs.
@@ -41,10 +42,14 @@ export interface KeyValueStore {
    */
   readonly durable: boolean;
   get(key: string): Promise<string | null>;
+  /** `get`, but a read that fails rejects. Absent where the store cannot tell a failed read from an empty one. */
+  getOrThrow?(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
   remove(key: string): Promise<void>;
   /** Every key this store holds, in no particular order. */
   keys(): Promise<string[]>;
+  /** Set when this is one account's view of the device's store (`filed.ts`). */
+  readonly filed?: Filed;
 }
 
 /** An in-memory store. Fast, correct, and gone when the process is. */

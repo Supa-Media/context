@@ -3,12 +3,14 @@
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted): the time, a person's line or the approval not asked in
 // `finishedWork.js`, or whose ask it is in `finishedAsks.js` → "never" fails; the reopens → "opened again" fails; `quiet`
-// not read in `closeAsks.js` → the first case fails.
+// not read in `closeAsks.js` → the first case fails; the sheets asked for in `finishedWork.js` → "without its lifecycle sheet" fails.
+// `MAX_FINISHED` put back to 10 → "more than ten" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { reopenAsks } from "../src/asks/reopenAsks.js";
+import { finishedWork } from "../src/workspaceStore/asks/finishedWork.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const BOTS = "inbox/mail/direct/pos-2--pos-3.md";
@@ -69,6 +71,18 @@ test("never: an approval, a person's own line, an ask made since, one naming an 
   assert.equal(other.states(PAIR)["ORG-1 colours"], "waiting", "neither asked by Birch nor on it");
 });
 
+test("whether a project is finished is known without its lifecycle sheet", async () => {
+  const w = await office([ask("ORG-1 notes")]);
+  const [{ id }] = w.team.sql.exec("SELECT id FROM ws_mail_threads WHERE topic = 'ORG-1 notes'").toArray();
+  const { facts } = w.team;
+  const answers = [];
+  const over = finishedWork({ sql: w.team.sql, facts: { props: facts.props.bind(facts), projectList: (...args) => (answers.push(facts.projectList(...args)), answers.at(-1)) } }, () => true)(id);
+  assert.deepEqual(over, ["ORG-1"]);
+  assert.equal(answers.length, 1);
+  assert.equal(answers[0].index.answered, "index");
+  assert.deepEqual(answers[0].projects.filter((project) => "lifecycle" in project), []);
+});
+
 test("opened again it stays open", async () => {
   const w = await office([ask("ORG-1 notes")]);
   await w.checkIn("kim", "birch");
@@ -89,4 +103,10 @@ test("attack: a reader who may not write closes nothing, and the switch stops it
   const off = await office([ask("ORG-1 notes")], { settings: { CONTEXT_ASK_RULES: "off" } });
   await off.checkIn("kim", "birch");
   assert.equal(off.states()["ORG-1 notes"], "waiting");
+});
+
+test("more than ten close on one check-in, so the rest are not listed to the bot again", async () => {
+  const w = await office(Array.from({ length: 14 }, (_, i) => ask(`ORG-1 note ${i}`, { hours: 4 + i })));
+  await w.checkIn("kim", "birch", { work: true });
+  assert.deepEqual(Object.values(w.states()), Array(14).fill("closed"));
 });

@@ -251,6 +251,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
     etag: string | null;
     status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
+    unsynced?: "refused" | "revoked";
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
   }) => void;
@@ -472,6 +473,15 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
   copyTo: (from: string, destinationFolder: string) => void;
 
   createNote: (folder: string, name: string) => void;
+  /**
+   * `createNote` for a link's name, which nobody typed into a prompt: `opened`
+   * is given the path to show, whether this made the note or found one already
+   * there. Settles when the write has. Optional with `readNotePaths`: the
+   * demo has no bucket.
+   */
+  createLinkedNote?: (folder: string, name: string, opened: (path: string) => void) => Promise<void>;
+  /** Every note path the server lets this person see, read now; `null` when it can't say. */
+  readNotePaths?: () => Promise<readonly string[] | null>;
   /**
    * New drawing, by the name a person would say rather than the file it becomes.
    *
@@ -891,9 +901,9 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * and the **caller decides where they go**: *inside* the dialog, because it
    * stays open and a notice raised behind a modal is a message nobody can read.
    *
-   * `message` is `null` with `ok` false when the link could not be made: the
-   * server has already said why, and saying "couldn't copy" over the top of a
-   * real refusal replaces it with a symptom.
+   * A link that could not be made answers with `ok` false and the server's own
+   * words. A public link still being created is waited for, never swapped for
+   * the workspace link (`publications.ts`).
    */
   copyShareLink: (
     target:

@@ -23,6 +23,9 @@ So the note editor checks spelling itself (`features/console/files/spelling/`):
   in the note body while ours runs or loads, and back on only when ours could
   not load (offline on a first visit), so checking never goes silent. Off in
   Settings means off for both.
+- **Built a little at a time, once the note is on screen** (`notes.dictionary-after-note`, 2026-12-25). In one go it
+  holds a slow phone for about 0.4 s. `createSpellerInSteps` reads the list in steps of about 8 ms, each at an idle
+  moment, and makes the same dictionary; until it is done a right-click shows the menu without the fixes.
 - **Prose only.** Code, URLs, HTML, tags, front matter, `[[note links]]`,
   handles, paths, numbers, acronyms and identifiers never get fixes. A note
   somebody may only read gets none, and never downloads the dictionary:

@@ -85,7 +85,7 @@ export function DryRunStep({
 
       <View style={styles.actions}>
         <Button
-          label={looksReady ? "Looks right — continue →" : "Continue anyway →"}
+          label={looksReady ? "Looks right, continue" : "Continue anyway"}
           variant="accent"
           onPress={onContinue}
           testID="welcome-dryrun-continue"

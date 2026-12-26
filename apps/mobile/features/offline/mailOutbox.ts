@@ -9,10 +9,11 @@
  * there first: if the message has appeared, it went.
  */
 
-import { currentEpoch } from "./epoch";
+import { currentTypingEpoch } from "./epoch";
+import { maySend } from "./filed";
 import { keyFor, parseKey } from "./keys";
 import type { KeyValueStore } from "./memory";
-import { openStore } from "./store";
+import { onlyInMemory, openMailStore } from "./mailStore";
 
 export interface WaitingMail {
   id: string;
@@ -27,6 +28,8 @@ export interface WaitingMail {
   tried: { at: number; had: string[] } | null;
   /** Why the server would not take it. It then waits for the person. */
   problem: string | null;
+  /** Read, never stored: this tab alone holds it, because the device is full. Closing the tab loses it. */
+  tabOnly?: true;
 }
 /** Where a message landed. */
 export interface Landed {
@@ -42,8 +45,13 @@ export interface MailSender {
   send(mail: WaitingMail): Promise<SendAnswer>;
 }
 
-/** A send with no answer may still be landing: look for it only after this long. */
-export const SETTLE_MS = 15_000;
+/**
+ * A send with no answer may still be landing: look for it only after this long. Never sooner than the longest a send
+ * is waited for (`MAIL_ACT_TIMEOUT_MS`): replies took up to 31 seconds to be saved on 2026-12-24, and one looked for at
+ * 15 is not there yet, so it would be sent a second time. An answer that the server failed waits as long: the save it gave
+ * up on may still land.
+ */
+export const SETTLE_MS = 60_000;
 const LOCK = "context-mail-outbox";
 
 const listeners = new Set<(sent?: { id: string } & Landed) => void>();
@@ -79,28 +87,33 @@ async function boxes(store: KeyValueStore): Promise<{ workspaceId: string; me: s
   return out.sort((a, b) => a.mail.at.localeCompare(b.mail.at));
 }
 
-export async function waitingMail(workspaceId: string, me: string, store = openStore()): Promise<WaitingMail[]> {
-  return (await boxes(store)).filter((each) => each.workspaceId === workspaceId && each.me === me).map((each) => each.mail);
+export async function waitingMail(workspaceId: string, me: string, store = openMailStore()): Promise<WaitingMail[]> {
+  return (await boxes(store)).filter((each) => each.workspaceId === workspaceId && each.me === me).map(({ mail }) => (onlyInMemory(keyOf(workspaceId, me, mail.id), store) ? { ...mail, tabOnly: true } : mail));
 }
 /** Whether anything is waiting to go, asked before the code that sends it is loaded. */
-export async function anyMailWaiting(store = openStore()): Promise<boolean> {
+export async function anyMailWaiting(store = openMailStore()): Promise<boolean> {
   return (await store.keys()).some((key) => parseKey(key)?.kind === "mail");
 }
 
-/** Keep a message to send later. Rejects when the device would not hold it. */
-export async function keepMail(workspaceId: string, me: string, mail: Pick<WaitingMail, "chat" | "thread" | "topic" | "text">, store = openStore()): Promise<WaitingMail> {
+/** Keep a message until it has gone. `online` says it can go now; one that can't rejects when the device would not hold it. */
+export async function keepMail(workspaceId: string, me: string, mail: Pick<WaitingMail, "chat" | "thread" | "topic" | "text">, store = openMailStore(), online = true): Promise<WaitingMail> {
   const at = new Date().toISOString();
   const kept: WaitingMail = { ...mail, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, at, tried: null, problem: null };
-  await store.set(keyOf(workspaceId, me, kept.id), JSON.stringify(kept));
+  const key = keyOf(workspaceId, me, kept.id);
+  await store.set(key, JSON.stringify(kept));
+  if (!online && onlyInMemory(key, store)) {
+    await store.remove(key);
+    throw new Error("this device is full");
+  }
   tell();
   return kept;
 }
-export async function dropMail(workspaceId: string, me: string, id: string, store = openStore()): Promise<void> {
+export async function dropMail(workspaceId: string, me: string, id: string, store = openMailStore()): Promise<void> {
   await store.remove(keyOf(workspaceId, me, id));
   tell();
 }
 /** Send one the server refused again, as it is. */
-export async function retryMail(workspaceId: string, me: string, id: string, store = openStore()): Promise<void> {
+export async function retryMail(workspaceId: string, me: string, id: string, store = openMailStore()): Promise<void> {
   const key = keyOf(workspaceId, me, id);
   const mail = read(await store.get(key));
   if (mail === null) return;
@@ -116,9 +129,10 @@ async function alone<T>(work: () => Promise<T>): Promise<T | null> {
 
 /** Send what is waiting, in the order it was written. Answers whether some of it should be tried again later. */
 export async function sendWaitingMail(senderFor: (workspaceId: string, me: string) => MailSender, options: { store?: KeyValueStore; online?: () => boolean; now?: () => number } = {}): Promise<boolean> {
-  const { store = openStore(), online = () => true, now = Date.now } = options;
-  const epoch = currentEpoch();
-  const mine = () => epoch === currentEpoch();
+  const { store = openMailStore(), online = () => true, now = Date.now } = options;
+  const epoch = currentTypingEpoch();
+  // Asked before each request: not signed out since, and the account this mail is filed under.
+  const mine = () => epoch === currentTypingEpoch() && maySend(store);
   const later = await alone(async () => {
     let left = false;
     const senders = new Map<string, MailSender>();
@@ -149,6 +163,7 @@ export async function sendWaitingMail(senderFor: (workspaceId: string, me: strin
           wait();
           continue;
         }
+        if (!mine()) return false;
         const there = await sender.find(mail);
         const landed = mail.tried === null ? undefined : there.find((each) => !mail.tried!.had.includes(each.id));
         // Taken back, or cleared by a sign-out, while it was looked for.
@@ -158,9 +173,16 @@ export async function sendWaitingMail(senderFor: (workspaceId: string, me: strin
           continue;
         }
         const tried = { at: now(), had: mail.tried?.had ?? there.map((each) => each.id) };
+        const wasHere = onlyInMemory(key, store);
         await store.set(key, JSON.stringify({ ...mail, tried }));
-        if (!mine()) {
+        // The device filled up, or has room again: the page says whether this tab must stay open.
+        if (onlyInMemory(key, store) !== wasHere) tell();
+        if (epoch !== currentTypingEpoch()) {
           await store.remove(key);
+          return false;
+        }
+        if (!maySend(store)) {
+          await store.set(key, JSON.stringify(mail));
           return false;
         }
         const answer = await sender.send(mail);

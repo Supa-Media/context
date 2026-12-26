@@ -36,6 +36,25 @@ const UNKNOWN = `unknown tool: ${VAULT_TYPE_TOOL}`;
 const CONSOLE_CLIENT_ID = "context_console";
 
 const FILLS = new Set([FILL_LOGIN_TOOL, FILL_CARD_TOOL, MAKE_LOGIN_TOOL]);
+/**
+ * Turns nobody texted, as Tex's code names them (`turn`), and what each says instead of paying. In a group chat since
+ * part 1 of SUPA-396, and in a one-to-one chat too since part 2: work nobody was watching never fills a card, and the
+ * person pays from their own chat. `unasked` is any other turn Tex starts by itself (a reaction, a join, a form's rows).
+ */
+const OWN_TURNS = Object.freeze({
+  job: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
+  job_report: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
+  routine: "I can't pay from a routine. Ask me in the chat when you're ready to pay.",
+  unasked: "I can't pay on my own. Ask me in the chat when you're ready to pay.",
+});
+/** Tex's clients that only run scheduled work: refused a card by their sign-in alone, whatever the call names. */
+const SCHEDULED_CLIENTS = new Set(["context_routines", "context_heartbeat", "context_dreams", "context_housekeeping"]);
+
+/** What a card call from a turn nobody texted says, or null when a person's own turn may pay. Read from the call and the sign-in, never from `arguments`. */
+function unaskedTurn(args, session) {
+  if (SCHEDULED_CLIENTS.has(session?.actorClientId)) return OWN_TURNS.routine;
+  return typeof args?.turn === "string" && Object.hasOwn(OWN_TURNS, args.turn) ? OWN_TURNS[args.turn] : null;
+}
 const JAR = new Set(["jar_load", "jar_save", "jar_forget"]);
 
 /** Whether the grant is one of Tex's own: the texting clients, its scheduled runs, or the app. */
@@ -110,11 +129,22 @@ export async function toolVaultType(store, args, options = {}) {
     return { ...result, _meta: { vault: { used: tool.used() } } };
   }
   if (what === FILL_CARD_TOOL) {
+    // A card is filled only in a turn somebody in the chat started: Tex's code says when a turn is none, and a scheduled
+    // client never is one. Checked before a question is raised or a saved yes is read. `chatPays` tells Tex the payment
+    // is the chat's to make, on this site (SUPA-396 part 2), so it can end the job and hold the page.
+    const own = unaskedTurn(args, options.session ?? null);
+    if (own !== null) {
+      return {
+        ...toolError(`This call filled nothing, and trying again here won't change it. Leave the checkout as it is and tell them: "${own}"`),
+        _meta: { vault: { used: counted(state.used), chatPays: { site: checked.handle.origin } } },
+      };
+    }
     // A texted turn's payment ask goes out with its answer: handed back for Tex's ledger to text (`vault/pay.js`).
+    // `inApp`: it waits for a yes in the app instead, so Tex knows no text of theirs is one.
     const asks = args?.texted === true ? { asked: [] } : null;
-    const tool = fillCardTool(browser, store, { asks, used: counted(state.used) });
+    const tool = fillCardTool(browser, store, { asks, used: counted(state.used), payment: checked.handle.payment });
     const result = await tool.call(toolArgs);
-    return { ...result, _meta: { vault: { used: tool.used(), ...(asks !== null ? { asked: asks.asked } : {}) } } };
+    return { ...result, _meta: { vault: { used: tool.used(), ...(asks !== null ? { asked: asks.asked } : {}), ...(tool.inApp() ? { inApp: true } : {}) } } };
   }
   const tool = makeLoginTool(browser, store, { used: counted(state.used), made: Array.isArray(state.made) ? state.made.slice(0, 10) : [] });
   const result = await tool.call(toolArgs);

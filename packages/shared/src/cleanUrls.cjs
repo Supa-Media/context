@@ -40,6 +40,7 @@ const PROTECTED_TOP_LEVEL_SEGMENTS = Object.freeze(
     // Core app & platform routes
     "console",
     "mail",
+    "org",
     "s",
     "note",
     "p",
@@ -94,6 +95,7 @@ const PROTECTED_TOP_LEVEL_SEGMENTS = Object.freeze(
     // Existing Expo app routes (`APP_SEGMENTS`)
     "add-gmail",
     "admin",
+    "alert",
     "authorize",
     "connect",
     "data",

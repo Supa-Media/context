@@ -10,8 +10,8 @@
  * reaches what the judge or the checker reads as the chat.
  */
 
-import { ledgerPlace } from "../../../../packages/shared/src/texContract/chatLedger.cjs";
 import { chatTurnsIn } from "../../../../packages/shared/src/texContract/turnWords.cjs";
+import { sessionLedgerPlace } from "./ownWorkspaceSession.js";
 
 /** The newest ledger entries read: enough for twelve turns of a busy chat, in one read. */
 const READ_ENTRIES = 200;
@@ -22,7 +22,7 @@ const READ_ENTRIES = 200;
  * alone, as they did before.
  */
 export async function chatHistoryFor(store, session) {
-  const place = ledgerPlace(session);
+  const place = sessionLedgerPlace(session);
   if (place === null || typeof store?.texLedger !== "function") return [];
   try {
     const ledger = store.texLedger(place.owner.chat ?? null);

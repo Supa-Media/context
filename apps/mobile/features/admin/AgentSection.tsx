@@ -130,7 +130,7 @@ function Body({ report, asked, onOpen }: { report: AgentReport; asked: string; o
   return (
     <>
       {report.truncated ? (
-        <NoticeLine mark="!" tone="warn">
+        <NoticeLine tone="warn">
           This window has more questions than the tab reads at once; the figures cover the newest ones.
         </NoticeLine>
       ) : null}

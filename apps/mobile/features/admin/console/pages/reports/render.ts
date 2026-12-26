@@ -2,7 +2,7 @@
  * The Reports page's HTML, the artifact's `P.reports`, `P.reports.props` and their cards, with the
  * same classes and texts. Every value from the database goes through `esc`.
  */
-import { REPLAY, esc, ic, pill, seg } from "../../kit";
+import { REPLAY, esc, ic, pill, seg, pickedIf, waitBox } from "../../kit";
 import { filterReports, type Report, type ReportFilters } from "./model";
 
 /** The two segmented controls. Counts show only once the reports have loaded. */
@@ -30,12 +30,12 @@ export function renderTools(reports: readonly Report[] | undefined, f: ReportFil
 }
 
 function card(r: Report, x: string | null): string {
-  return `<button class="card" data-act="sel" data-id="${esc(r.id)}" aria-selected="${x === r.id}"><div class="row"><span class="t" style="flex:1">${esc(r.title)}</span>${pill(r.src === "tex" ? "Tex" : "App", r.src === "tex" ? "team" : "")}${r.open ? pill("open", "warn") : ""}</div><div class="sub">${esc(r.kind)} · ${esc(r.reporter)} · ${esc(r.when)}</div></button>`;
+  return `<button class="card" data-act="sel" data-id="${esc(r.id)}" aria-selected="${x === r.id}"><div class="row"><span class="t" style="flex:1">${pickedIf(x === r.id, esc(r.title))}</span>${pill(r.src === "tex" ? "Tex" : "App", r.src === "tex" ? "team" : "")}${r.open ? pill("open", "warn") : ""}</div><div class="sub">${esc(r.kind)} · ${esc(r.reporter)} · ${esc(r.when)}</div></button>`;
 }
 
 export function renderReports(view: { reports: readonly Report[] | undefined; f: ReportFilters; x: string | null; banner: string | null }): string {
   const tools = renderTools(view.reports, view.f);
-  if (view.reports === undefined) return `${tools}<div class="empty">Loading</div>`;
+  if (view.reports === undefined) return `${tools}${waitBox()}`;
   const list = filterReports(view.reports, view.f);
   const banner = view.banner ? `<div class="banner"><span class="tx">${esc(view.banner)}</span></div>` : "";
   return `${tools}${banner}<div class="list">${list.map((r) => card(r, view.x)).join("") || '<div class="empty">Nothing open.</div>'}</div>`;

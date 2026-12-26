@@ -14,15 +14,20 @@
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { leftAmong, looksFor } from "../asks/looks.js";
+import { propsOf } from "../commentReach.js";
 import { authorKey } from "../commentRecipients.js";
 import { roleThreadOf } from "../commentRoleKeys.js";
 import { docAskKey } from "../docAskLines.js";
+import { shortWords } from "../lifecycleAsks.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
+import { TEX } from "../texInbox.js";
 import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
-import { MAIL_ROW_TABLES as T } from "./schema.js";
+import { MAIL_ROW_TABLES as T, PAGE } from "./schema.js";
 import { threadKeyOf } from "./seen.js";
+import { isLater, putOff, setLater } from "./later.js";
+import { progressOf } from "./progress.js";
 import { openWaits } from "./waits.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
 
@@ -44,10 +49,10 @@ function ready(sql) {
   made.add(sql);
 }
 
-/** Whether any mail ask in these notes (their ids as JSON) is past when it was due. */
-export function overdueIn(sql, noteIds, now) {
+/** Whether any mail ask in these notes (their ids as JSON) is past when it was due, but for the threads in `off` (as JSON) and what Tex has, which is not late for its person yet. */
+export function overdueIn(sql, noteIds, now, off = "[]") {
   ready(sql);
-  return all(sql.exec("SELECT 1 FROM ws_obligations WHERE receipt IS NULL AND note_id IN (SELECT value FROM json_each(?)) AND due_at < ? AND source = 'mail' LIMIT 1", noteIds, now)).length > 0;
+  return all(sql.exec("SELECT 1 FROM ws_obligations WHERE receipt IS NULL AND note_id IN (SELECT value FROM json_each(?)) AND due_at < ? AND source = 'mail' AND NOT (handled_by = ? AND power IS NOT NULL) AND note_id || ':' || thread NOT IN (SELECT value FROM json_each(?)) LIMIT 1", noteIds, now, TEX, off)).length > 0;
 }
 
 /**
@@ -108,7 +113,10 @@ function openAsks(ctx, now) {
       if (section === 0) asked.add(`${thread}|you`);
       if (seat !== null) asked.add(`${thread}|${seat.id}`);
     }
-    found.push({ ref: row.ref, section, path, seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
+    // Tex has it (`../texInbox.js`): on its person's list for Tex to go through, and not on their page until it is theirs.
+    const tex = section === 0 && row.handled_by === TEX && reader.texSeats.size > 0;
+    if (tex && ctx.withTex !== true) continue;
+    found.push({ ref: row.ref, section, path, ...(tex ? { tex } : {}), seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
   }
   const waits = openWaits(ctx, now).filter((wait) => !(wait.section === 0 && asked.has(`${wait.id}|you`)) && !(wait.seat !== null && asked.has(`${wait.id}|${wait.seat.id}`)));
   const settled = settledIn(ctx, waits);
@@ -128,6 +136,35 @@ function openAsks(ctx, now) {
 /** The id an ask is known by: an obligation's by its row, a wait's by its thread. */
 const askId = (ref) => (typeof ref === "number" ? refOf(ref) : `wait-${ref}`);
 
+/**
+ * On the page (`ctx.page`), what the reader put off is taken out of what waits on them, soonest back first. One asked
+ * again since it was put off waits as any other.
+ */
+function apart(ctx, found, now) {
+  if (ctx.page !== true) return { found, later: [] };
+  const off = putOff(ctx.sql, ctx.reader.person, now);
+  if (off.size === 0) return { found, later: [] };
+  const backAt = (each) => {
+    const put = each.section === 0 ? off.get(askId(each.ref)) : undefined;
+    return put !== undefined && each.at <= put.at ? put.until : null;
+  };
+  const later = found.flatMap((each) => (backAt(each) === null ? [] : [{ each, until: backAt(each) }])).sort((a, b) => a.until - b.until);
+  return { found: found.filter((each) => backAt(each) === null), later };
+}
+
+/**
+ * `ws.mailrows.later { asks, until }`: these asks put off until then, or with `until` null brought back. All of them
+ * must wait on the reader now, or nothing is changed: `{ served, ok }`, with `error` "invalid" or "not_found".
+ */
+export function putAsksOff(ctx, { asks, until }) {
+  const { person } = ctx.reader;
+  if (person === null || !isLater({ asks, until }, ctx.now)) return { served: true, ok: false, error: "invalid" };
+  const mine = new Set(openAsks(ctx, ctx.now).filter((each) => each.section === 0).map((each) => askId(each.ref)));
+  if (!asks.every((ask) => mine.has(ask))) return { served: true, ok: false, error: "not_found" };
+  setLater(ctx.sql, person, asks, until, ctx.now);
+  return { served: true, ok: true };
+}
+
 /** An obligation's row number, newest first, then a thread's id. */
 const byRef = (a, b) => (typeof a === "number" && typeof b === "number" ? b - a : typeof a === typeof b ? (a < b ? 1 : a > b ? -1 : 0) : typeof a === "number" ? -1 : 1);
 const ordered = (a, b) => a.section - b.section || a.left - b.left || a.late - b.late || b.at - a.at || byRef(a.ref, b.ref);
@@ -141,7 +178,7 @@ function countsOf(found) {
   return counts;
 }
 
-export const countAsks = (ctx) => countsOf(openAsks(ctx, ctx.now));
+export const countAsks = (ctx) => countsOf(apart(ctx, openAsks(ctx, ctx.now), ctx.now).found);
 
 /**
  * Who wrote the comment a doc ask was made from (`docAsks.js`), by the ask's key: a hash of that comment's thread,
@@ -172,10 +209,18 @@ export function askerOf(ctx, row, thread) {
   return row.source === "comment" ? commenterOf(ctx, row) : null;
 }
 
+/** A project given to a person says what they are asked, its `ask:` line, after its title (SUPA-473). */
+function projectAsk(ctx, noteId, path) {
+  const title = noteTitle(ctx, noteId);
+  const ask = propsOf(ctx.store.facts, path)?.ask;
+  if (typeof ask !== "string" || ask.trim() === "") return title;
+  return title === null ? shortWords(ask, 300) : `${title}: ${shortWords(ask, 300)}`;
+}
+
 /** What an ask is about: its mail thread's topic, a review's own, or the title of the page a comment ask is on. */
 function aboutOf(ctx, row, found, thread, now) {
   if (thread !== null) return thread.topic;
-  if (row.source === "comment") return noteTitle(ctx, row.note_id);
+  if (row.source === "comment") return row.thread === "assignee" ? projectAsk(ctx, row.note_id, found.path) : noteTitle(ctx, row.note_id);
   return row.source === "review" && found.path === row.note_id ? topicOf(() => positionReviews(ctx.sql), found.path, ctx.reader.actors, now) : null;
 }
 
@@ -193,11 +238,13 @@ function waitingOn(ctx, row, seat) {
 
 export function askOf(ctx, found, row, now) {
   const mailThread = row.source === "mail" ? `${row.note_id}:${row.thread}` : null;
-  const thread = mailThread === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by FROM ${T.threads} WHERE id = ?`, mailThread))[0] ?? null;
+  const thread = mailThread === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by, last_from, excerpt FROM ${T.threads} WHERE id = ?`, mailThread))[0] ?? null;
   const review = row.source === "review" && found.path === row.note_id;
   if (!review) ctx.uses(row.note_id);
   const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
+  const asker = askerOf(ctx, row, thread);
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
+  const debtor = waitingOn(ctx, row, found.seat);
   return {
     ask: askId(row.ref),
     source: row.source,
@@ -209,10 +256,14 @@ export function askOf(ctx, found, row, now) {
     note: found.path,
     key: mailThread === null ? row.thread : null,
     topic: aboutOf(ctx, row, found, thread, now),
-    from: ctx.id(askerOf(ctx, row, thread)),
-    waiting_on: ctx.id(waitingOn(ctx, row, found.seat)),
+    from: ctx.id(asker),
+    // What it says, for the page: only while the last message is still the one who asked.
+    ...(ctx.page === true && thread !== null && thread.last_from === asker ? { excerpt: thread.excerpt } : {}),
+    waiting_on: ctx.id(debtor),
+    ...(ctx.page === true && thread !== null ? progressOf(ctx, thread.id, debtor) : {}),
     since: row.opened_at,
     // A formal review is one with no marking.
+    ...(found.tex ? { with_tex: true } : {}),
     approval: row.source === "review" || (thread !== null && isApproval(ctx.sql, thread.id)),
     due_at: due,
     overdue: due !== null && due < now,
@@ -227,16 +278,19 @@ export function readAsks(ctx, { next }) {
   if (from === null || (pinned && !((Number.isSafeInteger(from.ref) || typeof from.ref === "string") && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late) && [0, 1].includes(from.left)))) return { served: true, error: "invalid_request" };
   // What is late is judged at the first page's time, so an ask that falls due between two pages does not change places.
   const now = pinned ? from.now : ctx.now;
-  const found = openAsks(ctx, now);
+  const { found, later } = apart(ctx, openAsks(ctx, now), now);
   const rest = found.sort(ordered).filter((each) => !pinned || ordered(from, each) < 0);
   const { items, last, more } = pageOf(rest, (each) => each);
+  // What was put off comes whole, with the first page: it is a short list, and it is not part of the pages.
+  const off = pinned ? [] : later.slice(0, PAGE);
   const rows = new Map(
-    all(ctx.sql.exec("SELECT rowid AS ref, source, note_id, thread, owed_by, power, via, opened_at, due_at FROM ws_obligations WHERE rowid IN (SELECT value FROM json_each(?))", JSON.stringify(items.filter((each) => each.wait === undefined).map((each) => each.ref)))).map((row) => [row.ref, row]),
+    all(ctx.sql.exec("SELECT rowid AS ref, source, note_id, thread, owed_by, power, via, opened_at, due_at FROM ws_obligations WHERE rowid IN (SELECT value FROM json_each(?))", JSON.stringify([...items, ...off.map(({ each }) => each)].filter((each) => each.wait === undefined).map((each) => each.ref)))).map((row) => [row.ref, row]),
   );
   const answer = { you: [], directs: [], team: [] };
-  for (const { ref, wait } of items) if (wait !== undefined) rows.set(ref, rowOfWait(wait));
+  for (const { ref, wait } of [...items, ...off.map(({ each }) => each)]) if (wait !== undefined) rows.set(ref, rowOfWait(wait));
   for (const each of items) if (rows.has(each.ref)) answer[SECTIONS[each.section]].push(askOf(ctx, each, rows.get(each.ref), now));
   // Whether an assistant has been through each one, and why it was left (`asks/looks.js`); a review says nothing of it.
   looksFor(ctx.store, ctx.reader, [...answer.you, ...answer.directs, ...answer.team], { now: ctx.now });
-  return { ...answer, counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
+  const put = off.filter(({ each }) => rows.has(each.ref)).map(({ each, until }) => ({ ...askOf(ctx, each, rows.get(each.ref), now), back_at: until }));
+  return { ...answer, ...(put.length > 0 ? { later: put } : {}), counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
 }

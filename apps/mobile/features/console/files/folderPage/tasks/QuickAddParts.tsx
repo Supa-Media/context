@@ -4,17 +4,18 @@
  * date…" field, and a chosen word with a way to take it off again.
  */
 
-import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from "react-native";
+import { useRef, useState } from "react";
+import { Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Icon } from "../../../../design/components/Icon";
+import { TextField } from "../../../../design/components/Input";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
+import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import { useFieldFont } from "../../../../design/fieldFont";
 import type { MenuItem } from "../../menu";
 import { cleanTag, parseDueText } from "./taskWords";
+import { usePressAway } from "./usePanelBox";
 import { SketchBox } from "../../../../design/components/sketch/SketchBox";
 
 /** Where a menu opens: its button's rect (`width`/`height`), or null for wherever the menu puts itself. */
@@ -67,11 +68,11 @@ export function TagPanel({
   onAdd: (tag: string) => void;
   onClose: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const box = useRef<View>(null);
+  usePressAway(box, onClose);
   const typed = draft.trim().toLowerCase();
   const offered = suggestions.filter((tag) => typed === "" || tag.toLowerCase().includes(typed)).slice(0, SUGGESTED);
   const add = (text: string) => {
@@ -85,8 +86,11 @@ export function TagPanel({
     setProblem(null);
   };
   return (
-    <View style={styles.panel} testID="quick-add-tag-panel">
-      <TextInput
+    <View ref={box} style={styles.panel} testID="quick-add-tag-panel">
+      <TextField
+        label="Tag"
+        labelHidden
+        size="sm"
         autoFocus
         value={draft}
         onChangeText={(text) => {
@@ -97,10 +101,9 @@ export function TagPanel({
         onSubmitEditing={() => add(draft)}
         blurOnSubmit={false}
         placeholder="Tag"
-        placeholderTextColor={colors.chromeMuted}
-        accessibilityLabel="Tag"
         autoCapitalize="none"
-        style={[styles.field, fieldFont]}
+        style={styles.field}
+        {...(problem === null ? {} : { error: problem })}
         testID="quick-add-tag-field"
       />
       {offered.map((tag) => (
@@ -110,30 +113,28 @@ export function TagPanel({
           </Text>
         </Pressable>
       ))}
-      {problem === null ? null : (
-        <Text variant="treeMeta" style={styles.problem} role="alert">
-          {problem}
-        </Text>
-      )}
     </View>
   );
 }
 
 /** "Pick a date…": `Oct 3`, `3 Oct` or `2026-10-03`. */
 export function DuePanel({ now, onPick, onClose }: { now: Date; onPick: (day: string) => void; onClose: () => void }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const box = useRef<View>(null);
+  usePressAway(box, onClose);
   const pick = () => {
     const day = parseDueText(draft, now);
     if (day === null) setProblem("That isn’t a day. Try Oct 3.");
     else onPick(day);
   };
   return (
-    <View style={styles.panel} testID="quick-add-due-panel">
-      <TextInput
+    <View ref={box} style={styles.panel} testID="quick-add-due-panel">
+      <TextField
+        label="Due date"
+        labelHidden
+        size="sm"
         autoFocus
         value={draft}
         onChangeText={(text) => {
@@ -144,16 +145,10 @@ export function DuePanel({ now, onPick, onClose }: { now: Date; onPick: (day: st
         onSubmitEditing={pick}
         blurOnSubmit={false}
         placeholder="e.g. Oct 3"
-        placeholderTextColor={colors.chromeMuted}
-        accessibilityLabel="Due date"
-        style={[styles.field, fieldFont]}
+        style={styles.field}
+        {...(problem === null ? {} : { error: problem })}
         testID="quick-add-due-field"
       />
-      {problem === null ? null : (
-        <Text variant="treeMeta" style={styles.problem} role="alert">
-          {problem}
-        </Text>
-      )}
     </View>
   );
 }
@@ -188,18 +183,7 @@ export function WordChip({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x1 + 2 },
-    field: {
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-      width: 160,
-      height: 28,
-      paddingHorizontal: space.x2,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      backgroundColor: "transparent",
-    },
+    field: { width: 160 },
     suggestion: { paddingHorizontal: space.x2, paddingVertical: 2, borderRadius: radii.sm, backgroundColor: colors.chipFill },
     suggestionText: { color: colors.muted },
     chip: {
@@ -210,5 +194,4 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: 2,
     },
     chipText: { color: colors.text2 },
-    problem: { color: colors.critText },
   });

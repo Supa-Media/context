@@ -36,8 +36,8 @@ import { linkRows, type LinkRow, type LinkTarget } from "./linkMarkdown";
  * reaches for Escape. Return picks the first row, which is drawn as the
  * default for that reason.
  *
- * Native `Modal` and the plain `KeyboardAvoidingView`, as `RecentSheet` and
- * `Palette` use them: the field is at the top, so the keyboard can only ever
+ * Native `Modal` and the plain `KeyboardAvoidingView`, as
+ * `Palette` uses them: the field is at the top, so the keyboard can only ever
  * cover the tail of the list.
  */
 export function LinkSheet({
@@ -80,14 +80,15 @@ export function LinkSheet({
   );
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onCancel}>
+    <Modal aria-label="Link" transparent animationType="slide" visible onRequestClose={onCancel}>
       <KeyboardAvoidingView
         style={styles.fill}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Pressable style={styles.scrim} accessibilityLabel="Close without linking" onPress={onCancel}>
+        <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close without linking" onPress={onCancel}>
           {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
           <Pressable
+            tabIndex={-1}
             style={[styles.sheet, { marginBottom: Math.max(insets.bottom, 8) }]}
             onPress={() => {}}
             accessibilityLabel="Link"
@@ -189,7 +190,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   },
 
   /**
-   * `RecentSheet`'s surface, floated: it rests on the keyboard rather than on
+   * `SyncSheet`'s surface, floated: it rests on the keyboard rather than on
    * the bottom edge, so all four corners are rounded, as drawn on the board.
    */
   sheet: {

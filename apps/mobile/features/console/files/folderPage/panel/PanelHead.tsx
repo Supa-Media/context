@@ -56,9 +56,7 @@ export function PanelHead({
       )}
       {parent === null ? null : (
         <>
-          <Text variant="treeMeta" style={styles.muted}>
-            ›
-          </Text>
+          <Icon name="chevronRight" size={12} />
           <Pressable onPress={() => onShow(parent.path)} role="link" style={styles.shrink} testID="task-panel-crumb-parent">
             <Text variant="treeMeta" numberOfLines={1} style={styles.link}>
               {parent.label}

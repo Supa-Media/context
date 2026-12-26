@@ -4,12 +4,13 @@ import { densityFor } from "../../../app/frame";
 import { BackButton } from "../../../design/components/BackButton";
 import { Button, type ButtonProps } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
-import { ROW_FACE } from "../../../design/components/ListRow";
 import { PageTitle } from "../../../design/components/PageTitle";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { StatusWords, type StatusTone } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { fonts, leading, pointerType, settingsRowType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useTurnedOn } from "../../../design/useEased";
 import { AppLogo } from "./AppLogo";
 import type { AppLogoName } from "./appLogos";
 import { SettingsBackContext, useSettingsBack } from "../settingsBack";
@@ -46,6 +47,7 @@ export function SettingsPage({
   children,
   titleTestID,
 }: {
+  /** `null` where what holds the page already says its name: the phone shell's bar. */
   title: ReactNode;
   /** The page this one was opened from: "‹ All plugins", in the settings bar, or over the title where there is no bar. */
   back?: { to: string; label?: string; onPress: () => void; testID?: string };
@@ -57,9 +59,11 @@ export function SettingsPage({
   return (
     <View style={styles.page}>
       {back === undefined ? null : <PageBack {...back} touch={compact} />}
-      <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
-        {title}
-      </PageTitle>
+      {title === null ? null : (
+        <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
+          {title}
+        </PageTitle>
+      )}
       {children}
     </View>
   );
@@ -107,6 +111,8 @@ export interface SettingsRowProps {
   title: string;
   /** The setting's value, one line: "3 people", never a sentence about the setting. */
   value?: string | null;
+  /** When the value is a state ("Connected"), the state it is: its drawn icon goes before the words. */
+  tone?: StatusTone;
   icon?: SettingsIconName;
   /** The icon in the value's grey: a row that differs from the ones around it (a time that is held). */
   iconMuted?: boolean;
@@ -139,6 +145,7 @@ export interface SettingsRowProps {
 export function SettingsRow({
   title,
   value,
+  tone,
   icon,
   iconMuted = false,
   logo,
@@ -159,24 +166,29 @@ export function SettingsRow({
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} color={iconMuted ? colors.muted : undefined} /> : null);
-  const line = <View style={[styles.line, { left: (nested ? SETTINGS_ICON_SIZE + 14 : 0) + (mark === null ? 0 : (picture === undefined ? SETTINGS_ICON_SIZE : ROW_FACE) + 14) }]} pointerEvents="none" />;
+  const line = <View style={[styles.line, { left: (nested ? SETTINGS_ICON_SIZE + 14 : 0) + (mark === null ? 0 : SETTINGS_ICON_SIZE + 14) }]} pointerEvents="none" />;
   const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} />;
   const name = (
     <Text style={[styles.name, compact ? styles.nameTouch : null, strong ? styles.nameStrong : null, chosen ? styles.nameChosen : null, idle ? styles.idle : null]} numberOfLines={wrap ? undefined : 2}>
       {title}
     </Text>
   );
+  const justPicked = useTurnedOn(chosen);
   const words = (
     <>
       {chosen ? (
-        <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} style={styles.pick}>
+        <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} arrives={justPicked} style={styles.pick}>
           {name}
         </SketchBox>
       ) : (
         name
       )}
-      {value === undefined || value === null || value === "" ? null : (
-        <Text style={styles.value} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
+      {value === undefined || value === null || value === "" ? null : tone !== undefined ? (
+        <StatusWords tone={tone} testID={valueTestID}>
+          {value}
+        </StatusWords>
+      ) : (
+        <Text style={[styles.value, compact ? styles.valueTouch : null]} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
           {value}
         </Text>
       )}
@@ -186,7 +198,7 @@ export function SettingsRow({
     <>
       {line}
       {mark === null ? null : (
-        <View style={[styles.mark, picture !== undefined ? styles.face : null, idle ? styles.idle : null]} aria-hidden>
+        <View style={[styles.mark, idle ? styles.idle : null]} aria-hidden>
           {mark}
         </View>
       )}
@@ -214,7 +226,8 @@ export function SettingsRow({
       {control === undefined || control === null ? null : <View style={styles.control}>{control}</View>}
     </>
   );
-  const style = [styles.row, value === undefined || value === null || value === "" ? styles.rowShort : null, nested ? styles.nested : null];
+  const short = value === undefined || value === null || value === "";
+  const style = [styles.row, short ? styles.rowShort : compact ? styles.rowTouch : null, nested ? styles.nested : null];
   if (onPress === undefined) {
     return (
       <View style={style} testID={testID}>
@@ -272,7 +285,11 @@ export function RowButtons({ children, stack = false }: { children: ReactNode; s
 export function RowControls({ children }: { children: ReactNode }) {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
-  return <View style={compact ? styles.controlsStacked : styles.controls}>{children}</View>;
+  return (
+    <Stacked.Provider value={compact}>
+      <View style={compact ? styles.controlsStacked : styles.controls}>{children}</View>
+    </Stacked.Provider>
+  );
 }
 
 /** The words somebody has to read before a choice they are about to make. Never a description of a setting. */
@@ -285,7 +302,7 @@ export function RowNote({ children, small = false, testID }: {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text style={small ? styles.value : [styles.note, compact ? styles.noteTouch : null]} testID={testID}>
+    <Text style={small ? [styles.value, compact ? styles.valueTouch : null] : [styles.note, compact ? styles.noteTouch : null]} testID={testID}>
       {children}
     </Text>
   );
@@ -303,7 +320,6 @@ export function RowProblem({ children, testID }: { children: ReactNode; testID?:
 }
 
 /** The size every row's button is drawn at, so a column of them lines up. */
-export const ROW_BUTTON_HEIGHT_TOUCH = 44;
 export const ROW_BUTTON_WIDTH = { pointer: 88, touch: 100 } as const;
 
 /**
@@ -327,7 +343,7 @@ export function RowButton({
       {...(confirm ? { tone: "danger" as const } : {})}
       size={compact ? "md" : "sm"}
       labelSize={compact ? settingsRowType.touchValue : pointerType.ui}
-      style={{ minWidth: compact ? ROW_BUTTON_WIDTH.touch : ROW_BUTTON_WIDTH.pointer, alignSelf: stacked ? "stretch" : "center", flexShrink: 0, ...(compact ? { height: ROW_BUTTON_HEIGHT_TOUCH } : {}), ...style }}
+      style={{ minWidth: compact ? ROW_BUTTON_WIDTH.touch : ROW_BUTTON_WIDTH.pointer, alignSelf: stacked ? "stretch" : "center", flexShrink: 0, ...style }}
     />
   );
 }
@@ -367,15 +383,15 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 14,
-      minHeight: 64,
-      paddingVertical: 10,
+      minHeight: 56,
+      paddingVertical: 9,
     },
     /* Between two rows, from the words: an icon stands clear of it (the one list row, `ListRow`). */
     line: { position: "absolute", top: 0, right: 0, height: 1, backgroundColor: colors.line },
-    rowShort: { minHeight: 54 },
+    rowShort: { minHeight: 48 },
+    rowTouch: { minHeight: 60 },
     nested: { paddingLeft: SETTINGS_ICON_SIZE + 14 },
     mark: { width: SETTINGS_ICON_SIZE, alignItems: "center", flexShrink: 0 },
-    face: { width: ROW_FACE },
     words: { flex: 1, minWidth: 0, gap: 1 },
     /* The strength a switched-off button is drawn at (`Button.tsx`), so the row and its control grey together. */
     idle: { opacity: 0.45 },
@@ -387,7 +403,8 @@ const makeStyles = (colors: Colors) =>
     nameChosen: { color: colors.pickInk, fontWeight: "600" },
     /* The swipe reaches a little past the word on each side, and the word stays in the column. */
     pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
-    value: { fontFamily: fonts.body, fontSize: pointerType.meta, lineHeight: 19, color: colors.muted },
+    value: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.muted },
+    valueTouch: { fontSize: settingsRowType.touchValue, lineHeight: 20 },
     /* Under the row's words, past its icon. */
     detail: {
       borderTopWidth: 1,

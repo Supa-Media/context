@@ -66,7 +66,7 @@ const $$ = (selector: string) => Array.from(document.querySelectorAll<HTMLElemen
 const cell = (row: number, col: number): HTMLElement => $$('[data-testid="sheet-row"]')[row].querySelectorAll<HTMLElement>('[data-testid="sheet-cell"]')[col];
 /** A button whose words end in `text`: a column row reads its type glyph before its name. */
 const buttonWithText = (root: ParentNode, text: string): HTMLElement | undefined =>
-  Array.from(root.querySelectorAll<HTMLElement>('[role="button"]')).find((el) => (el.textContent ?? "").endsWith(text));
+  Array.from(root.querySelectorAll<HTMLElement>('[role="button"], [role="menuitem"]')).find((el) => (el.textContent ?? "").endsWith(text));
 /** The input a TextInput renders (its testID sits on the wrapper). */
 const fieldIn = (el: HTMLElement): HTMLInputElement => (el.matches("input") ? (el as HTMLInputElement) : (el.querySelector("input") as HTMLInputElement));
 
@@ -102,7 +102,7 @@ describe("the sheet grid", () => {
   test("renders the rows and a typed header for each column", () => {
     mount();
     const headers = $$('[data-testid="sheet-header"]').map((h) => h.textContent);
-    expect(headers).toEqual(["Aaname", "▦renews", "$amount", "☑paid"]);
+    expect(headers).toEqual(["Aaname", "renews", "$amount", "paid"]);
     expect($$('[data-testid="sheet-row"]')).toHaveLength(2);
     expect(cell(0, 0).textContent).toBe("Netflix");
     expect(cell(1, 2).textContent).toBe("$40");
@@ -381,16 +381,17 @@ describe("the new sheet UI of 2026-11-24", () => {
     expect($('[data-testid="menu-root"]')).toBeNull();
   });
 
-  test("a sort shows as a chip that flips on a press and clears on its ✕", async () => {
+  test("a sort shows as a chip that flips on a press and clears on its cross", async () => {
     mount();
     press($$('[data-testid="sheet-header"]')[2]);
     await settle();
     press(buttonWithText($('[data-testid="sheet-column-menu"]') as HTMLElement, "Sort descending") as HTMLElement);
-    expect($('[data-testid="sheet-sort-chip"]')?.textContent).toBe("Sorted byamount▼✕");
+    expect($('[data-testid="sheet-sort-chip"]')?.textContent).toBe("Sorted byamount");
+    expect($('[data-testid="sheet-sort-chip"] [data-icon="chevronDown"]')).not.toBeNull();
     expect(cell(0, 0).textContent).toBe("Gym");
     press($('[data-testid="sheet-sort-flip"]') as HTMLElement);
     expect(cell(0, 0).textContent).toBe("Netflix");
-    expect($('[data-testid="sheet-sort-chip"]')?.textContent).toContain("▲");
+    expect($('[data-testid="sheet-sort-chip"] [data-icon="chevronUp"]')).not.toBeNull();
     press($('[data-testid="sheet-sort-clear"]') as HTMLElement);
     expect($('[data-testid="sheet-sort-chip"]')).toBeNull();
   });
@@ -423,7 +424,7 @@ describe("the new sheet UI of 2026-11-24", () => {
     await settle();
     press(buttonWithText($('[data-testid="sheet-filter-menu"]') as HTMLElement, "notes") as HTMLElement);
     press($$('[data-testid="sheet-filter-op"]').find((el) => el.textContent === "is empty") as HTMLElement);
-    expect($('[data-testid="sheet-filter-chip"]')?.textContent).toBe("notes is empty✕");
+    expect($('[data-testid="sheet-filter-chip"]')?.textContent).toBe("notes is empty");
     expect($$('[data-testid="sheet-row"]')).toHaveLength(1);
     expect(cell(0, 0).textContent).toBe("A");
   });
@@ -561,5 +562,74 @@ describe("multi-select, wrap text and column width (2026-11-26)", () => {
   test("a read-only sheet has no edges to drag", () => {
     mount({ text: TAGS, readOnly: true });
     expect($$('[data-testid="sheet-resize-edge"]')).toHaveLength(0);
+  });
+});
+
+describe("a sheet's menus from the keyboard (SUPA-337)", () => {
+  const button = (id: string) => $$(`[data-testid="${id}"]`)[0];
+  /** A key on `el`. False when something kept it from pressing the button; jsdom does not make the press itself. */
+  const strike = (el: HTMLElement, name: string): boolean => {
+    let through = true;
+    act(() => {
+      el.focus();
+      through = el.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+    });
+    return through;
+  };
+  const selected = () => $$('[data-testid="sheet-cell"]').findIndex((el) => getComputedStyle(el).borderTopWidth === "2px");
+
+  for (const [what, id] of [
+    ["a row's number", "sheet-row-handle"],
+    ["a column's total", "sheet-calc"],
+  ] as const)
+    for (const name of ["Enter", " "])
+      test(`${name === " " ? "Space" : name} on ${what} presses it, not the picked cell`, async () => {
+        const { changes } = mount();
+        press(cell(0, 0));
+        expect(button(id).getAttribute("aria-haspopup")).toBe("menu");
+        expect(button(id).getAttribute("aria-expanded")).toBe("false");
+        expect(strike(button(id), name)).toBe(true);
+        expect($('[data-testid="sheet-cell-editor"]')).toBeNull();
+        press(button(id));
+        await settle();
+        expect($('[data-testid="menu-root"]')).not.toBeNull();
+        expect(button(id).getAttribute("aria-expanded")).toBe("true");
+        expect(changes).toEqual([]);
+      });
+
+  test("the arrows move in the open menu, not the cell behind it", async () => {
+    mount();
+    press(cell(0, 0));
+    const before = selected();
+    expect(before).toBeGreaterThan(-1);
+    press(button("sheet-calc"));
+    await settle();
+    expect($('[data-testid="menu-root"]')).not.toBeNull();
+    strike(button("sheet-calc"), "ArrowDown");
+    expect(selected()).toBe(before);
+  });
+
+  for (const id of ["sheet-header", "sheet-row-handle", "sheet-calc"])
+    test(`an arrow from ${id} takes the focus to the picked cell, so Enter edits it`, () => {
+      mount();
+      press(cell(0, 0));
+      strike(button(id), "ArrowDown");
+      expect(selected()).toBeGreaterThan(-1);
+      expect(document.activeElement).not.toBe(button(id));
+      strike(document.activeElement as HTMLElement, "Enter");
+      expect($('[data-testid="sheet-cell-editor"]')).not.toBeNull();
+      expect($('[data-testid="menu-root"]')).toBeNull();
+    });
+
+  test("a column's menu gives the focus back to the column's name when it closes", async () => {
+    mount();
+    act(() => button("sheet-header").focus());
+    press(button("sheet-header"));
+    await settle();
+    expect($('[data-testid="sheet-column-menu"]')).not.toBeNull();
+    press($$('[aria-label="Close"]')[0]);
+    await settle();
+    expect($('[data-testid="sheet-column-menu"]')).toBeNull();
+    expect(document.activeElement).toBe(button("sheet-header"));
   });
 });

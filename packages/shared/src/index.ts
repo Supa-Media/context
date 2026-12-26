@@ -127,10 +127,11 @@ export {
   parseLinks,
   relativePath,
   resolveLink,
-  rewriteLinks,
   styleOf,
 } from "./links";
-export type { Link, LinkStyle, RewriteOptions } from "./links";
+export type { Link, LinkStyle } from "./links";
+export { rewriteLinks } from "./linkRewrite";
+export type { RewriteOptions } from "./linkRewrite";
 
 /**
  * What a workspace shows in its mark: a photo from its own bucket, a single
@@ -335,11 +336,16 @@ export * from "./visitSource";
 export {
   CLOUD_TRANSCRIPTION_CONSENT_VERSION,
   CLOUD_TRANSCRIPTION_DISCLOSURE,
+  DICTATION_CONSENT_COPY,
+  DICTATION_CONSENT_VERSION,
+  DICTATION_DISCLOSURE,
+  DICTATION_SETTINGS_COPY,
   NO_TRANSCRIPTION_CONSENT,
   PRIVACY_POLICY_URL,
   TRANSCRIPTION_CONSENT_COPY,
   TRANSCRIPTION_CONSENT_REQUIRED,
   TRANSCRIPTION_SETTINGS_COPY,
+  isCurrentDictationConsent,
   isCurrentTranscriptionConsent,
 } from "./transcriptionConsent";
 

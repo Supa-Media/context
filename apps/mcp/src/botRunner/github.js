@@ -16,10 +16,11 @@
  *
  * Config (gateway env): `BOT_GITHUB_APP_ID`, `BOT_GITHUB_INSTALLATION_ID`, the secret `BOT_GITHUB_APP_KEY` (PEM; GitHub's
  * PKCS#1 `BEGIN RSA PRIVATE KEY` works as it is, and `openssl pkcs8 -topk8 -nocrypt` gives PKCS#8), and for commit
- * authorship `BOT_GITHUB_APP_SLUG` and `BOT_GITHUB_BOT_USER_ID`. Any of the first three unset: no secrets, and runs work
- * as before. Setup: `docs/bot-github-app.md`.
+ * authorship `BOT_GITHUB_APP_SLUG` and `BOT_GITHUB_BOT_USER_ID`. `BOT_GITHUB_WORKSPACES` names the workspaces the App is
+ * for (`botGithubFor`). Any of the first three unset, or a workspace not named: no secrets. Setup: `docs/bot-github-app.md`.
  */
 
+import { sha256Hex } from "../controlPlane/client.js";
 import { GITHUB_API, appJwt, githubHeaders } from "../data/connect/githubApp.js";
 
 /** What a run's token may do. */
@@ -29,6 +30,7 @@ const NUMBER = /^[0-9]{1,15}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const REPO = /^[A-Za-z0-9_.-]{1,100}$/;
 const MAX_REPOS = 50;
+const WORKSPACE_HASH = /^[0-9a-f]{64}$/;
 
 /** The bots' App, or null when this deployment has none. */
 export function botGithubAppOf(env) {
@@ -38,6 +40,23 @@ export function botGithubAppOf(env) {
   const key = String(env?.BOT_GITHUB_APP_KEY ?? "").replace(/\\n/g, "\n");
   if (!NUMBER.test(id) || !NUMBER.test(installation) || !key.includes("PRIVATE KEY")) return null;
   return { id, installation, key };
+}
+
+/**
+ * Whether the bots have an App here, for code that only has to know. The workspace objects' own Worker decides whether a
+ * run on a computer starts, and is told `BOT_GITHUB_ON` instead of being given the key, which stays with the gateway.
+ */
+export const botGithubOn = (env) => botGithubAppOf(env) !== null || env?.BOT_GITHUB_ON === "yes";
+
+/**
+ * Whether the App is for this workspace: `BOT_GITHUB_WORKSPACES` lists the SHA-256 of each one's permanent id, split on
+ * commas. By id and not by name, because a deleted workspace's name can be taken again; hashed, because this repository
+ * is public. Unset, or nothing readable in it, means no workspace.
+ */
+export async function botGithubFor(env, workspaceId) {
+  if (typeof workspaceId !== "string" || workspaceId === "") return false;
+  const named = String(env?.BOT_GITHUB_WORKSPACES ?? "").split(",").map((each) => each.trim()).filter((each) => WORKSPACE_HASH.test(each));
+  return named.length > 0 && named.includes(await sha256Hex(workspaceId));
 }
 
 /**
@@ -79,14 +98,16 @@ export function matchesRepositories(repos, granted) {
 }
 
 /**
- * The run's GitHub secrets: `[]` when the App isn't set up, the repositories named can't be read, or GitHub refuses.
+ * The run's GitHub secrets: `[]` when the App isn't set up or isn't for `workspaceId` (the session's own, never one a
+ * card, note or request names), the repositories named can't be read, or GitHub refuses.
  * `repos` absent asks for every repository the installation has; a list that names none we can read mints nothing,
  * so it never widens to all of them.
  */
-export async function githubSecrets(env, { repos, exact = false, fetcher = fetch, nowMs = Date.now() } = {}) {
+export async function githubSecrets(env, { workspaceId, repos, exact = false, permissions = BOT_GITHUB_PERMISSIONS, fetcher = fetch, nowMs = Date.now() } = {}) {
   const app = botGithubAppOf(env);
   if (app === null || (exact && !repos?.length)) return [];
-  const body = { permissions: BOT_GITHUB_PERMISSIONS };
+  if (!(await botGithubFor(env, workspaceId))) return [];
+  const body = { permissions };
   if (repos !== undefined && repos !== null) {
     const names = repoNamesOf(repos);
     if (names.length === 0) return [];

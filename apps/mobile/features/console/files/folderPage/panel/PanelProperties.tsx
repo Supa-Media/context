@@ -28,7 +28,7 @@ import { dueOf, estimateOf, ESTIMATE_HINTS, NO_ESTIMATE, ownersOf, priorityWord,
 import { projectsLook } from "../projectsLook";
 import { estimateChoices } from "../EstimateCell";
 import { DuePanel, TagPanel, type Anchor } from "../tasks/QuickAddParts";
-import { GAP } from "../../../../design/components/popoverPlacement";
+import { useFocusBack } from "../tasks/usePanelBox";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../tasks/taskWords";
 import { dueLong, ownersValue } from "./panelModel";
 import { SketchBox } from "../../../../design/components/sketch/SketchBox";
@@ -41,6 +41,9 @@ type MenuKind = "priority" | "estimate" | "due" | "owner";
 
 /** Tags are always written as a list, and none clears the line. */
 const tagsValue = (tags: readonly string[]) => (tags.length === 0 ? null : [...tags]);
+
+/** The value each box opens from, which has the focus again when it closes. */
+const OPENERS = { tag: ["task-panel-tag-add"], due: ["task-panel-due-button"] };
 
 export function PanelProperties({
   item,
@@ -69,6 +72,7 @@ export function PanelProperties({
   const colors = useColors();
   const [menu, setMenu] = useState<{ kind: MenuKind; anchor: Anchor } | null>(null);
   const [panel, setPanel] = useState<"tag" | "due" | null>(null);
+  useFocusBack(panel, OPENERS);
   const owners = ownersOf(item.properties);
   const tags = tagsOf(item.properties);
   // `#tags` written in the note: shown with the rest, changed only by editing its text.
@@ -235,7 +239,7 @@ export function PanelProperties({
             prefer={actions.owners.prefer}
             {...(suggest === undefined ? {} : { suggest })}
             {...(actions.owners.addAgent === undefined ? {} : { onAddAgent: actions.owners.addAgent })}
-            anchor={menu.anchor === null ? null : { x: menu.anchor.x, y: menu.anchor.y + (menu.anchor.height ?? 0) + GAP }}
+            anchor={menu.anchor}
             savesTo={item.creates ? NEW_FRONT_NOTE : null}
             onChoose={(value) =>
               write(

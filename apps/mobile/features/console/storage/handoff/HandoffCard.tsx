@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StatusIcon } from "../../../design/components/StatusWords";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Row } from "../../../design/components/Card";
@@ -220,13 +221,13 @@ export function HandoffCard({
 }
 
 function StepRow({ step, styles }: { step: HandoffStep; styles: ReturnType<typeof makeStyles> }) {
-  const mark = step.state === "done" ? "✓" : step.state === "current" ? "●" : "○";
+  const mark = step.state === "done" ? "done" : step.state === "current" ? "track" : "quiet";
   return (
     <View style={styles.step} testID={`storage-handoff-step-${step.key}`}>
       <View style={styles.stepHead}>
-        <Text variant="rowSub" style={step.state === "done" ? styles.done : undefined}>
-          {mark}
-        </Text>
+        <View style={styles.mark}>
+          <StatusIcon tone={mark} />
+        </View>
         <Text variant={step.state === "current" ? "rowTitle" : "rowSub"}>{step.label}</Text>
       </View>
       {step.progress === undefined ? null : (
@@ -262,8 +263,8 @@ const makeStyles = (colors: Colors) =>
     steps: { marginTop: 12, gap: 10 },
     step: { gap: 6 },
     stepHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-    done: { color: colors.ok },
-    barRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 20 },
+    mark: { width: 16 },
+    barRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 24 },
     track: {
       flex: 1,
       height: 6,

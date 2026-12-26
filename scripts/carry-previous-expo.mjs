@@ -25,7 +25,7 @@
  * Assets uploads only hashes it doesn't hold, so a carried file costs no
  * upload. Turn it off with the repository variable WEB_CARRY_PREVIOUS=0.
  *
- *   node scripts/carry-previous-expo.mjs --dist apps/mobile/dist --origin https://context.lc [--keep 2]
+ *   node scripts/carry-previous-expo.mjs --dist apps/mobile/dist --origin https://context.lc [--keep 8]
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -33,8 +33,8 @@ import { pathToFileURL } from "node:url";
 
 /** Written at the site root, outside `/_expo/`, so the router doesn't mark it immutable. */
 export const MANIFEST = "expo-generations.json";
-/** Previous generations carried by default: the live one and the one before it. */
-export const DEFAULT_KEEP = 2;
+/** Previous generations carried by default: about half a day at 16 to 20 production deploys a day, so a page left open that long still finds its files. */
+export const DEFAULT_KEEP = 8;
 /** Pages read on a first run, when production has no manifest yet. */
 const SEED_PAGES = ["/login", "/"];
 /** A safe `/_expo/` file name: no `..`, no query, no odd characters. */

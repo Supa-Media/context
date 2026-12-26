@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { internal } from "../../_generated/api";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { archivePath, copyPath, createFolder, duplicateName, duplicatePath, listFolder, movePath, readFile, renderNewFolderAbout, restoreTrashedPath, trashPath, writeFile } from "../../functions/lib/fileOps";
 import { treeView } from "../../functions/lib/fileOps/walk";
@@ -22,6 +23,7 @@ import {
   renderPrivacyManifestForFolders,
 } from "../seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { repairLinks } from "../../functions/lib/nodes/linkRepair";
 
 /** The rules a keyed bucket's rows give a reader: the answer `canSee` is asked with. */
 const manifestOf = rowRulesOf;
@@ -153,6 +155,30 @@ describe("moving and renaming", () => {
     });
 
     expect(moved.etag).toBe(current.etag);
+  });
+
+  // The links follow in the pass the move queues, so each move is followed by its pass.
+  // Sabotage, confirmed to fail: leave `names` out of what `rewriteReferences` hands `rewriteLinks`.
+  test("a note moved to the top level is still the one its links open, when a nearer note has its name", async () => {
+    // Folders with no setting of their own, so private like the top level: a team note's link would not follow there.
+    const f = await keyedBucket({
+      "box/plan.md": "# The plan\n",
+      "shelf/plan.md": "# Another plan\n",
+      "shelf/log.md": "[[box/plan]] and [it](box/plan.md)\n",
+      "shelf/only.md": "# Only\n",
+      "desk/log.md": "[[shelf/only]] and [it](shelf/only.md)\n",
+    });
+    for (const [from, to] of [["box/plan.md", "plan.md"], ["shelf/only.md", "only.md"]] as const) {
+      await movePath(f.store, { from, to, clearance: clearanceOf("private"), now: NOW });
+      const entry = (await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.workspaceId, now: NOW }))!;
+      expect(entry).toMatchObject({ pairs: [{ from, to }] });
+      expect(entry.inbound).toBeUndefined();
+      const done = await repairLinks(f.ctx, f.workspaceId, f.store, clearanceOf("private"), entry.pairs);
+      expect(done).toMatchObject({ notes: 1, links: 2, capped: false, failed: [] });
+      await f.t.mutation(internal.functions.linkRepairs.finish, { id: entry.id });
+    }
+    expect(await textAt(f, "shelf/log.md")).toBe("[[/plan]] and [it](../plan.md)\n");
+    expect(await textAt(f, "desk/log.md")).toBe("[[only]] and [it](only.md)\n");
   });
 
   test("a rename is a move whose parent does not change", async () => {
@@ -566,6 +592,12 @@ describe("trash is hidden and reversible", () => {
   test("a team editor can trash and restore a shared note without changing privacy", async () => {
     const f = await keyedBucket(PARA_SEEDS);
     await shareProjects(f.store);
+    // Shared by its own setting, which it keeps in the trash; one with none is its owner's (`trashedAccess.test.ts`).
+    await f.t.mutation(internal.functions.nodesAccess.setOperationTier, {
+      workspaceId: f.workspaceId,
+      path: "1-projects/context-lc.md",
+      base: "team",
+    });
     const rulesBefore = await rowRulesOf(f);
 
     const trashed = await trashPath(f.store, {
@@ -576,7 +608,10 @@ describe("trash is hidden and reversible", () => {
     expect(trashed.to).toMatch(/^\.context\/trash\/[\dTZ-]+\/1-projects\/context-lc\.md$/);
     expect(await textAt(f, trashed.to)).toContain("# Context.LC");
     expect(await liveAt(f, "1-projects/context-lc.md")).toBe(false);
-    expect(await rowRulesOf(f)).toEqual(rulesBefore);
+    // The setting went with the row, and nothing else changed.
+    const inTrash = await rowRulesOf(f);
+    expect(inTrash.rules).toEqual(rulesBefore.rules);
+    expect(inTrash.overrides.get(trashed.to)).toBe("team");
     expect(isPlumbing(trashed.to)).toBe(true);
 
     await restoreTrashedPath(f.store, {

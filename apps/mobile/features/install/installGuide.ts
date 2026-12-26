@@ -29,6 +29,12 @@ export const RUNNER_BIN = "$HOME/.context-machine/bin";
 /** One paste for the app's Connect screen: install, then pair by full path, since PATH may not have it yet. */
 export const INSTALL_AND_PAIR_COMMAND = `${INSTALL_COMMAND} && ~/.context-machine/bin/${PAIR_COMMAND}`;
 
+/**
+ * One paste for a computer that runs bots: the system service, which pairs too. The one command here with sudo: the
+ * password makes the account that keeps the computer's key where no bot can read it (`apps/machine-runner/README.md`).
+ */
+export const SYSTEM_INSTALL_COMMAND = `${INSTALL_COMMAND.replace(/ sh$/, " sudo sh")} -s -- --service=system`;
+
 export interface InstallLink {
   label: string;
   href: string;
@@ -84,7 +90,7 @@ export const INSTALL_SECTIONS: readonly InstallSection[] = [
         body: "In the app, open Settings › Tex and turn on Let Tex use this Mac. Pick the folders Tex may work in. It shows up on your Tex page at once, with no code.",
       },
     ],
-    aside: "A Mac that nobody logs in to, like a Mac mini in a closet? Use the Headless server tab instead.",
+    aside: "A Mac that nobody logs in to, like a Mac mini in a closet? Pick Headless server instead.",
   },
   {
     tab: "linux",
@@ -111,7 +117,7 @@ export const INSTALL_SECTIONS: readonly InstallSection[] = [
   {
     tab: "headless",
     label: "Headless server",
-    shortLabel: "Headless",
+    shortLabel: "Headless server",
     intro:
       "For a server, a VM, or a Mac you reach over SSH. Type these on it, and approve it from the browser on your laptop.",
     steps: [
@@ -163,7 +169,7 @@ export function agentInstructions(tab: InstallTab): string {
 
 export const AGENT_CARD_TITLE = "Let your agent do it";
 export const AGENT_CARD_LEAD =
-  "Paste this into Claude Code or Codex on that computer. You still approve it yourself, in your browser or by texting the code to Tex.";
+  "You still approve it yourself";
 export const INSTALL_FOOT = "Windows isn't supported yet.";
 
 export function sectionFor(tab: InstallTab): InstallSection {

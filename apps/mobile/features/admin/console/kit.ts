@@ -7,18 +7,17 @@
  * HTML any other way.
  */
 import { drawGraphs } from "./graph";
-import { IC } from "./icons";
+import { ic } from "./icons";
 import { S, days, store } from "./state";
-import { face, pencil, status, type Tone } from "./marks";
+import { face, hash, picked, pickedIf, status, waitBox, type Tone } from "./marks";
 
-export { days };
+export { days, hash, ic, picked, pickedIf, waitBox };
 
-export const ic = (k: string, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[k] || ""}</svg>`;
 export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 export const money = (n: number, d = 2) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 export const plural = (n: number, a: string, b: string) => n + " " + (n === 1 ? a : b);
 export const delta = (v: number, good = true, unit = "") => `<span class="${v >= 0 === good ? "up" : "dn"}">${v >= 0 ? "+" : ""}${v}${unit}</span>`;
-export const REPLAY = '<a class="link" href="https://context.lc/lab" target="_blank" rel="noopener">Open in Replay ↗</a>';
+export const REPLAY = '<a class="link" href="https://context.lc/lab" target="_blank" rel="noopener">Open in Replay</a>';
 
 /** Panels people folded stay folded, in this browser. */
 export const shut = new Set<string>(store.get("shut", ["usage-pages", "usage-buttons", "costs-model", "turns-models"]));
@@ -29,15 +28,15 @@ export function panel(key: string, title: string, meta: string, body: string, ac
 
 /** A number tile. With `attrs` it is a button (a `data-act` that goes somewhere, or `aria-pressed` for a filter). */
 export const kpi = (l: string, v: string | number, d = "", attrs = "", sp = "") =>
-  `<${attrs ? "button" : "div"} class="kpi" ${attrs}><div class="l">${l}${attrs && !/aria-pressed/.test(attrs) ? ic("next") : attrs ? ic("filter") : ""}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}${sp ? `<div class="sp">${sp}</div>` : ""}</${attrs ? "button" : "div"}>`;
+  `<${attrs ? "button" : "div"} class="kpi" ${attrs}><div class="l">${pickedIf(/aria-pressed="true"/.test(attrs), l)}${attrs && !/aria-pressed/.test(attrs) ? ic("next") : attrs ? ic("filter") : ""}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}${sp ? `<div class="sp">${sp}</div>` : ""}</${attrs ? "button" : "div"}>`;
 
 /** Tones: '' (plain), ok, warn, bad, acc, team. */
-/** Status words with the guide's pencil mark (never a pill; the old name stays for its callers). */
+/** Status words with their icon (never a pill; the old name stays for its callers). */
 export const pill = (t: string, tone = "") => status(esc(t), tone as Tone);
 export const sw = (on: boolean, act: string, id: string, label = "") => `<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-id="${esc(id)}"></button>`;
 /** Options are [value, label, count?]; a click calls `act` with `data-v`. */
 export const seg = (name: string, opts: Array<[string, string, (number | string | null)?]>, cur: string, act: string) =>
-  `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l, n]) => `<button aria-pressed="${v === cur}" data-act="${act}" data-v="${v}">${v === cur ? pencil("underline", l) : ""}${l}${n != null ? ` <span class="n">${n}</span>` : ""}</button>`).join("")}</div>`;
+  `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l, n]) => `<button aria-pressed="${v === cur}" data-act="${act}" data-v="${v}">${pickedIf(v === cur, l)}${n != null ? ` <span class="n">${n}</span>` : ""}</button>`).join("")}</div>`;
 /** One confirm pattern everywhere: a sentence, the action, Cancel (`data-act="cancel"` is the shell's). */
 export const confirmBox = (q: string, label: string, act: string, id?: string, danger = false) =>
   `<span class="confirm">${q} <button class="primary${danger ? " danger" : ""}" data-act="${act}" data-id="${esc(id || "")}">${label}</button><button class="ghost" data-act="cancel">Cancel</button></span>`;
@@ -60,7 +59,10 @@ export function nice(mx: number) {
 export const xLab = (n: number) => (S.d === "1" ? ["24h ago", "12h", "now"] : [`${n}d ago`, `${Math.round(n / 2)}d`, "today"]);
 
 type Fmt = (v: number) => string | number;
-export function bars(vals: number[], { h = 120, color = "c1", stack = null, fmt = (v) => v }: { h?: number; color?: string; stack?: Array<{ v: number[]; c: string }> | null; fmt?: Fmt } = {}) {
+type BarOpts = { h?: number; color?: string; stack?: Array<{ v: number[]; c: string }> | null; fmt?: Fmt; labels?: string[] | null; hot?: number; name?: string };
+/** With `labels`, each bar has its number above and its label below, `hot` is the one picked out, and `name` is read aloud. */
+export function bars(vals: number[], { h = 120, color = "c1", stack = null, fmt = (v) => v, labels = null, hot = -1, name = "" }: BarOpts = {}) {
+  if (labels) return namedBars(vals, labels, h, hot, name, fmt);
   const W = 640,
     P = 34,
     n = (stack ? stack[0].v : vals).length,
@@ -79,6 +81,23 @@ export function bars(vals: number[], { h = 120, color = "c1", stack = null, fmt 
   const L = xLab(n);
   g += `<text x="${P}" y="${h + 18}">${L[0]}</text><text x="${P + (W - P) / 2}" y="${h + 18}" text-anchor="middle">${L[1]}</text><text x="${W}" y="${h + 18}" text-anchor="end">${L[2]}</text>`;
   return `<svg class="chart" viewBox="0 0 ${W} ${h + 24}" role="img">${g}</svg>`;
+}
+
+function namedBars(vals: number[], labels: string[], h: number, hot: number, name: string, fmt: Fmt) {
+  const W = 640,
+    bw = W / Math.max(1, vals.length),
+    mx = Math.max(...vals, 1);
+  const g = vals
+    .map((v, i) => {
+      const bh = (v / mx) * h;
+      const on = i === hot ? " hot" : "";
+      // Counted back from the picked one, every other label goes on a phone, so its own always stays.
+      const spare = Math.abs(hot - i) % 2 ? " hp" : "";
+      const mid = (i + 0.5) * bw;
+      return `<rect class="nb${on}" x="${mid - bw * 0.18}" y="${h - bh}" width="${bw * 0.36}" height="${bh}" rx="3"/><text class="nv${on}" x="${mid}" y="${h - bh - 8}" text-anchor="middle">${fmt(v)}</text><text class="nl${on}${spare}" x="${mid}" y="${h + 24}" text-anchor="middle">${esc(labels[i])}</text>`;
+    })
+    .join("");
+  return `<svg class="chart" viewBox="0 -30 ${W} ${h + 64}" role="img" aria-label="${esc(name)}">${g}<line class="grid" x1="0" x2="${W}" y1="${h}" y2="${h}"/></svg>`;
 }
 
 export function lines(ls: Array<{ v: number[]; c: string; area?: boolean }>, { h = 120, fmt = (v) => v, lo = 0, xl = null }: { h?: number; fmt?: Fmt; lo?: number; xl?: string[] | null } = {}) {

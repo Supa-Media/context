@@ -15,6 +15,7 @@ import { setCaretDocument } from "../../presence/remoteCarets";
 import type { SharedDoc } from "../../presence/sharedDoc";
 import { replaceDocument } from "../editorSetup";
 import type { LiveEditorProps } from "./contract";
+import { refreshNote } from "./sameNote";
 
 /**
  * Take the collaborative binding out, in a transaction that changes nothing
@@ -33,6 +34,12 @@ import type { LiveEditorProps } from "./contract";
  */
 export function unbind(view: EditorView, collab: Compartment): void {
   view.dispatch({ effects: [collab.reconfigure([]), setCaretDocument.of(null)] });
+}
+
+/** What is still on its way round once the app has drawn `value`: that text and any reported after it. */
+export function reportedSince(reported: string[], value: string): string[] {
+  const at = reported.lastIndexOf(value);
+  return at === -1 ? [value] : reported.slice(at);
 }
 
 /*
@@ -60,7 +67,9 @@ export function followNote({
   collab,
   bound,
   latestValue,
+  reported,
   notePath,
+  earlierPaths,
   value,
   shared,
 }: {
@@ -69,7 +78,11 @@ export function followNote({
   collab: { current: Compartment };
   bound: { current: SharedDoc | null };
   latestValue: { current: string };
+  /** The text the app last drew here, then those this editor handed it since. */
+  reported: { current: string[] };
   notePath: string | null | undefined;
+  /** The names the note at `notePath` had before, if it was renamed while open. */
+  earlierPaths?: readonly string[];
   value: string;
   /** The room the note on screen is in now. */
   shared?: SharedDoc | null;
@@ -77,6 +90,7 @@ export function followNote({
   const current = view.current;
   const path = notePath ?? null;
   if (current === null || path === shownPath.current) return;
+  const renamed = shownPath.current !== null && earlierPaths?.includes(shownPath.current) === true;
   shownPath.current = path;
   /*
     The same room under a new name: this note was renamed while it was open,
@@ -93,6 +107,25 @@ export function followNote({
   if (bound.current !== null && shared === bound.current && shared.notePath?.() === path) return;
   unbind(current, collab.current);
   bound.current = null;
+  /*
+    The same note under a new name, with no room that came along. The app draws a keystroke
+    a moment after it is typed, so `value` can be a letter or two behind the
+    editor when the name lands. Written in, it took those letters out and put
+    the caret at the start of the note, and the rest of the sentence was typed
+    above the title (SUPA-442). So the text on screen stays.
+
+    If `value` is one of this editor's own texts still on its way round, it is noted
+    as seen, or the effect that watches `value` would write it in after all.
+    Text from anywhere else is left for that effect.
+
+    The app says which it is, because the texts can't: two notes made from one
+    template differ by no more than a late letter does.
+  */
+  if (renamed) {
+    if (reported.current.includes(value)) latestValue.current = value;
+    return;
+  }
+  reported.current = [value];
   latestValue.current = value;
   /*
     Compared rather than written unconditionally, because a path can change
@@ -186,7 +219,7 @@ export function bindSharedDocument({
     const roomText = room.text.toString();
     if (roomText !== live.state.doc.toString()) {
       latestValue.current = roomText;
-      replaceDocument(live, roomText);
+      refreshNote(live, roomText, room);
     }
     live.dispatch({
       // No cast: `SharedDoc.text` is a `Y.Text`, which is exactly what the

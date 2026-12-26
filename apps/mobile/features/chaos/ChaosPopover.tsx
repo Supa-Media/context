@@ -9,7 +9,7 @@ import { densityFor } from "../app/frame";
 
 /**
  * The chaos panel, from a folder page's line or the phone's @name menu. A bottom
- * sheet on a phone, as `RecentSheet` is; a floating card in the middle of a wider window, where a sheet from the bottom edge
+ * sheet on a phone, as `SyncSheet` is; a floating card in the middle of a wider window, where a sheet from the bottom edge
  * would be a long way from the line that asked for it.
  */
 export function ChaosSheet() {
@@ -20,14 +20,16 @@ export function ChaosSheet() {
   if (view === undefined || view.panel !== "sheet" || !scoreShown(view.result)) return null;
   const wide = densityFor(width) !== "compact";
   return (
-    <Modal transparent animationType={wide ? "fade" : "slide"} visible onRequestClose={view.closePanel}>
+    <Modal aria-label="Chaos score" transparent animationType={wide ? "fade" : "slide"} visible onRequestClose={view.closePanel}>
       <Pressable
+        tabIndex={-1}
         style={[styles.scrim, wide && styles.scrimWide]}
         accessibilityLabel="Close chaos score"
         onPress={view.closePanel}
       >
         {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
         <Pressable
+          tabIndex={-1}
           style={wide ? styles.sheetWide : [styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessibilityLabel="Chaos score"

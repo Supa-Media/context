@@ -8,11 +8,11 @@ It has a separate Convex deployment in the existing Context project.
 `main` skip it (Seyi, Dec 17 2026). Run it by hand against a selected branch
 when staging is needed. It does not gate production.
 `Promote to Production` (`promote-production.yml`) starts `Deploy to
-Production` when CI on `main` succeeds, for the newest commit whose CI
-succeeded (decided by the owner, 2026-11-17). A red CI run does not deploy.
+Production` when the full checks (`full-checks.yml`) succeed on `main`, for the
+newest commit they succeeded on (decided by the owner, 2026-11-17). A red run does not deploy.
 A collapsed or still-pending staging run does not hold the release. Set
 `AUTO_DEPLOY_PRODUCTION` to `off` to leave production to the
-manual press below. A merge made with `GITHUB_TOKEN` does not start CI, so
+manual press below. A merge made with `GITHUB_TOKEN` does not start them, so
 it does not start production either. The automatic run is dispatched on
 `prod-deploy/<sha>`, a branch at that commit, because a dispatch of `main`
 would ship whatever the tip was at that moment.
@@ -36,7 +36,7 @@ after rotating a staging secret, since a component's secrets are synced only
 when that component deploys.
 
 To release by hand, open **Actions → Deploy to Production → Run workflow** and select
-`main`. The action requires a green CI run on `main` for that exact commit,
+`main`. The action requires a green full-checks run on `main` for that exact commit,
 then deploys the components that changed
 since production's last successful run, chosen by the same planner with
 `--target production`: Convex, the Workers, web and router. Tick `full` to
@@ -321,7 +321,9 @@ stays on the preview under its fictional number. The log holds step names,
 timings, the channel and the ref, never an account id, a key or Tex's words.
 The preview environment's `CONVEX_PREVIEW_DEPLOY_KEY` (which reaches only
 `pr<N>` deployments) and the Cloudflare token that reads the workers.dev
-subdomain, masked, are its secrets. **Actions → About-you setup live
+subdomain, masked, are its secrets. With `first_texts:
+sources` seven fresh numbers instead open with the words tex.lc types (SUPA-326), and with those words deleted, edited
+and made up; each must sign up with its name saved and the right `ref`, or none. **Actions → About-you setup live
 (preview)** runs the about-you check below the same way.
 
 **Actions → About-you setup live (staging)** runs

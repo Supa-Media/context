@@ -4,6 +4,7 @@ import { api } from "@context/convex/_generated/api";
 import { TextField } from "../design/components/Input";
 import { RowButton, RowButtons, RowDetail, RowProblem, SettingsRow } from "../console/settings/rows/SettingsRow";
 import { FlowButton, FlowField, FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
+import { joinedMover } from "../offline/moveFiled";
 import { OTP_LENGTH } from "./CodeBoxes";
 import { CodeStep } from "./CodeStep";
 import { PhoneNumberField } from "./PhoneNumberField";
@@ -96,7 +97,9 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
     if (value.length !== OTP_LENGTH || phoneSentTo === null) return;
     return run(async () => {
       setPhoneError(null);
+      const move = joinedMover();
       const result = await checkPhoneText({ phone: phoneSentTo, code: value });
+      await move(result.account);
       if (result.status === "confirmed") {
         setPhoneConfirmed(true);
         close();
@@ -127,7 +130,9 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
     if (value.length !== OTP_LENGTH) return;
     return run(async () => {
       setEmailError(null);
+      const move = joinedMover();
       const result = await checkEmailCode({ code: value });
+      await move(result.account);
       if (result.status === "added" || result.status === "moved") {
         setEmailConfirmed(true);
         close();

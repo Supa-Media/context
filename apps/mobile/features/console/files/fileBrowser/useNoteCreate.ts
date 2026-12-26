@@ -25,6 +25,7 @@ import {
   joinPath,
 } from "../paths";
 import { applyNoteCreate, undoNoteCreate } from "../optimistic";
+import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { announceDid } from "../../map/live/announce";
 import { isUntitled, untitledName, type UntitledKind } from "../untitled";
 import type { OpenNote } from "../types";
@@ -126,8 +127,8 @@ export function useNoteCreate(deps: NoteCreateDeps) {
     performSave(path, shown.path === path ? shown.draft : seedFor(path), null);
   }, [editor.path, editorRef, performSave, unsentCreates]);
 
-  const createNote = useCallback(
-    (folder: string, rawName: string, untitled?: UntitledKind, navigation = openRun.current) => {
+  const startCreate = useCallback(
+    (folder: string, rawName: string, untitled?: UntitledKind, navigation = openRun.current, opened?: (path: string) => void) => {
       /*
         A sheet keeps its `.csv`. `ensureMarkdown` would make it `x.csv.md`, a
         Markdown note holding CSV, so it is never passed through — the same
@@ -188,7 +189,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       const refused: string[] = [];
       let pending = beginOnlineCreate(at);
       drawLocally((listed) => applyNoteCreate(listed, at));
-      void run(
+      return run(
         async () => {
           for (;;) {
             const text = seedFor(current);
@@ -197,8 +198,11 @@ export function useNoteCreate(deps: NoteCreateDeps) {
               const accepted = pending.commit();
               announceDid(workspaceId ?? null, { kind: "create", path: at });
               const visibility = listingsRef.current[folder]?.folderDefault ?? "private";
-              if (accepted && latestCreate.current === mine && openRun.current === navigation && workspaceGenerationRef.current.epoch === epoch) {
-                select(at, {
+              // `opened` asks whether they are still there: a rename landing meanwhile moves `openRun` and nobody.
+              const stayed = opened !== undefined || openRun.current === navigation;
+              if (accepted && latestCreate.current === mine && stayed && workspaceGenerationRef.current.epoch === epoch) {
+                if (opened !== undefined) opened(at);
+                else select(at, {
                   path: at,
                   text,
                   etag: result.etag,
@@ -232,6 +236,11 @@ export function useNoteCreate(deps: NoteCreateDeps) {
                 had not named yet (the owner's team, 2026-10-02).
               */
               if (toFileError(error).code === "FILE_NOT_FOUND") throw cannotAddTo(folder);
+              // A link's name, taken since the server was asked: that is the note the link means.
+              if (opened !== undefined && toFileError(error).code === "CONFLICT") {
+                opened(gone);
+                return { touched: [gone] };
+              }
               const taken = untitled !== undefined && toFileError(error).code === "CONFLICT";
               if (!taken || refused.length >= UNTITLED_RETRIES) throw error;
               refused.push(current);
@@ -255,6 +264,14 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       );
     },
     [listings, options.canEdit, run, select, workspaceId, writeNote],
+  );
+
+  /** Returns at once: nobody who names a note waits for its write. */
+  const createNote = useCallback(
+    (folder: string, rawName: string, untitled?: UntitledKind, navigation = openRun.current): void => {
+      void startCreate(folder, rawName, untitled, navigation);
+    },
+    [startCreate],
   );
 
   /**
@@ -297,7 +314,10 @@ export function useNoteCreate(deps: NoteCreateDeps) {
             awaitingTitle.current.delete(path);
             takeBack();
           },
-          landed: () => announceDid(workspaceId ?? null, { kind: "create", path }),
+          landed: () => {
+            announceDid(workspaceId ?? null, { kind: "create", path });
+            requestMirrorRefresh(workspaceId, { own: true });
+          },
           retarget: () => {
             if (workspaceGenerationRef.current.epoch !== epoch || refused.length >= UNTITLED_RETRIES) return null;
             refused.push(current);
@@ -424,7 +444,15 @@ export function useNoteCreate(deps: NoteCreateDeps) {
     [createNote, listings, openUnsent, options.canEdit, performSave, refresh, reportRefreshFailure],
   );
 
-  return { createNote, createDrawing, awaitingTitle, retargeted, createUntitled };
+  /** A note named by a link; see `createLinkedNote` on `FileBrowser`. It waits for the write, so a second press can be told from a new one. */
+  const createLinkedNote = useCallback(
+    async (folder: string, name: string, opened: (path: string) => void) => {
+      await startCreate(folder, name, undefined, openRun.current, opened);
+    },
+    [startCreate],
+  );
+
+  return { createNote, createLinkedNote, createDrawing, awaitingTitle, retargeted, createUntitled };
 }
 
 export type NoteCreateValues = ReturnType<typeof useNoteCreate>;

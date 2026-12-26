@@ -11,6 +11,8 @@
  * - `POST /raise` `{workspaceId, bot, usd}` → `{raisedUsd}`.
  * - `POST /login/start` `{workspaceId, bot}` → `{loginId, url}` or `{error}`.
  * - `POST /login/finish` `{workspaceId, bot, loginId, code}` → `{token}` or `{error}`.
+ * - `POST /tex/assign | /tex/status | /tex/deliver | /tex/cancel`: a helper of a bot that runs on Tex, in that bot's box
+ *   (`texHelpers.js`). The gateway names the workspace and bot from the caller's own grant.
  *
  * - a daily cron: the sweep (sweep.js, SUPA-207), behind CONTEXT_CLAUDE_PUSH_WAKE (off by default).
  *
@@ -20,6 +22,8 @@
 import { BotRunner, log } from "./runner.js";
 import { sendCodex, transportFetch } from "./codexTransport.js";
 import { askOf } from "./asks.js";
+// A bot's object and its sign-in's are never the same one, so a sign-in never touches a run.
+import { objectOf } from "./objectPlace.js";
 import { AllowHost, InjectSecrets } from "./egress.js";
 import { SWEEP_REGISTRY, dueBots, markSwept, rememberBot, runSweep, sweepOn } from "./sweep.js";
 
@@ -53,17 +57,11 @@ export { AllowHost, BotRunner, InjectSecrets };
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** The bot's object, or its sign-in's: never the same one, so a sign-in never touches a run. */
-function objectOf(env, name) {
-  return env.BOT_RUNNER_DO.get(env.BOT_RUNNER_DO.idFromName(name), { locationHint: "enam" });
-}
-
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.hostname === "chatgpt.com" && url.protocol === "https:" && !url.port &&
-        request.method === "GET" && ["/backend-api/wham/accounts/check", "/backend-api/codex/models"].includes(url.pathname))
-      return sendCodex(env, request);
+    // The gateway's own calls to ChatGPT, already signed in: `sendCodex` holds them to the paths Codex needs.
+    if (url.hostname === "chatgpt.com") return sendCodex(env, request);
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     const path = new URL(request.url).pathname;
     const ask = askOf(path, await request.text().catch(() => ""));
@@ -88,6 +86,10 @@ export default {
           else await remembered;
         }
         return json(delivered);
+      }
+      if (path.startsWith("/tex/")) {
+        const box = objectOf(env, `tex:${name}`);
+        return json(await (path === "/tex/assign" ? box.assignHelper(ask) : path === "/tex/status" ? box.helperStatus(ask) : path === "/tex/deliver" ? box.messageHelper(ask) : box.cancelHelper(ask)));
       }
       if (path === "/next-run") return json(await objectOf(env,name).nextRun());
       if (path === "/signed-in") return json(await objectOf(env, name).signedIn());

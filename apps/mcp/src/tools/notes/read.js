@@ -18,6 +18,7 @@ import { listVisibleNoteKeys } from "../../notes/visibleKeys.js";
 import { isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { isSheetPath } from "../../sheets/csv.js";
 import { holdsFormAnswers } from "../../forms/render.js";
+import { saysUntrusted, UNTRUSTED_LINE } from "../../privacy/strangerNotes.js";
 import { dateHeaderLines } from "../../notes/addedDates.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
 import { normalizePath } from "../../notes/paths.js";
@@ -233,7 +234,9 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   const tables = isSheetPath(path) ? "" : await tableEmbedLines({ store, view, fromPath: path, text: actualText, scope, rules, overrides });
   // A form's `.md` answers are strangers' words: the line marks the turn untrusted (`privacy/egress.js`), as a sheet's
   // rows do by their path. It sits in the header, so an outline, a section or a range of lines carries it too.
-  const answersTrust = holdsFormAnswers(actualText) ? "\ntrust: untrusted" : "";
+  // So is a note whose own front matter says so (a saved code result, `privacy/strangerNotes.js`): a part of it leaves
+  // the front matter behind.
+  const answersTrust = holdsFormAnswers(actualText) || saysUntrusted(actualText) ? `\n${UNTRUSTED_LINE}` : "";
   // When the note was first saved and last changed, for an agent telling new notes from old (`notes/addedDates.js`).
   // Read beside the text where the object sent them and the read stayed at the path it asked (`CONTEXT_BATCH_READS`):
   // one trip to the object instead of two (gateway object overload, 2026-12-10: the `dates` ask was half of fetch).
@@ -245,7 +248,7 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
       // stale address is holding one somewhere, and the next write must use
       // the path it is being given rather than the one it asked for.
       `${path === requested ? "" : `\nmoved_from: ${requested}`}` +
-      `${drawingEmbedLine(actualText)}${attachedLine(actualText, path)}${tables}${mockLines}${commentsLine(actualText)}${mailLine(actualText)}\n\n${actualText}`
+      `${drawingEmbedLine(actualText)}${attachedLine(actualText, path)}${tables}${mockLines}${commentsLine(actualText, store.explicitToolContract?.next)}${mailLine(actualText, store.explicitToolContract?.next)}\n\n${actualText}`
   ), { path, text: actualText, encrypted: opened.encrypted, noteId });
 }
 
@@ -345,11 +348,11 @@ function withOpened(result, note) {
  * One header line when the note carries comments, so an agent that opens a
  * note learns there is feedback waiting and has the ids it needs to answer
  * through `write_note`'s `comment` argument. The threads themselves are in the
- * text below, in the note's own `comments` block.
+ * text below, in the note's own `comments` block. `next` is ChatGPT's wording (`mcp/chatgpt/orientation.js`).
  */
-function commentsLine(text) {
+function commentsLine(text, next) {
   const described = comments.describeComments(text);
-  return described ? `\ncomments: ${described}; answer with write { action: "comment", args: { action: "reply" | "resolve", thread } }` : "";
+  return described ? `\ncomments: ${described}; ${next?.answerComments ?? 'answer with write { action: "comment", args: { action: "reply" | "resolve", thread } }'}` : "";
 }
 
 /**
@@ -357,7 +360,7 @@ function commentsLine(text) {
  * (`tools/notes/mail.js`), so an agent opening it knows the conversation is
  * there and how to join it. The messages are in the note's `mail` block below.
  */
-function mailLine(text) {
+function mailLine(text, next) {
   const { events } = mail.parseMail(text);
   const sent = events.filter((event) => event.kind === "mail");
   if (!events.length) return "";
@@ -365,6 +368,6 @@ function mailLine(text) {
   return (
     `\nmail: ${sent.length} message${sent.length === 1 ? "" : "s"}` +
     `${joined.length ? ` between ${joined.join(", ")}` : ""}; ` +
-    'read only the mail with fetch { args: { mail: true } }, join with write { action: "mail", args: { join: "name" } }'
+    (next?.noteMail ?? 'read only the mail with fetch { args: { mail: true } }, join with write { action: "mail", args: { join: "name" } }')
   );
 }

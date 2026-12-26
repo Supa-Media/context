@@ -18,6 +18,7 @@ import { serveObligationLog } from "../src/workspaceStore/obligationLog.js";
 import { registerOrgSource } from "../src/workspaceStore/orgChart.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { noCard } from "./cardRead.mjs";
 
 let durableSqlite = null;
 try {
@@ -122,7 +123,7 @@ test("a position asked by its id or its slug is one ask for its holder, who hear
   const items = await w.check("atlas");
   assert.equal(items.length, 1);
   assert.deepEqual([items[0].thread, items[0].position, items[0].from], [thread, "pos-3", "@kim"]);
-  const checkIn = { actor: { clientId: "mcp_client_fake" }, objectBots: { check: async () => ({ previousAt: 1, items }) } };
+  const checkIn = { actor: { clientId: "mcp_client_fake" }, treeFacts: noCard, objectBots: { check: async () => ({ previousAt: 1, items }) } };
   const said = await botCheckAnswer(checkIn, "Atlas", null, Date.now(), async () => [{ bot: "atlas", name: "Atlas" }]);
   assert.match(said.content[0].text, /asked in a comment for role:pos-3 \(a position you work\)/);
   assert.equal((await w.check("quill")).length, 0);
