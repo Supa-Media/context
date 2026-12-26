@@ -52,6 +52,8 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now)) {
   for (const column of ["card", "environment"]) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_login_approvals ADD COLUMN ${column} TEXT`);
   /** When the owner approved all their bots in `wide`'s environment, as it is now; null when they did not. */
   const allAt = (ownerId, wide) => (validWide(wide) ? (all(sql.exec("SELECT at FROM ws_login_approvals_all WHERE owner = ? AND environment = ? AND version = ?", String(ownerId ?? ""), wide.environment, wide.version))[0]?.at ?? null) : null);
+  /** When they approved an earlier state of that environment, which this one replaced; null when they did not. */
+  const beforeAt = (ownerId, wide) => (validWide(wide) ? (all(sql.exec("SELECT at FROM ws_login_approvals_all WHERE owner = ? AND environment = ? AND version <> ?", String(ownerId ?? ""), wide.environment, wide.version))[0]?.at ?? null) : null);
   const anyAll = (ownerId) => all(sql.exec("SELECT 1 AS yes FROM ws_login_approvals_all WHERE owner = ? LIMIT 1", String(ownerId ?? ""))).length > 0;
   const approvals = {
     savers,
@@ -65,8 +67,8 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now)) {
       if (version !== undefined && approvals.approved(bot.ownerId, bot.name) === version) return true;
       return version !== undefined && approvals.allHere(machine, bot.ownerId, wide) && savers.onlyBy(wide.note, bot.ownerId);
     },
-    /** For the app: `{all, others, any}`, when the one approval was given, whether there is one in any environment, and whether somebody else saved the card since it was last settled. */
-    givenAll: (ownerId, wide) => ({ ...(validWide(wide) ? { all: allAt(ownerId, wide), others: !savers.onlyBy(wide.note, ownerId) } : { all: null, others: false }), any: anyAll(ownerId) }),
+    /** For the app: `{all, before, others, any}`, when the one approval was given, or was for the environment before it changed, whether somebody else saved the card since it was last settled, and whether there is one in any environment. */
+    givenAll: (ownerId, wide) => ({ ...(validWide(wide) ? { all: allAt(ownerId, wide), before: beforeAt(ownerId, wide), others: !savers.onlyBy(wide.note, ownerId) } : { all: null, before: null, others: false }), any: anyAll(ownerId) }),
     /** Keeps the owner's yes to every bot of theirs in the environment as it is, and to the card they were shown. */
     approveAll(ownerId, wide) {
       if (!ID.test(ownerId ?? "") || !validWide(wide)) return false;

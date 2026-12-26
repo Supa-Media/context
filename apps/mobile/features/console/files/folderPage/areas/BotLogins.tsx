@@ -144,10 +144,10 @@ export const LOGINS_NOT_COVERED_ALL = "Your approval doesn't cover their mail, t
 export function loginsStand({ approved, changed, approvedAt, environment, all, byAll, backAll, ...github }: Pick<BotLogins, "approved" | "changed" | "approvedAt" | "environment" | "hosts" | "repos" | "all" | "byAll" | "backAll">, zone?: string): string {
   const on = approvedAt === null ? "" : ` ${approvedOn(approvedAt, zone)}`;
   if (approved && backAll) return `Approved${on}${byAll ? ", for all your bots in this environment" : ""}. If you take it back, none of your bots can start there, and those running now lose their logins and the GitHub access Context gives them.`;
-  if (changed === "others") return "Its card was changed by somebody else, or in the app, since you approved your bots. This one won't start there until you approve it again.";
+  if (changed === "others") return "Its card was changed by somebody else, by Tex or in the app since you approved your bots. This one won't start there until you approve it again.";
   if (approved) return `Approved${on}. If you take it back, it can't start there, and a run going now loses its logins${githubGiven(github) ? " and the GitHub access Context gives it" : ""}.`;
   if (changed !== null) return `${CHANGED[changed]} changed since you approved it${on === "" ? "" : ` on${on}`}. It won't start there until you approve it again.`;
-  if (all) return "Any change to its environment note needs your approval again. So does a change to a bot's card that somebody else makes, or that you make in the app, for that bot.";
+  if (all) return "Any change to its environment note needs your approval again. So does a change to a bot's card that somebody else or Tex makes, or that you make in the app, for that bot.";
   return `Any change to its card${environment === null ? "" : " or its environment note"} needs your approval again before it next starts there.`;
 }
 

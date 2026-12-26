@@ -299,7 +299,7 @@ describe("one approval for all of a person's bots, on their own server", () => {
     const given = strip(one("bot-run-logins", container).textContent);
     for (const words of ["They can use your saved logins", "Context gives them no GitHub access", "steer them"]) expect(given).toContain(words);
     for (const words of ["all your bots that use the Prod environment", "any you add later", "without asking you again"]) expect(lets).toContain(words);
-    expect(strip(one("bot-run-logins-stand", container).textContent)).toContain("a change to a bot's card that somebody else makes, or that you make in the app");
+    expect(strip(one("bot-run-logins-stand", container).textContent)).toContain("a change to a bot's card that somebody else or Tex makes, or that you make in the app");
     expect(strip(one("bot-run-logins-approve", container).textContent)).toBe("Approve all my bots");
     await press(one("bot-run-logins-approve", container));
     expect(asked(run as never, "approve")).toEqual([["approve", expect.any(String), EVERY.version]]);
@@ -315,7 +315,7 @@ describe("one approval for all of a person's bots, on their own server", () => {
   test("the words for a card somebody else changed, and for taking every bot's back", () => {
     const at = Date.UTC(2026, 11, 26, 14, 0);
     expect(loginsWords({ status: { ...EVERY, approved: true, byAll: true }, problem: null })).toEqual({ tone: "ok", words: "Approved for all your bots" });
-    expect(loginsStand({ ...EVERY, changed: "others", byAll: true, backAll: true, approvedAt: at }, "America/New_York")).toBe("Its card was changed by somebody else, or in the app, since you approved your bots. This one won't start there until you approve it again.");
+    expect(loginsStand({ ...EVERY, changed: "others", byAll: true, backAll: true, approvedAt: at }, "America/New_York")).toBe("Its card was changed by somebody else, by Tex or in the app since you approved your bots. This one won't start there until you approve it again.");
     expect(loginsStand({ ...EVERY, approved: true, byAll: true, backAll: true, approvedAt: at }, "America/New_York")).toBe("Approved Dec 26 at 9:00 AM, for all your bots in this environment. If you take it back, none of your bots can start there, and those running now lose their logins and the GitHub access Context gives them.");
   });
 

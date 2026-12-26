@@ -80,8 +80,10 @@ export async function loginsAct(ask, store, session, env, card, { person, comput
     const all = server === "own" && read.wide !== undefined;
     const byAll = all && Number.isSafeInteger(kept.all);
     const approved = byAll ? !kept.others || kept.version === read.version : kept.version === read.version;
-    const changed = approved ? null : byAll ? "others" : typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts);
-    return [{ on: true, version: read.version, approved, changed, approvedAt: byAll ? kept.all : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, hosts: logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
+    // One approved with the others has no yes of its own to compare: what ended theirs is the environment.
+    const before = all && !byAll && typeof kept.version !== "string" && Number.isSafeInteger(kept.before) ? kept.before : null;
+    const changed = approved ? null : byAll ? "others" : before !== null ? "environment" : typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts);
+    return [{ on: true, version: read.version, approved, changed, approvedAt: byAll ? kept.all : before !== null ? before : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, hosts: logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
   }
   if (read.version !== ask.version) return refused("The bot's card or its environment changed since you opened this. Look at it again, then approve.");
   const server = await serverOf(read.props, owner, { env, workspaceId, callWorkspace }).catch(() => undefined);

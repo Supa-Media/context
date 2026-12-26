@@ -99,7 +99,8 @@ test("a save that isn't surely one person's is somebody else's", async () => {
   }
   const by = (more) => ownSave({ userId: NORA, clientId: "some_ai", ...more });
   assert.equal(by({}), true);
-  for (const more of [{ clientId: "context_console" }, { clientId: "context_data_sync" }, { clientId: null }, { clientId: undefined }, { userId: null }, { groupChat: true }]) assert.equal(by(more), false, JSON.stringify(more));
+  assert.equal(by({ clientId: "context_bot_runner_ledger" }), true);
+  for (const more of [{ clientId: "context_console" }, { clientId: "context_data_sync" }, { clientId: "context_texts" }, { clientId: "context_routines" }, { clientId: "context_dreams" }, { clientId: "context_heartbeat" }, { clientId: "context_housekeeping" }, { clientId: "context_tex_machine_run" }, { clientId: "context_bot_runner_" }, { clientId: "context_something_new" }, { clientId: "" }, { clientId: null }, { clientId: undefined }, { userId: null }, { groupChat: true }]) assert.equal(by(more), false, JSON.stringify(more));
 });
 
 test("a changed environment covers nobody until it is approved again", async () => {
@@ -108,6 +109,9 @@ test("a changed environment covers nobody until it is approved again", async () 
   assert.equal(await w.starts(), "loginApproval");
   assert.equal(await w.starts(w.scout), "loginApproval");
   assert.equal((await w.status()).changed, "environment");
+  // Scout was never approved by itself, and its page says what changed all the same.
+  const scout = await w.status(w.scout);
+  assert.deepEqual([scout.approved, scout.changed, typeof scout.approvedAt], [false, "environment", "number"]);
   assert.deepEqual(await w.press(), [{ ok: true }, 200]);
   assert.equal(await w.starts(w.scout), "starts");
   // Pressing for the environment settles only the card that was shown.
@@ -170,7 +174,9 @@ test("a running bot keeps its logins when its card changes, and loses them with 
   for (const [what, act, left] of [
     ["its card", (w) => w.edit(CARD, ADE), 200],
     ["taken back on another bot's page", (w) => w.app({ op: "logins-withdraw", bot: "scout" }, { card: null }), 403],
-    ["another environment approved", async (w) => ((w.notes[PROD] += "\nOne more line.\n"), await w.press(w.scout)), 403],
+    // As for one approved by itself: an edit stops the next start, and what is running ends with the next yes or its own end.
+    ["its environment edited, nothing approved yet", (w) => void (w.notes[PROD] += "\nOne more line.\n"), 200],
+    ["the changed environment approved", async (w) => ((w.notes[PROD] += "\nOne more line.\n"), await w.press(w.scout)), 403],
   ]) {
     const w = await office();
     w.edit(CARD, NORA);

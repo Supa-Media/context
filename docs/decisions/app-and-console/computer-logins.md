@@ -36,7 +36,7 @@ It stays off until Bug Basher has passed it in writing.
   (`workspaceStore/noteSavers.js`), as each write lands. A save counts as the person's own only from an AI client or a bot
   they connected (`store/ownSave.js`). A save from the app doesn't count, even theirs: two people typing in one open note
   share their words, so the app of one can save what the other typed, and nothing in the save tells them apart. Nor does a
-  group chat's, a synced table's, one with no name, one written in two steps from the gateway, one that finished somebody
+  group chat's, a synced table's, Tex's own (its texts, jobs, routines and other scheduled runs, which act on what others can write), one with no name, one written in two steps from the gateway, one that finished somebody
   else's half-done save, or a card that was moved, renamed or brought back. That bot then waits for its person's Approve on its page, which
   settles the card as they were shown it and nothing saved after. For a minute after that press only the exact words
   start, so a start that read an earlier card gets nothing from it. What was saved before the object began to keep this is
