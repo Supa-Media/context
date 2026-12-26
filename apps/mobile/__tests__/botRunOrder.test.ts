@@ -366,7 +366,7 @@ describe("the other states", () => {
   });
 
   test("a bot on Tex's system: only one whose card is on Cloudflare asks what an environment would lose", async () => {
-    flags = ["bots.run-order", "bots.on-tex"];
+    flags = ["bots.run-order"];
     for (const [runsOn, asked] of [["computer", 0], ["cloudflare", 2]] as const) {
       const asks: unknown[] = [];
       // The gateway refuses a bot that isn't on Cloudflare (`botOrder/order.js`).

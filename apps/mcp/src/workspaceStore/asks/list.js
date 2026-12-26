@@ -17,10 +17,12 @@
  * **What Tex has.** An ask sent to a position Tex holds, while Tex works it (`../texInbox.js`), carries `with_tex: true`:
  * the person's page does not show it, so an agent never tells them it waits on them.
  *
- * **Facts.** On each ask: `age_days`; `last_at`, `last_from` and `messages` from its thread's row; `last_text`, the start
+ * **Facts.** On each ask: `age_days`; `last_at`, `last_from` and `messages` from its thread's row; `asked`, on the person's own, what the ask
+ * itself says, so nobody has to open each thread to learn that one ends tonight (never on one Tex has, which it may answer only from what
+ * it opened); `last_text`, the start
  * of its newest message where that is not the ask itself, since an answer nobody closed on is what settles most; `asker_waiting`,
  * whether the thread still stands waiting; `asker_gone`, whether whoever asked has left that mail or is no person,
- * position or bot here; and `work`, the projects its subject, words or note name, with their status and whether that
+ * position or bot here; `opened`, on an approval in mail, whether the person has read its thread to the end, told to them and their Tex and to no bot; and `work`, the projects its subject, words or note name, with their status and whether that
  * says finished; beside them `looked`, whether an assistant left it for the person (`looks.js`, which takes `at` back as
  * `seen`), and `rule`, what one of the person's standing rules says of it, where one fits (`rules.js`). Null is not known. No fact is a verdict: the agent reads them, and the thread, and decides.
  */
@@ -29,11 +31,12 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { isFinished } from "../ownedProjects.js";
 import { serveMailRowAsk, standing } from "../mailRows/reads.js";
 import { mailReader } from "../mailRows/reader.js";
-import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
+import { MAIL_ROW_TABLES as T, seqOf } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
 import { assistantsOf, cardsIn } from "./looks.js";
 import { readerNamed } from "./named.js";
 import { rulesFor } from "./rules.js";
+import { hasOpened } from "../unopenedApprovals.js";
 
 const { excerptOf } = mailThreads;
 export const ASKS_LIST_OP = "ws.asks.list";
@@ -41,6 +44,8 @@ const SECTIONS = ["you", "directs", "team"];
 const DAY_MS = 86_400_000;
 /** The newest messages of a thread read for the projects it names. */
 const READ_MESSAGES = 10;
+/** The most of an ask's own words a fact carries. */
+const MAX_ASKED = 600;
 const PROJECT_ID = /\b[A-Z][A-Z0-9-]{0,40}-[1-9]\d{0,6}\b/g;
 const PROJECT_FOLDER = /(?:^|[\s([`"'<])((?:[\w-]+\/)?projects\/[\w-]+)(?=\/|[\s)\]`"'>|.,;:]|$)/g;
 
@@ -77,7 +82,7 @@ function projectsFor(store, judge, names, notes) {
   const wanted = names.filter((named) => named !== null);
   if (typeof store.facts?.props !== "function") return () => [];
   const byId = new Map();
-  if (wanted.some((named) => named.ids.size > 0)) for (const { id, path } of store.facts.projectList({}, sees).projects) byId.set(id, path);
+  if (wanted.some((named) => named.ids.size > 0)) for (const { id, path } of store.facts.projectList({ index: "serve", sheets: false }, sees).projects) byId.set(id, path);
   const pathsOf = (named) => [...new Set([...[...named.ids].flatMap((id) => byId.get(id) ?? []), ...[...named.folders].map((folder) => `${folder}/about.md`)])];
   const paths = [...new Set(wanted.flatMap(pathsOf))];
   const held = new Map();
@@ -103,14 +108,26 @@ function projectsFor(store, judge, names, notes) {
     });
 }
 
+/** What an ask says, on one line without its marks, cut where it runs long; null for no words. */
+function wordsOf(said) {
+  const line = String(said ?? "").replace(/^\[topic: [^\]\n]*\] ?/, "").replace(/^\[approval\] ?/, "").replace(/\s+/g, " ").trim();
+  if (line === "") return null;
+  return line.length <= MAX_ASKED ? line : `${line.slice(0, MAX_ASKED - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`;
+}
+
+/** The ask's own message, looked up by when it was asked: any number of newer ones may have been written under it. */
+function askedIn(store, thread, at) {
+  return all(store.sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND archived IS ? AND seq >= ? AND seq < ? AND at = ? ORDER BY mail_kind = 'ask' DESC, seq LIMIT 1`, thread.id, thread.archived, seqOf(at), seqOf(at + 1), at))[0]?.text;
+}
+
 /** Each ask with its facts. Every note a fact came from is added to `notes`, which the gateway judges again. */
-function withFacts(store, judge, answer, now) {
+function withFacts(store, judge, answer, now, person) {
   const asks = SECTIONS.flatMap((section) => answer[section]);
   const read = asks.map((ask) => {
     const thread = threadOf(store, judge, ask);
     if (thread?.copy) answer.notes[thread.copy] = thread.copy;
-    const said = thread === null ? [] : all(store.sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND archived IS ? ORDER BY seq DESC LIMIT ?`, thread.id, thread.archived, READ_MESSAGES)).map((row) => row.text);
-    return { thread, said, named: namedIn([ask.topic ?? "", ask.note, ...said].join("\n")) };
+    const said = thread === null ? [] : all(store.sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND archived IS ? ORDER BY seq DESC LIMIT ?`, thread.id, thread.archived, READ_MESSAGES));
+    return { thread, said, named: namedIn([ask.topic ?? "", ask.note, ...said.map((row) => row.text)].join("\n")) };
   });
   const workOf = projectsFor(store, judge, read.map((each) => each.named), answer.notes);
   asks.forEach((ask, n) => {
@@ -120,9 +137,11 @@ function withFacts(store, judge, answer, now) {
       last_at: thread?.last_at ?? null,
       last_from: thread?.last_from ?? null,
       messages: thread?.count ?? null,
-      last_text: said.length > 1 ? excerptOf(said[0]) : null,
+      ...(answer.you.includes(ask) && ask.with_tex !== true ? { asked: thread === null ? null : wordsOf(askedIn(store, thread, ask.since)) } : {}),
+      last_text: said.length > 1 ? excerptOf(said[0].text) : null,
       asker_waiting: thread === null ? null : standing(thread, now).state === "waiting",
       asker_gone: ask.from === null ? null : answer.people[ask.from]?.kind === "app" || (thread !== null && hasLeft(store, thread.note_id, ask.from)),
+      ...(ask.approval === true && thread !== null && text(person) ? { opened: hasOpened(store.sql, person, thread.id) } : {}),
       work: workOf(named),
     };
   });
@@ -165,7 +184,8 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
     for (const section of SECTIONS) answer[section] = answer[section].filter((ask) => ask.source !== "review");
     delete answer.counts;
   }
-  withFacts(store, judge, answer, now);
+  // What they have opened is theirs alone: no bot is told, on its own list or on theirs.
+  withFacts(store, judge, answer, now, own ? mailReader(store, caller, judge).person : null);
   // Whose asks these are, by account, for the gateway to run their rules by; it is never shown (`tools/asks.js`).
   const whose = withRules(store, judge, named, answer, now);
   return { ...answer, assistant: assistantFor(store, judge, named), whose, at: now, ok: true };

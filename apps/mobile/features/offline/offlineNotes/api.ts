@@ -51,8 +51,10 @@ import {
 } from "../outbox";
 import { beforeFolderMoves } from "../outboxPaths";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
+import { keptTypingIn } from "../../console/collaboration/record";
+import { noteAnswered } from "../../console/collaboration/replacedNote";
 import type { DrainReport } from "../sync";
-import type { CacheScope } from "../keys";
+import { scopedKeyFor, type CacheScope } from "../keys";
 import type { Reachability } from "../copy";
 import { currentEpoch } from "../epoch";
 import { maySend } from "../filed";
@@ -283,6 +285,15 @@ export function buildOfflineNotesApi({
     },
 
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
+    // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
+    // Shown to the account they are filed under alone: to nobody while none is known, or if another signs in during the read.
+    keptTyping: async (path) => {
+      if (copies === null || !maySend(store)) return null;
+      const held = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);
+      return maySend(store) ? keptTypingIn(held) : null;
+    },
+    noteAnswered: async (path, note) =>
+      copies === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path), note),
     rememberDraft: (draft) => {
       if (workspaceId === null) return;
       writeDraftDown(draft);

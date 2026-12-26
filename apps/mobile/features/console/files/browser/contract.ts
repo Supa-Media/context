@@ -251,6 +251,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
     etag: string | null;
     status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
+    unsynced?: "refused" | "revoked";
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
   }) => void;
@@ -900,9 +901,9 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * and the **caller decides where they go**: *inside* the dialog, because it
    * stays open and a notice raised behind a modal is a message nobody can read.
    *
-   * `message` is `null` with `ok` false when the link could not be made: the
-   * server has already said why, and saying "couldn't copy" over the top of a
-   * real refusal replaces it with a symptom.
+   * A link that could not be made answers with `ok` false and the server's own
+   * words. A public link still being created is waited for, never swapped for
+   * the workspace link (`publications.ts`).
    */
   copyShareLink: (
     target:

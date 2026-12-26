@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { baseCommits, buildGraph, isInert, previewRuns, recentRunsUrl, selectComponents, TARGETS } from "./deploy-plan.mjs";
+import { baseCommits, buildGraph, isInert, previewRuns, previewRunsWithDeployJobs, recentRunsUrl, selectComponents, TARGETS } from "./deploy-plan.mjs";
 
 const graph = buildGraph();
 const plan = (...files) => selectComponents(files, graph).selected;
@@ -126,6 +126,59 @@ test("the base is the newest success plus every run after it", () => {
   assert.equal(baseCommits([run(9, "c", null, "in_progress"), run(8, "b", "failure")], 9), null, "no success means a full deploy");
   assert.equal(baseCommits([run(10, "d", "success"), run(9, "c", null, "in_progress")], 9), null, "a rerun of an old run deploys everything");
   assert.equal(baseCommits([run(9, "c", null, "in_progress"), run(8, "b", null, "queued"), run(7, "a", "success")], 9), null);
+});
+
+test("preview bases require a successful deploy job, and keep changes since the last real deploy", () => {
+  const run = (id, sha, conclusion, deploy_job) => ({ id, head_sha: sha, status: "completed", conclusion, deploy_job });
+  const successfulDeploy = { status: "completed", conclusion: "success" };
+  const skippedDeploy = { status: "completed", conclusion: "skipped" };
+  const graph = buildGraph("preview");
+  const changedSinceDeploy = ["infra/router/src/route.ts", "apps/mcp/src/lists.js"];
+  const all = ["app", "convex", "mcp", "router"];
+  const assertNextPlanIncludesChanges = (runs, currentId, commits) => {
+    assert.deepEqual(baseCommits(runs, currentId, { requireDeployJob: true }), commits);
+    assert.deepEqual(on(selectComponents(changedSinceDeploy, graph, { target: "preview" }).selected), all);
+  };
+  assertNextPlanIncludesChanges([
+    run(12, "current", null),
+    run(11, "skipped-deploy", "success", skippedDeploy),
+    run(9, "deployed", "success", successfulDeploy),
+  ], 12, ["skipped-deploy", "deployed"]);
+  assertNextPlanIncludesChanges([
+    run(12, "current", null),
+    run(10, "absent-deploy", "success"),
+    run(9, "deployed", "success", successfulDeploy),
+  ], 12, ["absent-deploy", "deployed"]);
+  assert.deepEqual(baseCommits([
+    run(14, "new-deployment", "success", successfulDeploy),
+    run(13, "skipped-deploy", "success", skippedDeploy),
+  ], 15, { requireDeployJob: true }), ["new-deployment"], "a real deploy advances the baseline");
+});
+
+test("preview run inspection treats missing and skipped deploy jobs as non-deploys", async () => {
+  const sha = (letter) => letter.repeat(40);
+  const requests = [];
+  const runs = [
+    { id: 7, conclusion: "success", display_title: `Preview: feature/x ${sha("a")}` },
+    { id: 6, conclusion: "success", display_title: `Preview: feature/x ${sha("b")}` },
+    { id: 5, conclusion: "success", display_title: `Preview: feature/x ${sha("c")}` },
+    { id: 4, conclusion: "failure", display_title: `Preview: feature/x ${sha("d")}` },
+  ];
+  const inspected = await previewRunsWithDeployJobs(runs, "feature/x", "owner/repo", "token", async (url, options) => {
+    requests.push([String(url), options.headers.Authorization]);
+    const id = Number(String(url).match(/runs\/(\d+)\/jobs/)[1]);
+    const jobs = id === 7
+      ? [{ name: "deploy", status: "completed", conclusion: "skipped" }]
+      : id === 6
+        ? []
+        : [{ name: "deploy", status: "completed", conclusion: "success" }];
+    return { ok: true, json: async () => ({ jobs }) };
+  });
+  assert.deepEqual(inspected.map((run) => run.deploy_job), [
+    { status: "completed", conclusion: "skipped" }, undefined, { status: "completed", conclusion: "success" }, undefined,
+  ]);
+  assert.equal(requests.length, 3, "failed workflow runs need no job lookup");
+  assert.ok(requests.every(([url, authorization]) => url.includes("/owner/repo/actions/runs/") && authorization === "Bearer token"));
 });
 
 const production = buildGraph("production");

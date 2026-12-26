@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { easternClock, OfficeView } from "../console/office/OfficeView";
-import type { OfficeSelection } from "../console/office/officeModel";
+import type { OfficeSelection, OrgLiveSnapshot } from "../console/office/officeModel";
 import { OrgSidePanelView } from "../console/orgPage/OrgSidePanel";
 import type { PowerLink, SeatPosition, SeatSelection } from "../console/settings/organization/seatSettings";
 import { withPower } from "../console/settings/organization/seatSettings";
@@ -13,13 +13,15 @@ import { useBotsFixtureHost, type FixtureCard } from "./BotsPageFixture";
 import { OFFICE_FIXTURE, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
 
 /** The office's bots as the Bots page's cards, so a pressed bot opens the Bots page's own panel. */
-const BOT_CARDS: FixtureCard[] = [
-  ...new Map(
-    OFFICE_FIXTURE.positions.flatMap((p) =>
-      p.holder?.kind === "bot" ? [[p.holder.handle, [p.holder.handle, p.holder.name ?? p.holder.handle, "@ada", "mail", false] as FixtureCard] as const] : [],
-    ),
-  ).values(),
-];
+function botCards(snapshot: OrgLiveSnapshot): FixtureCard[] {
+  return [
+    ...new Map(
+      snapshot.positions.flatMap((p) =>
+        p.holder?.kind === "bot" ? [[p.holder.handle, [p.holder.handle, p.holder.name ?? p.holder.handle, "@ada", "mail", false] as FixtureCard] as const] : [],
+      ),
+    ).values(),
+  ];
+}
 
 /**
  * `screen=seat-settings`: the live office with its side panel open beside it (`OrgSidePanelView`), on the office
@@ -29,8 +31,8 @@ const BOT_CARDS: FixtureCard[] = [
  */
 const HELD = ["pos-3"];
 
-function initialPositions(): SeatPosition[] {
-  return OFFICE_FIXTURE.positions.map((p) => ({
+function initialPositions(snapshot: OrgLiveSnapshot): SeatPosition[] {
+  return snapshot.positions.map((p) => ({
     id: p.id,
     title: p.id === "pos-12" ? "Executive assistant" : (p.title ?? p.id),
     kind: p.holder?.kind ?? "bot",
@@ -50,11 +52,33 @@ function first(who: string | null): SeatSelection | null {
   return who.startsWith("pos-") ? { kind: "position", id: who } : { kind: "actor", id: who };
 }
 
-export function SeatSettingsFixture() {
-  const colors = useColors();
-  const phone = useWindowDimensions().width < 880;
-  const { host, lookups } = useBotsFixtureHost(BOT_CARDS);
-  const [positions, setPositions] = useState(initialPositions);
+/** What was pressed, as the side panel's selection names it. */
+export function seatSelection(picked: OfficeSelection): SeatSelection {
+  return picked.kind === "actor" ? { kind: "actor", id: picked.id.replace(/^@/, "") } : { kind: "position", id: picked.id };
+}
+
+/**
+ * The side panel over an invented office, its reads and writes kept in memory: this screen's and the org page
+ * fixture's. `snapshot` is read once.
+ */
+export function FixtureSidePanel({
+  snapshot,
+  selection,
+  onPick,
+  onClose,
+  fill,
+  takeFocus = false,
+}: {
+  snapshot: OrgLiveSnapshot;
+  selection: SeatSelection;
+  onPick: (selection: OfficeSelection) => void;
+  onClose: () => void;
+  fill: boolean;
+  takeFocus?: boolean;
+}) {
+  const [cardList] = useState(() => botCards(snapshot));
+  const { host, lookups } = useBotsFixtureHost(cardList);
+  const [positions, setPositions] = useState(() => initialPositions(snapshot));
   const [links, setLinks] = useState<PowerLink[]>([
     { from: "pos-12", to: "pos-1", areas: [], actions: [], powers: ["mail", "routine"], grantedBy: "pos-1" },
   ]);
@@ -63,8 +87,6 @@ export function SeatSettingsFixture() {
     quill: { bot: "claude", harness: "claude-code", runs_on: "cloudflare" },
     sketch: { bot: "grok", paused: "true" },
   });
-  const [selection, setSelection] = useState<SeatSelection>(() => (first(new URLSearchParams(globalThis.location?.search ?? "").get("who")) ?? { kind: "actor", id: "hermes" }));
-  const [open, setOpen] = useState(true);
   const actor = selection.kind === "actor" ? selection.id : positions.find((p) => p.id === selection.id)?.actor ?? null;
   const io: SeatSettingsIO = useMemo(
     () => ({
@@ -73,7 +95,7 @@ export function SeatSettingsFixture() {
         version: 3,
         stale: false,
         held: HELD,
-        cards: Object.fromEntries(BOT_CARDS.map(([slug]) => [slug, `bots/${slug}/about.md`])),
+        cards: Object.fromEntries(cardList.map(([slug]) => [slug, `bots/${slug}/about.md`])),
       },
       card: actor && cards[actor] ? { path: `bots/${actor}/about.md`, etag: "card", props: cards[actor] } : null,
       error: "",
@@ -94,18 +116,26 @@ export function SeatSettingsFixture() {
         });
       },
     }),
-    [actor, cards, links, positions],
+    [actor, cardList, cards, links, positions],
   );
+  return (
+    <BotLookupsScope lookups={lookups}>
+      <OrgSidePanelView selection={selection} snapshot={snapshot} people={OFFICE_PEOPLE} host={host} onSelect={() => {}} mailSeat={async (to) => ({ path: `inbox/mail/direct/pos-1--${to}.md` })} onPick={onPick} onClose={onClose} io={io} fill={fill} takeFocus={takeFocus} />
+    </BotLookupsScope>
+  );
+}
+
+export function SeatSettingsFixture() {
+  const colors = useColors();
+  const phone = useWindowDimensions().width < 880;
+  const [selection, setSelection] = useState<SeatSelection>(() => (first(new URLSearchParams(globalThis.location?.search ?? "").get("who")) ?? { kind: "actor", id: "hermes" }));
+  const [open, setOpen] = useState(true);
   const pick = (picked: OfficeSelection | null) => {
     if (!picked) return setOpen(false);
-    setSelection(picked.kind === "actor" ? { kind: "actor", id: picked.id.replace(/^@/, "") } : { kind: "position", id: picked.id });
+    setSelection(seatSelection(picked));
     setOpen(true);
   };
-  const panel = open ? (
-    <BotLookupsScope lookups={lookups}>
-      <OrgSidePanelView selection={selection} snapshot={OFFICE_FIXTURE} people={OFFICE_PEOPLE} host={host} onSelect={() => {}} mailSeat={async (to) => ({ path: `inbox/mail/direct/pos-1--${to}.md` })} onPick={pick} onClose={() => setOpen(false)} io={io} fill={phone} />
-    </BotLookupsScope>
-  ) : null;
+  const panel = open ? <FixtureSidePanel snapshot={OFFICE_FIXTURE} selection={selection} onPick={pick} onClose={() => setOpen(false)} fill={phone} /> : null;
   if (phone && panel) return <View style={[styles.fill, { backgroundColor: colors.ground }]}>{panel}</View>;
   return (
     <View style={[styles.row, { backgroundColor: colors.ground }]}>

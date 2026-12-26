@@ -309,6 +309,22 @@ test("a socket that asks for the head gets it, and again only when something it 
   assert.equal(heads(owner).length, 3);
 });
 
+test("readers who see different things share one read of the rows in a pass", { skip }, async () => {
+  const w = socketWorld();
+  const sockets = [reader("team"), reader("private"), reader("team", ["@group:one"])].map((who) => w.open(who).server);
+  for (const socket of sockets) await w.tree.message(socket, JSON.stringify({ t: "watch", folders: [], head: true }));
+  await w.call("ws.rows.put", { rows: [row("n1", "projects/plan.md", "file", { etag: "v2", size: 10, uploaded: 1000 })] });
+  let walks = 0;
+  const exec = w.sql.exec;
+  w.sql.exec = function (query, ...binds) {
+    if (/^SELECT path, etag FROM ws_rows/.test(query)) walks += 1;
+    return exec.call(this, query, ...binds);
+  };
+  await w.tree.flushHeads();
+  assert.deepEqual(sockets.map((socket) => heads(socket).length), [2, 2, 2]);
+  assert.equal(walks, 1);
+});
+
 test("the head is the same on a new socket when nothing changed, so a reconnect costs no catch-up", { skip }, async () => {
   const w = socketWorld();
   const first = w.open(reader("team")).server;

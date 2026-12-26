@@ -134,7 +134,7 @@ test("another run, bot, person or workspace gets the same answer as no run at al
   assert.equal(await code({ runId: "run_none" }), "unknown_run");
   assert.equal(await code({ runGrant: `${TOKEN}nora.99` }), "unknown_run", "the same bot's other run's grant");
   const session = { workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger", flags: FLAGS };
-  for (const [what, more] of Object.entries({ "another person": { actorUserId: "user_ade" }, "another bot": { actorClientId: "context_bot_runner_other" }, "the person's own app": { actorClientId: "context_console" }, "another workspace": { workspaceId: "ws_other" }, "the switch off": { flags: FLAGS.slice(0, 3) }, "kept computers off": { flags: FLAGS.filter((flag) => flag !== "bots.dedicated-computers") } })) {
+  for (const [what, more] of Object.entries({ "another person": { actorUserId: "user_ade" }, "another bot": { actorClientId: "context_bot_runner_other" }, "the person's own app": { actorClientId: "context_console" }, "another workspace": { workspaceId: "ws_other" }, "the switch off": { flags: FLAGS.slice(0, 2) }, "kept computers off": { flags: FLAGS.filter((flag) => flag !== "bots.dedicated-computers") } })) {
     assert.equal(await code({}, { resolve: async () => ({ ...session, ...more }) }), "unknown_run", what);
   }
 });
@@ -247,7 +247,7 @@ test("a long answer arrives piece by piece, exactly as it was sent, and is watch
       },
     }), { headers: { "content-type": "text/event-stream" } });
   };
-  const out = await w.out(assign, {}, { site, read: false, deps: { lookAgainMs: 10, callWorkspace: async (env, workspace, op, fields) => (fields.act === "live" && (looks += 1), await w.callWorkspace(env, workspace, op, fields)) } });
+  const out = await w.out(assign, {}, { site, read: false, deps: { lookAgainMs: 10, liveWaitMs: 20, callWorkspace: async (env, workspace, op, fields) => (fields.act === "live" && (looks += 1), await w.callWorkspace(env, workspace, op, fields)) } });
   const reader = out.response.body.getReader();
   const first = new TextDecoder().decode((await reader.read()).value);
   assert.match(first, /"n":0/);
@@ -279,11 +279,14 @@ test("an answer still streaming is cut when its run ends, its computer is unmark
   const ends = {
     "the run is told to stop": (w, assign) => void w.callWorkspace(null, "", "ws.machine.cancel", { runId: assign.runId }),
     "the run ends": (w, assign) => void w.machines.end(assign.runId, { outcome: "cancelled" }),
+    "the yes is taken back": (w) => void w.machines.logins.withdraw("user_nora", "ledger"),
     "the computer is unmarked": (w) => void w.machines.set("mch_nora", { dedicated: false }),
     "nobody can say any more": (w) => void (w.gone = true),
   };
   for (const [what, end] of Object.entries(ends)) {
     const { w, assign } = await started();
+    // Held for ten seconds as in production, so a cut in time shows the object answers the moment it is no.
+    w.waits = what === "nobody can say any more" ? 50 : 10_000;
     let signal;
     const site = (_url, init) => {
       signal = init.signal;
@@ -293,11 +296,14 @@ test("an answer still streaming is cut when its run ends, its computer is unmark
       if (w.gone) throw new Error("away");
       return await w.callWorkspace(...args);
     };
-    const out = await w.out(assign, {}, { site, read: false, deps: { lookAgainMs: 10, callWorkspace } });
+    const out = await w.out(assign, {}, { site, read: false, deps: { lookAgainMs: 10, liveWaitMs: w.waits, giveUpMs: 100, callWorkspace } });
     const reader = out.response.body.getReader();
     await reader.read();
+    await pause(30);
+    const from = Date.now();
     end(w, assign);
     await assert.rejects(reader.read(), undefined, what);
+    assert.ok(Date.now() - from < 2000, `${what}: cut after ${Date.now() - from} ms`);
     assert.equal(signal.aborted, true, what);
   }
   // Its time runs out before the website has said anything.
@@ -305,6 +311,74 @@ test("an answer still streaming is cut when its run ends, its computer is unmark
   w.clock.at = assign.deadline - 30;
   const out = await w.out(assign, {}, { site: (_url, init) => silent(init.signal) });
   assert.equal(out.code, "unreachable");
+});
+
+/** An answer cut by a taken back yes after its first piece, read to its end: its text, and whether that was an error. */
+async function cutAnswer(headers, options = {}) {
+  const { w, assign } = await started();
+  const site = (_url, { signal }) => new Response(new ReadableStream({ start: (controller) => (controller.enqueue(bytes("first")), signal.addEventListener("abort", () => controller.error(new Error("aborted")))) }), { headers });
+  const out = await w.out(assign, options, { site, read: false, deps: { lookAgainMs: 10 } });
+  setTimeout(() => w.machines.logins.withdraw("user_nora", "ledger"), 50);
+  return await readAll(out.response.body);
+}
+
+test("an event stream that is cut ends with an error event, and one that ended by itself does not", async () => {
+  const { text, cut } = await cutAnswer({ "content-type": "text/event-stream; charset=utf-8", "content-length": "40" });
+  assert.equal(cut, false);
+  const [first, name, data] = text.split(/\n+/);
+  assert.deepEqual([first, name], ["first", "event: error"]);
+  assert.equal(JSON.parse(data.replace(/^data: /, "")).type, "error");
+  const { w, assign } = await started();
+  const whole = await w.out(assign, {}, { site: () => new Response("data: 1\n\n", { headers: { "content-type": "text/event-stream" } }), read: false });
+  assert.equal((await readAll(whole.response.body)).text, "data: 1\n\n");
+});
+
+test("a login found in an event stream is not in what it ends with", async () => {
+  const last = bytes("error");
+  assert.deepEqual(await readAll(withoutLogins(streamOf([`before ${SITE.slice(0, 5)}`, `${SITE.slice(5)} after`]), spellingsOf([SITE]), { last })), { text: "before error", cut: false });
+});
+
+test("an answer with no length goes in pieces to a runner that asks, and only one that ended has their end", async () => {
+  const asks = { over: { "x-context-ending": "pieces" } };
+  const { w, assign } = await started();
+  const answered = async (parts, options, headers = {}) => {
+    const { response } = await w.out(assign, options, { site: () => new Response(streamOf(parts), { headers }), read: false });
+    return [(await readAll(response.body)).text, response.headers.get("x-context-ending")];
+  };
+  assert.deepEqual(await answered(["one", "", " two"], asks), ["\0\0\0\u0003one\0\0\0\u0004 two\0\0\0\0", "pieces"]);
+  // A runner that doesn't ask, or a program in the run that does, gets the answer as it is; and so does an event stream.
+  assert.deepEqual(await answered(["one"], {}), ["one", null]);
+  assert.deepEqual(await answered(["one"], { headers: { "x-context-ending": "pieces" } }), ["one", null]);
+  assert.deepEqual(await answered(["data: 1\n\n"], asks, { "content-type": "text/event-stream" }), ["data: 1\n\n", null]);
+  // A website can't say it for Context.
+  assert.deepEqual(await answered(["one"], {}, { "x-context-ending": "pieces" }), ["one", null]);
+  assert.deepEqual(await cutAnswer({}, asks), { text: "\0\0\0\u0005first", cut: true });
+});
+
+test("an answer keeps the length its website gave it, so a cut one comes up short", async (t) => {
+  const lengths = [];
+  // The Workers runtime's own: it errors when what went in is not as long as was said.
+  globalThis.FixedLengthStream = class {
+    constructor(length) {
+      lengths.push(length);
+      let left = length;
+      Object.assign(this, (({ readable, writable }) => ({ readable, writable }))(new TransformStream({
+        transform: (piece, controller) => ((left -= piece.length) < 0 ? controller.error(new Error("too long")) : controller.enqueue(piece)),
+        flush: (controller) => left > 0 && controller.error(new Error("too short")),
+      })));
+    }
+  };
+  t.after(() => delete globalThis.FixedLengthStream);
+  assert.equal((await cutAnswer({ "content-type": "application/octet-stream", "content-length": "40" })).cut, true);
+  assert.deepEqual(lengths, [40]);
+  const { w, assign } = await started();
+  const answered = async (body, headers) => await readAll((await w.out(assign, {}, { site: () => new Response(body, { headers }), read: false })).response.body);
+  assert.deepEqual(await answered("whole", { "content-length": "5" }), { text: "whole", cut: false });
+  assert.deepEqual(lengths, [40, 5]);
+  // Packed, its length is another; and with none said, none is made up.
+  assert.equal((await answered("unpacked", { "content-length": "3", "content-encoding": "gzip" })).text, "unpacked");
+  assert.equal((await answered("whole", {})).text, "whole");
+  assert.deepEqual(lengths, [40, 5]);
 });
 
 test("a helper of two hours uses its logins past the first half hour and hour, and not from its end", async () => {
@@ -356,6 +430,36 @@ test("what can't be checked is refused and says nothing of why", async () => {
   }
   const unreachable = await w.out(assign, {}, { site: broken });
   assert.equal(unreachable.code, "unreachable");
+});
+
+test("a check that fails for a moment is made again, and never lets one request through twice", async () => {
+  const { w, assign } = await started();
+  const flaky = (times, then) => {
+    let failed = 0;
+    return async (...args) => {
+      if (failed++ < times) throw new Error("Durable Object is overloaded. Requests queued for too long.");
+      return await then(...args);
+    };
+  };
+  for (const [times, code, sent] of [[2, null, 1], [3, "busy", 0]]) {
+    const out = await w.out(assign, {}, { deps: { callWorkspace: flaky(times, w.callWorkspace) } });
+    assert.deepEqual([out.code, out.tries.length], [code, sent], `${times} times`);
+    assert.equal((await w.out(assign, {}, { deps: { spendOf: () => ({ over: flaky(times, async () => false), add: async () => {} }) } })).code, code);
+  }
+  // Taken by the object, and its answer lost on the way: not sent, and not said to be a stranger's either.
+  let lost = false;
+  const losing = async (...args) => {
+    const answer = await w.callWorkspace(...args);
+    if (args[3].act !== "use" || lost) return answer;
+    lost = true;
+    throw new Error("Network connection lost.");
+  };
+  const out = await w.out(assign, {}, { deps: { callWorkspace: losing } });
+  assert.deepEqual([out.code, out.tries.length], ["busy", 0]);
+  // The same request twice is still refused at once.
+  const request = await w.request(assign);
+  assert.equal((await w.out(assign, request.clone())).code, null);
+  assert.equal((await w.out(assign, request)).code, "unauthorized");
 });
 
 test("the door takes any method, and a browser's page is refused", async () => {

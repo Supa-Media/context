@@ -25,7 +25,6 @@ import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { createControlPlane } from "../controlPlane.js";
-import { flagOn } from "../flags.js";
 import { computerLoginsOn, dedicatedOn, ownComputersOn } from "../machines/ownComputers.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
@@ -46,7 +45,6 @@ const { runSettings, runsOnComputer } = botRunner;
 
 /** Bots on people's own computers, for staff until it is launched (`docs/decisions/app-and-console/computers.md`). */
 /** Each run has a grant of its own (`docs/decisions/app-and-console/bot-run-grants.md`); off, a bot has one for all its runs. */
-const GRANT_PER_RUN_FLAG = "bots.grant-per-run";
 
 /** The coding tool a computer starts for a card's harness; any other harness is refused a computer. */
 export const COMPUTER_TOOLS = Object.freeze({ "claude-code": "claude", codex: "codex" });
@@ -220,6 +218,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   let failed = null;
   const watched = Object.create(d.controlPlane);
   watched.botRunGrant = async (...args) => {
+    failed = null; // only the last try counts
     try {
       return await step("grant", (...inner) => d.controlPlane.botRunGrant(...inner))(...args);
     } catch (error) {
@@ -284,10 +283,10 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const bot = { ownerId, name: ask.bot };
   const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, ...(approving ? { version, environment: picked.environment?.name ?? null, logins: logins !== null } : {}) };
   // On a computer kept for this person's bots a run may last as long as in the cloud, so its grant does too. Minted only
-  // once that computer is the one that would take it, and never where a bot has one grant, which this would replace.
+  // once that computer is the one that would take it.
   let run = opened;
   const kept = own && deps.onDedicated?.({ bot, want: { ...want, dedicated: needs } }) === true;
-  if (kept && flagOn(session, GRANT_PER_RUN_FLAG)) {
+  if (kept) {
     const longer = await openForBot(body, owner, { ...where, long: true }, env, { ...d, controlPlane: watched });
     // Without it the run goes on the hour it has.
     if (!longer.skipped && longer.session.actorUserId === ownerId) {
@@ -334,7 +333,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     .catch(() => ({ ok: false, code: "server_error" }));
   if (placed?.ok !== true) return refuse(typeof placed?.code === "string" ? placed.code : "noComputer");
   log({ event: "start", workspaceId: ask.workspaceId, bot: ask.bot, machine: placed.machineId, tool });
-  return { ok: true, runId: placed.runId, machineId: placed.machineId, machineName: placed.machineName ?? null, deadline: placed.deadline ?? deadline, ownerId, ...(flagOn(session, GRANT_PER_RUN_FLAG) ? { grant: mine.grants[0] } : {}) };
+  return { ok: true, runId: placed.runId, machineId: placed.machineId, machineName: placed.machineName ?? null, deadline: placed.deadline ?? deadline, ownerId, grant: mine.grants[0] };
 }
 
 /** The run as the transcript's writer reads it: what the bot said and the steps it took, in order. Never its thinking. */
@@ -366,8 +365,8 @@ export async function finishComputerRun(env, done, deps = {}) {
   const owner = handleOf(done.owner);
   const where = { owner: `@${owner}`, bot: done.bot };
   const run = done.run ?? {};
-  // Sharing one grant, with its card back on Cloudflare and that run going: starting it already replaced this run's token, and a mint
-  // for the transcript would replace that one's. The transcript is lost rather than the live run's access.
+  // Its own grant not known, with its card back on Cloudflare and that run going: an end that names none would end that
+  // run's too. The transcript is lost rather than the live run's access.
   const own = ownGrant(done);
   if (own === null && (await cloudRunning(d, done))) return { ok: false };
   const opened = await openForBot({ workspaceId: done.workspaceId, bot: done.bot, botName: done.bot }, owner, where, env, d).catch(() => ({ skipped: true }));
@@ -397,10 +396,10 @@ export async function finishComputerRun(env, done, deps = {}) {
   return said?.ok === true ? { ok: true, path: said.path } : { ok: false };
 }
 
-/** The run's own grant by its hash, as `botRunEnd` takes it; null for a run that shared its bot's one grant. */
+/** The run's own grant by its hash, as `botRunEnd` takes it; null for a run whose own isn't known, such as one lost as it started. */
 const ownGrant = ({ grant }) => (typeof grant === "string" && /^[0-9a-f]{64}$/.test(grant) ? { grants: [grant] } : null);
 
-/** Whether the bot's one grant is a live cloud run's now. One that can't be read is not: a run's grant always ends. */
+/** Whether the bot has a live cloud run now. One that can't be read is not: a run's grant always ends. */
 async function cloudRunning(d, { workspaceId, bot }) {
   return (await Promise.resolve().then(() => d.cloudState({ workspaceId, bot })).catch(() => null)) === "running";
 }

@@ -82,8 +82,6 @@ test("a bot's box is closed to Tex for any card but one on Tex with our own mode
   const box = async (lines, flags = ON) => byId(await (await setup({ lines, environment: environmentNote(), signedIn: true })).runners(runOf("ledger", { flags }))).environment;
   assert.equal((await box({})).closed, null);
   for (const lines of [{ harness: "claude-code" }, { harness: "codex", billing: "subscription" }, COMPUTER, { only_my_computers: "on" }]) assert.equal((await box(lines)).closed, "off", JSON.stringify(lines));
-  // Without a grant for each run, one helper's would end another's.
-  assert.equal((await box({}, ["bots.on-tex"])).closed, "off");
   // Our cloud's box is for our own bots: anyone else's helpers run on a computer of their own.
   assert.equal((await box({}, ON.filter((flag) => flag !== "bots.helpers-box"))).closed, "off");
   // Codex signed in beside Claude Code: named only where the card falls back to it.
@@ -183,7 +181,7 @@ test("a computer nobody lent to the bot is not there, and a colleague's only whe
   assert.equal("mine" in theirs, false);
 });
 
-test("only the bot's person and its own run may ask, with the flag on, and own-computers off lists no computer", async () => {
+test("only the bot's person and its own run may ask, and own-computers off lists no computer", async () => {
   const s = await setup({ lines: COMPUTER, computers: { mac_a: {} } });
   assert.equal((await s.runners(sessionOf({ flags: ON }))).length, 2);
   for (const session of [runOf("money", { flags: ON }), runOf("ledger", { flags: ON, helper: { name: "Helper" } }), sessionOf({ flags: ON, texChatId: "chat1" }), sessionOf({ flags: ON, actorClientId: "context_console" })]) {
@@ -192,7 +190,6 @@ test("only the bot's person and its own run may ask, with the flag on, and own-c
   }
   const kim = sessionOf({ flags: ON, actorUserId: KIM });
   assert.equal((await s.ask(kim, {}, "@kim")).structuredContent.why, "no such bot");
-  assert.equal((await s.ask(runOf("ledger", { flags: [] }))).structuredContent.why, "off");
   s.asked.length = 0;
   assert.deepEqual((await s.runners(runOf("ledger", { flags: FLAGS }))).map(({ id }) => id), ["environment"]);
   assert.deepEqual(s.asked, []);

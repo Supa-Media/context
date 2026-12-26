@@ -257,7 +257,7 @@ export function noteFlow(view: NoteView) {
     {/* Not under a note in the trash: "Saved in your bucket" is not what it is. */}
     <Reveal open={trashed === undefined && Boolean(explains || canDiscard || manualSave)}>
     {trashed === undefined && (explains || canDiscard || manualSave) ? (
-      <View style={[styles.statusRow, compact && styles.statusRowCompact]}>
+      <View style={[styles.statusRow, compact ? styles.statusRowCompact : [styles.statusRowPointer, { paddingHorizontal: noteGutterFor(docWidth) }]]}>
         {/*
           Absent rather than empty. `statusLine` answers `""` for a state it
           has no true sentence for — an empty editor, a queued draft whose

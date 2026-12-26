@@ -10,8 +10,9 @@
  *      person's clearance and without counting as a check-in. An actionable row counts, and a step waiting on its own
  *      approval. A row that has waited `WAITED_MS` on somebody or something also counts, once: the hourly look starts
  *      one run so the bot can try to unblock it (Seyi, 2026-12-24). Later hourly looks leave that same waiting row
- *      alone until a new one joins them (SUPA-459). A notice, one it said it is on in the last 2 hours, and mail about
- *      finished projects (`asks/finishedWork.js`) do not count.
+ *      alone until a new one joins them (SUPA-459). A row the bot blocked waits until its block ends, and one with no
+ *      time it has waited since is left alone. A project's `due` is its deadline, so it holds nothing back. A notice,
+ *      one it said it is on in the last 2 hours, and mail about finished projects (`asks/finishedWork.js`) do not count.
  *   3. **Would another run help?** Two wakes in a row that left the same rows, and it rests `REST_MS` or until a row
  *      changes, so work it can't move never costs a run every hour (the same idea as a coordinator's `left`,
  *      `infra/bot-runner/src/coordinatorWake.mjs`). A bot whose last runs failed gets one such wake, not two: the runner
@@ -74,9 +75,6 @@ const STATUS_TIMEOUT_MS = 5_000;
 /** `why` of a bot whose last runs failed (`infra/bot-runner/src/health.js`), the runner's retries included. */
 const FAILING = "failing";
 
-/** Marks mail its bot settled as blocked in the rows a look keeps (`wakesFor`). */
-const WAITS = "waits";
-
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_work_wakes (bot TEXT PRIMARY KEY, look_at INTEGER NOT NULL, woke_at INTEGER, work TEXT, still INTEGER NOT NULL DEFAULT 0, rested INTEGER NOT NULL DEFAULT 0)",
   "CREATE INDEX IF NOT EXISTS ws_work_wakes_look ON ws_work_wakes (look_at)",
@@ -100,12 +98,20 @@ export function movable(task, at) {
   return task?.disposition === "review" && Array.isArray(task.roles) && task.roles.includes("approve") && !(task.via?.length > 0);
 }
 
-/** Whether a row that waits is one to look at again: it has a way to be unblocked, and has waited long enough to ask. */
+/** Whether the bot's own block on a row still runs: nothing is tried until it ends (SUPA-459). Not `blocker.due`. */
+export function heldToDate(task, at) {
+  return Number.isFinite(task?.until) && task.until > at;
+}
+
+/**
+ * Whether a row that waits is one to look at again: it has a way to be unblocked, and has waited long enough to ask.
+ * A row the bot blocked waits for the end of that block, and one that doesn't say since when it has waited is not stuck.
+ */
 export function stuck(task, at) {
   // A late ask its asker has already chased (`asks/answerBy.js`) is no reason to wake it again.
-  if (task?.state === "accepted" || task?.chased === true || kindOf(task) === null) return false;
-  const since = Number(task.since ?? task.at);
-  return !(since > at - WAITED_MS);
+  if (task?.state === "accepted" || task?.chased === true || kindOf(task) === null || heldToDate(task, at)) return false;
+  const since = Number(task.since ?? task.at ?? NaN);
+  return Number.isFinite(since) && since <= at - WAITED_MS;
 }
 
 /** Whether every row in `work` was in `was`, ignoring versions a bot's own reply would change. Rows may have left. */
@@ -126,20 +132,18 @@ export function notFree(status, card) {
 }
 
 /**
- * Whether to wake for `work` (`[[id, version]]`, with `WAITS` third on mail its bot settled as blocked), and what to
- * remember. `before` is what the last look kept: `work` as it was, `still` (wakes in a row that moved no
+ * Whether to wake for `work` (`[[id, version]]`), and what to remember. `before` is what the last look kept: `work` as it was, `still` (wakes in a row that moved no
  * row), `wokeAt`, and `rested` once the bot was left to rest.
  *
  * The first look after a wake compares rows, not versions: a bot's own reply changes a row's version, and that is not new
  * work. Once it rests, the list it left is the one to compare with, so any row that is new or changed since wakes it.
- * Settled mail keeps its version, so the end of its wait is told by `WAITS` going; the start of one is no news.
  */
 export function wakesFor(work, { work: was = null, still = 0, wokeAt = null, rested = false } = {}, at) {
   if (work.length === 0) return { wake: false, still: 0, rested: false };
   if (was === null || wokeAt === null) return { wake: true, still: 0, rested: false };
   if (rested) {
-    const kept = new Map(was.map(([id, version, waits]) => [`${id}@${version}`, waits]));
-    const news = ([id, version, waits]) => !kept.has(`${id}@${version}`) || (kept.get(`${id}@${version}`) === WAITS && waits !== WAITS);
+    const kept = new Set(was.map(([id, version]) => `${id}@${version}`));
+    const news = ([id, version]) => !kept.has(`${id}@${version}`);
     if (work.some(news)) return { wake: true, still: 0, rested: false };
     // Rested long enough: one more try, not another pair of them.
     return at - wokeAt >= REST_MS ? { wake: true, still: MAX_STILL - 1, rested: false } : { wake: false, still, rested: true };
@@ -156,9 +160,9 @@ export function wakesFor(work, { work: was = null, still = 0, wokeAt = null, res
  * the bots that checked in since then; `tell(message)` the object's one bot call.
  *
  * @param {any} sql
- * @param {{cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, workOf: (bot: string, card: any, at: number) => Promise<{work: string[][], moves?: number, plan?: object}>, recent?: (since: number) => string[], tell: (message: object) => any, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
+ * @param {{cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, workOf: (bot: string, card: any, at: number) => Promise<{work: string[][], moves?: number, plan?: object}>, recent?: (since: number) => string[], tell: (message: object) => any, atRest?: (bot: string, projects: string[]) => void, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
  */
-export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tell, enabled = () => true, arm = () => {}, now = Date.now }) {
+export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tell, atRest = () => {}, enabled = () => true, arm = () => {}, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const known = new Set(all(sql.exec("SELECT bot FROM ws_work_wakes")).map((row) => row.bot)); // full-scan-ok: one row for each managed bot, once per object start
   let seeded = false;
@@ -206,9 +210,17 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
     const status = await statusOf(bot);
     const why = notFree(status, card);
     if (why !== null) return { bot, woke: false, why };
-    const { work, plan = {}, moves = work.length, soonestDue = null } = await workOf(bot, card, at);
+    const { work: seen, plan = {}, moves = seen.length, soonestDue = null, held = [], young = [], projects = [] } = await workOf(bot, card, at);
     const due = Number.isFinite(soonestDue) ? soonestDue : null;
     const prior = before(row);
+    // A project already tried and saved again, by the bot's own run perhaps, is not forgotten: its return is no news.
+    const carried = prior.work?.filter(([id]) => young.includes(id) && !seen.some(([each]) => each === id)) ?? [];
+    const work = [...seen, ...carried];
+    // A row the bot blocked is forgotten: its going is no change, and it is new again when the block ends.
+    if (prior.work?.some(([id]) => held.includes(id))) {
+      prior.work = prior.work.filter(([id]) => !held.includes(id));
+      sql.exec("UPDATE ws_work_wakes SET work = ? WHERE bot = ?", JSON.stringify(prior.work), bot);
+    }
     let { wake, still: tries, rested } = wakesFor(work, prior, at);
     // Waiting-only work gets one try. The six-hour rest is for work the bot can move; a wait that never changes
     // must not start another run at the next hourly look, or after that rest.
@@ -220,6 +232,8 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
     const still = wake && (moves === 0 || status.health?.why === FAILING) ? MAX_STILL - 1 : tries;
     const keep = (wokeAt) => sql.exec("UPDATE ws_work_wakes SET woke_at = ?, work = ?, still = ?, rested = ? WHERE bot = ?", wokeAt, JSON.stringify(work), still, rested ? 1 : 0, bot);
     if (!wake) {
+      // Two tries and nothing moved: the projects it could have moved are its manager's now (`projectLimits.js`).
+      if (rested && Number(row.rested) !== 1 && projects.length > 0) atRest(bot, projects);
       // The list as it stands now the run is over is what a later change is told from.
       // A wait that left is dropped from the list, so it counts as new if it comes back.
       const left = onlyOldWaits && work.length < prior.work.length;
@@ -234,9 +248,17 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
   }
 
   return {
+    /** The bots looked at. */
+    bots: () => [...known],
     /** The runner was handed something for `bot`: it is one to look at from now on. */
     noted(bot, at = now()) {
       if (typeof bot !== "string" || bot === "" || !enabled() || !take(bot, at)) return;
+      arm();
+    },
+    /** A project was just passed to `bot`: look at it now. Only a bot already looked at, so a person's name is nobody. */
+    soon(bot, at = now()) {
+      if (!enabled() || !known.has(bot)) return;
+      sql.exec("UPDATE ws_work_wakes SET look_at = MIN(look_at, ?) WHERE bot = ?", at, bot);
       arm();
     },
     /** When the next bot is due a look, or null when there is none. */
@@ -265,11 +287,8 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
   };
 }
 
-/**
- * `bot`'s open rows, as `workWake` takes them: the list its next run would read, at its person's clearance. A row it can
- * move, and one that has waited `WAITED_MS` on somebody or something, for one try to unblock (`wakePlan.js`).
- */
-export async function openWork(store, bot, card, at, { reader = handleReader(store, store.commentPings, cardOwner(card), at) } = {}) {
+/** Every row of `bot`'s work list as its next run would read it, at its person's clearance, without counting as a check-in. */
+export async function workTasksNow(store, bot, card, at, { reader = handleReader(store, store.commentPings, cardOwner(card), at) } = {}) {
   const known = new Map();
   const sees = (path) => {
     if (!known.has(path)) known.set(path, reader(path) === true);
@@ -291,19 +310,36 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const projects = store.projectStalls?.owned?.(bot, sees, at) ?? [];
   const blocks = inbox.taskBlocks(bot, at);
   const sent = sentNeedingLook(store, bot, sees, at);
-  const tasks = (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
+  return (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
+}
+
+/**
+ * `bot`'s open rows, as `workWake` takes them: a row it can move, and one that has waited `WAITED_MS` on somebody or
+ * something, for one try to unblock (`wakePlan.js`).
+ */
+export async function openWork(store, bot, card, at, options = {}) {
+  const tasks = await workTasksNow(store, bot, card, at, options);
   const moves = tasks.filter((task) => movable(task, at));
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
   const open = [...moves, ...waits];
-  const dues = moves.map((task) => task.due).filter((due) => dueWithinHour(due, at));
+  // Rows the bot blocked. A block that ends within the hour pulls the next look to it.
+  const dated = tasks.filter((task) => !moves.includes(task) && kindOf(task) !== null && heldToDate(task, at));
+  const dues = [...moves.map((task) => task.due), ...dated.map((task) => task.until)].filter((due) => dueWithinHour(due, at));
   // A late ask to another bot wakes its asker once: asking again is one try, so it earns no second wake.
   return {
-    work: open.map((task) => [task.id, task.version, ...(task.kind === "mail" && task.state === "blocked" ? [WAITS] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+    work: open.map((task) => [task.id, task.version]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
     moves: moves.filter((task) => task.kind !== "sent").length,
     plan: planOf(open),
+    projects: moves.filter((task) => task.kind === "project").map((task) => task.note),
     soonestDue: dues.length === 0 ? null : Math.min(...dues),
+    held: dated.map((task) => task.id),
+    // Projects saved too lately to count as waiting yet. A blocked one is `held` alone, or its carried row reads as new.
+    young: tasks.filter((task) => task.kind === "project" && !open.includes(task) && !dated.includes(task) && Number(task.since) > at - WAITED_MS).map((task) => task.id),
   };
 }
+
+/** The runner's own answer for a bot, or null when it does not say in time. */
+export const runnerStatus = (store, env, bot) => callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS });
 
 /** Tex's answer for a bot on its system, in the runner's words, or null when it does not say in time. */
 async function texStatus(store, env, bot, card) {
@@ -326,10 +362,11 @@ async function texStatus(store, env, bot, card) {
 export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
   return workWake(store.sql, {
     cardOf: (bot) => (managed(bot) || store.texBatch?.onTex(cardOf(bot)) ? cardOf(bot) : null),
-    statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
+    statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : runnerStatus(store, env, bot),
     workOf: (bot, card, at) => openWork(store, bot, card, at),
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
     enabled: () => workWakeOn(env),
+    atRest: (bot, projects) => store.projectLimits?.left(bot, projects),
     tell,
     arm,
   });

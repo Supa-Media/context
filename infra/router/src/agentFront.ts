@@ -24,12 +24,13 @@ export const AGENT_SENTENCE =
  * technology, and this is the part of the page that names the server. A
  * screen reader hears a short "for AI agents" section first, which is true.
  */
-const BLOCK = `<div id="context-for-agents" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">
+const block = (guideLinks: string) => `<div id="context-for-agents" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">
 <nav aria-label="Context">
 <a href="/">Context</a>
 <a href="/agents">Agents guide</a>
 <a href="/claude">Claude guide</a>
 <a href="/llms.txt">llms.txt</a>
+${guideLinks}
 </nav>
 <main>
 <h1>${LANDING_H1}</h1>
@@ -39,7 +40,8 @@ const BLOCK = `<div id="context-for-agents" style="position:absolute;width:1px;h
 <ul>
 <li>Claude: Customize, then Connectors, then add a custom connector with that URL.</li>
 <li>Claude Code: <code>claude mcp add --transport http context ${MCP_ENDPOINT}</code>, then <code>/mcp</code>.</li>
-<li>ChatGPT and Codex: chatgpt.com/plugins, Add, then Add custom MCP server with that URL.</li>
+<li>ChatGPT (OpenAI's help page lists Business and Enterprise/Edu only): chatgpt.com/plugins, Add, then Add custom MCP server with that URL.</li>
+<li>Codex CLI: codex mcp add context --url https://mcp.context.lc/mcp, then codex mcp login context.</li>
 <li>Any other MCP client: add a remote HTTP server at that URL.</li>
 </ul>
 <p>Once connected, call <code>orient</code> first. The six tools are orient, search, fetch, write, manage, and send. The whole guide is at <a href="/agents">context.lc/agents</a>, as Markdown at <a href="/agents.md">/agents.md</a>, and with every setup guide at <a href="/llms-full.txt">/llms-full.txt</a>.</p>
@@ -53,7 +55,7 @@ const BLOCK = `<div id="context-for-agents" style="position:absolute;width:1px;h
 const ALTERNATE = `<link rel="alternate" type="text/markdown" href="/agents.md" title="${"Context for AI agents"}">`;
 
 /** The homepage HTML with the block as the first thing in `<body>`, or unchanged. */
-export function injectAgentFront(html: string): string {
+export function injectAgentFront(html: string, guideLinks = ""): string {
   if (html.includes('id="context-for-agents"')) return html;
   html = withAlternate(html);
   const at = html.search(/<body[^>]*>/i);
@@ -61,7 +63,7 @@ export function injectAgentFront(html: string): string {
   const open = /<body[^>]*>/i.exec(html.slice(at));
   if (open === null) return html;
   const insert = at + open[0].length;
-  return `${html.slice(0, insert)}${BLOCK}${html.slice(insert)}`;
+  return `${html.slice(0, insert)}${block(guideLinks)}${html.slice(insert)}`;
 }
 
 /** The one command that adds Context to Claude Code (`agentDocs.ts`'s Claude guide). */

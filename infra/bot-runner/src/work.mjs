@@ -6,12 +6,13 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
+import { correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
+import { changeDone, goOn } from "./keepBusy.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
 export { STEER_NOTICE, takeSteers };
-export { correctiveHint } from "./workHints.mjs";
+export { correctiveHint, inboxCode } from "./workHints.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
@@ -435,6 +436,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
         if (state.deliveryReviews[claim]) task.deliveryReview = true;
       }
     }
+    if (coordinating() && action !== "start") goOn(state);
     // A steer can leave the inbox while this read runs (`takeSteers`, from an unlocked `work wait`): skip it.
     const signalOf = (name) => { try { return read(join(inbox, name)); } catch { return null; } };
     for (const name of names) {
@@ -611,6 +613,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     const route = state.jobs[id]?.route;
+    if (action === "verified" && coordinating()) changeDone(dir, state, id, job, evidence);
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     // The next helper on this row reads these words (`dispatchedGroups`): with only a hash, a retry repeated the first try.
     if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
@@ -638,7 +641,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       try {
         saved = await keep(version);
       } catch (error) {
-        first = why(error);
+        first = why(handedOver(error));
         // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
         // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
         // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
@@ -654,7 +657,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
           if (!latest || (latest.id === taskId && latest.version === version)) throw Error(latest ? "Stale" : "Gone from the work list");
           saved = await keep(latest.version, latest.id);
         } catch (error) {
-          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
+          saved = ` (not saved in Context: ${first}; then ${why(handedOver(error))}; the next run will see it again)`;
         }
       }
     }
@@ -664,16 +667,6 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
   const rows = windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
   return later.size ? [...rows, { note: SHORT_RUN, heldBack: later.size }] : rows;
-}
-
-export function inboxCode(error) {
-  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
-  if (error?.name === "TimeoutError") return "timeout";
-  if (error?.message === "Work changed") return "changed";
-  if (error?.message === "Check-in unavailable") return "unavailable";
-  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
-  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
-  return "unavailable";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
