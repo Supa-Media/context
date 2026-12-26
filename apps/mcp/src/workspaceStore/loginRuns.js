@@ -8,7 +8,8 @@
  * - `use` answers one request: signed with this computer's key, for this address, now and never before, by a run that is
  *   live here and holds the grant it was started with. A refusal says `unknown_run` whatever was wrong, so nobody learns
  *   which part of a guess was right; only a bad signature, time or repeat says `unauthorized`.
- * - `live` asks the same of the run again while an answer streams.
+ * - `live` asks the same of the run again while an answer streams. With `waitMs` it is held here and answers the moment
+ *   the run may not have its logins any more, as `runWait.js` holds a job's read, so one call covers a while.
  *
  * No login is here, and none is ever sent here.
  */
@@ -60,7 +61,7 @@ export function loginApprovals(sql, now) {
       sql.exec("INSERT INTO ws_login_approvals (owner, bot, version, at, card, environment) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner, bot) DO UPDATE SET version = excluded.version, at = excluded.at, card = excluded.card, environment = excluded.environment", ownerId, bot, version, now(), card, environment);
       return true;
     },
-    /** Takes the yes back: the bot's runs lose their logins at the next look. */
+    /** Takes the yes back: the bot's runs lose their logins at the next look, which an open answer's is within a second or two. */
     withdraw(ownerId, bot) {
       sql.exec("DELETE FROM ws_login_approvals WHERE owner = ? AND bot = ?", String(ownerId ?? ""), String(bot ?? ""));
     },
@@ -91,6 +92,21 @@ function standing(machines, { machineId, runId }) {
 
 const refused = (code) => ({ ok: false, code });
 
+/** The longest `live` is held, and how often it looks meanwhile: local reads, never a call. */
+export const MAX_LIVE_WAIT_MS = 10_000;
+const LIVE_LOOK_MS = 500;
+
+/** Whether the run may still have its logins, held until it may not or `fields.waitMs` is up. */
+async function live(machines, fields) {
+  const until = Date.now() + Math.min(MAX_LIVE_WAIT_MS, Math.max(0, Number(fields.waitMs) || 0));
+  while (standing(machines, fields) !== null) {
+    const left = until - Date.now();
+    if (left <= 0) return { ok: true };
+    await new Promise((resolve) => setTimeout(resolve, Math.min(LIVE_LOOK_MS, left)));
+  }
+  return { ok: false };
+}
+
 /** One request's answer: `{ok, run}`, or the code its refusal carries. */
 async function use(machines, fields) {
   const { machineId, runId, method, address, at, nonce, grantHash, signature } = fields;
@@ -108,7 +124,7 @@ async function use(machines, fields) {
 /** `ws.machine.logins` `{act}`. Who may ask was checked by the gateway: the app's owner to approve, its own door to use. */
 export async function serveLogins(machines, fields) {
   if (fields.act === "use") return await use(machines, fields);
-  if (fields.act === "live") return { ok: standing(machines, fields) !== null };
+  if (fields.act === "live") return await live(machines, fields);
   if (fields.act === "approved") return { ok: true, version: null, ...machines.logins.given(fields.ownerId, fields.bot) };
   if (fields.act === "approve") return machines.logins.approve(fields.ownerId, fields.bot, fields.version, fields.parts) ? { ok: true } : refused("bad_call");
   if (fields.act === "withdraw") {

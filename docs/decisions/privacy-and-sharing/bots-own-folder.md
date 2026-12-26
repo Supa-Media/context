@@ -1,4 +1,4 @@
-# Privacy and sharing — A bot reads its own private folder
+# Privacy and sharing — A bot uses its own private folder
 
 _See `docs/decisions/README.md` for the index._
 
@@ -22,13 +22,19 @@ the name only when all of these hold:
 A folder inside it kept for a group stays closed, and a seal outranks it. The name can't come from the control plane:
 its colon is refused in every granted name.
 
-**It reads, and changes nothing there.** A save, a delete or a copy into what is private there is refused by the
-store itself (`store/privacyAuthority.js` `viewOnly`), so no tool can miss it. A move or an archive is judged without
-the name (`rulesForMoves`, `withoutOwnFolder`) and says "not found" as before: landing in a team folder would publish
-the note. So such a bot can't yet answer a mail kept in its private folder or save its memory there.
-Its editing history is refused the same way, at the engine's own
-entries (`packages/collaboration/src/index.js` `writingEntry`) as well as in the tool that redacts, and a run can't join
-the mail of a note it can't change.
+**It writes there too, and what it writes stays private.** Asked "Can a bot write in its own private folder, not just
+read it?", the owner said yes (2026-12-25). A run answers mail and keeps its memory and transcripts there, which reading
+alone left it unable to do.
+
+- **It publishes nothing.** A save asking for `team` or a link is refused, visibility was always the owner's to change,
+  and a move or an archive is judged without the name (`rulesForMoves`, `withoutOwnFolder`), so it says "not found":
+  landing in a team folder would publish the note.
+- **It removes nothing.** A delete, or a copy over a note, is refused by the store itself (`store/privacyAuthority.js`
+  `keptAt`), so no tool can miss it. Purging a note's editing history, or taking a phrase out of it, is refused at the
+  engine's own entries (`packages/collaboration/src/index.js` `removingEntry`) as well as in the tool that redacts. So
+  its person can bring back from its history any `.md` note a run overwrites. A `.csv` or `.html` file has no such
+  history, here as anywhere.
+- **It may edit its own card,** the limits on it included, as a bot whose folder is shared with the workspace already can.
 
 **The card that starts the run decides, once.** A grant names its bot by mail name alone, and an editor in the person's
 workspace could write a second card under that name. So `openForBot` asks `botRunner/ownFolder.js` as the run starts:

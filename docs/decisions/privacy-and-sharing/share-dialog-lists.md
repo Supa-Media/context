@@ -38,3 +38,11 @@ can be pressed.
 offers "Give this note its own list", which copies it; "Go back to sharing like
 the folder" sends `base: "inherit"` with an empty list (a list with inherit is
 refused, so nothing is left as a hidden grant).
+
+### Copy link waits for a public link that is still being made (Dev, 2026-12-26)
+
+"Create link" is one or two server calls, and Copy link is back beside it at once. Pressed in between, it saw no
+public link and copied the workspace link, so whoever got it met a sign-in page. Copy link now waits for the press
+(`publications.ts`) and copies the public link. When that link is refused it copies nothing and says so in the
+dialog, because quietly handing over the other kind of link is the same mistake. A press taken back is forgotten, so
+Copy link never publishes a note again on its own. `copyLinkWhilePublishing.test.ts` holds each part.

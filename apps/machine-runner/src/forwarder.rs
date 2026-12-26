@@ -32,6 +32,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio_rustls::TlsAcceptor;
 
 mod inside;
+mod pieces;
 
 /// Signs with the machine's key. Only the text built in `signing_text` ever reaches it.
 pub type Sign = Arc<dyn Fn(&[u8]) -> [u8; 64] + Send + Sync>;
@@ -527,14 +528,23 @@ async fn pass_on(req: Request<Incoming>, host: &str, shared: &Shared) -> Respons
     };
     let mut answer = Response::<reqwest::Body>::from(answer);
     drop_connection_headers(answer.headers_mut());
+    let ending = answer.headers_mut().remove(pieces::HEADER);
     for name in ["set-cookie", "alt-svc"] {
         answer.headers_mut().remove(name);
     }
     match answer.headers().get("x-context-out").map(|v| v.as_bytes()) {
         Some(b"used") => {}
+        // Context says "busy" only before the website had anything, so the program may send that one again by itself. A
+        // run would otherwise end over a few seconds in which its workspace didn't answer.
+        Some(b"refused") if answer.status() == StatusCode::SERVICE_UNAVAILABLE => {}
         Some(b"refused") => dont_retry(answer.headers_mut()),
         // Not Context's own answer: something on the way said it.
         _ => return refused(StatusCode::BAD_GATEWAY, "unreachable"),
+    }
+    if ending.is_some_and(|v| v == pieces::PIECES) {
+        // The program is told no length: this one counts the pieces' lengths too.
+        answer.headers_mut().remove("content-length");
+        return answer.map(|b| reqwest::Body::wrap(pieces::Pieces::new(b)));
     }
     answer
 }
@@ -598,6 +608,7 @@ fn headers(address: &str, method: &str, tools: &HeaderMap, spec: &Spec) -> Optio
         ("x-context-out-token", URL_SAFE_NO_PAD.encode(address)),
         ("x-context-at", at),
         ("x-context-nonce", nonce),
+        (pieces::HEADER, pieces::PIECES.to_string()),
         (
             "x-context-signature",
             URL_SAFE_NO_PAD.encode((spec.sign)(text.as_bytes())),

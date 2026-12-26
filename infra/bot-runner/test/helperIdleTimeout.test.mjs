@@ -29,7 +29,7 @@ function sandbox(t) {
   const fix = local(base, dir);
   writeFileSync(join(dir, "context-work.mjs"), fix(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
-  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
+  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperPool.mjs"), fix(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));

@@ -666,3 +666,30 @@ test("runner work check through MCP session yields one JSON block and a stable r
   assert.equal(asked[1].options.work, true);
   assert.equal(asked[1].options.after, 31);
 });
+
+// Sabotage, confirmed: a path kept by `note_id` alone, so every ask with none shares one, fails this.
+test("one bot's count is its line of every bot's, and looks each note up once", { skip }, () => {
+  const sql = durableSql();
+  const paths = new Map([["n-1", "areas/a/mail/x.md"], ["n-2", "private/y.md"], ["n-gone", null]]);
+  let looked = [];
+  const rows = { byNoteId: (id) => (looked.push(id), paths.get(id) ? { path: paths.get(id) } : null) };
+  const inbox = botInbox(sql, { now: () => 10_000, rows });
+  for (const bot of ["kim-bot", "lee-bot"]) {
+    for (const [index, noteId] of ["n-1", "n-1", "n-2", "n-gone", null, null].entries()) {
+      sql.exec(
+        "INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, at, ask, addressed) VALUES (?, ?, ?, ?, ?, 'mail', ?, 1, 'one')",
+        bot, noteId ?? `areas/a/mail/plain-${index}.md`, `t_${index}`, noteId, `${index === 4 ? "private" : "areas"}/a/mail/plain-${index}.md`, 1000 + index,
+      );
+    }
+  }
+  inbox.seen("kim-bot", 1003);
+  const sees = (path) => !path.startsWith("private/");
+  const every = inbox.counts(sees);
+  assert.deepEqual(every.map(({ bot, count }) => [bot, count]), [["kim-bot", 3], ["lee-bot", 3]]);
+  for (const each of every) {
+    looked = [];
+    assert.deepEqual(inbox.counts(sees, each.bot), [each]);
+    assert.equal(new Set(looked).size, looked.length);
+  }
+  assert.deepEqual(inbox.counts(sees, "nobody"), []);
+});

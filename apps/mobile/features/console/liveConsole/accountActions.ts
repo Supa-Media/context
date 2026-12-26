@@ -2,7 +2,8 @@ import type { ReactMutation } from "convex/react";
 import type { useAuthActions } from "@convex-dev/auth/react";
 import type { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { forgetContextCopies, forgetLocalCopies } from "../../offline/forget";
+import { forgetContextCopies } from "../../offline/forget";
+import { forgetForSignOut, forgetReports } from "../../offline/signOut";
 import { resetObservabilityUser } from "../../observability/client";
 
 /**
@@ -55,8 +56,9 @@ export function accountActionsFor({
       // because the browser must not still be holding readable note text once
       // the session it belonged to is over. `forget.ts` owns the failure
       // stance — it can report, and it can never block this.
-      await forgetLocalCopies();
+      await forgetForSignOut();
       await authActions?.signOut();
+      await forgetReports();
       resetObservabilityUser();
     },
   };

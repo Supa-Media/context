@@ -171,10 +171,34 @@ the bot's own, a program that outlives the run. CI runs both on Linux and on a M
 ### When no computer can take it
 
 There is no queue inside a machine. The workspace object keeps one pending item per bot
-(`ws_bot_computer`: the bot, its owner, the item's kind and note path, times; a row nothing
-took in seven days is dropped) and tries again when a machine connects, reports ready, or
+(`ws_bot_computer`: the bot, its owner, the item's kind and note path, the ids of the
+threads its people wait in, times; a row nothing took in seven days is dropped) and tries again when a machine connects, reports ready, or
 finishes a run, and on an alarm. The mail itself never leaves the bot's mailbox, so nothing is lost if the pending
 row is. A bot that waited ten minutes says so in its status ("Waiting for a computer").
+
+### A computer that does not answer
+
+A laptop that falls asleep keeps its socket. A frame sent there is written, nothing fails, and the laptop reads as
+connected until its network gives the connection up. On the first real Mac a helper sent just after it slept was waited
+for ten minutes (2026-12-25). A runner that is there says `accept` or `refuse` within a second or two, so the workspace
+object now counts (`workspaceStore/acceptWait.js`): a run nobody answered for in one minute is taken back, for a bot's
+run, a turn, a helper and a job alike.
+
+- **It never began**, so it ends as a computer's own refusal does (`refused: "offline"`), with `untaken: true`: its
+  grant ends, no transcript is written, and a bot's run goes to the next computer its card allows at once. With no
+  other allowed, the bot waits as above and is not marked failed.
+- **Taking it back holds.** The run is over here before anybody hears of it. The computer's socket is closed, a stop is
+  sent behind the work on it, a late `accept` is answered with a stop, and a runner that reconnects with the run is not
+  told to keep it. So a laptop that wakes later does not do the job a second time.
+- A run stopped after 20 seconds without an answer is taken back then, not at the minute.
+- A runner that reconnects and names the run has taken it, whatever became of its `accept`.
+
+One gap is left: a runner that took the work in the same moments its connection died both ways may work on it until it
+reconnects (at most about 90 seconds; its grant ends once whoever asked reads that the run is over). Waiting longer
+than that for every sleeping laptop costs more.
+
+Holds: `apps/mcp/test/machineNoAnswer.test.mjs`, on the queue and on the real object with its real alarm, and
+`apps/mcp/test/e2e/botAsleep.e2e.mjs`, with the real runner frozen as the work reaches it and let go on afterwards.
 
 ### What a computer does not do yet
 
@@ -209,8 +233,8 @@ nowhere else:
 - **A bot whose environment has a repository, a network secret or a sign-in may run there.** Context still sends none of
   them (non-negotiable 1 stands): the bot uses what the computer itself is signed in to, such as its own GitHub login. It is told its
   repositories, and that saved secrets it may count on are not there, so it says what is missing instead of guessing.
-- **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run. Only a
-  bot with a grant for each run gets one (`bots.grant-per-run`). A bot's helper has the same two hours there and the same
+- **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run.
+  A bot's helper has the same two hours there and the same
   grant (2026-12-25: two of 29 helpers in one real run took 48 and 51 minutes). A bot's own turn stays at 30 minutes.
 
 What holds it:

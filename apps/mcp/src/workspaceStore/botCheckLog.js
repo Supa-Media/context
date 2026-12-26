@@ -6,8 +6,8 @@
 
 /** Check-ins older than this go. */
 export const CHECKS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
-/** One check-in log read hands back at most this many. */
-export const MAX_CHECKS_READ = 5000;
+/** One bot's read hands back at most this many. */
+export const MAX_CHECKS_READ = 2000;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const made = new WeakSet();
@@ -32,8 +32,22 @@ export function logCheck(sql, bot, at) {
   }
 }
 
-/** Check-ins in `[from, to]`, oldest first: `[{bot, at}]`. */
-export function checksBetween(sql, from, to) {
+/** Every check-in of one bot in `[from, to]`, oldest first, none sooner than `apart` after the last. */
+export function checksOf(sql, bot, from, to, apart = 1) {
   prepare(sql);
-  return all(sql.exec("SELECT bot, at FROM ws_bot_check_log WHERE at >= ? AND at <= ? ORDER BY at, bot LIMIT ?", from, to, MAX_CHECKS_READ)).map((row) => ({ bot: row.bot, at: Number(row.at) }));
+  const out = [];
+  // One row a step, by the key: a bot that checks in every minute is not read minute by minute.
+  for (let at = from; at <= to && out.length < MAX_CHECKS_READ; at = out.at(-1) + Math.max(1, apart)) {
+    const next = all(sql.exec("SELECT at FROM ws_bot_check_log WHERE bot = ? AND at >= ? AND at <= ? ORDER BY at LIMIT 1", bot, Math.ceil(at), to))[0];
+    if (next === undefined) break;
+    out.push(Number(next.at));
+  }
+  return out;
+}
+
+/** When `bot` last checked in, at or before `at`, or null. */
+export function lastCheckBy(sql, bot, at) {
+  prepare(sql);
+  const row = all(sql.exec("SELECT at FROM ws_bot_check_log WHERE bot = ? AND at <= ? ORDER BY at DESC LIMIT 1", bot, at))[0];
+  return row === undefined ? null : Number(row.at);
 }

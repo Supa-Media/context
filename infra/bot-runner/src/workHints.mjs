@@ -1,4 +1,6 @@
 // What a refused `work` command says to do next (`work.mjs`). Copied into the box beside it (`Dockerfile`).
+import { WAITS_ON, WHICH } from "./blockers.mjs";
+
 /** A work refusal in the words of the coordinator's own tools: it has no shell to run `work` in. */
 const threadHints = new Map([
   ["Stale", "That key isn't in your work list now. Use check_work and copy the key exactly."],
@@ -11,7 +13,7 @@ const threadHints = new Map([
   ["Late", "This run is nearly over and starts no more threads. The work stays on your list for the next run, which starts by itself."],
   ["Late large", "Too late in this run to start a large task: the 2-hour stop would cut it off. It stays on your list for the next run."],
   ["Evidence required", "Say in a few words what proves it: a link, a run, a reply."],
-  ["Blocker required", "A blocker needs who it waits on, what would clear it, a deadline (YYYY-MM-DD) and what was tried."],
+  ["Blocker required", `A blocker names one thing it waits on: waits_on (${WAITS_ON.join(", ")}), which (${WHICH}), a deadline (YYYY-MM-DD) and what was tried. If it waits on none of those, it isn't blocked: leave it on your list.`],
   ["Thread name", "Give the thread a short name and a brief that says what to do."],
   ["No thread", "There is no such running thread. Use check_work for their ids."],
   ["Can't nudge", "Threads on this harness can't be messaged while they work. Stop it and start it again with the new brief."],
@@ -43,7 +45,7 @@ const hints = new Map([
   ["Build limit", "As many helpers are on code steps as this box allows at once. Dispatch that code step after one of their outcomes is recorded, and dispatch other work now."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
-  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
+  ["Blocker required", `Use work blocked KEY KIND "which one" "deadline" "what you tried and the Context record". KIND is one of ${WAITS_ON.join(", ")}. Which one is, for a ${WHICH}. If it waits on none of those, it isn't blocked. Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.`],
   ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
   ["Fast path", "This run answers a person's messages only, with no helpers: claim each row, reply in its thread yourself, then record it. Hand longer digging on with work retry KEY 'what remains'; the follow-up run takes it."],
   ["Short run", "This run is past 15 minutes and takes only people's messages now. Finish what you have claimed, record every outcome, save MEMORY.md and end your turn; the next run starts right away and takes this row."],
@@ -55,10 +57,20 @@ const hints = new Map([
 ]);
 
 export function correctiveHint(error) {
-  // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)").
-  if (error?.message === "Light full" && typeof error.hint === "string") return error.hint;
+  // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)", SUPA-473's "Hand it over: ...").
+  if (["Light full", "Hand it over", "Blocker refused"].includes(error?.message) && typeof error.hint === "string") return error.hint;
   if (process.env.COORDINATOR === "1") return coordinatorHint(error?.message);
   return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
+}
+
+/**
+ * Throws the gateway's refusal to block a held project on another bot (`apps/mcp/src/workspaceStore/projectHandoff.js`,
+ * SUPA-473). It is thrown before the block is saved, so the claim stands and the bot is told who to pass the project to. Any
+ * other error is given back.
+ */
+export function handedOver(error) {
+  if (String(error?.detail ?? "").startsWith("Hand it over:")) throw Object.assign(Error("Hand it over"), { hint: error.detail });
+  return error;
 }
 
 /**
@@ -75,4 +87,15 @@ export async function settleComment(call, claim) {
     // The bot's own reply answers it too, and then the row is gone: nothing is lost by not saving.
     return "";
   }
+}
+
+/** Why an inbox read failed, as one word the runner keeps (`inbox-error`). */
+export function inboxCode(error) {
+  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
+  if (error?.name === "TimeoutError") return "timeout";
+  if (error?.message === "Work changed") return "changed";
+  if (error?.message === "Check-in unavailable") return "unavailable";
+  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
+  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
+  return "unavailable";
 }

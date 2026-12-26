@@ -118,10 +118,13 @@ async function taskOf(bot, item, kind = item.kind) {
     "reason",
     "assignee",
     "holds",
+    "unassigned",
+    "overloaded",
     "group",
   ]) {
     if (item[field] != null) task[field] = item[field];
   }
+  if (kind === "project" && item.ask) task.ask = item.ask;
   if (kind === "for_person") Object.assign(task, { ask: item.ask, person: item.person, topic: item.topic ?? undefined });
   if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
   // An ack on role mail is told beside the version too: the ask is the same, so a helper's claim on it stays good.
@@ -135,6 +138,7 @@ async function taskOf(bot, item, kind = item.kind) {
     version,
     ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}),
     ...(kind === "project" && item.since != null ? { since: item.since } : {}),
+    ...(kind === "project" && item.room?.length > 0 ? { room: item.room } : {}),
     ...(item.blocker?.until != null ? { until: item.blocker.until } : {}),
   };
 }

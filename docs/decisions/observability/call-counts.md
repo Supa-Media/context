@@ -114,29 +114,41 @@ and a walk names the columns it needs and reads them from an index of the live f
 tree of 20,000 notes and 1,500 note rules: judging one path went from 5.1 to 0.13 ms, and finding who holds which area
 from 102 to 0.3 ms. Test: `test/objectReadCost.test.mjs`.
 
-## Which call held the object (2026-12-25)
+## Which calls compute for a second or more (2026-12-25)
 
-A workspace object writes one log line, `workspace_object_held`, each time a call holds it for a second or more
-(`apps/mcp/src/observability/heldObject.js`). Why: at 3:39 and 4:10 AM ET on 2026-12-25 one call computed for 2.07 and
-1.40 seconds, the calls behind it were refused, and the `cost` points, which are sampled and show no computing, had
-neither call.
+One log line, `workspace_call_heavy`, for each call to a production workspace object that computed for a second or more,
+with the computing time Cloudflare measured. Why: at 3:39 and 4:10 AM ET on 2026-12-25 one call computed for 2.07 and 1.40
+seconds, the calls behind it were refused, and the `cost` points, which are sampled and show no computing, had neither.
 
-- **What is timed.** The object's clock stands still while it computes, so a call cannot time itself. `heldMs` runs from
-  the call's last wait to the next clock the object reads: the next call to start or end, or a timer set as the call
-  ended. It is how long the object was not free, not Cloudflare's CPU figure.
-- **What the line holds.** `op`, `caller`, `workspaceId`, `heldMs`, `earlierMs` (from the call's start to its last wait),
-  `rowsRead`, `othersOpen` (calls under way as it ended), and `objectAgeMs` with `objectCalls`, which tell an object
-  that has just restarted from a busy one. Never a path, a search, a note id or a person.
-- **The object's alarm.** Its line has `steps` in place of `rowsRead`: every step that ran between the alarm's last
-  wait and the hold, the newest last. Each step is noted as it starts, the grep index's too. With more than one name,
-  any of them may be what held the object; the clock cannot tell them apart. Each step's rows are in its own `cost` point.
-- **The request and route.** Cloudflare files the line under the call's own request id. Its trace id is shared with the
-  gateway request that made the call, whose lines carry the route.
-- **What it misses.** Computing done before a call's last wait, or by an alarm step between two of its own waits, is
-  only in `earlierMs`, mixed with waiting, and is not logged. A socket frame is `frame`, without its kind. Work that
-  resumed first can own part of the time. `othersOpen` counts the calls that could, but not work left running after an
-  answer or a socket closing, so `othersOpen` 0 is not proof. A call whose timer is lost writes nothing.
-- **Load.** One zero-length timer for each call and each alarm step. Holds cannot overlap, so an object writes at most one line a second,
-  and none of the calls queued behind a hold writes its own.
+- **How it is measured.** The objects' Worker names a Tail Worker, `context-heavy-calls`
+  (`infra/workspace-store/heavy-calls`). Cloudflare hands it a record of each call after the call ends, with its
+  computing time. It is deployed with the objects' Worker, before it (`scripts/workspace-store-worker.mjs`). If that
+  fails, the deploy prints a warning and goes on: a logging tool never holds back production.
+- **Why the object does not time itself.** Its clock stands still while it computes. context#1989 tried a timer set as
+  the call ended; in production a timer is shown the time it was due, not the time it ran, so every hold read as about
+  zero. In its first nine minutes live Cloudflare counted 7 calls over a second and the line logged none. The local
+  runtime's timers show real time and the tests moved the clock by hand, so neither caught it. A measurement that rests
+  on the clock is tried on Cloudflare before it is reviewed.
+- **Tried on Cloudflare first (context#2008, 2026-12-25).** 69 calls on a preview computed for 1.5 to 2 seconds on
+  purpose and gave 67 lines, the two missing being the overlapping calls below. Cloudflare's own figures, which are
+  sampled, held 24 of them, each within a millisecond of its line. Two calls that only waited 1.5 seconds gave no line.
+- **What the line holds.** `type` (`fetch`, `alarm`, `socket` or `other`), `op` for a fetch, `outcome`, `cpuMs`,
+  `startedAt` and `object`, Cloudflare's opaque id for the object, the one on the `cost` points.
+- **What it never reads.** A record also carries the call's headers, its whole URL, every line it logged and any error's
+  words. The receiver takes only the operation from the URL, and only when it is a plain name; it reads none of the
+  rest, never calls `getUnredacted`, and keeps and sends nothing. So that it needs no header, the control plane's door
+  puts the bare operation after its path (`/door?op=`).
+- **Matching a line to its gateway request.** A record has no request id. A line is matched by its object, operation and
+  start time. Two calls of one operation that start at the same moment on one object cannot be told apart.
+- **When it computed.** Between `startedAt` and the line's own time in the logs. `startedAt` is Cloudflare's and can be
+  early: on the preview it was over a second before the call's code ran for 11 of 67 lines, by up to 44 seconds.
+- **Calls that overlap.** One can be charged with the other's computing: twice on the preview two calls that started in
+  the same millisecond gave one line with both calls' time, and none for the other. The total is right; which of the two
+  was heavy is not certain.
+- **What it misses.** An alarm names no step and a socket message no kind. Computing time is the whole call's: it does
+  not say which part was heavy, or how many calls waited behind it.
+- **Cost.** A Tail Worker is billed for its computing time, not its requests. It runs for every call to an object, so its
+  own per-run logs stay off (`invocation_logs = false`). On the preview half its runs took about 0.1 ms or less.
 
-To read them: `workspace_object_held` in the logs of `context-workspace-store`. Test: `test/heldObject.test.mjs`.
+To read them: `workspace_call_heavy` in the logs of `context-heavy-calls`. Tests:
+`scripts/workspace-store-worker.test.mjs`.

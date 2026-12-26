@@ -23,7 +23,7 @@
 //! Context sends, and nothing a run could write, turns it on or off.
 
 use crate::logins::RunEnv;
-use crate::protocol::{Assign, PermissionMode, Tool};
+use crate::protocol::{Assign, LoginKind, PermissionMode, Tool};
 use crate::state::{make_private_dir, State};
 use std::collections::BTreeSet;
 use std::io;
@@ -258,16 +258,19 @@ impl Boxed {
         let Some((folder, using)) = folder.and_then(|f| Using::take(&f).map(|u| (f, u))) else {
             return Ok(None);
         };
-        if a.resume_session.is_some() {
-            // After a crash the last box's other files are still there, links and all.
-            only_the_conversation(&folder);
+        // After a crash the last box's other files are still there, links and all.
+        if a.resume_session.is_some() && !only_the_conversation(&folder) {
+            eprintln!("a conversation can't go on: its last run's files could not be deleted");
+            return Ok(None);
         }
         for part in ["", "home", "tmp"] {
             make_private_dir(&folder.join(part)).map_err(io::Error::other)?;
         }
         make_private_dir(&folder.join("home/work")).map_err(io::Error::other)?;
-        if a.tool == Tool::Codex {
-            // Podman would make it to put the sign-in in, for the account that starts the box and not for the run.
+        let chatgpt = a.logins.as_ref().and_then(|l| l.codex) == Some(LoginKind::SignIn);
+        if a.tool == Tool::Codex || chatgpt {
+            // Where Codex's sign-in goes, which a run of Claude's can have too. Podman would make it for an account that
+            // is only in the box, and neither the run nor the clearing up afterwards could then change it.
             make_private_dir(&folder.join("home/.codex")).map_err(io::Error::other)?;
         }
         let run_dir = state.run_dir(&a.run_id);
@@ -390,6 +393,7 @@ impl Boxed {
             format!("--memory-swap={memory}"),
             format!("--pids-limit={}", self.size.processes()),
             format!("--cpu-shares={}", self.size.cpu_shares()),
+            format!("--oom-score-adj={}", self.size.first_to_go()),
             format!("--timeout={}", self.ends_in_s),
             format!("--workdir={WORK}"),
             mount(self.folder.join("home"), HOME, "nosuid,nodev"),
@@ -440,7 +444,10 @@ impl Boxed {
         end_box(&self.name).await;
         self.closed = true;
         let folder = self.folder.clone();
-        let _ = tokio::task::spawn_blocking(move || only_the_conversation(&folder)).await;
+        let cleared = tokio::task::spawn_blocking(move || only_the_conversation(&folder)).await;
+        if !cleared.unwrap_or(false) {
+            eprintln!("a run's files could not all be deleted: the next start tries again");
+        }
     }
 }
 
@@ -468,9 +475,10 @@ impl Drop for Boxed {
 }
 
 /// Deletes a folder a run could write in. Some tools leave folders nobody may write, which would stay.
-fn delete(folder: &Path) {
-    if std::fs::remove_dir_all(folder).is_ok() || !folder.exists() {
-        return;
+/// True only once nothing is there, looked at rather than taken from a program's word.
+fn delete(folder: &Path) -> bool {
+    if std::fs::remove_dir_all(folder).is_ok() || gone(folder) {
+        return true;
     }
     // Never on a name a run chose: `chmod` follows a link it is given, and none it finds.
     let _ = std::process::Command::new("chmod")
@@ -478,43 +486,75 @@ fn delete(folder: &Path) {
         .arg(folder)
         .stderr(Stdio::null())
         .status();
-    let _ = std::fs::remove_dir_all(folder);
+    if std::fs::remove_dir_all(folder).is_ok() {
+        return true;
+    }
+    // What podman made there belongs to an account that is only in a box, and only podman may delete it.
+    let _ = std::process::Command::new(program())
+        .args(["unshare", "rm", "-rf", "--"])
+        .arg(folder)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    gone(folder)
+}
+
+/// A link that leads nowhere is still there, and so is a folder this account may not look at.
+fn gone(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
 }
 
 /// Deletes every conversation, when this computer leaves Context (`logins::sessions::forget`). `end_all` comes first: a
 /// box still going would write its own again.
 pub fn forget(state_dir: &Path) {
-    delete(&kept_in(state_dir));
+    let all = kept_in(state_dir);
+    if !delete(&all) {
+        eprintln!("some conversations could not be deleted: {}", all.display());
+    }
 }
 
 /// Ends every box of this account. Podman's outlive the runner that started them.
-pub async fn end_all() {
+///
+/// True once podman says none is left, which is asked apart: only then may a box's files go without the box.
+pub async fn end_all() -> bool {
     let filter = format!("label={LABEL}");
     let end = ["rm", "--force", "--time=0", "--all", "--filter", &filter];
-    if let Err(why) = said(&end, Duration::from_secs(120)).await {
+    let left = ["ps", "--all", "--quiet", "--filter", &filter];
+    let ended = said(&end, Duration::from_secs(120)).await;
+    let none = none_left(said(&left, Duration::from_secs(60)).await);
+    if !none {
+        let why = ended.err().unwrap_or_else(|| "podman lists one".into());
         eprintln!("a box may still be running: {why}");
     }
+    none
 }
 
-fn only_the_conversation(folder: &Path) {
+/// Only an empty list says so: with no answer, a box may still be there.
+fn none_left(listed: Result<String, String>) -> bool {
+    listed.is_ok_and(|ids| ids.is_empty())
+}
+
+/// Clears a run's folder down to its conversation. False when something of the run's could not be deleted: the
+/// conversation then waits in `kept`, which the next try finishes from, and no box may open there.
+fn only_the_conversation(folder: &Path) -> bool {
     // Set aside first, then the whole home goes: nothing here opens a name the run made.
     let (home, kept) = (folder.join("home"), folder.join("kept"));
-    delete(&folder.join("tmp"));
-    delete(&kept);
-    if std::fs::create_dir(&kept).is_err() {
-        return delete(folder);
+    let cleared = delete(&folder.join("tmp"));
+    // One that is there already is from a try cut short, and may hold the only copy.
+    if !kept.is_dir() && std::fs::create_dir(&kept).is_err() {
+        return false;
     }
     for name in CONVERSATIONS {
-        let from = home.join(name);
-        // A link is not a conversation.
-        if std::fs::symlink_metadata(&from).is_ok_and(|m| m.is_dir()) {
-            let _ = std::fs::rename(&from, kept.join(name));
+        let (from, to) = (home.join(name), kept.join(name));
+        // A link is not a conversation. One still in the home was not set aside yet, so it is the newer.
+        if std::fs::symlink_metadata(&from).is_ok_and(|m| m.is_dir())
+            && !(delete(&to) && std::fs::rename(&from, &to).is_ok())
+        {
+            return false;
         }
     }
-    delete(&home);
-    if std::fs::rename(&kept, &home).is_err() {
-        delete(folder);
-    }
+    delete(&home) && std::fs::rename(&kept, &home).is_ok() && cleared
 }
 
 /// Waits until a box can start here, building the image if need be.
@@ -553,14 +593,38 @@ pub async fn look_after(state: State) {
     }
 }
 
-/// At a start, and once a day: ends boxes nobody holds any more (`at_start`), and deletes conversations a week old.
+/// At a start, and once a day: ends boxes nobody holds any more, with what they left (`at_start`), and deletes
+/// conversations a week old.
 pub async fn sweep(state: &State, at_start: bool) {
-    if at_start {
-        end_all().await;
-    }
+    let all_gone = at_start && end_all().await;
     let homes = homes(state);
-    let _ =
-        tokio::task::spawn_blocking(move || forget_before(&homes, SystemTime::now() - KEPT)).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        forget_before(&homes, SystemTime::now() - KEPT);
+        // A box podman could not end may still write there. The next start tries again.
+        if all_gone {
+            finish_closing(&homes);
+        }
+    })
+    .await;
+}
+
+/// What `close` had no time for: a runner that was restarted or crashed leaves a run's whole folder, its copy of the
+/// code included. `tmp` is there until a box is closed. One that is closed is not touched, or every start would make
+/// it a week younger.
+fn finish_closing(homes: &Path) {
+    for folder in std::fs::read_dir(homes).into_iter().flatten().flatten() {
+        let folder = folder.path();
+        if !["tmp", "kept"]
+            .iter()
+            .any(|part| folder.join(part).is_dir())
+        {
+            continue;
+        }
+        // Not under a box that is using it.
+        if let Some(_using) = Using::take(&folder) {
+            only_the_conversation(&folder);
+        }
+    }
 }
 
 /// A conversation's age is its note's, written again by every box that carries it on. A folder with no note is a run

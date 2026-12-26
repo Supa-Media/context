@@ -18,8 +18,8 @@ import { flagOn } from "../flags.js";
  *   secret is never in `env`.
  *   `helper: true` asks for the box of a bot that runs on Tex, for the helpers Tex starts in it, and nothing else does.
  * - `POST /runner/end` `{workspaceId, bot, owner, grants?}` → `{ok}`: the run's grants expire now. `grants` are the
- *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. The control
- *   plane decides whether each run has its own (`bots.grant-per-run`); if not, or with no `grants`, all the bot's end.
+ *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. With
+ *   no `grants`, all the bot's end.
  * - `POST /runner/spend` `{workspaceId, bot, owner, usd, key}` → `{ok}`: what a helper's box spent since its last report,
  *   counted with what the bot spends on Tex (`spend.js`). `ok: false` was not counted; the same `key` counts once.
  * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,

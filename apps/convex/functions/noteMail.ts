@@ -16,9 +16,11 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { addressable, contextsForGrant, resolveLiveGrant, resolveRunGrant } from "./lib/controlPlane/liveGrants";
 import { resolveHelperGrant } from "./lib/controlPlane/helperGrants";
+import { liveSeatAsks, seatAttempt, MAX_SEAT_ASKS, resolveSeatRunGrant, type SeatRunAsk, type SeatRunInfo } from "./lib/controlPlane/seatRunGrants";
 import { getMembership } from "./lib/workspaceAuth";
+import { noteSharedOutside } from "./lib/controlPlane/seatNoteShares";
 import { deviceStillLive } from "./texMachineDevices";
-import { TEXTS_CLIENT_ID } from "./textLinks";
+import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { wakeChatReplyLook } from "./lib/textGroupLooks";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "@context/shared/src/texContract/texClients.cjs";
@@ -52,7 +54,12 @@ const NO_NAMES = { withoutNames: true } as const;
  * no job and no machine. Mail sent to it wakes their Tex (`askTexMail`).
  */
 function isTexBox(row: Doc<"noteMailboxes">, grant: Doc<"oauthGrants"> | null): grant is Doc<"oauthGrants"> {
-  return row.name === TEX_NAME && row.jobId === undefined && row.machineId === undefined && grant !== null && grant.status === "active" && grant.clientId === TEXTS_CLIENT_ID;
+  return row.name === TEX_NAME && row.seat !== true && row.jobId === undefined && row.machineId === undefined && grant !== null && grant.status === "active" && grant.clientId === TEXTS_CLIENT_ID;
+}
+
+/** A person's Tex's mailbox for asks to a seat Tex holds for them (`seatAsk`): its own row, never the "tex" by name. */
+function isSeatBox(row: Doc<"noteMailboxes">, grant: Doc<"oauthGrants"> | null): grant is Doc<"oauthGrants"> {
+  return row.name === TEX_NAME && row.seat === true && row.jobId === undefined && row.machineId === undefined && grant !== null && grant.status === "active" && grant.clientId === TEXTS_CLIENT_ID;
 }
 
 const mailboxView = v.object({
@@ -61,6 +68,8 @@ const mailboxView = v.object({
   path: v.string(),
   name: v.string(),
   readThrough: v.union(v.string(), v.null()),
+  /** A seat's mailbox (`seatAsk`): only a seat run's bounded token answers on it (`/tex/mail-run`). */
+  seat: v.optional(v.literal(true)),
 });
 
 function view(row: Doc<"noteMailboxes">) {
@@ -70,6 +79,7 @@ function view(row: Doc<"noteMailboxes">) {
     path: row.path,
     name: row.name,
     readThrough: row.readThrough ?? null,
+    ...(row.seat === true ? { seat: true as const } : {}),
   };
 }
 
@@ -85,29 +95,44 @@ function view(row: Doc<"noteMailboxes">) {
  */
 async function mailGrant(ctx: QueryCtx, hashedAccessToken: string) {
   const live = await resolveLiveGrant(ctx, hashedAccessToken);
-  if (live !== null) return { ...live, onlyJob: null as string | null };
+  if (live !== null) return { ...live, onlyJob: null as string | null, onlySeat: null as string | null, seatRun: null as SeatRunInfo | null };
   // A bot's helper uses mail as its bot's grant does (`helperGrants.ts`); the gateway signs its lines as the helper.
   const helper = await resolveHelperGrant(ctx, hashedAccessToken);
-  if (helper !== null) return { ...helper, onlyJob: null as string | null };
+  if (helper !== null) return { ...helper, onlyJob: null as string | null, onlySeat: null as string | null, seatRun: null as SeatRunInfo | null };
   const run = await resolveRunGrant(ctx, hashedAccessToken);
-  if (run === null || run.run.jobId === undefined) return null;
-  return { ...run, onlyJob: run.run.jobId as string | null };
+  if (run !== null && run.run.jobId !== undefined) return { ...run, onlyJob: run.run.jobId as string | null, onlySeat: null as string | null, seatRun: null as SeatRunInfo | null };
+  return null;
 }
 
-/** Whether this grant may use a mailbox row: its own, and for a run grant only its job's. */
-function mayUse(live: { grant: { _id: Id<"oauthGrants"> }; onlyJob: string | null }, row: Doc<"noteMailboxes">): boolean {
+/**
+ * A mail call that only reads and moves a mailbox's read mark (`getMailbox`, `markMailRead`): any grant
+ * `mailGrant` takes, or a seat run's bounded token (`seatRunGrants.ts`), which reaches its own seat mailbox alone and
+ * never joins, leaves, or wakes anything.
+ */
+async function mailReader(ctx: QueryCtx, hashedAccessToken: string) {
+  const live = await mailGrant(ctx, hashedAccessToken);
+  if (live !== null) return live;
+  const seat = await resolveSeatRunGrant(ctx, hashedAccessToken);
+  if (seat === null) return null;
+  return { ...seat, onlyJob: null as string | null, onlySeat: seat.seatRun.mailboxId as string | null, seatRun: seat.seatRun as SeatRunInfo | null };
+}
+
+/** Whether this grant may use a mailbox row: its own, for a run grant only its job's, for a seat run only its seat's. */
+function mayUse(live: { grant: { _id: Id<"oauthGrants"> }; onlyJob: string | null; onlySeat?: string | null }, row: Doc<"noteMailboxes">): boolean {
+  if (live.onlySeat !== undefined && live.onlySeat !== null) return row.grantId === live.grant._id && row.seat === true && row.mailboxId === live.onlySeat;
   return row.grantId === live.grant._id && (live.onlyJob === null || row.jobId === live.onlyJob);
 }
 
 /** The live mailbox this token's grant joined, or null for anything else. */
 async function ownMailbox(ctx: QueryCtx, hashedAccessToken: string, mailboxId: string) {
-  const live = await mailGrant(ctx, hashedAccessToken);
+  const live = await mailReader(ctx, hashedAccessToken);
   if (live === null) return null;
   const row = await ctx.db
     .query("noteMailboxes")
     .withIndex("by_mailboxId", (q) => q.eq("mailboxId", mailboxId))
     .unique();
   if (row === null || !mayUse(live, row)) return null;
+  if (live.seatRun !== null) return row.workspaceId === live.seatRun.workspaceId && row.path === live.seatRun.path ? row : null;
   const reach = addressable(await contextsForGrant(ctx, live, NO_NAMES));
   if (!reach.some((entry) => entry.workspaceId === row.workspaceId)) return null;
   return row;
@@ -199,7 +224,9 @@ export const joinMailbox = internalMutation({
         q.eq("workspaceId", target.workspaceId).eq("path", args.path).eq("name", args.name),
       )
       .collect();
-    const mine = existing.find((row) => row.grantId === live.grant._id);
+    // A seat's mailbox (`seatAsk`) is never a join: it is skipped here, never taken, and never holds the name.
+    const joins = existing.filter((row) => row.seat !== true);
+    const mine = joins.find((row) => row.grantId === live.grant._id);
     // The parent grant's box under this name is Tex's or another job's: a part never takes it over.
     if (live.onlyJob !== null && mine !== undefined && !mayUse(live, mine)) return refused;
     if (live.onlyJob !== null && mine === undefined) {
@@ -220,7 +247,7 @@ export const joinMailbox = internalMutation({
     }
     // Another connection's join holds the name only while that connection lives; a dead one's row is removed here.
     let held = false;
-    for (const row of existing) {
+    for (const row of joins) {
       if (await joinIsDead(ctx, row)) await ctx.db.delete(row._id);
       else held = true;
     }
@@ -428,6 +455,127 @@ export const jobMailboxes = internalQuery({
 });
 
 /**
+ * An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254; Seyi, 2026-12-23: "lets have a
+ * new ask wake my EA whoever it is"). The workspace object that saved the lines asks here, behind the gateway's secret,
+ * with nobody signed in: it has already checked that each line is an ask to a Tex-held seat, and named the member whose
+ * line it is, their own or their bot's (`workspaceStore/asks/texSeatWake.js`). Here each writer's membership is checked
+ * live (the object's people list only gains rows), and an ask whose writer left is dropped.
+ *
+ * The run this keeps is bounded (Torvalds's review of #1796): it is marked `seat`, kept on a seat mailbox of its own,
+ * never the "tex" a line by name reaches, so a seat ask and a line to Tex by name never share a run or a read mark,
+ * whichever came first; and it is claimed with a bounded token (`lib/controlPlane/seatRunGrants.ts`) that reads only
+ * what the team can open in this shared workspace and answers only these asks. A personal workspace wakes nothing here.
+ *
+ * The seat mailbox is bound to the owner's live texting grant, reading from just before the first ask (`since`). A
+ * "tex" another live connection holds on the note is never taken. One run waits per seat mailbox, and new asks join it;
+ * the same hourly cap as `askTexMail`. Only ids, times and mail names cross, never a word of the mail.
+ *
+ * Answers the owner's personal workspace and the mailbox, whose Tex store the workspace object wakes, or null for
+ * every refusal alike.
+ */
+async function seatAsk(
+  ctx: MutationCtx,
+  args: { workspaceId: string; path: string; owner: string; since: number; mailboxId: string; asks: Array<{ at: string; from: string; writer: string }> },
+): Promise<{ owner: Id<"workspaces">; mailboxId: string } | null> {
+  if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId) || !Number.isFinite(args.since)) return null;
+  const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
+  const userId = ctx.db.normalizeId("users", args.owner);
+  if (workspaceId === null || userId === null) return null;
+  const workspace = await ctx.db.get(workspaceId);
+  if (workspace === null || workspace.kind !== "shared") return null;
+  if ((await getMembership(ctx, workspaceId, userId)) === null) return null;
+  // No seat run when the asking note is shared outside the workspace.
+  try {
+    if (await noteSharedOutside(ctx, workspaceId, args.path)) return null;
+  } catch {
+    return null;
+  }
+  const asks = await liveSeatAsks(ctx, workspaceId, args.asks);
+  if (asks.length === 0) return null;
+  const personal = await personalWorkspaceOf(ctx, userId);
+  if (personal === null) return null;
+  const texts = (
+    await ctx.db
+      .query("oauthGrants")
+      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", personal).eq("userId", userId))
+      .take(100)
+  ).find((g) => g.clientId === TEXTS_CLIENT_ID && g.status === "active");
+  if (texts === undefined) return null;
+  const rows = await ctx.db
+    .query("noteMailboxes")
+    .withIndex("by_workspace_path_name", (q) => q.eq("workspaceId", workspaceId).eq("path", args.path).eq("name", TEX_NAME))
+    .take(20);
+  let box: Doc<"noteMailboxes"> | null = null;
+  for (const row of rows) {
+    if (row.grantId === texts._id && isSeatBox(row, await ctx.db.get(row.grantId))) {
+      box = row;
+      break;
+    }
+  }
+  if (box === null) {
+    // Another connection's live "tex" here holds the name; the person's own "tex" by name and every seat box do not.
+    for (const row of rows) {
+      if (row.seat === true || row.grantId === texts._id) continue;
+      if (await joinIsDead(ctx, row)) await ctx.db.delete(row._id);
+      else return null;
+    }
+    const id = await ctx.db.insert("noteMailboxes", {
+      mailboxId: args.mailboxId,
+      grantId: texts._id,
+      workspaceId,
+      path: args.path,
+      name: TEX_NAME,
+      seat: true,
+      readThrough: new Date(args.since - 1).toISOString(),
+      createdAt: Date.now(),
+    });
+    box = (await ctx.db.get(id))!;
+  }
+  const now = Date.now();
+  const runs = await ctx.db
+    .query("texMailRuns")
+    .withIndex("by_mailbox", (q) => q.eq("mailboxId", box.mailboxId))
+    .take(MAX_TEX_MAIL_RUNS_PER_HOUR + 100);
+  let recent = 0;
+  let waiting: Doc<"texMailRuns"> | null = null;
+  for (const run of runs) {
+    if (now - run.createdAt >= HOUR_MS) await ctx.db.delete(run._id);
+    else {
+      recent += 1;
+      if (run.status === "due" && run.seat !== undefined) waiting = run;
+    }
+  }
+  if (waiting !== null) {
+    await ctx.db.patch(waiting._id, { seat: { asks: mergedAsks(waiting.seat!.asks, asks) } });
+  } else {
+    if (recent >= MAX_TEX_MAIL_RUNS_PER_HOUR) return null;
+    await ctx.db.insert("texMailRuns", {
+      mailboxId: box.mailboxId,
+      userId,
+      ownerWorkspaceId: texts.workspaceId,
+      workspaceId,
+      path: args.path,
+      status: "due",
+      seat: { asks },
+      createdAt: now,
+    });
+  }
+  return { owner: texts.workspaceId, mailboxId: box.mailboxId };
+}
+
+/** A waiting run's asks with the new ones added, each once, the newest `MAX_SEAT_ASKS` kept. */
+function mergedAsks(held: SeatRunAsk[], more: SeatRunAsk[]): SeatRunAsk[] {
+  const out = [...held];
+  for (const ask of more) {
+    const at = out.findIndex((each) => each.at === ask.at && each.from === ask.from);
+    // The same ask again keeps the higher follow-up count, so a merge never resets its retries.
+    if (at >= 0) out[at] = { ...out[at]!, ...(seatAttempt(ask.attempt) > seatAttempt(out[at]!.attempt) ? { attempt: seatAttempt(ask.attempt) } : {}) };
+    else out.push(ask);
+  }
+  return out.slice(-MAX_SEAT_ASKS);
+}
+
+/**
  * Wake a person's own Tex for mail sent to it on a note (Dev, 2026-11-27: "Tex in mail should be the same flow as tex
  * in comments, its own mini tex"; `docs/decisions/note-mail.md`). The gateway asks with the sender's token, right
  * after the line is written: the sender must be the mailbox's own person (another of their AI clients or helpers; never
@@ -439,13 +587,26 @@ export const jobMailboxes = internalQuery({
  */
 export const askTexMail = internalMutation({
   args: {
-    hashedAccessToken: v.string(),
+    hashedAccessToken: v.optional(v.string()),
     workspaceId: v.string(),
     path: v.string(),
     mailboxId: v.string(),
+    /**
+     * An ask to an executive assistant position Tex holds (SUPA-254): whose Tex, the first ask's time, and each ask as
+     * its line's time and signer and the member whose line it is. No sender token.
+     */
+    seat: v.optional(
+      v.object({
+        owner: v.string(),
+        since: v.number(),
+        asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.string(), attempt: v.optional(v.number()) })),
+      }),
+    ),
   },
-  returns: v.union(v.null(), v.object({ owner: v.id("workspaces") })),
+  returns: v.union(v.null(), v.object({ owner: v.id("workspaces"), mailboxId: v.optional(v.string()) })),
   handler: async (ctx, args) => {
+    if (args.seat !== undefined) return await seatAsk(ctx, { workspaceId: args.workspaceId, path: args.path, mailboxId: args.mailboxId, ...args.seat });
+    if (args.hashedAccessToken === undefined) return null;
     if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return null;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return null;
@@ -556,14 +717,27 @@ async function chatSeatMailbox(
  */
 export const askChatMail = internalMutation({
   args: {
-    hashedAccessToken: v.string(),
+    hashedAccessToken: v.optional(v.string()),
     workspaceId: v.string(),
     path: v.string(),
-    mailboxId: v.string(),
+    mailboxId: v.optional(v.string()),
+    /** A seat run asks whether this note is open only inside the workspace, before its answer is written. */
+    seatShareCheck: v.optional(v.literal(true)),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return false;
+    if (args.seatShareCheck === true) {
+      const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
+      if (workspaceId === null || !args.path || args.path.length > MAX_PATH) return false;
+      try {
+        return !(await noteSharedOutside(ctx, workspaceId, args.path));
+      } catch {
+        return false;
+      }
+    }
+    const mailboxId = args.mailboxId;
+    if (args.hashedAccessToken === undefined || mailboxId === undefined) return false;
+    if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(mailboxId)) return false;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return false;
     const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
@@ -571,7 +745,7 @@ export const askChatMail = internalMutation({
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return false;
     const row = await ctx.db
       .query("noteMailboxes")
-      .withIndex("by_mailboxId", (q) => q.eq("mailboxId", args.mailboxId))
+      .withIndex("by_mailboxId", (q) => q.eq("mailboxId", mailboxId))
       .unique();
     if (row === null || row.workspaceId !== target.workspaceId || row.path !== args.path || row.chatId === undefined) return false;
     // The chat's own line never wakes its own check-in, nor does a grant of that chat.

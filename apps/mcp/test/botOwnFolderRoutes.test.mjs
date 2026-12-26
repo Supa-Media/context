@@ -103,53 +103,62 @@ test("the app's routes answer a run as if its private note weren't there", { ski
   assert.equal((await post(w, "/files/trash", { path: "open/plan.md" })).status, 200, "a team note is trashed as before");
 });
 
-test("and even a session that holds the folder changes nothing through them", { skip }, async (t) => {
+/** A run's session at the agents' door, its store, and how a tool is called with them. */
+async function run(t) {
   // The bucket's backup copies: taken, and nothing is there to read.
   t.mock.method(globalThis, "fetch", async (input, init) => ((init?.method ?? input?.method) === "PUT" ? new Response(null, { status: 200, headers: { etag: '"b1"' } }) : new Response(null, { status: 404 })));
   const w = await world();
   await started(w);
   const session = await agent(w);
   const store = await storeForSession(session, w.env, createControlPlane(w.env));
+  store.actor = { workspaceId: "pAlice", workspaceKind: "personal", role: "owner", userId: "uAlice", clientId: session.actorClientId, grantId: "gAlice", name: `@${SLUG}` };
+  const call = async (name, args) => {
+    const said = await callTool(name, args, store, session.scope, {});
+    return { error: said.isError === true, text: said.content[0].text };
+  };
+  return { w, session, store, call };
+}
+
+test("a session that holds the folder moves, trashes and copies nothing through them, and its saves are let in", { skip }, async (t) => {
+  const { w, session, store } = await run(t);
   const request = (path, body) => new Request(`https://gateway.test${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   for (const [path, body] of ASKS) assert.equal((await handleFileOp(request(path, body), path, store, session)).status, 404, `${path} ${JSON.stringify(body)}`);
-  // It reads the note, and neither a live edit nor a replacement of it goes in, by the route or by the store's own doors.
-  const read = await handleCollaboration(request("/collaboration", { path: NOTE }), store, session, "https://gateway.test");
-  assert.equal(read.status, 200);
-  const held = await read.json();
-  const replaced = await handleCollaboration(request("/collaboration", { path: NOTE, replacement: { expectedEtag: held.etag, text: "changed\n" } }), store, session, "https://gateway.test");
-  assert.equal(replaced.status, 403);
-  assert.equal((await replaced.json()).code, "READ_ONLY_ROW");
-  const updated = await handleCollaboration(request("/collaboration", { path: NOTE, documentId: held.documentId, update: typed(held) }), store, session, "https://gateway.test");
-  assert.equal(updated.status, 403);
-  await assert.rejects(() => store.replaceInObject(NOTE, { expectedEtag: held.etag, text: "changed\n" }), { code: "READ_ONLY_ROW" });
-  await assert.rejects(() => store.commitInObject(NOTE, { documentId: held.documentId, update: typed(held) }), { code: "READ_ONLY_ROW" });
-  await assert.rejects(() => store.put(`${OWN}/new.md`, "x\n", { onlyIf: { absent: true }, tier: "private" }), { code: "READ_ONLY_ROW" });
-  // Nor is its editing history purged or erased, by the engine's own entries.
+  await unchanged(w);
+  // This world's object can't run the editing engine, so its doors answer null; what matters is that they aren't refused.
+  const held = await (await handleCollaboration(request("/collaboration", { path: NOTE }), store, session, "https://gateway.test")).json();
+  assert.equal(await store.replaceInObject(NOTE, { expectedEtag: held.etag, text: "changed\n" }), null);
+  assert.equal(await store.commitInObject(NOTE, { documentId: held.documentId, update: typed(held) }), null);
+});
+
+test("a run saves its own private note through the workspace's object, and it stays private", { skip }, async (t) => {
+  const { w, call } = await run(t);
+  const read = await call("read_note", { path: NOTE });
+  const saved = await call("write_note", { path: NOTE, content: "learned more\n", expected_etag: /etag: (\S+)/.exec(read.text)[1] });
+  assert.equal(saved.error, false, saved.text);
+  assert.match(saved.text, /visibility: private/);
+  assert.match((await call("read_note", { path: NOTE })).text, /learned more/);
+  assert.deepEqual((await post(w, "/collaboration", { path: NOTE })).status, 404, "nobody at the team tier sees it");
+});
+
+test("a run purges no history and takes no phrase out of the folder it keeps, and may join its mail", { skip }, async (t) => {
+  const { w, session, store, call } = await run(t);
+  assert.match((await call("read_note", { path: NOTE })).text, /secret words/);
+  for (const ask of [{ redact: { purge: true } }, { redact: { phrase: "secret" } }]) {
+    const said = await call("write_note", { path: NOTE, ...ask });
+    assert.equal(said.error, true, JSON.stringify(ask));
+    assert.match(said.text, /permission denied/, JSON.stringify(ask));
+  }
+  const open = new Request("https://gateway.test/collaboration", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: NOTE }) });
+  assert.equal((await handleCollaboration(open, store, session, "https://gateway.test")).status, 200);
   const versions = await noteVersions(store, NOTE);
   assert.ok(versions.versions.length > 0);
   for (const entry of [purgeHistory, eraseDocument, tombstoneDocument]) await assert.rejects(() => entry(store, NOTE, {}), { code: "READ_ONLY_ROW" });
   assert.deepEqual(await noteVersions(store, NOTE), versions);
   await unchanged(w);
-});
-
-test("a run purges no history, takes no phrase out and joins no mail in the folder it reads", { skip }, async (t) => {
-  t.mock.method(globalThis, "fetch", async (input, init) => ((init?.method ?? input?.method) === "PUT" ? new Response(null, { status: 200, headers: { etag: '"b1"' } }) : new Response(null, { status: 404 })));
-  const w = await world();
-  await started(w);
-  const session = await agent(w);
-  const store = await storeForSession(session, w.env, createControlPlane(w.env));
-  store.actor = { workspaceId: "pAlice", workspaceKind: "personal", role: "owner", userId: "uAlice", clientId: session.actorClientId, grantId: "gAlice", name: `@${SLUG}` };
   const joined = [];
   store.mail = { join: async (...args) => (joined.push(args), { ok: true, mailbox: "mb_1" }) };
-  const call = async (name, args) => await callTool(name, args, store, session.scope, {});
-  assert.match((await call("read_note", { path: NOTE })).content[0].text, /secret words/);
-  for (const ask of [{ redact: { purge: true } }, { redact: { phrase: "secret" } }, { mail: { join: "ledger" } }]) {
-    const said = await call("write_note", { path: NOTE, ...ask });
-    assert.equal(said.isError, true, JSON.stringify(ask));
-    assert.match(said.content[0].text, /permission denied/, JSON.stringify(ask));
-  }
-  assert.deepEqual(joined, []);
-  await unchanged(w);
+  await call("write_note", { path: NOTE, mail: { join: "ledger" } });
+  assert.equal(joined.length, 1);
 });
 
 test("the workspace object itself moves, trashes and restores nothing for the name", { skip }, async () => {

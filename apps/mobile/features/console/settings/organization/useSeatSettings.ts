@@ -37,6 +37,8 @@ export type SeatData = {
   stale: boolean;
   held: string[];
   cards: Record<string, string>;
+  /** The Areas folder's path, which each position's `areas` are under; absent from an older gateway. */
+  areasRoot?: string;
 };
 export type BotCardState = { path: string; etag: string; props: Record<string, string> };
 
@@ -62,6 +64,7 @@ export function readSeatData(body: Record<string, unknown>): SeatData {
     stale: body.authorityStale === true,
     held: strings(body.held),
     cards,
+    ...(typeof body.areasRoot === "string" && body.areasRoot !== "" ? { areasRoot: body.areasRoot } : {}),
   };
 }
 

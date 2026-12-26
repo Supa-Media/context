@@ -35,6 +35,9 @@ Worker on each deploy; all are optional.
 | `BOT_GITHUB_APP_SLUG`        | The App's name in its public address (`github.com/apps/<slug>`).                         |
 | `BOT_GITHUB_BOT_USER_ID`     | `gh api users/<slug>%5Bbot%5D --jq .id`, the App's bot user, for commit authorship.      |
 
+The workspace objects' own Worker decides whether a bot's run on a computer starts. `deploy-mcp.yml` gives it the last two and
+`BOT_GITHUB_ON`, which only says that the first three are set. It never gets the key.
+
 The first three turn tokens on; the last two make commits show as the App's bot (`<id>+<slug>[bot]@users.noreply.github.com`).
 
 `BOT_GITHUB_WORKSPACES` is not a secret: a variable in `apps/mcp/wrangler.toml` listing the workspaces the App is for,

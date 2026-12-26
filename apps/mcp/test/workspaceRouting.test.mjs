@@ -418,3 +418,28 @@ test("dual: the sweep never runs (the bucket is still the truth)", { skip }, asy
   for (let i = 0; i < 3; i += 1) await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
   assert.deepEqual(await otherLeft(object), [otherRevision("r-1")]);
 });
+
+// The saver rides on a note write (SUPA-254): a routed key under `notes/`, or one whose name ends in `.md` as written.
+// `.MD` got no saver before the check moved to `isNotePath`, and still gets none.
+test("put: the saver is passed for note keys and keys ending in .md as written, and not for .MD", async () => {
+  const cases = [
+    [KEY, true],
+    [".context/collaboration/x.md", true],
+    [".context/collaboration/.md", true],
+    [".context/collaboration/x.MD", false],
+    [".context/collaboration/x", false],
+  ];
+  for (const home of ["object", "dual"]) {
+    for (const [key, saved] of cases) {
+      const writes = [];
+      const side = (name) => ({ put: async (k, v, o) => (writes.push([name, k, o ?? {}]), "e1"), get: async () => null });
+      const object = side("object");
+      const routed = withWorkspaceRouting(side("bucket"), { workspaceId: "ws", client: { bodies: object, state: async () => ({ home }) }, known: { home }, log: () => {} });
+      routed.actor = { userId: "acct-jon" };
+      await routed.put(key, "hello");
+      const primary = writes.find(([name]) => name === (home === "object" ? "object" : "bucket"));
+      assert.ok(primary, `${home} ${key}: the primary side was written`);
+      assert.equal(primary[2].saver, saved ? "acct-jon" : undefined, `${home} ${key}`);
+    }
+  }
+});

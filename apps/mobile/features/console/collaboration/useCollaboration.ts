@@ -9,6 +9,7 @@ import {
   type DurableCollaboration,
   type DurableStatus,
   type LiveUpdate,
+  type Unsynced,
 } from "./durable";
 import { collaborationTransport } from "./transport";
 
@@ -24,7 +25,7 @@ export interface UseCollaborationOptions {
   editable: boolean;
   enabled?: boolean;
   onText: (text: string) => void;
-  onState?: (state: { text: string; etag: string | null; status: DurableStatus; pending: number; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
+  onState?: (state: { text: string; etag: string | null; status: DurableStatus; pending: number; unsynced?: Unsynced; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
   onOwned?: (path: string, owned: boolean) => void;
   /**
    * The last rename this console started, set on the press and set again the
@@ -49,6 +50,7 @@ const emptyState: DurableCollaboration = {
   onUpdate: () => false,
   recovery: undefined,
   legacyAdopted: undefined,
+  unsynced: undefined,
   repair: () => {},
   shared: null,
 };
@@ -70,6 +72,20 @@ function statusMessage(status: DurableStatus): string | undefined {
     default:
       return undefined;
   }
+}
+
+/** Steve Jobs's words (SUPA-368). Only while they are true: the words are on this device and will be sent. */
+export const SYNC_REFUSED =
+  "Sync isn't available right now. Your words are saved on this device and will sync when it's back.";
+
+/** What the note's foot says about its sync, or nothing where the save state says it all. */
+function syncMessage(state: Pick<DurableCollaboration, "status" | "recovery" | "unsynced">): string | undefined {
+  if (state.unsynced === "revoked") return statusMessage("revoked");
+  if (state.unsynced === "refused" && state.status !== "storing") return SYNC_REFUSED;
+  // An offline draft typed here is not one to review: it says where it is, like any edit.
+  return state.recovery === undefined || state.recovery.offline === true
+    ? statusMessage(state.status)
+    : "An older offline draft needs review before it can sync.";
 }
 
 /** Bind one note to the durable gateway protocol; presence remains a UI overlay. */
@@ -201,6 +217,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
           shared: next.state.shared,
           text: nextState.text,
           revision: next?.state.revision ?? "",
+          ...(nextState.unsynced === undefined ? {} : { unsynced: nextState.unsynced }),
           ...(nextState.recovery === undefined ? {} : { recovery: nextState.recovery }),
           ...(nextState.legacyAdopted === undefined ? {} : { legacyAdopted: nextState.legacyAdopted }),
           onUpdate: (documentId, update) => next.applyLocalUpdate(documentId, update),
@@ -215,6 +232,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
           etag: nextState.etag,
           status: nextState.status,
           pending: nextState.pending,
+          ...(nextState.unsynced === undefined ? {} : { unsynced: nextState.unsynced }),
           ...(nextState.recovery === undefined ? {} : { recovery: nextState.recovery }),
           ...(nextState.legacyAdopted === undefined ? {} : { legacyAdopted: nextState.legacyAdopted }),
         });
@@ -274,10 +292,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
   const current = builtFor.current === documentGeneration ? controller.current : null;
   const subscribeLiveUpdates = useCallback((listener: (frame: LiveUpdate) => void) =>
     current?.subscribeLiveUpdates(listener) ?? (() => {}), [current]);
-  // An offline draft typed here is not one to review: it says where it is, like any edit.
-  const message = state.recovery === undefined || (state.recovery.offline === true && state.status !== "error")
-    ? statusMessage(state.status)
-    : "An older offline draft needs review before it can sync.";
+  const message = syncMessage(state);
   return useMemo(
     () => {
       if (!active || current === null) return undefined;
