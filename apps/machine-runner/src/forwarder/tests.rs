@@ -666,6 +666,7 @@ async fn any_other_website_passes_through_unopened() {
     assert!(fake.seen.lock().unwrap().is_empty());
 }
 
+mod pieces;
 mod real;
 
 #[cfg(target_os = "linux")]

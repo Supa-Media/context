@@ -218,6 +218,74 @@ fn a_conversation_is_forgotten_a_week_after_its_last_box() {
     assert!(!homes.join("run_3").exists());
 }
 
+// Seen on the first server: after a restart mid-run, all the run had written stayed for a week.
+#[test]
+fn a_start_deletes_what_a_run_cut_off_by_a_restart_left() {
+    let (_d, state) = state();
+    let homes = homes(&state);
+    for (run, session) in [("run_1", "s-1"), ("run_2", "s-2"), ("run_3", "s-3")] {
+        let one = opened(&state, json!({ "runId": run }));
+        std::fs::create_dir_all(one.folder.join("home/.claude/projects")).unwrap();
+        std::fs::write(one.folder.join("home/work/code"), "x").unwrap();
+        std::fs::write(one.folder.join("tmp/notes"), "x").unwrap();
+        one.keep(session);
+        if run == "run_2" {
+            only_the_conversation(&one.folder);
+        }
+    }
+    let going = opened(&state, json!({ "runId": "run_4", "resumeSession": "s-3" }));
+    std::fs::write(going.folder.join("home/work/new"), "x").unwrap();
+    let closed = std::fs::metadata(homes.join("run_2")).unwrap();
+    finish_closing(&homes);
+
+    assert!(!homes.join("run_1/tmp").exists());
+    assert!(!homes.join("run_1/home/work").exists());
+    let home = home_of(&state, "s-1").expect("its conversation is still found");
+    assert!(home.join("home/.claude/projects").is_dir());
+    // A closed one keeps its age, and one in use keeps its files.
+    let after = std::fs::metadata(homes.join("run_2")).unwrap();
+    assert_eq!(after.modified().unwrap(), closed.modified().unwrap());
+    assert!(going.folder.join("home/work/new").exists());
+    assert!(homes.join("sessions/s-1").is_file());
+}
+
+// Threat: "podman can't end an old box, and its files are deleted under it".
+#[tokio::test]
+async fn nothing_is_deleted_while_an_old_box_may_still_be_there() {
+    let (d, state) = state();
+    let one = opened(&state, json!({}));
+    std::fs::write(one.folder.join("home/work/code"), "x").unwrap();
+    let code = one.folder.join("home/work/code");
+    let podman = d.path().join("podman");
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman.clone()));
+    drop(one);
+    for (what, does, stays) in [
+        ("no podman at all", None, true),
+        ("it fails", Some("exit 1"), true),
+        (
+            "one is left",
+            Some("[ $1 = ps ] && echo 0123abcd; exit 0"),
+            true,
+        ),
+        (
+            "one is left after an error",
+            Some("[ $1 = ps ] && echo 0123abcd || exit 1"),
+            true,
+        ),
+        ("it can't list them", Some("[ $1 != ps ]"), true),
+        ("none is left", Some("exit 0"), false),
+    ] {
+        if let Some(does) = does {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
+            std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        sweep(&state, true).await;
+        assert_eq!(code.exists(), stays, "{what}");
+    }
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+}
+
 #[test]
 fn a_build_that_keeps_failing_is_tried_less_and_less_often() {
     let minutes = [0, 1, 2, 3, 4, 5, 6, 7, 99].map(|failed| until_next_try(failed).as_secs() / 60);
