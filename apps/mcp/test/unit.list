@@ -8,6 +8,7 @@ test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/payOwnTurn.test.mjs
 test/payOnePayment.test.mjs
+test/payUsedLately.test.mjs
 test/groupPayAsker.test.mjs
 test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
@@ -340,6 +341,7 @@ test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
 test/wordIndexKeepsChunks.test.mjs
+test/wordIndexUnheldCount.test.mjs
 test/workspaceMeaningIndex.test.mjs
 test/meaningKeepsPassages.test.mjs
 test/workspaceIndexBuild.test.mjs
@@ -375,13 +377,17 @@ test/machineService.test.mjs
 test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs
+test/machineRunShares.test.mjs
 test/machineApp.test.mjs
 test/machineWhen.test.mjs
 test/machineBots.test.mjs
 test/botOnMachine.test.mjs
+test/botOwnFolder.test.mjs
+test/botOwnFolderRoutes.test.mjs
 test/botOnMachineLost.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
+test/machineNoAnswer.test.mjs
 test/machineNodeRuns.test.mjs
 test/machineBotHelpers.test.mjs
 test/machineTexActions.test.mjs
@@ -391,6 +397,7 @@ test/machineForJobs.test.mjs
 test/machineForTurn.test.mjs
 test/directoryEndpoint.test.mjs
 test/chatgptParity.test.mjs
+test/chatgptSecrets.test.mjs
 test/searchDates.test.mjs
 test/conflictNoHistoryLoad.test.mjs
 test/generatedInObject.test.mjs
@@ -398,7 +405,6 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
-test/heldObject.test.mjs
 test/errorCapture.test.mjs
 test/incidentInboxRepeat.test.mjs
 test/dueTimes.test.mjs
@@ -562,6 +568,7 @@ test/texSession.test.mjs
 test/texNightlyDoor.test.mjs
 test/texWorkerSeals.test.mjs
 test/vaultTypeGroup.test.mjs
+test/vaultTypeOneToOne.test.mjs
 test/texRoutineDoor.test.mjs
 test/texLabCounts.test.mjs
 test/texLabLedger.test.mjs
@@ -732,6 +739,11 @@ test/decisionSweep.test.mjs
 test/decisionWriteback.test.mjs
 test/deliverResume.test.mjs
 test/projectAuthoritySurface.test.mjs
+test/projectHandoff.test.mjs
+test/projectTriage.test.mjs
+test/shareWork.test.mjs
+test/projectLadder.test.mjs
+test/projectLimits.test.mjs
 test/positionCards.test.mjs
 test/authorityParity.test.mjs
 test/decisionDelegation.test.mjs
@@ -850,10 +862,12 @@ test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
+test/serverForAll.test.mjs
 test/boxEnvironment.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
 test/loginCodex.test.mjs
 test/loginGithub.test.mjs
+test/settledReplies.test.mjs
 test/searchSplitFoundation.test.mjs

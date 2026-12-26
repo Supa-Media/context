@@ -9,9 +9,10 @@
  * - `saysUntrusted`: the note's own front matter says it. `read_note` puts the line in its header, which every part
  *   of a read keeps (`tools/notes/read.js`).
  * - `isCodeResult`: a saved code result, by the folder and file name code gives it, or by its front matter where the
- *   text is at hand. A search or grep that shows one carries the mark (`tools/search.js`, `tools/grepNotes.js`).
- *   The path is enough on every route, those that answer from an index without the note's text included, and the
- *   file name still says it after the note is moved.
+ *   text is at hand. A search or grep that shows one carries the mark (`tools/search.js`, `tools/grepNotes.js`), and
+ *   so does the list of comments, which quotes a note's words (`tools/commentsList.js`).
+ * - `CODE_RESULT_TAG`: the mark a word index keeps on each piece of a saved result (`search/d1/project.js`), so an
+ *   answer that never sees the note's text still tells one that was both moved and renamed (`search/d1/query.js`).
  *
  * Search marks saved code results only: captured mail and meetings carry the same front matter, and marking every
  * search that shows one is a wider change than this.
@@ -22,6 +23,12 @@ export const CODE_RESULTS_FOLDER = "tex/code-results/";
 const CODE_RESULT_NAME = /\.code-result\.md$/i;
 /** The line that marks a result or a header as a stranger's words. */
 export const UNTRUSTED_LINE = "trust: untrusted";
+
+/**
+ * The tag a word index files a saved code result under, beside the note's own tags. The `!` keeps it from being a tag
+ * typed in a note's text (`#code-result`); one somebody does write in front matter only marks more, never less.
+ */
+export const CODE_RESULT_TAG = "code-result!";
 
 /** A note's front matter, without its fences, or "" when it has none. */
 function frontMatter(text) {

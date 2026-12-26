@@ -2,10 +2,10 @@
  * The person's yes to a bot's logins on their computer (docs/decisions/app-and-console/computer-logins.md), as three asks
  * of `/app/bots/run`:
  *
- * - `{op: "logins-status", bot}` → `{on, version, approved, changed, approvedAt, environment, hosts, repos}`: the hash of the bot's
+ * - `{op: "logins-status", bot}` → `{on, version, approved, changed, approvedAt, environment, hosts, repos, theirServer?}`: the hash of the bot's
  *   card and environment as they are now, and of whether GitHub is offered there; whether that very version was approved, which of the two changed since an
  *   earlier yes, when that yes was, the websites a login is added for, and the environment's
- *   repositories. Never a login.
+ *   repositories. Never a login. `theirServer` is true when the card names somebody else's server kept for every bot here.
  * - `{op: "logins-approve", bot, version}` → `{ok}`: approves the version the person was shown. One that changed since
  *   is refused, so nobody approves words they did not see.
  * - `{op: "logins-withdraw", bot}` → `{ok}`: takes the yes back, from whatever version. A run that has logins loses them
@@ -19,6 +19,8 @@ import { computerLoginsOn } from "../machines/ownComputers.js";
 import { call } from "../machines/jobCalls.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { LOGIN_VERSION } from "../workspaceStore/loginRuns.js";
+import { keptForAll } from "../workspaceStore/machineRoom.js";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { loginsFor, readForLogins } from "./computerLogins.js";
 
 const OPS = new Set(["logins-status", "logins-approve", "logins-withdraw"]);
@@ -33,6 +35,14 @@ function changedOf(given, now) {
   const [card, environment] = ["card", "environment"].map((part) => given?.[part] !== now[part]);
   if (!card && !environment) return "github";
   return card && !environment ? "card" : environment && !card ? "environment" : "both";
+}
+
+/** Whether the card names a server somebody else keeps for every bot here: its owner could read what a run writes there, and use its logins until it ends. */
+async function onTheirServer(props, owner, { env, workspaceId, callWorkspace }) {
+  const { computer } = botRunner.runSettings(props);
+  if (computer === null || computer === botRunner.ANY_COMPUTER) return false;
+  const found = await callWorkspace(env, workspaceId, "ws.machine.get", { id: computer });
+  return found?.ok === true && found.machine.ownerId !== owner && keptForAll(found.machine);
 }
 
 /** `card` is the asking person's own; `person` says the ask came from them, in the app. */
@@ -57,8 +67,10 @@ export async function loginsAct(ask, store, session, env, card, { person, comput
     if (kept?.ok !== true) return refused(BUSY);
     const logins = await loginsFor(store, read.environment, env, list === undefined ? {} : { list }).catch(() => undefined);
     if (logins === undefined) return refused(BUSY);
+    const theirs = await onTheirServer(read.props, owner, { env, workspaceId, callWorkspace }).catch(() => null);
+    if (theirs === null) return refused(BUSY);
     const approved = kept.version === read.version;
-    return [{ on: true, version: read.version, approved, changed: approved || typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts), approvedAt: Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, hosts: logins?.hosts ?? [], repos: read.environment?.repos ?? [] }, 200];
+    return [{ on: true, version: read.version, approved, changed: approved || typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts), approvedAt: Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, hosts: logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(theirs ? { theirServer: true } : {}) }, 200];
   }
   if (read.version !== ask.version) return refused("The bot's card or its environment changed since you opened this. Look at it again, then approve.");
   const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts }).catch(() => null);

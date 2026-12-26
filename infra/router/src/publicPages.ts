@@ -69,9 +69,9 @@ export const SITEMAP_XML =
   `</urlset>\n`;
 
 export const SHARED_MEMORY_TITLE =
-  "Shared AI memory across ChatGPT, Claude, and Cursor, backed by notes you own | Context.LC";
+  "Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC";
 export const SHARED_MEMORY_DESCRIPTION =
-  "Share memory between ChatGPT, Claude, Cursor, and other MCP-compatible clients with Context.LC. " +
+  "Share memory between ChatGPT, Claude, Grok Build (formerly Cursor), and other MCP-compatible clients with Context.LC. " +
   "The same plain Markdown notes stay in files you own.";
 export const SHARED_MEMORY_H1 = "Shared AI memory, backed by notes you own";
 
@@ -86,7 +86,8 @@ export const SHARED_MEMORY_FAQ: readonly FaqEntry[] = [
   {
     question: "Can ChatGPT and Claude share the same memory?",
     answer:
-      `Yes. Connect both to ${MCP_ENDPOINT} and sign in to the same Context account. ` +
+      "Yes, if your ChatGPT plan can add a custom MCP server. OpenAI's help page lists that only for Business and " +
+      `Enterprise/Edu, and an admin or owner may need to add it. Connect both to ${MCP_ENDPOINT} and sign in to the same Context account. ` +
       "Both then read and write the same notes.",
   },
   {
@@ -96,10 +97,10 @@ export const SHARED_MEMORY_FAQ: readonly FaqEntry[] = [
       "so there is no API key to paste.",
   },
   {
-    question: "Does it work with Claude Code and Cursor?",
+    question: "Does it work with Claude Code and Grok Build (formerly Cursor)?",
     answer:
       `Any client that can add a remote MCP server can connect. In Claude Code, run ${CLAUDE_CODE_ADD}, then /mcp to sign in. ` +
-      "In Cursor, add the same server address.",
+      "In Grok Build, add the same server address.",
   },
   {
     question: "Where are my notes stored?",
@@ -114,7 +115,7 @@ export const SHARED_MEMORY_FAQ: readonly FaqEntry[] = [
 /** The page's prose, as markdown. The FAQ section is built from SHARED_MEMORY_FAQ. */
 export const SHARED_MEMORY_MARKDOWN = `# ${SHARED_MEMORY_H1}
 
-Context.LC is shared Markdown notes for people, groups, and the AI tools they use. ChatGPT, Claude, Cursor, and other MCP-compatible clients read and write the same notes, instead of keeping a separate memory inside each assistant.
+Context.LC is shared Markdown notes for people, groups, and the AI tools they use. ChatGPT (on plans that allow custom servers), Claude, Grok Build (formerly Cursor), and other MCP-compatible clients read and write the same notes, instead of keeping a separate memory inside each assistant.
 
 ## How Context gives AI tools shared memory
 
@@ -122,13 +123,13 @@ The memory is plain Markdown notes. An AI client connects over MCP at \`${MCP_EN
 
 ## Share memory between ChatGPT and Claude
 
-Add \`${MCP_ENDPOINT}\` as a custom connector in each client and sign in to the same Context account. A decision saved from one chat is there in the other. The Claude steps are in [Set up Context in Claude](/claude).
+Add \`${MCP_ENDPOINT}\` as a custom connector in each client and sign in to the same Context account. A decision saved from one chat is there in the other. In ChatGPT, OpenAI's help page lists custom servers only for Business and Enterprise/Edu. The Claude steps are in [Set up Context in Claude](/claude).
 
 ## An MCP memory server in files you own
 
 Context is a remote MCP server. The notes behind it are plain Markdown files in storage you own, not rows in a database only one assistant can read. Each client you connect signs in on its own, and one connection reaches every workspace your account belongs to, addressed as \`@name\`.
 
-## Persistent context across Claude Code and Cursor
+## Persistent context across Claude Code and Grok Build (formerly Cursor)
 
 A coding session can read the notes a chat wrote, and save what it decided for the next session. In Claude Code:
 
@@ -136,7 +137,7 @@ A coding session can read the notes a chat wrote, and save what it decided for t
 ${CLAUDE_CODE_ADD}
 \`\`\`
 
-Then run \`/mcp\` and sign in. In Cursor, add the same server address as a remote MCP server.
+Then run \`/mcp\` and sign in. In Grok Build (formerly Cursor), add the same server address as a remote MCP server.
 
 ## What stays true
 
@@ -173,7 +174,7 @@ const SHARED_MEMORY_JSON_LD = {
 
 export const MCP_PAGE_TITLE = "Connect to Context.LC over MCP";
 export const MCP_PAGE_DESCRIPTION =
-  `Connect ChatGPT, Claude, Cursor, or another MCP client to Context.LC. MCP endpoint: ${MCP_ENDPOINT}. ` +
+  `Connect ChatGPT, Claude, Grok Build (formerly Cursor), or another MCP client to Context.LC. MCP endpoint: ${MCP_ENDPOINT}. ` +
   "Streamable HTTP, OAuth sign-in, no API key.";
 
 /**
@@ -190,7 +191,7 @@ Guides: [Set up Context in Claude](${ORIGIN}/claude), [Set up Context in Grok Bo
 
 ## What this is
 
-Context.LC is shared Markdown notes for people, groups, and the AI tools they use. It is a remote MCP server: ChatGPT, Claude, Cursor, and other MCP-compatible clients connect to the endpoint above and read and write the same notes.
+Context.LC is shared Markdown notes for people, groups, and the AI tools they use. It is a remote MCP server: ChatGPT (on plans that allow custom servers), Claude, Grok Build (formerly Cursor), and other MCP-compatible clients connect to the endpoint above and read and write the same notes.
 
 ## Add it to a client
 

@@ -153,6 +153,7 @@ function machineOf(raw: unknown, now: number, chats: { keys: string[]; names: Ma
     canAway: m.canAway,
     canBots: m.canBots,
     dedicated: m.dedicated,
+    canKeepAll: m.canKeepAll,
     // Whose it is: the gateway's word when it says, else its owner against the reader. Unknown reads as theirs,
     // and the gateway still refuses anyone else's change to `bots`.
     ...(m.mine === false || (m.mine !== true && chats.selfId !== undefined && ownerId !== "" && ownerId !== chats.selfId) ? { mine: false } : {}),

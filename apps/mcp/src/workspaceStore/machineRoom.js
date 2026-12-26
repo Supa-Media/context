@@ -24,20 +24,40 @@ const MOST_TURNS = 8;
  */
 export const pairedByService = (machine) => machine?.service === true;
 
+/** Whether every run there has a box of its own, kept to its size: a server (server-boxes.md), never somebody's laptop. */
+export const boxesRuns = (machine) => pairedByService(machine) && machine.facts?.sizedRuns === true && machine.facts.environments === true;
+
+/** Whether a server is kept for every bot of its workspace: its owner said both, and each run there has its own box. */
+export const keptForAll = (machine) => boxesRuns(machine) && machine.dedicated === true && machine.bots === "workspace";
+
 /**
- * Whether a computer is only for `ownerId`'s own bots: its owner said so, it is that same person's, and it is lent to
- * nobody. Read from this row alone, never from what a runner says of itself later.
+ * Whether a computer is kept for bots and `ownerId`'s are among them: that same person's, lent to nobody; or a server
+ * kept for the whole workspace's. The mark is its owner's, from this row alone. What a runner says of its boxes can only
+ * take the second away.
  */
-export const dedicatedTo = (machine, ownerId) => pairedByService(machine) && machine.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId;
+export const dedicatedTo = (machine, ownerId) => keptForAll(machine) || (pairedByService(machine) && machine.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId);
+
+/**
+ * Whether these settings may be kept for bots: its owner's own, or every bot here on a server that gives each run a box.
+ * The second is said for the whole workspace, never carried over from a yes that was for the owner's own.
+ */
+export const mayKeep = (given, base) => {
+  const bots = given.bots ?? base.bots;
+  if (bots !== "workspace") return bots === "mine";
+  return boxesRuns(base) && (given.dedicated === true || base.bots === "workspace");
+};
+
+/** Whether a bot of `ownerId`'s works there as the owner's own do: theirs, or any on a server kept for all of them. */
+export const worksAsOwn = (machine, ownerId) => machine?.ownerId === ownerId || keptForAll(machine);
 
 /**
  * What a computer's row says of being kept. `kept` only while it is lent to nobody else: lending it to a chat or to every
- * bot turns it off, and it stays off. `loginEnvironment` is the one environment whose bots run there, from its first
+ * bot turns it off, and it stays off until its owner says it again (a server may be kept for every bot). `loginEnvironment` is the one environment whose bots run there, from its first
  * login run (`machines.js` `start`); it goes with the mark, and is never a setting.
  */
 export const keptOf = ({ loginEnvironment }, kept) => (kept ? { dedicated: true, ...(typeof loginEnvironment === "string" ? { loginEnvironment } : {}) } : {});
 
-/** Whether room there is counted by memory: only for its owner's bots, and its memory is known. */
+/** Whether room there is counted by memory: only on one kept for bots, and its memory is known. */
 export const countedByMemory = (machine) => dedicatedTo(machine, machine?.ownerId) && Number.isSafeInteger(machine.facts?.memoryMb) && machine.facts.memoryMb > 0;
 
 /** The most memory a run may use: a turn is always light, and one that doesn't say is heavy. */

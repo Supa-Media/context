@@ -33,7 +33,7 @@ export function readOnlyAt(held, path) {
 
 /** The refusal a change to a view-only row gets, from the store or a tool. */
 export function readOnlyRow(path) {
-  return Object.assign(new Error(`${path} is shared with this chat to view only, so it can't be changed from here.`), {
+  return Object.assign(new Error(`${path} can only be read by this connection, so it can't be changed from here.`), {
     code: "READ_ONLY_ROW",
   });
 }

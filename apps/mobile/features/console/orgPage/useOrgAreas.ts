@@ -4,6 +4,7 @@
  * is made per box. Only an area whose metric is no workspace metric's name has its own `metrics.csv` read.
  */
 import { useCallback, useMemo } from "react";
+import type { MetricNote } from "../files/data/metrics";
 import type { Listings } from "../files/data/useDataWorkspace";
 import { areaReading, workspaceMetricFor } from "../files/folderPage/areas/areaMetric";
 import { headlineOf, type Headline } from "../files/folderPage/areas/headline";
@@ -18,6 +19,8 @@ import { areasByPosition, areasIn, type AreasByPosition } from "./orgAreas";
 export interface OrgAreas extends AreasByPosition {
   /** One of an area's metrics as a box draws it. */
   readonly headline: (seat: Seat, metric: Metric) => Headline | null;
+  /** Every metric note of the workspace, for what an area's metric is worked out from; absent in a fixture. */
+  readonly metrics?: readonly MetricNote[];
 }
 
 const NO_NOTES: readonly ListNote[] = [];
@@ -44,5 +47,5 @@ export function useOrgAreas(positions: readonly Position[], root: string, notes:
     (seat: Seat, metric: Metric) => headlineOf({ ...seat, metrics: [metric] }, areaReading(metric, workspace, readings.get(seat.folder))),
     [workspace, readings],
   );
-  return useMemo(() => (notes === null ? null : { ...placed, headline }), [notes, placed, headline]);
+  return useMemo(() => (notes === null ? null : { ...placed, headline, metrics }), [notes, placed, headline, metrics]);
 }

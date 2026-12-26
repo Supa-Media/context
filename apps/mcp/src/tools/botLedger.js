@@ -7,14 +7,13 @@
  * Tex, nor a group's, whatever it asks.
  *
  * `open` answers `{methods: ["append", "read"], keeps: true}`, or `{methods: null, keeps: false}` where the bot has no
- * store here: `bots.on-tex` is off for its person, this deployment binds none, or the workspace's notes are not in its
+ * store here: this deployment binds none, or the workspace's notes are not in its
  * object. Two chats are kept: what was said, and its threads.
  */
 
 import { ONE_TO_ONE_CHAT } from "../../../../packages/shared/src/texContract/chatLedger.cjs";
 import { THREADS_SUFFIX } from "../../../../packages/shared/src/texContract/threadsFold.cjs";
 import { botOfClient } from "../botRunner/runClient.js";
-import { flagOn } from "../flags.js";
 import { objectReader } from "../store/objectLookup.js";
 import { speakersOf } from "./notes/botCards.js";
 
@@ -33,7 +32,7 @@ export const isBotChat = (chat) => CHATS.includes(chat);
 /** The running bot's own ledger, or null where it has none here. */
 export async function botLedgerOf(store, session) {
   const bot = runningBot(session);
-  if (bot === null || !flagOn(session, "bots.on-tex") || typeof store?.botLedger !== "function") return null;
+  if (bot === null || typeof store?.botLedger !== "function") return null;
   const reader = objectReader(store.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || typeof reader.client.botStores?.open !== "function") return null;
   const answer = await reader.client.botStores.open({ ...reader.judged, bot, handles: speakersOf(store) });

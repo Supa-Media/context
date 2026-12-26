@@ -275,7 +275,7 @@ same `transcribeChunk` with the same chunk id, offset and duration.
   so a recorder still running behind a sign-out writes nothing and a write the
   sign-out overtook is taken back. **And the person is asked first**: the
   sign-out question counts meetings with audio on the phone
-  (`unsentMeetingAudio`) beside unsent note edits and says *"1 meeting's audio
+  (`signOutLosses`) beside unsent note edits and says *"1 meeting's audio
   has not been transcribed yet — signing out deletes it from this phone"*;
   without it, sign-out was a silent way to lose exactly what the spool exists to
   keep. `asks first, naming the meeting whose audio would be deleted`

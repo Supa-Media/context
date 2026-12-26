@@ -18,8 +18,8 @@ import { flagOn } from "../flags.js";
  *   secret is never in `env`.
  *   `helper: true` asks for the box of a bot that runs on Tex, for the helpers Tex starts in it, and nothing else does.
  * - `POST /runner/end` `{workspaceId, bot, owner, grants?}` → `{ok}`: the run's grants expire now. `grants` are the
- *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. The control
- *   plane decides whether each run has its own (`bots.grant-per-run`); if not, or with no `grants`, all the bot's end.
+ *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. With
+ *   no `grants`, all the bot's end.
  * - `POST /runner/spend` `{workspaceId, bot, owner, usd, key}` → `{ok}`: what a helper's box spent since its last report,
  *   counted with what the bot spends on Tex (`spend.js`). `ok: false` was not counted; the same `key` counts once.
  * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
@@ -43,12 +43,14 @@ import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
 import { attachLinkCalls } from "../http/routing.js";
+import { ownFoldersOf } from "../privacy/engine.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
 import { keepState, MAX_STATE_BODY_BYTES, RUNNER_STATE_PATH } from "./state.js";
 import { runnerCard } from "./cards.js";
+import { mayHaveReadOwnFolder, ownFolderOfRun } from "./ownFolder.js";
 import { noticeToManager, noticeToPerson } from "./notices.js";
 import { unifiedInbox } from "./unified.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
@@ -385,10 +387,10 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
       throw error;
     }
   };
-  try {
-    session = await resolve(grant.accessToken, null, watched);
-    if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return { skipped: end("wrong workspace") };
-    if (where.helper === true && helperOfClient(session.actorClientId) !== body.bot) return { skipped: end("not marked") };
+  const open = async (ownFolder) => {
+    session = await resolve(grant.accessToken, null, watched, null, { ownFolder });
+    if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return "wrong workspace";
+    if (where.helper === true && helperOfClient(session.actorClientId) !== body.bot) return "not marked";
     store = await openStore(session, env, controlPlane);
     // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
     // front matter can be read, and every bot reads as no one's.
@@ -397,6 +399,11 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
     // The control plane minted this grant for `owner` and no one else, so that handle is the session's person. A session
     // the person object resolves carries no personal workspace to read the name from, and without it no card is theirs.
     if (store.actor.name === null) store.actor.name = `@${owner}`;
+    return null;
+  };
+  try {
+    const wrong = await open(true);
+    if (wrong !== null) return { skipped: end(wrong) };
   } catch (error) {
     return { skipped: end(passing(unanswered ?? error) ? "workspace busy" : "no session") };
   }
@@ -415,8 +422,29 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
     // A card that could not be read (a busy workspace object) is not another person's: the run waits and tries again.
     return { skipped: end(threw ? "workspace busy" : "not their bot") };
   }
+  // Whether it reads what is private in its bot's own folder (`ownFolder.js`): decided here, by the card that starts it.
+  const own = await ownFolderOfRun({ store, session, card, until: grant.expiresAt });
+  if (own.refused) {
+    log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: own.refused });
+    return { skipped: end(own.refused === "own_unread" ? "workspace busy" : "not their bot") };
+  }
+  if (!own.holds && ownFoldersOf(session.grantedGroups).length > 0) {
+    try {
+      const wrong = await open(false);
+      if (wrong !== null) return { skipped: end(wrong) };
+    } catch (error) {
+      return { skipped: end(passing(unanswered ?? error) ? "workspace busy" : "no session") };
+    }
+  }
   return { grant, mine, store, session, card, end };
 }
+
+/** A run's events with what each tool answered left out: which tools it used, and which failed, stay. */
+const withoutResults = (events) => (Array.isArray(events) ? events.map((event) => (event?.who === "tool" ? { ...event, result: "" } : event)) : []);
+
+/** A run's diagnostics with its helpers' own error output left out: how many ran and how many failed stay. */
+const withoutHelperOutput = (diagnostics) =>
+  diagnostics?.helpers && typeof diagnostics.helpers === "object" ? { ...diagnostics, helpers: { ...diagnostics.helpers, failures: undefined, toolFailures: undefined } } : diagnostics;
 
 /**
  * The run's transcript, scrubbed (again) and written as the bot beside its card. The path comes from the card, never
@@ -427,6 +455,9 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
   const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
   const path = sessionPathOf(card.path, startedAt);
   if (path === null) return end("no folder");
+  // The transcript is read by everyone the card's folder is shared with, and what a tool answered, or a helper's own
+  // error output, may quote a private note.
+  const quiet = await mayHaveReadOwnFolder({ store, session, bot: body.bot });
   const content = transcriptMarkdown({
     botName: card.name,
     harness: typeof body.harness === "string" ? body.harness : "claude-code",
@@ -434,10 +465,10 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
     startedAt,
     endedAt: Number.isFinite(body.endedAt) ? body.endedAt : Date.now(),
     exit: Number.isInteger(body.exit) ? body.exit : null,
-    diagnostics: body.diagnostics,
-    sessionDiagnostics: flagOn(session, "runner.session-diagnostics"),
+    diagnostics: quiet ? withoutHelperOutput(body.diagnostics) : body.diagnostics,
+    sessionDiagnostics: !quiet && flagOn(session, "runner.session-diagnostics"),
     asks: Array.isArray(body.asks) ? body.asks.slice(0, 100) : [],
-    events: Array.isArray(body.events) ? body.events : [],
+    events: quiet ? withoutResults(body.events) : Array.isArray(body.events) ? body.events : [],
   });
   let saved = false;
   try {

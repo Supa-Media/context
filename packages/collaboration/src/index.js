@@ -18,25 +18,37 @@ import { eraseDocument as erase } from "./erase.js";
 import { purgeHistory as purge } from "./purgeHistory.js";
 import { firstSavedAt, noteVersions as versions } from "./history.js";
 import { noteOfDocument as documentNote, pathHeadLive, scoped } from "./address.js";
+import { CollaborationError, fail, supported } from "./storage.js";
 import { fileHeadsByNote as fileHeads } from "./backfill.js";
 
 /** `entry` with its store argument scoped to one operation. */
 const scopedEntry = (entry) => (store, ...rest) => entry(scoped(store), ...rest);
 
+/**
+ * An entry that changes a note's document or its history, refused before anything is written where the store says its
+ * caller only reads the note (`readOnlyAt`): the engine's records sit under their own keys, which no path rule covers.
+ */
+const writingEntry = (entry) => (store, path, ...rest) => {
+  if (typeof store?.readOnlyAt === "function" && [path, rest[0]].some((at) => typeof at === "string" && store.readOnlyAt(at))) {
+    return Promise.reject(fail("READ_ONLY_ROW", "this note can only be read by this connection, so it can't be changed from here"));
+  }
+  return entry(scoped(store), path, ...rest);
+};
+
 export { eligible } from "./eligibility.js";
-export { CollaborationError, supported } from "./storage.js";
+export { CollaborationError, supported };
 export const readDocument = scopedEntry(read);
 export const readDocumentIfStarted = scopedEntry(readIfStarted);
 export const documentStarted = scopedEntry(started);
-export const commitUpdate = scopedEntry(commit);
-export const replaceText = scopedEntry(replace);
-export const sealDocument = scopedEntry(seal);
-export const moveDocument = scopedEntry(move);
-export const tombstoneDocument = scopedEntry(tombstone);
-export const restoreDocument = scopedEntry(restore);
-export const renameDocument = scopedEntry(rename);
-export const eraseDocument = scopedEntry(erase);
-export const purgeHistory = scopedEntry(purge);
+export const commitUpdate = writingEntry(commit);
+export const replaceText = writingEntry(replace);
+export const sealDocument = writingEntry(seal);
+export const moveDocument = writingEntry(move);
+export const tombstoneDocument = writingEntry(tombstone);
+export const restoreDocument = writingEntry(restore);
+export const renameDocument = writingEntry(rename);
+export const eraseDocument = writingEntry(erase);
+export const purgeHistory = writingEntry(purge);
 /** A note's recent versions as text, newest first, or `null` when it has no document yet (`history.js`). */
 export const noteVersions = scopedEntry(versions);
 /** The earliest save time a note's history keeps, without rebuilding versions (`history.js`). */

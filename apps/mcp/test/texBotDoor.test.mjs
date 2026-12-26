@@ -189,20 +189,17 @@ test("one more run's grant is minted for the caller's own bot, named by its hash
   }
 });
 
-test("no grant is minted for a bot Tex does not run, or while either flag is off", async () => {
+test("no grant is minted for a bot Tex does not run", async () => {
   const cases = [
-    ["not on tex", { system: "runner" }, FLAGS],
-    ["not on tex", { system: null }, FLAGS],
-    ["not on tex", { system: "Texas" }, FLAGS],
-    ["paused", { paused: "true" }, FLAGS],
-    ["off", {}, FLAGS.filter((flag) => flag !== "bots.on-tex")],
-    ["off", {}, FLAGS.filter((flag) => flag !== "bots.grant-per-run")],
-    ["off", {}, []],
+    ["not on tex", { system: "runner" }],
+    ["not on tex", { system: null }],
+    ["not on tex", { system: "Texas" }],
+    ["paused", { paused: "true" }],
   ];
-  for (const [why, lines, flags] of cases) {
+  for (const [why, lines] of cases) {
     forgetPlaces();
     const w = await world({ notes: { "bots/nora/ledger/about.md": card(lines) } });
-    const session = sessionOf({ flags });
+    const session = sessionOf();
     const d = door({ store: w.as(session) });
     const result = await texBotAction(w.as(session), session, { op: "grant", bot: "ledger" }, d.door, d.deps);
     assert.deepEqual([result.isError, result.structuredContent.why], [true, why], JSON.stringify(lines));

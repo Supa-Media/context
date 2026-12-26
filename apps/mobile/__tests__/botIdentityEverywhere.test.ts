@@ -52,7 +52,7 @@ describe("comments", () => {
   });
 
   test("app names are recognised, bots and people are not", () => {
-    for (const app of ["Claude", "claude-code", "Cursor", "Codex CLI", "ChatGPT", "VS Code", "Gemini CLI", "@nora's agent"]) expect(isAppName(app)).toBe(true);
+    for (const app of ["Claude", "claude-code", "Cursor", "Grok Build", "Codex CLI", "ChatGPT", "VS Code", "Gemini CLI", "@nora's agent"]) expect(isAppName(app)).toBe(true);
     for (const who of ["Finance", "Grok Bot", "@nora", "Tex", "Claude via Grok Bot"]) expect(isAppName(who)).toBe(false);
     expect(agentShown("Cursor")).toEqual({ kind: "bot", bot: { name: "An agent", src: null } });
   });

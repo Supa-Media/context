@@ -129,6 +129,8 @@ export interface Machine {
   canAway: boolean;
   /** Its runner can run a bot. */
   canBots: boolean;
+  /** A server that gives each run a box of its own, so it can be kept for every bot here (server-boxes.md). */
+  canKeepAll?: boolean;
   /** Only for its owner's bots, so they may bring their repositories and logins (computers.md, "A server only for your bots"). */
   dedicated?: boolean;
   /** The reader's own computer, not one they run as the workspace's owner. Absent reads as theirs. */

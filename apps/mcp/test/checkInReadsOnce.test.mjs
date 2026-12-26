@@ -6,6 +6,7 @@
 //  2. `kept.has(at)` made always false in `once` → "far fewer statements" fails.
 //  3. `kind` left out of the key in `once` → "it holds only" fails.
 //  4. `once: true` never sent by `botCheck.js` → "only with its flag" fails.
+//  6. `readerOf` in `projectLadder.js` made to keep nothing → "projects nobody holds" fails.
 //  5. `waited` and `worked` swapped, in `tripOf` or in `botCheck.js` → "waiting and work are not mixed up" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -127,6 +128,21 @@ test("the same answer, in far fewer statements", { skip }, async () => {
   const anvil = await check("anvil", true);
   assert.equal(anvil.answer.items.length, 16);
   assert.equal(anvil.answer.forPeople?.[0]?.asks.length, 8, "and the asks of the person it assists");
+});
+
+test("projects nobody holds cost one permission lookup a person, not one each", { skip }, async () => {
+  const { put, check } = await office();
+  const lookups = async () => (await check("forge", false)).statements.filter((query) => query.startsWith("SELECT user_id FROM ws_comment_people WHERE handle = ?")).length;
+  const add = async (from, to) => {
+    for (let index = from; index < to; index++) await put(`projects/free${index}/about.md`, `---\ntitle: F${index}\nstatus: backlog\nowner: forge\n---\n# F${index}`);
+  };
+  const none = await lookups();
+  await add(0, 1);
+  const one = await lookups();
+  assert.ok(one > none, "the first is judged against its owner's person");
+  await add(1, 20);
+  assert.equal(await lookups(), one);
+  assert.equal((await check("forge", false)).answer.projects.filter((project) => project.unassigned).length, 20);
 });
 
 test("a check-in writes nothing it reads once", { skip }, async () => {

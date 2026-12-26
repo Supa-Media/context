@@ -8,8 +8,9 @@
  *
  * WHO MAY SPEND ONE. The workspace object says whether this is a live run of this computer, started from the version
  * its person approved (`workspaceStore/loginRuns.js`), and the run's own grant must resolve to that person and that
- * bot. The vault opens only what that person saved. While an answer streams, the object is asked again and the answer
- * cut once the run is over or the computer's mark is gone.
+ * bot. The vault opens only what that person saved. While an answer streams, the object is asked without a break and the
+ * answer cut within a second or two of the run's end, the computer's mark going or the person taking their yes back. A
+ * cut says so: an event stream ends with an error event, and an answer of a known length comes up short of it.
  *
  * WHAT IS KEPT. Nothing that passes: no address, header, body or answer is written or logged. The log has ids, which
  * kind of login, how it ended and the website's status. The address comes in a header named so that Cloudflare's own
@@ -26,6 +27,7 @@ import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
 import { botSpentHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
 import { call } from "../machines/jobCalls.js";
 import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
+import { MAX_LIVE_WAIT_MS } from "../workspaceStore/loginRuns.js";
 import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
 import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
 import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
@@ -34,13 +36,20 @@ import { countedBody } from "./planUsage.js";
 
 export const LOGIN_OUT_PATH = "/machines/out";
 const STATE = "x-context-out";
+const ENDING = "x-context-ending";
+const PIECES = "pieces";
 const MAX_ADDRESS = 8192;
 /** A sign-in's request is held, since it may be sent on a second one, at Anthropic's own ceiling; any other body is streamed through. */
 const MAX_HELD_BYTES = 32 * 1024 * 1024;
-/** While an answer is on its way, whether the run may still have it is asked this often. */
-const LOOK_AGAIN_MS = 15_000;
-/** Looks in a row that could not be answered before the answer is cut all the same. */
-const MISSES = 2;
+/** While an answer is on its way, the object is asked whether the run may still have it, this long after the last answer. */
+const LOOK_AGAIN_MS = 1000;
+/** With nobody able to say for this long on top of the longest wait for an answer, the answer is cut all the same. */
+const GIVE_UP_MS = 20_000;
+/** The last of an event stream that was cut, in the shape Claude and OpenAI end one with an error. */
+const CUT_EVENT = (() => {
+  const message = "Context stopped this answer: this run may not use the login any more.";
+  return new TextEncoder().encode(`\n\nevent: error\ndata: ${JSON.stringify({ type: "error", error: { type: "permission_error", message }, message })}\n\n`);
+})();
 
 const STATUS = { unauthorized: 401, unknown_run: 403, not_allowed: 403, no_login: 409, over_limit: 409, login_in_answer: 502, unreachable: 502, busy: 503 };
 const refused = (error) => Response.json({ error }, { status: STATUS[error], headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
@@ -153,7 +162,8 @@ const spendHere = (env, workspaceId, { owner, bot }) => ({
 
 /** `/machines/out`, any method. */
 export async function handleLoginOut(request, env, deps = {}) {
-  const { fetcher = (...args) => fetch(...args), resolve = resolveSession, codexOut = codexWayOut(env), openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now, lookAgainMs = LOOK_AGAIN_MS } = deps;
+  const { fetcher = (...args) => fetch(...args), resolve = resolveSession, codexOut = codexWayOut(env), openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now } = deps;
+  const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS } = deps;
   const ask = askOf(request);
   if (ask === null) return refused("unauthorized");
   const controlPlane = deps.controlPlane ?? createControlPlane(env);
@@ -186,7 +196,7 @@ export async function handleLoginOut(request, env, deps = {}) {
     const model = [CLAUDE_HOST, OPENAI_HOST, CHATGPT_HOST].includes(url.hostname);
     const spend = model ? spendOf(env, workspaceId, run) : null;
     if (spend !== null && (await spend.over())) return refused("over_limit");
-    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, lookAgainMs });
+    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
   } catch {
     // What went wrong could quote the request or a login.
     log({ ...where, outcome: "failed" });
@@ -195,32 +205,72 @@ export async function handleLoginOut(request, env, deps = {}) {
 }
 
 /** Watches the run while its request is out: `signal` ends the request once the run may not have the answer any more. */
-function watching({ env, where, run, callWorkspace, now, lookAgainMs, request }) {
+function watching({ env, where, run, callWorkspace, now, lookAgainMs, liveWaitMs, giveUpMs, request }) {
   const controller = new AbortController();
-  let missed = 0;
-  let looking = false;
+  let over = false;
+  let next = null;
+  let silence = null;
   const stop = () => {
-    clearInterval(timer);
-    clearTimeout(end);
+    over = true;
+    for (const timer of [next, silence, end]) clearTimeout(timer);
     request.signal?.removeEventListener("abort", cut);
   };
   const cut = () => {
     stop();
     controller.abort();
   };
-  const look = async () => {
-    if (looking) return;
-    looking = true;
-    const answer = await callWorkspace(env, where.workspaceId, "ws.machine.logins", { act: "live", machineId: where.machineId, runId: where.runId }).catch(() => null);
-    looking = false;
-    missed = typeof answer?.ok === "boolean" ? 0 : missed + 1;
-    if (answer?.ok === false || missed >= MISSES) cut();
+  const heard = () => {
+    clearTimeout(silence);
+    silence = setTimeout(cut, liveWaitMs + giveUpMs);
   };
-  const timer = setInterval(() => void look(), lookAgainMs);
+  // The object holds each question until the answer is no (`loginRuns.js` `live`), so there is always one open.
+  const look = async () => {
+    const answer = await callWorkspace(env, where.workspaceId, "ws.machine.logins", { act: "live", machineId: where.machineId, runId: where.runId, waitMs: liveWaitMs }).catch(() => null);
+    if (over) return;
+    if (answer?.ok === false) return cut();
+    if (answer?.ok === true) heard();
+    next = setTimeout(() => void look(), lookAgainMs);
+  };
   const end = setTimeout(cut, Math.max(0, run.deadline - now()));
+  heard();
+  next = setTimeout(() => void look(), lookAgainMs);
   if (request.signal?.aborted) cut();
   else request.signal?.addEventListener("abort", cut, { once: true });
   return { signal: controller.signal, stop, cut };
+}
+
+/**
+ * `body` under the length the website gave it, so that one cut short comes up short for whoever reads it. As a stream of
+ * no known length, a cut one can look whole by the time it reaches the runner.
+ */
+function ofLength(body, length) {
+  const fixed = new FixedLengthStream(length);
+  void body.pipeTo(fixed.writable).catch(() => null);
+  return fixed.readable;
+}
+
+/**
+ * `body` in pieces, each after its length in four bytes, and a length of nothing once it ended by itself: for an answer
+ * whose website gave no length. The runner (`forwarder/pieces.rs`) takes one without that end for the cut one it is.
+ */
+function inPieces(body) {
+  const reader = body.getReader();
+  return new ReadableStream({
+    async pull(controller) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (!done && value.length === 0) continue;
+        const piece = new Uint8Array(4 + (done ? 0 : value.length));
+        if (!done) {
+          new DataView(piece.buffer).setUint32(0, value.length);
+          piece.set(value, 4);
+        }
+        controller.enqueue(piece);
+        return done ? controller.close() : undefined;
+      }
+    },
+    cancel: async (why) => await reader.cancel(why),
+  });
 }
 
 /** The request's body: none, a sign-in's whole within the ceiling, or the stream as it is; false when it is too long. */
@@ -232,10 +282,10 @@ async function bodyOf(request, url) {
   return bytes.byteLength > MAX_HELD_BYTES ? false : bytes;
 }
 
-async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, lookAgainMs }) {
+async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, times }) {
   const body = await bodyOf(request, url);
   if (body === false) return refused("not_allowed");
-  const watch = watching({ env, where, run, callWorkspace, now, lookAgainMs, request });
+  const watch = watching({ env, where, run, callWorkspace, now, ...times, request });
   let answer;
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
@@ -276,12 +326,21 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
     if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`).catch(() => log({ ...where, outcome: "spend_unwritten" }));
   });
+  const events = /^text\/event-stream\b/i.test(response.headers.get("content-type") ?? "");
   const passed = withoutLogins(counted, spellings, {
+    ...(events ? { last: CUT_EVENT } : {}),
     done: (how) => {
       if (how === "whole") watch.stop();
       else watch.cut();
       if (how === "login" || how === "cut") log({ ...where, kind, outcome: how === "login" ? "login_in_answer" : "cut" });
     },
   });
-  return new Response(passed, { status: response.status, headers });
+  // The length of an answer that came packed is not the length of what is passed on.
+  const length = response.headers.has("content-encoding") ? "" : (response.headers.get("content-length") ?? "");
+  const known = !events && /^[0-9]{1,15}$/.test(length) && typeof FixedLengthStream === "function";
+  if (known) return new Response(ofLength(passed, Number(length)), { status: response.status, headers });
+  // Only a runner that asks for pieces can read them.
+  if (events || request.headers.get(ENDING) !== PIECES) return new Response(passed, { status: response.status, headers });
+  headers.set(ENDING, PIECES);
+  return new Response(inPieces(passed), { status: response.status, headers });
 }

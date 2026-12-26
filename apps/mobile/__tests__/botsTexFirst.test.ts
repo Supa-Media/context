@@ -3,8 +3,8 @@
  */
 
 /**
- * SUPA-367: the bots list under `bots.on-tex`. Tex is first, the reader's bots follow with where each one runs, and a
- * bot Context doesn't run says "Runs elsewhere". With the flag off nothing here is drawn and every row is today's.
+ * SUPA-367: the bots list. Tex is first, the reader's bots follow with where each one runs, and a
+ * bot Context doesn't run says "Runs elsewhere". For a visitor nothing here is drawn.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -98,7 +98,7 @@ describe("where a bot runs", () => {
 });
 
 describe("the bots list", () => {
-  test("flag off: no Tex, no places, and today's heading", async () => {
+  test("a visitor: no Tex, no places, and the plain heading", async () => {
     const container = await list();
     expect(all("bots-tex", container)).toHaveLength(0);
     expect(words(container)).toContain("Yours · @nora");
@@ -107,7 +107,7 @@ describe("the bots list", () => {
     expect(mockOpened).toEqual([]);
   });
 
-  test("flag off: an empty list stays put", async () => {
+  test("a visitor: an empty list stays put", async () => {
     await list({ notes: NOTES.slice(0, 1) });
     expect(mockOpened).toEqual([]);
   });
