@@ -1,0 +1,53 @@
+# Did the deploy make one kind of request read far more database rows? `deploy-production.yml` starts this once
+# everything is live (a `workflow_run` trigger never fires on a run dispatched with GITHUB_TOKEN). It waits for the new
+# version's traffic, then compares 15 minutes with the same request's usual (`scripts/row-read-alarm.mjs`, which holds the
+# limits and why). A jump opens an issue labelled row-read-alarm, or adds to the open one, naming the request, the query
+# and the file; the next clean check closes it. It changes nothing else. Names and code shapes only, never a path, a word
+# or a workspace.
+name: Row Read Alarm
+
+on:
+  workflow_dispatch:
+    inputs:
+      wait:
+        description: "Seconds to wait for the new version's traffic first."
+        required: false
+        default: "1200"
+
+permissions:
+  contents: read
+  issues: write
+
+# One at a time; of the deploys that land while one waits, only the newest is checked next.
+concurrency:
+  group: row-read-alarm
+  cancel-in-progress: false
+
+jobs:
+  alarm:
+    name: Compare rows read with the usual
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Wait for the new version's traffic
+        env:
+          WAIT: ${{ inputs.wait || '1200' }}
+        run: sleep "$WAIT"
+      - name: Compare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          REPORT: report.md
+        run: node scripts/row-read-alarm.mjs
+      - name: Open, add to or close the alarm issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: report.md
+        run: node scripts/row-read-alarm.mjs --issue

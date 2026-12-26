@@ -238,3 +238,16 @@ jobs:
           done
           echo "::error::GitHub refused the site check dispatch 3 times"
           exit 1
+      # Reads production's row counts 20 minutes from now (`row-read-alarm.yml`). A refused start is a warning, never a
+      # failed deploy: everything is already live.
+      - name: Start the row read alarm for this deploy
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for try in 1 2 3; do
+            gh workflow run row-read-alarm.yml --repo "$GH_REPO" --ref main && exit 0
+            sleep $((try * 5))
+          done
+          echo "::warning::GitHub refused the row read alarm dispatch 3 times"
