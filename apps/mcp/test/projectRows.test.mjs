@@ -304,15 +304,15 @@ test("the check counts the table against the notes, and names what differs witho
   const rows = () => w.rows.filesUnder("projects/");
   const deps = { facts: w.facts, textOf: (id) => new TextDecoder().decode(w.objects.get(`notes/${id}.md`).body), updatedAt: (row) => row.at, lifecycleDue: () => null };
   const check = projectRowsCheck(deps);
-  assert.deepEqual(check(rows(), props, T0), { compared: 2, differ: {} });
-  assert.equal(check(rows(), props, T0 + 1), null, "not again so soon");
+  assert.deepEqual(check(rows, props, T0), { compared: 2, differ: {} });
+  assert.equal(check(rows, props, T0 + 1), null, "not again so soon");
   w.sql.exec("UPDATE ws_project_index SET owner = 'Somebody else', next_step = 'x' WHERE id = 'SUPA-7'");
-  assert.deepEqual(projectRowsCheck(deps)(rows(), props, T0), { compared: 2, differ: { owner: 1, next_step: 1 } });
+  assert.deepEqual(projectRowsCheck(deps)(rows, props, T0), { compared: 2, differ: { owner: 1, next_step: 1 } });
   assert.deepEqual(w.facts.projectList({ label: "SUPA", index: "serve" }, everyone).index.tableParity, { same: 1, differ: 1 });
   assert.ok(lines.some((line) => line.includes("project_index_table_parity") && line.includes('"owner":1')));
   assert.ok(!lines.some((line) => line.includes("Forge") || line.includes("Somebody") || line.includes("kitchen")), lines.join("\n"));
   const broken = projectRowsCheck({ ...deps, facts: { projectRows: () => { throw new Error("no"); } } });
-  assert.equal(broken(rows(), props, T0), null);
+  assert.equal(broken(rows, props, T0), null);
 });
 
 test("on a tie the Timeline's step is next, and a step waiting on its own owner waits on nobody", () => {
