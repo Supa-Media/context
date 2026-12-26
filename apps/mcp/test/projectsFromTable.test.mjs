@@ -9,6 +9,9 @@
 //  5. `fromTable` answering `[]` for null → "a table that can't answer" fails.
 //  6. `isProjectAbout` left out of `scan` → "the same stall alerts" fails (one in the backlog is alerted).
 //  7. `lastUpdate` made `() => 0` in `scan` → the same case fails (a step before the last update is late).
+//  8. `mine` not passed on in `fromTable` → "only a bot's own projects are read whole" fails (every row is read).
+//  9. `looked` left out of `roomFor` → the same case fails (another bot's projects take no room).
+// 10. `looked.set(path, readProps(path))` left out of it → the same case fails (one whose row is behind its note).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
@@ -111,6 +114,33 @@ test("the same projects for every bot, and the same ones held", async () => {
   const held = w.stalls.held(NOW);
   assert.ok(held.length >= 6 && held.some((each) => each.triage), JSON.stringify(held));
   assert.deepEqual(held, w.fromNotes(() => w.stalls.held(NOW)));
+});
+
+test("only a bot's own projects are read whole, and room still counts every project", async () => {
+  const w = await world();
+  await w.save("bots/ada/forge/about.md", '---\nholder: forge\nkind: agent\nbot: claude-code\nmail_name: forge\nbelongs_to: "@ada"\nruns_on: cloudflare\nhelper_limit: 20\n---\n# forge');
+  const { projectRows } = w.store.facts;
+  let read = null;
+  w.store.facts.projectRows = function (...asked) {
+    const rows = projectRows.apply(this, asked);
+    // The first is the check-in's own; a comparison of the table with the notes may read it again after.
+    read ??= rows.map((row) => row.path);
+    return rows;
+  };
+  const table = w.stalls.owned("anvil", everyone, NOW);
+  assert.deepEqual(read, table.map((each) => each.path).sort(), "nobody else's row is read");
+  assert.ok(read.length > 0 && read.length < 5, String(read));
+  const { room } = table.find((each) => each.unassigned);
+  assert.ok(room.length > 0);
+  assert.deepEqual(room, w.fromNotes(() => w.stalls.owned("anvil", everyone, NOW)).find((each) => each.unassigned).room);
+  // More held by the other bot, which this one's rows do not say, takes its room.
+  const roomOf = (rows) => rows.find((each) => each.unassigned).room.find((each) => each.bot === "forge")?.room ?? 0;
+  const had = roomOf(table);
+  await w.save("projects/off/about.md", note("status: in progress\nassignee: forge"));
+  assert.equal(roomOf(w.stalls.owned("anvil", everyone, NOW)), had - 1);
+  // A row behind its note is read before it is judged, and counts all the same.
+  w.store.sql.exec("UPDATE ws_project_index SET filled = NULL WHERE key = ?", `notes/${w.ids.get("projects/acting/about.md")}.md`);
+  assert.equal(roomOf(w.stalls.owned("anvil", everyone, NOW)), had - 1);
 });
 
 test("a save is in the next answer", async () => {
