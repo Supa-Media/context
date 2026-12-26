@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runInNewContext } from "node:vm";
 import { FIRST_TOUCH_SCRIPT, withPublicFirstTouch } from "./publicFirstTouch";
-import { firstTouchFromLocation, signupChannelOf } from "@context/shared/src/signupChannel";
+import { firstTouchFromLocation, signupChannelOf } from "../../../packages/shared/src/signupChannel";
 
 function capture(href: string, referrer: string, existing?: string) {
   let stored = existing ?? null;
@@ -21,9 +21,11 @@ describe("public landing first touch", () => {
     expect(capture("https://context.lc/writing", "https://www.google.com/", '{"path":"/invite"}')).toEqual({ path: "/invite" });
     expect(capture("https://context.lc/writing", "https://context.lc/guides")).toEqual({ path: "/writing" });
   });
-  it("counts direct guide and writing landings as search while preserving social and invitations", () => {
-    expect(signupChannelOf(capture("https://context.lc/guides/example", ""))).toBe("search");
-    expect(signupChannelOf(capture("https://context.lc/writing", ""))).toBe("search");
+  it("classifies guide and writing landings by their actual source", () => {
+    expect(signupChannelOf(capture("https://context.lc/guides/example", ""))).toBe("direct");
+    expect(signupChannelOf(capture("https://context.lc/guides/example", "https://news.ycombinator.com/"))).toBe("other");
+    expect(signupChannelOf(capture("https://context.lc/writing", "https://www.google.com/search"))).toBe("search");
+    expect(signupChannelOf(capture("https://context.lc/writing", ""))).toBe("direct");
     expect(signupChannelOf(capture("https://context.lc/guides/example", "https://x.com/post"))).toBe("social");
     expect(signupChannelOf(capture("https://context.lc/guides/example", ""), { invited: true })).toBe("invite");
   });

@@ -265,12 +265,16 @@ async function respond(
       case "robots":
         return robotsResponse(new URL(request.url).hostname);
 
-      case "agent-doc":
-        return agentDocResponse(decision.doc, request.method);
+      case "agent-doc": {
+        const response = agentDocResponse(decision.doc, request.method);
+        return ["agents", "claude", "grokbot"].includes(decision.doc)
+          ? await withPublicFirstTouch(response, request.method)
+          : response;
+      }
 
       case "public-page": {
         const response = publicPageResponse(decision.page, request.method);
-        const isGuide = decision.page === "guides" || (typeof decision.page === "object" && !decision.page.markdown);
+        const isGuide = decision.page === "guides" || decision.page === "shared-ai-memory" || decision.page === "mcp" || (typeof decision.page === "object" && !decision.page.markdown);
         return isGuide ? await withPublicFirstTouch(response, request.method) : response;
       }
 
