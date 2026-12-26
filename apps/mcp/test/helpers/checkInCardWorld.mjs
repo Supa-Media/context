@@ -33,7 +33,7 @@ export const UNFIT = /^This bot's card is encrypted or has a mistake in it, so i
 export const EXCLUSIVE = /managed runner/;
 export const STALE = /^not checked in: this connection is bound as/;
 export const IN = /^(Nothing|FULL)/;
-export const WAYS = ["check", "for"];
+export const WAYS = ["check", "one trip", "for"];
 
 let worlds = 0;
 /** Ada's workspace: `cards` by path, `hidden` paths she can't see, her connection bound as `bound`. */
@@ -84,6 +84,7 @@ export async function world({ cards = {}, hidden = [], bound = [["forge", "Forge
   async function checkIn(way, { asked = "Forge", clientId = "claude", off = false, hold = {} } = {}) {
     ops.length = 0;
     const store = {
+      ...(way === "one trip" ? { orientOneTripCheck: true } : {}),
       ...(off ? { orientCardAnswerOff: true } : {}),
       actor: { name: "@ada", workspaceId: WS, grantId: "g1", clientId },
       objectReading: reading,
