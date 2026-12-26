@@ -14,6 +14,8 @@
 const TRIES = 3;
 
 export function browserGeneration(binding, owner) {
+  // No screenshot Worker bound: there are no Browser Use browsers, so none has a generation to move. Nothing changes.
+  const bound = typeof binding?.fetch === "function";
   async function ask(path) {
     if (typeof binding?.fetch !== "function" || typeof owner !== "string" || owner === "") return null;
     try {
@@ -30,9 +32,10 @@ export function browserGeneration(binding, owner) {
   }
   return {
     /** `{ generation, at }`, or null when it can't be read. */
-    read: () => ask("/browse/generation"),
+    read: () => (bound ? ask("/browse/generation") : { generation: 0, at: 0 }),
     /** Starts the next one and stops the browser: `{ generation, at, closed }`, or null when it did not start. */
     async retire() {
+      if (!bound) return { generation: 0, at: 0, closed: true };
       for (let tries = 0; tries < TRIES; tries += 1) {
         const next = await ask("/browse/retire");
         if (next !== null) return next;
