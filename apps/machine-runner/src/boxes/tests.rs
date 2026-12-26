@@ -236,7 +236,14 @@ fn a_start_deletes_what_a_run_cut_off_by_a_restart_left() {
     let going = opened(&state, json!({ "runId": "run_4", "resumeSession": "s-3" }));
     std::fs::write(going.folder.join("home/work/new"), "x").unwrap();
     let closed = std::fs::metadata(homes.join("run_2")).unwrap();
-    finish_closing(&homes);
+    // A dropped box's folder stays taken until podman has answered, which can take seconds on a busy computer.
+    for _ in 0..1200 {
+        finish_closing(&homes);
+        if !homes.join("run_1/tmp").exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 
     assert!(!homes.join("run_1/tmp").exists());
     assert!(!homes.join("run_1/home/work").exists());
