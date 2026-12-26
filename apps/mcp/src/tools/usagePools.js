@@ -5,7 +5,14 @@
  *
  * Behind the `finance.usage-pools` flag, off by default. Changing anything is Finance's: a workspace owner from their own
  * connection, or a bot bound to it that holds the finance area. Another bot, a group chat and a turn that read something
- * untrusted are refused. `apply` is test-then-switch: a bot moves only when its card ranks the harness and that very
+ * untrusted are refused.
+ *
+ * The tool works from its own record's pools and ratings (`usagePools/record.js`), never the sheet's, and from the
+ * assignments still in force: one stopped by hand in the sheet is dropped at the next change, not written back. A change
+ * saves in three steps so that a failure starts nothing: the record takes what the change stops, then the sheet is saved,
+ * then the record takes the rest.
+ *
+ * `apply` is test-then-switch: a bot moves only when its card ranks the harness and that very
  * account is connected and not resting. That check opens no model, so the run itself is the real test, and a failure
  * falls through the card's own chain.
  */
@@ -17,7 +24,7 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
 import { USAGE_CHANGES, applyPlan, suggestedSetup } from "../usagePools/actions.js";
-import { readApplied, withApplied, writeApplied } from "../usagePools/record.js";
+import { inForce, readApplied, sameAssignment, writeApplied } from "../usagePools/record.js";
 import { USAGE_FLAG, assignmentFor } from "../usagePools/runnerPlan.js";
 import { USAGE_SHEET_PATH, plannerBots, readUsageSheet, writeUsageSheet } from "../usagePools/sheet.js";
 import { whatIfUsage } from "../usagePools/whatIf.js";
@@ -30,6 +37,8 @@ const { runSettings, fallbacksOf, sharesAccounts } = botRunner;
 const FINANCE_ABOUT = "organization/areas/finance/about.md";
 const OFF = `Usage pools is off. Staff turn on the ${USAGE_FLAG} flag in the console's Features tab.`;
 const NOT_FINANCE = "Not changed: usage pools are Finance's. Only a workspace owner, or the bot that holds the finance area, may change them; ask it.";
+const NOT_SAVED = "Nothing new is in force; what this change stops may already be stopped. A bot whose assignment was changing runs as its card says until it is applied again.";
+const HAND_EDITED = "The sheet's pools or ratings were edited by hand. Those edits are not used, and the next change writes over them: make them with op set, read or rate.";
 const textOf = (result) => (result?.content ?? []).map((part) => part?.text ?? "").join("");
 const json = (value) => toolText(JSON.stringify(value));
 
@@ -74,12 +83,28 @@ export async function probeCandidate(store, session, pool, candidate, { findCard
   return facts.find((each) => each.harness === pool.harness)?.accounts.some((each) => each.account === pool.account && !each.resting) === true;
 }
 
-function answerRead(op, state, args, now) {
+/** A bot's assignment that its pool can still take, kill aside. */
+const usable = (state) => state.assignments.filter((each) => assignmentFor({ ...state, kill: false }, each.bot) !== null);
+
+/** The record's pools and ratings, with the assignments the sheet has not stopped. */
+function trustedState(sheet, record) {
+  const live = inForce(sheet, record);
+  const state = { kill: live.kill, pools: record?.pools ?? [], ratings: record?.ratings ?? [], assignments: [] };
+  return { ...state, assignments: usable({ ...state, assignments: usable(live) }) };
+}
+
+const configOf = ({ pools, ratings }) => writeUsageSheet({ kill: false, pools, ratings, assignments: [] });
+
+function answerRead(op, state, args, now, handEdited) {
+  const warnings = handEdited ? [HAND_EDITED] : [];
   if (op === "list") {
     const { alerts } = suggestedSetup(state, now);
-    return json({ kill: state.kill, pools: state.pools.map(({ companyOwned, ...pool }) => pool), ratings: state.ratings, assignments: state.assignments, alerts });
+    return json({ kill: state.kill, pools: state.pools.map(({ companyOwned, ...pool }) => pool), ratings: state.ratings, assignments: state.assignments, alerts: [...warnings, ...alerts] });
   }
-  if (op === "plan") return json(suggestedSetup(state, now));
+  if (op === "plan") {
+    const { plan, alerts } = suggestedSetup(state, now);
+    return json({ plan, alerts: [...warnings, ...alerts] });
+  }
   try {
     const found = whatIfUsage({
       pools: state.pools, bots: plannerBots(state), now,
@@ -113,22 +138,38 @@ export async function toolUsagePools(store, scope, rules, overrides, args = {}, 
     const read = readUsageSheet(opened.body);
     if (read.error) return toolError(`Nothing done: ${USAGE_SHEET_PATH} is broken (${read.error}). Fix that sheet first.`);
     const applied = await readApplied(store);
-    const state = withApplied(read.state, applied.record);
-    if (reads) return answerRead(op, state, args, now);
+    const state = trustedState(read.state, applied.record);
+    const handEdited = configOf(read.state) !== configOf(state);
+    if (reads) return answerRead(op, state, args, now, handEdited);
     const by = session.actorUserId ?? "owner";
     const changed = op === "apply"
       ? await applyPlan(state, args, { now, by, probe: probe ?? ((pool, candidate) => probeCandidate(store, session, pool, candidate)) })
       : USAGE_CHANGES[op](state, args, { now });
     if (changed.error) return toolError(changed.error);
-    // An assignment its pool can no longer take is dropped, so a later hand edit of the pool cannot bring it back.
-    const assignments = changed.state.assignments.filter((each) => assignmentFor({ ...changed.state, kill: false }, each.bot) !== null);
-    // The record first: until the sheet agrees with it, nothing new is in force and every stop already is.
-    if (!(await writeApplied(store, { kill: changed.state.kill, assignments }, applied.etag))) continue;
-    const written = await toolWriteNote(store, scope, rules, overrides, {
-      path: USAGE_SHEET_PATH, content: writeUsageSheet({ ...changed.state, assignments }), ...(opened.etag ? { expected_etag: opened.etag } : {}),
-    });
-    if (!written.isError) return toolText(changed.said);
-    if (!textOf(written).startsWith("conflict")) return toolError(`Not saved: ${textOf(written)}`);
+    // An assignment its pool can no longer take is dropped, so a later change to the pool cannot bring it back.
+    const next = { ...changed.state, assignments: usable(changed.state) };
+    // 1. Only what this change stops: the old pools and ratings, and no assignment that is new or different.
+    const claim = await writeApplied(store, {
+      ...state,
+      kill: applied.record?.kill === true || next.kill,
+      assignments: state.assignments.filter((each) => next.assignments.some((kept) => sameAssignment(kept, each))),
+    }, applied.etag);
+    if (!claim) continue;
+    // 2. The sheet. Until step 3, nothing new in it is in force.
+    let written;
+    try {
+      written = await toolWriteNote(store, scope, rules, overrides, {
+        path: USAGE_SHEET_PATH, content: writeUsageSheet(next), ...(opened.etag ? { expected_etag: opened.etag } : {}),
+      });
+    } catch {
+      return toolError(`Not saved: the sheet could not be written. ${NOT_SAVED}`);
+    }
+    if (written.isError) {
+      if (textOf(written).startsWith("conflict")) continue;
+      return toolError(`Not saved: ${textOf(written)} ${NOT_SAVED}`);
+    }
+    // 3. The rest.
+    if (await writeApplied(store, next, claim.etag)) return toolText(handEdited ? `${changed.said}\n${HAND_EDITED}` : changed.said);
   }
-  return toolError("Not saved: the sheet kept changing. Try again in a moment.");
+  return toolError(`Not saved: usage pools kept changing. ${NOT_SAVED} Try again in a moment.`);
 }

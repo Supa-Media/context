@@ -11,8 +11,9 @@ import {
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { saveEnvironmentClaude, saveEnvironmentCodex, restEnvironmentAccount } from "../src/botRunner/environmentSignIns.js";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
-import { probeCandidate } from "../src/tools/usagePools.js";
-import { APPLIED_KEY, readApplied, writeApplied } from "../src/usagePools/record.js";
+import { probeCandidate, toolUsagePools } from "../src/tools/usagePools.js";
+import { loadPrivacyState } from "../src/privacy/state.js";
+import { APPLIED_KEY, inForce, readApplied, writeApplied } from "../src/usagePools/record.js";
 import { applyPlan, USAGE_CHANGES } from "../src/usagePools/actions.js";
 import { USAGE_FLAG, orderForPlan } from "../src/usagePools/runnerPlan.js";
 import { USAGE_SHEET_PATH, emptyUsage, readUsageSheet, writeUsageSheet } from "../src/usagePools/sheet.js";
@@ -335,4 +336,135 @@ test("apply refuses an environment account the card's sharing rule would ignore"
   assert.equal(await probe(alone), false);
   assert.equal(await probe(alone, { ...pool, account: "own" }), true);
   assert.equal(await probe(PROPS), true);
+});
+
+/** An applied assignment made through the tool's own record and sheet, on a pool and rating set through `manage`. */
+async function appliedThroughManage(bucket) {
+  await ok({ op: "set", pool: { id: "codex-pro", harness: "codex", account: "account-1", models: ["astra"], bots: ["ledger"] } });
+  await ok({ op: "rate", bot: "ledger", model: "astra" });
+  await ok({ op: "read", pool: "codex-pro", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 });
+  const record = JSON.parse(bucket.get(APPLIED_KEY).body);
+  const assignments = [{ bot: "ledger", pool: "codex-pro", harness: "codex", account: "account-1", model: "astra", by: "user_nora", at: "" }];
+  bucket.set(APPLIED_KEY, { body: JSON.stringify({ ...record, assignments }), etag: "applied" });
+  const { state } = readUsageSheet(sheetIn(bucket).body);
+  bucket.set(USAGE_SHEET_PATH, { body: writeUsageSheet({ ...state, assignments }), etag: "applied-sheet" });
+  assert.equal(listed(await ok({ op: "list" })).assignments.length, 1);
+  return { state, assignments };
+}
+
+const listed = (said) => JSON.parse(said.split("\n")[0]);
+const byHand = (bucket, state) => bucket.set(USAGE_SHEET_PATH, { body: writeUsageSheet(state), etag: `hand-${Math.random()}` });
+const running = (bucket) => inForce(readUsageSheet(sheetIn(bucket).body).state, JSON.parse(bucket.get(APPLIED_KEY).body)).assignments;
+
+test("an assignment stopped by hand stays stopped through later changes, and list agrees", async () => {
+  for (const stop of [
+    (state) => ({ ...state, assignments: [] }),
+    (state) => ({ ...state, assignments: state.assignments.map((each) => ({ ...each, model: "by-hand" })) }),
+    (state) => ({ ...state, pools: state.pools.map((pool) => ({ ...pool, enabled: false })) }),
+  ]) {
+    for (const later of [
+      { op: "read", pool: "codex-pro", window: "week", left_percent: 80, reset_at: RESET },
+      { op: "rate", bot: "other", model: "astra" },
+      { op: "set", pool: { id: "spare", harness: "codex" } },
+    ]) {
+      const { bucket, restore } = await setUp();
+      try {
+        await appliedThroughManage(bucket);
+        byHand(bucket, stop(readUsageSheet(sheetIn(bucket).body).state));
+        assert.deepEqual(listed(await ok({ op: "list" })).assignments, []);
+        await ok(later);
+        assert.deepEqual(running(bucket), []);
+        assert.deepEqual(listed(await ok({ op: "list" })).assignments, []);
+        assert.deepEqual(JSON.parse(bucket.get(APPLIED_KEY).body).assignments, []);
+      } finally {
+        restore();
+      }
+    }
+  }
+});
+
+test("a sheet edit by someone without the permission is not what an authorized apply plans from", async () => {
+  const { bucket, restore } = await setUp();
+  try {
+    await ok({ op: "set", pool: { id: "low", harness: "codex", account: "account-1", models: ["small"], free: true, bots: ["ledger"] } });
+    await ok({ op: "set", pool: { id: "top", harness: "claude-code", account: "account-1", models: ["big"], bots: ["ledger"] } });
+    await ok({ op: "rate", bot: "ledger", model: "small", rank: 3 });
+    await ok({ op: "rate", bot: "ledger", model: "big", rank: 1 });
+    for (const pool of ["low", "top"]) await ok({ op: "read", pool, window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 });
+    const trusted = readUsageSheet(sheetIn(bucket).body).state;
+    // Promote the worse model, drop the better one, and let another bot use the pool.
+    byHand(bucket, {
+      ...trusted,
+      ratings: [{ bot: "ledger", model: "small", rank: 1 }],
+      pools: trusted.pools.map((pool) => ({ ...pool, allowedBots: ["ledger", "intruder"] })),
+    });
+    const seen = listed(await ok({ op: "list" }));
+    assert.deepEqual(seen.ratings.map((each) => [each.model, each.rank]).sort(), [["big", 1], ["small", 3]]);
+    assert.deepEqual(seen.pools.map((pool) => pool.allowedBots), [["ledger"], ["ledger"]]);
+    assert.match(seen.alerts[0], /edited by hand/);
+    // Judged on the trusted ratings, the free pool's model is still a step down.
+    const applied = await ok({ op: "apply" });
+    assert.match(applied, /steps down/);
+    assert.match(applied, /edited by hand/);
+    const after = readUsageSheet(sheetIn(bucket).body).state;
+    assert.deepEqual(after.ratings.map((each) => each.rank).sort(), [1, 3]);
+    assert.deepEqual(after.assignments, []);
+  } finally {
+    restore();
+  }
+});
+
+test("an apply whose sheet save fails or conflicts puts nothing in force, even over a matching row", async () => {
+  const session = { role: "owner", scopes: ["context:read", "context:write", "context:private"], actorUserId: "user_nora", actorClientId: "mcp_client_usage", flags: [USAGE_FLAG] };
+  const row = { bot: "ledger", pool: "codex-pro", harness: "codex", account: "account-1", model: "astra", by: "hand", at: "" };
+  const state = changed([
+    ["set", { pool: { id: "codex-pro", harness: "codex", account: "account-1", models: ["astra"], bots: ["ledger"] } }],
+    ["rate", { bot: "ledger", model: "astra" }],
+    ["read", { pool: "codex-pro", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 }],
+  ]);
+  for (const failure of ["error", "conflict"]) {
+    const store = createMemoryStore();
+    await store.put("privacy.md", PRIVACY_MANIFEST);
+    await writeApplied(store, state, null);
+    // The very row the apply would write, already in the sheet by hand.
+    await store.put(USAGE_SHEET_PATH, writeUsageSheet({ ...state, assignments: [row] }));
+    const privacy = await loadPrivacyState(store);
+    const apply = () => toolUsagePools(store, "private", privacy.rules, privacy.overrides, { op: "apply" }, session, { probe: async () => true });
+    const running = async () => inForce(await sheetState(store), (await readApplied(store)).record).assignments;
+    assert.deepEqual(await running(), []);
+    const put = store.put;
+    let failed = 0;
+    store.put = async (key, value, options) => {
+      if (key !== USAGE_SHEET_PATH) return put(key, value, options);
+      failed += 1;
+      if (failure === "error") throw new Error("storage is down");
+      return null;
+    };
+    const said = await apply();
+    store.put = put;
+    assert.ok(failed > 0, "the sheet save was reached");
+    assert.equal(said.isError, true, textOf(said));
+    assert.match(textOf(said), /Not saved/);
+    assert.deepEqual(await running(), []);
+    assert.deepEqual((await readApplied(store)).record.assignments, []);
+    const retried = await apply();
+    assert.ok(!retried.isError, textOf(retried));
+    assert.equal((await running()).length, 1);
+  }
+});
+
+test("changes made at the same moment lose nothing that was reported saved", async () => {
+  const session = { role: "owner", scopes: ["context:read", "context:write", "context:private"], actorUserId: "user_nora", actorClientId: "mcp_client_usage", flags: [USAGE_FLAG] };
+  const store = createMemoryStore();
+  await store.put("privacy.md", PRIVACY_MANIFEST);
+  await writeApplied(store, emptyUsage(), null);
+  await store.put(USAGE_SHEET_PATH, writeUsageSheet(emptyUsage()));
+  const privacy = await loadPrivacyState(store);
+  const rate = (bot) => toolUsagePools(store, "private", privacy.rules, privacy.overrides, { op: "rate", bot, model: "astra" }, session);
+  assert.ok(!(await rate("first")).isError);
+  const said = await Promise.all(["one", "two", "three"].map(rate));
+  const saved = ["one", "two", "three"].filter((_, index) => !said[index].isError);
+  assert.ok(saved.length >= 1, textOf(said[0]));
+  const bots = (await readApplied(store)).record.ratings.map((each) => each.bot);
+  for (const bot of ["first", ...saved]) assert.ok(bots.includes(bot), `${bot} was reported saved`);
 });
