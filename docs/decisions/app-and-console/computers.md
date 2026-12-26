@@ -197,7 +197,8 @@ One gap is left: a runner that took the work in the same moments its connection 
 reconnects (at most about 90 seconds; its grant ends once whoever asked reads that the run is over). Waiting longer
 than that for every sleeping laptop costs more.
 
-Holds: `apps/mcp/test/machineNoAnswer.test.mjs`, on the queue and on the real object with its real alarm.
+Holds: `apps/mcp/test/machineNoAnswer.test.mjs`, on the queue and on the real object with its real alarm, and
+`apps/mcp/test/e2e/botAsleep.e2e.mjs`, with the real runner frozen as the work reaches it and let go on afterwards.
 
 ### What a computer does not do yet
 
