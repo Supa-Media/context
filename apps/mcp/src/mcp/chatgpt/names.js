@@ -110,7 +110,9 @@ const swapName = (text, from, to) => text.replace(new RegExp(`(?<![\\w/.@-])${fr
 const WITHOUT = {
   search_email: [
     ["first find the email being answered with search_email, then pass its whole email:<address>/<id> id as in_reply_to", "pass the whole email:<address>/<id> id of the email being answered as in_reply_to, which this connection cannot look up"],
+    ["the email:<address>/<id> id an email search gave", "the email:<address>/<id> id (this connection cannot look it up)"],
     [" Search for it first; don't ask the person for it.", ""],
+    ["id is email:<address>/<id>, as an email search gave it; search first and pass the id it gives. Search first and pass the id it gives.", "id must be email:<address>/<id>; this connection cannot search for an email ID."],
   ],
   create_link: [["publish it: create_link with mode=collect on this note. Without one", "the person makes a link to it in the Context app. Without one"]],
 };
@@ -322,7 +324,7 @@ export function answerInChatgptNames(op, result, offered, names = offered) {
     ? (text) => {
         if (op.name === "save_notes") return FIXED_ANSWERS.save_notes(text);
         const [own, ...rest] = text.split("\n\n");
-        return [refusalInChatgptNames(own, op, offered), ...rest].join("\n\n");
+        return [op.name === "fetch" ? forConnection(refusalInChatgptNames(own, op, offered), names) : refusalInChatgptNames(own, op, offered), ...rest].join("\n\n");
       }
     : FIXED_ANSWERS[op.name] && ((text) => forConnection(FIXED_ANSWERS[op.name](text), names));
   if (!reword || !Array.isArray(result?.content)) return result;
