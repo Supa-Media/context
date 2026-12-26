@@ -96,6 +96,20 @@ describe("the arrangement", () => {
     expect(lines("Up")).toBe(lines(""));
   });
 
+  test("what a number is called gives way before the area's own name does, however narrow its digits are measured", () => {
+    const [from] = COMPANY.areas.filter((area) => area.metrics.length > 0);
+    const area = { ...from!, name: "Garden", metrics: [{ ...from!.metrics[0]!, short: "Visits", target: "at least 111" }] };
+    // A 1 is measured at half the width it is drawn at.
+    const narrow = (text: string) => [...text].reduce((sum, each) => sum + (each === "1" ? 4 : 8), 0);
+    const short = (wide: number) => {
+      const [row] = areaRows([area], wide, { show: SHOW_FIRST, look: "rings", nameOf: () => "Garden", reading: (metric) => ({ ...companyReading(metric)!, value: "111" }), textWidth: narrow });
+      return row!.kind === "areas" && row!.pills[0]!.short;
+    };
+    // Drawn, it needs 36 for its ring and sides, 48 its name, 18 the dot, 56 the number, 58 what it is called, and the card's 16.
+    expect(short(232)).toBe(true);
+    expect(short(228)).toBe(false);
+  });
+
   test("shows the whole company at once in a laptop's window", () => {
     const { plan } = planned();
     expect(fitView(plan, ROOMY).k).toBeGreaterThan(0.95);
