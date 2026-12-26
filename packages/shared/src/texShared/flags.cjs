@@ -176,13 +176,6 @@ const FLAGS = Object.freeze({
     expires: "2026-12-31",
     defaultOn: true,
   },
-  "design.kit-loading": {
-    label: "One shared loading state",
-    description: "A screen that waits draws the kit's Loading: quiet for the first second, then a spinner and what is happening, centred in a waiting pane. On for everyone; set its console row to off to show the words at once, at the side, as before.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-    defaultOn: true,
-  },
   "mail.agent-mail-app": {
     label: "Agent Mail as a full-page app",
     description: "The Mail button opens the new Agent Mail page (Asks, Inbox and Team, with threads that load a page at a time) instead of the older mail page. On for everyone; set its console row to off to go back to the older page.",

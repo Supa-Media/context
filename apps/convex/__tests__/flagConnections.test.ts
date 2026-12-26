@@ -272,7 +272,7 @@ describe("what an allowed connection can do", () => {
     const safe = [
       "mcp.orient-bound-held", "mcp.orient-check-once", "mcp.orient-one-trip-check", "mcp.tree-changes",
       "mcp.orient-parallel-binding", "mobile.message-alerts", "runner.helper-classes", "runner.session-diagnostics",
-      "tex.invite-confirm", "console.growth-no-staff", "console.growth-page", "design.kit-loading",
+      "tex.invite-confirm", "console.growth-no-staff", "console.growth-page",
       "mail.agent-mail-app", "pages.context-style", "onboarding.text-tex", "urls.clean-urls",
       "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",

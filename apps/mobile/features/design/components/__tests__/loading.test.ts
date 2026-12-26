@@ -21,15 +21,11 @@ import { motion } from "../../tokens";
 // The viewer's reduced-motion setting, as the hook reads it.
 const mockReduced = { on: false };
 jest.mock("../../useReducedMotion", () => ({ useReducedMotion: () => mockReduced.on }));
-// The rollback flag, on for everyone unless staff turn it off.
-const mockFlag = { on: true };
-jest.mock("../../../flags/useFlag", () => ({ useFlagOrDefaultWhereConnected: () => mockFlag.on }));
 const roots: (() => void)[] = [];
 
 beforeEach(() => {
   jest.useFakeTimers();
   mockReduced.on = false;
-  mockFlag.on = true;
 });
 
 afterEach(() => {
@@ -104,13 +100,6 @@ describe("Loading", () => {
     expect(find("strip-spinner")).not.toBeNull();
     expect(onScreen("strip")).toBe(false);
     expect(find("strip")!.getAttribute("aria-label")).toBe("Loading your mail");
-  });
-
-  test("with its flag rolled back it shows at once, at the side, as before", async () => {
-    mockFlag.on = false;
-    await mount(createElement(Loading, { words: "Loading", place: "pane", testID: "old" }));
-    expect(find("old")!.textContent).toBe("Loading");
-    expect(getComputedStyle(find("old")!).alignItems).not.toBe("center");
   });
 });
 
