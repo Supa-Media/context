@@ -193,6 +193,9 @@ Built 2026-12-24 (`apps/mcp/src/botRunner/texBots.js`; the shapes are `texContra
   was reported lost, tried once more, and then shown as stopped. A turn whose computer goes away in the middle is still
   never repeated, as nobody can say what it did; mail it left open wakes the bot again as any open work does.
   `apps/mcp/test/texAwayComputer.test.mjs` holds this.
+- **A turn that never began is offered until it is taken** (2026-12-26). The room can go between the gateway's look and the
+  start. When the workspace's object itself refused that start as full or out of touch, nothing ran, so the messages wait
+  as above, however often it happens. Before, the one redelivery was used up and the second refusal lost the message.
 - **It waits for its person's Approve the same way** (2026-12-26). A computer kept for bots starts one only as its person
   approved its card and environment ([computer-logins](./computer-logins.md)). The gateway asks with the version it has now
   before Tex is handed anything, because a turn refused there is over with its message read. What waits is offered again as
@@ -234,10 +237,12 @@ removed, never extended.
   list (`bots.work-list`). One bot goes back by its card's `system:` line. All of them go back at once by Tex's own
   `TEX_BOT_TURNS`, with no deploy.
 - **Removed, because nothing read them:** `bots.one-home` and `bots.engine-choice`. Tex's own switch holds choosing an engine.
-- **On for staff and staying so:** `bots.helpers-box`, our cloud's box for a bot's coding helpers. It was only ever for our
+- **A rule in place of a flag:** our cloud's box for a bot's coding helpers (`bots.helpers-box` until 2026-12-26) opens for
+  bots whose person edits `@context-lc`, and for nobody else ([bot-box-helpers](./bot-box-helpers.md)). It was only ever for our
   own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
 - **Launched, its flag removed:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), 2026-12-26, with a
-  bot's own turns there (`bots.turns-on-computers`, removed the same day).
+  bot's own turns there (`bots.turns-on-computers`), a server only for bots (`bots.dedicated-computers`) and its
+  [logins](./computer-logins.md) (`bots.computer-logins`), all removed the same day.
 - **On for staff:** `tex.no-group-lending`.
 
 A Durable Object can't read a flag, so the gateway passes the answer in with the call.

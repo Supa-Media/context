@@ -17,9 +17,11 @@ import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.j
 import { boxesRuns, memoryOf, pairedByService, worksAsOwn } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
 import { serveLogins } from "./loginRuns.js";
+import { userOfHandle } from "./commentReach.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
+import { turnStart } from "./texGiven.js";
 
 const { invalid, MAX_SERVER_FRAME_BYTES } = protocol;
 
@@ -82,7 +84,7 @@ function loginsOf(fields, bot) {
   const asked = fields.logins;
   if (bot === null || asked === null || typeof asked !== "object") return null;
   const { whose, ...sent } = asked;
-  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos } };
+  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos, ...(whose.payer ? { payer: whose.payer } : {}) } };
 }
 
 /**
@@ -122,8 +124,8 @@ function assign(store, fields) {
     : node
       ? { ...asked, fromOwner: true, tool: fields.tool, folder: fields.kind === "turn" ? WORK_FOLDER : (fields.folder ?? WORK_FOLDER), computerUse: false }
       : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
-  // Whatever asks, a turn is light and work that says nothing is heavy (`machineRoom.js`).
-  const size = { kind: fields.kind, weight: fields.weight };
+  // Whatever asks, a person's turn is light and work that says nothing is heavy; a bot's own turn has the turns' room (`machineRoom.js`).
+  const size = { kind: fields.kind, weight: fields.weight, turn: fields.turn };
   const held = machines.admit(machineId, { ...ask, ...size }, machineSockets.online(machineId));
   if (held?.code === "ask_first") {
     const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName, chatKey: fields.chatKey });
@@ -184,6 +186,30 @@ function assign(store, fields) {
     return refused("offline");
   }
   return Response.json({ ok: true, runId, deadline, powers, ...(node ? { machineId, grant: fields.grantHash ?? null } : {}) });
+}
+
+/** A bot's own turn refused for want of a place never began, so its messages wait instead of being lost (`texGiven.js`). */
+function noteTurn(store, bot, code) {
+  try {
+    if (typeof bot?.name === "string") turnStart(store, bot.name, code);
+  } catch (error) {
+    // The start stands whatever happens to the note of it: a second one would be a second run.
+    console.warn(JSON.stringify({ event: "turn_start_unnoted", message: String(error?.message ?? error).slice(0, 200) }));
+  }
+}
+
+async function turnNoted(store, fields, answer) {
+  if (!fields.turn) return answer;
+  const said = await answer.clone().json();
+  noteTurn(store, fields.bot, said.ok === true ? null : said.code);
+  return answer;
+}
+
+/** The computers that would take a bot now. `starting`: its own turn picks one of them to start on, so none is a refusal of it. */
+function forBot(store, fields) {
+  const machines = machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, onlyOwn: fields.onlyOwn === true, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight, environment: fields.environment, version: fields.version, wide: fields.wide, logins: fields.logins === true });
+  if (fields.starting === true && machines.length === 0) noteTurn(store, fields.bot, "busy");
+  return Response.json({ ok: true, machines });
 }
 
 /** A frame for one live run, sent to its machine; refused when the run is not live. */
@@ -311,7 +337,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, ended: ended.map((run) => ({ runId: run.runId, jobId: run.jobId })) });
       }
       case MACHINE_OPS.ASSIGN:
-        return assign(store, isNode(fields.kind) ? { ...fields, runnerJobId: await runnerJobId(fields) } : fields);
+        return await turnNoted(store, fields, assign(store, isNode(fields.kind) ? { ...fields, runnerJobId: await runnerJobId(fields) } : fields));
       case MACHINE_OPS.CLAIM:
         return claim(store, fields);
       case MACHINE_OPS.STATUS:
@@ -356,7 +382,7 @@ export async function serveMachineCall(store, op, fields) {
       case MACHINE_OPS.FOR_BOT:
         // The machines a bot's run could start on now: its owner's own, or the one named (`machines.js` `machinesForBot`).
         store.machineSockets.prune?.();
-        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, onlyOwn: fields.onlyOwn === true, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight, environment: fields.environment, version: fields.version, wide: fields.wide, logins: fields.logins === true }) });
+        return forBot(store, fields);
       case MACHINE_OPS.RUNNERS:
         // The computers a bot's card lets it use, each with what it can do (`machineRunners.js`).
         store.machineSockets.prune?.();
@@ -367,7 +393,7 @@ export async function serveMachineCall(store, op, fields) {
         for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
         return Response.json({ ok: true, gone: store.machines.goneNotes() });
       case MACHINE_OPS.LOGINS:
-        return Response.json(await serveLogins(store.machines, fields));
+        return Response.json(await serveLogins(store.machines, fields, { userOf: (handle) => userOfHandle(store, store.commentPings, handle) }));
       case MACHINE_OPS.SIGN_IN:
         return signIn(store, fields);
       case MACHINE_OPS.INSTALL:

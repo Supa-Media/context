@@ -79,6 +79,18 @@ test("long work stops at three for every four threads, light or heavy, and quick
   }
 });
 
+test("a bot's own turn, kept as a helper with the turn it answers, has the turns' room when memory is full too", () => {
+  const own = { kind: "helper", turn: { id: "bot_1" }, memoryMb: 6144 };
+  const live = fill(byUse(64), { kind: "helper" });
+  for (let n = 0; n < 4; n += 1) {
+    assert.equal(fitsMemory(byUse(64), live, own), true, `own turn ${n + 1}`);
+    live.push(own);
+  }
+  assert.equal(fitsMemory(byUse(64), live, own), false);
+  live.shift();
+  assert.equal(fitsMemory(byUse(64), live, { kind: "helper" }), true);
+});
+
 test("there, heavy work starts only where its whole size is free beside the system's share", () => {
   const at = (freeMemoryMb) => byUse(128, { status: { freeMemoryMb } });
   const fits = (free, ask) => fitsMemory(at(free), [heavy], ask);

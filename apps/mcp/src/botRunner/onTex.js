@@ -7,7 +7,6 @@
 
 import { editsPinnedContext } from "../context/identity.js";
 import engineChoice from "../../../../packages/shared/src/texContract/engineChoice.cjs";
-import { flagOn } from "../flags.js";
 
 const { engineLinesOf } = engineChoice;
 
@@ -35,11 +34,12 @@ export function onlyComputerOf(card) {
   return { machineId: choice.computer, tool: choice.engine === "codex" ? "codex" : "claude", onlyOwn: true, kind: "turn" };
 }
 
-/** Our cloud's box for a bot on Tex, for staff: it was only ever for our own bots, and is going away. */
-export const HELPERS_BOX_FLAG = "bots.helpers-box";
-
-/** Whether Tex may start this person's bot's helpers in our cloud's box: every other person's run on a computer of their own. */
-export const helpersBoxOn = (session) => flagOn(session, HELPERS_BOX_FLAG);
+/**
+ * Whether Tex may start this person's bot's helpers in our cloud's box. For our own bots alone, by the rule Tex's staff
+ * switches read: their person is an owner or editor of `@context-lc`. It is going away, and no switch opens it to anybody
+ * else, whose helpers run on a computer of their own.
+ */
+export const helpersBoxOn = (session) => editsPinnedContext(session);
 
 /**
  * Whether Tex runs bots, for staff or for anybody else: the rule its own staff flags read off a session, and it grants

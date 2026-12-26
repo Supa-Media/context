@@ -39,7 +39,7 @@ Tex states its own Worker and box. `tex_bot { op: "runners" }` answers for the r
 
 - **Only computers the card lets the bot use are listed.** One nobody lent to it is left out, as one that doesn't exist is.
 - **A bot's own box is `off` to Tex unless its card says `system: tex` with our own models** (`cardOnTex`) and
-  `bots.helpers-box` is on, the gate [`tex_bot_box`](./bot-box-helpers.md) holds a start to. Any other card's box still
+  it is one of ours, the gate [`tex_bot_box`](./bot-box-helpers.md) holds a start to. Any other card's box still
   belongs to the runner, and two systems must not work one bot. The box names only the tools its card gives it.
 - **What couldn't be read is an error, never a shorter list.** A vault that is briefly out of reach must not read as a bot
   with nowhere to run.
@@ -68,6 +68,8 @@ A computer its owner marked as kept for their own bots (`dedicated`) is counted 
 - **Long work, everything but a turn, stops at three for every four threads** (2026-12-26), so 12 on 16 threads. A server
   ran out of processor long before memory: 90% busy with 12 long tasks at once, 15 of 125 GB used. What is over waits, as
   for memory. A computer whose threads aren't known has no such limit.
+- **A bot's own turn is a turn here,** though its runner is sent it as a helper, with 6 GB as its most. It has the quick
+  turns' room and takes none of the long work's places.
 - **Heavy work starts only where its whole 6 GB is really free, and the system's share besides.** So a server whose runs
   have grown takes no more until some end.
 - **A small computer with nothing running takes one heavy run,** or it would never take any.

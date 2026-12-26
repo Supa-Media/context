@@ -104,7 +104,9 @@ export interface BotLogins {
   /** When that yes was, in milliseconds. */
   readonly approvedAt: number | null;
   readonly environment: string | null;
-  /** The websites the person saved a login for there. */
+  /** Whose environment it is (`@ada`), when another person's: the logins are theirs. */
+  readonly environmentOwner?: string;
+  /** The websites a login is saved for there. */
   readonly hosts: readonly string[];
   /** The environment's GitHub repositories, as `owner/name`. */
   readonly repos: readonly string[];
@@ -278,7 +280,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       // Off, or a gateway that doesn't know the ask: there is no row to draw.
       if (body?.on === false || answer?.status === 400) return null;
       if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
-      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" || body.changed === "others" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}), ...(body.all === true ? { all: true } : {}), ...(body.byAll === true ? { byAll: true } : {}), ...(body.backAll === true ? { backAll: true } : {}) };
+      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" || body.changed === "others" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), ...(typeof body.environmentOwner === "string" ? { environmentOwner: body.environmentOwner } : {}), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}), ...(body.all === true ? { all: true } : {}), ...(body.byAll === true ? { byAll: true } : {}), ...(body.backAll === true ? { backAll: true } : {}) };
     },
     loginsApprove: async (bot, version) => {
       const answer = await call({ op: "logins-approve", bot, version });

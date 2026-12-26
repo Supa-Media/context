@@ -8,7 +8,7 @@
  * moment, because work that has just started has not used its share yet. What is really free holds too: heavy work starts
  * only where its whole size is.
  *
- * Long work, which is everything but a turn, also has a most by the computer's threads: three for every four. A server ran
+ * Long work, which is everything but a turn (`quick`), also has a most by the computer's threads: three for every four. A server ran
  * out of processor long before memory (2026-12-26: 90% busy with 12 long tasks on 16 threads and 15 of 125 GB used).
  *
  * Quick turns have room of their own, one for every 16 GB up to eight, that other work never takes. So a server that is
@@ -73,6 +73,12 @@ export const keptOf = ({ loginEnvironment }, kept) => (kept ? { dedicated: true,
 /** Whether room there is counted by memory: only on one kept for bots, and its memory is known. */
 export const countedByMemory = (machine) => dedicatedTo(machine, machine?.ownerId) && Number.isSafeInteger(machine.facts?.memoryMb) && machine.facts.memoryMb > 0;
 
+/**
+ * Whether it is a turn, which has room of its own and is never long work: a person's, or a bot's own, which is kept as a
+ * helper with the turn it answers (`machines/botHelpers.js`) and may still use as much memory as heavy work.
+ */
+const quick = ({ kind, turn } = {}) => kind === "turn" || (turn !== undefined && turn !== null);
+
 /** The most memory a run may use: a turn is always light, and one that doesn't say is heavy. */
 export const memoryOf = ({ kind, weight } = {}) => (kind === "turn" || weight === "light" ? WEIGHT_MB.light : WEIGHT_MB.heavy);
 
@@ -82,7 +88,7 @@ const keepsOf = ({ facts }) => (facts.sizedRuns === true && Number.isSafeInteger
 /** How much more long work its processor has room for beside `live`; never held back where its threads aren't known. */
 function longLeft({ facts }, live) {
   if (!Number.isSafeInteger(facts.cores) || facts.cores < 1) return Infinity;
-  return Math.max(1, Math.floor(facts.cores * LONG_FOR_EACH_THREAD)) - live.filter(({ kind }) => kind !== "turn").length;
+  return Math.max(1, Math.floor(facts.cores * LONG_FOR_EACH_THREAD)) - live.filter((run) => !quick(run)).length;
 }
 
 /**
@@ -94,7 +100,7 @@ function roomByUse({ total, system, live, measured, keeps, long }) {
   const free = Number.isSafeInteger(measured) ? measured : Infinity;
   const kept = Math.min(MOST_TURNS, Math.floor(total / TURN_EVERY_MB)) * keeps;
   const any = Math.floor((total - system) / keeps) - live.length;
-  const others = Math.min(any, long, Math.floor((total - system - kept) / keeps) - live.filter(({ kind }) => kind !== "turn").length);
+  const others = Math.min(any, long, Math.floor((total - system - kept) / keeps) - live.filter((run) => !quick(run)).length);
   // Room for `runs` more, as a sum a run's most fits in while there is one left.
   const sum = (runs, most) => (runs > 0 ? runs * keeps + Math.max(0, most - keeps) : 0);
   const turns = Math.min(sum(any, WEIGHT_MB.light), free);
@@ -115,7 +121,7 @@ export function memoryRoom(machine, live) {
   const counted = total - system - used(live);
   const free = Math.max(0, Number.isSafeInteger(measured) ? Math.min(counted, measured) : counted);
   const forTurns = Math.min(MOST_TURNS, Math.floor(total / TURN_EVERY_MB)) * WEIGHT_MB.light;
-  const threads = long > 0 ? Math.max(0, free - Math.max(0, forTurns - used(live.filter(({ kind }) => kind === "turn")))) : 0;
+  const threads = long > 0 ? Math.max(0, free - Math.max(0, forTurns - used(live.filter(quick)))) : 0;
   // One too small for heavy work beside anything else still takes one while it does nothing.
   return live.length > 0 ? { turns: free, threads } : { turns: Math.max(free, WEIGHT_MB.light), threads: Math.max(threads, WEIGHT_MB.heavy) };
 }
@@ -123,7 +129,8 @@ export function memoryRoom(machine, live) {
 /** Whether `ask` fits there now; true where room isn't counted by memory. */
 export function fitsMemory(machine, live, ask) {
   const room = memoryRoom(machine, live);
-  return room === null || memoryOf(ask) <= (ask.kind === "turn" ? room.turns : room.threads);
+  if (room === null) return true;
+  return quick(ask) ? Math.min(memoryOf(ask), WEIGHT_MB.light) <= room.turns : memoryOf(ask) <= room.threads;
 }
 
 /** Whether memory alone holds it: its runner keeps each run to its size. Any other has its slots too. */

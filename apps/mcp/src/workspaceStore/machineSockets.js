@@ -41,6 +41,8 @@ export const CLOSE_GONE = 4410;
 const STEPS_KEPT = 40;
 /** The tool's last words and thinking kept on a run, for the chat's history (`machines/jobRoutes.js` `ledgerSteps`). */
 const SAID_KEPT = 30;
+/** The most runs a hello names (`machineProtocol.schema.json`). A runner keeps finished ones until a welcome clears them, so a full list may leave one out. */
+export const HELLO_RUNS = 64;
 
 const SCHEMA = [`CREATE TABLE IF NOT EXISTS ws_machine_sockets (id TEXT PRIMARY KEY, machine TEXT NOT NULL, nonce TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0, deadline INTEGER NOT NULL)`];
 
@@ -206,6 +208,8 @@ export function machineSockets(state, sql, machines, deps = {}) {
     // The runs both sides still hold carry on; ours it lost are ended, and its own we no longer want it cancels.
     const held = new Map(message.runs.map((reported) => [reported.runId, reported]));
     const keepRuns = [];
+    // A full list leaving a run out says nothing of it: the run is kept, and its runner asked. `unknown` still ends it as lost.
+    const asks = message.runs.length >= HELLO_RUNS && seen.facts?.runChecks === true ? [] : null;
     for (const live of machines.liveRuns(row.machine)) {
       const reported = held.get(live.runId);
       if (reported) {
@@ -215,11 +219,15 @@ export function machineSockets(state, sql, machines, deps = {}) {
         if (reported.session) patch.session = reported.session;
         if (Number.isSafeInteger(reported.lastStep)) patch.lastStep = Math.max(live.lastStep ?? 0, reported.lastStep);
         await runEvent(row.machine, live.runId, { kind: "resumed", alive: reported.alive, session: patch.session ?? live.session ?? null }, { ...patch, ...(live.state === "assigned" ? progress(live, now()) : {}) }, live.state === "assigned" ? "running" : undefined);
+      } else if (asks !== null) {
+        keepRuns.push(live.runId);
+        asks.push(live.runId);
       } else {
         await runEvent(row.machine, live.runId, { kind: "result", outcome: "lost", session: live.session ?? null }, { result: { outcome: "lost", session: live.session ?? null } }, "ended");
       }
     }
     send(ws, { type: "welcome", machineId: row.machine, name: seen.name, rules: rulesOf(seen, now()), keepRuns });
+    for (const runId of asks ?? []) send(ws, { type: "checkRun", runId, askId: crypto.randomUUID() });
     // A mail-only device's recent mail again: a line sent while it was between sockets reaches it now, and one it already
     // has it keeps once by its id.
     for (const frame of machines.heldMail?.(row.machine) ?? []) send(ws, frame);

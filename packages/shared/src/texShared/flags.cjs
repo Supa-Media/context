@@ -65,6 +65,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "mobile.small-page-fixes": { label: "Small page fixes", description: "Show the empty Mail message and align the Notes and welcome card layouts. Off returns to the previous layouts.", added: "2026-12-26", expires: "2027-01-02", defaultOn: false },
   "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. On for staff first; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false, staff: true },
   "mcp.orient-card-answer": { guarded: true, label: "Check-in reads the bot's card", description: "A bot's check-in is settled by the bot's card, read once in the workspace. On for everyone; set its console row to off to go back to the earlier card lookup.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mcp.handover-told-after": { guarded: true, label: "Handover notice kept until shown", description: "A bot is told its ask moved only once an answer has shown it, so a failed or lost check-in shows it next time. On for everyone; set its console row to off to mark it told as soon as it is read.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
@@ -336,11 +337,6 @@ const FLAGS = Object.freeze({
     staff: true,
   },
   // One kind of bot (SUPA-367; Seyi, 2026-12-25): what a person texting Tex could notice is on for staff until it has worked for real once. docs/decisions/app-and-console/one-kind-of-bot.md
-  // Off for staff too: Bug Basher's review and the owner's yes come before `staff: true`.
-  "bots.dedicated-computers": { guarded: true, label: "A server only for your bots", description: "A person can mark a computer of theirs as only for their bots. A bot that needs a repository or saved secrets may then run there on the computer's own sign-ins, for two hours at most. Off: such a bot stays in the cloud.", added: "2026-12-25", expires: "2027-01-01" },
-  // Off for staff too, and it needs the switch above: Bug Basher's written pass comes first (computers.md, "Logins on a kept computer").
-  "bots.computer-logins": { guarded: true, label: "Environment logins on your computer", description: "On a computer kept only for a person's bots, requests to the websites their environment has logins for go through Context, which adds the login. The computer never holds it. Off: a bot there uses the computer's own sign-ins.", added: "2026-12-25", expires: "2027-01-01" },
-  "bots.helpers-box": { guarded: true, label: "Our cloud's box for bots on Tex", description: "A bot on Tex's system may run its coding helpers in our cloud. For our own bots only, and going away: everyone else's helpers run on a computer of their own. Off: Tex starts none there.", added: "2026-12-25", expires: "2027-01-01", staff: true },
   "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },

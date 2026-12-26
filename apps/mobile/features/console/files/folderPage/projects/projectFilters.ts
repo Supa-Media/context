@@ -35,6 +35,8 @@ export interface ProjectFilter {
   readonly owner: readonly string[];
   readonly status: readonly string[];
   readonly area: readonly string[];
+  /** One person or bot on the org chart, by `ProjectLead.key` (`projectLeads.ts`); absent for everyone. */
+  readonly lead?: string;
 }
 
 export const NO_FILTER: ProjectFilter = { owner: [], status: [], area: [] };

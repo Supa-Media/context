@@ -45,6 +45,7 @@ import { readingFor } from "./BotLogins";
 import { BotRunRows, type BotRunRowsProps, type RowAsk } from "./BotRunRows";
 import { lastRunNote, type HealthFix } from "./runHealth";
 import { environmentFolderOf, environmentsIn } from "./environments";
+import { othersEnvironments } from "./othersEnvironments";
 import { useBotRun } from "./useBotRun";
 import { environmentPathOf } from "@context/shared/src/botEnvironment.cjs";
 import type { BotRunIO } from "./useBotRunIO";
@@ -192,7 +193,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const rows: Omit<BotRunRowsProps, "only"> | null =
     live === null || run === undefined
       ? null
-      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, name: bot.name, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps, onOpenCard: () => open(bot.card.path), onLogins: runner.refresh, ...(me === undefined ? {} : { reader: me }), waitsForLogins: live.place?.waiting?.reason === "loginApproval", ...(environmentPath === null ? {} : { onOpenEnvironment: () => open(environmentPath) }) };
+      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, name: bot.name, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(source === undefined ? {} : { othersEnvironments: () => othersEnvironments(source, bot.card.path, notes) }), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps, onOpenCard: () => open(bot.card.path), onLogins: runner.refresh, ...(me === undefined ? {} : { reader: me }), waitsForLogins: live.place?.waiting?.reason === "loginApproval", ...(environmentPath === null ? {} : { onOpenEnvironment: () => open(environmentPath) }) };
   const manual = managed && editsCaps && live.manual === true && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
 
   const base: BotView = {
