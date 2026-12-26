@@ -104,7 +104,7 @@ export const loginsLets = (bot: string, environment: string | null, theirServer 
     environment === null
       ? `Lets ${bot} run on ${where} with its card as it is now.`
       : `Lets ${bot} run on ${where} with its card and the ${titleOf(environment)} environment as they are now, setup script included.`;
-  return theirServer ? `${lets} That server is somebody else's. Whoever runs it could read what ${bot} writes there, and use its logins while it works.` : lets;
+  return theirServer ? `${lets} That server is somebody else's. Whoever runs it could read what ${bot} writes there and its conversation, kept for up to a week, and use its logins while it works.` : lets;
 };
 
 const onGithub = (host: string) => /(^|\.)github\.com$/.test(host);
