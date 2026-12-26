@@ -39,7 +39,7 @@
  *     its tools that admits, the `@work` folder). The machines that would
  *     admit the bot now, by id; empty when none would. Any means any the
  *     bot's owner owns: a colleague's is picked only when it is named,
- *     and never with `onlyOwn` (the card's `only_my_computers`). Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
+ *     and with `onlyOwn` (the card's `only_my_computers`) never, but for a server kept for every bot here. Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
  *
  *   botMachineOrder(rows, botOwnerId, busy?) → rows, the bot owner's own first, then the least busy (pure).
  */
@@ -216,7 +216,7 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
   const picked = [];
   for (const machine of botMachineOrder(machines.list(), bot.ownerId, (id) => machines.liveRuns(id).length)) {
     if (named !== null && machine.id !== named) continue;
-    if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
+    if (named === null ? machine.ownerId !== bot.ownerId : want.onlyOwn === true && !worksAsOwn(machine, bot.ownerId)) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
     const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true, kind: want.kind, weight: want.weight, ...loginAsk(want) }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });

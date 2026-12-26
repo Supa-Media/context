@@ -13,7 +13,8 @@
  *
  * `kind: "turn"` is the bot's own turn, which Tex starts on the run that brought the
  * message. It is the same start on the same kind of grant, held closer: the card itself says `runs_on: computer`, the
- * tool is the card's, and the computer is one its person owns, since a turn carries the bot's chat. `workTools` are its
+ * tool is the card's, and the computer is one its person owns, since a turn carries the bot's chat, or the server its card
+ * names that is kept for every bot here (`machineRoom.js` `worksAsOwn`), where that person approved it. `workTools` are its
  * thread tools, shown to this run alone (`turnTools.js`). To the runner it is a helper of the bot's, which it takes today.
  */
 
@@ -28,6 +29,7 @@ import { gitIdentityOf } from "../botRunner/github.js";
 import { COMPUTER_TOOLS, environmentNeedsSecrets, githubWords } from "../botRunner/machineRunGate.js";
 import { asPerson, botOfRun, helperComputerOf, texBotCard } from "../botRunner/texBotCard.js";
 import { actorFor } from "../context/identity.js";
+import { worksAsOwn } from "../workspaceStore/machineRoom.js";
 import { dedicatedTo } from "../workspaceStore/machines.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
@@ -73,7 +75,7 @@ export function helperBackground({ bot, name, path }) {
 /** The computer `id` names, when this bot may use it; null for any other, as for one that does not exist. */
 async function usable(id, { env, workspaceId, bot, onlyMine }) {
   const found = await call(env, workspaceId, "ws.machine.get", { id });
-  return found?.ok === true && lentTo(found.machine, bot.ownerId) && (!onlyMine || found.machine.ownerId === bot.ownerId) ? found.machine : null;
+  return found?.ok === true && lentTo(found.machine, bot.ownerId) && (!onlyMine || worksAsOwn(found.machine, bot.ownerId)) ? found.machine : null;
 }
 
 /** A computer of the bot's own person that would take it now, or null. */
