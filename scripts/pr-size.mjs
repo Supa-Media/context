@@ -122,7 +122,7 @@ function selfTest() {
     ["a screen trips 1", of("apps/mobile/features/projects/ProjectRow.tsx", test).includes(1)],
     ["sign-in trips 2", of("apps/mcp/src/oauth.js", test).includes(2)],
     ["who can see what trips 2", of("apps/mcp/src/privacy/engine.js", test).includes(2)],
-    ...["grepHere", "listing", "manifest", "serve", "serveComments"].map((name) => [
+    ...["grepHere", "listing", "manifest", "serve", "serveBotCheckIn", "serveComments"].map((name) => [
       `${name}.js, which applies who can see a note, trips 2`,
       of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",
     ]),

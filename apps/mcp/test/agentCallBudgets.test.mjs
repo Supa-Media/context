@@ -56,11 +56,11 @@ async function fixture(extraAreas, flags = []) {
         return {
           async fetch(request) {
             const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call")));
-            const body = ["ws.facts", "ws.rows.manifest"].includes(op) ? await request.clone().json() : null;
+            const body = ["ws.facts", "ws.rows.manifest", "ws.bots.check", "ws.bots.checkin"].includes(op) ? await request.clone().json() : null;
             const key = op === "ws.facts" ? `${op}:${body.ask}` : op;
             // Which folder a listing asked for: "" is the whole tree, a scan of every row the object holds.
             if (op === "ws.rows.manifest") manifestFolders.push(body.folder ?? "");
-            const entry = { op: key, status: null };
+            const entry = { op: key, status: null, ...(op.startsWith("ws.bots.check") ? { once: body.once === true } : {}) };
             ops.push(entry);
             const response = await object.fetch(request);
             entry.status = response.status;
@@ -153,7 +153,7 @@ async function fixture(extraAreas, flags = []) {
     assert.ok(ops.every(({ status }) => status === 200), JSON.stringify(ops));
     const byOp = {};
     for (const { op } of ops) byOp[op] = (byOp[op] ?? 0) + 1;
-    return { text, byOp, folders: [...manifestFolders].sort() };
+    return { text, byOp, folders: [...manifestFolders].sort(), once: ops.flatMap((entry) => ("once" in entry ? [entry.once] : [])) };
   };
 }
 
@@ -228,6 +228,43 @@ test("orient's overview and a bot's check-in never list the whole tree with mcp.
   }
 });
 
+// SUPA-322: with `mcp.orient-one-trip-check` the object finds the binding, looks for unread sheets and answers in one
+// call. Sabotage: drop the flag's branch in `orient/botCheck.js`, or have it ask `boundAs` or the sweep again → fails.
+test("a runner's repeat check-in asks its workspace object once with mcp.orient-one-trip-check on, and says the same", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const off = await fixture(0);
+  const on = await fixture(0, ["mcp.orient-one-trip-check"]);
+  const total = ({ byOp }) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
+  const args = { for: "Grok Bot", check: true };
+  for (const extra of [{}, {}, {}, { work: true }]) {
+    const before = await off("orient", { ...args, ...extra });
+    const after = await on("orient", { ...args, ...extra });
+    assert.equal(before.byOp["ws.mail.bound"] >= 1 && before.byOp["ws.lifecycle.stale"] === 1 && before.byOp["ws.bots.check"] === 1, true, JSON.stringify(before.byOp));
+    assert.equal(after.byOp["ws.bots.checkin"], 1);
+    for (const op of ["ws.lifecycle.stale", "ws.bots.check"]) assert.equal(after.byOp[op], undefined, op);
+    assert.ok(total(after) <= total(before) - (/^Nothing new/.test(before.text) || extra.work ? 4 : 2), `${total(before)} → ${total(after)}: ${JSON.stringify(after.byOp)}`);
+    if (/^Nothing new/.test(before.text)) assert.equal(after.byOp["ws.mail.bound"], undefined);
+    t.diagnostic(`${total(before)} → ${total(after)} object calls`);
+  }
+  const plain = (text) => text.replace(/cursor: "\d+"/, "cursor");
+  assert.equal(plain((await on("orient", args)).text), plain((await off("orient", args)).text));
+});
+
+// SUPA-322: only the flag asks the object to look each thing up once, in either kind of check-in, through the real tool
+// call. Sabotage: have `tools/dispatch.js` set `orientCheckOnce` always, or never → fails.
+test("a check-in looks each thing up once only with mcp.orient-check-once on", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const args = { for: "Grok Bot", check: true };
+  for (const [flags, once] of [[[], false], [["mcp.orient-one-trip-check"], false], [["mcp.orient-check-once"], true], [["mcp.orient-check-once", "mcp.orient-one-trip-check"], true]]) {
+    const run = await fixture(0, flags);
+    for (const extra of [{}, { work: true }]) assert.deepEqual((await run("orient", { ...args, ...extra })).once, [once], JSON.stringify({ flags, extra }));
+  }
+});
+
 // SUPA-365: the bot's card is settled in one call, and a check-in makes no more calls than it did. Sabotage: have
 // `tools/dispatch.js` mark `orientCardAnswerOff` always → fails; ask the object twice in `orient/boundAs.js` → fails.
 test("a check-in with mcp.orient-card-answer on makes no more object calls, and says the same", async (t) => {
@@ -236,7 +273,7 @@ test("a check-in with mcp.orient-card-answer on makes no more object calls, and 
   });
   const total = ({ byOp }) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
   const plain = (text) => text.replace(/cursor: "\d+"/, "cursor").replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "");
-  for (const others of [[], ["mcp.orient-parallel-binding"]]) {
+  for (const others of [[], ["mcp.orient-one-trip-check"], ["mcp.orient-parallel-binding"]]) {
     const off = await fixture(0, others);
     const on = await fixture(0, [...others, "mcp.orient-card-answer"]);
     for (const args of [{ for: "Grok Bot", check: true }, { for: "Grok Bot", check: true }, { for: "Grok Bot", check: true, work: true }, { for: "Grok Bot" }]) {
@@ -244,7 +281,8 @@ test("a check-in with mcp.orient-card-answer on makes no more object calls, and 
       const after = await on("orient", args);
       assert.ok(total(after) <= total(before), `${total(before)} → ${total(after)}: ${JSON.stringify(after.byOp)}`);
       assert.equal(before.byOp["ws.facts:botCard"], undefined);
-      assert.equal(after.byOp["ws.facts:botCard"], 1);
+      const inOneTrip = args.check === true && others.includes("mcp.orient-one-trip-check");
+      assert.equal(after.byOp["ws.facts:botCard"], inOneTrip ? undefined : 1);
       if (!args.work) assert.equal(plain(after.text), plain(before.text));
     }
   }
