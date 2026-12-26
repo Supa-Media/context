@@ -5,20 +5,24 @@ import { motion } from "../../../design/tokens";
 import { areaIn, metricIn } from "../model";
 import { useOrg, type OrgOpen, type OrgUi } from "../orgUi";
 import type { Placed, Plan } from "./plan";
-import { fitView, keepInSight, showRect, SMALLEST_FIT, zoomView, type Size, type View } from "./view";
+import { fillRoom, fits, fitView, keepInSight, showRect, SMALLEST_FIT, zoomView, type Size, type View } from "./view";
 
 /** The side panel is in by then, and a second press of a double press has landed. */
 const SETTLES_MS = 240;
+/** What follows a press on the chart within this long is its doing. */
+const PRESS_MS = 600;
 
 const homeOf = (ui: OrgUi, open: OrgOpen): string | null => (open.kind === "seat" ? open.id : open.kind === "area" ? (areaIn(ui.model, open.id)?.seat ?? null) : (metricIn(ui.model, open.id)?.area.seat ?? null));
 const sameShape = (a: Plan, b: Plan) => a.w === b.w && a.h === b.h && a.nodes.length === b.nodes.length && a.nodes.every((node, i) => { const was = b.nodes[i]!; return node.key === was.key && node.x === was.x && node.y === was.y && node.h === was.h; });
 
 /**
  * Where the paper lies. It fits the window until somebody moves it, then stays where they put it. It moves by itself for
- * one reason only: the position just asked for is out of sight. Nothing here draws again to move it. `room` is what the
+ * one reason only: a position asked for from somewhere else, the list or a search, is out of sight. A press on the chart
+ * itself never moves it: the card pressed is under the pointer already (2026-12-25: "the animations shifts the positions
+ * of the entire chart when clicking on roles"). Nothing here draws again to move it. `room` is what the
  * chart has with no panel open: it is fitted to that, so a panel only ever covers some of it.
  */
-export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<boolean>): { paper: RefObject<HTMLDivElement | null>; world: RefObject<HTMLDivElement | null>; view: () => View; move: (to: View) => void; zoom: (by: number) => void; fit: () => void; settle: () => void; onFocus: (e: { target: EventTarget }) => void } {
+export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<boolean>): { paper: RefObject<HTMLDivElement | null>; world: RefObject<HTMLDivElement | null>; view: () => View; move: (to: View) => void; zoom: (by: number) => void; fit: () => void; settle: () => void; press: (target: EventTarget | null) => void; onFocus: (e: { target: EventTarget }) => void } {
   const ui = useOrg();
   const reduced = useSharedReducedMotion();
   const paper = useRef<HTMLDivElement | null>(null);
@@ -30,6 +34,13 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
   const wanted = useRef<string | null>(null);
   /** The others were just opened to show one of them, which may take more room than there was. */
   const opened = useRef(false);
+  /** The card last pressed with the pointer; `press(null)` when that press became a drag. */
+  const pressed = useRef<{ key: string; at: number } | null>(null);
+  const justPressed = () => (pressed.current !== null && Date.now() - pressed.current.at < PRESS_MS ? pressed.current.key : null);
+  const press = useCallback((target: EventTarget | null) => {
+    const key = (target as Element | null)?.closest<HTMLElement>("[data-node]")?.dataset.node;
+    pressed.current = key === undefined ? null : { key, at: Date.now() };
+  }, []);
   const now = useRef({ ui, plan, reduced });
   now.current = { ui, plan, reduced };
 
@@ -72,8 +83,15 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
       return show();
     }
     if (sameShape(was.plan, plan) && was.height === size.height) return;
+    const [from, to] = [was.plan, plan].map((each) => each.nodes.find((node) => node.key === justPressed()));
+    // Folding or unfolding from a card: that card stays under the pointer, at the same size, as far as the rest of the
+    // chart still fills the window. Where nobody has moved the paper and it no longer fits at that size, it is fitted again.
+    if (from !== undefined && to !== undefined && !held.current && (moved.current || fits(plan, at.current.k, room ?? size))) {
+      const { x, y, k } = at.current;
+      place(fillRoom({ k, x: x + (from.x - to.x) * k, y: y + (from.y - to.y) * k }, plan, size), true);
+    }
     // With the panel open, or something in hand, the chart stays under the eye.
-    if (!moved.current && (ui.open === null || opened.current) && !held.current) place(fitView(plan, room ?? size), true);
+    else if (!moved.current && (ui.open === null || opened.current) && !held.current) place(fitView(plan, room ?? size), true);
     else place(keepInSight(at.current, plan, size), true);
     opened.current = false;
     if (!reduced) slide(world.current, was.plan.nodes, plan.nodes);
@@ -85,10 +103,18 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
   useEffect(() => {
     if (ui.sight === seen.current) return;
     seen.current = ui.sight;
+    if (justPressed() !== null) return;
     wanted.current = ui.sight?.id ?? null;
     const later = setTimeout(show, SETTLES_MS);
     return () => clearTimeout(later);
   }, [ui.sight, show]);
+  // A name is written on its card, so the card can't be behind the panel.
+  useEffect(() => {
+    if (ui.naming === null) return;
+    wanted.current = ui.naming;
+    const later = setTimeout(show, SETTLES_MS);
+    return () => clearTimeout(later);
+  }, [ui.naming, show]);
 
   const view = useCallback(() => at.current, []);
   const move = useCallback(
@@ -126,7 +152,7 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
     const to = showRect(at.current, node, box());
     if (to !== at.current) place(to, true);
   };
-  return { paper, world, view, move, zoom, fit, settle, onFocus };
+  return { paper, world, view, move, zoom, fit, settle, press, onFocus };
 }
 
 function within(ui: OrgUi, id: string, manager: string): boolean {
@@ -141,9 +167,9 @@ function within(ui: OrgUi, id: string, manager: string): boolean {
 const timing = { duration: motion.crossMs, easing: motion.ease };
 const cards = (world: HTMLElement) => [...world.querySelectorAll<HTMLElement>("[data-node]")];
 
-/** A new team arrives: its cards come up into place. */
+/** A new team arrives: its cards appear where they belong. */
 function rise(world: HTMLElement | null) {
-  for (const card of world === null ? [] : cards(world)) card.animate?.([{ opacity: 0, transform: "translateY(10px)" }, {}], timing);
+  for (const card of world === null ? [] : cards(world)) card.animate?.([{ opacity: 0 }, {}], timing);
 }
 
 /** The same team in another arrangement: each card goes from where it was to where it is now, and the lines are drawn again. */

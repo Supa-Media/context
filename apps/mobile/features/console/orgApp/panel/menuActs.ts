@@ -54,7 +54,7 @@ export function menuActs(model: OrgModel, subject: OrgSubject): MenuAct[] {
       ...step(-1, title),
       ...step(1, title),
       ...(problemWith(model, { kind: "seat.remove", id: seat.id }) === null
-        ? [{ id: "remove", label: "Remove the position", ...(seat.path === null ? {} : { detail: "Its note goes to the trash" }) } as const]
+        ? [{ id: "remove", label: "Remove this position", ...(seat.path === null ? {} : { detail: "Its note goes to the trash" }) } as const]
         : []),
     ];
   }
@@ -91,9 +91,20 @@ const counts = (n: number, one: string): string | false => n > 0 && `${n} ${one}
 
 /** "Removed Growth lead. Its team and 2 areas moved to Product & Growth." */
 export function removedSaid(model: OrgModel, id: string): string {
-  const seat = seatIn(model, id)!;
+  const left = leftBy(model, id);
+  return `Removed ${seatIn(model, id)!.title}.${left === null ? "" : ` ${left[0]} moved to ${left[1]}.`}`;
+}
+
+/** What removing it will do: "Its note goes to the trash when you publish. Its team moves to Product & Growth." */
+export function removingSays(model: OrgModel, id: string): string {
+  const left = leftBy(model, id);
+  return `${seatIn(model, id)!.path === null ? "It isn’t published yet." : "Its note goes to the trash when you publish."}${left === null ? "" : ` ${left[0]} will move to ${left[1]}.`}`;
+}
+
+/** What a position would leave behind, and who gets it: ["Its team and 2 areas", "Product & Growth"]. */
+function leftBy(model: OrgModel, id: string): readonly [string, string] | null {
   const left = joined([reports(model, id).length > 0 && "its team", counts(areasRunBy(model, id).length, "area")]);
-  return `Removed ${seat.title}.${left === "" ? "" : ` ${left[0]!.toUpperCase()}${left.slice(1)} moved to ${seatIn(model, seat.parent)?.title ?? "the top"}.`}`;
+  return left === "" ? null : [`${left[0]!.toUpperCase()}${left.slice(1)}`, seatIn(model, seatIn(model, id)!.parent)?.title ?? "the top"];
 }
 
 /** "2 metrics and 1 area"; "" for an area with nothing in it. */

@@ -15,6 +15,8 @@ import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import type { Worked } from "../../data/workOut";
 import { askEveryReading, metricsUrl, workedOf, type GatewayReading } from "./gatewayReadings";
+import { keepReadings, keptReadings, readingKey, readingsEra } from "./keptReadings";
+import { useReadAgain } from "./useReadAgain";
 import type { FolderListSource } from "../../listBlock/model";
 import { dataFolderNow } from "../../jobIcons/jobFoldersNow";
 import { useDataWorkspace, type DataWorkspace, type Listings } from "../../data/useDataWorkspace";
@@ -38,12 +40,15 @@ export function trackedMetrics(tree: AreaNode): Set<string> {
 const NO_LISTINGS: Listings = { listingOf: () => undefined, loadListing: () => {} };
 
 /** Where the readings named come from: the gateway, while it answers; the browser, once it has not. */
-type Asked = { readonly key: string; readonly readings: ReadonlyMap<string, GatewayReading | null> | null; readonly failed: boolean };
+type Asked = { readonly key: string; readonly round: number; readonly readings: ReadonlyMap<string, GatewayReading | null> | null; readonly failed: boolean };
 
 /**
  * `only`: the metric names the page draws (`metricKey`), or null for every metric. A metric that reads only sheets is
  * worked out by the gateway (`gatewayReadings.ts`), so the page reads no sheet for it; one that counts notes is worked
  * out here, and so is every metric when `only` is null (the picker and builder), or when the gateway does not answer. `workspaceId` names the workspace the gateway is asked about.
+ *
+ * The gateway's last readings are drawn while new ones are asked for (`keptReadings.ts`), and asked for again while the
+ * page stays open (`useReadAgain.ts`); an ask that does not come then leaves what is drawn.
  */
 export function useWorkspaceMetrics(
   source: FolderListSource | undefined,
@@ -63,29 +68,37 @@ export function useWorkspaceMetrics(
 
   // The gateway's readings for the metrics it works out, asked again when the metrics or their notes change.
   const paths = useMemo(() => ws.elsewhere.map((metric) => metric.path), [ws.elsewhere]);
-  const key = `${workspaceId ?? ""}\n${ws.elsewhere.map((metric) => `${metric.path}|${metric.formula}|${metric.every}|${metric.on}`).join("\n")}`;
+  const key = `${workspaceId ?? ""}\n${ws.elsewhere.map(readingKey).join("\n")}`;
   const latest = useConsoleGrant();
   const grant = useRef(latest);
   grant.current = latest;
+  const round = useReadAgain(gatewayOn && paths.length > 0);
   useEffect(() => {
     if (!gatewayOn || url === null || workspaceId === null || paths.length === 0) return;
-    if (asked?.key === key) return;
+    if (asked?.key === key && asked.round === round) return;
     let live = true;
+    const era = readingsEra();
+    const metrics = ws.elsewhere;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
     void askEveryReading({ url, paths, token })
       .catch(() => null)
       .then((answer) => {
+        if (answer !== null && answer !== "not_served") keepReadings(workspaceId, metrics, answer, era);
         if (!live) return;
-        setAsked(answer === null || answer === "not_served" ? { key, readings: null, failed: true } : { key, readings: answer, failed: false });
+        setAsked((was) => {
+          if (answer !== null && answer !== "not_served") return { key, round, readings: answer, failed: false };
+          return was?.key === key && was.readings !== null ? { ...was, round } : { key, round, readings: null, failed: true };
+        });
       });
     return () => {
       live = false;
     };
     // `key` names exactly the paths asked and what each is worked out from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gatewayOn, key, url, workspaceId]);
+  }, [gatewayOn, key, round, url, workspaceId]);
 
-  const readings = asked !== null && asked.key === key ? asked.readings : null;
+  const fresh = asked !== null && asked.key === key ? asked.readings : null;
+  const readings = useMemo(() => fresh ?? (gatewayOn ? keptReadings(workspaceId, ws.elsewhere) : null), [fresh, gatewayOn, workspaceId, ws.elsewhere]);
   const fromGateway = useMemo(() => {
     const worked = new Map<string, Worked>();
     const newest = new Map<string, number | null>();
@@ -98,7 +111,7 @@ export function useWorkspaceMetrics(
     }
     return { worked, newest };
   }, [readings, ws.elsewhere]);
-  const waiting = gatewayOn && paths.length > 0 && readings === null;
+  const waiting = gatewayOn && paths.length > 0 && fresh === null;
 
   const metrics = useMemo<WorkspaceMetrics>(
     () => ({

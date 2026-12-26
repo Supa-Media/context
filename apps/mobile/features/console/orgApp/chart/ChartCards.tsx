@@ -16,6 +16,7 @@ import type { CardRow } from "./cardRows";
 import { AreaButton, mark, MetricLine, ringed, waitSaid, WaitLine } from "./cardParts";
 import type { ChartCard } from "./forest";
 import type { Placed } from "./plan";
+import { SeatNameField } from "./SeatNameField";
 import { FACE, FOOT, HEAD, INSET, LINE } from "./sizes";
 
 /** What is held over the chart: which card or pill was picked up, and what it would land on. */
@@ -73,6 +74,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
   const waits = rows.some((row) => row.kind === "wait") ? `, ${waitSaid(ui, seat.id, seat.holder!)}` : "";
   // A name cut on the card is whole on hover.
   useHoverTitle(whole, `${seat.title}, ${holder}`);
+  const naming = ui.canEdit && ui.naming === seat.id;
   const shows = !HOVERS || near || focused !== null;
   return (
     <View
@@ -95,15 +97,15 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
       >
         <FocusRing visible={focused === "card"} radius={radii.xl} />
       </Pressable>
-      <View style={[styles.head, ui.canEdit && shows && styles.beside]}>
+      <View style={[styles.head, ui.canEdit && shows && !naming && styles.beside]}>
         <HolderFace holder={seat.holder} size={FACE} />
-        <View style={styles.words}>
+        {naming ? <SeatNameField seat={seat} /> : <View style={styles.words}>
           <Text numberOfLines={ui.show.holders ? 1 : 2} style={styles.title}>{seat.title}</Text>
           {ui.show.holders ? <Text numberOfLines={1} style={styles.holder}>{holder}</Text> : null}
-        </View>
+        </View>}
       </View>
       <Rows rows={rows} seat={seat.id} hauled={hauled} />
-      {ui.canEdit ? (
+      {ui.canEdit && !naming ? (
         <Pressable
           ref={more}
           role="button"

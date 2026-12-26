@@ -28,6 +28,9 @@ export function fitView(plan: { readonly w: number; readonly h: number }, box: S
   return { k, x: Math.max(EDGE / 2, (box.width - plan.w * k) / 2), y: Math.max(EDGE / 2, Math.min(TOOLS, (box.height - TOOLS - plan.h * k) / 2)) };
 }
 
+/** Whether all of it shows at this size. */
+export const fits = (plan: { readonly w: number; readonly h: number }, k: number, box: Size) => plan.w * k <= box.width - EDGE && plan.h * k <= box.height - EDGE / 2 - TOOLS;
+
 /** Larger or smaller round the point under the pointer. */
 export function zoomView(view: View, factor: number, px: number, py: number): View {
   const k = Math.max(RANGE.least, Math.min(RANGE.most, view.k * factor));
@@ -41,6 +44,12 @@ export function keepInSight(view: View, plan: { readonly w: number; readonly h: 
     x: Math.min(box.width - KEPT, Math.max(KEPT - plan.w * view.k, view.x)),
     y: Math.min(box.height - KEPT, Math.max(KEPT - plan.h * view.k, view.y)),
   };
+}
+
+/** Moved as little as fills the window: all of the chart where it fits, and no empty edge where it doesn't. */
+export function fillRoom(view: View, plan: { readonly w: number; readonly h: number }, box: Size): View {
+  const along = (at: number, drawn: number, from: number, to: number) => Math.min(Math.max(from, to - drawn), Math.max(Math.min(from, to - drawn), at));
+  return { k: view.k, x: along(view.x, plan.w * view.k, EDGE / 2, box.width - EDGE / 2), y: along(view.y, plan.h * view.k, EDGE / 2, box.height - TOOLS) };
 }
 
 /** Brings a card into the window. Answers the same view when it is already there, so nothing moves without a reason. */
