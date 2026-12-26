@@ -22,7 +22,7 @@ export function ChartKey({ meanings = true, touch = false }: { meanings?: boolea
         label="Show how areas stand as"
         role="radiogroup"
         testID="org-pills"
-        {...(touch ? { minOptionHeight: layout.minTouchTarget } : {})}
+        {...(touch ? { minOptionHeight: layout.minTouchTarget, labelSize: touchType.ui } : {})}
       />
       {meanings ? (
         <View style={[styles.key, styles.means, touch && styles.wraps]}>

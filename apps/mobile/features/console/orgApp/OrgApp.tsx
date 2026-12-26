@@ -118,7 +118,7 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
   const shared = useMemo(() => (locked ? { ...ui, canEdit: false } : ui), [ui, locked]);
   const phone = input.compact;
   // Over the chart, clear of its key and zoom; on a phone a line as wide as the glass, whatever page is up.
-  const toasts = <ToastHost toasts={[...ui.toasts]} onDismiss={ui.dropToast} {...(phone ? { strip: true } : { bottomInset: TOOLS })} />;
+  const toasts = <ToastHost toasts={[...ui.toasts]} onDismiss={ui.dropToast} {...(phone ? { strip: true } : { bottomInset: ui.view === "office" ? 0 : TOOLS })} />;
   const page = (
     <View style={styles.main}>
       <OrgBar publishing={publishing} onPublish={() => void publish()} onDrop={() => void drop()} areasFailed={areasFailed} />

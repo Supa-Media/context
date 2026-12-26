@@ -3,7 +3,7 @@
  * has that name. On a phone it is the first screen, and what is picked in it opens the chart or the office.
  */
 import { useRef, useState } from "react";
-import { ScrollView, StyleSheet, View, type TextInput } from "react-native";
+import { ScrollView, StyleSheet, useWindowDimensions, View, type TextInput } from "react-native";
 import { Button } from "../../design/components/Button";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Icon } from "../../design/components/Icon";
@@ -16,6 +16,9 @@ import { useOrg } from "./orgUi";
 import { ShowOnChart } from "./side/ShowOnChart";
 import { NeedsALook, OpenWhole, SearchResults, Teams } from "./side/SideSections";
 
+/** In a window this wide or less the list gives some of its width to the chart. */
+const NARROW = 1160;
+
 export function OrgSide() {
   const ui = useOrg();
   const styles = useThemedStyles(makeStyles);
@@ -23,6 +26,7 @@ export function OrgSide() {
   const field = useRef<TextInput>(null);
   const opener = useRef<View>(null);
   const phone = ui.compact;
+  const narrow = useWindowDimensions().width <= NARROW;
   const close = () => {
     setQuery(null);
     // The button is drawn again in the field's place: the keyboard goes to it once it is there.
@@ -30,7 +34,7 @@ export function OrgSide() {
   };
   useEscape(() => (query === null ? false : (close(), true)));
   return (
-    <View style={phone ? styles.page : styles.side} role="complementary" aria-label="Organization" testID="org-side">
+    <View style={phone ? styles.page : [styles.side, narrow && styles.slim]} role="complementary" aria-label="Organization" testID="org-side">
       <View style={[styles.head, phone && styles.headTouch]}>
         {query === null ? (
           <>
@@ -93,6 +97,7 @@ function SearchButton({ at, touch, onPress }: { at: React.RefObject<View | null>
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    slim: { width: 220 },
     side: { width: 264, alignSelf: "stretch", borderRightWidth: 1, borderRightColor: colors.line, backgroundColor: colors.chromeSurface },
     page: { flex: 1, backgroundColor: colors.noteSheet },
     head: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 56, paddingLeft: space.x4, paddingRight: space.x2 },

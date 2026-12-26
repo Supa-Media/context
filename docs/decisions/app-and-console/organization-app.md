@@ -18,7 +18,8 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   the guide otherwise forbids; it is in the approved mock and is never what the app opens with.
 - **An area has one main metric and any number of supporting ones.** The first line of `metrics:` is the main one. A metric
   note may say `short:`, the word it goes by on a pill. A metric has no holder of its own: whoever runs the area answers
-  for its metrics, so the setup form has no "Held by".
+  for its metrics, so the setup form has no "Held by". Nor has
+  it "When it is off target": nothing reads such a line yet, and what waits is asked of the holder from the panel.
 - **The notes stay the source of truth** ([org-chart-is-the-notes](../identity-and-access/org-chart-is-the-notes.md)).
   Nothing about the chart is stored anywhere else. A change is kept back in the page, shown at once and undoable, until
   Publish writes the difference, one write for each note (`orgApp/publishPlan.ts`). Every write is one an agent can make
