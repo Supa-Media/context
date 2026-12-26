@@ -17,7 +17,8 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
 import { USAGE_CHANGES, applyPlan, suggestedSetup } from "../usagePools/actions.js";
-import { USAGE_FLAG } from "../usagePools/runnerPlan.js";
+import { readApplied, withApplied, writeApplied } from "../usagePools/record.js";
+import { USAGE_FLAG, assignmentFor } from "../usagePools/runnerPlan.js";
 import { USAGE_SHEET_PATH, plannerBots, readUsageSheet, writeUsageSheet } from "../usagePools/sheet.js";
 import { whatIfUsage } from "../usagePools/whatIf.js";
 import { flagOn } from "../flags.js";
@@ -25,7 +26,7 @@ import { toolError, toolText } from "./results.js";
 import { toolReadNote } from "./notes/read.js";
 import { toolWriteNote } from "./notes/write.js";
 
-const { runSettings, fallbacksOf } = botRunner;
+const { runSettings, fallbacksOf, sharesAccounts } = botRunner;
 const FINANCE_ABOUT = "organization/areas/finance/about.md";
 const OFF = `Usage pools is off. Staff turn on the ${USAGE_FLAG} flag in the console's Features tab.`;
 const NOT_FINANCE = "Not changed: usage pools are Finance's. Only a workspace owner, or the bot that holds the finance area, may change them; ask it.";
@@ -57,15 +58,18 @@ async function mayChange(store, scope, rules, overrides, session) {
 }
 
 /** Whether `candidate` could start right now: its card ranks the harness and that account is there and not resting. */
-async function probeCandidate(store, session, pool, candidate) {
-  const card = await runnerCard(store, candidate.botId);
+export async function probeCandidate(store, session, pool, candidate, { findCard = runnerCard, readNote } = {}) {
+  const card = await findCard(store, candidate.botId);
   if (!card?.mine) return false;
   const ranked = [runSettings(card.props), ...fallbacksOf(card.props)].some((each) => each.harness === pool.harness);
   if (!ranked) return false;
   if (pool.account === "own") return (await ownSignInPresent(store, candidate.botId, pool.harness)) === true;
-  const readNote = (target, scope, path) => import("./dispatch.js").then((dispatch) => dispatch.readNoteForGateway(target, scope, path));
-  const picked = await environmentOf(card, { store, session, readNote });
+  const read = readNote ?? ((target, scope, path) => import("./dispatch.js").then((dispatch) => dispatch.readNoteForGateway(target, scope, path)));
+  const picked = await environmentOf(card, { store, session, readNote: read });
   if (picked.skip || !picked.environment?.name) return false;
+  // The card's sharing rule, as the run applies it (`signInSteps.js`): a card that does not share runs its own
+  // sign-in while it has one, so an environment account assigned to it would be ignored.
+  if (!sharesAccounts(card.props) && (await ownSignInPresent(store, candidate.botId, pool.harness)) !== false) return false;
   const facts = await environmentSignInFacts(store, picked.environment.name);
   return facts.find((each) => each.harness === pool.harness)?.accounts.some((each) => each.account === pool.account && !each.resting) === true;
 }
@@ -108,14 +112,20 @@ export async function toolUsagePools(store, scope, rules, overrides, args = {}, 
     if (opened.error) return toolError(`The usage sheet can't be read: ${opened.error}`);
     const read = readUsageSheet(opened.body);
     if (read.error) return toolError(`Nothing done: ${USAGE_SHEET_PATH} is broken (${read.error}). Fix that sheet first.`);
-    if (reads) return answerRead(op, read.state, args, now);
+    const applied = await readApplied(store);
+    const state = withApplied(read.state, applied.record);
+    if (reads) return answerRead(op, state, args, now);
     const by = session.actorUserId ?? "owner";
     const changed = op === "apply"
-      ? await applyPlan(read.state, args, { now, by, probe: probe ?? ((pool, candidate) => probeCandidate(store, session, pool, candidate)) })
-      : USAGE_CHANGES[op](read.state, args, { now });
+      ? await applyPlan(state, args, { now, by, probe: probe ?? ((pool, candidate) => probeCandidate(store, session, pool, candidate)) })
+      : USAGE_CHANGES[op](state, args, { now });
     if (changed.error) return toolError(changed.error);
+    // An assignment its pool can no longer take is dropped, so a later hand edit of the pool cannot bring it back.
+    const assignments = changed.state.assignments.filter((each) => assignmentFor({ ...changed.state, kill: false }, each.bot) !== null);
+    // The record first: until the sheet agrees with it, nothing new is in force and every stop already is.
+    if (!(await writeApplied(store, { kill: changed.state.kill, assignments }, applied.etag))) continue;
     const written = await toolWriteNote(store, scope, rules, overrides, {
-      path: USAGE_SHEET_PATH, content: writeUsageSheet(changed.state), ...(opened.etag ? { expected_etag: opened.etag } : {}),
+      path: USAGE_SHEET_PATH, content: writeUsageSheet({ ...changed.state, assignments }), ...(opened.etag ? { expected_etag: opened.etag } : {}),
     });
     if (!written.isError) return toolText(changed.said);
     if (!textOf(written).startsWith("conflict")) return toolError(`Not saved: ${textOf(written)}`);

@@ -284,7 +284,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   // An applied usage plan re-orders that chain (SUPA-240, flag `finance.usage-pools`). Never on a refresh: a going run
   // keeps the sign-in and model it started on.
   const assignment = body.step === undefined ? await usageAssignmentFor({ store, session, readNote, bot: body.bot }) : null;
-  const planned = orderForPlan({ order: carded, primary, assignment });
+  const planned = orderForPlan({ order: carded, primary, assignment, resting: body.fallback === true || !primaryReady });
   const environmentSignIns = environment !== null && environmentSignInsOn(env);
   const chosen = await chooseSignIn({ order: planned.order, primary: planned.primary, prefer: planned.prefer, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null,
     openers: { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle }, limitUsd, log });
