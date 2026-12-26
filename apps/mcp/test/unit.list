@@ -423,7 +423,6 @@ test/starterFill.test.mjs
 test/dateStamp.test.mjs
 test/objectProjectIds.test.mjs
 test/projectIndex.test.mjs
-test/projectRows.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
 test/planningClose.test.mjs

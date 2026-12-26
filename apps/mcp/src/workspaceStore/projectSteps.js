@@ -7,10 +7,6 @@
  * Pure: the stall watch (`projectStalls.js`) hands it a note's text and the time of its last update.
  */
 
-/** When each project's page was last saved here (`projectStalls.js` writes it; its row in `projectIndex.js` reads it). */
-export const PROJECT_SAVES = "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)";
-/** Open lifecycle steps by their sheet's path (`lifecycleAsks.js`), as a project's row and a check-in look them up. */
-export const ASKS_BY_SHEET = "CREATE INDEX IF NOT EXISTS ws_lifecycle_asks_path ON ws_lifecycle_asks (path)";
 /** Where a due time that names no zone is read: the workspace's people write project times in Eastern Time. */
 export const PROJECT_ZONE = "America/New_York";
 /** Steps one timeline is read for at most. */

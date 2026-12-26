@@ -68,9 +68,9 @@ function rootsOf(value) {
 /**
  * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function}} facts
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
- *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`).
+ *   index's lifecycle part (`projectSheets.js`).
  */
-export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, sheets = null, table = null }) {
+export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, sheets = null }) {
   sql.exec(SCHEMA);
 
   /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
@@ -218,22 +218,6 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
   }
 
   return {
-    /**
-     * The projects table's rows the reader may see, for code in this object (`projectRows.js`): `open` leaves the
-     * finished ones out. Null when the table cannot answer for certain, and the caller reads the notes instead.
-     */
-    projectRows({ open = true, label } = {}, sees) {
-      return table === null ? null : table.rows({ open, own: isOwn(ownLabels(label)), sees });
-    },
-
-    /** The rows of the projects `ids` or `paths` name, finished ones too; null as `projectRows` is. */
-    projectRowsFor({ ids = [], paths = [], label } = {}, sees) {
-      return table === null ? null : table.rowsFor({ ids, paths, own: isOwn(ownLabels(label)), sees });
-    },
-
-    /** One comparison of the table with the notes, counted in the index's health (`projectRowsCheck.js`). */
-    projectTableParity: (same, detail) => index?.parity(same, detail, "table"),
-
     /** `{ask: "positionNext"}` → `{n}`: the next position number, above every one written and every one handed out before. */
     positionNext() {
       const floor = topPosition();

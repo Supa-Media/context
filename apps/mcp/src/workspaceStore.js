@@ -609,8 +609,6 @@ export class WorkspaceStore {
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
-      // The project's row reads its open steps (`workspaceStore/projectIndex.js`).
-      changed: (path) => store.facts.projectStepsNoted?.(path),
       // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
       dark: { seats: () => seatsFromNotes(sql), lastCheck: (bot) => routines.inbox?.lastCheck?.(bot) ?? null, enabled: () => this.env?.LIFECYCLE_DARK_RELAY !== "off" },
     });
