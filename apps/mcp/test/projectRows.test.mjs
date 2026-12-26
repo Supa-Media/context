@@ -9,6 +9,7 @@
 // - No `sees` on the row → "each reader gets only"; none on the sheet → "a sheet the reader may not see".
 // - The sheet's step kept for a reader who may not see it, or a Timeline step hidden with it → the same case.
 // - The id told whoever's it is → "which notes are projects"; no `row.top === row.key` → "two live notes at one path".
+// - `page` left out of `abouts`, or `held` kept with it → "only the pages asked for".
 // - A tie given to the lifecycle, or an owner waited on by their own step → "on a tie".
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -110,6 +111,21 @@ test("which notes are projects: a page with no id, a backlog one and a sub-proje
     ["projects/kitchen/oven/about.md", "SUPA-8"],
   ]);
   assert.equal(at(rows, KITCHEN).title, "Heading");
+});
+
+test("only the pages asked for, with no other row read, even one that is behind", { skip }, async () => {
+  const w = world();
+  const id = await w.write(KITCHEN, about("id: SUPA-7\nstatus: to do"));
+  await w.write("projects/kitchen/oven/about.md", about("id: SUPA-8\nstatus: to do"));
+  await w.write("areas/finance/budget.md", about("id: SUPA-9"));
+  const all = listed(w.facts);
+  const top = (path) => path.split("/").length === 3;
+  assert.deepEqual(w.facts.projectRows({ page: top }, everyone), [at(all, KITCHEN)]);
+  assert.deepEqual(w.facts.projectRows({ page: top }, () => false), []);
+  w.sql.exec("UPDATE ws_project_index SET filled = NULL");
+  assert.deepEqual(w.facts.projectRows({ page: top }, everyone), [at(all, KITCHEN)]);
+  const filled = w.sql.exec("SELECT key FROM ws_project_index WHERE filled IS NOT NULL").toArray().map(({ key }) => key);
+  assert.deepEqual(filled, [`notes/${id}.md`]);
 });
 
 test("finished ones only when asked, and one that reopens is open at the next read", { skip }, async () => {

@@ -70,10 +70,11 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
   const kept = (keys) => all(sql.exec(`${KEPT} WHERE i.key IN (SELECT value FROM json_each(?))`, JSON.stringify(keys)));
   const filled = (row) => row.stored === row.etag && (row.filled === filledAt(row.etag) || row.filled === filledAt(row.etag, false));
 
-  /** The keys of every `about.md` under the projects folder. */
-  function abouts() {
+  /** The keys of every `about.md` under the projects folder, or of those `page` takes. */
+  function abouts(page) {
     const byPath = new Map();
-    for (const { path, key } of all(sql.exec(ABOUTS, root(), root()))) byPath.set(path, key);
+    const folder = root();
+    for (const { path, key } of all(sql.exec(ABOUTS, folder, folder))) if (page === null || page(path)) byPath.set(path, key);
     return [...byPath.values()].filter((key) => typeof key === "string");
   }
 
@@ -152,11 +153,15 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
   }
 
   return {
-    /** Every project `sees` lets the reader open, by path, or null when the table cannot answer for certain. */
-    rows({ open, own, sees }) {
+    /**
+     * Every project `sees` lets the reader open, by path, or null when the table cannot answer for certain. With `page`,
+     * only the pages under the projects folder whose path it takes, and no other row is read: a caller that wants the
+     * top-level projects does not pay for every sub-project.
+     */
+    rows({ open, page = null, own, sees }) {
       if (!settled()) return null;
-      const pages = abouts();
-      const held = all(sql.exec(`${KEPT} WHERE i.id > ''`)).filter((row) => own(row.id));
+      const pages = abouts(page);
+      const held = page !== null ? [] : all(sql.exec(`${KEPT} WHERE i.id > ''`)).filter((row) => own(row.id));
       const found = new Map([...held, ...kept(pages)].map((row) => [row.key, row]));
       // A page the index has never read, by a write no mark saw: read at the next call. One with no text has no row.
       const unread = pages.filter((key) => !found.has(key));
