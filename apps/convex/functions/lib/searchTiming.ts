@@ -24,7 +24,14 @@ export function clampSearchMs(ms: number): number {
 export type SearchRefresh = "none" | "listed" | "rechecked" | "found" | "failed";
 
 /** A refresh listing's counts. See `searchRefreshWorkValidator`. */
-export type SearchRefreshWork = { touched: number; removed: number; pending: number; truncated: boolean };
+export type SearchRefreshWork = {
+  touched: number;
+  removed: number;
+  pending: number;
+  truncated: boolean;
+  pages?: number;
+  objects?: number;
+};
 
 /** What a settled console search says about itself, for its row. */
 export function timingOf(

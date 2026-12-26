@@ -115,7 +115,7 @@ export interface SearchResults {
    */
   refresh?: "none" | "listed" | "rechecked" | "found" | "failed";
   /** The listing's counts, where a refresh listed (see `SearchRefresh`). */
-  refreshWork?: { touched: number; removed: number; pending: number; truncated: boolean };
+  refreshWork?: { touched: number; removed: number; pending: number; truncated: boolean; pages?: number; objects?: number };
   /**
    * How long each half of the search took, in milliseconds from the start of
    * `searchNotes`: the words (the projection or the bucket index) and the

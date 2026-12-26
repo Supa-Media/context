@@ -14,7 +14,17 @@ function refreshWorkOf(value: unknown): SearchRefreshWork | undefined {
   const w = value as Record<string, unknown>;
   const count = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0;
   if (!count(w.touched) || !count(w.removed) || !count(w.pending) || typeof w.truncated !== "boolean") return undefined;
-  return { touched: w.touched as number, removed: w.removed as number, pending: w.pending as number, truncated: w.truncated };
+  // `pages` and `objects` arrived after the first four; an older gateway omits them.
+  const pages = w.pages === undefined ? undefined : count(w.pages) ? (w.pages as number) : undefined;
+  const objects = w.objects === undefined ? undefined : count(w.objects) ? (w.objects as number) : undefined;
+  return {
+    touched: w.touched as number,
+    removed: w.removed as number,
+    pending: w.pending as number,
+    truncated: w.truncated,
+    ...(pages === undefined ? {} : { pages }),
+    ...(objects === undefined ? {} : { objects }),
+  };
 }
 
 /** The optional fields a gateway timing may carry, each already checked. */

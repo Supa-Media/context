@@ -47,7 +47,14 @@ export const searchResultsValidator = v.object({
     v.union(v.literal("none"), v.literal("listed"), v.literal("rechecked"), v.literal("found"), v.literal("failed")),
   ),
   refreshWork: v.optional(
-    v.object({ touched: v.number(), removed: v.number(), pending: v.number(), truncated: v.boolean() }),
+    v.object({
+      touched: v.number(),
+      removed: v.number(),
+      pending: v.number(),
+      truncated: v.boolean(),
+      pages: v.optional(v.number()),
+      objects: v.optional(v.number()),
+    }),
   ),
   /** Milliseconds the words and the meaning lookup took. See `SearchResults.timing`. */
   timing: v.optional(v.object({ words: v.number(), meaning: v.optional(v.number()) })),

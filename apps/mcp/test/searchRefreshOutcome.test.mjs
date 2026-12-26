@@ -32,7 +32,14 @@ test("a miss reports whether its refresh listed the bucket", async () => {
   assert.equal(listed.indexed, true);
   assert.equal(listed.hits.length, 0);
   assert.equal(listed.refresh, "listed", "a converged miss lists once and says the miss stood");
-  assert.deepEqual(listed.refreshWork, { touched: 0, removed: 0, pending: 0, truncated: false });
+  assert.equal(listed.refreshWork.touched, 0);
+  assert.equal(listed.refreshWork.removed, 0);
+  assert.equal(listed.refreshWork.pending, 0);
+  assert.equal(listed.refreshWork.truncated, false);
+  // The listing read the bucket: at least its root page and one folder page, and
+  // the note it found there. A changed-nothing listing still shows its cost.
+  assert.ok(listed.refreshWork.pages >= 2, `a listing reads at least two pages, got ${listed.refreshWork.pages}`);
+  assert.ok(listed.refreshWork.objects >= 1, `a listing reads the note it finds, got ${listed.refreshWork.objects}`);
 
   const asked = await searchIndexedNotes(bucket, options("zebrawordnotthere", { refreshOnMiss: false }));
   assert.equal(asked.refresh, "none", "no listing is asked for when refreshOnMiss is off");
@@ -59,7 +66,7 @@ test("the gateway's timing row carries the refresh outcome to the control plane"
   // A plain timing: the outcome is passed on as it was given.
   const plain = await searchTimingFields("ws-1", { answeredBy: "index", found: false, ms: 7, refresh: "listed" }, null);
   assert.equal(plain.refresh, "listed");
-  const work = { touched: 2, removed: 0, pending: 0, truncated: false };
+  const work = { touched: 2, removed: 0, pending: 0, truncated: false, pages: 3, objects: 41 };
   const counted = await searchTimingFields("ws-1", { answeredBy: "index", found: false, ms: 7, refresh: "rechecked", refreshWork: work }, null);
   assert.deepEqual([counted.refresh, counted.refreshWork], ["rechecked", work]);
   // No outcome given (fast or scan answers): the row is the timing row it always was.
@@ -68,9 +75,11 @@ test("the gateway's timing row carries the refresh outcome to the control plane"
   // The counted row for a search that was held: the outcome is on it.
   const sent = [];
   const store = { searchRowPending: true, actor: undefined, searchSurface: "ai", reportSearchTiming: (row) => sent.push(row) };
-  holdSearchTiming(store, "index", 9, "found");
+  holdSearchTiming(store, "index", 9, "found", work);
   reportCountedSearch(store, []);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].refresh, "found");
   assert.equal(sent[0].answeredBy, "index");
+  // The listing's counts, pages and objects included, reach the row that is sent.
+  assert.deepEqual(sent[0].refreshWork, work);
 });

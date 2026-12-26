@@ -40,14 +40,18 @@ export const searchRefreshValidator = v.union(
 
 /**
  * What a refresh's listing did, as counts, on the rows where it ran: the
- * documents it moved and removed, the notes still pending after it, and whether
- * the listing was cut short.
+ * documents it moved and removed, the notes still pending after it, whether
+ * the listing was cut short, and how much it read: `pages` store list calls and
+ * the `objects` those pages returned. `pages` and `objects` are optional because
+ * rows written before they existed have neither.
  */
 export const searchRefreshWorkValidator = v.object({
   touched: v.number(),
   removed: v.number(),
   pending: v.number(),
   truncated: v.boolean(),
+  pages: v.optional(v.number()),
+  objects: v.optional(v.number()),
 });
 
 /**

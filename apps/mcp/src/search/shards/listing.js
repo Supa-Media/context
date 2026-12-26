@@ -44,7 +44,7 @@ function versionOf(object) {
  * treating it as evidence would delete docs from the index for exactly the
  * largest contexts.
  */
-async function listPaged(store, { prefix, delimiter }, budget, reserve, onObject, onPrefix) {
+async function listPaged(store, { prefix, delimiter }, budget, reserve, onObject, onPrefix, work) {
   const seen = new Set();
   let cursor;
   for (;;) {
@@ -55,6 +55,10 @@ async function listPaged(store, { prefix, delimiter }, budget, reserve, onObject
       cursor,
       limit: LIST_PAGE_LIMIT,
     });
+    // What the walk read, as the store reports it: one page per call, and every
+    // object a page returned (notes and folder names alike).
+    work.pages += 1;
+    work.objects += (page.objects || []).length;
     for (const object of page.objects || []) onObject(object);
     if (onPrefix) for (const childPrefix of page.delimitedPrefixes || []) onPrefix(childPrefix);
     if (!page.truncated) return true;
@@ -97,6 +101,7 @@ export async function listNoteObjects(store, budget, reserve, isIndexable) {
   const entries = new Map();
   const folders = new Set();
   const listingReserve = reserve + MANIFEST_WRITE_RESERVE + FETCH_FLOOR;
+  const listing = { pages: 0, objects: 0 };
 
   const record = (object) => {
     if (!isIndexable(object.key)) return;
@@ -129,7 +134,8 @@ export async function listNoteObjects(store, budget, reserve, isIndexable) {
       if (slash === -1) record(object);
       else folders.add(object.key.slice(0, slash + 1));
     },
-    (childPrefix) => folders.add(childPrefix)
+    (childPrefix) => folders.add(childPrefix),
+    listing
   );
 
   const realFolders = [...folders].filter((prefix) => !prefix.startsWith(".")).sort();
@@ -141,7 +147,7 @@ export async function listNoteObjects(store, budget, reserve, isIndexable) {
   // time; nothing here is re-entered mid-statement.
   const folderComplete = new Map();
   const completions = await inWaves(realFolders, LIST_CONCURRENCY, (prefix) =>
-    listPaged(names, { prefix }, budget, listingReserve, record)
+    listPaged(names, { prefix }, budget, listingReserve, record, undefined, listing)
   );
   realFolders.forEach((prefix, at) => folderComplete.set(prefix, completions[at]));
 
@@ -161,6 +167,6 @@ export async function listNoteObjects(store, budget, reserve, isIndexable) {
 
   const truncated =
     !rootComplete || realFolders.some((prefix) => folderComplete.get(prefix) !== true);
-  return { entries, regionComplete, truncated };
+  return { entries, regionComplete, truncated, listing };
 }
 

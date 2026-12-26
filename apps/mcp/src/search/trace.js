@@ -119,7 +119,7 @@ export function logSearchTrace(trace) {
  * @param {"fast" | "index" | "scan"} answeredBy
  * @param {{key: string}[]} hits
  * @param {"none" | "listed" | "rechecked" | "found" | "failed"} [refresh] what a miss's refresh did (index searches only)
- * @param {{touched: number, removed: number, pending: number, truncated: boolean}} [refreshWork] the listing's counts
+ * @param {{touched: number, removed: number, pending: number, truncated: boolean, pages: number, objects: number}} [refreshWork] the listing's counts
  */
 export function reportSearchTiming(store, trace, answeredBy, hits, refresh, refreshWork) {
   try {

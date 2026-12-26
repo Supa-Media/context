@@ -163,15 +163,21 @@ export function splitReducedRecallNotes(paths, limit = RENDERED_RECALL_NOTE_LIMI
 
 /**
  * What a listing did, as counts: documents moved and removed, notes still
- * pending after the pass, and whether the listing was cut short, so the
- * re-ask may not have seen the whole bucket. The search trace records it.
+ * pending after the pass, whether the listing was cut short, and how much it
+ * read (`pages` store list calls, `objects` the objects those pages returned).
+ * The pages and objects are what show a listing that changed nothing and still
+ * cost something: an unchanged listing reads as zero touched without them.
+ * The search trace records it.
  */
 function refreshWorkOf(pass) {
+  const listing = pass.listing || {};
   return {
     touched: Array.isArray(pass.touched) ? pass.touched.length : 0,
     removed: Array.isArray(pass.removed) ? pass.removed.length : 0,
     pending: Number.isFinite(pass.pending) ? pass.pending : 0,
     truncated: pass.listingTruncated === true,
+    pages: Number.isFinite(listing.pages) ? listing.pages : 0,
+    objects: Number.isFinite(listing.objects) ? listing.objects : 0,
   };
 }
 
@@ -282,7 +288,7 @@ function refreshWorkOf(pass) {
  *   indexIncomplete?: boolean,
  *   reducedRecall?: boolean, reducedRecallNotes?: string[],
  *   refresh: "none"|"listed"|"rechecked"|"found"|"failed",
- *   refreshWork?: {touched: number, removed: number, pending: number, truncated: boolean},
+ *   refreshWork?: {touched: number, removed: number, pending: number, truncated: boolean, pages: number, objects: number},
  *   index?: {shardCount: number, occupiedShards: number, shardsRead: number,
  *     docs: number, pending: number, shardsUnread: boolean,
  *     listedAt: string|null, routed: boolean, shed: number}}>} `index` is
