@@ -1,0 +1,52 @@
+# Throwaway branch, never merged: reads the note text box's accessibility label (SUPA-344, finding 2)
+# in an iPhone simulator, on the made-up notes of the e2e fixture. No sign-in, no secret.
+name: iPhone editor name check
+on:
+  push:
+    branches: [closer/supa-344-ios-editor-name]
+permissions:
+  contents: read
+concurrency:
+  group: ios-editor-name-check
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      EXPO_PUBLIC_E2E_FIXTURE: "1"
+      EXPO_PUBLIC_CONVEX_URL: https://e2e-fixture.invalid
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      NODE_OPTIONS: --max-old-space-size=4096
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Build the app for the simulator
+        run: |
+          set -eo pipefail
+          pnpm install --frozen-lockfile
+          cd apps/mobile
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+          scheme=$(ls -d *.xcworkspace | head -1 | sed 's/.xcworkspace//')
+          xcodebuild -workspace "$scheme.xcworkspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- > /tmp/xcodebuild.log 2>&1 || { grep -E "error:|error " /tmp/xcodebuild.log | head -40; tail -60 /tmp/xcodebuild.log; exit 1; }
+          mv "$(ls -d /tmp/dd/Build/Products/Release-iphonesimulator/*.app | head -1)" /tmp/Context.app
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Read the label
+        timeout-minutes: 30
+        run: bash ioscheck/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-editor-name
+          path: /tmp/out

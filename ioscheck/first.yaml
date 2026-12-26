@@ -1,0 +1,8 @@
+appId: lc.context.mobile
+---
+- launchApp: { stopApp: true }
+- openLink: "context://e2e-fixture?screen=phone-shell&note=refit"
+- tapOn: { text: "Open", optional: true }
+- extendedWaitUntil: { visible: ".*east slip has to be rebuilt.*", timeout: 90000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: first-note
