@@ -11,12 +11,12 @@ pub fn now(code: i32) -> ! {
     use std::io::Write;
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();
-    #[cfg(any(unix, windows))]
+    #[cfg(unix)]
     // SAFETY: `_exit` takes a number, touches no memory of ours and never returns.
     unsafe {
         libc::_exit(code)
     }
-    #[cfg(not(any(unix, windows)))]
+    #[cfg(not(unix))]
     std::process::exit(code)
 }
 
