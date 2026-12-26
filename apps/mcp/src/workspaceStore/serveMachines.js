@@ -118,7 +118,7 @@ function assign(store, fields) {
     : { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
   // "Ask me first" is the owner's own yes, kept here: never a caller's word that it was given.
   const ask = bot !== null
-    ? { ...asked, bot, fromOwner: worksAsOwn(machine, bot.ownerId), tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), logins: logins !== null }
+    ? { ...asked, bot, fromOwner: worksAsOwn(machine, bot.ownerId), tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), logins: logins !== null, starting: true }
     : node
       ? { ...asked, fromOwner: true, tool: fields.tool, folder: fields.kind === "turn" ? WORK_FOLDER : (fields.folder ?? WORK_FOLDER), computerUse: false }
       : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };

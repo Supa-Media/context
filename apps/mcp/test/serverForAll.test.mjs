@@ -41,7 +41,7 @@ test("a colleague's bot runs there once that colleague approved it, with the rea
 
 test("a kept server never starts a bot whose approval wasn't asked, as with the logins switch off", async () => {
   const w = await server();
-  const unasked = { version: undefined, environment: undefined, logins: undefined };
+  const unasked = { version: undefined, environment: undefined, logins: undefined, starting: true };
   for (const kept of [KEPT, ALL]) {
     w.set(kept);
     for (const bot of [{ ownerId: "user_nora", name: "scout" }, ...(kept === ALL ? [ade] : [])]) {
@@ -57,6 +57,29 @@ test("a kept server never starts a bot whose approval wasn't asked, as with the 
   const laptop = await server({});
   laptop.set(KEPT);
   assert.equal(laptop.ask({ ownerId: "user_nora", name: "scout" }, unasked), null);
+});
+
+test("a bot held there starts once it is approved, and again after a run", async () => {
+  const w = await loginWorld({ facts: BOXES, approved: false });
+  // Held: from here on its person is known, so the first look comes before its card and environment are read.
+  assert.equal(await w.start(), null);
+  assert.equal(w.row().reason, "loginApproval");
+  assert.deepEqual(await w.approve(), [{ ok: true }, 200]);
+  const first = w.assigns(w.server).at(-1);
+  assert.ok(first, "the approval starts it");
+  // One more item in the same row, whose person is known.
+  await w.deliver();
+  await w.frame(w.server, { type: "result", runId: first.runId, outcome: "finished", answer: "", wallMs: 1000 });
+  await w.settle();
+  assert.notEqual(w.assigns(w.server).at(-1).runId, first.runId);
+});
+
+test("a start that says no version is refused by the server itself, whatever the look before it said", async () => {
+  const w = await loginWorld({ facts: BOXES });
+  const start = (more) => w.callWorkspace(null, "", "ws.machine.assign", { machineId: "mch_nora", kind: "bot", bot: { ownerId: "user_nora", name: "ledger" }, tool: "claude", folder: "@work", dedicated: true, ...more });
+  assert.equal((await start({})).code, "loginApproval");
+  // Nor can the caller say it is only a look.
+  assert.equal((await start({ starting: false })).code, "loginApproval");
 });
 
 test("two people's bots, and two environments, run there at once", async () => {
