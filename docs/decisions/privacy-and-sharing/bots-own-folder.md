@@ -16,8 +16,7 @@ the name only when all of these hold:
 - the grant is a bot run's or its helper's, by the client id the control plane wrote when it minted it;
 - the workspace is the one the grant was minted for, so a bot of the same name in another workspace opens nothing;
 - it is a personal workspace and the bot's person owns it. A shared workspace is unchanged;
-- `<person>` is that workspace's handle (or an earlier one) and `<bot>` is the bot's mail name, exactly;
-- `bots.own-folder` is on for the person.
+- `<person>` is that workspace's handle (or an earlier one) and `<bot>` is the bot's mail name, exactly.
 
 A folder inside it kept for a group stays closed, and a seal outranks it. The name can't come from the control plane:
 its colon is refused in every granted name.
@@ -59,5 +58,8 @@ note the bot quotes in its own words is still in the transcript, for everyone it
 **What this does not stop.** Anyone who may write to the bot can ask it what it knows, and it can now know what is in
 its own private folder. That is the bot's judgement, as it is for everything else it reads. Keep what the bot must not
 repeat out of its folder.
+
+It had a feature flag until a real private bot had read its card and saved a note in production (2026-12-26). The flag
+is gone: it is on for everyone.
 
 `apps/mcp/test/botOwnFolder.test.mjs` and `botOwnFolderRoutes.test.mjs` fail if any of these is dropped.
