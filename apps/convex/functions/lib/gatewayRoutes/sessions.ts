@@ -110,6 +110,9 @@ export async function gatewaySessionHandler(
       ...(session.texTaggerStaff === true ? { texTaggerStaff: true } : {}),
       // A bot's helper (`helperGrants.ts`): who it works for, so the gateway signs it "<name> via <bot>".
       ...(session.helper === undefined ? {} : { helper: session.helper }), // whose own tag: logins they saved for themselves count (`vault/access.js`)
+      // A seat run's bounded token (`lib/controlPlane/seatRunGrants.ts`, SUPA-254): the note and asks it answers. The
+      // gateway refuses everything but note reads and that answer for a session that has it (`apps/mcp/src/tools/seatRun.js`).
+      ...(session.seatRun === undefined ? {} : { seatRun: session.seatRun }),
       // The acting person's feature flags (`lib/featureFlags.ts`): ids only.
       flags,
       ...(texLivePersona ? { texLivePersona: true } : {}),

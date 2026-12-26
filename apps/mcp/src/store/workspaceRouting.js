@@ -38,6 +38,7 @@ import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
 import { sweepOneDocument } from "./revisionSweep.js";
+import { isNotePath } from "../../../../packages/shared/src/texShared/fileKinds.cjs";
 
 /** A saved version larger than this is not copied back to the bucket inside a request (`remirror`). */
 export const REMIRROR_MAX_BYTES = 2 * 1024 * 1024;
@@ -259,7 +260,11 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       const routed = await sides(key);
       if (routed === null) return await store.put(key, value, options);
       const bytes = value instanceof Uint8Array || typeof value === "string" ? value : new Uint8Array(await new Response(value).arrayBuffer());
-      const written = await routed.primary.put(key, bytes, options);
+      const who = writer();
+      // The saver rides on note writes: an object key under `notes/`, or a key whose name ends in `.md` as written (a bare `.md`
+      // name too). `isNotePath` also takes `.MD`, which the earlier `endsWith` check did not, so the written ending is kept.
+      const putOptions = who?.userId && typeof key === "string" && (key.startsWith("notes/") || ((isNotePath(key) || key.slice(key.lastIndexOf("/") + 1) === ".md") && key.slice(-3) === ".md")) ? { ...options, saver: who.userId } : options;
+      const written = await routed.primary.put(key, bytes, putOptions);
       if (written !== null) {
         await mirror("put", key, () => routed.secondary.put(key, bytes, plainOptions(options)));
         const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
