@@ -14,7 +14,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
-import { boxesRuns, memoryOf, pairedByService, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, memoryOf, pairedByService, runsThere, worksAsOwn } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
 import { serveLogins } from "./loginRuns.js";
 import { userOfHandle } from "./commentReach.js";
@@ -131,6 +131,8 @@ function assign(store, fields) {
     const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName, chatKey: fields.chatKey });
     return refused(waiting.state === "no" ? "declined" : "ask_first", { askId: waiting.id, ...(waiting.fresh === true ? { fresh: true } : {}) });
   }
+  // Counts and ids only: how often work waits, and for what, is read from here (server-boxes.md).
+  if (held?.code === "busy") console.log(JSON.stringify({ event: "computer_full", machineId, jobId: asked.jobId, own: fields.turn !== undefined && fields.turn !== null, ...runsThere(machine, machines.liveRuns(machineId)) }));
   if (held !== null) return refused(held.code, held.until ? { until: held.until } : {});
   if (node && !takesNode(machine, fields.kind)) return refused("runnerTooOld");
   const powers = machines.powers(machineId, ask);

@@ -140,6 +140,12 @@ export function fitsMemory(machine, live, ask) {
   return quick(ask) ? Math.min(memoryOf(ask), WEIGHT_MB.light) <= room.turns : memoryOf(ask) <= room.threads;
 }
 
+/** What is running there, in counts, for the log of a start it had no room for: long work, turns, and its free memory. */
+export function runsThere(machine, live) {
+  const turns = live.filter(quick).length;
+  return { long: live.length - turns, turns, freeMb: machine.status?.freeMemoryMb ?? null };
+}
+
 /** Whether memory alone holds it: its runner keeps each run to its size. Any other has its slots too. */
 export const heldByMemoryAlone = (machine) => countedByMemory(machine) && machine.facts.sizedRuns === true;
 
