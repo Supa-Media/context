@@ -39,7 +39,7 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   check-in gets it the full orient, as a republish used to
   (`orgGuide.js` `orgCheckIn`).
 - **The tables** (`workspaceStore/orgTables.js`): `ws_org_positions`, a row a
-  position; `ws_org_areas`, a row an area and the position it names;
+  position; `ws_org_areas`, a row an area, the seat it belongs to and its own `position:`;
   `ws_org_metrics`, a row for each metric an area lists. Triggers on the notes'
   rows and on their stored text mark them stale **in the same statement as the
   change**, whatever code made it: a save, a rename, a move, a delete, a tree
@@ -52,6 +52,15 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   judged live: the live office and its replay leave out a position whose note,
   or an area whose page, that reader may not open (`orgChart.js` `seatsSeen`,
   `orgLive.test.mjs`).
+- **Showing the chart takes the areas from the tables** (`ask: "orgAreas"`,
+  `projects/organizationFiles.js`), in one call. It used to list the areas and
+  open each page. A position's note is still opened, because an edit needs its
+  exact version. A call that votes, opens a decision or publishes reads the area
+  pages themselves. A page the object can't read (sealed, or too long) is
+  listed in `ws_org_unread` and opened. The rows answer with `position:` as the
+  note says it, and the gateway works out which position that is among the ones
+  this reader may see. Handing over the object's own answer would let a position
+  they can't see, with the same name, move an area on their chart.
 - The text's own change is what marks them, never only the row's version, which
   can lag a save that landed.
 - `CONTEXT_ORG_CORE` set to anything but `off` makes `pos:` the permanent id
