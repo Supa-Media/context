@@ -321,7 +321,6 @@ export function LiveEditor({
 
   /**
    * The callbacks, held in a ref and read at call time.
-   *
    * CodeMirror's extensions are built once, when the view is created. If they
    * closed over the props directly they would capture the first render's
    * `onChange` forever, and every keystroke after the first state change would
