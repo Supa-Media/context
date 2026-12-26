@@ -3,6 +3,7 @@ import { useConvex, useQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { FEEDBACK_LIMITS } from "@context/shared";
 import { reportDevice } from "./device";
+import { currentAccount, homeOf } from "../offline/account";
 import type { FeedbackSource } from "./model";
 
 /**
@@ -128,6 +129,13 @@ export async function sendFeedbackReport(
 ): Promise<SendResult> {
   const send = submitter;
   if (send === null) return { kind: "failed" };
+  // A screen or queue can outlive the sign-in that wrote it. Never give its
+  // contents to the transport when that writer is unknown or is not the
+  // current account; a failed result keeps a queued report for its owner.
+  const account = currentAccount();
+  if (account === null || report.writerId === undefined || homeOf(report.writerId) !== account) {
+    return { kind: "failed" };
+  }
   // A picture over the server's cap would refuse the whole report; the words
   // matter more than the picture, so it goes without one.
   const screenshot =
@@ -136,7 +144,7 @@ export async function sendFeedbackReport(
       : undefined;
   const args: SubmitArgs = {
     clientReportId: report.clientReportId,
-    ...(report.writerId === undefined ? {} : { writerId: report.writerId }),
+    writerId: account,
     message: report.message,
     source: report.source,
     screen: report.screen,

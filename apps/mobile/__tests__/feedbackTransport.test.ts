@@ -29,6 +29,7 @@ jest.mock("@context/convex/_generated/api", () => ({
 }));
 
 const transport = require("../features/feedback/transport") as typeof import("../features/feedback/transport");
+const account = require("../features/offline/account") as typeof import("../features/offline/account");
 const device = require("../features/feedback/device") as typeof import("../features/feedback/device");
 const { parseFeedbackReport } = require("../../convex/functions/lib/feedback/report") as typeof import("../../convex/functions/lib/feedback/report");
 const { FEEDBACK_LIMITS } = require("@context/shared") as typeof import("@context/shared");
@@ -42,6 +43,7 @@ const CHROME_MAC =
 function report(over: Partial<import("../features/feedback/transport").FeedbackReport> = {}) {
   return {
     clientReportId: "00112233445566778899aabb",
+    writerId: "account-a",
     message: "The board lost my card",
     source: "top_bar" as const,
     screen: "/console/:context",
@@ -66,11 +68,30 @@ function answering(answer: (args: Args) => Promise<{ eventId: string }>) {
 }
 
 beforeEach(() => {
+  account.setCurrentAccount("account-a");
   Object.defineProperty(globalThis, "navigator", { value: { userAgent: CHROME_MAC }, configurable: true });
   answering(async () => ({ eventId: "7f2c9a1b00112233445566778899aabb" }));
 });
 
 describe("what leaves the app", () => {
+  test("does not send an unknown writer or a different account's report", async () => {
+    expect(await transport.sendFeedbackReport(report({ writerId: undefined }))).toEqual({ kind: "failed" });
+    account.setCurrentAccount("account-b");
+    expect(await transport.sendFeedbackReport(report())).toEqual({ kind: "failed" });
+    account.setCurrentAccount(null);
+    expect(await transport.sendFeedbackReport(report())).toEqual({ kind: "failed" });
+    expect(calls).toEqual([]);
+  });
+
+  test("a joined account's report waits for the destination sign-in", async () => {
+    account.accountJoined("old-account", "new-account");
+    account.setCurrentAccount("old-account");
+    expect(await transport.sendFeedbackReport(report({ writerId: "old-account" }))).toEqual({ kind: "failed" });
+    account.setCurrentAccount("new-account");
+    expect((await transport.sendFeedbackReport(report({ writerId: "old-account" }))).kind).toBe("sent");
+    expect(calls[0]!.writerId).toBe("new-account");
+  });
+
   test("includes the account captured for the report", async () => {
     await transport.sendFeedbackReport(report({ writerId: "account-a" }));
     expect(calls[0]!.writerId).toBe("account-a");
