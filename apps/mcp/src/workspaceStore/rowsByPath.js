@@ -4,7 +4,7 @@
  * owner left it. `null` when no live row has the path.
  */
 export function liveRowByPath(sql, path) {
-  const cursor = sql.exec("SELECT id, kind, path, storage_key FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY id LIMIT 1", path);
+  const cursor = sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY id LIMIT 1", path);
   const row = typeof cursor?.toArray === "function" ? cursor.toArray()[0] : undefined;
-  return row ? { id: row.id, kind: row.kind, path: row.path, storageKey: row.storage_key ?? null } : null;
+  return row ? { id: row.id, kind: row.kind, path: row.path, storageKey: row.storage_key ?? null, etag: row.etag ?? null, size: row.size ?? null } : null;
 }

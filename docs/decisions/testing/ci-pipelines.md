@@ -69,7 +69,11 @@ already came from that branch (open, closed or merged), an open one already
 reverts the same pull request, the merge is itself a revert, or the revert does
 not apply cleanly. It holds `GH_ADMIN_TOKEN`, because a pull request opened with
 `GITHUB_TOKEN` starts no checks; it runs main's copy and checks out main, so the
-token never meets branch code (`trust.mjs`).
+token never meets branch code (`trust.mjs`). That token's hourly API limit is
+shared with everything else on its account and can be spent, so a rate-limited
+call waits for the reset, up to 62 minutes in all, instead of ending the run with
+nothing opened. The same workflow mails the bots that must act
+([red-main-mail](./red-main-mail.md)).
 A change that wants the full set first can run it on its branch:
 `gh workflow run full-checks.yml --ref <branch>`.
 
@@ -511,3 +515,13 @@ stops every merge. `merge-group.mjs --self-test` fails if a newer failed run
 would lose to an older pass, or if a branch that only resembles a queue
 branch named a pull request; `ci-change-scope.mjs --self-test` fails if a
 merge group were diffed without its head being the checkout.
+
+## Test workers fit the box they run in (2026-12-26)
+
+A bot's box on our server sees all 16 of its processors and 6 GB of memory. The test runners count processors, so they
+started 6 to 15 workers there. In a 6 GB box with an empty Jest cache, 330 of the app's test files at 6 workers had 3 and
+4 workers killed for memory and lost their test files; 3 workers had none killed but held 5.4 GB. Jest also starts a
+worker afresh once it has grown past 1 GB, and then 3 workers held 3.6 GB in the same time. Processor time was about
+the same, so this stops false failures and does not make room for more bots. So `scripts/test-workers.cjs` gives one
+worker for each 2 GB, for the app's tests, Convex's and the gateway's (chosen by Dev2). Outside a box the last two keep
+their own number. Test: `apps/mobile/__tests__/testWorkers.test.js`.

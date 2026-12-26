@@ -20,8 +20,8 @@ import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
-import { isTokenIndexCall, serveTokenIndex } from "./tokenIndex.js";
-import { isPhoneIndexCall, servePhoneIndex } from "./phoneIndex.js";
+import { isIndexCall, serveIndex } from "./serveIndexes.js";
+import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
@@ -32,7 +32,7 @@ import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
-import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
+import { shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
@@ -52,7 +52,6 @@ import { pathLookup } from "./metricsLookup.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
 import { serveBotCheck, withArrival, serveBotsTold } from "./serveBotCheck.js";
-import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 import { positionHistory } from "./positionMail.js";
 import { serveOwed } from "./owedList.js";
@@ -279,7 +278,7 @@ function listingAnswer(store, fields) {
  */
 export async function serveWorkspaceStore(store, request, timing = {}) {
   const op = opOf(request);
-  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isTokenIndexCall(op) || isShareIndexCall(op) || isPhoneIndexCall(op))) {
+  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isIndexCall(op))) {
     // A note's text written or removed reaches the word index by its own triggers (`searchIndex.js`).
     return serveTexStore(store.objects, request);
   }
@@ -290,9 +289,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     return Response.json({ error: "bad_call" }, { status: 400 });
   }
   const { rows } = store;
-  if (isTokenIndexCall(op) && store.sql) return serveTokenIndex(store.sql, op, fields); // These three are index objects, never a workspace: none pins one.
-  if (isShareIndexCall(op) && store.sql) return serveShareIndex(store.sql, op, fields);
-  if (isPhoneIndexCall(op) && store.sql) return servePhoneIndex(store.sql, op, fields);
+  if (isIndexCall(op) && store.sql) return serveIndex(store.sql, op, fields); // An index object is never a workspace: none pins one.
   // A person object's calls (`workspaceStore/access.js`): the personal workspace's reach, shares and connections.
   if (isPersonCall(op) && store.person) {
     const answered = await servePersonCall(store, op, fields);
@@ -376,9 +373,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     if (op === ORG_LIVE_OP || op === OBLIGATION_LOG_OP) return Response.json((op === ORG_LIVE_OP ? serveOrgLive : serveObligations)(store, fields, judgeFor(rows, fields, store.members ?? null)));
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
-    if (op === "ws.bots.check" || op === "ws.bots.checkin") {
+    if (op === "ws.bots.check") {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-      if (op === "ws.bots.checkin") return Response.json(await serveBotCheckIn(store, fields, () => judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request }), timing));
       const judge = judgeFor(rows, fields, store.members ?? null);
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
@@ -443,7 +439,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const sees = (path) => judge.sees({ path });
-      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: staleSheets(store, sees) });
+      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: [...new Set([...store.lifecycleAsks.stale(sees), ...(store.facts?.projectSheetStale?.(sees) ?? [])])] });
       if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });
@@ -474,6 +470,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const bugs = store.bugRoutes;
       return Response.json(op === "ws.bugs.route" ? bugs.plan(fields) : op === "ws.bugs.failed" ? bugs.failed(fields) : bugs.holder(fields));
     }
+    // Where the red-main mail reaches each position's bot (`redMainBoxes.js`).
+    if (op === "ws.redmain.boxes") return serveRedMainBoxes(store, fields.positions);
     // The search split's outbox, resync listing, read-back and access judge (SUPA-461, `serveSearchSplit.js`).
     if (isSearchSplitOp(op)) return await serveSearchSplit(store, op, fields, rows, { settledAnswer, judge: () => judgeFor(rows, fields, store.members ?? null, store.access ?? null) });
     switch (op) {

@@ -32,6 +32,7 @@ import { BOT_COMPUTER_OP, botComputers, routeMachineEvent } from "./botRunner/ma
 import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
+import { noteSavers, watchMovedCards } from "./workspaceStore/noteSavers.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
 import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
@@ -54,6 +55,7 @@ import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
 import { isTokenIndexCall, tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { isRedMainCall } from "./workspaceStore/redMainIndex.js";
 import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
 import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
 import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
@@ -217,6 +219,8 @@ export class WorkspaceStore {
     let stalls = null;
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
+    // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
+    const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
     const objects = texObjects(sql, {
       together: allOrNone(this.state.storage),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
@@ -232,6 +236,7 @@ export class WorkspaceStore {
         }
       },
       onPut: (key, change) => {
+        savers.noted(key, change);
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
@@ -265,6 +270,7 @@ export class WorkspaceStore {
       },
     });
     const rows = workspaceRows(sql);
+    watchMovedCards(sql);
     // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
     rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
@@ -710,7 +716,7 @@ export class WorkspaceStore {
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
     // The computers this workspace owns: their rows, runs and the runner's socket (`workspaceStore/machines.js`).
-    this.store.machines = workspaceMachines(sql);
+    this.store.machines = workspaceMachines(sql, { savers });
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),
@@ -787,7 +793,8 @@ export class WorkspaceStore {
     }
     // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
     // made for it: they were about 255 rows written for each new token (SUPA-399).
-    if (isTokenIndexCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
+    // The red-main mail's object is the same (`redMainIndex.js`).
+    if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {

@@ -3,7 +3,6 @@
  * for a session that reads that object (`objectReader`). `null` where it does not; `state()` answers `null` where the
  * object did not serve it, and a reader then says nothing about runs or budgets rather than guessing.
  */
-import { speakersOf } from "../tools/notes/botCards.js";
 import { objectReader } from "./objectLookup.js";
 
 /** What a check-in's answer carries on to `orient/botCheck.js`, from one the object served. */
@@ -55,39 +54,17 @@ export function objectFirstBots(options) {
     /**
      * A bot's check-in (`workspaceStore/botInbox.js`): `{items, previousAt, cursor, missed?}` it may read, or null where
      * unserved. `waitMs` holds it until something new is owed; `after` is an earlier answer's cursor
-     * (`workspaceStore/serveBotCheck.js`). `id` is the check-in's own: asked again with the same one, because the
-     * first answer was lost, it says what the first did (`workspaceStore/checkTries.js`). `once`: the object looks
-     * each thing up once (`workspaceStore/readOnce.js`). `trip` is where the time went (`tripOf`).
+     * (`workspaceStore/serveBotCheck.js`). `trip` is where the time went (`tripOf`).
      */
-    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false, keepNotices = false } = {}) {
+    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, keepNotices = false } = {}) {
       if (typeof client.botsCheck !== "function") return null;
       try {
         const sentAt = Date.now();
-        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}), ...(keepNotices ? { keepNotices } : {}) });
+        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(keepNotices ? { keepNotices } : {}) });
         const trip = waitMs > 0 ? {} : tripOf(answer, sentAt);
         if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
         return { ...trip, ...checkAnswerOf(answer) };
-      } catch (error) {
-        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
-        return null;
-      }
-    },
-    /**
-     * A check-in whose binding the object finds itself, in one trip (`workspaceStore/serveBotCheckIn.js`), for `asked`
-     * on `actor`'s own grant: `{bot, answer}`, `{bot, stale}` with the lifecycle sheets to hand over before the check,
-     * `{refused: true}` where it would not say yes, or null where unserved. Only the first records a check-in.
-     */
-    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false, id = null, once = false, cardAnswerOff = false, keepNotices = false }) {
-      if (typeof client.botsCheckIn !== "function" || typeof actor?.grantId !== "string" || actor.grantId === "") return null;
-      try {
-        const sentAt = Date.now();
-        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(cardAnswerOff ? { cardAnswerOff } : {}), ...(work ? { work } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}), ...(keepNotices ? { keepNotices } : {}) });
-        const trip = tripOf(answer, sentAt);
-        if (answer?.served !== true) return null;
-        if (typeof answer.bot !== "string" || answer.bot === "") return { refused: true };
-        if (Array.isArray(answer.stale)) return { bot: answer.bot, stale: answer.stale.filter((path) => typeof path === "string") };
-        return Array.isArray(answer.check?.items) ? { bot: answer.bot, answer: { ...trip, ...checkAnswerOf(answer.check) } } : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

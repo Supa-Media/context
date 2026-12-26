@@ -226,6 +226,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       failed: async (body) => await ask("ws.bugs.failed", body),
       holder: async (body) => await ask("ws.bugs.holder", body),
     },
+    // The red-main mail (`redMain/door.js`): each position's bot's mailbox, null for a person's or an empty one.
+    redMain: { boxes: async ({ positions }) => await ask("ws.redmain.boxes", { positions }) },
     // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): the sheets whose saves the object has not read, and
     // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
     lifecycle: {
@@ -302,12 +304,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     orgLive: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, from = null, to = null }) => await ask("ws.org.live", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(from !== null && to !== null ? { from, to } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     // `waitMs` holds it until something new is owed, `after` is the cursor an earlier answer carried (`serveBotCheck.js`).
-    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false, keepNotices = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) =>
-      await ask("ws.bots.check", { bot, ...(keepNotices === true ? { keepNotices } : {}), ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
-    // The same check-in with its binding found there, in one trip (`serveBotCheckIn.js`): `asked` is the name it gave,
-    // `grantId`, `clientId` and `names` the connection's own, as the gateway resolved them.
-    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, once = false, cardAnswerOff = false, keepNotices = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) =>
-      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(keepNotices === true ? { keepNotices } : {}), ...(cardAnswerOff === true ? { cardAnswerOff } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
+    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, keepNotices = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) =>
+      await ask("ws.bots.check", { bot, ...(keepNotices === true ? { keepNotices } : {}), ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
     // Handover notices an answer has shown this bot, by id (`botHandover.js` `told`).
     botsTold: async ({ bot, ids, scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.bots.told", { bot, ids, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
     // Position mail (`workspaceStore/positionConversations.js`, SUPA-234): `action` is acts, inbox, candidates,

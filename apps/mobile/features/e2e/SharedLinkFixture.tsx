@@ -5,7 +5,8 @@ import type { SharedNote } from "../share/share";
 /**
  * A shared link's page on a fixed note, for screenshots and the WebKit job.
  * The same `SharedConsole` `/s/<token>` draws, given what `readSharedNote`
- * would have returned; following a link swaps in the next note.
+ * would have returned: for a public note link, the note's name and nothing
+ * else; for a share with a person, following a link swaps in the next note.
  */
 const NOTES: Record<string, string> = {
   "1-projects/grant/grant-writing-collab.md": [
@@ -31,6 +32,8 @@ const LINKS = ["1-projects/grant/2027-budget.md", "3-resources/funder-rules.md"]
 
 export function SharedLinkFixture({ anyone, folder = false }: { anyone: boolean; folder?: boolean }) {
   const [path, setPath] = useState(folder ? "1-projects/grant" : "1-projects/grant/grant-writing-collab.md");
+  const alone = anyone && !folder;
+  const shown = alone ? path.slice(path.lastIndexOf("/") + 1) : path;
   const note: SharedNote = path === "1-projects/grant" ? {
     path,
     text: null,
@@ -45,12 +48,12 @@ export function SharedLinkFixture({ anyone, folder = false }: { anyone: boolean;
     collecting: false,
     editableInContext: null,
   } : {
-    path,
+    path: shown,
     text: NOTES[path] ?? "# Not in this fixture",
     kind: "note",
     entries: [],
-    entryPath: "1-projects/grant/grant-writing-collab.md",
-    links: path === "1-projects/grant/grant-writing-collab.md" ? LINKS : [],
+    entryPath: alone ? shown : "1-projects/grant/grant-writing-collab.md",
+    links: !alone && path === "1-projects/grant/grant-writing-collab.md" ? LINKS : [],
     openToAnyone: anyone,
     collecting: false,
     editableInContext: null,

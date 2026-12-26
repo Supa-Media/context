@@ -122,7 +122,7 @@ test("the card is read again as the bot's person: another's bot, a moved-back on
 test("a bot that thinks on its person's computer is Tex's only while every switch for it is on, and never beside a run there", async (t) => {
   quiet(t);
   const card = { props: { system: "tex", harness: "claude-code", runs_on: "computer" } };
-  const on = ["bots.own-computers", "bots.turns-on-computers"];
+  const on = ["bots.own-computers"];
   const at = async (flags, computers, one = card) => {
     const w = gateway({ card: one, flags });
     w.deps.computers = computers;

@@ -20,7 +20,7 @@ bots; what differs is `service install --system --server`, which root writes in 
   whatever its size, because over a day of ten bots 41 tasks at once used 45 GB between them, and 67 used 61. A long run
   starts only while its whole 6 GB is free and the system's 8 GB too. A computer's usual
   limits of 4 hours a day and 20 a week don't count here, because many runs at once would use them up in minutes. A limit
-  the owner chose does.
+  the owner chose does. The computer's page is told the same (`used.dayCounts`), so it doesn't call such a server paused.
 - **If the server itself runs out, a long run goes first,** then a quick turn, and the runner last (`oom-score-adj`). That
   can happen, because the sizes together are more than the server has: many builds would have to grow at the same moment.
 - **The disk is watched, not walled.** Podman without root can't hold a folder to a size. So no run starts when less than

@@ -425,7 +425,8 @@ checked is not a guard.**
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
      Where approvals are needed, whoever gives the last one marks it ready
-     for that exact commit, within 15 minutes, unless something still holds it
+     within 15 minutes, unless something still holds it. One reviewing bot is
+     enough, an update from main keeps its approval, and there are no merge turns
      ([last approval](./docs/decisions/repository-and-review.md#the-last-approval-marks-it-ready)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
      credentials. Auto-merge is approved for agent pull requests. Never merge
@@ -441,7 +442,7 @@ checked is not a guard.**
      job (`gh run rerun <id> --failed`). Do not push.
   4. Done means live in production. Open to live in 10 minutes, 30 at most.
   5. Stack changes that build on each other (Seyi, 2026-12-25); keep unrelated ones separate. A push to a lower
-     layer means re-checking and re-approving those above, so settle it first. The steps to open, link and merge a
+     layer means re-checking those above, so settle it first. The steps to open, link and merge a
      stack are in [repository-and-review](./docs/decisions/repository-and-review.md#stack-pull-requests-that-build-on-each-other).
      Screen changes add rules (the score names its commit; the stack merges all at once): see
      `resources/engineering/stacked-pull-requests.md` in @supa.

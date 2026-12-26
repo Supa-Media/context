@@ -16,4 +16,7 @@ From 2026-12-24 until this change, unnamed helper sizes, coordinator turns and t
 own model (context#1557). Those turns and the reply slot run on the resulting small class again. `people.md` is still
 given to every coordinator turn and every thread.
 
+On a computer (`apps/mcp/src/machines/botHelpers.js`) a coordinator's turn and a light helper run on the small class too,
+where the card names `model_small:`. Any other start there runs on `model:`: Tex doesn't yet say a helper's size.
+
 Reversing it: `infra/bot-runner/test/modelClasses.test.mjs` fails.

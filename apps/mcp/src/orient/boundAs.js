@@ -1,7 +1,5 @@
 /**
- * Which bot a check-in is for: the one rule both the gateway (`orient/botCheck.js`) and the workspace's own object
- * (`workspaceStore/serveBotCheckIn.js`) judge it by, so a check-in answered in one trip is refused exactly where one
- * answered in several is.
+ * Which bot a check-in is for: the rule `orient/botCheck.js` judges it by.
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -74,11 +72,8 @@ function refused(store, why, reason) {
  * its name (the one test both check-in paths use), `{stale}` when it is bound under a name its own card no longer signs, or null. The mail name,
  * never the words: two owners' Muses are both called Muse, and Shyoh's checking in must not mark Seyi's (`muse` and
  * `muse-shyoh`; bots grouped by owner, 2026-11-28).
- *
- * `cardOf` finds the card a folder path or a doubtful name stands for, which lists the tree. The workspace object,
- * answering a check-in in one trip, passes one that gives up instead (`workspaceStore/serveBotCheckIn.js`).
  */
-export async function boundByReadCard(store, rawBot, boundOf, { cardOf = cardFor } = {}) {
+async function boundByReadCard(store, rawBot, boundOf) {
   const asked = String(rawBot ?? "").trim();
   const bot = mailJoinName(asked);
   if (bot === "") return null;
@@ -92,7 +87,7 @@ export async function boundByReadCard(store, rawBot, boundOf, { cardOf = cardFor
     const isBound = (mail) => bound.some((each) => mailJoinName(each.bot) === mail);
     // A card's folder (`bots/seyi/poke`) names one bot outright, as the report from Seyi's Poke asked (2026-11-29).
     if (/^bots\//i.test(asked)) {
-      const card = await cardOf(store, asked);
+      const card = await cardFor(store, asked);
       const mail = card === null ? null : cardMailName(card);
       return mail !== null && isBound(mail) ? reader(mail,card.props) : null;
     }
@@ -111,7 +106,7 @@ export async function boundByReadCard(store, rawBot, boundOf, { cardOf = cardFor
     }
     // Two of this login's bots answer to the name and no own card was found by its paths: every card is read.
     if (matching.length > 1) {
-      const card = await cardOf(store, asked);
+      const card = await cardFor(store, asked);
       const mail = card === null ? null : cardMailName(card);
       if (mail !== null && isBound(mail)) return mail;
     }

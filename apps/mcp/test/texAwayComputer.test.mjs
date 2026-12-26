@@ -20,7 +20,7 @@ import { WS, cardText, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
 const MINUTE = 60 * 1000;
 /** Noon in New York. A wait never passes the Eastern day's end, so on the real clock these failed from 11:45 PM ET to midnight. */
 const NOON = Date.parse("2026-12-25T17:00:00Z");
-const ON = ["bots.own-computers", "bots.turns-on-computers"];
+const ON = ["bots.own-computers"];
 const LINES = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "srv", only_my_computers: "on" };
 const NOTE = (n) => `areas/mail/n${n}.md`;
 const line = (n, over = {}) => ({ bot: "ledger", note: NOTE(n), from: "@ada", thread: `t_${n}`, text: `words ${n}`, ...over });
