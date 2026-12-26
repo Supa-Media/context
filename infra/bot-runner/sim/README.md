@@ -13,6 +13,7 @@ pnpm sim --against ../main        the same days on another checkout too ("was" i
 pnpm sim --var HUMAN_REPLY_SLOT=0 one of the runner Worker's settings changed
 pnpm sim --card coordinator=on    one line changed on every bot's card
 pnpm sim --starts 0.5 --projects 12  bots that leave their helpers idle, each builder with 12 projects to go on with
+pnpm sim --related 30             each builder also gets 30 small asks about 6 projects
 pnpm sim --orchestrator <file>    an orchestrator that runs outside the box, beside the box coordinator
 ```
 
@@ -24,6 +25,12 @@ their helpers were running on the afternoon of Dec 25, 2026. `--starts 0.5` has 
 itself, however often it is shown the rest (it turns `coordinator: on` for every bot). `--projects 12` gives each builder 12
 projects it holds, a row on its list with no mail, one change after another. Add `--var KEEP_BUSY=0` for the runner without
 the rules that start the rest (`keepBusy.mjs`). `--scenario left-slots` and `next-change` play each rule alone.
+
+**Many small asks about a few projects.** `--related 30` gives each builder 30 small asks about 6 projects, three quarters
+of them open as the day starts, and a helper reads for 3 minutes before its first ask on a project (`--read-in`, a guess).
+The report then says how many asks each helper did, how long it worked, how long an ask waited, and for how many hours two
+helpers were on one project. The scripted bots start one ask at a time, as real ones mostly did on Dec 25, 2026, so it
+shows what the runner's own batching does, not how well a model divides its list. `--var THREAD_MORE=0` turns that off.
 
 `pnpm sim` and `pnpm sim:org` each take under a minute on 4 processors (41 and 43 seconds on Dec 25, 2026). If one
 gets slower, profile a single day: `node --cpu-prof infra/bot-runner/sim/run.mjs --seed 1`. A simulated box must never
