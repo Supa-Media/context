@@ -34,7 +34,7 @@ function toolsOf(machine, bot, loginTools) {
 
 /** What one computer can do for `bot` now, or null when it may not know the computer is there. */
 function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
-  const own = machine.ownerId === bot.ownerId;
+  const own = worksAsOwn(machine, bot.ownerId);
   const tools = toolsOf(machine, bot, loginTools);
   const ask = { bot, tool: tools[0] ?? "claude", folder: WORK_FOLDER, ...asked };
   const held = machines.admit(machine.id, ask, online);
@@ -43,7 +43,7 @@ function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
   const reached = online ? held : machines.admit(machine.id, ask, true);
   const closed = reached !== null && !ELSEWHERE.has(reached.code) ? reached.code : takesNode(machine, "helper") ? null : "runnerTooOld";
   const live = machines.liveRuns(machine.id);
-  const kept = !worksAsOwn(machine, bot.ownerId) && machine.limits.keepOneForOwner ? 1 : 0;
+  const kept = !own && machine.limits.keepOneForOwner ? 1 : 0;
   return {
     id: runnerId("computer", machine.id),
     place: "computer",
@@ -61,7 +61,7 @@ function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
     room: heldByMemoryAlone(machine) ? null : Math.max(0, machine.limits.slots - kept - live.length),
     freeMb: memoryRoom(machine, live)?.threads ?? null,
     closed,
-    // Whether the bot's own person owns it: for the gateway, never sent on.
+    // Whether it is the bot's own person's, or a server kept for every bot here: for the gateway, never sent on.
     mine: own,
     // Whether it is only for that person's bots, by its row: for the gateway too, and never sent on.
     dedicated: dedicatedTo(machine, bot.ownerId),

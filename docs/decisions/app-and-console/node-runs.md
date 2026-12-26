@@ -35,7 +35,7 @@ they took a person's texting grant alone.
   somebody else's, the locked folder of [computer-runs](./computer-runs.md) holds it as it holds any bot. Every other
   computer answers `unknown_machine`, the same as one that isn't there. With none named, or `any`, the card's
   `computer:` line decides, and any means one the bot's own person owns: a lent computer is only used by name. A card
-  with `only_my_computers` on uses no lent one at all.
+  with `only_my_computers` on uses no lent one at all, but for such a server.
 - **The helper's grant** is one more run grant of that bot. It is never made from its person's grant, so a bot reaches
   no computer through its person, and it is not the asking run's, so either may end without the other. Its hash is
   kept with the run, and every end names it: a cancel, a read of an ended run, a newer part, a start that failed.
@@ -61,8 +61,9 @@ does, and a card moves only by asking for a computer itself. It is a bot's helpe
 every way above, its marked grant included, so it starts, messages and ends nothing itself. It is held closer in three:
 
 - the card itself must say `runs_on: computer`, and the tool is the card's `harness:`;
-- the computer is one the bot's own person owns, never a lent one, since the turn carries the bot's chat; the body can't
-  name another than the card does;
+- the computer is one the bot's own person owns, never a lent one, since the turn carries the bot's chat. A server kept for
+  every bot of the workspace counts as theirs, when their card names it and they approved the bot there
+  ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)). The body can't name another than the card does;
 - the bot's thread tools come with the start (`workTools`) and are kept on that run. Its MCP connection is shown them
   beside Context's own, and a call to one goes to Tex by the turn's id. Whose turn it is comes from the grant, asked of
   the workspace object on every list and call: a helper, an ended run and any other client have none

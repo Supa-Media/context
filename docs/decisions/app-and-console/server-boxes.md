@@ -72,6 +72,9 @@ the owner's own do: its own environment, its own logins, no share of the owner's
   person approved in the app. The server's owner can't approve for them.
 - **A bot comes there by name.** "Any" still means its person's own computers, so its card names the server. Naming it changes
   the card, so its person approves it for that server, and is told what whoever runs it could do.
+- **It counts as theirs once named** (2026-12-26): their bot's own turns run there as well as its helpers, `only_my_computers`
+  allows it, and a bot held to it waits for it as for a computer of theirs. Until then only helpers could, so a colleague's
+  bot on Tex had no place to answer from. A laptop lent to every bot, and a server kept for its owner's own, still don't.
 - **Several environments at once,** because no two runs share a box. A computer without boxes still keeps to one.
 
 What it costs: whoever runs the server controls it. They could read what every bot there writes while it runs, and its
