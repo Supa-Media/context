@@ -169,6 +169,14 @@ test("a card without the line shows its own sign-in first, and says so to an age
   assert.match(await text(), /^fallbacks: \[claude\]$/m);
 });
 
+test("before a first save an agent hears which backups it takes off", async () => {
+  const { store, call } = await world({ card: cardOf("fallback: codex"), shared: false, own: false });
+  await saveEnvironmentClaude(store, "web", claudeToken("only"));
+  const order = answer(await call({ op: "order", bot: "ledger" }));
+  assert.deepEqual([order.sharing, order.drops], [false, [{ id: "codex", name: "Codex" }]]);
+  assert.match(order.next, /takes Codex off its backups: no login in web\./);
+});
+
 test("a backup keeps the card's own word for it, so a save never moves it to another model", async () => {
   const { app, text } = await world({ card: cardOf("harness: codex", "model: gpt-5.4", "fallbacks: [claude-haiku, google]") });
   const { body } = await app({ op: "order", bot: "ledger" });
