@@ -848,6 +848,12 @@ test/texSeatGrant.test.mjs
 test/oneKindOfBot.test.mjs
 test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
+test/texSeatWake.test.mjs
+test/texSeatSaverSave.test.mjs
+test/texSeatRun.test.mjs
+test/texSeatRunFollowUp.test.mjs
+test/texSeatAnvilReview.test.mjs
+test/texSeatRunObject.test.mjs
 test/texBatch.test.mjs
 test/texLimits.test.mjs
 test/texBots.test.mjs
@@ -866,6 +872,8 @@ test/botRunOnTex.test.mjs
 test/hasTable.test.mjs
 test/texAwayComputer.test.mjs
 test/texBotBox.test.mjs
+test/mailSearchNames.test.mjs
+test/texSeatAnswerDelivery.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/botHelperGrant.test.mjs

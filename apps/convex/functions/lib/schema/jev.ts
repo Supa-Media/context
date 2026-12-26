@@ -33,6 +33,11 @@ export const jevTables = {
      * `BACKGROUND_TURNS_PER_DAY` (`lib/jev/meter.ts`). Absent on older rows.
      */
     background: v.optional(v.number()),
+    /**
+     * Seat runs (SUPA-254): Tex answering asks to an executive assistant seat it holds for the person. Counted here,
+     * never in `calls`, so they have their own daily limit (`SEAT_RUNS_PER_DAY`) and never use up the person's own.
+     */
+    seat: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_day_feature_workspace", ["day", "feature", "workspaceId"])
