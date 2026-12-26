@@ -8,6 +8,7 @@ test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/payOwnTurn.test.mjs
 test/payOnePayment.test.mjs
+test/payUsedLately.test.mjs
 test/groupPayAsker.test.mjs
 test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
