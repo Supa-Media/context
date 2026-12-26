@@ -55,7 +55,7 @@ and folders of linked notes, private ones included, though those would not open.
 
 - `readSharedNote` answers a public note link with no `links`, refuses a linked note like any other miss, and names
   the note by its file name with no folder. Someone who can edit the note still gets its path, to be sent to it.
-- The page has no file tree, tabs, search, path or ‹ (`VisitorActions.oneNote`), and a link to a note is drawn as
+- The page has no file tree, tabs, search, path, ‹ or ••• (`VisitorActions.oneNote`), and a link to a note is drawn as
   plain words (`NoteLinkContext.closed`). Web links still open. The words of a link stay as the author wrote them.
 - This holds for links already sent, since the reach is worked out on each read.
 - A public link to a folder still shows what is in it, and a share with a person or the members still reaches one hop.

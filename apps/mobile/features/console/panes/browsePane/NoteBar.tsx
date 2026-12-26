@@ -103,7 +103,8 @@ export function NoteBar({
       ) : onShare === undefined || entry.readOnly ? null : (
         <Button kind="quiet" size="sm" label="Share" onPress={() => onShare(entry.path)} style={styles.share} testID="browse-share" />
       )}
-      {trashed !== undefined ? null : (
+      {/* On a public link the menu held only Copy link, which Share already does, and a switch between two views that look the same. */}
+      {trashed !== undefined || data.visitor?.oneNote === true ? null : (
         <View ref={more.ref} collapsable={false}>
           <FrameIconButton
             icon="more"

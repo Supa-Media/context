@@ -319,7 +319,7 @@ export function ConsoleFrame({
     menu on the same screen (owner's retest, 2026-10-01).
   */
   const actionsEntry =
-    phone && browsing && selectedEntry !== null && selectedEntry.kind === "file" &&
+    phone && browsing && !oneNote && selectedEntry !== null && selectedEntry.kind === "file" &&
     noteActionItems({
       entry: selectedEntry,
       canEdit: data.files.canEdit,
