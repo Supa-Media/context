@@ -52,7 +52,7 @@ function world({ stopFails = false } = {}) {
   };
   const browse = (steps: unknown[], extra: Record<string, unknown> = {}, path = "/browse") =>
     browseOnBrowserUse(env, path, { owner: OWNER, steps, ...extra }, fetcher, drive);
-  return { env, book, store, ran, stopped, state, browse, fetcher };
+  return { env, book, store, ran, stopped, state, browse, fetcher, drive };
 }
 
 /** The checkout open and the card typed on it, for `payment`. */
