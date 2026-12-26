@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 import { boxedTestWorkers, refuseWholeSuite } from "../../scripts/test-workers.cjs";
-
-refuseWholeSuite(process.argv.slice(2).filter((arg) => !["run", "watch"].includes(arg)), "pnpm exec vitest run __tests__/<file>");
 
 /**
  * A `.wasm` import is a compiled `WebAssembly.Module`, as Wrangler bundles one for the gateway
@@ -19,6 +17,25 @@ const compiledWasm = {
   },
 };
 
+refuseWholeSuite(process.argv.slice(2).filter((arg) => !["run", "watch"].includes(arg)), "pnpm exec vitest run __tests__/<file>");
+
+const TESTS = "__tests__/**/*.test.ts";
+const HERE = import.meta.dirname;
+/** Recording which files each test uses needs each to load them itself (testImpact.setup.ts). */
+const RECORDING = Boolean(process.env.CONVEX_TEST_MAP_RECORD);
+
+/** Files that count waits kept in a module, which another file's stand-in clock leaves set to its own time. */
+const COUNTS_WAITS = ["__tests__/personMail.test.ts"];
+
+/**
+ * The files that get a freshly loaded backend each: those that swap a module for a stand-in, since a swapped module
+ * stays swapped for whatever the worker runs next, and COUNTS_WAITS. Every other file shares one copy per worker,
+ * because loading it was most of the suite's time (`__tests__/cleanup.setup.ts` puts back what a file changed).
+ */
+const fresh = globSync(TESTS, { cwd: HERE }).filter(
+  (file) => COUNTS_WAITS.includes(file) || /\bvi\.(mock|doMock|resetModules)\(/.test(readFileSync(`${HERE}/${file}`, "utf8")),
+);
+
 /**
  * `convex-test` runs the real functions against an in-memory Convex, so these
  * are integration tests of the authorization rules, not mocks of them. That
@@ -30,10 +47,19 @@ const compiledWasm = {
  */
 export default defineConfig({
   plugins: [compiledWasm],
+  resolve: {
+    alias: [
+      { find: /^convex-test$/, replacement: `${HERE}/convexTest.testing.ts` },
+      { find: /^convex-test-itself$/, replacement: "convex-test" },
+    ],
+  },
   test: {
     environment: "edge-runtime",
     maxWorkers: boxedTestWorkers(),
-    include: ["__tests__/**/*.test.ts"],
+    projects: [
+      { extends: true, test: { name: "shared", include: [TESTS], exclude: fresh, isolate: RECORDING } },
+      { extends: true, test: { name: "fresh", include: fresh } },
+    ],
     // Every fixture workspace is keyed through the real copy pass and flip
     // (`__tests__/fixtures.helpers.ts`, `keyWorkspace`), and a file's first
     // test also pays for loading every function module: past 5s on a loaded
@@ -41,7 +67,7 @@ export default defineConfig({
     testTimeout: 30_000,
     // On pushes to main CI records which files each test used, for the next
     // pull request to pick its tests from (testImpact.setup.ts).
-    setupFiles: process.env.CONVEX_TEST_MAP_RECORD ? ["./testImpact.setup.ts"] : [],
+    setupFiles: ["./__tests__/cleanup.setup.ts", ...(RECORDING ? ["./testImpact.setup.ts"] : [])],
     // `@supa-media/convex` ships TypeScript source rather than a build, so it
     // has to be transformed by vite rather than imported natively by node.
     server: { deps: { inline: ["convex-test", "@supa-media/convex"] } },

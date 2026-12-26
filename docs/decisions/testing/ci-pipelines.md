@@ -546,3 +546,19 @@ Measured on the change that broke `askThreadOwed` (context#2102), in a 6 GB box 
 293 seconds and 764 processor seconds, the quick one 58 and 166. Both failed on that test. 50 gateway tests is the
 fewest tried that includes it (25 did not), and a test holds it. Of 300 failed merge checks in the 29 hours before, 33
 had a failing test. Tests: `scripts/precheck-tests.test.mjs`, `apps/mobile/__tests__/testWorkers.test.js`.
+
+## Test files share what they load (2026-12-26)
+
+Most of a test's time was loading the same code again. Two changes keep every test and load it once:
+
+- **Convex**: test files on one worker share one loaded backend (`isolate: false`, the "shared" project in
+  `apps/convex/vitest.config.ts`). `__tests__/cleanup.setup.ts` puts back what a file changed and loads the test helpers
+  afresh, since a helper's own `beforeEach` would otherwise run only for the first file that imports it. Files that call
+  `vi.mock` get a backend of their own. `convexTest.testing.ts` remembers each backend a file opened, so a job still running
+  when the file ends finishes first, with no network: one used to call the next file's stand-in `fetch`. 110 files took 90 processor seconds, against 206. All 10,103 tests passed in
+  four file orders but one test, `ownStorageMove`, which relied on slow loading and is fixed.
+- **Gateway**: the TypeScript and `.wasm` hooks run in the test's own thread (`registerHooks`), not a second one. 60 files
+  took 42 processor seconds, against 66.
+
+A Convex test that fails only beside others left something behind: put it back in `cleanup.setup.ts`, or give the file
+its own backend in `vitest.config.ts`. `pnpm exec vitest run --sequence.shuffle.files` tries another order.
