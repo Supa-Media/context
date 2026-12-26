@@ -12,7 +12,7 @@ import { useMirrorStatuses } from "../../offline/mirrorStatus";
 import { mirrorActionsFor } from "./mirrorActions";
 import { useSendWaitingMail } from "./useSendWaitingMail";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
-import { treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
+import { changesThroughGateway, treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
 import { queuedOpSender, queuedWriteSender } from "../files/queuedWrite";
 import type { WorkspaceSummary } from "./summaries";
 
@@ -93,18 +93,17 @@ export function useOfflineUpkeep({
   const mintGrant = useConsoleGrant();
   const mirrorActions = useMemo(() => {
     const url = treeUrl(MCP_ENDPOINT);
+    const tokenFor = (workspaceId: string) => async (refresh: false | { rejected: string }) =>
+      (await mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
     return {
       ...mirrorActionsFor({ syncManifestAction, readNotesAction, syncTreeChangesAction }),
       ...(url === null
         ? {}
         : {
             gatewayTree: ({ workspaceId, cursor, known }: { workspaceId: string; cursor?: string; known?: string }) =>
-              treeThroughGateway({
-                url,
-                cursor,
-                known,
-                token: async (refresh) => (await mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken,
-              }),
+              treeThroughGateway({ url, cursor, known, token: tokenFor(workspaceId) }),
+            gatewayChanges: ({ workspaceId, marker }: { workspaceId: string; marker: string }) =>
+              changesThroughGateway({ url, marker, token: tokenFor(workspaceId) }),
           }),
     };
   }, [mintGrant, readNotesAction, syncManifestAction, syncTreeChangesAction]);

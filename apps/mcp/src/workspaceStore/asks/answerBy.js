@@ -19,7 +19,7 @@
 import { ASK_POLICY_PATHS, askPolicyOf } from "../../asks/askPolicy.js";
 import { blockerOf } from "../askBlockers.js";
 import { askDueAt } from "../askDue.js";
-import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
+import { MAIL_ROW_TABLES as T, seqOf } from "../mailRows/schema.js";
 import { isWorking, obligationId } from "../obligations.js";
 
 const MINUTE_MS = 60_000;
@@ -90,7 +90,9 @@ export function lateAnswers(store, asker, sees, now) {
 /** Whether `asker` wrote in the thread after `dueAt`: it asked again, or said who has it now, so the late ask is dealt with. */
 function chased({ sql, mailRows }, asker, noteId, thread, dueAt) {
   if (!mailRows) return false;
-  return all(sql.exec(`SELECT 1 FROM ${T.messages} WHERE thread = ? AND sender = ? AND at > ? LIMIT 1`, `${noteId}:${thread}`, asker, dueAt)).length > 0;
+  // Only the thread's lines since then. Left to choose, SQLite walked every line the asker ever wrote, about 7,300 a time.
+  const since = `SELECT 1 FROM ${T.messages} INDEXED BY ws_mail_messages_thread WHERE thread = ? AND seq > ? AND sender = ? AND at > ? LIMIT 1`;
+  return all(sql.exec(since, `${noteId}:${thread}`, seqOf(dueAt), asker, dueAt)).length > 0;
 }
 
 /** What `bot` sent that needs its eye: the asks `askStates.js` keeps, then the late ones it does not already list. */

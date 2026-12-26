@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { manifestGatewayFirst } from "../features/offline/gatewayTree";
+import { WHOLE_LIST, changesByRoad, manifestGatewayFirst } from "../features/offline/gatewayTree";
 import type { ManifestPage } from "../features/offline/mirrorSync";
 
 /**
@@ -53,5 +53,31 @@ describe("manifestGatewayFirst", () => {
     const control = async (cursor: string | undefined) => (asked.push(cursor), page(null));
     await manifestGatewayFirst({ workspaceId: "w1", cursor: undefined, via, gateway: undefined, control });
     expect(asked).toEqual([undefined]);
+  });
+});
+
+/** Sabotage: sending either cursor down the other's road fails the first; asking on without a road fails the second. */
+describe("changesByRoad", () => {
+  const marker = { since: 0, after: "", privacy: "object:0f8fad5b-d9cb-469f-a165-70867728950e" };
+  const asked: unknown[] = [];
+  const answer = { ...WHOLE_LIST, full: false };
+  const gateway = async (args: unknown) => (asked.push(["gateway", args]), answer);
+  const control = async (args: unknown) => (asked.push(["control", args]), answer);
+
+  test("each cursor goes back only to the road that gave it", async () => {
+    await changesByRoad({ workspaceId: "w1", cursor: marker, gateway, control });
+    for (const privacy of ["nodes:e1", "e1"]) await changesByRoad({ workspaceId: "w1", cursor: { since: 7, after: "k", privacy }, gateway, control });
+    expect(asked).toEqual([
+      ["gateway", { workspaceId: "w1", marker: marker.privacy }],
+      ["control", { workspaceId: "w1", since: 7, after: "k", privacy: "nodes:e1" }],
+      ["control", { workspaceId: "w1", since: 7, after: "k", privacy: "e1" }],
+    ]);
+  });
+
+  test("a cursor whose road is not here is a whole list, never the other road's to answer", async () => {
+    asked.length = 0;
+    expect((await changesByRoad({ workspaceId: "w1", cursor: marker, gateway: undefined, control })).full).toBe(true);
+    expect((await changesByRoad({ workspaceId: "w1", cursor: { ...marker, privacy: "nodes:e1" }, gateway, control: undefined })).full).toBe(true);
+    expect(asked).toEqual([]);
   });
 });

@@ -15,7 +15,6 @@
     "apps/mcp/src/workspaceStore/manifest.js": 1,
     "apps/mcp/src/workspaceStore/meaningIndex.js": 1,
     "apps/mcp/src/workspaceStore/projectIdFacts.js": 3,
-    "apps/mcp/src/workspaceStore/projectStalls.js": 1,
     "apps/mcp/src/workspaceStore/searchAuthorize.js": 1,
     "apps/mcp/src/workspaceStore/treeHead.js": 1
   }

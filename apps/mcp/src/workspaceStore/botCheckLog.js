@@ -19,6 +19,17 @@ function prepare(sql) {
   made.add(sql);
 }
 
+/**
+ * Drop every check-in before `before`. Bot by bot, each found by the key, a bot that is gone too: by time alone it read
+ * the whole log, 66,000 rows in a busy workspace, each time.
+ */
+export function forget(sql, before) {
+  const nextBot = "SELECT bot FROM ws_bot_check_log WHERE bot > ? ORDER BY bot LIMIT 1";
+  for (let row = all(sql.exec(nextBot, ""))[0]; row !== undefined; row = all(sql.exec(nextBot, row.bot))[0]) {
+    sql.exec("DELETE FROM ws_bot_check_log WHERE bot = ? AND at < ?", row.bot, before);
+  }
+}
+
 /** `bot` checked in at `at`. Never fails the check-in it rides on. */
 export function logCheck(sql, bot, at) {
   try {
@@ -26,7 +37,7 @@ export function logCheck(sql, bot, at) {
     at = Math.floor(at);
     prepare(sql);
     sql.exec("INSERT OR IGNORE INTO ws_bot_check_log (bot, at) VALUES (?, ?)", bot, at);
-    if ((writes += 1) % 200 === 1) sql.exec("DELETE FROM ws_bot_check_log WHERE at < ?", at - CHECKS_KEPT_MS);
+    if ((writes += 1) % 200 === 1) forget(sql, at - CHECKS_KEPT_MS);
   } catch {
     // The last check-in is still kept in `ws_bot_checks`; only the replay misses this one.
   }
