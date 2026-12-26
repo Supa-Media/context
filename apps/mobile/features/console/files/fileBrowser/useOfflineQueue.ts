@@ -26,6 +26,9 @@ import { overlayKey, overlayListings } from "../../../offline/overlay";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
+import { applyNoteCreate } from "../optimistic";
+import type { FolderListing } from "../types";
+import { useKeptNewNotes } from "./useKeptNewNotes";
 import { useSharedVersion } from "./useSharedVersion";
 import type { WritesAndImagesValues } from "./useWritesAndImages";
 
@@ -49,13 +52,14 @@ type OfflineQueueDeps =
     | "editorRef"
     | "openRun"
     | "overlayOnlineMoves"
+    | "unsentCreates"
   >
   & Pick<WritesAndImagesValues, "sendQueued">;
 
 export function useOfflineQueue(deps: OfflineQueueDeps) {
   const {
     options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, editor,
-    editorRef, moveEntry, openRun, overlayOnlineMoves, readNote, sendQueued, trashEntry, workspaceId,
+    editorRef, moveEntry, openRun, overlayOnlineMoves, unsentCreates, readNote, sendQueued, trashEntry, workspaceId,
   } = deps;
 
   // A note's first write, queued or not, is read back for its shared version.
@@ -234,10 +238,15 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     overlayShape.current = { key: shapeKey, outbox: offline.outbox };
   }
   const shapedOutbox = overlayShape.current.outbox;
+  const keptListings = useRef<Readonly<Record<string, FolderListing | undefined>>>({});
+  const kept = useKeptNewNotes({
+    offlineRef, ready: offline.ready, editor, editorRef, unsentCreates, listingsRef: keptListings, readNote, workspaceId,
+  });
   const listings = useMemo(
-    () => overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox)),
-    [bucketListings, shapedOutbox, overlayOnlineMoves],
+    () => [...kept.keys()].reduce(applyNoteCreate, overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox))),
+    [bucketListings, shapedOutbox, overlayOnlineMoves, kept],
   );
+  keptListings.current = listings;
 
   /*
     Declared here, straight after the `listings` it holds, rather than beside
@@ -274,7 +283,7 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
 
   return {
     onExternalWrite, onSaved, announceSaved, onOpLanded, offline, offlineRef, listings, listingsRef,
-    mirrorStatus, readShared,
+    mirrorStatus, readShared, kept,
   };
 }
 

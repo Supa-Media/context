@@ -23,13 +23,13 @@ import type { OpenNoteValues } from "./useOpenNote";
 
 type PendingOpsDeps =
   & Pick<BrowserStateValues, "selectedPathRef">
-  & Pick<OfflineQueueValues, "listingsRef" | "offline" | "offlineRef">
+  & Pick<OfflineQueueValues, "kept" | "listingsRef" | "offline" | "offlineRef">
   & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
   & Pick<OpenNoteValues, "select">;
 
 export function usePendingOps(deps: PendingOpsDeps) {
   const {
-    listingsRef, offline, offlineRef, refresh, reportRefreshFailure, select, selectedPathRef,
+    kept, listingsRef, offline, offlineRef, refresh, reportRefreshFailure, select, selectedPathRef,
   } = deps;
 
   /*
@@ -38,7 +38,7 @@ export function usePendingOps(deps: PendingOpsDeps) {
     the queue itself so a keystroke that does not touch the queue does not hand
     every row a new selector.
   */
-  const pending = useMemo(
+  const queuedMarks = useMemo(
     () =>
       pendingMarks(offline.outbox.writes, {
         ops: opsOf(offline.outbox),
@@ -48,6 +48,11 @@ export function usePendingOps(deps: PendingOpsDeps) {
         ),
       }),
     [offline.outbox],
+  );
+  // And the new notes only this device holds (`useKeptNewNotes`); a queued write's mark wins.
+  const pending = useMemo(
+    () => (kept.size === 0 ? queuedMarks : { ...queuedMarks, stateFor: (path: string) => queuedMarks.stateFor(path) ?? kept.get(path) ?? null }),
+    [queuedMarks, kept],
   );
 
   /*

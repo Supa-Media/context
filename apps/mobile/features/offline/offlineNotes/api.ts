@@ -50,6 +50,7 @@ import {
   type OutboxCounts,
 } from "../outbox";
 import { beforeFolderMoves } from "../outboxPaths";
+import { neverStoredDrafts } from "../keptNew";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
 import { keptTypingIn } from "../../console/collaboration/record";
 import { noteAnswered } from "../../console/collaboration/replacedNote";
@@ -284,6 +285,7 @@ export function buildOfflineNotesApi({
         .catch(() => {});
     },
 
+    keptNewNotes: async () => (workspaceId === null || !maySend(store) ? [] : neverStoredDrafts(store, workspace)),
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
     // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
     // Shown to the account they are filed under alone: to nobody while none is known, or if another signs in during the read.

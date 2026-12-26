@@ -134,6 +134,11 @@ export interface EditorState {
    * whole draft since then would be sent again (2026-09-30).
    */
   collaborationEtag?: string;
+  /**
+   * The draft is a new note's words that are on this device only, put back from it (`fileBrowser/keptNew.ts`):
+   * nothing here has confirmed a first save. Typing doesn't save it and leaving is allowed; Save creates it.
+   */
+  onDevice?: true;
   /** The draft is words this device's sync record holds (`collaboration/record.ts`), put back when the note opened. */
   keptInSync?: true;
   /**
@@ -169,6 +174,9 @@ export interface EditorState {
  * lives or how it is stored. The offline hook builds one of these.
  */
 export interface RestoredDraft {
+  /** A never-stored note's words (`EditorState.onDevice`); `sending` while its first save is still out. */
+  onDevice?: true;
+  sending?: true;
   /** What was on screen here when a rename's reread was asked for. Typing since then is newer (`typedSince`). */
   typedHere?: true;
   text: string;
@@ -190,6 +198,9 @@ export interface RestoredDraft {
   /** The text came from this device's sync record, which is what sends it. */
   keptInSync?: true;
 }
+
+/** The line under "Not saved" for a new note that is only on this device (Urkel's words, SUPA-391). */
+export const KEPT_LINE = "These words are only on this device. Save to store them.";
 
 export const emptyEditor: EditorState = {
   status: "empty",
@@ -384,7 +395,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       */
       return {
         ...opened,
-        status: action.restored.status,
+        status: action.restored.sending === true ? "saving" : action.restored.status,
+        ...(action.restored.onDevice === true ? { onDevice: true as const } : {}),
         draft: action.restored.text,
         message: action.restored.message ?? action.notice,
         conflictEtag: action.restored.conflictEtag,
@@ -448,6 +460,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
     case "edited": {
       if (state.readOnly || state.path === null) return state;
+      // Words only on this device stay "Not saved" until somebody presses Save.
+      if (state.onDevice === true && state.status === "error") return { ...state, draft: action.text };
       // A conflict is not cleared by typing. The draft is still based on an
       // etag somebody else has moved past, and pretending otherwise would let
       // the next save silently overwrite them.
@@ -498,6 +512,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return {
         ...state,
         status: "queued",
+        onDevice: undefined,
         message: action.message,
         conflictEtag: undefined,
         draftBase: undefined,
@@ -554,6 +569,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return {
         ...state,
         status: behind ? "dirty" : "saved",
+        onDevice: undefined,
         baseline: written,
         etag: action.etag,
         conflictCheck: action.conflictCheck,
@@ -587,13 +603,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           message: action.error.message,
         };
       }
-      return { ...state, status: "error", message: action.error.message };
+      return { ...state, status: "error", message: state.onDevice === true ? KEPT_LINE : action.error.message };
 
     case "saveTimedOut":
       // Only a save that is still running times out. A response that landed
       // first wins, and a note that has since been closed or reopened must not
       // be dragged back into an error by a timer belonging to the old one.
       if (state.status !== "saving") return state;
+      if (state.onDevice === true) return { ...state, status: "error", message: KEPT_LINE };
       // `error` rather than a status of its own, because the two states want
       // exactly the same controls: Save re-enabled to try again, and Discard
       // rendered so the draft can be let go deliberately rather than lost to a

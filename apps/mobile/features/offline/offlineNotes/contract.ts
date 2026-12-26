@@ -94,6 +94,8 @@ export interface OfflineNotes {
 
   /** The unsaved, un-queued draft for a note, if there is one. */
   savedDraft: (path: string) => Promise<Draft | null>;
+  /** Untitled notes whose words are on this device and whose first save nothing has confirmed. */
+  keptNewNotes: () => Promise<Draft[]>;
   /**
    * The words this device's sync record holds for a shared note and the server has not confirmed
    * (`collaboration/record.ts`): the third place waiting work can be, beside the queue and the draft.

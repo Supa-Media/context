@@ -28,6 +28,8 @@ import { applyNoteCreate, undoNoteCreate } from "../optimistic";
 import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { announceDid } from "../../map/live/announce";
 import { isUntitled, untitledName, type UntitledKind } from "../untitled";
+import { keptNames } from "./keptNew";
+import { holdNewNote } from "./newNoteLocks";
 import type { OpenNote } from "../types";
 import { claimedMessage, collision } from "./copy";
 import type { Listings, FileBrowserOptions } from "./types";
@@ -287,7 +289,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
    * Returns the path opened, or `null` when nothing was.
    */
   const openUnsent = useCallback(
-    (folder: string, name: string, navigation: number, kind: "note" | "sheet" = "note") => {
+    (folder: string, name: string, navigation: number, kind: "note" | "sheet" = "note", kept: readonly string[] = []) => {
       if (workspaceId === null || openRun.current !== navigation) return null;
       const problem = describeNameProblem(name) ?? collision(listingsRef.current, folder, name);
       if (problem !== null) {
@@ -309,21 +311,25 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       };
       const register = (path: string, current: string) => {
         const takeBack = draw(path);
+        const release = holdNewNote(workspaceId, path);
         unsentCreates.current.set(path, {
           discard: () => {
+            release();
             awaitingTitle.current.delete(path);
             takeBack();
           },
           landed: () => {
+            release();
             announceDid(workspaceId ?? null, { kind: "create", path });
             requestMirrorRefresh(workspaceId, { own: true });
           },
           retarget: () => {
             if (workspaceGenerationRef.current.epoch !== epoch || refused.length >= UNTITLED_RETRIES) return null;
             refused.push(current);
+            release();
             takeBack();
             awaitingTitle.current.delete(path);
-            const nextName = untitledName(listingsRef.current, folder, kind, new Date(), refused);
+            const nextName = untitledName(listingsRef.current, folder, kind, new Date(), [...kept, ...refused]);
             const next = joinPath(folder, nextName);
             // A sheet is never renamed to a heading in its text (`createUntitled`).
             if (kind === "note") awaitingTitle.current.add(next);
@@ -384,15 +390,17 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       if (!options.canEdit) return;
       const navigation = openRun.current;
       const epoch = workspaceGenerationRef.current.epoch;
-      const make = (known: Listings) => {
+      // Names whose words this device still holds are taken too, listed or not (SUPA-391).
+      const make = async (known: Listings) => {
+        const kept = workspaceId === null ? [] : await keptNames(offlineRef.current, workspaceId, folder);
         if (workspaceGenerationRef.current.epoch !== epoch) return;
-        const name = untitledName(known, folder, kind, new Date());
+        const name = untitledName(known, folder, kind, new Date(), kept);
         // A sheet is not named by its text: no heading, so nothing to take a name from.
         if (kind !== "sheet") awaitingTitle.current.add(joinPath(folder, name));
         // A note or a sheet opens now; a drawing, and anything offline, is
         // made as before. A note is written when somebody writes in it.
         if (kind !== "drawing" && offlineRef.current.reachability !== "offline") {
-          const opened = openUnsent(folder, name, navigation, kind);
+          const opened = openUnsent(folder, name, navigation, kind, kept);
           /*
             A sheet is written at once, behind the open: its header row is a
             file somebody may hand to Tex to fill ("fill this sheet") before
@@ -426,7 +434,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
         surfaces through `reportRefreshFailure` rather than as a note that
         silently did not appear.
       */
-      if (listings[folder] !== undefined) return make(listings);
+      if (listings[folder] !== undefined) return void make(listings);
       /*
         Except a note or a sheet, online, which does not wait for it: nothing is written
         until somebody types, the listing lands long before that, and a name
@@ -435,7 +443,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       */
       if (kind !== "drawing" && offlineRef.current.reachability !== "offline") {
         void refresh([folder]).catch(reportRefreshFailure);
-        return make(listings);
+        return void make(listings);
       }
       void refresh([folder])
         .then(({ pages }) => make({ ...listingsRef.current, ...pages }))
