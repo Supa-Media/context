@@ -5,7 +5,7 @@ import { createSharedDoc, fromBase64, toBase64, type SharedDoc } from "../presen
 import { applyTextDiff, applyTextEdits } from "./textEdits";
 import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, isSnapshotOf, keptOver, typedOver, type Recovery } from "./offlineDraft";
 import { closeNote, endLive, openNote, setLive } from "./noteLease";
-import { mintFor } from "./mintFor";
+import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
@@ -968,18 +968,6 @@ export class DurableCollaborationController {
    * revoked". A 401 with the replacement, or a 403, is the gateway's real answer.
    */
   private async send(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
-    try {
-      const response = await this.authorized(body);
-      this.refused = false;
-      return response;
-    } catch (error) {
-      this.refused = isSyncRefused(error);
-      throw error;
-    }
-  }
-
-  private async authorized(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
-    const token = await mintFor(this.store, this.options.transport);
     try {
       const response = await authorized(this.store, this.options.transport, body, () => this.stopped);
       this.refused = false;
