@@ -242,6 +242,7 @@ export interface BrowserLocation {
 export function attemptedHrefFrom(
   browser: BrowserLocation | null | undefined,
   routerHref: string,
+  recoverLostConsolePath = false,
 ): string {
   const pathname = browser?.pathname;
   // A rooted pathname is the whole test for "there is a real URL here".
@@ -257,7 +258,16 @@ export function attemptedHrefFrom(
   // `/login?next=/` and signed them in back onto the homepage (the owner's
   // report of 2026-09-27). The router's path is right even where its query is
   // not, so a document that names a different path is stale, not truer.
-  if (!samePath(pathname, routerHref)) return routerHref;
+  if (!samePath(pathname, routerHref)) {
+    // An interrupted console route can be serialized as /?slug=... even
+    // though the address bar still names the note. Only recover when that
+    // slug identifies the very same console path; other mismatches may be an
+    // in-app navigation whose address bar has not caught up yet.
+    const [routerPath, routerQuery = ""] = routerHref.split("?");
+    const slug = new URLSearchParams(routerQuery.split("#")[0]).get("slug");
+    if (!recoverLostConsolePath || routerPath !== "/" || !slug ||
+        !samePath(pathname, `/console/${encodeURIComponent(slug)}`)) return routerHref;
+  }
   const search = typeof browser?.search === "string" ? browser.search : "";
   return `${pathname}${search}`;
 }

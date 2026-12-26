@@ -11,6 +11,15 @@ import { attemptedHrefFrom } from "../features/auth/redirect";
 describe("the URL a sign-in redirect carries", () => {
   const ROUTER = "/console/@nora?slug=%40nora";
 
+  test("recovers the interrupted note route only when enabled and the slug matches", () => {
+    const browser = { pathname: "/console/@nora", search: "?note=folder&note=file.md" };
+    const interrupted = "/?slug=%40nora&note=folder&note=file.md";
+    expect(attemptedHrefFrom(browser, interrupted)).toBe(interrupted);
+    expect(attemptedHrefFrom(browser, interrupted, true)).toBe("/console/@nora?note=folder&note=file.md");
+    expect(attemptedHrefFrom(browser, "/?slug=%40other", true)).toBe("/?slug=%40other");
+    expect(attemptedHrefFrom(browser, "/workspace/new?slug=%40nora", true)).toBe("/workspace/new?slug=%40nora");
+  });
+
   test("the document's own URL wins over the router's reconstruction", () => {
     expect(
       attemptedHrefFrom(
