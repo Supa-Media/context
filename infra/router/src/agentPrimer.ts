@@ -137,7 +137,7 @@ Context does not charge for an account. Anyone can sign up. One connection reach
 - [Claude guide](${GUIDE_ORIGIN}/claude): the Claude guide as a page
 - [Grok Bot guide](${GUIDE_ORIGIN}/grokbot): the Grok Bot guide as a page
 - [Connect over MCP](${GUIDE_ORIGIN}/mcp): the same connection page as HTML
-- [Shared AI memory](${GUIDE_ORIGIN}/shared-ai-memory): how ChatGPT, Claude, Grok Build (formerly Cursor), and other MCP clients share one set of notes you own
+- [Shared memory for AI agents](${GUIDE_ORIGIN}/shared-ai-memory): plain Markdown notes that connected AI tools can read and write when their permissions and capabilities allow.
 `;
 
 /**

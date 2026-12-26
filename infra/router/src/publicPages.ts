@@ -75,86 +75,66 @@ export const SITEMAP_XML =
   SITEMAP_PATHS.map((path) => `  <url><loc>${ORIGIN}${path}</loc></url>\n`).join("") +
   `</urlset>\n`;
 
-export const SHARED_MEMORY_TITLE =
-  "Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC";
-export const SHARED_MEMORY_DESCRIPTION =
-  "Share memory between ChatGPT, Claude, Grok Build (formerly Cursor), and other MCP-compatible clients with Context.LC. " +
-  "The same plain Markdown notes stay in files you own.";
-export const SHARED_MEMORY_H1 = "Shared AI memory, backed by notes you own";
+export const SHARED_MEMORY_TITLE = "Shared memory for AI agents: notes your AI tools can share";
+export const SHARED_MEMORY_DESCRIPTION = "Context is a shared notes workspace for people, groups, and their AI tools. The notes are plain Markdown files you own.";
+export const SHARED_MEMORY_H1 = SHARED_MEMORY_TITLE;
 
 /** The page's questions: shown on the page and, word for word, in its FAQPage data. */
 export const SHARED_MEMORY_FAQ: readonly FaqEntry[] = [
-  {
-    question: "What is shared AI memory?",
-    answer:
-      "One set of notes that every AI tool you use can read and write, instead of a separate memory inside each assistant. " +
-      "With Context, that memory is plain Markdown notes.",
-  },
-  {
-    question: "Can ChatGPT and Claude share the same memory?",
-    answer:
-      "Yes, if your ChatGPT plan can add a custom MCP server. OpenAI's help page lists that only for Business and " +
-      `Enterprise/Edu, and an admin or owner may need to add it. Connect both to ${MCP_ENDPOINT} and sign in to the same Context account. ` +
-      "Both then read and write the same notes.",
-  },
-  {
-    question: "Is Context an MCP memory server?",
-    answer:
-      `Yes. Context is a remote MCP server at ${MCP_ENDPOINT}. The transport is streamable HTTP and sign-in is OAuth, ` +
-      "so there is no API key to paste.",
-  },
-  {
-    question: "Does it work with Claude Code and Grok Build (formerly Cursor)?",
-    answer:
-      `Any client that can add a remote MCP server can connect. In Claude Code, run ${CLAUDE_CODE_ADD}, then /mcp to sign in. ` +
-      "In Grok Build, add the same server address.",
-  },
-  {
-    question: "Where are my notes stored?",
-    answer: "Notes are plain Markdown files in storage you own. You can download everything as folders.",
-  },
-  {
-    question: "Is Context free?",
-    answer: FREE_ACCOUNT_SENTENCE,
-  },
+  { question: "Is this the same as memory built into my AI assistant?", answer: "No. Memory held only inside an assistant is separate from shared notes. Context keeps plain Markdown notes that connected clients can read and write when their permissions and capabilities allow, and you can open and edit the files yourself." },
+  { question: "Can ChatGPT and Claude share the same memory?", answer: "They can use the same notes if your ChatGPT setup allows a custom MCP connection. OpenAI lists full custom MCP connections on ChatGPT web for Business and Enterprise/Edu. A workspace admin or owner can create them; Enterprise/Edu admins can authorize selected members. Connect both to https://mcp.context.lc/mcp and sign in to the same Context account. What each can do depends on the app and permissions." },
+  { question: "Who owns the notes?", answer: "You do. They are plain Markdown, and you can download a copy of your notes as folders, free." },
+  { question: "Can my team share the same memory?", answer: "Yes. A shared workspace holds one tree of notes for a team, family, or project, with owner, editor, and member roles, and private, team, or named-people visibility per note and folder." },
+  { question: "What does it cost to start?", answer: "Context does not charge for an account." },
 ];
 
 /** The page's prose, as markdown. The FAQ section is built from SHARED_MEMORY_FAQ. */
 export const SHARED_MEMORY_MARKDOWN = `# ${SHARED_MEMORY_H1}
 
-Context.LC is shared Markdown notes for people, groups, and the AI tools they use. ChatGPT (on plans that allow custom servers), Claude, Grok Build (formerly Cursor), and other MCP-compatible clients read and write the same notes, instead of keeping a separate memory inside each assistant.
+Context (context.lc) is a shared notes workspace for people, groups, and the AI tools they use. The notes are plain Markdown files you own. Connected clients can read and write the same notes when their permissions and capabilities allow; a new session can use what earlier sessions saved.
 
-## How Context gives AI tools shared memory
+## What "shared memory" should mean
 
-The memory is plain Markdown notes. An AI client connects over MCP at \`${MCP_ENDPOINT}\` and signs in with OAuth. There is no API key to paste. What one tool writes, the next one can read.
+Memory held only inside an assistant is separate from shared notes.
 
-## Share memory between ChatGPT and Claude
+Shared memory is different: one set of notes that more than one AI tool can use, and that you can share with other people. A new session, in a different tool, can use what earlier sessions saved, when its permissions and capabilities allow.
 
-Add \`${MCP_ENDPOINT}\` as a custom connector in each client and sign in to the same Context account. A decision saved from one chat is there in the other. In ChatGPT, OpenAI's help page lists custom servers only for Business and Enterprise/Edu. The Claude steps are in [Set up Context in Claude](/claude).
+Three questions tell the kinds apart:
 
-## An MCP memory server in files you own
+1. Can you open and edit what it remembers, in plain files with real names?
+2. Can your different tools read the same memory, or does each tool keep its own?
+3. Can you download a copy and take it with you?
 
-Context is a remote MCP server. The notes behind it are plain Markdown files in storage you own, not rows in a database only one assistant can read. Each client you connect signs in on its own, and one connection reaches every workspace your account belongs to, addressed as \`@name\`.
+## How Context works
 
-## Persistent context across Claude Code and Grok Build (formerly Cursor)
+- Notes are plain Markdown files in storage you own. You can download a copy of your notes as folders, free.
+- Context is a remote MCP server. Connected clients, such as Claude, Claude Code, ChatGPT (on plans that allow custom servers), Codex and Grok Build (formerly Cursor), can read and write the same notes when their permissions and capabilities allow.
+- A workspace is one tree of notes, addressed as \`@name\`: your handle is your personal workspace, and a team, family, or project gets a shared one. One connection reaches the workspaces available to your account and that connection.
+- Each note and folder is private (owners only), shared with the workspace's team, or shared with named people. A connection is subject to your workspace permissions and the access you grant it, including your choice about private notes.
+- Context does not charge for an account. Anyone can sign up at context.lc.
 
-A coding session can read the notes a chat wrote, and save what it decided for the next session. In Claude Code:
+## How a session uses the shared memory
 
-\`\`\`
-${CLAUDE_CODE_ADD}
-\`\`\`
+The server has six tools. Agents can be instructed to call \`orient\`, search notes and save updates: \`orient\` gives your front page, recent work, a folder map and the workspaces the connection reaches, \`search\` finds notes by words and by meaning, \`fetch\` reads them, and \`write\` saves. What a later session can use depends on its client, its permissions and what was saved.
 
-Then run \`/mcp\` and sign in. In Grok Build (formerly Cursor), add the same server address as a remote MCP server.
+## Connect your tools
 
-## What stays true
+Add a remote MCP server at \`https://mcp.context.lc/mcp\` and sign in with OAuth. Depending on the client and connection, it registers itself during sign-in, with no API key, client id or client secret to paste, and you choose whether it may read notes you marked private. You can revoke it later in Context's settings.
 
-- Notes are plain Markdown in storage you own.
-- You can download everything as folders.
-- ${FREE_ACCOUNT_SENTENCE}
+- Claude: Customize, then Connectors, then add a custom connector with that URL, OAuth, Automatic registration.
+- Claude Code: \`claude mcp add --transport http context https://mcp.context.lc/mcp\`, then \`/mcp\` to sign in.
+- ChatGPT: OpenAI lists full custom MCP connections on ChatGPT web for Business and Enterprise/Edu. A workspace admin or owner can create them; Enterprise/Edu admins can authorize selected members. Available actions depend on the app and permissions.
+- Grok Build (formerly Cursor): add the same server address as a remote MCP server.
+- Other clients supporting remote MCP over streamable HTTP and OAuth: add the same address. Setup depends on the client.
 
 ## Questions
 
 ${SHARED_MEMORY_FAQ.map((entry) => `### ${entry.question}\n\n${entry.answer}`).join("\n\n")}
+
+## Related guides
+
+- [Connect your AI tools to Context](/guides/mcp-configuration)
+- [Stop re-explaining your project](/guides/zero-curation)
 `;
 
 /** JSON for a `<script type="application/ld+json">` block: `<` cannot close it. */
@@ -171,7 +151,6 @@ const SHARED_MEMORY_JSON_LD = {
       "@type": "WebPage",
       "@id": `${SHARED_MEMORY_URL}#webpage`,
       url: SHARED_MEMORY_URL,
-      isPartOf: { "@id": `${ORIGIN}/#website` },
     },
     faqJsonLd(SHARED_MEMORY_FAQ, `${SHARED_MEMORY_URL}#faq`),
   ],
@@ -324,6 +303,7 @@ const GUIDES_URL = `${ORIGIN}${GUIDES_PATH}`;
 export const GUIDES_MARKDOWN = `# Context guides
 
 ${GUIDE_PAGES.map((guide) => `- [${guide.title}](${ORIGIN}${guide.path})`).join("\n")}
+- [Shared memory for AI agents](${ORIGIN}${SHARED_MEMORY_PATH})
 - [Frequently asked questions](${ORIGIN}${FAQ_PATH})
 `;
 
