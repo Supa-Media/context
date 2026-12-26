@@ -7,7 +7,7 @@
  *     to hand the project to (`refusedFor`). Waiting on a person, a date or a check is still a block: no bot could go on.
  *   - **The one it is passed to is looked at now,** not at its next hourly look (`workWake.js` `soon`).
  *
- * One that nobody moves goes to its holder's manager after a while (`projectLimits.js`).
+ * One that nobody moves goes up to its owner after a while (`projectLimits.js`).
  * An active project with no `assignee:` line is its builder's, else its owner's (`ownedProjects.js` `actingHolder`).
  * On by default; `CONTEXT_PROJECT_HANDOFF=off` (or `0`, `false`, `no`) turns all of these but the acting holder off. Longer form:
  * `docs/decisions/app-and-console/project-handoff.md`.

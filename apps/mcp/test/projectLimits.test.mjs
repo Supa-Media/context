@@ -1,10 +1,9 @@
-// A project nobody moves goes up to its holder's manager until its note is saved (`src/workspaceStore/projectLimits.js`,
+// A project nobody moves goes up its ladder until its note is saved (`src/workspaceStore/projectLimits.js`,
 // SUPA-473). Made-up bots and projects.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `still` made always true, or `offline` dropped from `run` → "nothing goes up" fails.
-//  2. the climb stopped at the first seat, or tried from one of a bot's seats only → "a manager who is offline too" and
-//     "above a person's seat" fail.
+//  2. `offline` dropped from `raise` → "a manager who is offline too" fails; its `not` → "it never goes back".
 //  3. the delete dropped from `saved` → "a save gives it back" fails; `written ||` dropped in `aboutSaved.js` → the same.
 //  4. `paths.includes` dropped from `left` → "left twice" fails; the `atRest` call dropped from `workWake.js` → the same.
 //  5. `BOUNCES` ignored → "there and back" fails.
@@ -21,19 +20,18 @@ import { REST_MS, workWake } from "../src/workspaceStore/workWake.js";
 const T0 = Date.parse("2026-12-25T18:00:00Z");
 const MIN = 60_000;
 const PATH = "projects/p/about.md";
-const seat = (actor, parent) => ({ id: `seat-${actor}`, kind: "bot", actor, parent: parent && `seat-${parent}` });
-const SEATS = [seat("worker", "lead"), seat("checker", "lead"), seat("lead", "chief"), seat("chief", null)];
+const BOTS = ["worker", "checker", "lead", "chief"];
 
-function world({ assignee = "worker", status = "in progress", seats = SEATS, assistants = {} } = {}) {
+function world({ assignee = "worker", status = "in progress" } = {}) {
   const { sql } = durableSqlite();
-  const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0, assistants };
+  const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0, ladder: ["lead", "chief"] };
   const now = () => w.clock;
-  const isBot = (name) => seats.some((each) => each.kind === "bot" && each.actor === name);
+  const isBot = (name) => BOTS.includes(name);
   const rows = { byNoteId: () => ({ noteId: "n1", path: PATH, at: w.at }), byPath: () => ({ noteId: "n1" }) };
   const holders = projectHolders(sql, { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", now });
   const limits = projectLimits(sql, {
     held: holders.held, savedAt: () => w.at, active: () => w.props.status === "in progress", isBot, lastCheck: (bot) => w.checks[bot] ?? null,
-    seats: () => seats, seatBot: (each) => (each.kind === "bot" ? (each.actor ?? null) : (w.assistants[each.actor] ?? null)), soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
+    ladder: () => w.ladder, soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
   });
   const store = { projectHandoff: true, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
   return Object.assign(w, {
@@ -48,7 +46,7 @@ function world({ assignee = "worker", status = "in progress", seats = SEATS, ass
     tick: (ms) => (w.clock += ms),
     /** Who holds it in the work lists, and what they are asked. */
     held() {
-      const found = SEATS.map(({ actor }) => [actor, ownedProjects({ projects: () => [{ path: PATH, noteId: "n1" }], propsAt: () => w.props, textOf: () => null, isBot: (name, bot) => name === bot, raisedFor: limits.raisedNow(), updatedAt: () => 0 }, actor, () => true, w.clock)[0]]);
+      const found = BOTS.map((actor) => [actor, ownedProjects({ projects: () => [{ path: PATH, noteId: "n1" }], propsAt: () => w.props, textOf: () => null, isBot: (name, bot) => name === bot, raisedFor: limits.raisedNow(), updatedAt: () => 0 }, actor, () => true, w.clock)[0]]);
       const mine = found.filter(([, project]) => project?.holds === true);
       assert.equal(mine.length, 1, "one holder, always");
       return { by: mine[0][0], ask: mine[0][1].ask ?? null };
@@ -114,26 +112,22 @@ test("a manager who is offline too is passed over, and one who goes offline late
   assert.equal(later.held().by, "chief", "nobody above: it stays");
 });
 
-test("above a person's seat it is their assistant's, then the next person's up; any seat a bot holds can lead there", () => {
-  const person = (actor, parent) => ({ ...seat(actor, parent), kind: "human" });
-  const chart = [person("nora", null), person("omar", "nora"), { ...seat("empty", "omar"), actor: null }, seat("worker", "empty"), seat("aide", "nora"), seat("chief", "nora")];
-  const after = (assignee, assistants, seats = chart) => {
-    const w = world({ assignee, seats, assistants });
-    w.save();
-    w.tick(2 * LIMIT_MS);
-    w.checks = { aide: w.clock, chief: w.clock, lead: w.clock, checker: w.clock, worker: w.clock, [assignee]: T0 };
-    w.limits.run();
-    return w.soon;
-  };
-  assert.deepEqual(after("worker", { omar: "checker", nora: "aide" }), ["checker"], "past the empty seat, to that person's assistant");
-  assert.deepEqual(after("worker", { nora: "aide" }), ["aide"], "a person with no assistant bot: the next person's");
-  const left = world({ assignee: "aide", seats: chart, assistants: { nora: "aide" } });
+test("it never goes back to the bot that left it, nor to either of two that bounced it, though they are up its ladder", () => {
+  const left = world({ assignee: "lead" });
   left.save();
   left.tick(2 * LIMIT_MS + MIN);
-  left.checks = { aide: left.clock };
-  left.limits.left("aide", [PATH]);
-  assert.deepEqual(left.soon, [], "never back to the bot that left it");
-  assert.deepEqual(after("aide", { nora: "aide" }, [...chart, { ...seat("aide", "chief"), id: "seat-second" }]), ["chief"], "from its other seat");
+  left.limits.left("lead", [PATH]);
+  assert.equal(left.held().by, "chief");
+  const alone = world({ assignee: "lead" });
+  alone.ladder = ["lead"];
+  alone.save();
+  alone.tick(2 * LIMIT_MS + MIN);
+  alone.limits.left("lead", [PATH]);
+  assert.deepEqual([alone.held().by, alone.soon], ["lead", []], "nobody else above: it stays");
+  const bounced = world();
+  bounced.save();
+  for (let i = 1; i <= BOUNCES; i += 1) bounced.save({ assignee: i % 2 ? "lead" : "worker" });
+  assert.equal(bounced.held().by, "chief", "lead owns it, and is one of the two");
 });
 
 test("a save gives it back, or to whoever the manager names", () => {
