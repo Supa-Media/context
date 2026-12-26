@@ -291,18 +291,40 @@ describe("the policy describes Google data as the code uses it", () => {
 
 /**
  * Tex's group privacy model (Dev2, 2026-11-28; `docs/decisions/texting-assistant/asker-reach.md`): the policy says
- * Tex acts with the asker's access, holds private notes and secrets back from a group, and counts only a person's own yes.
+ * what a group can read, that the check on Tex's replies can miss things, and that only a person's own yes counts.
  */
 describe("the privacy policy describes Tex in texts and group chats", () => {
   const text = privacyContent.sections.find((entry) => entry.title === "Tex, the assistant you text")?.body.join("\n") ?? "";
 
-  test("names the room ceiling, the secrets rule, own-yes, calendar and the chat's own memory", () => {
-    expect(text).toContain("Tex works with your access and never more.");
-    expect(text).toContain("only the notes everyone in the chat can open");
-    expect(text).toContain("Passwords, codes and other secrets are never posted in a group");
-    expect(text).toContain("only your own words count as your yes");
-    expect(text).toContain("whether you're free or busy");
+  test("names what a group can read, and what naming a workspace opens", () => {
+    expect(text).toContain("In your own chat, Tex works with your access");
+    expect(text).toContain("only the notes there that all of them could open");
+    expect(text).toContain("even if someone in the chat isn't in that workspace");
+    expect(text).toContain("doesn't open its private notes");
+    expect(text).toContain("only if you name that workspace and the note is shared with everyone else in the chat");
     expect(text).toContain("only the people in that chat can read");
+  });
+
+  test("says the reply check can miss things, and promises no more than that", () => {
+    expect(text).toContain("The check can miss things, so don't rely on it for anything that must stay secret.");
+    expect(text).not.toContain("never more");
+    expect(text).not.toContain("never posted in a group");
+  });
+
+  test("says what the group hints are and how to turn them off", () => {
+    expect(text).toContain("in a note called tex/group-card.md");
+    expect(text).toContain("If you write \"off\" on a line by itself, Tex stops updating the list and no group uses it.");
+  });
+
+  test("names own-yes, shared calendars and mail, and what goes back to the group", () => {
+    const privacy = privacyContent.sections.map((section) => section.body.join("\n")).join("\n");
+    expect(text).toContain("only your own reply, thumbs up or heart counts as your yes");
+    expect(text).toContain("Nobody else's question reaches your calendar unless you share it with that chat.");
+    expect(text).toContain("only when you're free or busy");
+    expect(text).toContain("Tex can then search and read that mail when anyone there asks");
+    expect(text).toContain("back in the group without asking you again");
+    expect(privacy).toContain("when someone asks in a group chat you shared that account with");
+    expect(privacy).toContain("In a group chat, Tex can also use what \"Tex, the assistant you text\" describes.");
   });
 
   test("the terms say what adding Tex to a group means", () => {
