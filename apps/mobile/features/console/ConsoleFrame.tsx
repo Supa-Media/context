@@ -24,7 +24,7 @@ import { CustomEmojiProvider } from "./emoji/CustomEmojiProvider";
 import { ChatHomeTitlesProvider } from "./files/chatHomeTitles";
 import { ConsoleNavProvider } from "./ConsoleNavContext";
 import { PluginSuggestDialog } from "./plugins/PluginSuggestDialogEntry";
-import { PluginTextDialog } from "./plugins/PluginTextDialog";
+import { PluginTextDialog } from "./plugins/PluginTextDialogEntry";
 import { PluginSettingsPane } from "./plugins/PluginSettingsPaneEntry";
 import { EditorRegion } from "./EditorRegion";
 import { type Dialog } from "./files/Explorer";
@@ -507,7 +507,7 @@ export function ConsoleFrame({
       {/* The time zone routines fall back to, kept in step with this device (`routines/TimeZoneSync.tsx`). */}
       {data.routines === true && visitor === undefined && !data.demo ? <QuietBoundary><TimeZoneSync /></QuietBoundary> : null}
       {(data.pluginRuntime?.modal != null || data.pluginRuntime?.pickFailure != null) && <PluginSuggestDialog runtime={data.pluginRuntime} />}
-      <PluginTextDialog runtime={data.pluginRuntime} />
+      {data.pluginRuntime?.textModal != null && <PluginTextDialog runtime={data.pluginRuntime} />}
       {data.pluginRuntime?.settingsPane != null && <PluginSettingsPane runtime={data.pluginRuntime} />}
       <PhoneShell
         shell={shell}
