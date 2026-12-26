@@ -271,7 +271,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       }
     }
     for (const path of kept.keys()) if (!seen.has(path)) sql.exec("DELETE FROM ws_area_routines WHERE path = ?", path);
-    sql.exec("DELETE FROM ws_bot_usage WHERE at < ?", at - USAGE_KEPT_MS);
+    // Whole weeks, which are indexed: by time it read every line of usage kept, at each scan.
+    sql.exec("DELETE FROM ws_bot_usage WHERE week < ?", weekOf(at - USAGE_KEPT_MS, DEFAULT_ROUTINE_ZONE));
     setMeta("stale", "0");
     setMeta("scanned", at);
   }
