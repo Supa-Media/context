@@ -16,12 +16,12 @@ async function call(method, path, body) {
 const simctl = (...args) => execFileSync("xcrun", ["simctl", ...args], { encoding: "utf8" });
 const bundleId = "lc.context.mobile";
 
-async function record(name, max = 90) {
+async function record(name, max = 90, from = "start") {
   say(`\n===== ${name}`);
   for (const [what, run] of [
     ["screenshot", async () => fs.writeFileSync(`${out}/${name}.jpg`, Buffer.from((await call("GET", "/screenshot?width=600")).jpeg, "base64"))],
     ["tree", async () => fs.writeFileSync(`${out}/${name}.tree.json`, JSON.stringify(await call("GET", "/tree"), null, 1))],
-    ["walk", async () => { const walk = await call("POST", "/vo/walk", { from: "start", max }); say(JSON.stringify(walk, null, 1)); }],
+    ["walk", async () => { const walk = await call("POST", "/vo/walk", { from, max }); say(JSON.stringify(walk, null, 1)); }],
   ]) {
     try { await run(); } catch (e) { say(`no ${what}: ${e.message}`); }
   }
@@ -31,7 +31,9 @@ async function open(query) {
   if (query !== null) {
     // Opened by the link with VoiceOver off; VoiceOver is then turned on over that screen.
     await call("POST", "/vo/disable").catch((e) => say(e.message));
-    simctl("openurl", udid, `context://${query}`);
+    for (let tries = 1; ; tries++) {
+      try { simctl("openurl", udid, `context://${query}`); break; } catch (e) { say(e.message); if (tries === 3) throw e; await sleep(30); }
+    }
     await sleep(25);
   }
   say(JSON.stringify(await call("POST", "/session", { bundleId, ...(query === null ? {} : { relaunch: false }) })));
@@ -50,24 +52,23 @@ async function press(text) {
 const fixture = (rest) => `e2e-fixture?screen=${rest}`;
 (async () => {
   const screens = {
+    "3a-settings": fixture("settings"),
+    "3b-sign-in": "sign-in",
     "1-note": fixture("phone-shell&note=refit"),
     "2a-file-tree": fixture("phone-shell"),
     "2c-share-dialog": fixture("share-dialog"),
-    "3a-settings": fixture("settings"),
-    "3b-sign-in": "sign-in",
   };
   for (const [name, query] of Object.entries(screens)) {
     try {
       await open(query);
-      await record(name, name === "1-note" ? 140 : 90);
-      if (name === "2a-file-tree" && (await press("Search"))) await record("2b-search", 60);
-      if (name === "1-note") {
-        for (const label of ["More", "Share", "Link"]) {
-          await open(query);
-          if (await press(label)) await record(`2d-after-${label}`, 40);
-        }
+      // Rewinding first fails inside the note's page, so the note is walked from where VoiceOver lands.
+      await record(name, name === "1-note" ? 140 : 90, name === "1-note" ? "current" : "start");
+      if (name === "2a-file-tree") { await open(query); if (await press("More")) await record("2d-menu", 40); }
+      if (name === "2c-share-dialog") {
+        if (await press("More")) await record("2e-share-more-menu", 30);
+        await open(query);
+        if (await press("Can edit")) await record("2f-share-role-menu", 30);
       }
-      if (name === "2c-share-dialog" && (await press("Close"))) await record("2e-after-close", 30);
     } catch (e) { say(`${name}: ${e.message}`); }
   }
 })();

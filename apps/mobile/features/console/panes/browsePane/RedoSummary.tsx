@@ -10,6 +10,7 @@ import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { Shadows } from "../../../design/tokens/shadows";
 import type { MeetingSummary } from "../../../meetings/useMeetingSummary";
+import { HOLDS } from "../../../design/components/holds";
 
 /** The four quick choices. Each one fills the field; the person can still edit it. */
 const CHIPS: readonly { label: string; text: string }[] = [
@@ -81,9 +82,10 @@ export function RedoSummary({ summary }: { summary: MeetingSummary }) {
         </Text>
       )}
       <Modal aria-label="Redo summary" transparent visible={open} animationType="none" onRequestClose={close}>
-        <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close redo summary" onPress={close}>
+        <Pressable tabIndex={-1} accessible={HOLDS} style={styles.scrim} accessibilityLabel="Close redo summary" onPress={close}>
           <Pressable
             onPress={() => {}}
+            accessible={HOLDS}
             role="dialog"
             accessibilityLabel="Redo summary"
             testID={PANEL_TESTID}
