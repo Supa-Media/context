@@ -217,6 +217,8 @@ describe("a note made without a name", () => {
   let unmount: (() => void) | null = null;
 
   beforeEach(() => {
+    // One test's unsaved new note would keep its name from the next (SUPA-391).
+    window.localStorage.clear();
     calls.length = 0;
     files = new Map([["index.md", "# index\n"]]);
     actions[name("listFiles")] = async (args: never) =>
