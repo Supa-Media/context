@@ -86,6 +86,7 @@ pub fn native(plumbing: Plumbing) -> Native {
             plumbing.tokens,
             plumbing.machine_grant,
             plumbing.events,
+            plumbing.flags.preview(),
         )),
         local_agent: Arc::new(Unavailable),
         offline: stores::open(&plumbing.data_dir),

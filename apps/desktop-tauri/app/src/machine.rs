@@ -9,8 +9,8 @@ use context_desktop_bridge::services::{Answer, MachineService};
 use context_desktop_bridge::types::{MachineRunState, MachineRunStatus};
 use context_desktop_bridge::{BridgeEvent, EventSink};
 use context_machine_host::{
-    login_path, restart_after, runner_path, service_works_for_me, Config, Connection, GrantStore,
-    MachineHost, MachineStatus, Program, ThisComputer,
+    login_path, restart_after, runner_path, service_runs_for_me, service_works_for_me, Config,
+    Connection, GrantStore, MachineHost, MachineStatus, Program, ThisComputer,
 };
 use context_settings::SettingsStore;
 use serde_json::json;
@@ -32,6 +32,9 @@ struct Inner {
     tokens: Arc<dyn TokenSource>,
     grants: Arc<dyn SecretStore>,
     events: Arc<dyn EventSink>,
+    /// A test build gives way only to a system service that is loaded, not to its file alone. Off in the released
+    /// app until the project's owner turns it on.
+    preview: bool,
     /// Opened on first use, because it reads the keychain, which can wait on a dialog.
     host: OnceLock<Option<MachineHost>>,
     /// One turn of the switch at a time, so what is saved is what was asked for last.
@@ -74,6 +77,7 @@ impl Machine {
         tokens: Arc<dyn TokenSource>,
         grants: Arc<dyn SecretStore>,
         events: Arc<dyn EventSink>,
+        preview: bool,
     ) -> Self {
         Self(Arc::new(Inner {
             program: runner(),
@@ -82,6 +86,7 @@ impl Machine {
             tokens,
             grants,
             events,
+            preview,
             host: OnceLock::new(),
             turning: Mutex::new(()),
         }))
@@ -126,7 +131,10 @@ impl Inner {
                         inherited.as_deref(),
                     )
                 }),
-                service_here: Box::new(service_works_for_me),
+                service_here: Box::new(match self.preview {
+                    true => service_runs_for_me,
+                    false => service_works_for_me,
+                }),
                 restart_after,
             };
             MachineHost::open(config, move |status| {

@@ -13,8 +13,13 @@ const FILE: &str = if cfg!(target_os = "macos") {
     "/etc/systemd/system/context-machine.service"
 };
 
-/// Whether it is here and works for this person. There is one for a whole computer, so on one that several people
-/// share it can be somebody else's, and then this app goes on as before.
+/// launchd's name for it (`SYSTEM_LABEL` in the same file).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const LAUNCHD: &str = "system/lc.context.machine.system";
+
+/// Whether its file is here and names this person. There is one for a whole computer, so on one that several people
+/// share it can be somebody else's, and then this app goes on as before. The file alone does not say that the
+/// service runs: an install or an uninstall that stopped half way can leave it.
 pub fn service_works_for_me() -> bool {
     let Some(person) = person_in(Path::new(FILE)) else {
         return false;
@@ -24,6 +29,39 @@ pub fn service_works_for_me() -> bool {
         Duration::from_secs(5),
     );
     me.is_some_and(|me| me.trim() == person)
+}
+
+/// The same, and the system has it too. A test build asks this (`app/src/machine.rs`).
+pub fn service_runs_for_me() -> bool {
+    service_works_for_me() && loaded()
+}
+
+/// Asked without an administrator. No answer counts as not loaded.
+#[cfg(target_os = "macos")]
+fn loaded() -> bool {
+    // It is loaded or `print` fails. A loaded one is kept alive, so between two runs of it counts as well.
+    output(
+        Command::new("/bin/launchctl").args(["print", LAUNCHD]),
+        Duration::from_secs(5),
+    )
+    .is_some()
+}
+
+/// Asked without an administrator. No answer counts as not loaded.
+#[cfg(not(target_os = "macos"))]
+fn loaded() -> bool {
+    let unit = FILE.rsplit('/').next().unwrap_or(FILE);
+    let state = output(
+        Command::new("systemctl").args(["show", "--property=ActiveState", "--value", unit]),
+        Duration::from_secs(5),
+    );
+    state.is_some_and(|state| is_up(&state))
+}
+
+/// systemd's `activating` includes the wait before it starts a service again.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn is_up(state: &str) -> bool {
+    matches!(state.trim(), "active" | "activating" | "reloading")
 }
 
 fn person_in(file: &Path) -> Option<String> {
@@ -64,6 +102,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_service_systemd_has_up_or_is_bringing_up_counts() {
+        for up in ["active\n", "activating\n", "reloading\n"] {
+            assert!(is_up(up), "{up}");
+        }
+        for down in ["inactive\n", "failed\n", "deactivating\n", ""] {
+            assert!(!is_up(down), "{down}");
+        }
+    }
+
     /// The runner is another crate, in another workspace, so the names they share are held here.
     #[test]
     fn it_is_looked_for_where_the_runner_puts_it() {
@@ -73,5 +121,8 @@ mod tests {
         let name = name.strip_suffix(".plist").unwrap_or(name);
         assert!(runner.contains(&format!("\"{name}\"")), "{name}");
         assert!(runner.contains("\"--for\"") || runner.contains(" --for "));
+        if let Some(label) = LAUNCHD.strip_prefix("system/") {
+            assert!(runner.contains(&format!("\"{label}\"")), "{label}");
+        }
     }
 }

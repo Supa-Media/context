@@ -56,7 +56,8 @@ pub struct Config {
     pub refused: Box<dyn Fn(&str) + Send + Sync>,
     /// The PATH to run it with. Asked for once, before the first start; may block.
     pub path: Box<dyn Fn() -> String + Send + Sync>,
-    /// Whether the runner's own system service works for this person here ([`crate::service_works_for_me`]).
+    /// Whether the runner's own system service is set up for this person here ([`crate::service_works_for_me`]), or in
+    /// a test build also loaded ([`crate::service_runs_for_me`]).
     pub service_here: Box<dyn Fn() -> bool + Send>,
     /// [`restart_after`], unless a test cannot wait that long.
     pub restart_after: fn(u32) -> Duration,
