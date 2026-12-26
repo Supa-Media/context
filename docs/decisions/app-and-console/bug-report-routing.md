@@ -10,12 +10,22 @@ bot's own mailbox, with a due date, a nudge and an escalation, and it never drop
   Areas folder's `tex-bugs/` in the same workspace, read by its `reference:` and `filed:` front matter only. A note
   and a row with the same reference are one report, and one reference is one ask, ever.
 - **When.** The hourly usage sync, after it writes the sheet, hands the object each row's reference, filed time and
-  whether it is answered: nothing else leaves the sheet. A new report is routed within the hour.
+  whether it is answered: its channel too, so a report with no area can reach its channel's triage owner; nothing else leaves the sheet. A new report is routed within the hour.
 - **Whose.** The report's area is the usage source `about.md`'s `bug_area:` (a folder under the Areas folder). Its
   holder is read from that area's `about.md` when the ask is sent, never cached: its bot owner, or a person owner's
   delegate (`botMail.js` `botOfArea`), whose bot card gives it a mailbox. A blank holder falls to the parent area's,
   then the next parent's. With nobody up to the root, the ask goes to Steve Jobs and a note goes to Hermes naming the
   report, so it never drops silently.
+- **Channel fallback and read access** (greenlit by Product 2026-12-21, t_tg0v; the two table decisions below are
+  Workhorse's proposals, used because neither was answered by 2026-12-22T17:00Z). Order: the report's own area (a
+  tex-bugs note's `area:`); else the triage owner of the report's channel; else the `bug_area:` holder and up, the
+  company lead last. The channel table is the usage source `about.md`'s `bug_channels: tex=Tex Worker, tex-group=Tex
+  Worker`; the sync hands the object a row's channel word only when it is listed there, so no other row value leaves
+  the sheet. A holder who cannot read `bug-reports.csv` is passed over for the next who can. Who can read is judged
+  each plan, never cached: the sheet's own rules (a team reader with no names opens it), else the holders the owner
+  named in `bug_readers:`. When nobody can, the first choice is asked with the row's readable fields attached
+  (reference, filed, channel, answered), never the report's words. Person and status are not attached: the person cell
+  is an account id and status is free text, and the sentinel tests keep both in the sheet.
 - **Where.** One `[ask]` line from `bug-routing` to that bot by name, in the bot's own mailbox
   (`<bot folder>/mail/bug-routing.md`), never an area's mail note: a mail note with no members swallowed the ask that
   started this. The object's mail watcher treats it as any mail to one bot: it waits in the bot's inbox, counts on its

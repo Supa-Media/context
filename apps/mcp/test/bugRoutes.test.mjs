@@ -49,6 +49,7 @@ const CARDS = {
   Hermes: { folder: "bots/desk/hermes" },
   "Area Bot": { folder: "bots/desk/area-bot" },
   "Parent Bot": { folder: "bots/desk/parent-bot" },
+  "Tex Worker": { folder: "bots/desk/tex-worker" },
 };
 const mailName = (holder) => holder.toLowerCase().replace(/\s+/g, "-");
 const iso = (ms) => new Date(ms).toISOString();
@@ -58,7 +59,7 @@ const MAIL_HEAD = "# Mail from bug routing\n";
  * A workspace object's bug routing with a clock, notes, bots and captured logs. Notes are `files` (path → {id, text});
  * `props` is each path's front matter. `deliver` writes routed lines into the mailbox notes, as the gateway does.
  */
-function world({ flag = "on" } = {}) {
+function world({ flag = "on", sheetOpen = () => true } = {}) {
   let clock = T0;
   const sql = durableSql();
   const props = new Map();
@@ -98,6 +99,7 @@ function world({ flag = "on" } = {}) {
     rows,
     objects,
     areasRoot: () => ROOT,
+    sheetOpen,
     now: () => clock,
     log: (line) => logs.push(line),
   });
@@ -138,14 +140,15 @@ function world({ flag = "on" } = {}) {
       clock = ms;
     },
     /** A plan at `ms` for `reports` on the sheet and the area. */
-    planAt: (ms, reports = [], area = AREA) => {
+    planAt: (ms, reports = [], area = AREA, extra = {}) => {
       clock = ms;
-      return route.plan({ sheet: SHEET, area, reports });
+      return route.plan({ sheet: SHEET, area, reports, ...extra });
     },
   };
 }
 
-const report = (ref, filed = T0, answered = false) => ({ ref, filed, answered });
+const report = (ref, filed = T0, answered = false, channel = "") => ({ ref, filed, answered, channel });
+const CHANNELS = { tex: "Tex Worker", "tex-group": "Tex Worker" };
 
 test("holder is read from about.md at send time", { skip }, () => {
   const w = world();
@@ -386,3 +389,79 @@ test("a move that could not be written is moved again on the next run", { skip }
 function query(sql, text) {
   return sql.exec(text).toArray();
 }
+
+test("a report with no area on channel tex goes to the channel's triage owner, not the sheet's area holder", { skip }, () => {
+  const w = world();
+  w.setAbout(AREA, { owner: "Area Bot" });
+  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS });
+  assert.deepEqual(out.lines.map((line) => [line.stage, line.to]), [["ask", "tex-worker"]]);
+  assert.equal(out.lines[0].path, "bots/desk/tex-worker/mail/bug-routing.md");
+});
+
+test("a report's own area still wins over its channel", { skip }, () => {
+  const w = world();
+  w.setAbout(AREA, { owner: "Area Bot" });
+  w.setAbout(PARENT, { owner: "Parent Bot" });
+  w.bugNote("report-own-area", { reference: REF, filed: iso(T0), area: PARENT }, "body\n");
+  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS });
+  assert.deepEqual(out.lines.map((line) => [line.stage, line.to]), [["ask", "parent-bot"]]);
+});
+
+test("a channel with no triage owner, or none listed, falls to the area holder and then the company lead", { skip }, () => {
+  const w = world();
+  w.setAbout(AREA, { owner: "Area Bot" });
+  assert.equal(w.planAt(T0, [report(REF, T0, false, "web")], AREA, { channels: CHANNELS }).lines[0].to, "area-bot");
+  const none = world();
+  assert.equal(none.planAt(T0, [report(REF, T0, false, "tex")], null, { channels: {} }).lines.find((line) => line.stage === "ask").to, "steve-jobs");
+});
+
+test("a triage owner who cannot read the sheet is skipped for the next holder who can", { skip }, () => {
+  const w = world({ sheetOpen: () => false });
+  w.setAbout(AREA, { owner: "Area Bot" });
+  w.setAbout(PARENT, { owner: "Parent Bot" });
+  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS, readers: ["Parent Bot"] });
+  assert.deepEqual(out.lines.map((line) => [line.stage, line.to]), [["ask", "parent-bot"]]);
+  assert.doesNotMatch(out.lines[0].text, /readable fields/);
+});
+
+test("when no holder can read the sheet, the first choice is asked with the row's readable fields and nothing else", { skip }, () => {
+  const w = world({ sheetOpen: () => false });
+  w.setAbout(AREA, { owner: "Area Bot" });
+  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS, readers: [] });
+  assert.deepEqual(out.lines.map((line) => [line.stage, line.to]), [["ask", "tex-worker"]]);
+  assert.match(out.lines[0].text, new RegExp(`reference ${REF}, filed 2026-12-04T09:00:00.000Z, channel tex, answered no`));
+});
+
+test("a sheet the team's bots can open skips no one", { skip }, () => {
+  const w = world({ sheetOpen: () => true });
+  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS, readers: [] });
+  assert.equal(out.lines[0].to, "tex-worker");
+  assert.doesNotMatch(out.lines[0].text, /readable fields/);
+});
+
+test("the 48-hour escalation skips a parent who cannot read the sheet, or attaches the fields when none can", { skip }, () => {
+  const run = (readers) => {
+    const w = world({ sheetOpen: () => false });
+    w.setAbout(AREA, { owner: "Area Bot" });
+    w.setAbout(PARENT, { owner: "Parent Bot" });
+    const opts = { channels: CHANNELS, readers };
+    const rows = [report(REF, T0, false, "web")];
+    const [ask] = w.planAt(T0, rows, AREA, opts).lines;
+    assert.equal(ask.to, "area-bot");
+    w.deliver([ask]);
+    return w.planAt(T0 + BUG_DUE_MS, rows, AREA, opts).lines.filter((line) => line.stage === "escalate");
+  };
+  const skipped = run(["Area Bot", "Steve Jobs"]);
+  assert.deepEqual(skipped.map((line) => line.to), ["steve-jobs"]);
+  assert.doesNotMatch(skipped[0].text, /readable fields/);
+  const unread = run(["Area Bot"]);
+  assert.deepEqual(unread.map((line) => line.to), ["parent-bot"]);
+  assert.match(unread[0].text, /readable fields are: reference/);
+});
+
+test("holders who cannot read the sheet are not a missing holder: Hermes is not flagged", { skip }, () => {
+  const w = world({ sheetOpen: () => false });
+  w.setAbout(AREA, { owner: "Area Bot" });
+  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS, readers: ["Steve Jobs"] });
+  assert.deepEqual(out.lines.map((line) => [line.stage, line.to]), [["ask", "steve-jobs"]]);
+});

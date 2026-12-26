@@ -35,6 +35,26 @@ async function textOf(object) {
   return new TextDecoder().decode(new Uint8Array(await object.arrayBuffer()));
 }
 
+/**
+ * The usage source's `bug_channels:` (`tex=Tex Worker, tex-group=Tex Worker`) as `{channel: holder}`: the triage owner of
+ * each channel word, tried when a report names no area. Lower-case channel words; a malformed entry is dropped.
+ */
+export function parseBugChannels(text) {
+  const out = {};
+  for (const entry of String(text ?? "").split(",")) {
+    const at = entry.indexOf("=");
+    const channel = entry.slice(0, at).trim().toLowerCase();
+    const holder = entry.slice(at + 1).trim();
+    if (at > 0 && /^[a-z0-9_-]{1,40}$/.test(channel) && holder !== "" && holder.length <= 80) out[channel] = holder;
+  }
+  return out;
+}
+
+/** The usage source's `bug_readers:` (`Steve Jobs, Tex Worker`): holders named to read a sheet the team's bots cannot open. */
+export function parseBugReaders(text) {
+  return String(text ?? "").split(",").map((name) => name.trim()).filter((name) => name !== "" && name.length <= 80);
+}
+
 /** The line as a mail line appended to `text`, or null when it cannot be. */
 function withLine(text, line) {
   const applied = mail.appendMail(text, { at: line.at, from: BUG_SENDER, app: MAIL_APP, to: line.to, mailKind: line.mailKind, text: line.text, replyTo: line.replyTo ?? undefined });
@@ -132,7 +152,7 @@ async function setAnswered({ store, client, workspaceId, armedBy, sheetPath, she
  * `off` (flag unset, nothing read or sent), `not_served` (the object did not answer, or the sheet could not be read),
  * or `ok`.
  */
-export async function routeBugReports({ env, client, store, workspaceId, armedBy, reader, sheetPath, sheetKey, area, now = Date.now() }) {
+export async function routeBugReports({ env, client, store, workspaceId, armedBy, reader, sheetPath, sheetKey, area, channels = null, readers = null, now = Date.now() }) {
   const none = { sent: 0, failed: 0, answered: 0 };
   if (!bugRoutingOn(env)) return { outcome: "off", ...none };
   try {
@@ -141,12 +161,19 @@ export async function routeBugReports({ env, client, store, workspaceId, armedBy
       console.log(JSON.stringify({ event: "bug_routing_sheet_unread" }));
       return { outcome: "not_served", ...none };
     }
-    const reports = sheet.sheet.rows.map((row) => ({
-      ref: cellText(row.reference).trim(),
-      filed: Date.parse(cellText(row.filed)),
-      answered: cellText(row.answered).trim() !== "",
-    }));
-    const answer = await client.bugs.route({ sheet: sheetPath, area: area || null, reports });
+    // The channel word leaves the sheet only when the owner listed it in `bug_channels:` (a word the owner wrote, never a
+    // person's): any other row value stays in the sheet.
+    const listed = new Set(Object.keys(channels ?? {}));
+    const reports = sheet.sheet.rows.map((row) => {
+      const channel = cellText(row.channel).trim().toLowerCase();
+      return {
+        ref: cellText(row.reference).trim(),
+        filed: Date.parse(cellText(row.filed)),
+        answered: cellText(row.answered).trim() !== "",
+        ...(listed.has(channel) ? { channel } : {}),
+      };
+    });
+    const answer = await client.bugs.route({ sheet: sheetPath, area: area || null, reports, channels, readers });
     if (answer?.served !== true) return { outcome: "not_served", ...none };
 
     let sent = 0;

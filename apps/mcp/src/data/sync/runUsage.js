@@ -29,7 +29,7 @@ import { createControlPlane } from "../../controlPlane.js";
 import { usagePersonId, usagePersonKeyOf } from "../../usage/person.js";
 import { frontMatterFields } from "./about.js";
 import { mergeSynced } from "./keep.js";
-import { routeBugReports } from "./bugRouting.js";
+import { routeBugReports, parseBugChannels, parseBugReaders } from "./bugRouting.js";
 import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
 import { sourceFolderOf } from "./run.js";
@@ -668,7 +668,7 @@ async function runUsageOnce(deps) {
   // Bug reports routed to their holders' mailboxes, once the sheets are written (`bugRouting.js`); off unless the flag is on.
   if (bugRoutingOn(env) && present.includes("bugs")) {
     try {
-      await routeBugReports({ env, client, store, workspaceId, armedBy: source.armedBy, reader, sheetPath: pathOf.bugs, sheetKey: rowOf.bugs.key, area: String(frontMatterFields(about.text).bug_area ?? "").trim() || null, now });
+      await routeBugReports({ env, client, store, workspaceId, armedBy: source.armedBy, reader, sheetPath: pathOf.bugs, sheetKey: rowOf.bugs.key, area: String(frontMatterFields(about.text).bug_area ?? "").trim() || null, channels: parseBugChannels(frontMatterFields(about.text).bug_channels), readers: parseBugReaders(frontMatterFields(about.text).bug_readers), now });
     } catch {
       // routeBugReports does not throw; this keeps the sync's own answer whatever it does.
     }
