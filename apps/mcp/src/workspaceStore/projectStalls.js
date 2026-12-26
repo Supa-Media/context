@@ -202,15 +202,15 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
    * instead. A row's front matter is as written, so what reads a note's reads it the same. A sub-project is not listed,
    * as it never was, and a step of a sheet the reader may not see is not in its row.
    */
-  function fromTable(root, sees) {
+  function fromTable(root, sees, isListed = isOwnedProjectAbout) {
     let found;
     try {
-      found = facts.projectRows?.({ open: true }, sees) ?? null;
+      found = facts.projectRows?.({ open: true, page: (path) => isListed(path, root) }, sees) ?? null;
     } catch {
       return null;
     }
     if (found === null) return null;
-    const byPath = new Map(found.filter((row) => isOwnedProjectAbout(row.path, root)).slice(0, MAX_PROJECTS).map((row) => [row.path, row]));
+    const byPath = new Map(found.filter((row) => isListed(row.path, root)).slice(0, MAX_PROJECTS).map((row) => [row.path, row]));
     return {
       projects: [...byPath.values()].map((row) => ({ path: row.path, noteId: row.note })),
       propsAt: (path) => byPath.get(path) ?? null,
@@ -237,7 +237,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (Number.isFinite(time) && time > at && (next === null || time < next)) next = time;
     };
     // Which projects and their front matter come from the projects table; only one still going is opened, for its steps.
-    const table = fromTable(root, () => true);
+    const table = fromTable(root, () => true, isProjectAbout);
     const projects = (table?.projects ?? listedNow(root)).filter((row) => isProjectAbout(row.path, root));
     const readProps = table?.propsAt ?? propsAt;
     const lastUpdate = table?.updatedAt ?? updatedAt;

@@ -4,7 +4,7 @@
 // `scripts/check-do-sqlite-scans.mjs` passed too: it finds a new full scan, not an old one run more often. This counts
 // what a whole request reads, so either fails here. Fake values only.
 //
-// The sizes matter: 172 projects of which 40 have nobody, 30 bots of 4 people, 400 areas, 1,200 asks in
+// The sizes matter: 172 projects of which 40 have nobody, 300 more inside them, 30 bots of 4 people, 400 areas, 1,200 asks in
 // mail, 24,000 notes and 16,000 access rows. Each request is measured right after a note is saved, as it would be in a busy workspace.
 //
 // Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, other alarms and open sockets.
@@ -32,23 +32,23 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * statements that read most. Raise one only with the reason, in the same pull request; lower it when a request gets cheaper.
  */
 const MOST_ROWS = {
-  "a bot checks in": 30_000,
-  "a bot checks in, nothing looked up once": 40_000,
+  "a bot checks in": 28_000,
+  "a bot checks in, nothing looked up once": 36_500,
   "what waits for a bot": 1_400,
   "opening the workspace": 50,
   "opening a note": 50,
-  "opening a folder": 500,
+  "opening a folder": 800,
   "a page of the file list": 6_500,
   "the file tree": 50,
   "the project list": 3_000,
   "one note's facts": 50,
   "the lifecycle check": 50,
-  "a search": 1_000,
+  "a search": 1_400,
   "the bots page": 1_300,
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
   "the bots' work log": 13_000,
   "the list of asks": 11_000,
-  "the stall alerts": 4_700,
+  "the stall alerts": 5_000,
   "the organization page's areas": 600,
   "the organization page's bot cards": 100,
   "the live office": 9_000,
@@ -65,7 +65,7 @@ import { logCheck } from "./src/workspaceStore/botCheckLog.js";
 import { indexPositionLine } from "./src/workspaceStore/positionMail.js";
 import { commentPings } from "./src/workspaceStore/commentPings.js";
 
-const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, AREAS = 400, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
+const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PARTS = 300, PROJECT_FILES = 6_000, AREAS = 400, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
 const DAY = 86_400_000, OFFICE_DAYS = 30, BOT_LINES = 45_000, ASK_LINES = 40_000;
 let seen = null, later = 0, ahead = 0;
 // What the object keeps for a moment (the bots' cards, 2 seconds) is past it at every count, never only on a slow machine.
@@ -211,6 +211,8 @@ export class WorkspaceStore extends Real {
       const free = index < UNASSIGNED;
       await put("projects/p" + index + "/about.md", "id: BIG-" + (index + 1), "title: P" + index, "status: " + (free ? "backlog" : "in progress"), "owner: " + bots[index % BOTS], ...(free ? [] : ["assignee: " + bots[(index + 1) % BOTS]]));
     }
+    // Projects inside projects: most rows of the projects table, and none of them listed at a check-in.
+    for (let index = 0; index < PARTS; index++) await put("projects/p" + (index % PROJECTS) + "/part" + index + "/about.md", "title: Part " + index, "status: in progress", "owner: " + bots[index % BOTS]);
     let minute = Date.now() - 86_400_000;
     for (let index = 0; index < MAIL_NOTES; index++) {
       let text = "# Mail\\n";

@@ -220,10 +220,10 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
   return {
     /**
      * The projects table's rows the reader may see, for code in this object (`projectRows.js`): `open` leaves the
-     * finished ones out. Null when the table cannot answer for certain, and the caller reads the notes instead.
+     * finished ones out, and `page` keeps only the pages under the projects folder whose path it takes. Null when the table cannot answer for certain, and the caller reads the notes instead.
      */
-    projectRows({ open = true, label } = {}, sees) {
-      return table === null ? null : table.rows({ open, own: isOwn(ownLabels(label)), sees });
+    projectRows({ open = true, page = null, label } = {}, sees) {
+      return table === null ? null : table.rows({ open, page, own: isOwn(ownLabels(label)), sees });
     },
 
     /** The rows of the projects `ids` or `paths` name, finished ones too; null as `projectRows` is. */

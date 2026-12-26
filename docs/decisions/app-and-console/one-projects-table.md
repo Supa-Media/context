@@ -27,8 +27,9 @@ status, priority, due, look_again, progress, owner, assignee, builder, area, ask
   the notes. Each comparison logs `project_table_check`, and a difference `project_index_table_parity` with the columns
   and note ids, never a word of a note. Four comparisons of 174 to 178 projects showed none on 2026-12-26.
 - **A check-in, the bots' wakes, work sharing and the limit on standing still read the rows** (`projectStalls.js`
-  `fromTable`), and open no project's page. They list the projects they always did, so a sub-project is still not among
-  them. When the table answers `null` they read the notes, with the same answer (`projectsFromTable.test.mjs`). One thing
+  `fromTable`), and open no project's page. The stall alerts read them too, and open only a project still going, for its
+  dated steps. All of them list the projects they always did, so a sub-project is still not among them, and its row is
+  not read (`page`): they are most of the rows. When the table answers `null` they read the notes, with the same answer (`projectsFromTable.test.mjs`). One thing
   changed on purpose: a next step that only a lifecycle sheet says is left out for a reader who may not open the sheet.
 
 `apps/mcp/test/projectRows.test.mjs` holds each of these, with what was broken to prove it.
