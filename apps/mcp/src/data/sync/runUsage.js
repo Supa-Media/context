@@ -674,9 +674,13 @@ async function runUsageOnce(deps) {
     }
   }
   if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
-  if (exported.cut === true) return failed(cutSaid(exported));
+  // A cut guest count alone is not a failed run: that would read every other sheet further back each hour and send the
+  // stuck-sync notice. An older control plane sends no `listsCut`, and then any cut fails the run.
+  const guestsOnly = exported.guestChatsCut === true && exported.listsCut === false;
+  if (exported.cut === true && !guestsOnly) return failed(cutSaid(exported));
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
-  const said = exported.guestStretchCut === true ? [STRETCH_CUT] : [];
+  const said = guestsOnly ? [cutSaid(exported)] : [];
+  if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
   for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "partial", rows: total, path: folder, said: said.join(" ") };

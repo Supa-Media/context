@@ -4,7 +4,7 @@
  *
  * Sabotage record (temporary local edits, reverted): asking whether or not the sheet is there fails "with no
  * guest-chats.csv ..."; writing a count as answered fails "a small count is hidden here too";
- * saying "the next run reads the rest" of a cut guest count fails "a cut guest count fails the run in its own words";
+ * saying "the next run reads the rest" of a cut guest count, or failing the run for it, fails "a cut guest count alone leaves the run partial";
  * `own_chat` kept in the weekly sheet's columns fails "the weekly sheet stops writing own_chat ...".
  * In `dueStretch`: due from day 27, or until day 31, fails "a total is due on day 28 and 29 ..."; no look at the rows
  * written fails "a written total is never written again"; no look at a week's own count fails "a week that shows ...";
@@ -46,14 +46,22 @@ test("the run writes a row a week, settles it later, and keeps the weeks no long
   assert.deepEqual(await rows(), [["2026-11-16", "9", "0"], ["2026-11-23", "6", "1"]]);
 });
 
-test("a cut guest count fails the run in its own words, and only the other lists are said to be read on", { skip }, async () => {
+test("a cut guest count alone leaves the run partial and the sheet as it was, in its own words", { skip }, async () => {
   const w = await usageWorld({ exported: { ...structuredClone(EXPORT), guestChats: structuredClone(WEEKS), cut: true, guestChatsCut: true, listsCut: false } });
   const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "failed");
-  assert.match(armed.body.last.said, /guest-chats\.csv is incomplete/);
+  assert.equal(armed.body.last.outcome, "partial");
+  assert.match(armed.body.last.said, /weeks in guest-chats\.csv weren't updated/);
   assert.doesNotMatch(armed.body.last.said, /reads the rest/);
-  assert.match(cutSaid({ cut: true, guestChatsCut: true, listsCut: true }), /reads the rest\..*guest-chats\.csv is incomplete/);
+  assert.match(cutSaid({ cut: true, guestChatsCut: true, listsCut: true }), /reads the rest\..*guest-chats\.csv weren't updated/);
   for (const others of [{ cut: true }, { cut: true, guestChatsCut: false, listsCut: true }]) assert.doesNotMatch(cutSaid(others), /guest-chats/);
+});
+
+test("a cut of the other lists, or one an older control plane reports, still fails the run", { skip }, async () => {
+  for (const cut of [{ cut: true, guestChatsCut: true, listsCut: true }, { cut: true, guestChatsCut: true }]) {
+    const w = await usageWorld({ exported: { ...structuredClone(EXPORT), guestChats: [], ...cut } });
+    const armed = await arm(w, w.alice, "data/usage/about.md");
+    assert.equal(armed.body.last.outcome, "failed", JSON.stringify(cut));
+  }
 });
 
 test("with no guest-chats.csv the count is never asked for: its off switch", { skip }, async () => {
