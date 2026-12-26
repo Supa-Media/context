@@ -21,12 +21,18 @@ jobs:
       MAESTRO_CLI_NO_ANALYTICS: "1"
     steps:
       - uses: actions/checkout@v5
+      - id: app
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/Context.app.tar
+          key: ios-editor-name-app-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/**', 'packages/**') }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           package-manager-cache: false
       - name: Build the app for the simulator
+        if: steps.app.outputs.cache-hit != 'true'
         run: |
           set -eo pipefail
           pnpm install --frozen-lockfile
@@ -38,6 +44,15 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- > /tmp/xcodebuild.log 2>&1 || { grep -E "error:|error " /tmp/xcodebuild.log | head -40; tail -60 /tmp/xcodebuild.log; exit 1; }
           mv "$(ls -d /tmp/dd/Build/Products/Release-iphonesimulator/*.app | head -1)" /tmp/Context.app
+          tar -cf /tmp/Context.app.tar -C /tmp Context.app
+      - if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/Context.app.tar
+          key: ios-editor-name-app-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/**', 'packages/**') }}
+      - name: Unpack the cached app
+        if: steps.app.outputs.cache-hit == 'true'
+        run: tar -xf /tmp/Context.app.tar -C /tmp && pnpm install --frozen-lockfile
       - name: Install Maestro
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash
