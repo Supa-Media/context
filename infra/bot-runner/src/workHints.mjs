@@ -1,4 +1,6 @@
 // What a refused `work` command says to do next (`work.mjs`). Copied into the box beside it (`Dockerfile`).
+import { WAITS_ON, WHICH } from "./blockers.mjs";
+
 /** A work refusal in the words of the coordinator's own tools: it has no shell to run `work` in. */
 const threadHints = new Map([
   ["Stale", "That key isn't in your work list now. Use check_work and copy the key exactly."],
@@ -11,10 +13,11 @@ const threadHints = new Map([
   ["Late", "This run is nearly over and starts no more threads. The work stays on your list for the next run, which starts by itself."],
   ["Late large", "Too late in this run to start a large task: the 2-hour stop would cut it off. It stays on your list for the next run."],
   ["Evidence required", "Say in a few words what proves it: a link, a run, a reply."],
-  ["Blocker required", "A blocker needs who it waits on, what would clear it, a deadline (YYYY-MM-DD) and what was tried."],
+  ["Blocker required", `A blocker names one thing it waits on: waits_on (${WAITS_ON.join(", ")}), which (${WHICH}), a deadline (YYYY-MM-DD) and what was tried. If it waits on none of those, it isn't blocked: leave it on your list.`],
   ["Thread name", "Give the thread a short name and a brief that says what to do."],
   ["No thread", "There is no such running thread. Use check_work for their ids."],
   ["Can't nudge", "Threads on this harness can't be messaged while they work. Stop it and start it again with the new brief."],
+  ["Thread full", "That thread has as many rows as one takes. Start another thread for these."],
   ["Can't stop", "Threads on this harness can't be stopped from here."],
 ]);
 const coordinatorHint = (message) => threadHints.get(message) ?? "Context didn't answer. Try once more, or leave it for your next wake.";
@@ -43,7 +46,7 @@ const hints = new Map([
   ["Build limit", "As many helpers are on code steps as this box allows at once. Dispatch that code step after one of their outcomes is recorded, and dispatch other work now."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
-  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
+  ["Blocker required", `Use work blocked KEY KIND "which one" "deadline" "what you tried and the Context record". KIND is one of ${WAITS_ON.join(", ")}. Which one is, for a ${WHICH}. If it waits on none of those, it isn't blocked. Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.`],
   ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
   ["Fast path", "This run answers a person's messages only, with no helpers: claim each row, reply in its thread yourself, then record it. Hand longer digging on with work retry KEY 'what remains'; the follow-up run takes it."],
   ["Short run", "This run is past 15 minutes and takes only people's messages now. Finish what you have claimed, record every outcome, save MEMORY.md and end your turn; the next run starts right away and takes this row."],
@@ -51,12 +54,12 @@ const hints = new Map([
   ["Late large", "Too late in this run for a large group: the 2-hour stop would cut it off. Leave it for the next run; small and medium work can still start."],
   ["Lock files", "heavy-lock: cannot open the lock files; the dispatch did not run. Keep working on what you hold and try again in a minute."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
-  ["Unknown command", "Use work overview, budget, list, dispatch, thread, nudge, stop, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
+  ["Unknown command", "Use work overview, budget, list, dispatch, thread, add, nudge, stop, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
 
 export function correctiveHint(error) {
   // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)", SUPA-473's "Hand it over: ...").
-  if (["Light full", "Hand it over"].includes(error?.message) && typeof error.hint === "string") return error.hint;
+  if (["Light full", "Hand it over", "Blocker refused"].includes(error?.message) && typeof error.hint === "string") return error.hint;
   if (process.env.COORDINATOR === "1") return coordinatorHint(error?.message);
   return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
 }

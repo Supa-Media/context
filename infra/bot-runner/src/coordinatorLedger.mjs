@@ -9,7 +9,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { keepBusyOn, threadOn } from "./keepBusy.mjs";
 import { messagesOf } from "./threadMessages.mjs";
-import { earlierThreads, readRecords } from "./threadRecords.mjs";
+import { MAX_ROWS, giveMore, openMore } from "./threadMore.mjs";
+import { earlierThreads, readRecords, recordsOn } from "./threadRecords.mjs";
 
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const keyOf = (task) => task.id + ":" + task.version;
@@ -73,8 +74,36 @@ export function stopThread(dir, state, id, _text, harness = process.env.HELPER_H
   return "stopping t-" + group;
 }
 
-/** `work nudge t-3 "text"`: the thread reads it at its next step. */
+/** Whether a running thread can be given more: its conversation can be reopened, and THREAD_MORE is not "0". */
+export const canAdd = (env = process.env) => recordsOn(env) && env.THREAD_MORE !== "0";
+
+/**
+ * `work add t-3 "text" [KEY ...]`: gives a running thread more to do, once it is through with what it is on. `rows` are
+ * the listed rows of those keys. A row it already has in an older version is replaced: there is something new in it.
+ */
+export function addToThread(dir, state, id, text, rows, env = process.env) {
+  if (!canAdd(env)) throw Error("Can't nudge");
+  const group = runningGroup(dir, state, id);
+  const line = String(text ?? "").trim().slice(0, MAX_BRIEF);
+  if (!line) throw Error("Evidence required");
+  const mine = Object.entries(state.jobs).filter(([, job]) => job.status === "claimed" && job.group === group);
+  const ids = new Set(rows.map((row) => row.id));
+  const others = Object.entries(state.jobs).filter(([claim, job]) => job.status === "claimed" && job.group !== group && ids.has(claim.split(":")[0]));
+  if (others.length || rows.some((row) => state.jobs[keyOf(row)]?.status === "claimed")) throw Error("Unavailable");
+  const old = mine.filter(([claim]) => ids.has(claim.split(":")[0]));
+  if (rows.length && mine.length - old.length + rows.length > MAX_ROWS) throw Error("Thread full");
+  const { route: _route, remains: _remains, ...thread } = mine[0][1];
+  // Dispatched a moment ago and not started yet: the pool lists it the moment it starts it, and only then may it close.
+  if (!poolThreads(dir).has("t-" + group)) openMore(dir, group);
+  giveMore(dir, group, { text: line, tasks: rows.map((row) => ({ ...row, claim: keyOf(row), ...(state.jobs[keyOf(row)]?.remains ? { remains: state.jobs[keyOf(row)].remains } : {}) })) });
+  for (const [claim] of old) delete state.jobs[claim];
+  for (const row of rows) state.jobs[keyOf(row)] = { ...thread, route: { kind: row.kind, note: row.note, thread: row.thread, step: row.step } };
+  return "added to t-" + group;
+}
+
+/** `work nudge t-3 "text"`: a Claude Code thread reads it at its next step, a Codex one when it is through with what it is on. */
 export function nudgeThread(dir, state, id, text, harness = process.env.HELPER_HARNESS) {
+  if (harness === "codex" && canAdd()) return addToThread(dir, state, id, String(text ?? "").slice(0, MAX_NUDGE), []);
   if ((harness ?? "claude-code") !== "claude-code") throw Error("Can't nudge");
   const group = runningGroup(dir, state, id);
   const line = String(text ?? "").trim().slice(0, MAX_NUDGE);
@@ -147,14 +176,21 @@ const compact = (t) => Object.fromEntries(Object.entries({
 
 /**
  * `work snapshot`: what a wake starts from, read without the work lock. `people` still wait for an answer, `threads`
- * are the unsettled ones, `work` is the rest of the list in order, each row `with` the thread already on its project, and
+ * are the unsettled ones, `room` is there when the box has room for fewer threads than are `free`, `work` is the rest of the list in order, each row `with` the thread already on its project, and
  * `rest` the rows after those a wake prints (`keepBusy.mjs` reads them). `moved` changes whenever the ledger does.
  */
-export function snapshotOf(dir, state, { rows, people, limit, late, max = 20 }) {
+export function snapshotOf(dir, state, { rows, people, limit, late, room = null, max = 40 }) {
   const held = new Set(Object.entries(state.jobs).filter(([, job]) => job.status === "claimed").map(([claim]) => claim.split(":")[0]));
   const waiting = new Set(people.map(keyOf));
   const work = rows.filter((t) => !held.has(t.id) && !waiting.has(keyOf(t)));
   const threads = openThreads(dir, state);
+  // Something new in a row a running thread has: it can be given that too, instead of a new thread once this one ends.
+  if (canAdd()) for (const t of rows) {
+    const [, job] = Object.entries(state.jobs).find(([claim, each]) => each.status === "claimed" && each.dispatch && claim.startsWith(t.id + ":")) ?? [];
+    if (!job || t.disposition !== "actionable" || t.state === "accepted" || state.jobs[keyOf(t)]?.status === "claimed") continue;
+    const thread = threads.find((each) => each.id === "t-" + job.group && !each.ended);
+    if (thread) (thread.news ??= []).push(keyOf(t));
+  }
   const running = threads.filter((t) => !t.ended).length;
   // The old thread that last worked on a row, so a follow-up can go back to the one that knows it.
   const earlier = earlierThreads(process.env.COORDINATOR_HOME);
@@ -165,9 +201,10 @@ export function snapshotOf(dir, state, { rows, people, limit, late, max = 20 }) 
   };
   const row = (t) => ({ ...compact(t), ...(t.note && earlier.has(t.note + "#" + (t.thread ?? "")) ? { earlier: earlier.get(t.note + "#" + (t.thread ?? "")) } : {}) });
   const shown = work.slice(0, Math.max(max, 50)).map((t) => ({ ...row(t), ...more(t), ...(state.jobs[keyOf(t)]?.remains ? { remains: state.jobs[keyOf(t)].remains } : {}) }));
+  const free = Math.max(0, limit - running);
   return {
     people: people.map(row), threads, work: shown.slice(0, max), rest: shown.slice(max), moreWork: Math.max(0, work.length - max),
-    running, free: Math.max(0, limit - running), late, messages: messagesOf(dir),
+    running, free, ...(room !== null && room < free ? { room } : {}), late, messages: messagesOf(dir),
     moved: Object.entries(state.jobs).map(([claim, job]) => claim + job.status + (job.group ?? "")).sort().join("|") + "#" + Object.keys(state.forms).length,
   };
 }

@@ -21,6 +21,7 @@ import {
   SHARED_MEMORY_H1,
   SHARED_MEMORY_TITLE,
   SITEMAP_PATHS,
+  renderGuidesIndexHtml,
 } from "./publicPages";
 
 const ENV = { EXPO_ORIGIN: "https://context.expo.app", CONVEX_ORIGIN: "https://example-deployment.convex.site" };
@@ -86,6 +87,7 @@ describe("/sitemap.xml", () => {
         "https://context.lc/shared-ai-memory",
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",
+        "https://context.lc/guides",
         "https://context.lc/guides/claude-code",
         "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration",
@@ -367,6 +369,14 @@ describe("/shared-ai-memory", () => {
   });
 });
 
+describe("guide link spacing on narrow screens", () => {
+  it("keeps paragraph links in normal text flow", () => {
+    const html = renderGuidesIndexHtml();
+    expect(html).toContain("main a{padding:9px 0}");
+    expect(html).not.toContain("main a{display:inline-block");
+  });
+});
+
 describe("addresses that used to be the sign-in card with the homepage as canonical", () => {
   it.each([
     ["/privacy", "https://context.lc/legal/privacy/"],
@@ -526,5 +536,21 @@ describe("the app shell's head on /", () => {
     const { readFileSync } = await import("node:fs");
     const shell = readFileSync(new URL("../../../apps/mobile/public/index.html", import.meta.url), "utf8");
     expect(shell).toContain(`content="${HOME_DESCRIPTION}"`);
+  });
+});
+
+describe("public landing attribution and writing indexing", () => {
+  it("adds first-touch capture to every HTML landing but not markdown", async () => {
+    for (const path of ["/shared-ai-memory", "/mcp", "/agents", "/claude", "/grokbot", "/guides", "/writing"]) {
+      const response = await get("https://context.lc" + path);
+      expect(response.status, path).toBe(200);
+      expect(await response.text(), path).toContain('<script src="/first-touch.js" defer></script>');
+    }
+    expect(await (await get("https://context.lc/agents.md")).text()).not.toContain("first-touch.js");
+  });
+  it("keeps the empty writing page out of search", async () => {
+    const html = await (await get("https://context.lc/writing")).text();
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(SITEMAP_PATHS).not.toContain("/writing");
   });
 });

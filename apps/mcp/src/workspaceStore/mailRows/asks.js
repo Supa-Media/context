@@ -14,9 +14,11 @@
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { leftAmong, looksFor } from "../asks/looks.js";
+import { propsOf } from "../commentReach.js";
 import { authorKey } from "../commentRecipients.js";
 import { roleThreadOf } from "../commentRoleKeys.js";
 import { docAskKey } from "../docAskLines.js";
+import { shortWords } from "../lifecycleAsks.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
 import { TEX } from "../texInbox.js";
@@ -207,10 +209,18 @@ export function askerOf(ctx, row, thread) {
   return row.source === "comment" ? commenterOf(ctx, row) : null;
 }
 
+/** A project given to a person says what they are asked, its `ask:` line, after its title (SUPA-473). */
+function projectAsk(ctx, noteId, path) {
+  const title = noteTitle(ctx, noteId);
+  const ask = propsOf(ctx.store.facts, path)?.ask;
+  if (typeof ask !== "string" || ask.trim() === "") return title;
+  return title === null ? shortWords(ask, 300) : `${title}: ${shortWords(ask, 300)}`;
+}
+
 /** What an ask is about: its mail thread's topic, a review's own, or the title of the page a comment ask is on. */
 function aboutOf(ctx, row, found, thread, now) {
   if (thread !== null) return thread.topic;
-  if (row.source === "comment") return noteTitle(ctx, row.note_id);
+  if (row.source === "comment") return row.thread === "assignee" ? projectAsk(ctx, row.note_id, found.path) : noteTitle(ctx, row.note_id);
   return row.source === "review" && found.path === row.note_id ? topicOf(() => positionReviews(ctx.sql), found.path, ctx.reader.actors, now) : null;
 }
 
@@ -268,7 +278,9 @@ export function readAsks(ctx, { next }) {
   if (from === null || (pinned && !((Number.isSafeInteger(from.ref) || typeof from.ref === "string") && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late) && [0, 1].includes(from.left)))) return { served: true, error: "invalid_request" };
   // What is late is judged at the first page's time, so an ask that falls due between two pages does not change places.
   const now = pinned ? from.now : ctx.now;
-  const { found, later } = apart(ctx, openAsks(ctx, now), now);
+  // One caller reading page after page in the same step hands them one `walk`, so every open ask is found once for them all.
+  if (ctx.walk !== null && ctx.walk.now !== now) Object.assign(ctx.walk, { now, open: openAsks(ctx, now) });
+  const { found, later } = apart(ctx, ctx.walk?.open ?? openAsks(ctx, now), now);
   const rest = found.sort(ordered).filter((each) => !pinned || ordered(from, each) < 0);
   const { items, last, more } = pageOf(rest, (each) => each);
   // What was put off comes whole, with the first page: it is a short list, and it is not part of the pages.

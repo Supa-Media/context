@@ -13,7 +13,8 @@
  *    with the same import rules as scripts/import-reach.mjs. A test is reached
  *    when a changed file is in its import closure; the distance is the number
  *    of import hops, and the nearest tests run first. Any change under
- *    `test/` also runs the source guards (`GATEWAY_GUARD`).
+ *    `test/` also runs the source guards (`GATEWAY_GUARD`), and any change the
+ *    workspace object is built from, the row counts (`GATEWAY_ROWS`).
  *  - mobile (apps/mobile): the change must touch a path in the mobile change
  *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
  *    source files. A change to a file a committed bundle is built from also
@@ -57,6 +58,12 @@ const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
  * that way, and main was red, with every deploy held, until the line was added.
  */
 const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
+/**
+ * Counts the rows each common request reads in a workspace the size of a busy real one. It bundles the workspace object
+ * from a string, so no import links it to a change either: any change the object is built from runs it (about 4 seconds).
+ */
+const GATEWAY_ROWS = "apps/mcp/test/requestRows.workerd.test.mjs";
+const WORKSPACE_OBJECT = "apps/mcp/src/workspaceStore.js";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
@@ -161,6 +168,7 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   }
   const guarded = changed.some((file) => file.startsWith(`${GATEWAY}/test/`));
   if (guarded) distance.set(GATEWAY_GUARD, 0);
+  if (distance.has(WORKSPACE_OBJECT)) distance.set(GATEWAY_ROWS, 0);
   // Added whether or not unit.list names it: if it is ever dropped from the list, the runner refuses it by name.
   const tests = [...new Set([...graph.tests, ...(guarded ? [GATEWAY_GUARD] : [])])]
     .filter((file) => distance.has(file) && existsSync(join(root, file)))

@@ -53,6 +53,10 @@ event stream ends with an error event, and an answer of a known length comes up 
 their own (`forwarder/pieces.rs`, from runner 0.3.1), and one without that end is an error to the program. **Stop ends the
 logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
+When one of these checks doesn't answer, it is made twice more, after 1 and 3 seconds, before the request is refused as
+busy (2026-12-26). git never asks again by itself, so a workspace too busy for a few seconds left runs without a
+repository. Nothing has gone to the website by then, and a request the object already took is never sent.
+
 ## Where a login may go, and what comes back
 
 - The exact website it was saved for, over https, and nowhere a redirect points: redirects are handed back.
@@ -73,6 +77,23 @@ that repeats the sign-in; to be tried on the real ChatGPT before this is switche
 of course would never arrive. A user's id or email in an answer isn't looked for, and would reach the computer. A bot stays on one
 sign-in until OpenAI says its plan is used up, because a conversation holds parts only its own account can read. The rest of the
 account (its conversations, settings, apps and plugins) is refused.
+
+**A request ChatGPT refuses for being one too many waits in Context** (`codexSignIn.js`) for as long as `retry-after` asks, about a
+minute, and is sent again, up to three times. Codex itself tries five times and then ends its run: on 2026-12-26 that ended six of
+nine runs of one bot. It was refused before it ran, so nothing is done twice. A used-up plan is not waited for.
+
+**One line per ChatGPT account for new turns** (`infra/bot-runner/src/codexLine.js`, 2026-12-26). ChatGPT starts only a few new
+turns a minute on an account and refuses the rest with `turn_rate_limit_exceeded`; a turn that has started is never refused. The
+account's own transport object holds the requests that start a turn and sends them in order: bots take turns, and one refusal stops the line for as long as ChatGPT asks. A bot's own turn has minutes and a
+helper has hours, so own turns go before every bot's helpers, two for each one of the rest. An agent that Codex starts inside a turn
+is one of the rest, and so is every request from a cloud box, which doesn't say whose it is. It never sends more than ChatGPT takes. After 170
+seconds a request is handed the refusal, its conversation keeps its place, and the gateway doesn't wait again. The line is in
+memory only and is no way round the limit: more turns than ChatGPT starts still means a second account or fewer turns.
+
+**Codex's own headers go with every request**, from a cloud bot's box and a computer alike (`codexTransport.js`): `session-id`,
+`thread-id`, `x-codex-*` and `x-openai-*`. ChatGPT finds what it has already read of a conversation by them. Until 2026-12-26 a cloud
+box's were left behind, and 2 to 5% of its input came from ChatGPT's memory of the conversation, against 90 to 95% for the same bot,
+model and Codex version on a computer. Dropping one is a cost no test of an answer shows, so `codexTransport.test.mjs` names them.
 
 **Turning sign-ins off reaches computers too.** With `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off`, no new run is offered an
 environment's Claude or ChatGPT sign-in and a run already going gets none for its next request. Saved keys go on working.

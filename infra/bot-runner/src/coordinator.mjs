@@ -109,7 +109,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
   mkdirSync(home, { recursive: true });
   const model = humanReplyModel(env);
-  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "KEEP_BUSY", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
+  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "KEEP_BUSY", "THREAD_MORE", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
     .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
   const harness = Object.hasOwn(COORDINATOR_MODELS, env.HELPER_HARNESS ?? "") ? env.HELPER_HARNESS : "claude-code";
   const models = COORDINATOR_MODELS[harness];
@@ -179,14 +179,14 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     roomAt = 0;
     const seen = await look();
     if (!busy || atLimit || !fresh) return false;
-    const { threads, refused } = await startPicks(picksOf(seen, startedAgo).filter(({ keys }) => keys.every((key) => warned.has(key))), async (args) => {
+    const { threads, added, refused } = await startPicks(picksOf(seen, startedAgo).filter(({ keys }) => keys.every((key) => warned.has(key))), async (args) => {
       const { code, cut, stdout } = await program(join(dir, "work"), args, { timeoutMs: 30_000 });
       return { ok: code === 0 && !cut, out: stdout };
     }, startedAgo);
     if (refused) roomAt = Date.now() + times.room;
+    if (threads.length || added) try { saveStarts(home, startedAgo); } catch { /* it may be started once more */ }
     if (!threads.length) return false;
     started.push(...threads);
-    try { saveStarts(home, startedAgo); } catch { /* it may be started once more */ }
     await look();
     return true;
   };
@@ -284,7 +284,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
     const messages = focus ? [] : (before.messages ?? []).filter((m) => !told.has(m.id)).slice(0, 20);
-    const leftNow = again === "left" || (again === "work" && idle > 0) ? leaves(before) : [];
+    const leftNow = before.room !== 0 && (again === "left" || (again === "work" && idle > 0)) ? leaves(before) : [];
     const turnAt = Date.now();
     const outcome = await turn((recaps) => wakeText({ snapshot: before, messages, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people", started, left: leftNow.length }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
     lastTurnAt = Date.now();
@@ -325,6 +325,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // The run doesn't rest, or end, on work a free thread could do: it is told once, and then the work is started for it.
     if (!again) {
       const open = leaves(after);
+      // With no room on the box, telling it would only cost a turn: the work is started when there is room.
+      if (after.room === 0) for (const key of open) warned.add(key);
       if (open.some((key) => !warned.has(key))) again = "left";
       else if (open.length) await fill();
     }

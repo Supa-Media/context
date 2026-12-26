@@ -268,7 +268,14 @@ for (const [words, own] of [
 ]) assert.deepEqual(wrongOptions(words, listed, own && sampleTool(own)), [], words);
 assert.deepEqual(absentNames("Use the create_link tool", listed), []);
 assert.deepEqual(absentNames("search_web with pictures: true, or draw the places with `draw_visual` (template map)", listed), ["search_web", "draw_visual"]);
-assert.deepEqual(absentNames('"ack", with reply_to, for "noted"', listed), ["reply_to"]);
+assert.deepEqual(absentNames('"ack", with reply_to, for "noted"', listed), []);
+assert.match(explicitWords('write { action: "mail", path: "inbox/mail/direct", args: { text, topic: "update", standing: true, used } }'), /send_note_mail \{ path: "inbox\/mail\/direct", text, topic: "update" \}/);
+assert.match(explicitWords('write { action: "mail", path: "inbox/mail/direct", args: { to: "role:software-engineer", kind: "ask", text, topic } }'), /send_note_mail \{ path: "inbox\/mail\/direct", to: "role:software-engineer", kind: "ask", text, topic \}/);
+assert.match(explicitWords('Answer each ask as a reply in its thread (reply_to); use write { action: "mail", path: "inbox/mail/direct", args: { to: "role:software-engineer", kind: "ask", text, topic } }.'), /reply_to.*send_note_mail/);
+assert.deepEqual(absentNames(explicitWords('Answer each ask as a reply in its thread (reply_to); use write { action: "mail", path: "inbox/mail/direct", args: { to: "role:software-engineer", kind: "ask", text, topic } }.'), listed), []);
+assert.match(explicitWords('fetch { id: "inbox/mail/direct", args: { mail: true } }'), /read_note \{ path: "inbox\/mail\/direct", mail: true \}/);
+assert.equal(definitions.find(t => t.name === "send_note_mail").inputSchema.properties.reply_to.type, "string");
+assert.equal(definitions.find(t => t.name === "send_note_mail").inputSchema.properties.topic.type, "string");
 const TOPICS = ["tools", "access", "website", "pages", "health"];
 for (const token of ["priv-token", "team-token"]) {
   const tools = (await rpc("tools/list", {}, token)).tools;

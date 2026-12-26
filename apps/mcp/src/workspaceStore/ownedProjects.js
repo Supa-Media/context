@@ -79,7 +79,7 @@ export function isPutOff(status) {
 /** What the lowest owner of a project with no holder is asked. `step` is its open lifecycle step, `{name, owner}`, or null. */
 export function triageAsk(step) {
   const next = step === null ? "its first lifecycle step" : `its open lifecycle step, ${shortWords(step.name, 60)}${step.owner ? ` (${shortWords(step.owner, 60)})` : ""}`;
-  return `Nobody holds this project, and you are its nearest owner. In its about.md set assignee to whoever does ${next}, ask to what they do first, and status to in progress. Name yourself if that is you. room lists who may take more: a bot holds at most 1.5 projects per helper. If it can't start yet, keep status: backlog and set look_again: YYYY-MM-DD.`;
+  return `Nobody holds this project, and you are its nearest owner. In its about.md set assignee to whoever does ${next}, ask to what they do first, and status to in progress. Name yourself if that is you. room lists who may take more: a bot holds at most 1.5 projects per helper. If it can't start yet, keep status: backlog, name yourself and say in ask what it waits on, with no date.`;
 }
 
 /** Who holds a project with no `assignee:` line while it is being worked on: its first builder that is a bot, else its first such owner. */
@@ -114,17 +114,27 @@ export function lookAgainLater(props, now) {
   return day > today;
 }
 
+/** The next dated step of a project: its page's Timeline's after `updated`, or its lifecycle sheet's soonest open one (`open`) when that is sooner. */
+function soonestStep(text, updated, open) {
+  const next = text === null ? null : nextStepAfter(projectSteps(text), updated);
+  return open !== null && (next === null || open.due < next.due) ? open : next;
+}
+
 /**
  * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
  *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
  *   isKnown?: (name: string) => boolean, raisedFor?: (noteId: string | undefined, holder: string) => {to: string, ask: string} | null,
  *   ladder?: (props: any, path: string) => string[], openStep?: (path: string) => {name: string, owner: string} | null, roomFor?: () => any[],
- *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null}} deps
+ *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null,
+ *   nextOf?: (row: any, props: any) => {due: number, step: string | null} | null, more?: (path: string) => any}} deps
+ *   `nextOf`: a project's next dated step, else worked out from its page (`textOf`) and its lifecycle sheet (`lifecycleDue`);
+ *   `more`: all of a note's front matter, where `propsAt` answers only what the projects table keeps
  * @param {string} bot the bot's mail name
  * @param {(path: string) => boolean} sees this reader's clearance
  * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null, blocker?: {owner: string, doneWhen: string, due: number | null}}>}
  */
-export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () => false, raisedFor = () => null, ladder = () => [], openStep = () => null, roomFor = () => [], updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
+export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () => false, raisedFor = () => null, ladder = () => [], openStep = () => null, roomFor = () => [], updatedAt, lifecycleDue = () => null, nextOf = null, more = propsAt }, bot, sees, now = Date.now()) {
+  nextOf ??= (row, props) => soonestStep(textOf(row.noteId), updatedAt(row, props), lifecycleDue(row.path));
   const found = [];
   let room = null;
   for (const row of projects()) {
@@ -143,18 +153,10 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     const projectDue = parseDue(said(props.due), PROJECT_ZONE);
     let due = projectDue;
     let step = null;
-    const text = textOf(row.noteId);
-    if (text !== null) {
-      const next = nextStepAfter(projectSteps(text), updatedAt(row, props));
-      if (next !== null && (due === null || next.due < due)) {
-        due = next.due;
-        step = next.step || null;
-      }
-    }
-    const open = lifecycleDue(row.path);
-    if (open !== null && (due === null || open.due < due)) {
-      due = open.due;
-      step = open.step;
+    const next = nextOf(row, props);
+    if (next !== null && (due === null || next.due < due)) {
+      due = next.due;
+      step = next.step || null;
     }
     const priority = said(props.priority);
     const status = said(props.status);
@@ -174,7 +176,7 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     } else if (/^(blocked|failed)\b/i.test(status)) {
       item.blocker = {
         owner: shortWords(said(props.owner), 80),
-        doneWhen: shortWords(said(props.done_when)),
+        doneWhen: shortWords(said(more(row.path)?.done_when)),
         due: projectDue,
       };
     }

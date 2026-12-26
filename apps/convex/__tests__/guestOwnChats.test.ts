@@ -3,7 +3,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { insertTurn } from "../functions/lib/agentTurnMark";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
-import { guestOwnChatWeeks, MAX_USAGE_ROWS, type GuestWeek } from "../functions/lib/guestOwnChats";
+import { guestOwnChatStretch, guestOwnChatWeeks, MAX_USAGE_ROWS, type GuestWeek } from "../functions/lib/guestOwnChats";
 import { recordGroupUsage } from "../functions/lib/textGroupUsage";
 import type { UsageExport } from "../functions/usagePeople";
 import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type TestConvex } from "./fixtures.helpers";
@@ -23,6 +23,15 @@ import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type Te
  * 8. The rows' limit kept for each chat, not shared: "the rows read are limited across all the chats ..." fails.
  * 9. No stop on the calls made: "1,000 chats of 4 guests stay inside the calls ..." fails (5,001 calls, not cut).
  * 10. `exportRows` not passing on its own calls: "the export passes on what its other lists spent ..." fails.
+ *
+ * And of the total over three weeks:
+ * 11. A later day taking the first one's place: "a guest is counted once ..." and "a guest back in the third week ..." fail.
+ * 12. Answered from day 27, or until day 31: "there is a total on day 28 and 29 only" fails.
+ * 13. No end to the days read: "a guest from the fourth week ..." fails.
+ * 14. A cut total answered: "a total cut by any limit is not answered ..." fails.
+ * 15. No staff check: "left out of the total ..." fails.
+ * 16. The total answered as counted: "4 read the same as none, and 5 as 5" fails.
+ * 17. The weeks' rows not taken off its limit: "it reads on what the weeks left ..." fails.
  */
 
 const DAY = 86_400_000;
@@ -59,6 +68,15 @@ async function weeksAt(t: TestConvex, at = NOW): Promise<GuestWeek[]> {
   return exported.guestChats!;
 }
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
+
+/** The three weeks' total as the export answers it, `at` days after the Monday. */
+const DUE = 28;
+async function totalAt(t: TestConvex, at = DUE, start = "2026-11-30") {
+  const now = MONDAY + at * DAY;
+  const { guestStretch, guestStretchCut }: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since: now, guestChats: true, guestStretch: start, at: now });
+  return guestStretchCut === true ? "cut" : guestStretch;
+}
+const total = (ownChat: number | null) => ({ start: "2026-11-30", ownChat });
 
 /** The calls Convex allows one query (docs.convex.dev/production/state/limits): each `db.get` and each `db.query` is one. */
 const CONVEX_CALLS = 4096;
@@ -252,5 +270,166 @@ describe("group-chat guests who start their own chat", () => {
     for (const secret of [...range(0, 6).map(phoneOf), ...users, chat as string]) expect(counts).not.toContain(secret);
     expect(JSON.stringify(asked)).not.toContain("+1212555");
     expect((await gatewayPost(t, "/gateway/usage/export", { since: now, guestChats: true }, { secret: "wrong" })).status).not.toBe(200);
+  });
+});
+
+describe("their total over three weeks", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  test("a guest is counted once, however many weeks and chats they were in, and small weeks add up", async () => {
+    const t = setupTest();
+    const [one, two] = [await newChat(t, "chat-one"), await newChat(t, "chat-two")];
+    for (const [week, from] of [[0, 0], [1, 2], [2, 4]] as const) await tags(t, one, range(from, from + 2).map(phoneOf), week * 7);
+    await tags(t, two, range(0, 6).map(phoneOf), 15);
+    for (const n of range(0, 6)) await starts(t, n, Math.floor(n / 2) * 7 + 1);
+    expect(await totalAt(t)).toEqual(total(6));
+    // No week shows any of them.
+    expect((await weeksAt(t, MONDAY + DUE * DAY)).map((row) => row.ownChat)).toEqual([null, null, null, null]);
+  });
+
+  test("a guest back in the third week who only then texts Tex is not counted: their days ran from the first", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 6).map(phoneOf), 1);
+    await tags(t, chat, range(0, 6).map(phoneOf), 15);
+    await tags(t, chat, range(6, 11).map(phoneOf), 15);
+    for (const n of range(0, 11)) await starts(t, n, 16);
+    expect(await totalAt(t)).toEqual(total(5));
+  });
+
+  test("a text on the 7th day after the first counts, and one on the 8th or before it does not", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 15).map(phoneOf), 3);
+    for (const n of range(0, 5)) await starts(t, n, 3 + 8 - 0.001);
+    for (const n of range(5, 10)) await starts(t, n, 3 + 8);
+    for (const n of range(10, 15)) await starts(t, n, 2.9);
+    expect(await totalAt(t)).toEqual(total(5));
+  });
+
+  test("a guest from the fourth week, or the week before, is in no total of these three", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 5).map(phoneOf), 20);
+    await tags(t, chat, [phoneOf(5)], 21);
+    await tags(t, chat, [phoneOf(6)], -1);
+    for (const n of range(0, 5)) await starts(t, n, 27.99);
+    await starts(t, 5, 21.5);
+    await starts(t, 6, 1);
+    expect(await totalAt(t)).toEqual(total(5));
+  });
+
+  test("4 read the same as none, and 5 as 5", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 9).map(phoneOf), 0);
+    expect(await totalAt(t)).toEqual(total(null));
+    for (const n of range(0, 4)) await starts(t, n, 1);
+    expect(await totalAt(t)).toEqual(total(null));
+    await starts(t, 4, 1);
+    expect(await totalAt(t)).toEqual(total(5));
+  });
+
+  test("left out of the total: staff, test accounts, fictional numbers, the simulator's chats, account holders and group turns", async () => {
+    vi.stubEnv(ADMIN_EMAILS_ENV_VAR, "staff@context.invalid");
+    const t = setupTest();
+    const [chat, pretend] = [await newChat(t, "chat-one"), await newChat(t, "chat-two")];
+    await t.run(async (ctx) => await ctx.db.patch(pretend, { staging: true }));
+    await tags(t, chat, range(0, 8).map(phoneOf), 0);
+    await tags(t, chat, ["+12125550142"], 0);
+    await tags(t, pretend, [phoneOf(8)], 0);
+    for (const n of range(0, 5)) await starts(t, n, 1);
+    await starts(t, 5, 1, "one", "staff@context.invalid");
+    const tester = await starts(t, 6, 1);
+    await t.run(async (ctx) => await ctx.db.patch(tester, { phone: "+12125550143" }));
+    await starts(t, 7, 1, "group");
+    await starts(t, 8, 1);
+    const holder = await starts(t, 9, 1);
+    const fictional = await starts(t, 10, 1);
+    await t.run(async (ctx) => {
+      await recordGroupUsage(ctx, chat, `user:${holder}`, 100, MONDAY);
+      const link = await ctx.db.query("phoneLinks").filter((q) => q.eq(q.field("userId"), fictional)).first();
+      await ctx.db.patch(link!._id, { phone: "+12125550142" });
+    });
+    expect(await totalAt(t)).toEqual(total(5));
+  });
+
+  test("there is a total on day 28 and 29 only, and only from a Monday", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 5).map(phoneOf), 0);
+    for (const n of range(0, 5)) await starts(t, n, 1);
+    const hour = 1 / 24;
+    for (const at of [0, 21, 27, DUE - hour, 30, 31, 49]) expect(await totalAt(t, at), String(at)).toBeUndefined();
+    for (const at of [DUE, 29, 30 - hour]) expect(await totalAt(t, at), String(at)).toEqual(total(5));
+    for (const start of ["2026-12-01", "2026-11-29", "2026-13-99", "soon", ""]) expect(await totalAt(t, DUE + 1, start), start).toBeUndefined();
+  });
+
+  test("in the last hour of day 29 every mark it needs is still there after the job that deletes old ones", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 5).map(phoneOf), 0);
+    for (const n of range(0, 5)) await starts(t, n, 0.0001);
+    await starts(t, 5, -1);
+    const marks = () => t.run(async (ctx) => (await ctx.db.query("agentTurnMarks").collect()).length);
+    const purgeAt = async (at: number) => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(MONDAY + at * DAY);
+      await t.mutation(internal.functions.agentTurns.purgeOldAgentTurns, {});
+      clock.mockRestore();
+    };
+    await purgeAt(30 - 1 / 24);
+    // The job did run: the mark from the day before the Monday is gone, and none of the three weeks'.
+    expect(await marks()).toBe(5);
+    expect(await totalAt(t, 30 - 1 / 24)).toEqual(total(5));
+    await purgeAt(30.01);
+    expect(await marks()).toBe(0);
+  });
+
+  test("a total cut by any limit is not answered at all, and leaves the weeks as they were", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 6).map(phoneOf), 0);
+    for (const n of range(0, 6)) await starts(t, n, 1);
+    const at = MONDAY + DUE * DAY;
+    const read = (rows?: number, before = 0) => t.run(async (ctx) => await guestOwnChatStretch(ctx, "2026-11-30", at, new Set(), rows, before));
+    expect(await read(6)).toEqual({ stretch: total(6) });
+    expect(await read(5)).toEqual({ cut: true });
+    // From none left to enough for all: never a part of the total.
+    const answers = [];
+    for (const before of range(3_740, 3_801)) answers.push(await read(undefined, before));
+    const whole = answers.filter((answer) => answer !== null && "stretch" in answer);
+    const cut = answers.filter((answer) => answer !== null && "cut" in answer);
+    expect([whole.length > 0, cut.length > 0, whole.length + cut.length]).toEqual([true, true, answers.length]);
+    for (const answer of whole) expect(answer).toEqual({ stretch: total(6) });
+  });
+
+  test("it reads on what the weeks left, and says it was cut apart from them", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    const at = MONDAY + DUE * DAY;
+    await t.run(async (ctx) => {
+      for (const n of range(0, MAX_USAGE_ROWS)) await ctx.db.insert("textGroupUsage", { groupId: chat, who: `user:${n}`, day: "2026-12-28", turns: 1, costMicroUsd: 1, updatedAt: at });
+    });
+    await tags(t, chat, [phoneOf(0)], 0);
+    const exported: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since: at, guestChats: true, guestStretch: "2026-11-30", at });
+    expect([exported.guestStretchCut, exported.guestStretch, exported.guestChatsCut, exported.cut]).toEqual([true, undefined, false, false]);
+  }, 60_000);
+
+  test("the gateway is answered a Monday and a count, only when it asks, and never a number, an account or a chat", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 6).map(phoneOf), 0);
+    const users: string[] = [];
+    for (const n of range(0, 6)) users.push(await starts(t, n, 1));
+    vi.spyOn(Date, "now").mockReturnValue(MONDAY + DUE * DAY + 60_000);
+    const ask = async (body: object) => (await (await gatewayPost(t, "/gateway/usage/export", { since: MONDAY + DUE * DAY, guestChats: true, ...body })).json()) as Record<string, unknown>;
+    for (const plain of [{}, { guestStretch: true }, { guestStretch: 7 }]) expect(await ask(plain)).not.toHaveProperty("guestStretch");
+    const asked = await ask({ guestStretch: "2026-11-30" });
+    expect(asked.guestStretch).toEqual(total(6));
+    expect(asked).toMatchObject({ cut: false, guestChatsCut: false });
+    for (const secret of [...range(0, 6).map(phoneOf), ...users, chat as string]) expect(JSON.stringify([asked.guestStretch, asked.guestChats])).not.toContain(secret);
   });
 });
