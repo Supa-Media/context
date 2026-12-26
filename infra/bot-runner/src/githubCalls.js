@@ -16,6 +16,7 @@ function cacheTtl(request) {
   const url = new URL(request.url);
   if (!resourceFor(url)) return 0;
   const path = url.pathname;
+  if (/\/actions\/(?:runs|jobs)\/\d+\/logs(?:\/|$)/i.test(path)) return 0;
   if (/\/actions\/workflows(?:\?|$)/.test(path)) return 60 * 60 * 1000;
   return 20 * 1000;
 }
@@ -24,14 +25,14 @@ function essentialRead(url) {
   const path = url.pathname.toLowerCase();
   return /\/(?:commits|compare|branches)\/[^/]*main(?:\.\.\.[^/]*)?(?:\/|$)/.test(path)
     || /\/actions\/workflows(?:\/|$)/.test(path)
-    || /\/actions\/runs\/\d+(?:\/jobs)?/.test(path)
     || /\/pulls\/\d+\/(?:commits|checks|statuses)/.test(path)
     || /\/commits\/[^/]+\/(?:check-runs|status)/.test(path);
 }
 
 function isUnknownRead(url) {
   const path = url.pathname.toLowerCase();
-  return /\/actions\/runs\/\d+(?:\/jobs)?(?:\/\d+)?$/.test(path)
+  return /\/actions\/runs\/\d+(?:\/(?:jobs(?:\/\d+)?|logs))?$/.test(path)
+    || /\/actions\/jobs\/\d+(?:\/logs)?$/.test(path)
     || /\/(?:check-runs|check-suites)\/\d+(?:\/check-runs)?$/.test(path);
 }
 
@@ -137,13 +138,16 @@ export async function githubFetch(request, props, fetcher = fetch) {
     budget.count += 1;
     const id = runIdOf(url);
     const knownRun = id !== null && state.runs.has(id);
+    const jobId = url.pathname.match(/\/actions\/jobs\/(\d+)(?:\/logs)?$/)?.[1];
+    const knownJob = jobId !== undefined && state.runs.has(`job:${jobId}`);
     const checkId = url.pathname.match(/\/(?:check-runs|check-suites)\/(\d+)(?:\/check-runs)?$/)?.[1];
     const checkKnown = checkId !== undefined && state.checks.has(checkId);
-    const unknownRun = isUnknownRead(url) && !knownRun && !checkKnown;
+    const unknownRun = isUnknownRead(url) && !knownRun && !knownJob && !checkKnown;
     const essential = essentialRead(url);
     if (unknownRun) budget.unknown += 1;
     state.budgets.set(budgetKey, budget);
-    const allowed = budget.count <= 80 && (!unknownRun || budget.unknown <= 30);
+    const allowed = (essential || knownRun || knownJob || checkKnown || unknownRun)
+      && budget.count <= 80 && (!unknownRun || budget.unknown <= 30);
     const wouldRefuse = remaining !== null && remaining < 1000 && !allowed;
     if (wouldRefuse && reserveMode === "on") {
       console.log(JSON.stringify({ event: "github_read_refused", resource, remaining }));

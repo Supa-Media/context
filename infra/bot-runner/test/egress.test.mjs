@@ -27,6 +27,35 @@ const NET = { host: "registry.npmjs.org", header: "Authorization", value: "Beare
 const ENVIRONMENT = { network: "allowlist", hosts: ["registry.npmjs.org", "*.pypi.org", "api.anthropic.com"], repos: ["acme/site"], setup: "npm ci", variables: { NODE_ENV: "production" } };
 const run = (extra = {}) => ({ model: "claude-sonnet-5-5", mcpUrl: "https://mcp.example.invalid/mcp", env: { CLAUDE_CODE_OAUTH_TOKEN: "placeholder-injected", CONTEXT_TOKEN: "placeholder-injected" }, secrets: [MODEL, GRANT, NET], environment: ENVIRONMENT, ...extra });
 
+test("successful GitHub logs are never cached", async () => {
+  let calls = 0;
+  const props = { state: createGithubState(), runKey: "run", cacheEnabled: true, reserveMode: "off" };
+  const fetcher = async () => new Response(String(++calls));
+  for (const path of ["/repos/acme/app/actions/runs/1/logs", "/repos/acme/app/actions/jobs/2/logs"]) {
+    const request = new Request(`https://api.github.com${path}`);
+    assert.notEqual(await (await githubFetch(request, props, fetcher)).text(), await (await githubFetch(request, props, fetcher)).text());
+  }
+  assert.equal(calls, 4);
+});
+
+test("low allowance refuses nonessential reads in enforce mode and reports them in log mode", async () => {
+  const headers = { "x-ratelimit-remaining": "10", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600) };
+  const fetcher = async () => new Response("ok", { headers });
+  const issue = new Request("https://api.github.com/repos/acme/app/issues/1");
+  const main = new Request("https://api.github.com/repos/acme/app/branches/main");
+  const strict = { state: createGithubState(), runKey: "run", cacheEnabled: false, reserveMode: "on" };
+  await githubFetch(issue, strict, fetcher); // Establish the core rate counter.
+  assert.equal((await githubFetch(issue, strict, fetcher)).status, 429);
+  assert.equal((await githubFetch(main, strict, fetcher)).status, 200);
+  const log = { ...strict, state: createGithubState(), reserveMode: "log" };
+  await githubFetch(issue, log, fetcher);
+  const messages = [];
+  const original = console.log;
+  console.log = (message) => messages.push(JSON.parse(message));
+  try { assert.equal((await githubFetch(issue, log, fetcher)).status, 200); } finally { console.log = original; }
+  assert.ok(messages.some((message) => message.event === "github_read_reserve" && message.wouldRefuse === true));
+});
+
 test("GitHub cache separates runs and Accept headers, caches only 200, and clears on writes", async () => {
   let calls = 0;
   const props = { state: createGithubState(), runKey: "run-a", cacheEnabled: true, reserveMode: "off" };
