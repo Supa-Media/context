@@ -23,6 +23,8 @@ import { MCP_ENDPOINT } from "../placeholderData";
 import { requestAuthority, type Request } from "../settings/organization/projectAuthority";
 import { heldBack } from "../settings/organization/seatSettings";
 import { readSeatData, type SeatData } from "../settings/organization/useSeatSettings";
+import type { OrgProjects } from "./orgProjects";
+import { useOrgProjects } from "./useOrgProjects";
 import { useOrgDraft } from "./draft";
 import { buildModel, type OrgHolder, type OrgMetric, type OrgModel } from "./model";
 import type { Reading } from "./readingWords";
@@ -42,6 +44,8 @@ export interface OrgData {
   readonly replay: OrgLiveIO["replay"] | undefined;
   /** Everyone and every bot a position can be given to. */
   readonly holders: readonly OrgHolder[];
+  /** Each holder's open projects. */
+  readonly projects: OrgProjects;
   /** The latest reading of a metric, judged against the target it has now; null while there is none. */
   readonly reading: (metric: OrgMetric) => Reading;
   /** Every metric the workspace has a note for, by name. */
@@ -149,6 +153,7 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
   }, [people, live, model]);
 
   const source = host?.source;
+  const projects = useOrgProjects(source, holders);
   const reload = useCallback(async () => {
     setSeats((was) => (was?.data ? was : null));
     await Promise.all([read(), source === undefined ? null : readAreaNotes(source, root)]);
@@ -166,5 +171,5 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
 
   const metricNames = useMemo(() => [...new Set((metrics ?? []).map((metric) => metric.name))].sort((a, b) => a.localeCompare(b)), [metrics]);
   const answer: OrgRead = model !== null ? { kind: "ready", model } : seats !== null && seats.data === null ? { kind: "failed", said: seats.said } : { kind: "loading" };
-  return { read: answer, areasFailed: areaNotes.kind === "failed", seats: seats?.data ?? null, live, replay: io?.replay, holders, reading, metricNames, reload, send };
+  return { read: answer, areasFailed: areaNotes.kind === "failed", seats: seats?.data ?? null, live, replay: io?.replay, holders, projects, reading, metricNames, reload, send };
 }

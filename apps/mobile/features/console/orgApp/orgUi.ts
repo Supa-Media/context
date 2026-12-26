@@ -11,13 +11,19 @@ import { applyEdit, applyEdits, problemWith, type OrgEdit } from "./edits";
 import { areaIn, chainOf, loads, metricIn, seatIn, topSeat, under, usualLoad, type OrgArea, type OrgHolder, type OrgLoad, type OrgMetric, type OrgModel, type OrgSeat } from "./model";
 import type { OrgReplay } from "../office/officeReplay";
 import type { OrgAddress } from "./orgAddress";
+import type { OrgProjects } from "./orgProjects";
 import { planProblem, publishPlan } from "./publishPlan";
+import { sameProjectLines } from "./chart/cardRows";
 import { counted, type Reading } from "./readingWords";
 
 /** What the left list's checkboxes turn on (Seyi, 2026-12-25: "show less or more detail"). */
 export interface OrgShow {
   readonly holders: boolean;
   readonly waiting: boolean;
+  /** How many projects each holder has. */
+  readonly projects: boolean;
+  /** Their names too, most urgent first. */
+  readonly titles: boolean;
   readonly areas: boolean;
   /** Each area's main number on its pill. */
   readonly numbers: boolean;
@@ -26,7 +32,7 @@ export interface OrgShow {
   /** Positions that run no area, instead of folding them together. */
   readonly unheld: boolean;
 }
-export const SHOW_FIRST: OrgShow = { holders: false, waiting: false, areas: true, numbers: true, every: false, unheld: false };
+export const SHOW_FIRST: OrgShow = { holders: false, waiting: false, projects: false, titles: false, areas: true, numbers: true, every: false, unheld: false };
 
 /** What a menu or a small question is about. */
 export type OrgSubject = { readonly kind: "seat" | "area" | "metric"; readonly id: string } | { readonly kind: "add" };
@@ -37,6 +43,8 @@ export interface OrgUiInput {
   readonly model: OrgModel;
   readonly live: Parameters<typeof loads>[0];
   readonly holders: readonly OrgHolder[];
+  /** Whose open projects are whose (`orgProjects.ts`). */
+  readonly projects: OrgProjects;
   readonly reading: (metric: OrgMetric) => Reading;
   readonly metricNames: readonly string[];
   readonly workspace: { readonly id: string; readonly name: string };
@@ -63,6 +71,11 @@ export function useOrgUi(input: OrgUiInput) {
   const { edits, settling } = useOrgDraft(workspaceId);
   const setEdits = useCallback((make: (was: readonly OrgEdit[]) => readonly OrgEdit[]) => setOrgDraft(workspaceId, (was) => ({ edits: make(was.edits) })), [workspaceId]);
   const [show, setShow] = useState<OrgShow>(SHOW_FIRST);
+  // A project somebody finished or added elsewhere never moves the cards while their names are being read: what is drawn
+  // is kept until the reader changes what is shown, or the news is as tall.
+  const drawn = useRef(input.projects);
+  const projects = show.projects && show.titles && drawn.current.kind === "ready" && !sameProjectLines(drawn.current, input.projects) ? drawn.current : input.projects;
+  drawn.current = projects;
   const [pills, setPills] = useState<"rings" | "color">("rings");
   /** Positions whose team is folded away, and those whose area-less positions are unfolded. */
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
@@ -159,6 +172,7 @@ export function useOrgUi(input: OrgUiInput) {
 
   return {
     ...input,
+    projects,
     base,
     model,
     load,

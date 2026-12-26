@@ -7,14 +7,15 @@ import type { OrgMetric } from "../console/orgApp/model";
 import { ORG_HOME, orgAddressFrom, type OrgAddress } from "../console/orgApp/orgAddress";
 import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
 import { useColors } from "../design/theme";
-import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading, companyReplay } from "./orgAppCompany";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading, companyReplay } from "./orgAppCompany";
 
 /**
  * `screen=org-app`: the Organization app beside the right rail, on a made-up company (`orgAppCompany.ts`). `view`, `team`,
  * `seat` and `area` are the app's own address (`orgApp/orgAddress.ts`). Publish succeeds and keeps what was published;
  * `at=stuck` makes it fail half way, and `at=reader` is somebody who can only look. `at=day-waits` and `at=day-fails` are
  * a replay whose day never comes, and one that can't be read. `at=numbers-land`
- * has its numbers come in three lots, seconds after the chart. Nothing here reaches a gateway.
+ * has its numbers and projects come in three lots, seconds after the chart. `at=projects-wait` and
+ * `at=projects-fail` never have the projects. Nothing here reaches a gateway.
  */
 export function OrgAppFixture({ at, address: first = {} }: { at?: string; address?: Record<string, string | undefined> }) {
   const colors = useColors();
@@ -37,6 +38,7 @@ export function OrgAppFixture({ at, address: first = {} }: { at?: string; addres
               replay={at === "day-waits" ? waits : at === "day-fails" ? fails : companyReplay}
               holders={COMPANY_HOLDERS}
               reading={reading}
+              projects={at === "projects-fail" ? { kind: "failed" } : at === "projects-wait" || landed < 3 ? { kind: "loading" } : COMPANY_PROJECTS}
               metricNames={COMPANY.areas.flatMap((area) => area.metrics.map((metric) => metric.name))}
               workspace={{ id: "ws-fixture", name: "Lumio" }}
               me="acct-ada"

@@ -8,12 +8,14 @@ import { useStillOrg } from "../chart/still";
 import type { OrgShow } from "../orgUi";
 import { SideHead } from "./SideRow";
 
-const BOXES: readonly { readonly key: keyof OrgShow; readonly says: string; /** Only about areas, so off with them. */ readonly within?: true }[] = [
+const BOXES: readonly { readonly key: keyof OrgShow; readonly says: string; /** Only about another box, so off with it. */ readonly within?: "areas" | "projects" }[] = [
   { key: "holders", says: "Who holds it" },
   { key: "waiting", says: "What’s waiting" },
+  { key: "projects", says: "Projects" },
+  { key: "titles", says: "Project names", within: "projects" },
   { key: "areas", says: "Areas" },
-  { key: "numbers", says: "Numbers", within: true },
-  { key: "every", says: "Every metric", within: true },
+  { key: "numbers", says: "Numbers", within: "areas" },
+  { key: "every", says: "Every metric", within: "areas" },
   { key: "unheld", says: "People without an area" },
 ];
 
@@ -27,7 +29,7 @@ export function ShowOnChart() {
       <SideHead>Show on the chart</SideHead>
       {/* A phone's chart is a list with everybody in it already. */}
       {BOXES.filter((box) => !(compact && box.key === "unheld")).map(({ key, says, within }) => {
-        const off = !show.areas && (within === true || key === "unheld");
+        const off = within !== undefined ? !show[within] : key === "unheld" && (!show.areas || show.projects);
         const on = off ? key === "unheld" : show[key];
         return (
           <PressRow
@@ -37,7 +39,7 @@ export function ShowOnChart() {
             disabled={off}
             accessibilityLabel={says}
             onPress={() => ui.toggleShow(key)}
-            style={[styles.row, within && styles.within, compact && styles.touch, off && styles.off]}
+            style={[styles.row, within !== undefined && styles.within, compact && styles.touch, off && styles.off]}
             hoverStyle={off ? undefined : styles.hover}
             radius={radii.control}
             testID={`org-show-${key}`}
