@@ -26,9 +26,9 @@ function datasetOf(environment) {
   return DATASETS[environment];
 }
 
-/** What people waited for, by name and how it ended. */
+/** What people waited for, by name, how it ended and where: a phone and a computer are never added together. */
 export const waitedQuery = (hours, environment = "production") =>
-  `SELECT blob2 AS kind, blob3 AS name, blob4 AS ended, ${NUMBERS}, quantileWeighted(0.95)(double3, _sample_interval) AS gap FROM ${datasetOf(environment)} WHERE blob1 = 'app' AND ${windowOf(hours)} GROUP BY kind, name, ended ORDER BY p95 DESC LIMIT 300 FORMAT JSON`;
+  `SELECT blob2 AS kind, blob3 AS name, blob4 AS ended, blob5 AS platform, ${NUMBERS}, quantileWeighted(0.95)(double3, _sample_interval) AS gap FROM ${datasetOf(environment)} WHERE blob1 = 'app' AND ${windowOf(hours)} GROUP BY kind, name, ended, platform ORDER BY p95 DESC LIMIT 1000 FORMAT JSON`;
 
 /** The same calls as the gateway timed them, from a browser. */
 export const servedQuery = (hours, environment = "production") =>
@@ -37,6 +37,9 @@ export const servedQuery = (hours, environment = "production") =>
 const whole = (value) => (Number.isFinite(Number(value)) ? String(Math.round(Number(value))) : "-");
 const plain = (value) => (typeof value === "string" && NAME.test(value) ? value : "other");
 const numbers = (row) => [row.n, row.p50, row.p95, row.most, row.slow].map(whole).join(" | ");
+
+const WHERE = { web: "computer browser", "web-phone": "phone browser", desktop: "desktop app", ios: "iPhone app", android: "Android app" };
+const where = (platform) => (Object.hasOwn(WHERE, platform) ? WHERE[platform] : "other");
 
 const TITLES = [
   ["Pages", ["launch", "open"]],
@@ -52,8 +55,10 @@ export function report({ waited, served, hours }) {
     const rows = waited.filter((row) => kinds.includes(row.kind));
     if (rows.length === 0) continue;
     const page = kinds.includes("open");
-    out.push(`#### ${title}`, "", `| what | ended | times | p50 ms | p95 ms | slowest ms | over 1 s |${page ? " parts apart p95 ms |" : ""}`, `| --- | --- | ---: | ---: | ---: | ---: | ---: |${page ? " ---: |" : ""}`);
-    for (const row of rows) out.push(`| ${row.kind === "launch" ? "first load " : ""}${plain(row.name)} | ${plain(row.ended)} | ${numbers(row)} |${page ? ` ${whole(row.gap)} |` : ""}`);
+    out.push(`#### ${title}`, "", `| what | where | ended | times | p50 ms | p95 ms | slowest ms | over 1 s |${page ? " parts apart p95 ms |" : ""}`, `| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |${page ? " ---: |" : ""}`);
+    const app = page && rows.some(({ platform }) => platform === "ios" || platform === "android");
+    for (const row of rows) out.push(`| ${row.kind === "launch" ? "first load " : ""}${plain(row.name)} | ${where(row.platform)} | ${plain(row.ended)} | ${numbers(row)} |${page ? ` ${whole(row.gap)} |` : ""}`);
+    if (app) out.push("", "In the iPhone and Android apps, a page that waits without one of the shared loading states reads as drawn at once.");
     out.push("");
   }
   if (served.length > 0) {

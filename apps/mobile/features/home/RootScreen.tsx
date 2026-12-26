@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { Redirect, useGlobalSearchParams } from "expo-router";
 import { useConvexAuth } from "convex/react";
 import { resolveRootRoute } from "../auth/redirect";
+import { BusyPart, STARTING } from "../observability/timing/busy";
 import { useRememberedContexts } from "../offline/useRememberedContexts";
 import { HomeShell } from "./HomeShell";
 import { isStudioStage } from "./cast/studioLink";
@@ -26,7 +27,7 @@ import { landingFor } from "../landing/route";
 export function RootScreen() {
   const rememberedSession = useRememberedContexts(undefined) !== undefined;
   const decision = resolveRootRoute(useConvexAuth(), Platform.OS === "web", rememberedSession);
-  if (decision.action === "wait") return null;
+  if (decision.action === "wait") return <BusyPart id={STARTING} />;
   if (decision.action === "redirect") return <Redirect href={decision.href} />;
   return <WebHome />;
 }

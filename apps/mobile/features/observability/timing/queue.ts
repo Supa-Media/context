@@ -49,7 +49,15 @@ export function watchHidden(): void {
   };
   if (Platform.OS === "web") {
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", note);
-  } else AppState.addEventListener("change", note);
+  } else {
+    // iOS can call the app active just after its code starts: that is the launch, not a return to it.
+    let away = AppState.currentState === "background";
+    AppState.addEventListener("change", (state) => {
+      if (state === "active" && !away) return;
+      away = state !== "active";
+      note();
+    });
+  }
 }
 
 /** Notes one wait that began at `startedAt`, unless the app was out of sight during it. */
