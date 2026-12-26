@@ -17,7 +17,6 @@ export const FLEET = Object.freeze([
   { mail: "maple", name: "Maple", owner: "@lin", model: SONNET, helpers: 6, batch: 15, limit: 100 },
 ]);
 const LEAD = FLEET[0].mail;
-const BUILDERS = FLEET.slice(1).map((bot) => bot.mail);
 /** Mail stops this long before the day ends (a quarter of a short day), so what is still open at the end was left, not late. */
 const QUIET_MINUTES = 120;
 /** Tasks in one project; it is finished when all of them are. */
@@ -31,15 +30,19 @@ export function pieceOfWork(random) {
 }
 
 /** One piece of work, and often a second bot's check at the end. */
-function workFor(random, to) {
+function workFor(random, to, builders) {
   const { size, minutes, heavy } = pieceOfWork(random);
-  const reviewer = random.pick(BUILDERS.filter((mail) => mail !== to));
+  const reviewer = random.pick(builders.filter((mail) => mail !== to));
   return { kind: "work", to, size, minutes, heavy, then: random.chance(0.5) ? [{ to: reviewer, size: "medium", minutes: random.whole(5, 12) }] : [] };
 }
 
-/** A whole random day. The seed fixes all of it, trouble included. */
-export function randomDay(code, { seed, hours = 8, trouble = true, ...options }) {
-  const world = new World(code, { seed, bots: FLEET, ...options });
+/**
+ * A whole random day. The seed fixes all of it, trouble included. `bots` are led by the first of them, and `work`
+ * hands out work until that minute of the day in place of the random tasks.
+ */
+export function randomDay(code, { seed, hours = 8, trouble = true, bots = FLEET, work: handOut, ...options }) {
+  const world = new World(code, { seed, bots, ...options });
+  const [lead, ...builders] = bots.map((bot) => bot.mail);
   const random = seeded(seed * 7919 + 17);
   const open = hours * 60 - Math.min(QUIET_MINUTES, hours * 15);
   const at = (minute, work) => world.clock.at(world.start + minute * 60_000, work);
@@ -47,24 +50,25 @@ export function randomDay(code, { seed, hours = 8, trouble = true, ...options })
     for (let minute = random.between(0, 60 / perHour); minute < open; minute += random.between(0.4, 1.6) * (60 / perHour)) plan(minute);
   };
   spread(4, (minute) => {
-    const [from, to] = [random.pick(PEOPLE), random.chance(0.5) ? LEAD : random.pick(BUILDERS)];
+    const [from, to] = [random.pick(PEOPLE), random.chance(0.5) ? lead : random.pick(builders)];
     at(minute, () => message(world, from, to));
   });
   let tasks = 0;
-  spread(8, (minute) => {
-    const work = workFor(random, random.pick(BUILDERS));
+  if (handOut) handOut(world, open);
+  else spread(8, (minute) => {
+    const work = workFor(random, random.pick(builders), builders);
     const project = `project ${Math.floor(tasks / PROJECT_TASKS) + 1}`;
     tasks += 1;
-    at(minute, () => world.context.send({ from: LEAD, ...work, project }));
+    at(minute, () => world.context.send({ from: lead, ...work, project }));
   });
   spread(8, (minute) => {
-    const from = random.pick(BUILDERS);
-    const to = random.chance(0.5) ? LEAD : random.pick(BUILDERS.filter((mail) => mail !== from));
+    const from = random.pick(builders);
+    const to = random.chance(0.5) ? lead : random.pick(builders.filter((mail) => mail !== from));
     at(minute, () => world.context.send({ from, to, kind: "question" }));
   });
   if (trouble) {
     // One of each kind, at a random moment, to a random bot.
-    for (const kind of TROUBLE) world.fault(random.whole(10, open), kind, random.pick(FLEET).mail, random.whole(...({ outage: [1, 4], limit: [60, 120] }[kind] ?? [10, 30])));
+    for (const kind of TROUBLE) world.fault(random.whole(10, open), kind, random.pick(bots).mail, random.whole(...({ outage: [1, 4], limit: [60, 120] }[kind] ?? [10, 30])));
   }
   return { world, minutes: hours * 60 };
 }
