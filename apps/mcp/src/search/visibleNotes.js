@@ -236,7 +236,7 @@ async function searchWithinBudget(store, scope, rules, overrides, query, prefix,
       await maintainIndexAfter(store, budget, isIndexable, found)
     );
     logSearchTrace(trace);
-    reportSearchTiming(store, trace, "index", found.hits);
+    reportSearchTiming(store, trace, "index", found.hits, found.refresh);
     return {
       hits: found.hits,
       matchCount: found.matchCount,

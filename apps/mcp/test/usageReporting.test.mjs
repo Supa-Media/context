@@ -255,13 +255,16 @@ export async function runUsageReportingChecks(check) {
     // The asked-in workspace's row is the counted one: it also carries the searcher (`who`, an AI client here),
     // the hashed actor and the hashed hits (`search/quality.js`). A cross-workspace fan-out row is timing only.
     check(
-      "a timing carries a workspace, which index answered, whether it found anything and a time, and nothing else",
+      "a timing carries a workspace, which index answered, whether it found anything and a time, and nothing else (a refresh outcome is one of four words)",
       timings.every((entry) => {
-        const keys = Object.keys(entry).sort().join(",");
+        // `refresh` is the one optional word an index search may add: none, listed, found or failed.
+        const { refresh, ...rest } = entry;
+        const keys = Object.keys(rest).sort().join(",");
         const timingOnly = keys === "answeredBy,found,ms,workspaceId";
         const counted = keys === "actor,answeredBy,found,hits,ms,who,workspaceId";
         return (
           (timingOnly || counted) &&
+          (refresh === undefined || ["none", "listed", "found", "failed"].includes(refresh)) &&
           ["fast", "index", "scan"].includes(entry.answeredBy) &&
           typeof entry.found === "boolean" &&
           typeof entry.ms === "number" &&

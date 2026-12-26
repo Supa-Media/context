@@ -118,17 +118,23 @@ export function logSearchTrace(trace) {
  * @param {object} store
  * @param {"fast" | "index" | "scan"} answeredBy
  * @param {{key: string}[]} hits
+ * @param {"none" | "listed" | "found" | "failed"} [refresh] what a miss's refresh did (index searches only)
  */
-export function reportSearchTiming(store, trace, answeredBy, hits) {
+export function reportSearchTiming(store, trace, answeredBy, hits, refresh) {
   try {
     const ms = trace.toJSON().ms.total;
     if (store?.searchRowPending === true) {
-      holdSearchTiming(store, answeredBy, ms);
+      holdSearchTiming(store, answeredBy, ms, refresh);
       return;
     }
     if (typeof store?.reportSearchTiming !== "function") return;
     const list = Array.isArray(hits) ? hits : [];
-    store.reportSearchTiming({ answeredBy, found: list.length > 0, ms });
+    store.reportSearchTiming({
+      answeredBy,
+      found: list.length > 0,
+      ms,
+      ...(refresh === undefined ? {} : { refresh }),
+    });
   } catch {
     // Instrumentation must never be how a search fails.
   }

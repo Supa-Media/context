@@ -2,14 +2,16 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { json, stringField } from "../gatewayAuth";
-import type { SearchAnsweredBy } from "../searchTiming";
+import type { SearchAnsweredBy, SearchRefresh } from "../searchTiming";
 import { isActorId, validHits } from "../searchTimingIds";
 
 const ANSWERED_BY: ReadonlySet<string> = new Set(["fast", "index", "scan", "none", "failed"]);
+const REFRESH: ReadonlySet<string> = new Set(["none", "listed", "found", "failed"]);
 
 /** The optional fields a gateway timing may carry, each already checked. */
 export interface SearchTimingFields {
   surface: "ai" | "app";
+  refresh?: SearchRefresh;
   who?: "ai" | "tex";
   actor?: string;
   hits?: string[];
@@ -20,14 +22,18 @@ export interface SearchTimingFields {
  * the row is still recorded: `surface: "app"` (the app's own search, routed
  * through the gateway) keeps no quality fields at all; `who` needs an actor
  * to be opened by, so it is dropped with the actor it could not pair with.
+ * `refresh` is kept on both, and only when it is one of the four outcomes.
  */
 export function searchTimingFields(body: Record<string, unknown>): SearchTimingFields {
-  if (body.surface === "app") return { surface: "app" };
+  const refresh = typeof body.refresh === "string" && REFRESH.has(body.refresh) ? (body.refresh as SearchRefresh) : undefined;
+  const kept = refresh === undefined ? {} : { refresh };
+  if (body.surface === "app") return { surface: "app", ...kept };
   const actor = isActorId(body.actor) ? body.actor : undefined;
   const who = (body.who === "ai" || body.who === "tex") && actor !== undefined ? body.who : undefined;
   const hits = validHits(body.hits);
   return {
     surface: "ai",
+    ...kept,
     ...(who === undefined ? {} : { who }),
     ...(actor === undefined ? {} : { actor }),
     ...(hits === undefined ? {} : { hits }),
@@ -74,6 +80,7 @@ export async function gatewaySearchTimingHandler(
       answeredBy: answeredBy as SearchAnsweredBy,
       found,
       ms,
+      ...(fields.refresh === undefined ? {} : { refresh: fields.refresh }),
       ...(fields.who === undefined ? {} : { who: fields.who }),
       ...(fields.actor === undefined ? {} : { actor: fields.actor }),
       ...(fields.hits === undefined ? {} : { hits: fields.hits }),

@@ -116,8 +116,8 @@ export function searchWhoOf(actor) {
  * entry point is collecting its row (`store.searchRowPending`), the workspace's own timing row is held back
  * here, so a search writes one timing row, not two.
  */
-export function holdSearchTiming(store, answeredBy, ms) {
-  store.lastSearch = { answeredBy, ms };
+export function holdSearchTiming(store, answeredBy, ms, refresh) {
+  store.lastSearch = { answeredBy, ms, ...(refresh === undefined ? {} : { refresh }) };
 }
 
 /**
@@ -135,7 +135,12 @@ export function reportCountedSearch(store, addresses) {
     const last = store.lastSearch;
     if (!last || typeof store.reportSearchTiming !== "function") return;
     const list = Array.isArray(addresses) ? addresses : [];
-    const row = { answeredBy: last.answeredBy, found: list.length > 0, ms: last.ms };
+    const row = {
+      answeredBy: last.answeredBy,
+      found: list.length > 0,
+      ms: last.ms,
+      ...(last.refresh === undefined ? {} : { refresh: last.refresh }),
+    };
     if (store.searchSurface === "app") {
       // The app's own bar: a surface of its own, and no searcher id or hits (`http/appSearch.js`).
       store.reportSearchTiming({ ...row, surface: "app" });
@@ -163,6 +168,7 @@ export function reportCountedSearch(store, addresses) {
  */
 export async function searchTimingFields(workspaceId, timing, key) {
   const fields = { workspaceId, answeredBy: timing.answeredBy, found: timing.found, ms: timing.ms };
+  if (timing.refresh !== undefined) fields.refresh = timing.refresh;
   if (timing.surface === "app") return { ...fields, surface: "app" };
   if (timing.who === undefined || key === null) return fields;
   const actor = timing.seed ? await searchActorHash(key, timing.seed) : undefined;

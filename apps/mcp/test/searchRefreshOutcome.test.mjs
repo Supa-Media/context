@@ -42,3 +42,21 @@ test("a miss reports whether its refresh listed the bucket", async () => {
   assert.equal(found.refresh, "found", "the listing turned up a note written after convergence");
   assert.equal(found.hits.length, 1);
 });
+
+test("the gateway's timing row carries the refresh outcome to the control plane", async () => {
+  const { reportCountedSearch, searchTimingFields, holdSearchTiming } = await import("../src/search/quality.js");
+  // A plain timing: the outcome is passed on as it was given.
+  const plain = await searchTimingFields("ws-1", { answeredBy: "index", found: false, ms: 7, refresh: "listed" }, null);
+  assert.equal(plain.refresh, "listed");
+  // No outcome given (fast or scan answers): the row is the timing row it always was.
+  const fast = await searchTimingFields("ws-1", { answeredBy: "fast", found: true, ms: 7 }, null);
+  assert.equal("refresh" in fast, false);
+  // The counted row for a search that was held: the outcome is on it.
+  const sent = [];
+  const store = { searchRowPending: true, actor: undefined, searchSurface: "ai", reportSearchTiming: (row) => sent.push(row) };
+  holdSearchTiming(store, "index", 9, "found");
+  reportCountedSearch(store, []);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].refresh, "found");
+  assert.equal(sent[0].answeredBy, "index");
+});

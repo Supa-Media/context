@@ -374,3 +374,21 @@ describe("a miss's refresh outcome is kept on the row", () => {
     expect(Object.keys(stored[1]).sort()).toEqual(ROW_FIELDS);
   });
 });
+
+describe("the gateway's refresh outcome", () => {
+  async function post(t: TestConvex, body: Record<string, unknown>) {
+    const response = await gatewayPost(t, "/gateway/search-timing", body, {});
+    return response.status;
+  }
+
+  test("a gateway row keeps a known refresh outcome and drops one it does not know", async () => {
+    const t = setupTest();
+    const ada = await createUser(t, "ada@example.invalid");
+    const workspaceId = await createWorkspace(t, ada, "ada-context");
+    expect(await post(t, { workspaceId, answeredBy: "index", found: false, ms: 90, refresh: "listed" })).toBe(200);
+    expect(await post(t, { workspaceId, answeredBy: "index", found: false, ms: 91, refresh: "a sentence somebody typed" })).toBe(200);
+    const stored = await rows(t);
+    expect(stored.map((row) => row.refresh)).toEqual(["listed", undefined]);
+    expect(Object.keys(stored[1]).sort()).toEqual(ROW_FIELDS);
+  });
+});

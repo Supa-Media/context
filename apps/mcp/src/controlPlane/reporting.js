@@ -71,6 +71,7 @@ export function createReportingMethods({ post }) {
         answeredBy: timing.answeredBy,
         found: Boolean(timing.found),
         ms: timing.ms,
+        ...(timing.refresh !== undefined ? { refresh: timing.refresh } : {}),
         ...(timing.surface !== undefined ? { surface: timing.surface } : {}),
         ...(timing.who !== undefined ? { who: timing.who } : {}),
         ...(timing.actor !== undefined ? { actor: timing.actor } : {}),
