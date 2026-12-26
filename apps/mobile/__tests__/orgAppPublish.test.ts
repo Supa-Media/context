@@ -27,16 +27,23 @@ const FIRST = {
 function workspace(first: Record<string, string> = FIRST) {
   const notes = new Map(Object.entries(first).map(([path, text]) => [path, { text, etag: `${path}@1` }]));
   let n = 1;
+  // As the server does: a moved note answers from its new home, and a new position gets its number.
+  const moved = new Map<string, string>();
   const io: NoteIO = {
-    read: async (path) => notes.get(path) ?? null,
+    read: async (path) => {
+      const now = notes.has(path) ? path : (moved.get(path) ?? path);
+      const note = notes.get(now);
+      return note === undefined ? null : { path: now, ...note };
+    },
     write: async (path, text, etag) => {
       if (notes.get(path)?.etag !== etag) throw new Error("conflict");
-      notes.set(path, { text, etag: `${path}@${(n += 1)}` });
+      const kept = etag === undefined && path.startsWith("organization/") ? text.replace("---\n", "---\npos: pos-9\n") : text;
+      notes.set(path, { text: kept, etag: `${path}@${(n += 1)}` });
     },
     move: async (from, to) => {
       const inside = [...notes].filter(([path]) => path.startsWith(`${from}/`));
       if (inside.length === 0 || [...notes.keys()].some((path) => path.startsWith(`${to}/`))) throw new Error("no");
-      for (const [path, note] of inside) notes.delete(path), notes.set(to + path.slice(from.length), note);
+      for (const [path, note] of inside) notes.delete(path), notes.set(to + path.slice(from.length), note), moved.set(path, to + path.slice(from.length));
     },
     trash: async (path) => {
       const inside = [...notes.keys()].filter((each) => each.startsWith(`${path}/`));

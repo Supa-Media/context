@@ -94,14 +94,14 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
   const workspaceId = input.workspace.id;
   const { edits, settling } = useOrgDraft(workspaceId);
   useKeepDraft(edits.length > 0 || publishing.busy);
-  const ui = useOrgUi({ ...input, model: settling ?? input.model });
+  const ui = useOrgUi(input);
   const publish = async () => {
     // What a change was about can go away, or get another name, while the change waits. Then it is said, not counted.
     const lost = publishing.left === null ? lostEdits(ui.base, ui.edits) : 0;
     const [next, count] = [ui.model, ui.edits.length - lost];
     const why = lost === 0 ? "" : `${counted(lost, "change")} no longer fit, because somebody changed the same thing first.`;
     if (!(await publishing.publish(ui.base, next))) return;
-    setOrgDraft(workspaceId, () => ({ edits: [], settling: next }));
+    setOrgDraft(workspaceId, ({ published }) => ({ edits: [], settling: next, published: published + 1 }));
     ui.close();
     ui.say([count === 0 ? "" : `Published ${counted(count, "change")}.`, why].filter(Boolean).join(" "), lost === 0 ? {} : { tone: "warn" });
     await reload().catch(() => undefined);

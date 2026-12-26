@@ -98,12 +98,14 @@ export function useConsoleOrgRoute(
   const last = useRef(selectedPath);
   const close = route?.closeOrg;
   useEffect(() => {
-    const changed = last.current !== selectedPath;
+    const was = last.current;
+    const changed = was !== selectedPath;
     last.current = selectedPath;
     if (!changed || !open || selectedPath === null) return;
-    // The note behind the app was moved by the publish under way: nobody chose another, so the app stays.
-    const draft = workspaceId === null ? null : orgDraft(workspaceId);
-    if (draft?.busy !== true && draft?.settling == null) close?.();
+    // The note behind the app went along with a folder that Publish moved: nobody chose another, so the app stays.
+    const moves = workspaceId === null ? [] : orgDraft(workspaceId).moves;
+    if (was !== null && moves.reduce((at, { from, to }) => (at.startsWith(`${from}/`) ? to + at.slice(from.length) : at), was) === selectedPath) return;
+    close?.();
   }, [selectedPath, open, close, workspaceId]);
   return route;
 }

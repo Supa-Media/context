@@ -21,13 +21,15 @@ import { useWriteNote } from "../files/useWriteNote";
 import { writePositionFields } from "../settings/organization/PositionNoteForm";
 import { chartForConfigure, linksAfterSeats } from "../settings/organization/seatSettings";
 import { readSeatData } from "../settings/organization/useSeatSettings";
-import { orgDraft, setOrgDraft, useOrgDraft } from "./draft";
+import { orgDraft, orgDraftEra, setOrgDraft, useOrgDraft } from "./draft";
 import { areaSaid, metricSaid, type OrgModel } from "./model";
 import { EMPTY_NOTE, publishPlan, Refused, withLines, type PublishStep } from "./publishPlan";
 import { counted } from "./readingWords";
 import type { OrgData } from "./useOrgData";
 
 interface ReadNote {
+  /** Where it is now: the server follows a moved note, so this can be another path than the one asked for. */
+  readonly path: string;
   readonly text: string;
   readonly etag: string;
 }
@@ -47,6 +49,11 @@ export class ChangedMeanwhile extends Refused {
   }
 }
 
+/** The note at exactly this path; one that has moved on is not there. */
+const readAt = async (io: NoteIO, path: string): Promise<ReadNote | null> => {
+  const note = await io.read(path);
+  return note?.path === path ? note : null;
+};
 const inFolder = (path: string): string => (isNotePath(path) ? path : `${path}/${ABOUT_NOTE}`);
 
 /** Carries out one step; throws what went wrong, in words. `over`: write over what somebody changed since it was read. */
@@ -56,29 +63,30 @@ export async function runStep(step: PublishStep, io: NoteIO, over: boolean): Pro
       try {
         return void (await io.move(step.from, step.to));
       } catch (issue) {
-        if ((await io.read(inFolder(step.from))) === null && (await io.read(inFolder(step.to))) !== null) return;
+        if ((await readAt(io, inFolder(step.from))) === null && (await readAt(io, inFolder(step.to))) !== null) return;
         throw issue;
       }
     case "trash":
       try {
         return void (await io.trash(step.path));
       } catch (issue) {
-        if ((await io.read(inFolder(step.path))) === null) return;
+        if ((await readAt(io, inFolder(step.path))) === null) return;
         throw issue;
       }
     case "seat.create":
     case "area.create": {
-      const text = step.kind === "seat.create" ? writePositionFields(EMPTY_NOTE, { ...step.fields }) : withLines(EMPTY_NOTE, step.changes);
+      const make = (text: string) => (step.kind === "seat.create" ? writePositionFields(text, { ...step.fields }) : withLines(text, step.changes));
       try {
-        return void (await io.write(step.path, text));
+        return void (await io.write(step.path, make(EMPTY_NOTE)));
       } catch (issue) {
-        const there = await io.read(step.path);
-        if (there?.text === text) return;
+        const there = await readAt(io, step.path);
+        // Ours already, if it says all of it: the server may have added a line of its own, such as the position's number.
+        if (there !== null && make(there.text) === there.text) return;
         throw there === null ? issue : new Refused("Somebody has put a note there since.");
       }
     }
     case "seat.write": {
-      const note = await io.read(step.path);
+      const note = await readAt(io, step.path);
       if (note === null) throw new Refused("That note isn’t there any more.");
       const text = writePositionFields(note.text, { ...step.fields });
       if (text === note.text) return;
@@ -86,7 +94,7 @@ export async function runStep(step: PublishStep, io: NoteIO, over: boolean): Pro
       return void (await io.write(step.path, text, note.etag));
     }
     case "props": {
-      const note = await io.read(step.path);
+      const note = await readAt(io, step.path);
       if (note === null && step.of === "metric") throw new Refused("That note isn’t there any more.");
       const text = withLines(note?.text ?? EMPTY_NOTE, step.changes);
       if (text === note?.text) return;
@@ -148,7 +156,7 @@ export function usePublish(context: { readonly id: string; readonly role?: strin
       });
       if (note === null) return null;
       if (note.encrypted || typeof note.text !== "string") throw new Refused("That note is encrypted, so it can only be changed from inside it.");
-      return { text: note.text, etag: note.etag };
+      return { path: note.path, text: note.text, etag: note.etag };
     },
     write: async (path, text, etag) => {
       await write({ workspaceId, path, text, ...(etag === undefined ? {} : { expectedEtag: etag }) });
@@ -179,15 +187,22 @@ export function usePublish(context: { readonly id: string; readonly role?: strin
     const now = orgDraft(context.id);
     if (now.busy) return false;
     const steps = now.stuck?.steps ?? publishPlan(base, next);
-    setOrgDraft(context.id, () => ({ busy: true }));
-    const done = await runSteps(now.stuck?.left ?? steps, io, now.stuck?.changed === true);
+    setOrgDraft(context.id, () => ({ busy: true, settling: next }));
+    const era = orgDraftEra();
+    // Signed out meanwhile: nothing more is written for the account that left, and nothing of it is kept.
+    const guarded = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A) => {
+      if (orgDraftEra() !== era) throw new Refused("Signed out.");
+      return await call(...args);
+    };
+    const done = await runSteps(now.stuck?.left ?? steps, { read: io.read, write: guarded(io.write), move: guarded(io.move), trash: guarded(io.trash) }, now.stuck?.changed === true);
+    if (orgDraftEra() !== era) return false;
     if (done.left.length === 0) await tidyGrants(steps).catch(() => undefined);
-    setOrgDraft(context.id, () => ({ busy: false, stuck: done.left.length === 0 ? null : { ...done, steps } }));
+    setOrgDraft(context.id, () => ({ busy: false, stuck: done.left.length === 0 ? null : { ...done, steps }, moves: steps.filter((step) => step.kind === "move") }));
     return done.left.length === 0;
   };
   const drop = async () => {
     const was = orgDraft(context.id).stuck;
-    setOrgDraft(context.id, () => ({ stuck: null }));
+    setOrgDraft(context.id, () => ({ stuck: null, settling: null }));
     if (was !== null) await tidyGrants(was.steps.slice(0, was.steps.length - was.left.length)).catch(() => undefined);
   };
   return {

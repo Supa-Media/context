@@ -21,12 +21,22 @@ export interface OrgDraft {
   readonly edits: readonly OrgEdit[];
   readonly busy: boolean;
   readonly stuck: Stuck | null;
-  /** What was just published, drawn until the notes have been read again, so nothing jumps back. */
+  /**
+   * What is being published, drawn from the press until the notes have been read again: notes that land one by one must
+   * not be drawn with the same change on top.
+   */
   readonly settling: OrgModel | null;
+  /** How many publishes have gone through, so a page opened while one ran reads again. */
+  readonly published: number;
+  /** The folders the last publish moved, so the open note going along is not taken for somebody choosing another. */
+  readonly moves: readonly { readonly from: string; readonly to: string }[];
 }
 
-const EMPTY: OrgDraft = { edits: [], busy: false, stuck: null, settling: null };
+const EMPTY: OrgDraft = { edits: [], busy: false, stuck: null, settling: null, published: 0, moves: [] };
 const drafts = new Map<string, OrgDraft>();
+/** Goes up when everything is forgotten, so a publish still running for the account that left stops there. */
+let era = 0;
+export const orgDraftEra = (): number => era;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
@@ -42,6 +52,7 @@ export function setOrgDraft(workspaceId: string, change: (was: OrgDraft) => Part
 }
 /** Another account in this tab must never publish what this one drafted; `workspaceId` forgets one somebody has left. */
 export function forgetOrgDrafts(workspaceId?: string): void {
+  era += 1;
   if (workspaceId === undefined) drafts.clear();
   else drafts.delete(workspaceId);
   tell();

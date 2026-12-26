@@ -22,6 +22,7 @@ import { MCP_ENDPOINT } from "../placeholderData";
 import { requestAuthority, type Request } from "../settings/organization/projectAuthority";
 import { heldBack } from "../settings/organization/seatSettings";
 import { readSeatData, type SeatData } from "../settings/organization/useSeatSettings";
+import { useOrgDraft } from "./draft";
 import { buildModel, type OrgHolder, type OrgMetric, type OrgModel } from "./model";
 import type { Reading } from "./readingWords";
 
@@ -133,6 +134,15 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
     await Promise.all([read(), source === undefined ? null : readAreaNotes(source, root)]);
     setRound((n) => n + 1);
   }, [read, source, root]);
+
+  // Published from a page that was closed since: this one may have read the notes before the last of them was written.
+  const { published } = useOrgDraft(context.id);
+  const seen = useRef(published);
+  useEffect(() => {
+    if (seen.current === published) return;
+    seen.current = published;
+    void reload();
+  }, [published, reload]);
 
   const metricNames = useMemo(() => [...new Set((metrics ?? []).map((metric) => metric.name))].sort((a, b) => a.localeCompare(b)), [metrics]);
   const answer: OrgRead = model !== null ? { kind: "ready", model } : seats !== null && seats.data === null ? { kind: "failed", said: seats.said } : { kind: "loading" };

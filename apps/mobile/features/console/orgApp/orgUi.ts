@@ -57,7 +57,7 @@ export interface OrgUiInput {
 export function useOrgUi(input: OrgUiInput) {
   const { model: base, address, go } = input;
   const workspaceId = input.workspace.id;
-  const { edits } = useOrgDraft(workspaceId);
+  const { edits, settling } = useOrgDraft(workspaceId);
   const setEdits = useCallback((make: (was: readonly OrgEdit[]) => readonly OrgEdit[]) => setOrgDraft(workspaceId, (was) => ({ edits: make(was.edits) })), [workspaceId]);
   const [show, setShow] = useState<OrgShow>(SHOW_FIRST);
   const [pills, setPills] = useState<"rings" | "color">("rings");
@@ -75,7 +75,7 @@ export function useOrgUi(input: OrgUiInput) {
   const [sight, setSight] = useState<{ id: string; n: number } | null>(null);
   const made = useRef(0);
 
-  const model = useMemo(() => applyEdits(base, edits), [base, edits]);
+  const model = useMemo(() => settling ?? applyEdits(base, edits), [base, edits, settling]);
   const load = useMemo(() => loads(input.live), [input.live]);
   const usual = useMemo(() => usualLoad(load), [load]);
   const top = topSeat(model);
