@@ -843,7 +843,9 @@ CONTEXT_MAIL_TIDY = "on"
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.
 SIMULATOR = "on"
-SHARING_JUDGE = "on"
+# Off on a preview (Torvalds, thread t_b2jl, option B): the preview gets no gateway token, so the sharing judge
+# cannot run here. Use synthetic data only, and say in QA that the judge was not exercised on the preview.
+SHARING_JUDGE = "off"
 HANDBACK_JUDGE = "on"
 TEX_REVIEW = "on"
 PUBLIC_ORIGIN = "https://context-mcp-__PREVIEW__.__WORKERS_DEV__"
