@@ -164,7 +164,8 @@ tasks an hour, so a low share there is mostly a lack of work.
 `--backlog <file>` gives the days a list of open projects instead, with the bots that hold them (`backlog.mjs` has the
 file's shape; a real list is never committed here). `--rule today` moves only what a bot has started, with the measured
 wait between a project's pull requests. `--rule pull` has a bot go straight on, and take the next project nobody holds
-when it has a free helper. Both take it that a bot starts a helper for every piece it can, which real bots don't yet
+when it has a free helper. `--rule assign` is the same, but the CTO hands the project out, after a wait that is guessed and
+printed with the result (`backlog.mjs` `GUESSED`). All three take it that a bot starts a helper for every piece it can, which real bots don't yet
 always do. One such day takes a few minutes: `--hours 4` is the quick look.
 
 ## Who has the ball (`sim:handoffs`)

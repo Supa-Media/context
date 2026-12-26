@@ -84,6 +84,7 @@ import { dueTimes } from "./workspaceStore/dueTimes.js";
 import { erasedBotStores } from "./workspaceStore/botStores.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
+import { assignWorkHere, assignWorkOn } from "./workspaceStore/assignWork.js";
 import { workWakeHere } from "./workspaceStore/workWake.js";
 import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
 import { askLine, botReads, cardIsPrivate, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
@@ -479,6 +480,7 @@ export class WorkspaceStore {
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
     store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
+    store.assignWork = assignWorkOn(this.env) ? assignWorkHere(store, { env: this.env }) : null;
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).

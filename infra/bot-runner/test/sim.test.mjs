@@ -245,7 +245,7 @@ test("a simulated card starts helpers on the class its helper_models line allows
   assert.equal(code.modelFor({ ...opus, helper_models: "sonnet or less" }, "large"), "claude-sonnet-5-5");
 });
 
-test("a day from a list of projects: only what is started moves today, and a bot with room takes the rest when it pulls", async () => {
+test("a day from a list of projects: only what is started moves today, and a bot with room takes the rest when it pulls, or later when the CTO assigns it", async () => {
   const { RULES, listDay } = await import("../sim/backlog.mjs");
   const list = {
     bots: [{ mail: "harbor", helpers: 2 }, { mail: "quill", helpers: 4 }, { mail: "maple", helpers: 1 }],
@@ -256,14 +256,17 @@ test("a day from a list of projects: only what is started moves today, and a bot
       { name: "theirs", started: true, holder: "elsewhere", size: "L", priority: 0 },
     ],
   };
-  const taken = {};
+  const [taken, first] = [{}, {}];
   for (const rule of RULES) {
     const { world, minutes } = listDay(code, list, { rule, seed: 1, hours: 2, trouble: false });
     await world.run(minutes);
     assert.deepEqual(world.errors, []);
+    first[rule] = Math.min(...[...world.context.threads.values()].filter(({ project }) => project === "nobody").map(({ at }) => at)) / 60_000;
     taken[rule] = [...new Set([...world.context.threads.values()].filter((thread) => thread.kind === "work").map((thread) => `${thread.project}:${thread.to}`))].sort();
   }
   assert.deepEqual(taken.today, ["going:harbor"]);
   assert.deepEqual(taken.pull, ["going:harbor", "nobody:quill", "waiting:quill"]);
+  assert.deepEqual(taken.assign, taken.pull, "the CTO hands out the same projects");
+  assert.ok(first.assign > first.pull + 1, `later, by the CTO's own delay: ${first.assign} against ${first.pull}`);
   assert.throws(() => listDay(code, list, { rule: "other", seed: 1, hours: 1 }), /no rule called "other"/);
 });

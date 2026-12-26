@@ -108,6 +108,13 @@ function checkNow(store, fields, sees, { bot, name, cursors, after, attempt, pre
     // A project list never fails a check-in; the failure is a code, never a path.
     console.log(JSON.stringify({ event: "owned_projects_failed", reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
   }
+  // Idle bots and unstarted projects, for the CTO alone to assign (`assignWork.js`, SUPA-473); never fails a check.
+  let assign = null;
+  try {
+    if (fields.work === true) assign = store.assignWork?.rowFor(name, sees, now()) ?? null;
+  } catch (error) {
+    console.log(JSON.stringify({ event: "assign_work_failed", reason: String(error?.name ?? "Error") }));
+  }
   // Its own last 24 hours of obligations, one line in the check-in (`obligationLog.js`, SUPA-255); never fails a check.
   let fulfillment = null;
   try {
@@ -143,7 +150,7 @@ function checkNow(store, fields, sees, { bot, name, cursors, after, attempt, pre
   }
   // Whose an item is, by account, was for the line above only.
   items = items.map(({ owedBy, ...item }) => item);
-  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(unanswered === null ? {} : { unanswered }), ...(finished.length > 0 ? { finished } : {}), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(handTo !== null ? { handTo } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(unanswered === null ? {} : { unanswered }), ...(finished.length > 0 ? { finished } : {}), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(handTo !== null ? { handTo } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(assign !== null ? { assign } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */

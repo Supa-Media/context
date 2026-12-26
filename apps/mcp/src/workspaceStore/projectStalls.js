@@ -313,6 +313,14 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
       return owned;
     },
+    /** Every project note `sees` may open, with its front matter: `[{path, props}]`, for the CTO's row (`assignWork.js`). */
+    projects(sees) {
+      const root = projectsRoot();
+      if (root === null || typeof rows?.filesUnder !== "function") return [];
+      const paths = rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root)).slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees);
+      const together = propsTogether(paths);
+      return paths.map((path) => ({ path, props: together === null ? propsAt(path) : together.get(path) ?? null })).filter(({ props }) => props !== null);
+    },
     /**
      * The one holder of the project a note (a lifecycle sheet) sits in, as `bot` reads it: `{assignee, holds}`, or null
      * when the project has no `assignee:` line (`ownedProjects.js` One holder). The nearest `about.md` up the tree, below

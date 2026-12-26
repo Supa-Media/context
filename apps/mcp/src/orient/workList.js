@@ -140,6 +140,18 @@ async function taskOf(bot, item, kind = item.kind) {
   };
 }
 
+/**
+ * The CTO's one row of idle bots and unstarted projects (`workspaceStore/assignWork.js`). Its version is which bots and
+ * which projects, so nothing else about them (a count, a word of a next step) brings back a row already left or blocked.
+ */
+async function assignTask(bot, { note, priority, bots, projects, more, how }) {
+  return {
+    id: await fingerprint([bot, "assign"]),
+    disposition: "actionable", kind: "assign", note, priority, bots, projects, more, how,
+    version: await fingerprint([bots.map((each) => each.bot), projects.map((each) => each.note)]),
+  };
+}
+
 async function decisionTask(bot, review) {
   const { id, version, project, step, area, decision, deadline, positions, guidance } = review;
   const task = {
@@ -205,6 +217,7 @@ export async function workTasks(bot, answer, reviews = []) {
   }
   const tasks = await Promise.all([
     ...rows.map(([item, kind]) => taskOf(bot, item, kind)),
+    ...(answer.assign ? [assignTask(bot, answer.assign)] : []),
     ...reviews
       .filter((review) => typeof review?.id === "string" && Number.isSafeInteger(review.version))
       .map((review) => decisionTask(bot, review)),

@@ -71,7 +71,11 @@ const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value 
 
 /** Whether a backlog project's page puts its next look after today, Eastern Time: `look_again: 2026-12-29`. */
 function lookAgainLater(props, now) {
-  if (foldStatus(said(props.status)).split(/[\s,;:(-]+/)[0] !== "backlog") return false;
+  return foldStatus(said(props.status)).split(/[\s,;:(-]+/)[0] === "backlog" && looksAgainLater(props, now);
+}
+
+/** Whether `look_again:` names a day after today, Eastern Time, whatever the status. */
+export function looksAgainLater(props, now) {
   const day = said(props.look_again);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
   const read = new Date(`${day}T00:00:00Z`);

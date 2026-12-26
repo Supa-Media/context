@@ -11,6 +11,7 @@ function holderSaved(store, path, noteId) {
   try {
     const change = store.projectHolders?.saved(path, noteId);
     // The one it was passed to starts now, not at its next hourly look (`projectHandoff.js`, SUPA-473).
+    if (change?.to && change.to !== change.from) store.assignWork?.given(change.to);
     if (change?.to && change.to !== change.from && store.projectHandoff === true) store.workWake?.soon(change.to);
   } catch {
     console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
