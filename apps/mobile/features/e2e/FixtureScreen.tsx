@@ -87,6 +87,10 @@ import { activityLines } from "./activityFixture";
  * framework's own guardrails fail the build for it.
  */
 export interface FixtureParams {
+  /** `screen=org-app`: the app's own address, beside `view` (`OrgAppFixture`). */
+  team?: string | string[];
+  seat?: string | string[];
+  area?: string | string[];
   /** `screen=bot-run-order` only: draws that one state of the row. */
   case?: string | string[];
   /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. `screen=gmail-done`: see `GmailDoneFixture`. */

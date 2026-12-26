@@ -136,7 +136,7 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    page: { flex: 1, minHeight: 0, flexDirection: "row", backgroundColor: colors.pageSurface },
+    page: { flex: 1, minHeight: 0, flexDirection: "row", backgroundColor: colors.noteSheet },
     main: { flex: 1, minWidth: 0 },
     view: { flex: 1, minHeight: 0 },
     said: { flexDirection: "column", alignItems: "center", justifyContent: "center", gap: space.x4, padding: space.x8 },

@@ -116,7 +116,7 @@ function folderSteps(base: OrgModel, next: OrgModel, was: ReadonlyMap<string, Or
   const add = (area: OrgArea) => {
     const folder = `${home(area)}/${folderName(area.name)}`;
     now.set(area.id, folder);
-    const changes: Change[] = [[AREA_KEY, "true"], ["position", area.seat], ...(area.metrics.length === 0 ? [] : [["metrics", lines(area)] as const])];
+    const changes: Change[] = [[AREA_KEY, "true"], ["position", area.seat], ...(area.order === null ? [] : [["order", String(area.order)] as const]), ...(area.metrics.length === 0 ? [] : [["metrics", lines(area)] as const])];
     out.push({ kind: "props", path: `${folder}/${ABOUT_NOTE}`, changes, create: true, says: `Add ${area.name}` });
   };
   // A new area before anything that goes into it. One inside another new one waits for it.

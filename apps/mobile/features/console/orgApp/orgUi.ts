@@ -76,7 +76,9 @@ export function useOrgUi(input: OrgUiInput) {
   const usual = useMemo(() => usualLoad(load), [load]);
   const top = topSeat(model);
   const team = seatIn(model, address.team) ?? top;
-  const inTeam = useMemo(() => new Set(team === null ? [] : [team.id, ...under(model, team.id).map((seat) => seat.id)]), [model, team]);
+  const everyone = team === null || team.id === top?.id;
+  // Everyone is everyone: a second position with nobody above it counts too.
+  const inTeam = useMemo(() => new Set(everyone ? model.seats.map((seat) => seat.id) : [team!.id, ...under(model, team!.id).map((seat) => seat.id)]), [model, team, everyone]);
 
   const say = useCallback((message: string, more: Partial<ToastSpec> = {}) => {
     made.current += 1;
@@ -109,18 +111,19 @@ export function useOrgUi(input: OrgUiInput) {
   const open = shown !== null && there(shown) ? shown : null;
   const homeOf = (next: OrgOpen): string | null =>
     next.kind === "seat" ? next.id : next.kind === "area" ? (areaIn(model, next.id)?.seat ?? null) : (metricIn(model, next.id)?.area.seat ?? null);
-  const put = (next: OrgOpen | null) => {
+  const put = (next: OrgOpen | null, widen = false) => {
     // A thing with no permanent id yet can't be in an address.
     const lasting = next !== null && !next.id.startsWith("new:") && (next.kind === "area" ? areaIn(base, next.id) !== null : next.kind === "seat" && seatIn(base, next.id) !== null);
     setDetail(lasting ? null : next);
-    const to = { ...address, seat: lasting && next!.kind === "seat" ? next!.id : null, area: lasting && next!.kind === "area" ? next!.id : null };
-    if (to.seat !== address.seat || to.area !== address.area) go(to, shown === null ? "push" : "replace");
+    const to = { ...address, team: widen ? null : address.team, seat: lasting && next!.kind === "seat" ? next!.id : null, area: lasting && next!.kind === "area" ? next!.id : null };
+    if (to.team !== address.team || to.seat !== address.seat || to.area !== address.area) go(to, shown === null ? "push" : "replace");
   };
   /** Opens the panel. `inside`: pressed in the panel itself, so its Back returns to what was open. */
   const openPanel = (next: OrgOpen, inside = false) => {
     setTrail(inside && open !== null ? [...trail, open] : []);
-    put(next);
     const home = homeOf(next);
+    // Found by a search outside the team that is drawn: draw everyone, so it is on the chart too.
+    put(next, home !== null && !inTeam.has(home));
     if (home !== null) reveal(home);
   };
   const back = () => {
@@ -150,7 +153,7 @@ export function useOrgUi(input: OrgUiInput) {
     top,
     /** The position whose team is picked: the top one for Everyone. */
     team,
-    everyone: team === null || team.id === top?.id,
+    everyone,
     inTeam,
     view: address.view,
     setView: (view: OrgAddress["view"]) => {

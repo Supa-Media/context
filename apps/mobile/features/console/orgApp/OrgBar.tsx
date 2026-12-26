@@ -71,7 +71,7 @@ const makeStyles = (colors: Colors) =>
     bar: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: space.x4, paddingHorizontal: space.x5 },
     phone: { paddingHorizontal: space.x3, gap: space.x2 },
     title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x3 },
-    name: { color: colors.ink, flexShrink: 0, maxWidth: "60%" },
+    name: { color: colors.text, flexShrink: 0, maxWidth: "60%" },
     muted: { color: colors.muted, flexShrink: 1 },
     said: { paddingHorizontal: space.x5, paddingBottom: space.x3 },
   });
