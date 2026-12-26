@@ -27,7 +27,7 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * statements that read most. Raise one only with the reason, in the same pull request; lower it when a request gets cheaper.
  */
 const MOST_ROWS = {
-  "a bot checks in": 170_000,
+  "a bot checks in": 90_000,
   "what waits for a bot": 3_500,
   "opening the workspace": 50,
   "opening a note": 50,
