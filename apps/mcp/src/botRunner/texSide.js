@@ -10,7 +10,8 @@
  *   acted on in Tex (`botDoor.cjs`). `text` is what an answer says, and may say what a restart does differently.
  *
  * A move and an act on a thread are the person's own, in the app or on an owner connection no bot is bound to: a bot
- * neither moves itself nor approves its own work. The list is read by any connection of theirs. These ask nothing of the
+ * neither moves itself nor approves its own work. The list is read by any connection of theirs, never by a group chat,
+ * whose answer everyone in it would see. These ask nothing of the
  * runner, so they answer where the runner is off.
  */
 
@@ -58,6 +59,7 @@ const forbidden = () => [{ error: "forbidden" }, 403];
  * ("owner", "bot", "unread" or "other"); `busy` is what a caller is told when that could not be read.
  */
 export async function texSideAct(ask, store, session, env, { asker, busy, readNote, findCard }) {
+  if (session?.texChatId) return refused("A group chat can't read or change a bot. Ask from your own chat or the app.");
   if (ask.op !== "work" && !hasScope(session, SCOPE_WRITE)) return forbidden();
   const found = await ownBotCard(store, session, ask.bot, { ...(readNote ? { readNote } : {}), ...(findCard ? { findCard } : {}) });
   if (found.why === "unread") return refused(busy);
