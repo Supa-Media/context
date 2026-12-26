@@ -22,6 +22,7 @@ const CHART = {
     authorizedHumans: {},
   },
 };
+const mockMetrics = [{ path: "data/metrics/weekly-deploys.md", slug: "weekly-deploys", name: "Weekly deploys", short: "Deploys", formula: "count(github/runs.sha)", every: "7 days" }];
 let mockAnswer: Record<string, unknown> = CHART;
 const mockMint = async () => ({ accessToken: "t" });
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
@@ -31,7 +32,7 @@ jest.mock("../features/console/orgPage/peopleNames", () => ({ usePeopleNames: ()
 jest.mock("../features/console/settings/organization/projectAuthority", () => ({ ...(jest.requireActual("../features/console/settings/organization/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
 jest.mock("../features/console/files/folderPage/areas/useWorkspaceMetrics", () => ({
   trackedMetrics: () => [],
-  useWorkspaceMetrics: () => ({ metrics: { known: true, metrics: [], readings: new Map() } }),
+  useWorkspaceMetrics: () => ({ metrics: { known: true, metrics: mockMetrics, readings: new Map() } }),
 }));
 jest.mock("../features/console/files/folderPage/areas/useReadings", () => ({ useReadings: () => new Map() }));
 
@@ -65,6 +66,16 @@ test("the chart's own answer says where the Areas folder is", async () => {
     ["organization/areas", "pos-1", ["Active humans"]],
     ["organization/areas/devops", "pos-2", ["Weekly deploys"]],
   ]);
+});
+
+test("a metric carries what its own note says: its short name, its formula and where it is", async () => {
+  mockAnswer = { ...CHART, areasRoot: "organization/areas" };
+  const { read: got, metricNames } = await read();
+  if (got.kind !== "ready") throw new Error(got.kind);
+  const [humans, deploys] = got.model.areas.map((area) => area.metrics[0]);
+  expect(deploys).toMatchObject({ short: "Deploys", formula: "count(github/runs.sha)", every: "7 days", note: "data/metrics/weekly-deploys.md" });
+  expect(humans).toMatchObject({ short: "", note: null });
+  expect(metricNames).toEqual(["Weekly deploys"]);
 });
 
 test("an older gateway's answer falls back to what the listings say", async () => {
