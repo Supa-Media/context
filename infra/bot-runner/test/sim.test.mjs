@@ -184,6 +184,23 @@ test("the box's fast copies answer as the real scripts do", async () => {
   }
 });
 
+test("the box's fast copy of head answers as the real one does", async () => {
+  const command = ["head", "-c", "5", "/tmp/botrun/human-stats.json"];
+  lay({});
+  const [missing, realMissing] = await asked(command);
+  assert.deepEqual([missing.text, missing.code !== 0], [realMissing.text, realMissing.code !== 0]);
+  lay({ "human-stats.json": '{"turns":3}' });
+  const [short, realShort] = await asked(command);
+  assert.deepEqual([short.text, short.code], ['{"tur', 0]);
+  assert.deepEqual([realShort.text, realShort.code], ['{"tur', 0]);
+});
+
+test("the supervisor in a simulated box sees no process or memory count of this machine", async () => {
+  // It read this machine's whole process list every simulated 5 seconds: slow, and nothing a simulated day is about.
+  const { processTable } = await import("../src/threads.mjs");
+  assert.equal(processTable("/proc").size, 0);
+});
+
 test("the box's fast copies put mail where the real scripts do", async () => {
   lay({});
   const [inbox, realInbox] = await asked(inboxCommand(), { ITEM: mail });
@@ -214,6 +231,51 @@ test("a day with coordinators on never plays, or scores, like one with them off"
   const [off, on] = [await day({}), await day({ coordinator: "on" })];
   assert.ok(off.main > 0 && off.wakes === 0);
   assert.ok(on.wakes > 0 && on.main === 0, `${on.main} turns of ordinary sessions with every coordinator on`);
-  // Their wakes run on the card's own model since 2026-12-24, so a day saves less than on the small one.
-  assert.ok(on.usdPerTask < 0.9 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
+  assert.ok(on.usdPerTask < 0.75 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
+});
+
+test("a bot that leaves its helpers idle has them started, and goes straight on to a project's next change", async () => {
+  const both = async (name) => [(await named(name)).facts, (await named(name, { switches: { KEEP_BUSY: "0" } })).facts];
+  const [slots, slotsBefore] = await both("left-slots");
+  assert.deepEqual([slots.tasksFinished, slotsBefore.tasksFinished], [10, 0]);
+  const [next, nextBefore] = await both("next-change");
+  assert.equal(next.tasksFinished, 4);
+  assert.ok(nextBefore.tasksFinished < 4, `${nextBefore.tasksFinished} of 4 changes without it`);
+});
+
+test("a simulated card starts helpers on the class its helper_models line allows", () => {
+  const opus = { model: "claude-opus-5-5", billing: "subscription", harness: "claude-code" };
+  const sonnet = { model: "claude-sonnet-5-5", billing: "subscription", harness: "claude-code" };
+  assert.equal(code.modelFor(opus, "small"), "claude-haiku-5-5");
+  assert.equal(code.modelFor(opus, "large"), "claude-opus-5-5");
+  assert.equal(code.modelFor(sonnet, "large"), "claude-sonnet-5-5");
+  assert.equal(code.modelFor({ ...sonnet, helper_models: "large" }, "small"), "claude-opus-5-5");
+  assert.equal(code.modelFor({ ...opus, helper_models: "small" }, "large"), "claude-haiku-5-5");
+  assert.equal(code.modelFor({ ...opus, helper_models: "sonnet or less" }, "large"), "claude-sonnet-5-5");
+});
+
+test("a day from a list of projects: only what is started moves today, and a bot with room takes the rest when it pulls, or later when its owner assigns it", async () => {
+  const { RULES, listDay } = await import("../sim/backlog.mjs");
+  const list = {
+    bots: [{ mail: "harbor", helpers: 2 }, { mail: "quill", helpers: 4 }, { mail: "maple", helpers: 1 }],
+    projects: [
+      { name: "going", started: true, holder: "harbor", size: "S", priority: 1 },
+      { name: "nobody", started: false, holder: null, size: "S", priority: 2 },
+      { name: "waiting", started: false, holder: "quill", size: null, priority: 3 },
+      { name: "theirs", started: true, holder: "elsewhere", size: "L", priority: 0 },
+    ],
+  };
+  const [taken, first] = [{}, {}];
+  for (const rule of RULES) {
+    const { world, minutes } = listDay(code, list, { rule, seed: 1, hours: 2, trouble: false });
+    await world.run(minutes);
+    assert.deepEqual(world.errors, []);
+    first[rule] = Math.min(...[...world.context.threads.values()].filter(({ project }) => project === "nobody").map(({ at }) => at)) / 60_000;
+    taken[rule] = [...new Set([...world.context.threads.values()].filter((thread) => thread.kind === "work").map((thread) => `${thread.project}:${thread.to}`))].sort();
+  }
+  assert.deepEqual(taken.today, ["going:harbor"]);
+  assert.deepEqual(taken.pull, ["going:harbor", "nobody:quill", "waiting:quill"]);
+  assert.deepEqual(taken.assign, taken.pull, "owners hand out the same projects");
+  assert.ok(first.assign > first.pull + 1, `later, by the owner's own delay: ${first.assign} against ${first.pull}`);
+  assert.throws(() => listDay(code, list, { rule: "other", seed: 1, hours: 1 }), /no rule called "other"/);
 });

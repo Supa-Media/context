@@ -50,6 +50,7 @@ test("a run gives the note to its turns and its threads", linux, async (t) => {
   await until(() => existsSync(join(b.base, "thread-input")), "the thread");
   assert.match(readFileSync(join(b.base, "thread-input"), "utf8"), /Ada: Pacific time only/);
   assert.match(readFileSync(join(b.base, "rules"), "utf8"), /Ada: Pacific time only/);
+  assert.ok(b.wakes().every((w) => w.model === "claude-haiku-5-5"), "the coordinator still runs on the card's small model");
   writeFileSync(join(b.base, "thread-done"), "");
   await until(() => existsSync(join(b.dir, "exit")), "the run's end");
 });

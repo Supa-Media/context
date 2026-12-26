@@ -11,12 +11,15 @@ import { space } from "../../../design/tokens";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import type { MenuItem } from "../../files/menuItem";
 import type { MailApi, MailParty } from "../data/types";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
+import { CapsuleKey } from "../../phoneShell/PhoneKeys";
+import { useMailLook } from "./look";
 import { HandOver, type HandedOver } from "./HandOver";
 import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
 
-type Item = "hand" | "later" | "unread" | LaterItem;
+type Item = "hand" | "later" | "unread" | "mute" | LaterItem;
 
-export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, onUnread }: {
+export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, onUnread, muted, onMute }: {
   topic: string;
   api: MailApi;
   me: string;
@@ -29,8 +32,14 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, 
   onLate: (words: string) => void;
   /** Null where its row is not held to mark. */
   onUnread: (() => void) | null;
+  muted: boolean;
+  /** Null where it has not reached the server. */
+  onMute: (() => void) | null;
 }) {
   const trigger = useMenuAnchor();
+  const { compact } = useMailLook();
+  /** In the head of the phone's tabs, one of its capsule's keys. */
+  const phone = usePhoneShell() !== null && compact;
   const [menu, setMenu] = useState<Anchor | null>(null);
   const [hand, setHand] = useState<Anchor | null>(null);
   const [when, setWhen] = useState<Anchor | null>(null);
@@ -38,12 +47,13 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, 
     ...(onHand === null ? [] : [{ id: "hand" as const, label: "Hand to someone", leading: <Icon name="share" size={16} />, testID: "agent-mail-topic-hand" }]),
     ...(later === null ? [] : [{ id: "later" as const, label: "Remind me later", leading: <Icon name="clock" size={16} />, items: laterItems(later.back !== null, later.now()), testID: "agent-mail-topic-later" }]),
     ...(onUnread === null ? [] : [{ id: "unread" as const, label: "Mark as unread", leading: <Icon name="mail" size={16} />, testID: "agent-mail-topic-unread" }]),
+    ...(onMute === null ? [] : [{ id: "mute" as const, label: muted ? "Unmute" : "Mute", leading: <Icon name={muted ? "bell" : "bellOff"} size={16} />, testID: "agent-mail-topic-mute" }]),
   ];
   const list = items();
   if (list.length === 0) return null;
   return (
     <View ref={trigger.ref} style={{ alignSelf: "center" }}>
-      <Button kind="icon" size="sm" label={`More for ${topic}`} tip="More" hasPopup="menu" expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID="agent-mail-topic-more" />
+      {phone ? <CapsuleKey icon="more" label={`More for ${topic}`} expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} testID="agent-mail-topic-more" /> : <Button kind="icon" size="sm" label={`More for ${topic}`} tip="More" hasPopup="menu" expanded={menu !== null || hand !== null || when !== null} onPress={() => trigger.measure(setMenu)} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID="agent-mail-topic-more" />}
       {menu === null ? null : (
         <Menu<Item>
           items={list}
@@ -52,6 +62,7 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, 
             setMenu(null);
             if (id === "hand") setHand(menu);
             else if (id === "unread") onUnread?.();
+            else if (id === "mute") onMute?.();
             else if (id === "custom") setWhen(menu);
             else if (id !== "later") later?.onPut(untilOf(id, later.now()));
           }}

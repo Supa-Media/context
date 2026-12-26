@@ -13,6 +13,7 @@
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
  *   { pin: { chat, on, section? } }        a chat pinned for this person, or put in a section of theirs, or taken out of
  *     either (`mailRows/pins.js`) → { ok: true }
+ *   { mute: { thread | chat, on } }        a topic or a chat of theirs muted, or heard again (`mailRows/mute.js`) → { ok: true }
  *   { later: { asks, until } }             asks of theirs put off until then, in milliseconds, or brought back with null
  *     (`mailRows/later.js`) → { ok: true }
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
@@ -63,7 +64,7 @@ const { MAX_TOPIC, mailName, parseMail } = mail;
 export { sayRefusal };
 
 
-export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "hand", "rename", "seen", "pin", "later", "closeAsks", "answerAsk", "reopen"]);
+export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "hand", "rename", "seen", "pin", "mute", "later", "closeAsks", "answerAsk", "reopen"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
@@ -298,6 +299,18 @@ async function pinChat(store, value) {
   return answer.error === "full" ? stop(SAY.pinsFull, 409) : answer.error === "invalid" ? stop(SAY.section) : stop(SAY.missing, 404);
 }
 
+/** Muting is the person's own too: what they stop being told of is nobody else's to know. */
+async function mute(store, value) {
+  const { thread, chat, on } = fieldsOf(value, ["thread", "chat", "on"]);
+  if (typeof on !== "boolean" || (thread === undefined) === (chat === undefined) || typeof (thread ?? chat) !== "string") return stop(SAY.unreadable);
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client?.mailRows?.mute !== "function") return stop(SAY.busy, 503);
+  const { handles } = readerOf(store.actor, reader.workspaceId);
+  const answer = await reader.client.mailRows.mute({ ...(thread === undefined ? { chat } : { thread }), on, handles, ...reader.judged }).catch(() => null);
+  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
+  return answer.ok === true ? { ok: true } : stop(SAY.missing, 404);
+}
+
 /** Putting an ask off is the person's own, as a pin is, and tells nobody. */
 async function putOff(store, value) {
   const { asks, until } = fieldsOf(value, ["asks", "until"]);
@@ -334,8 +347,9 @@ async function perform(store, session, act, body) {
   if (act === null) return stop(SAY.unreadable);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
-  if (act === "pin" || act === "later") {
+  if (act === "pin" || act === "mute" || act === "later") {
     store.actor = actorFor(session);
+    if (act === "mute") return await mute(store, body.mute);
     return act === "pin" ? await pinChat(store, body.pin) : await putOff(store, body.later);
   }
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);

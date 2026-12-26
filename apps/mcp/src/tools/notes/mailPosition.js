@@ -24,7 +24,7 @@ import { boundBotsOf } from "../../mail/boundBot.js";
 import { askDueAt, easternLabel } from "../../workspaceStore/askDue.js";
 import { dueWithin } from "../../workspaceStore/asks/answerBy.js";
 import { toolReadNote } from "./read.js";
-import { keepRead } from "./readAhead.js";
+import { dropRead, keepRead } from "./readAhead.js";
 import { toolWriteNote } from "./write.js";
 
 const { mailName } = mail;
@@ -159,10 +159,15 @@ async function dueLine(store, to, text) {
 
 /** `write mail` for position mail: prepared, sent through `send` (the ordinary mail path), then settled or annotated. */
 export async function sendPositionMail(store, scope, rules, overrides, args, send) {
-  const prepared = await preparePositionMail(store, scope, rules, overrides, args);
-  if (prepared.result) return prepared.result;
-  const sent = await send(prepared.args);
-  return sent?.isError ? sent : await prepared.after(sent);
+  try {
+    const prepared = await preparePositionMail(store, scope, rules, overrides, args);
+    if (prepared.result) return prepared.result;
+    const sent = await send(prepared.args);
+    return sent?.isError ? sent : await prepared.after(sent);
+  } finally {
+    // Refused before the note was needed, or thrown on the way: what was read for this line is not the next one's.
+    dropRead(store);
+  }
 }
 
 /** Makes the conversation note on its first line; null when it is there, else the refusal's text. */

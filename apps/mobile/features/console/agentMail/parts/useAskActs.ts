@@ -43,6 +43,8 @@ export interface AskActs {
   markDone(threads: readonly string[], chat: string, from: string | null): void;
   /** Topics that were not marked done, or not opened again, each with why. They stay until put away. */
   notDone: readonly string[];
+  /** Says what was done in this chat, for a few seconds, with what takes it back. */
+  did(words: string, chat: string, back?: () => void): void;
   /** Says this there. */
   tell(words: string): void;
   /** Puts those away. */
@@ -224,6 +226,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
       });
     },
     notDone,
+    did: (words, chat, back) => setSaid({ words, chat, back }),
     tell: (words) => setNotDone((was) => [...was, words]),
     heard: () => setNotDone([]),
     send: async (ask, kind, asker) => {

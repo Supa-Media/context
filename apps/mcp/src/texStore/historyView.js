@@ -41,6 +41,8 @@ const THREAD_PAGES = 20;
 /** The most entries one read shows, and the most bytes. */
 export const VIEW_ENTRIES = 1000;
 export const VIEW_BYTES = 4 * 1024 * 1024;
+/** Entries loaded at a time, so the read stops soon after the file is full. An entry may be 512 KB (`ledger.js`). */
+const VIEW_CHUNK = 25;
 
 /** A person's one-to-one chat (`agent/ledger.js` `ONE_TO_ONE_CHAT`). */
 const ONE_TO_ONE = "texts";
@@ -72,6 +74,28 @@ function chatOf(ledger) {
   return chats.length === 1 ? chats[0] : null;
 }
 
+/**
+ * The chat's newest entries, newest first: `VIEW_ENTRIES` of them, or fewer once they fill `VIEW_BYTES`. Loaded a few at
+ * a time: a thousand entries with their tool results can be more than the whole object may hold at once (2026-12-25,
+ * `docs/decisions/texting-assistant/tex-durable-objects.md`).
+ */
+function newestOf(ledger, chat) {
+  const entries = [];
+  let manifest = null;
+  let sealed = null;
+  let bytes = 0;
+  let before = Number.MAX_SAFE_INTEGER;
+  for (let seen = 0; seen < VIEW_ENTRIES && bytes <= VIEW_BYTES && before !== undefined; seen += VIEW_CHUNK) {
+    const read = ledger.read(chat, { before, limit: VIEW_CHUNK });
+    manifest = read.manifest;
+    if (Number.isSafeInteger(read.sealed)) sealed = (sealed ?? 0) + read.sealed;
+    for (const entry of read.entries) bytes += encoder.encode(JSON.stringify(entry)).byteLength;
+    entries.push(...read.entries);
+    before = read.before;
+  }
+  return { manifest, entries, sealed, older: before !== undefined };
+}
+
 /** The file's text and etag, from the ledger now. */
 export function renderHistory(ledger) {
   const chat = ledger ? chatOf(ledger) : null;
@@ -79,10 +103,10 @@ export function renderHistory(ledger) {
     const empty = { manifest: null, view: { shown: 0, older: false }, entries: [] };
     return { text: `${JSON.stringify(empty, null, 2)}\n`, etag: "history-view-empty" };
   }
-  const read = sealedLedger(ledger).read(chat, { before: Number.MAX_SAFE_INTEGER, limit: VIEW_ENTRIES });
-  let entries = read.entries.slice().reverse();
-  let older = read.before !== undefined;
-  const sealed = Number.isSafeInteger(read.sealed) ? { sealed: read.sealed } : {};
+  const read = newestOf(sealedLedger(ledger), chat);
+  let entries = read.entries.reverse();
+  let older = read.older;
+  const sealed = read.sealed === null ? {} : { sealed: read.sealed };
   const textOf = (list) => `${JSON.stringify({ manifest: read.manifest, view: { shown: list.length, older, ...sealed }, entries: list }, null, 2)}\n`;
   let text = textOf(entries);
   while (encoder.encode(text).byteLength > VIEW_BYTES && entries.length > 0) {

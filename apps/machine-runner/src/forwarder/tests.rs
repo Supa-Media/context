@@ -54,6 +54,10 @@ async fn fake(answer: &'static [(&'static str, &'static str)]) -> Fake {
                     });
                     let mut r = Response::new(StreamBody::new(stream));
                     for (k, v) in answer {
+                        if *k == ":status" {
+                            *r.status_mut() = v.parse().unwrap();
+                            continue;
+                        }
                         r.headers_mut().append(*k, HeaderValue::from_static(v));
                     }
                     Ok::<_, hyper::Error>(r)
@@ -82,7 +86,7 @@ fn key() -> SigningKey {
     SigningKey::from_bytes(&[7; 32])
 }
 
-fn spec(url: &str) -> Spec {
+pub(super) fn spec(url: &str) -> Spec {
     Spec {
         machine_id: "m_test".into(),
         machine_grant: "cmg_made-up".into(),
@@ -91,6 +95,7 @@ fn spec(url: &str) -> Spec {
         run_token: "made-up-run-grant".into(),
         url: url.into(),
         hosts: vec![HOST.into(), "api.other.example".into()],
+        only: None,
         ends_at_ms: now_ms() + 60_000,
         server: false,
         sign: Arc::new(|text| key().sign(text).to_bytes()),
@@ -124,7 +129,7 @@ async fn raw(o: &Opened, text: String) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn connect(o: &Opened, to: &str) -> String {
+pub(super) fn connect(o: &Opened, to: &str) -> String {
     let word = STANDARD.encode(format!("{USER}:{}", o.password));
     format!("CONNECT {to} HTTP/1.1\r\nHost: {to}\r\nProxy-Authorization: Basic {word}\r\n\r\n")
 }
@@ -500,6 +505,52 @@ async fn this_computer_is_not_reached_by_its_network_address() {
     }
 }
 
+// Threat: "a bot sends what it read to a website its environment does not name".
+#[tokio::test]
+async fn a_network_rule_lets_only_its_websites_through() {
+    let rule = |only: Option<&[&str]>| {
+        let mut s = spec("https://mcp.context.example/machines/out");
+        s.only = only.map(|names| names.iter().map(|n| n.to_string()).collect());
+        s
+    };
+    let some = rule(Some(&["registry.example", "*.packages.example"]));
+    for (host, port, lets) in [
+        ("registry.example", 443, true),
+        ("a.packages.example", 443, true),
+        ("a.b.packages.example", 443, true),
+        ("mcp.context.example", 443, true),
+        ("registry.example", 80, false),
+        ("registry.example", 22, false),
+        ("mcp.context.example", 80, false),
+        ("packages.example", 443, false),
+        (".packages.example", 443, false),
+        ("evilpackages.example", 443, false),
+        ("a.registry.example", 443, false),
+        ("registry.example.evil.example", 443, false),
+        ("1.1.1.1", 443, false),
+    ] {
+        assert_eq!(let_through(host, port, &some), lets, "{host}:{port}");
+        assert!(let_through(host, port, &rule(None)));
+        let home = host == "mcp.context.example" && port == 443;
+        assert_eq!(let_through(host, port, &rule(Some(&[]))), home, "{host}");
+    }
+
+    // Tried: the website is there, and only the rule is in the way.
+    let website = TcpListener::bind((my_address().unwrap_or([127, 0, 0, 1].into()), 0))
+        .await
+        .unwrap();
+    let to = website.local_addr().unwrap().to_string();
+    let fake = fake(USED).await;
+    let mut s = spec(&fake.url);
+    s.only = Some(vec!["registry.example".into()]);
+    let f = open(s).await.unwrap();
+    let answer = raw(f.opened(), connect(f.opened(), &to)).await;
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+    // Its logins' websites are its own, whatever the rule says.
+    let answer = raw(f.opened(), connect(f.opened(), &format!("{HOST}:443"))).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+}
+
 // Threat: "a box on a server reaches another box, or the provider's own machines, through the forwarder".
 #[tokio::test]
 async fn a_server_reaches_no_private_address() {
@@ -550,6 +601,21 @@ async fn an_answer_that_is_not_contexts_is_never_shown_as_the_websites() {
     assert_eq!(r.status(), 502);
     assert_eq!(r.headers()["x-should-retry"], "false");
     assert_eq!(r.text().await.unwrap(), r#"{"error":"unreachable"}"#);
+}
+
+#[tokio::test]
+async fn only_a_busy_context_is_asked_again() {
+    const BUSY: &[(&str, &str)] = &[("x-context-out", "refused"), (":status", "503")];
+    const NO: &[(&str, &str)] = &[("x-context-out", "refused"), (":status", "403")];
+    for (answer, status, again) in [(BUSY, 503, true), (NO, 403, false)] {
+        let fake = fake(answer).await;
+        let f = open(spec(&fake.url)).await.unwrap();
+        fake.piece("{}");
+        let to = format!("https://{HOST}/");
+        let r = client(f.opened()).get(to).send().await.unwrap();
+        assert_eq!(r.status(), status);
+        assert_eq!(!r.headers().contains_key("x-should-retry"), again);
+    }
 }
 
 // Threat: "an assignment sends the machine's grant to somebody else's address".
@@ -619,6 +685,7 @@ async fn any_other_website_passes_through_unopened() {
     assert!(fake.seen.lock().unwrap().is_empty());
 }
 
+mod pieces;
 mod real;
 
 #[cfg(target_os = "linux")]

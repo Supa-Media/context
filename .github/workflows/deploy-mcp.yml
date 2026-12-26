@@ -336,10 +336,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
           CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+          # That the bots' GitHub App is there, and the name its commits carry: never its key, which only the gateway has.
+          BOT_GITHUB_ON: ${{ secrets.BOT_GITHUB_APP_ID != '' && secrets.BOT_GITHUB_INSTALLATION_ID != '' && secrets.BOT_GITHUB_APP_KEY != '' && 'yes' || '' }}
+          BOT_GITHUB_APP_SLUG: ${{ secrets.BOT_GITHUB_APP_SLUG }}
+          BOT_GITHUB_BOT_USER_ID: ${{ secrets.BOT_GITHUB_BOT_USER_ID }}
         run: |
           set -euo pipefail
           node scripts/workspace-store-worker.mjs config "apps/mcp/$MCP_WRANGLER_CONFIG" production
-          node scripts/workspace-store-worker.mjs deploy production --before-gateway GATEWAY_SECRET CONTROL_PLANE_URL
+          node scripts/workspace-store-worker.mjs deploy production --before-gateway GATEWAY_SECRET CONTROL_PLANE_URL '?BOT_GITHUB_ON' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID'
           node scripts/workspace-store-worker.mjs gateway "apps/mcp/$MCP_WRANGLER_CONFIG" production
 
       # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
@@ -424,7 +428,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
           CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
-        run: node scripts/workspace-store-worker.mjs deploy production GATEWAY_SECRET CONTROL_PLANE_URL
+          # That the bots' GitHub App is there, and the name its commits carry: never its key, which only the gateway has.
+          BOT_GITHUB_ON: ${{ secrets.BOT_GITHUB_APP_ID != '' && secrets.BOT_GITHUB_INSTALLATION_ID != '' && secrets.BOT_GITHUB_APP_KEY != '' && 'yes' || '' }}
+          BOT_GITHUB_APP_SLUG: ${{ secrets.BOT_GITHUB_APP_SLUG }}
+          BOT_GITHUB_BOT_USER_ID: ${{ secrets.BOT_GITHUB_BOT_USER_ID }}
+        run: node scripts/workspace-store-worker.mjs deploy production GATEWAY_SECRET CONTROL_PLANE_URL '?BOT_GITHUB_ON' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID'
 
       # Push the Worker's secrets from GitHub on every deploy, so the live
       # gateway is reproducible from this repository rather than from whatever

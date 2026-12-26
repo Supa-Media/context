@@ -42,6 +42,8 @@ const { CLAUDE_SIGN_IN, CHATGPT_SIGN_IN, ANTIGRAVITY_SIGN_IN } = botRunner;
 export const ENVIRONMENT_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
 /** Default resting window for a rate-limited environment account (matches runner FALLBACK_MS). */
 export const ENVIRONMENT_ACCOUNT_REST_MS = 3 * 60 * 60 * 1000;
+/** And for one whose account check or renewal was only told "too many requests": that passes in about a minute. */
+export const ENVIRONMENT_ACCOUNT_BUSY_MS = 60_000;
 const DEFAULT_ACCOUNT = "account-1";
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const ACCOUNT = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -419,7 +421,8 @@ const isRateLimitMessage = (message) => typeof message === "string" && /\b429\b|
 
 /**
  * Opens a healthy ChatGPT sign-in from `environment`'s pool for one run, refreshing it when it is due. Fails over to
- * the next healthy account in the pool when one cannot open; marks a 429/rate-limited account resting automatically.
+ * the next healthy account in the pool when one cannot open. A 429 here is a busy minute and says nothing about the
+ * plan, so the account rests that minute and no longer: it may be the only one every bot has.
  */
 export async function openEnvironmentCodex(store, environment, fetcher, report, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null } = {}) {
   const entries = await entriesOf(store, environment, "codex");
@@ -437,7 +440,7 @@ export async function openEnvironmentCodex(store, environment, fetcher, report, 
       return { ...opened, account, hasOtherHealthy: i < candidates.length - 1 };
     }
     if (rateLimited) {
-      await restEnvironmentAccount(store, environment, "codex", account, { now }).catch(() => null);
+      await restEnvironmentAccount(store, environment, "codex", account, { durationMs: ENVIRONMENT_ACCOUNT_BUSY_MS, now }).catch(() => null);
     }
   }
   return null;

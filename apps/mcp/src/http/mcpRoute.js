@@ -15,7 +15,7 @@ import { attachTurnTools } from "../machines/turnTools.js";
 import { askReadAhead, dropReadAhead } from "../store/readAhead.js";
 import { appOriginOf } from "../notes/appLink.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
-import { resolvePresentedSession } from "./presentedToken.js";
+import { resolveAgentSession } from "./agentSession.js";
 import { attachPinnedDoors } from "./pinnedDoors.js";
 import { attachContextOpener, namedContextsIn, onceEach, peekBody, prefetchNamedContexts } from "./contextOpener.js";
 import { hasScope, SCOPE_READ, SessionRefusal, StorageUnavailable, storeForSession } from "../session.js";
@@ -42,7 +42,7 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   // A token's session is kept ten seconds per isolate (`mcpSessions.js`), keyed on the deployment's own env; the binding
   // and every other control plane call are asked every time.
   const controlPlane = mcpControlPlane(createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") }), workerEnv);
-  const session = await mcp.step("session", () => sessionOrRefusal(request, { slug, controlPlane, origin }));
+  const session = await mcp.step("session", () => sessionOrRefusal(request, { slug, controlPlane, origin, env }));
   if (session instanceof Response) {
     const directoryPath = new URL(request.url).pathname.match(/\/mcp\/chatgpt(?:\/v2)?$/)?.[0];
     if (directoryPath && session.status === 401) {
@@ -81,7 +81,7 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   prefetchNamedContexts(session, namedContextsIn(body), openOnce);
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane, body));
   if (store instanceof Response) {
-    const refused = await mcp.step("recheck_session", () => recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin })));
+    const refused = await mcp.step("recheck_session", () => recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin, env })));
     return mcp.done(refused ?? store);
   }
   equip(mcp.watch(store), { session, env, controlPlane, ctx: countBehind(ctx), request, origin, openOnce, mcp });
@@ -119,9 +119,9 @@ export function openOtherContext(mcp, target, env, controlPlane) {
 }
 
 /** The session this request's token resolves to, or the refusal `route.js` gives every transport path. */
-async function sessionOrRefusal(request, { slug, controlPlane, origin }) {
+async function sessionOrRefusal(request, { slug, controlPlane, origin, env }) {
   try {
-    return await resolvePresentedSession(request, { path: "/mcp", slug, controlPlane });
+    return await resolveAgentSession(request, { slug, controlPlane, env });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) throw error;
     // A 403 drops the slug from its challenge, so "a context you cannot reach"

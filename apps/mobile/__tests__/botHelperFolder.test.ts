@@ -32,7 +32,9 @@ const helperNote = (folder: string, slug: string, task: string, more: Record<str
 
 /** A workspace that answers a folder read only as deep as it is asked (`withinDepth`), and can change under the page. */
 function workspace(folder: string) {
-  const notes: ListNote[] = [{ path: `${folder}/about.md`, properties: CARD }, helperNote(folder, "draft-notes", "Draft pricing notes")];
+  const beside = folder.slice(0, folder.lastIndexOf("/"));
+  const environment = { path: `${beside}/environments/web-app.md`, properties: { network: "allowlist", hosts: ["api.example.com"] } };
+  const notes: ListNote[] = [{ path: `${folder}/about.md`, properties: CARD }, environment, helperNote(folder, "draft-notes", "Draft pricing notes")];
   const listeners = new Set<() => void>();
   const source: FolderListSource = {
     load: async (at, subfolders, depth = Infinity) => {
@@ -80,6 +82,18 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
     await press(one(row));
     await settle();
     expect(strip(one("bot-chat-header").textContent)).toContain("Draft pricing notes");
+  });
+
+  // The app said "No environments yet" to a person whose environments sat one level below the page's own read (Dec 25, 2026).
+  test("its person's environments are listed, and its Environment row offers them", async () => {
+    const { container } = await open(folder, "bots");
+    expect(all("bots-environment-web-app", container)).toHaveLength(1);
+    await press(one("areas-bot-Steve Jobs", container));
+    await press(one("bot-chat-header"));
+    await settle();
+    await press(one("bot-panel-more"));
+    await press(one("bot-run-row-environment"));
+    expect(all("bot-run-environment-web-app")).toHaveLength(1);
   });
 
   test("on its own page on a phone, a helper opens its thread as a page, and Back returns to the bot", async () => {

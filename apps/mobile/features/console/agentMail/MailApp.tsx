@@ -7,11 +7,9 @@
  * one at a time. Escape closes the topmost thing.
  */
 
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Linking, ScrollView, View, type LayoutChangeEvent } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Linking, ScrollView, View } from "react-native";
 import { Text } from "../../design/components/Text";
-import { useKeyboardRoom } from "../../design/keyboardRoom";
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
 import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
@@ -27,6 +25,7 @@ import { waitingId } from "./data/outgoing";
 import type { Prompt } from "./data/prompts";
 import { pageName } from "./data/words";
 import { useDoublePress } from "./data/useDoublePress";
+import { useDoneFind } from "./data/useDoneFind";
 import { useDrafts } from "./data/useDrafts";
 import { useEscape } from "./data/useEscape";
 import { useMailAddress } from "./data/useMailAddress";
@@ -38,8 +37,11 @@ import { AskFoot, NotDone } from "./parts/AskFoot";
 import { BackKey, Waiting } from "./parts/Bits";
 import type { OpenFile } from "./parts/BotDetails";
 import { Details } from "./parts/Details";
-import { ColumnEdge } from "./parts/ColumnEdge";
-import { ACROSS_FROM, fitColumns, SPLIT_FROM, useColumns, type Column } from "./parts/columns";
+import { ACROSS_FROM, SPLIT_FROM } from "./parts/columns";
+import { useEdges } from "./parts/useEdges";
+import { usePageRoom } from "./parts/usePageRoom";
+import { rowFor, usePhoneChat } from "./parts/usePhoneChat";
+import { useFirstWays } from "./parts/FirstTime";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatHead } from "./parts/ChatHead";
 import { AsksBar, ChatBar } from "./parts/MiddleBar";
@@ -62,6 +64,7 @@ import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
+import { quietActs } from "./data/quiet";
 import { OpenTopicMenu } from "./parts/OpenTopicMenu";
 import { topicActs, useTurns } from "./parts/topicActs";
 import { usePromptAsks } from "./parts/usePromptAsks";
@@ -88,26 +91,20 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   useBotCards();
   const { store, state: held } = useMailStore(ports.api, ports.live, ports.saved, ports.me);
   const now = (ports.now ?? Date.now)();
-  const [width, setWidth] = useState(ACROSS_FROM + SPLIT_FROM);
+  const { width, root, edges, measure } = usePageRoom(compact);
   const stacked = compact || width < ACROSS_FROM;
-  /** On a phone this page is all there is, so it clears the clock and the home bar; and everywhere, the keyboard. */
-  const system = useContext(SafeAreaInsetsContext);
-  const root = useRef<View>(null);
-  const keyboard = useKeyboardRoom(root);
-  const edges = { paddingTop: compact ? (system?.top ?? 0) : 0, paddingBottom: Math.max(compact ? (system?.bottom ?? 0) : 0, keyboard) };
-  const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
-  const [first] = useState(() => showingOf(ports.address?.current ?? MAIL_HOME, compact));
-  const [view, setView] = useState<MailView>(first.view);
+  const [arrived] = useState(() => showingOf(ports.address?.current ?? MAIL_HOME, compact));
+  const [view, setView] = useState<MailView>(arrived.view);
   useEffect(() => store.show(view), [store, view]);
-  const [place, setPlace] = useState<Place>(first.place);
-  const [mode, setMode] = useState<"find" | "new" | "group" | null>(first.find === null ? null : "find");
-  const [words, setWords] = useState(first.find ?? "");
+  const [place, setPlace] = useState<Place>(arrived.place);
+  const [mode, setMode] = useState<"find" | "new" | "group" | null>(arrived.find === null ? null : "find");
+  const [words, setWords] = useState(arrived.find ?? "");
   /** Who is picked for a new group, kept while New message is open. */
   const [making, setMaking] = useState<Making>(NO_GROUP);
   const [page, setPage] = useState<PageLink | null>(null);
   /** The ask made on a page that is open, with its page, where a thread would be. */
-  const [asked, setAsked] = useState<AskedPage | null>(first.asked);
+  const [asked, setAsked] = useState<AskedPage | null>(arrived.asked);
   const prompts = usePromptAsks(ports.prompts, now);
   const closePrompt = prompts.close;
   const [info, setInfo] = useState(false);
@@ -148,6 +145,9 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const parties = group !== undefined ? groupRow!.with : place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
   const [closedShown, setClosedShown] = useClosedShown(store, chat, threads);
+  /** Done is what shows, chosen or because the open topic is one of its. */
+  const doneOn = chat !== null && (closedShown[chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true));
+  const doneFind = useDoneFind(ports.api, doneOn ? chat : null);
   /** The chat whose box for a new topic was asked for with New topic. */
   const [writing, setWriting] = useState<string | null>(null);
   const topicPicks = useTopicPicks(chat, threads?.open.rows);
@@ -356,16 +356,16 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   // A chat's topic has the middle to itself, as an email does once it is opened; a list of asks keeps its thread beside it.
   const split = !stacked && width >= SPLIT_FROM && opened && place?.kind !== "chat";
 
-  const { columns, drag, step, keep } = useColumns();
-  const fit = fitColumns(columns, width, width >= SPLIT_FROM, mode !== null);
-  const edge = (column: Column, label: string, from: "left" | "right" = "left") => (
-    <ColumnEdge label={label} width={fit[column]} from={from} onResize={(to) => drag(column, to)} onStep={(way) => step(column, fit[column], way)} onDone={keep} testID={`agent-mail-edge-${column}`} />
-  );
+  const { fit, edge } = useEdges(width, mode !== null);
+  const { first, finding: unsure } = useFirstWays(store, state, ports, prompts.count, ports.Tex === null ? undefined : texHere ? () => go({ kind: "tex" }) : shell!.openTex);
 
   // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
   const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
   const asksShown = asksNow === 0 && (state.asks.counts === null || state.updating || state.asks.failed || ports.offline) ? null : asksNow;
   const yours = new Set((state.chats.inbox.rows ?? []).filter(isYours).map((each) => each.with[0]!.id));
+  const listed = { pins: state.pins, people, onPin: store.pin.bind(store), quiet: quietActs(ports.api, store, { thread: open?.thread ?? null, leave: hide }) };
+  const openKey = inShell ? (chat ?? open?.chat ?? null) : null;
+  const chatMore = usePhoneChat(openKey === null ? null : rowFor(openKey, parties, [...state.pins, ...rows]), listed);
   const listColumn =
     mode === "group" ? (
       <NewGroup api={ports.api} me={ports.me} yours={yours} group={making} onGroup={setMaking} onBack={() => setMode("new")} onStart={(picked) => {
@@ -386,13 +386,13 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     ) : inShell ? (
       <PhoneMailList
         list={state.chats[view]}
-        pins={state.pins}
-        people={people}
         now={now}
         asks={state.asks.sections?.you ?? null}
         waiting={asksNow}
         tex={texHere ? ports.tex : null}
         status={status}
+        ways={first?.screen ?? null}
+        {...listed}
         onAsk={(ask) => {
           // Back returns to this list, wherever the thread is kept; one asked on a page returns to the asks.
           if (ask.thread !== null && ask.chat !== null) {
@@ -418,8 +418,6 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         view={view}
         onView={changeView}
         list={state.chats[view]}
-        pins={state.pins}
-        people={people}
         now={Math.floor(now / HOUR_MS) * HOUR_MS}
         open={chat}
         asksOpen={fromAsks}
@@ -432,7 +430,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onTex={() => go({ kind: "tex" })}
         onChat={(row) => openChat(row.chat, row.with)}
         onExpect={(row) => store.expect({ chat: row.chat })}
-        onPin={(row, on, section) => store.pin(row, on, section)}
+        {...listed}
+        ways={first === null || stacked ? first : { ...first, screen: null }}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}
@@ -459,9 +458,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         people={people}
         now={now}
         open={open?.thread ?? null}
-        closedShown={closedShown[place.chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true)}
+        closedShown={doneOn}
         narrow={stacked}
         picks={topicPicks}
+        find={{ ...doneFind, toggle: () => (setClosedShown({ ...closedShown, [place.chat]: true }), doneFind.toggle()) }}
         {...topicActs(store, acts, topicPicks, place.chat, turns)}
         wanted={acts.next?.ask ?? null}
         onArrived={acts.arrived}
@@ -470,9 +470,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
         onExpect={(thread) => store.expect({ thread })}
         onClosed={() => {
-          const was = closedShown[place.chat] === true;
-          setClosedShown({ ...closedShown, [place.chat]: !was });
-          if (was && open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread)) hide();
+          setClosedShown({ ...closedShown, [place.chat]: !doneOn });
+          if (doneOn && open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread)) hide();
         }}
         onRetry={() => void store.readThreads(place.chat)}
       />
@@ -487,7 +486,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const inIt = newGroupOf(chat ?? "") !== null || group?.in === true ? parties.length + 1 : group !== undefined ? parties.length : null;
   const middleBar =
     place?.kind === "chat" ? (
-      wideChat ? null : <ChatBar back={stacked ? back : null} parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} status={compact ? status : null} />
+      wideChat ? null : <ChatBar back={stacked ? back : null} parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} more={chatMore.more} muted={groupRow?.muted === true} status={compact ? status : null} />
     ) : place?.kind === "asks" ? (
       <AsksBar back={stacked ? back : null} status={compact ? status : null}>{toClosed}</AsksBar>
     ) : place?.kind === "closed" ? (
@@ -497,11 +496,12 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const topicColumn = (
     <View {...DROP_AREA} style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
       {middleBar}
-      <ScrollView style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} scrollEventThrottle={64} onScroll={(event) => {
+      <ScrollView style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => {
         if (!nearEnd(event.nativeEvent)) return;
         if (place?.kind === "asks") void store.readAsks(true);
         else if (place?.kind === "closed") void readClosed(true);
-        else if (chat !== null && threads?.open.next != null) void store.readThreads(chat, { more: true });
+        else if (!doneOn) void (chat !== null && threads?.open.next != null && store.readThreads(chat, { more: true }));
+        else if (doneFind.rows !== null) doneFind.more();
         else if (chat !== null && threads?.closed.rows != null) void store.readClosed(chat, { more: true });
       }}>
         {wideChat && place?.kind === "chat" ? <ChatHead parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} onNew={writes ? null : () => setWriting(place.chat)} /> : null}
@@ -588,6 +588,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onFull={(each) => ports.openFull(each)}
         onClose={() => (acts.markDone([open.thread], open.chat, chat), hide())}
         menu={<OpenTopicMenu ports={ports} store={store} acts={acts} turns={turns} open={open} yours={yours} onGone={hide} />}
+        chatMuted={groupRow?.muted === true}
+        foot={split && chat === open.chat ? null : <AskFoot acts={acts} chat={open.chat} />}
         offline={ports.offline}
         onUnsent={(id, what) => (what === "group" ? toggleInfo() : onUnsent(id, what))}
         onSend={waitingId(open.thread) !== null ? null : async (draft) => {
@@ -624,7 +626,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     info && draftGroup !== null ? (
       <GroupDetails title={newGroupName(draftKey!)!} parties={draftGroup.with} self={self} inIt fixed={going(draftKey!)} least={GROUP_LEAST} api={ports.api} yours={yours} onChange={changeDraft} onClose={toggleInfo} />
     ) : info && group !== undefined ? (
-      <GroupDetails title={groupRow!.title ?? namesOf(parties)} parties={parties} self={self} inIt={group.in} api={ports.api} yours={yours} onChange={(change) => store.group(groupRow!.chat, change)} onClose={toggleInfo} />
+      <GroupDetails title={groupRow!.title ?? namesOf(parties)} parties={parties} self={self} inIt={group.in} api={ports.api} yours={yours} more={chatMore.more} onChange={(change) => store.group(groupRow!.chat, change)} onClose={toggleInfo} />
     ) : info && parties.length > 0 ? (
       <Details
         parties={parties}
@@ -634,6 +636,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onParty={toPerson}
         onBotPage={bot?.page === undefined ? null : () => ports.openFull({ path: bot.page! })}
         onNote={mailNote === null ? null : () => ports.openFull({ path: mailNote })}
+        more={chatMore.more}
         onClose={toggleInfo}
       />
     ) : null;
@@ -648,7 +651,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     (place?.kind === "tex" ? (
       texPane
     ) : place === null || (allClear && threadPane === null) ? (
-      <AllClear back={stacked ? back : null} foot={<AskFoot acts={acts} chat={null} />}>{toClosed}</AllClear>
+      <AllClear back={stacked ? back : null} finding={unsure} ways={first?.screen ?? null} foot={<AskFoot acts={acts} chat={null} />}>{toClosed}</AllClear>
     ) : threadPane !== null && !split ? (
       threadPane
     ) : (
@@ -664,7 +667,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     const over = mode !== null || (place === null && follow.finding === null) ? null : filePane ?? details ?? middle;
     return (
       <View ref={root} onLayout={measure} style={[styles.page, styles.shellPage]} testID="agent-mail">
-        <PushedPage over={over === null ? null : <View style={[styles.page, styles.shellPage, edges]}>{over}<NotDone acts={acts} /></View>} onBack={stepBack}>
+        <PushedPage over={over === null ? null : <View style={[styles.page, styles.shellPage, edges]}>{over}{chatMore.foot}<NotDone acts={acts} /></View>} onBack={stepBack}>
           <View style={[styles.page, styles.shellPage, edges]}>{listColumn}<NotDone acts={acts} /></View>
         </PushedPage>
       </View>

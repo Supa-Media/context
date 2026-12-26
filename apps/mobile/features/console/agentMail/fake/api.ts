@@ -49,6 +49,11 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   let pinned: { chat: string; filed?: string }[] = [...pins.map((chat) => ({ chat })), ...Object.entries(filed).flatMap(([name, chats]) => chats.map((chat) => ({ chat, filed: name })))];
   const ears = new Set<(frame: MailFrame) => void>();
   const asked: string[] = [];
+  /** The chats and threads muted. */
+  const hushed = new Set<string>();
+  /** Those marked unread by hand, which are new though muted, until muted again. */
+  const byHand = new Set<string>();
+  const isNew = (each: FakeThread) => each.unread === true && (byHand.has(each.thread) || (!hushed.has(each.thread) && !hushed.has(each.chat)));
   const people: PeopleMap = {
     ...named,
     ...Object.fromEntries(threads.flatMap((each) => sidesOf(each.chat)).filter((id) => named[id] === undefined).map((id) => [id, { id, name: `Guest ${Number(id.replace(/\D/g, "")) + 1}`, seat: "Visitor", kind: "bot" as const }])),
@@ -84,7 +89,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     last_app: last(each).app ?? null,
     excerpt: last(each).text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*/g, "").replace(/\s+/g, " ").slice(0, 160),
     count: each.messages.length,
-    unread: each.unread === true,
+    unread: isNew(each),
+    ...(hushed.has(each.thread) ? { muted: true as const } : {}),
     closed_by: each.closed === true ? (each.closed_by ?? null) : null,
     reason: null,
   });
@@ -152,8 +158,9 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         waiting_on_you: held.some((each) => each.waiting_on === ME && !isOff(each) && each.closed !== true),
         overdue: view === "team" && late !== undefined,
         waiting_on: late?.waiting_on ?? null,
-        unread: held.some((each) => each.unread === true && each.closed !== true),
-        unread_count: held.filter((each) => each.unread === true && each.closed !== true).length,
+        ...(hushed.has(chat) ? { muted: true as const } : {}),
+        unread: held.some((each) => isNew(each) && each.closed !== true),
+        unread_count: held.filter((each) => isNew(each) && each.closed !== true).length,
       };
     });
   };
@@ -174,15 +181,15 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     const team = all.filter((each) => each.waiting_on !== ME && !mine.includes(each.waiting_on!)).map(askOf);
     return { you, directs, team, later, counts: counts(), next: null, people };
   };
-  const threadsOf = (chat: string, closed: boolean, next?: string | null) => {
+  const threadsOf = (chat: string, closed: boolean, next?: string | null, q = "") => {
     const mine = threads.filter((each) => each.chat === chat).sort(newest);
-    const cut = page(mine.filter((each) => (each.closed === true) === closed).map(rowOf), next, size);
+    const cut = page(mine.filter((each) => (each.closed === true) === closed && (q === "" || [each.topic, ...each.messages.map((message) => message.text)].some((words) => words.toLowerCase().includes(q.toLowerCase())))).map(rowOf), next, size);
     return { threads: cut.rows, next: cut.next, closed_count: mine.filter((each) => each.closed === true).length, people };
   };
   const api: MailApi = {
     chats: (view, next) => answer(`chats:${view}${next ? `:${next}` : ""}`, () => chats(view, next)),
-    threads: (chat, { closed = false, next } = {}) =>
-      answer(`threads:${chat}${closed ? ":closed" : ""}${next ? `:${next}` : ""}`, () => threadsOf(chat, closed, next)),
+    threads: (chat, { closed = false, q, next } = {}) =>
+      answer(`threads:${chat}${closed ? ":closed" : ""}${q === undefined ? "" : `:${q}`}${next ? `:${next}` : ""}`, () => threadsOf(chat, closed, next, q)),
     several: (chats) => answer(`several:${chats.join(",")}`, () => Object.fromEntries(chats.map((chat) => [chat, threadsOf(chat, false)]))),
     thread: (thread, next) =>
       answer(`thread:${thread}${next ? `:${next}` : ""}`, () => {
@@ -224,11 +231,20 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
       answer(`seen:${thread}`, () => {
         if (thread === "closed") closedSeen = when;
         const held = threads.find((each) => each.thread === thread);
+        byHand.delete(thread);
         if (held) held.unread = false;
+      }),
+    mute: ({ chat, thread }, on) =>
+      answer(`${on ? "mute" : "unmute"}:${thread ?? chat}`, () => {
+        if (on) for (const each of threads) if (thread === undefined ? each.chat === chat : each.thread === thread) byHand.delete(each.thread);
+        if (on) hushed.add(thread ?? chat);
+        else hushed.delete(thread ?? chat);
+        return null;
       }),
     unread: (thread) =>
       answer(`unread:${thread}`, () => {
         const held = threads.find((each) => each.thread === thread);
+        byHand.add(thread);
         if (held) held.unread = true;
         return null;
       }),

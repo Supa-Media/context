@@ -193,7 +193,7 @@ impl State {
 }
 
 /// Files in a run folder that hold a credential.
-pub const SECRET_FILES: &[&str] = &["grant", "mcp.json", "system.md"];
+pub const SECRET_FILES: &[&str] = &["grant", "mcp.json", "system.md", "environment.json"];
 
 /// As root, never a folder of somebody else's: a Mac's `sudo` keeps their HOME, and a link in it would have root change
 /// whatever it points at.

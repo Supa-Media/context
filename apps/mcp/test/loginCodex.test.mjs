@@ -107,12 +107,49 @@ test("a used-up plan rests until OpenAI says, and the next request is on the oth
   assert.equal(facts.accounts.find((each) => each.resting).restingUntil, w.clock.at + 7200_000);
 });
 
-test("being asked to slow down is no used-up plan", async () => {
+test("being asked to slow down is no used-up plan: the request waits and is sent again, and Codex is told after four refusals", async () => {
+  const c = chatgpt(() => Response.json({ error: { type: "rate_limit_exceeded" } }, { status: 429, headers: { "retry-after": "30" } }));
+  const { w, assign } = await started(c);
+  const waits = [];
+  const out = await w.out(assign, { ...ask, headers: { "x-openai-account-routing-override": "elsewhere" } }, { deps: { codexWait: async (ms) => waits.push(ms) } });
+  assert.deepEqual([out.status, JSON.parse(out.text).error.type, c.asked().length, waits.length], [429, "rate_limit_exceeded", 4, 3]);
+  assert.ok(waits.every((ms) => ms >= 30_000 && ms <= 40_000), `${waits}`);
+  assert.equal(c.asked()[0].headers["x-openai-account-routing-override"], undefined, "the tool never says how an account is routed");
+  assert.equal((await environmentSignInFacts(w.vault("nora"), "prod", { now: w.clock.at })).find((each) => each.harness === "codex").resting, false);
+});
+
+test("a request refused once at a busy minute is answered, whole and once", async () => {
+  const c = chatgpt((_url, _init, n) => (n === 1 ? Response.json({ error: { type: "rate_limit_exceeded" } }, { status: 429 }) : new Response("ok")));
+  const { w, assign } = await started(c);
+  const waits = [];
+  const out = await w.out(assign, ask, { deps: { codexWait: async (ms) => waits.push(ms) } });
+  assert.deepEqual([out.status, out.text, c.asked().length], [200, "ok", 2]);
+  assert.equal(c.asked()[1].body, c.asked()[0].body);
+  assert.ok(waits[0] >= 60_000 && waits[0] <= 70_000, "a minute when ChatGPT doesn't say");
+});
+
+test("an account check refused at a busy minute rests the only sign-in a minute, not hours, and the request waits for it", async () => {
+  let refusals = 1;
+  const c = chatgpt(undefined, { check: () => (refusals-- > 0 ? new Response("{}", { status: 429 }) : null) });
+  const { w, assign } = await started(c);
+  const waits = [];
+  const codexWait = async (ms) => {
+    const facts = (await environmentSignInFacts(w.vault("nora"), "prod", { now: w.clock.at })).find((each) => each.harness === "codex");
+    waits.push([facts.accounts[0].restingUntil - w.clock.at, ms]);
+    w.clock.at += ms;
+  };
+  const out = await w.out(assign, ask, { deps: { codexWait } });
+  assert.deepEqual([out.status, c.asked().length, waits.length, waits[0][0]], [200, 1, 1, 60_000]);
+  assert.ok(waits[0][1] >= 60_000 && waits[0][1] <= 70_000, `${waits}`);
+});
+
+test("a run that ends while its request waits sends nothing more", async () => {
   const c = chatgpt(() => Response.json({ error: { type: "rate_limit_exceeded" } }, { status: 429 }));
   const { w, assign } = await started(c);
-  for (let n = 1; n <= 2; n += 1) assert.equal((await w.out(assign, { ...ask, headers: { "x-openai-account-routing-override": "elsewhere" } })).status, 429);
-  assert.equal(c.asked().length, 2);
-  assert.equal(c.asked()[0].headers["x-openai-account-routing-override"], undefined, "the tool never says how an account is routed");
+  const gone = new AbortController();
+  const out = await w.out(assign, { ...ask, signal: gone.signal }, { deps: { codexWait: async () => gone.abort() } }).catch((error) => error);
+  assert.notEqual(out.status, 200);
+  assert.equal(c.asked().length, 1);
 });
 
 test("a sign-in turned away is renewed and the request sent once more, and never a third time", async () => {
@@ -152,7 +189,7 @@ test("an answer that repeats the sign-in is stopped, and one still on its way is
     ["header", () => new Response("ok", { headers: { "x-codex-account": id } }), "login_in_answer"],
   ]) {
     const named = await started(chatgpt(answer));
-    const out = await named.w.out(named.assign, ask);
+    const out = await named.w.out(named.assign, ask, { deps: { codexWait: async () => {} } });
     assert.deepEqual([out.code, `${out.text}${JSON.stringify([...out.response.headers])}`.includes(id)], [code, false], name);
     if (code === null) assert.equal(out.text, "(cut)", name);
   }

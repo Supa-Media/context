@@ -10,6 +10,7 @@ import { DotenvPaste } from "./DotenvPaste";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { SuggestionList } from "./SuggestionList";
 import { suggestSites } from "./apiHostSuggest";
+import { useApiDirectory } from "./useApiDirectory";
 import { SecretInput } from "./SecretInput";
 import { VaultFieldsEditor } from "./VaultFieldsEditor";
 import { VaultCardFields } from "./VaultCardFields";
@@ -92,6 +93,7 @@ export function VaultAddForm({
   whoCanUse?: React.ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
+  useApiDirectory();
   const [type, setType] = useState<EntryType>(initialDraft?.type ?? prefill.type);
   const [name, setName] = useState(initialDraft?.name ?? prefill.name);
   const [site, setSite] = useState(initialDraft?.site ?? prefill.site);

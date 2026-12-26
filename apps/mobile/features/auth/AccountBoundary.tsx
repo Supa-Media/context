@@ -61,7 +61,7 @@ export function AccountBoundary({ children, onReplaced }: { children: ReactNode;
   }, [last]);
 
   // Signed out with copies here and nobody named: said on the device, so it holds across a reload.
-  const owed = FIXTURE === null && startedOut && token === null && last !== null && !last.known;
+  const owed = FIXTURE === null && startedOut && token === null && last !== null && !last.known && last.unread !== true;
   useEffect(() => {
     if (owed) void rememberOwed();
   }, [owed]);

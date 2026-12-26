@@ -54,6 +54,8 @@ export type EditorStatus =
 export interface EditorState {
   status: EditorStatus;
   path: string | null;
+  /** The names this note had before, when it was renamed while open, oldest first: what tells a rename from another note. */
+  earlierPaths?: readonly string[];
   /** The text as last known on the server. What "unchanged" compares against. */
   baseline: string;
   /** What is in the textarea. */
@@ -132,6 +134,13 @@ export interface EditorState {
    * whole draft since then would be sent again (2026-09-30).
    */
   collaborationEtag?: string;
+  /** The draft is words this device's sync record holds (`collaboration/record.ts`), put back when the note opened. */
+  keptInSync?: true;
+  /**
+   * The draft is kept on this device and not on its way: sync is turning requests away (`refused`), or this person
+   * can no longer write the note (`revoked`). The save mark says so, never "Saving soon" or "Saved".
+   */
+  unsynced?: "refused" | "revoked";
   /** How the last successful save checked for conflicts. */
   conflictCheck?: ConflictCheck;
   /**
@@ -160,6 +169,8 @@ export interface EditorState {
  * lives or how it is stored. The offline hook builds one of these.
  */
 export interface RestoredDraft {
+  /** What was on screen here when a rename's reread was asked for. Typing since then is newer (`typedSince`). */
+  typedHere?: true;
   text: string;
   /**
    * Where this draft got to. `dirty` was typed and never saved; `queued` is
@@ -176,6 +187,8 @@ export interface RestoredDraft {
    * `undefined` for a restore that is not a conflict.
    */
   baseEtag?: string | null;
+  /** The text came from this device's sync record, which is what sends it. */
+  keptInSync?: true;
 }
 
 export const emptyEditor: EditorState = {
@@ -240,6 +253,7 @@ export type EditorAction =
       etag: string | null;
       status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
+    unsynced?: "refused" | "revoked";
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
     }
@@ -257,6 +271,11 @@ export type EditorAction =
   | { type: "saveTimedOut" }
   /** The person chose "use theirs" after a conflict. */
   | { type: "reloaded"; note: OpenNote }
+  /**
+   * The current version arrived behind a copy shown early. Words waiting to sync, or already synced from here,
+   * stay on screen and it goes underneath them; otherwise this is `reloaded`.
+   */
+  | { type: "arrived"; note: OpenNote }
   /** The bucket answered (or could not) for a copy shown early; the copy is now plainly a copy. */
   | { type: "checked"; path: string }
   /** The person chose "keep mine" — rebase the draft onto the current etag. */
@@ -318,9 +337,22 @@ export function isManifestReadOnly(state: Pick<EditorState, "readOnly" | "heldCo
   return state.readOnly && state.heldCopy !== true;
 }
 
+/**
+ * Typing in a note renamed while open, which its reread under the new name must not drop. The reread reads what is on
+ * screen from the last draw, and a letter typed since is only here: it stayed on screen and was never saved (SUPA-442).
+ */
+function typedSince(state: EditorState, { note, restored }: Extract<EditorAction, { type: "opened" }>): RestoredDraft | undefined {
+  if (state.path !== note.path || state.earlierPaths === undefined || state.status !== "dirty") return undefined;
+  if (state.collaborationEtag !== undefined || note.readOnly || note.encrypted === true) return undefined;
+  if (restored !== undefined && restored.typedHere !== true) return undefined;
+  return state.draft === state.baseline || state.draft === note.text ? undefined : { text: state.draft, status: "dirty" };
+}
+
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "opened": {
+      const typed = typedSince(state, action);
+      if (typed !== undefined) return editorReducer(state, { ...action, restored: typed });
       const opened: EditorState = {
         status: "clean",
         path: action.note.path,
@@ -339,6 +371,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...(action.note.heldCopy === true ? { heldCopy: true } : {}),
         // Read again at the name it has now (its first rename does that), it is still the note made here.
         ...(action.unsent === true || (state.madeHere === true && state.path === action.note.path) ? { madeHere: true as const } : {}),
+        // Read again under the same name, it is still the note that was renamed here.
+        ...(state.earlierPaths !== undefined && state.path === action.note.path ? { earlierPaths: state.earlierPaths } : {}),
         message: action.notice,
       };
       if (action.restored === undefined) return opened;
@@ -355,6 +389,23 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         message: action.restored.message ?? action.notice,
         conflictEtag: action.restored.conflictEtag,
         draftBase: action.restored.baseEtag,
+        ...(action.restored.keptInSync === true ? { keptInSync: true as const } : {}),
+      };
+    }
+
+    case "arrived": {
+      const fresh = editorReducer(state, { type: "reloaded", note: action.note });
+      if (state.path !== action.note.path) return state;
+      if (action.note.encrypted === true || (state.status !== "dirty" && state.status !== "saved")) return fresh;
+      return {
+        ...fresh,
+        status: state.status,
+        draft: state.draft,
+        ...(state.status === "saved" ? { baseline: state.baseline, etag: state.etag } : {}),
+        draftBase: state.draftBase,
+        collaborationEtag: state.collaborationEtag,
+        keptInSync: state.keptInSync,
+        unsynced: state.unsynced,
       };
     }
 
@@ -378,7 +429,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, checking: undefined };
 
     case "renamed":
-      return state.path === action.from ? { ...state, path: action.to } : state;
+      return state.path === action.from ? { ...state, path: action.to, earlierPaths: [...(state.earlierPaths ?? []), action.from] } : state;
 
     case "closed":
       return emptyEditor;
@@ -419,10 +470,17 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "collaboration":
       // The room is off while a conflict is open; an update already on its way
       // when the conflict began is not an answer to it (see `externalWrite`).
-      if (state.path === null || state.readOnly || state.status === "conflict") return state;
+      // A held copy is read-only to typing only: what the device keeps for the note still shows in it.
+      if (state.path === null || (state.readOnly && state.heldCopy !== true) || state.status === "conflict") return state;
       return {
         ...state,
         draft: action.text,
+        unsynced: action.unsynced,
+        // Words that have not reached the server are an edit, so a server read landing late never replaces them.
+        ...((action.pending > 0 || action.recovery !== undefined) && action.text !== state.baseline &&
+        (state.status === "clean" || state.status === "saved")
+          ? { status: "dirty" as const }
+          : {}),
         ...(action.etag?.startsWith("c2.") ? { collaborationEtag: action.etag } : {}),
         ...(action.status === "saved" && action.pending === 0
           ? {
@@ -431,6 +489,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
               status: "saved" as const,
               fromCache: undefined,
               message: undefined,
+              keptInSync: undefined,
             }
           : {}),
       };
