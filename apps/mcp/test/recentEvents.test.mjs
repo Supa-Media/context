@@ -3,7 +3,8 @@
 // 2026-12-26). Fake values only.
 //
 // Sabotage, confirmed: `holds` answering true fails "a log that was put back"; `keep` ignored fails "only what is asked
-// for"; `slice(-max)` turned to `slice(0, max)` fails "the newest are kept".
+// for"; `slice(over)` turned to `slice(0, max)` fails "the newest are kept";
+// `dropped` cleared once fewer than `max` are held fails "it goes on saying so".
 import test from "node:test";
 import assert from "node:assert/strict";
 import { recentEvents } from "../src/workspaceStore/recentEvents.js";
@@ -82,6 +83,20 @@ test("past the most it holds, the newest are kept and it says so", () => {
   for (const name of ["a", "b", "c", "d"]) w.add(NOW, name);
   assert.deepEqual(w.names(), ["b", "c", "d"]);
   assert.equal(w.dropped(), true);
+});
+
+test("it goes on saying so while anything it let go of is still in the window, whatever leaves first", () => {
+  const w = world({ max: 3 });
+  // Written out of time order: the one let go is dated after one that is kept.
+  w.add(NOW, "let go");
+  w.add(NOW - 6 * DAY, "old");
+  w.add(NOW + 1, "c");
+  w.add(NOW + 2, "d");
+  assert.deepEqual(w.names(NOW + 2), ["old", "c", "d"]);
+  assert.deepEqual(w.names(NOW + 2 * DAY), ["c", "d"]);
+  assert.equal(w.dropped(NOW + 2 * DAY), true, "fewer than the most are held, and one of the window is still missing");
+  assert.equal(w.dropped(NOW + 7 * DAY), true, "the window's first moment is in it");
+  assert.equal(w.dropped(NOW + 7 * DAY + 1), false);
 });
 
 test("a log that was put back to an earlier copy, or a write that was undone, is read again", () => {

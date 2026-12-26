@@ -40,7 +40,7 @@ export function recentEvents(sql, { table, columns, span, keep = () => true, max
     // The first row of the window by `seq`. A row can be dated before the one written ahead of it, so not by `at`.
     const first = all(sql.exec(`SELECT MIN(seq) AS seq FROM ${table} WHERE at >= ?`, since))[0]?.seq;
     const before = all(sql.exec(`SELECT seq, at FROM ${table} WHERE seq < ? ORDER BY seq DESC LIMIT 1`, first ?? Number.MAX_SAFE_INTEGER))[0];
-    held = { since, trimmed: since, last: Number(before?.seq ?? 0), lastAt: Number(before?.at ?? 0), events: [], words: new Map(), dropped: false };
+    held = { since, trimmed: since, last: Number(before?.seq ?? 0), lastAt: Number(before?.at ?? 0), events: [], words: new Map(), newestDropped: null };
   }
 
   function catchUp() {
@@ -60,8 +60,10 @@ export function recentEvents(sql, { table, columns, span, keep = () => true, max
         held.events.push(event);
       }
       if (held.events.length > max) {
-        held.events = held.events.slice(-max);
-        held.dropped = true;
+        // Rows can be out of time order, so the flag lasts until the newest one let go has left the window.
+        const over = held.events.length - max;
+        for (const event of held.events.slice(0, over)) held.newestDropped = Math.max(held.newestDropped ?? event.at, event.at);
+        held.events = held.events.slice(over);
       }
       if (rows.length < PAGE) return;
     }
@@ -71,7 +73,6 @@ export function recentEvents(sql, { table, columns, span, keep = () => true, max
   function trim(since) {
     held.events = held.events.filter((event) => event.at >= since);
     held.since = held.trimmed = since;
-    if (held.events.length < max) held.dropped = false;
     held.words = new Map();
     for (const event of held.events) for (const value of Object.values(event)) if (typeof value === "string") held.words.set(value, value);
   }
@@ -82,7 +83,7 @@ export function recentEvents(sql, { table, columns, span, keep = () => true, max
       if (held === null || since < held.since || !holds()) start(since);
       catchUp();
       if (since - held.trimmed >= TRIM_MS) trim(since);
-      return { events: held.events, since, dropped: held.dropped };
+      return { events: held.events, since, dropped: held.newestDropped !== null && held.newestDropped >= since };
     },
   };
 }
