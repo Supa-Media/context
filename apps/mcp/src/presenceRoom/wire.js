@@ -62,3 +62,4 @@ export function markSamePerson(members, sockets, accountKey) {
   }
   return members.map((member) => (mine.has(member.id) ? { ...member, me: true } : member));
 }
+// Preview baseline for a comparison test. Never to be merged.
