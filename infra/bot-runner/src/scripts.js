@@ -235,6 +235,8 @@ export function runEnvOf(run, extra, worker) {
     HELPER_MEMORY_LIMIT: restartRetryOf(worker?.HELPER_MEMORY_LIMIT),
     // Whether a coordinator's threads may message each other (`threadMessages.mjs`), on unless "0" or "off".
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
+    // Whether a coordinator's turn is told of a person who writes during it (`midTurnPeople.mjs`), on unless "0" or "off".
+    MID_TURN_PEOPLE: restartRetryOf(worker?.MID_TURN_PEOPLE),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
