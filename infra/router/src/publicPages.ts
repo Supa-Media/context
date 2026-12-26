@@ -354,15 +354,15 @@ export const FAQ_ENTRIES: readonly FaqEntry[] = [
   },
   {
     "question": "How is Context different from memory built into one AI assistant?",
-    "answer": "Memory built into an assistant stays within that assistant. Context keeps plain Markdown notes that connected clients, such as Claude, Claude Code, ChatGPT (on plans that allow custom servers), Codex and Cursor, can read and write when permitted."
+    "answer": "Memory held only inside an assistant is separate from shared notes. Context keeps plain Markdown notes that connected clients, such as Claude, Claude Code, ChatGPT (on plans that allow custom servers), Codex and Grok Build (formerly Cursor), can read and write when permitted."
   },
   {
     "question": "Which AI tools can connect to Context?",
-    "answer": "Clients supporting remote MCP over streamable HTTP and OAuth. The guides cover Claude and Claude Code, ChatGPT, Codex CLI and Grok Bot, and Cursor is another client that can connect. For ChatGPT, OpenAI lists full custom MCP connections on ChatGPT web for Business and Enterprise/Edu; a workspace admin or owner can create them, and Enterprise/Edu admins can authorize selected members."
+    "answer": "Clients supporting remote MCP over streamable HTTP and OAuth. The guides cover Claude and Claude Code, ChatGPT, Codex CLI and Grok Bot, and Grok Build (formerly Cursor) is another client that can connect. For ChatGPT, OpenAI lists full custom MCP connections on ChatGPT web for Business and Enterprise/Edu; a workspace admin or owner can create them, and Enterprise/Edu admins can authorize selected members."
   },
   {
     "question": "How do I connect an AI tool to Context?",
-    "answer": "Add a remote MCP server at https://mcp.context.lc/mcp and sign in with OAuth. There is no API key, client id, or client secret to paste, and no request header to set; the client registers itself during sign-in. In Claude: Customize, then Connectors, then add a custom connector with that URL, OAuth, Automatic registration. In Claude Code: claude mcp add --transport http context https://mcp.context.lc/mcp, then /mcp to sign in."
+    "answer": "Add a remote MCP server at https://mcp.context.lc/mcp and sign in with OAuth. Depending on the client and connection, it registers itself during sign-in, with no API key, client id, or client secret to paste and no request header to set. In Claude: Customize, then Connectors, then add a custom connector with that URL, OAuth, Automatic registration. In Claude Code: claude mcp add --transport http context https://mcp.context.lc/mcp, then /mcp to sign in."
   },
   {
     "question": "Does Context cost anything?",
@@ -382,7 +382,7 @@ export const FAQ_ENTRIES: readonly FaqEntry[] = [
   },
   {
     "question": "Who can see my notes?",
-    "answer": "Each note and folder is private (owners only), shared with the workspace's team, or shared with named people. A connection is subject to your workspace permissions and the access you grant it. When you approve a client you choose whether it may read notes you marked private, and you can revoke it later in Context's settings."
+    "answer": "Each note and folder is private (owners only), shared with the workspace's team, or shared with named people. A connection is subject to your workspace permissions and the access you grant it. Depending on the client and connection, you choose when you approve it whether it may read notes you marked private. You can revoke it later in Context's settings."
   },
   {
     "question": "What roles can people have in a workspace?",
@@ -394,7 +394,7 @@ export const FAQ_ENTRIES: readonly FaqEntry[] = [
   },
   {
     "question": "Is Context open source? Can I self-host it?",
-    "answer": "The source code is public on GitHub under the AGPL-3.0 license; a few parts, including the plugin and command-line tool, are MIT. The gateway can be self-hosted."
+    "answer": "The source code is public on GitHub under AGPL-3.0 or later; a few parts, including the plugin and command-line tool, are MIT. The gateway can be self-hosted."
   }
 ];
 

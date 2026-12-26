@@ -150,7 +150,7 @@ nav: 5
 
 # Open source
 
-Context is open source under AGPL-3.0; the plugin and command-line tool are MIT licensed. The source is on GitHub.
+Context is open source under AGPL-3.0 or later; the plugin and command-line tool are MIT licensed. The source is on GitHub.
 
 You can run the whole thing yourself, pointed at your own bucket, without us.
 

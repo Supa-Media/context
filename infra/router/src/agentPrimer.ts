@@ -99,7 +99,7 @@ How each layer uses Context:
 
 - [llms.txt](${GUIDE_ORIGIN}/llms.txt): the short index
 - [llms-full.txt](${GUIDE_ORIGIN}/llms-full.txt): this page and every setup guide in one file
-- [Source code](https://github.com/Supa-Media/context): public under AGPL-3.0; the plugin and command-line tool are MIT licensed, and the gateway can be self-hosted
+- [Source code](https://github.com/Supa-Media/context): public under AGPL-3.0 or later; the plugin and command-line tool are MIT licensed, and the gateway can be self-hosted
 `;
 
 /**
