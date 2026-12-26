@@ -491,6 +491,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
 - [On a server, every run is in a box of its own](./app-and-console/server-boxes.md) (2026-12-25)
 - [An environment's logins on its person's own computer](./app-and-console/computer-logins.md) (2026-12-25)
+- [An environment is the workspace's to use, logins included](./app-and-console/workspace-environments.md) (2026-12-26)
 - [A run uses a login its computer never holds](./app-and-console/login-forwarder.md) (2026-12-25)
 - [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
 - [Runners say what they can do, and threads go where they fit](./app-and-console/runners.md) (2026-12-24)

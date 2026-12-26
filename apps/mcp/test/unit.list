@@ -898,3 +898,4 @@ test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
 test/checkInChatgpt.test.mjs
 test/serverForAllTurns.test.mjs
+test/workspaceEnvironments.test.mjs

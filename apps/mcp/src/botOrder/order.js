@@ -30,8 +30,9 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { openNote } from "../tools/notes/setArea.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { PROVIDERS, providerSteps, savedLogins } from "./chain.js";
+import { withPayer } from "../botRunner/workspaceEnvironments.js";
 
-const { cardEnvironment, validName } = botEnvironment;
+const { cardEnvironment, environmentRef } = botEnvironment;
 const { fallbacksOf, runSettings, runsOnCloudflare, sharesAccounts } = botRunner;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -52,7 +53,7 @@ export const isOrderAsk = (ask) => ask !== null && typeof ask === "object" && (a
 export function validOrderAsk(ask) {
   const allowed = ask.op === "order" ? ["op", "bot", "environment"] : ["op", "bot", "backups", "revision"];
   if (Object.keys(ask).some((key) => !allowed.includes(key)) || typeof ask.bot !== "string" || !BOT.test(ask.bot)) return false;
-  if (ask.op === "order") return ask.environment === undefined || ask.environment === null || (typeof ask.environment === "string" && validName(ask.environment));
+  if (ask.op === "order") return ask.environment === undefined || ask.environment === null || (typeof ask.environment === "string" && environmentRef(ask.environment) !== null);
   return typeof ask.revision === "string" && ask.revision !== "" && ask.revision.length <= 512 &&
     Array.isArray(ask.backups) && ask.backups.length < IDS.length && ask.backups.every((id) => IDS.includes(id)) && new Set(ask.backups).size === ask.backups.length;
 }
@@ -97,9 +98,12 @@ function notOrdered(props) {
   return null;
 }
 
-/** The whole answer to `order`, for a card's `props` on `environment`. */
-async function orderOf({ props, bot, store, env, session, environment }) {
-  const logins = await savedLogins(store, bot, environment);
+/** The whole answer to `order`, for the card at `path` with `props`, on `environment`. */
+async function orderOf({ props, path, bot, store, env, session, environment }) {
+  const { name = null } = environmentRef(environment) ?? {};
+  // Another member's (`workspaceEnvironments.js`): theirs are the logins it counts, and none once they have left.
+  const whose = name === null ? null : await withPayer({ name }, path, environment, { env, store });
+  const logins = await savedLogins(store, bot, whose === null ? null : name, whose?.payer);
   const main = byHarness(runSettings(props).harness);
   const read = (each) => providerSteps({ props: each, bot, logins, environment, env, session });
   const now = await read(props);
@@ -162,7 +166,7 @@ export async function orderAct(ask, store, session, env, { consoleDoor = false }
   if (["belongs_to", "mail_name"].some((key) => (props[key] ?? null) !== (card.props[key] ?? null))) return stale();
   const why = notOrdered(props);
   if (why !== null) return refused(why);
-  const read = (each, environment) => orderOf({ props: each, bot: ask.bot, store, env, session, environment }).catch(() => null);
+  const read = (each, environment) => orderOf({ props: each, path: card.path, bot: ask.bot, store, env, session, environment }).catch(() => null);
 
   if (!saving) {
     const order = await read(props, ask.environment === undefined ? environmentIn(props, env) : environmentSignInsOn(env) ? ask.environment : null);

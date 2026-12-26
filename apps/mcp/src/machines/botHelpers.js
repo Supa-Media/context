@@ -25,6 +25,7 @@ import { bindRetried, openForBot } from "../botRunner/gate.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { boxedSystem, boxOf } from "../botRunner/boxEnvironment.js";
 import { loginsFor, readForLogins } from "../botRunner/computerLogins.js";
+import { keyOf } from "../botRunner/workspaceEnvironments.js";
 import { gitIdentityOf } from "../botRunner/github.js";
 import { COMPUTER_TOOLS, environmentNeedsSecrets, githubWords } from "../botRunner/machineRunGate.js";
 import { asPerson, botOfRun, helperComputerOf, texBotCard } from "../botRunner/texBotCard.js";
@@ -119,7 +120,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   if (found.card === undefined) return refused(WHY[found.why] ?? "unread");
   let { card } = found;
   // As for a run of the bot itself: all of it is read from the words its person approves, and never less fencing than they wrote.
-  const read = await readForLogins(card, { store: as, session, env, readNote }).catch(() => ({ skip: "unread" }));
+  const read = await readForLogins(card, { store: as, session, env, readNote, callWorkspace: deps.callWorkspace }).catch(() => ({ skip: "unread" }));
   if (read.skip) return refused("environment");
   const { version, wide, environment } = read;
   card = { ...card, props: read.props };
@@ -138,7 +139,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     logins = await loginsFor(as, environment, env, { list: deps.listVault ?? listMeta }).catch(() => undefined);
     if (logins === undefined) return refused("vaultUnread");
   }
-  const whole = { version, wide, environment: environment?.name ?? null, logins: logins !== null };
+  const whole = { version, wide, environment: keyOf(environment), logins: logins !== null };
 
   const bot = { ownerId: session.actorUserId, name };
   const machineId = turn || body.machineId === undefined || body.machineId === ANY ? chosen : body.machineId;
@@ -180,7 +181,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     place: machineId === ANY ? () => anyOwn(body, { env, workspaceId, bot, dedicated: needs, whole, turn }) : async () => machineId,
     kept,
     mint: ({ long }) => helperGrant({ env, session, controlPlane, card, owner: card.owner.replace(/^@/, ""), bot: name, long }, deps),
-    fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, ...boxed, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { owner: card.owner.replace(/^@/, ""), repos: environment.repos ?? [] } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
+    fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, ...boxed, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { owner: card.owner.replace(/^@/, ""), repos: environment.repos ?? [], ...(environment.payer ? { payer: environment.payer } : {}) } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
     shown: (code) => (HIDDEN.has(code) ? "unknown_machine" : code),
   });
 }
