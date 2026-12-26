@@ -1,9 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { ScrollView, View } from "react-native";
-import { PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
-import { Text } from "../../../design/components/Text";
-import { radii } from "../../../design/tokens";
+import { ListGroup, ListRow } from "../../../design/components/ListRow";
 import { useThemedStyles } from "../../../design/theme";
 import type { FileBrowser } from "../browser";
 import { ActivityList } from "../../activity/ActivityList";
@@ -71,22 +69,26 @@ export function ExplorerFootLists({
               }}
             />
           </ScrollView>
-          <PressRow
-            accessibilityLabel="Open the whole history as a note"
-            onPress={() => {
-              setActivityOpen(null);
-              activity.markSeen();
-              files.select(ACTIVITY_PATH);
-            }}
-            radius={radii.sm}
-            style={styles.activityFoot}
-            hoverStyle={styles.matchHover}
-          >
-            <Text variant="treeMeta" style={styles.footGrow}>
-              Open the whole history
-            </Text>
-            <Icon name="chevronRight" size={11} />
-          </PressRow>
+          {/* The way on to the whole history is a row of the same list, under its own line. */}
+          <View style={styles.activityFoot}>
+            <ListGroup>
+              <ListRow
+                icon="clock"
+                title="Open the whole history"
+                label="Open the whole history as a note"
+                side={<Icon name="chevronRight" size={16} />}
+                oneLine
+                onPress={() => {
+                  setActivityOpen(null);
+                  activity.markSeen();
+                  files.select(ACTIVITY_PATH);
+                  requestAnimationFrame(() => {
+                    document.querySelector<HTMLElement>('[data-testid="explorer-activity"]')?.focus();
+                  });
+                }}
+              />
+            </ListGroup>
+          </View>
         </View>
       ) : null}
 
