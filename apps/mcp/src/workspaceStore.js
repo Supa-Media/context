@@ -47,7 +47,7 @@ import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { orgChartFacts, seatsFromNotes } from "./workspaceStore/orgChart.js";
+import { orgChartFacts, orgSaved, seatsFromNotes } from "./workspaceStore/orgChart.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
@@ -215,11 +215,13 @@ export class WorkspaceStore {
     const objects = texObjects(sql, {
       together: allOrNone(this.state.storage),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
-      onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key), this.store?.grepBuild?.saved([key])),
+      onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key), this.store?.grepBuild?.saved([key]), orgSaved(sql)),
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
+        // First, so who holds a position is already right for everything told of this save (`workspaceStore/orgTables.js`).
+        orgSaved(sql);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);
@@ -645,6 +647,7 @@ export class WorkspaceStore {
     this.store.onTreeChange = (change) => {
       // First, so a watcher below that throws cannot leave a change out of it.
       rows.treeLog.noticed(change);
+      orgSaved(sql);
       tree.changed(change);
       store.grepBuild?.saved(change?.paths ?? (change?.rules ? [] : null));
       if (change?.rules) store.grepBuild?.rulesChanged();

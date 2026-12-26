@@ -4,8 +4,8 @@
 // `scripts/check-do-sqlite-scans.mjs` passed too: it finds a new full scan, not an old one run more often. This counts
 // what a whole request reads, so either fails here. Fake values only.
 //
-// The sizes matter: 172 projects of which 40 have nobody, 30 bots of 4 people, 1,200 asks in mail, 24,000 notes and
-// 16,000 access rows. Each request is measured right after a note is saved, as it would be in a busy workspace.
+// The sizes matter: 172 projects of which 40 have nobody, 30 bots of 4 people, 400 areas, 1,200 asks in
+// mail, 24,000 notes and 16,000 access rows. Each request is measured right after a note is saved, as it would be in a busy workspace.
 //
 // Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, alarms and open sockets.
 // `context_calls` counts those in production.
@@ -14,7 +14,8 @@
 // lines, 40,000 lines of asks and a check-in every five minutes. It read 73,000 rows a refresh and a replay 582,000
 // before (SUPA-460, SUPA-474) (Seyi, 2026-12-26: "make sure you arent blowing up the DO").
 //
-// Sabotage, confirmed: `readers` in `projectLadder.js` keyed by the bot, not its person, fails "a bot checks in".
+// Sabotage, confirmed: `readers` in `projectLadder.js` keyed by the bot, not its person, fails "a bot checks in". Reading the org
+// chart from its notes each time (`orgTables.js`) fails "a bot checks in, nothing looked up once" and "the list of asks".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -31,8 +32,9 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * statements that read most. Raise one only with the reason, in the same pull request; lower it when a request gets cheaper.
  */
 const MOST_ROWS = {
-  "a bot checks in": 90_000,
-  "what waits for a bot": 1_200,
+  "a bot checks in": 88_000,
+  "a bot checks in, nothing looked up once": 90_000,
+  "what waits for a bot": 1_000,
   "opening the workspace": 50,
   "opening a note": 50,
   "opening a folder": 500,
@@ -42,10 +44,10 @@ const MOST_ROWS = {
   "one note's facts": 50,
   "the lifecycle check": 50,
   "a search": 1_000,
-  "the bots page": 1_200,
+  "the bots page": 1_000,
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
   "the bots' work log": 13_000,
-  "the list of asks": 12_500,
+  "the list of asks": 11_000,
   "the live office": 9_000,
   "the live office, the week counted again": 33_000,
   "the office replayed, the last day": 22_000,
@@ -60,7 +62,7 @@ import { logCheck } from "./src/workspaceStore/botCheckLog.js";
 import { indexPositionLine } from "./src/workspaceStore/positionMail.js";
 import { commentPings } from "./src/workspaceStore/commentPings.js";
 
-const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
+const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, AREAS = 400, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
 const DAY = 86_400_000, OFFICE_DAYS = 30, BOT_LINES = 45_000, ASK_LINES = 40_000;
 let seen = null, later = 0;
 const over = (target, own) => new Proxy(target, {
@@ -87,6 +89,8 @@ export class WorkspaceStore extends Real {
     const who = { scope: "team", groups: [], audience: "member", userId: "acct-p0" };
     const requests = {
       "a bot checks in": () => client.botsCheck({ bot: "bot0", once: true, work: true, ...who }),
+      // As production runs it while flag \`mcp.orient-check-once\` is off: whatever it asks for twice, it looks up twice.
+      "a bot checks in, nothing looked up once": () => client.botsCheck({ bot: "bot0", work: true, ...who }),
       "what waits for a bot": () => client.mail.waiting({ bot: "bot0", ...who }),
       "opening the workspace": () => client.open("acct-p0"),
       "opening a note": () => client.rows.lookup({ paths: ["projects/p3/about.md"], withBody: true, ...who }),
@@ -211,6 +215,8 @@ export class WorkspaceStore extends Real {
     const notes = (folder, count) => sql.exec(many + "INSERT INTO ws_rows (id, note_id, path, kind, storage_key, etag, size, uploaded, at) SELECT ? || x, ? || x, ? || x || '.md', 'file', 'notes/' || ? || x || '.md', 'e', 1, 1, 1 FROM n", count, folder, folder, folder, folder);
     notes("projects/p0/n", PROJECT_FILES);
     notes("notes/n", NOTES);
+    // More areas, each with a page the org chart is read from.
+    sql.exec(many + "INSERT INTO ws_rows (id, note_id, path, kind, storage_key, etag, size, uploaded, at) SELECT 'area' || x, 'area' || x, 'areas/a' || x || '/about.md', 'file', 'notes/area' || x || '.md', 'e', 1, 1, 1 FROM n", AREAS);
     // What each bot read and answered over the last year, none of it recent.
     sql.exec(many + "INSERT INTO ws_bot_events (bot, event, note_key, note, at) SELECT 'bot' || (x % ?), CASE x % 2 WHEN 0 THEN 'read' ELSE 'answered' END, 'notes/n' || x || '.md', 'notes/n' || x || '.md', ? + x FROM n", OLD_EVENTS, BOTS, Date.now() - 200 * 86_400_000);
     sql.exec(many + "INSERT INTO ws_access (token, kind, path, base, grantees) SELECT 'notes/n' || x, 'file', 'notes/n' || x || '.md', 'team', '[]' FROM n", ACCESS_ROWS);

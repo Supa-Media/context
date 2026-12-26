@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
+import { WAITS_ON, WHICH } from "./blockers.mjs";
 const actions = [
   "overview",
   "refresh",
@@ -15,7 +16,7 @@ const actions = [
   "retry",
   "wait",
 ];
-export function argsOf({ action, keys = [], evidence, owner, condition, deadline, reference, offset = 0 }) {
+export function argsOf({ action, keys = [], evidence, waits_on, which, deadline, reference, offset = 0 }) {
   if (
     !actions.includes(action) ||
     !Array.isArray(keys) ||
@@ -33,8 +34,8 @@ export function argsOf({ action, keys = [], evidence, owner, condition, deadline
     throw Error();
   if (action === "claim" && keys.length) return [action, ...keys];
   if (action === "blocked" && keys.length === 1 &&
-      [owner, condition, deadline, reference].every(v => typeof v === "string" && v.trim() && v.length <= 2048))
-    return [action, keys[0], owner, condition, deadline, reference];
+      [waits_on, which, deadline, reference].every(v => typeof v === "string" && v.trim() && v.length <= 2048))
+    return [action, keys[0], waits_on, which, deadline, reference];
   if (
     ["verified", "retry"].includes(action) &&
     keys.length === 1 &&
@@ -60,8 +61,8 @@ const tool = {
       action: { type: "string", enum: actions },
       keys: { type: "array", items: { type: "string" } },
       evidence: { type: "string" },
-      owner: { type: "string" },
-      condition: { type: "string" },
+      waits_on: { type: "string", enum: [...WAITS_ON], description: "For blocked: what it waits on. If it is none of these, it isn't blocked." },
+      which: { type: "string", description: "For blocked: which one. " + WHICH },
       deadline: { type: "string" },
       reference: { type: "string" },
       offset: { type: "integer", minimum: 0 },

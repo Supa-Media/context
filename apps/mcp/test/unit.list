@@ -754,6 +754,7 @@ test/decisionDelegation.test.mjs
 test/authorityBinding.test.mjs
 test/organizationFiles.test.mjs
 test/orgChartFromNotes.test.mjs
+test/orgTables.test.mjs
 test/positionActorLinks.test.mjs
 test/positionPaths.test.mjs
 test/organizationPermission.test.mjs
@@ -879,3 +880,4 @@ test/loginCodex.test.mjs
 test/loginGithub.test.mjs
 test/settledReplies.test.mjs
 test/searchSplitFoundation.test.mjs
+test/searchStoreShadow.test.mjs

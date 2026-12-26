@@ -109,7 +109,7 @@ for (const [name, adapter] of Object.entries(harnesses)) {
               "sudo -n -u agy /usr/local/bin/agy-run",
               "node " + dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
+        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(
@@ -216,7 +216,7 @@ for (const [name, adapter] of Object.entries(harnesses))
               "sudo -n -u agy /usr/local/bin/agy-run",
               "node " + dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
+        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(
