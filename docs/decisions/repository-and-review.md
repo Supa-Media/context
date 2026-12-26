@@ -453,8 +453,10 @@ the time in the slowest tenth of pull requests that week.
   ask. An author who still has something to do first says so in the ask.
 - **Whoever gives the last required approval marks the pull request ready**
   within 15 minutes. Last means every yes it needs is in, a person's or
-  product's included, and each one names the commit that is the head now. An
-  approval of an older commit doesn't count. Read the head, the description
+  product's included. Code needs one bot that didn't write it, never two, and
+  its approval survives an update from main unless fixing a conflict changed
+  the change's own lines (decided by the owner, 2026-12-25). Any other new
+  commit needs that one reviewer again. Read the head, the description
   and the thread again just before, because marking it ready can merge it
   within seconds. Then run
   `gh pr merge <n> --auto --squash --match-head-commit <sha>`: the workflow
@@ -473,8 +475,15 @@ the time in the slowest tenth of pull requests that week.
 - **With no approval needed,** the author marks it ready within 15 minutes of
   finishing.
 - **Auto-merge does not stay on one commit.** An author who pushes again first
-  turns auto-merge off, makes it a draft and says so in the thread. The new
-  commit needs every approval again.
+  turns auto-merge off, makes it a draft and says so in the thread. The one
+  reviewer looks at what changed; an update from main keeps the approval.
+- **No merge turns** (decided by the owner, 2026-12-26). Nobody names a turn,
+  a slot or a place in line, and a production reading doesn't reserve an hour:
+  approved, green and unheld means merge. Only a live outage may pause merges,
+  until it ends. A change that needs another one in first still waits for it.
+  What this gives up: when several changes land in one reading, a worse number
+  has to be traced among them. Turns cost more, because approved changes sat
+  for hours, went stale and had to be approved again.
 
 This adds no approval: which changes need one is decided elsewhere
 ([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
@@ -561,12 +570,11 @@ one repository and is a single line, with no two branches on the same layer.
    branch: `gh pr create --draft --base <lower-branch>`.
 3. Link them, listed from bottom to top:
    `gh api -X POST repos/<owner>/<repo>/stacks -F 'pull_requests[]=<bottom>' -F 'pull_requests[]=<top>'`.
-4. Review and approve each layer on its own exact commit, as its size asks.
+4. Review and approve each layer separately, as its size asks.
    Each layer runs its own checks.
 5. Settle the lower layers before asking for approval higher up. A push to a
-   lower layer means the layers above need rebasing, and a new commit needs its
-   checks and approvals again. GitHub keeps its own review approvals through a
-   rebase that leaves a diff unchanged, but ours name a commit.
+   lower layer means the layers above need rebasing and their checks again. A
+   rebase that leaves a layer's own lines unchanged keeps its approval.
 6. Merge bottom-up, only when every layer being merged is approved, green and
    unheld. Merging a layer merges everything under it:
    `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash`.
