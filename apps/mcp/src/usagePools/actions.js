@@ -142,9 +142,12 @@ export async function applyPlan(state, { bots }, { now, by, probe }) {
   for (const { botId, choice, alternatives } of wanted) {
     let done = false;
     let why = "no pool with a current reading may take it";
-    for (const option of choice ? [choice, ...alternatives] : []) {
-      // A lower rank is a step down, which needs an A/B first (requirement 5): never taken just because a probe failed.
-      if (option.rank > choice.rank) break;
+    // The bot's best allowed rank. A plan never assigns below it: a step down needs an A/B first (requirement 5).
+    const best = Math.min(...state.ratings.filter((each) => each.bot === botId && !each.notAllowed).map((each) => each.rank));
+    if (choice && choice.rank > best) why = "the suggestion steps down to a lower-ranked model, which needs an A/B first";
+    for (const option of choice && choice.rank <= best ? [choice, ...alternatives] : []) {
+      // Nor is a lower rank taken just because a probe failed.
+      if (option.rank > best) continue;
       const pool = state.pools.find((each) => each.id === option.poolId);
       const result = await applyUsageSwitch({
         enabled: true, killed: state.kill, automatic: false, pool: { ...pool, accountId: pool.account },

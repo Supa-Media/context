@@ -12,7 +12,7 @@ import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { saveEnvironmentClaude, saveEnvironmentCodex, restEnvironmentAccount } from "../src/botRunner/environmentSignIns.js";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { applyPlan, USAGE_CHANGES } from "../src/usagePools/actions.js";
-import { USAGE_FLAG } from "../src/usagePools/runnerPlan.js";
+import { USAGE_FLAG, orderForPlan } from "../src/usagePools/runnerPlan.js";
 import { USAGE_SHEET_PATH, emptyUsage, readUsageSheet, writeUsageSheet } from "../src/usagePools/sheet.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 
@@ -153,6 +153,26 @@ test("a failed probe or the kill switch assigns nothing", async () => {
   assert.deepEqual((await applyPlan(state, {}, { ...at, probe: async () => false })).state.assignments, []);
   assert.deepEqual((await applyPlan({ ...state, kill: true }, {}, { ...at, probe: async () => true })).state.assignments, []);
   assert.equal((await applyPlan(state, {}, { ...at, probe: async () => true })).state.assignments.length, 1);
+});
+
+test("a plan never steps a bot down to a lower-ranked model", async () => {
+  const state = changed([
+    ["set", { pool: { id: "low", harness: "codex", models: ["small"], free: true, bots: ["ledger"] } }],
+    ["set", { pool: { id: "top", harness: "claude-code", models: ["big"], bots: ["ledger"] } }],
+    ["rate", { bot: "ledger", model: "small", rank: 3 }],
+    ["rate", { bot: "ledger", model: "big", rank: 1 }],
+    ["read", { pool: "low", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 }],
+    ["read", { pool: "top", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 }],
+  ]);
+  const applied = await applyPlan(state, {}, { now: Date.now(), by: "user_nora", probe: async () => true });
+  assert.deepEqual(applied.state.assignments, []);
+  assert.match(applied.said, /steps down/);
+});
+
+test("a card that pays per token keeps its own harness order and model", () => {
+  const card = { harness: "claude-code", billing: "api", model: "claude-haiku-5-5" };
+  const assignment = { harness: "claude-code", account: "account-1", model: "claude-opus-5-6" };
+  assert.deepEqual(orderForPlan({ order: [card], primary: card, assignment }), { order: [card], primary: card, prefer: null });
 });
 
 /* ------------------------------ through the gate ------------------------------ */

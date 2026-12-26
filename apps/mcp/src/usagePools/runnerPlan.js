@@ -4,6 +4,8 @@
  * It never adds a harness or a login, so the rest of the card's chain stays as the failover floor, and a resting or
  * failing assignment falls through to it exactly as a card's own harness does (`signInSteps.js`).
  *
+ * Plan-included usage only: a card that pays per token keeps its own model, so a plan never raises real spend.
+ *
  * Off unless the run's person has flag `finance.usage-pools`; the sheet's kill row turns it off for the workspace.
  * Anything that cannot be read is no plan at all.
  */
@@ -45,7 +47,7 @@ export async function usageAssignmentFor({ store, session, readNote, bot }) {
  * changes nothing.
  */
 export function orderForPlan({ order, primary, assignment }) {
-  const found = assignment && order.find((each) => each.harness === assignment.harness);
+  const found = assignment && order.find((each) => each.harness === assignment.harness && each.billing === "subscription");
   if (!found) return { order, primary, prefer: null };
   const planned = { ...found, model: assignment.model };
   return {
