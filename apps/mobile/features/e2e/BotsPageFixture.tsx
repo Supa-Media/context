@@ -63,6 +63,7 @@ const param = (name: string) => (typeof window === "undefined" ? null : new URLS
  * again, or given (docs/decisions/app-and-console/computer-logins.md); `none|many` asks with no saved login, or eight;
  * `bare` asks for a bot with no environment; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
  * `server` asks for a server somebody else runs, kept for every bot (server-boxes.md).
+ * `all` asks once for all of Ada's bots, on her own server, and `others` again for a card somebody else changed since.
  * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
  */
 const COMPUTERS: RunComputer[] = [
@@ -80,9 +81,10 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
   const REPOS = ["example-org/web", "example-org/shared", "example-org/customer-billing-and-invoices", "example-org/warehouse-inventory-synchronisation", "example-org/mobile-app-release-automation", "example-organisation-research/monthly-reporting-pipeline", "example-org/design-system", "example-org/internal-developer-documentation"];
   const many = [...HOSTS, "api.openai.com", "api.cloudflare.com", "sentry.example", "docs.example", "calendar.example", "warehouse.internal.example"];
   const at = new Date(2026, 11, 25, 14, 15).getTime();
-  let given: number | null = which === "approved" || which === "changed" ? at : null;
+  const every = which === "all" || which === "others";
+  let given: number | null = which === "approved" || which === "changed" || which === "others" ? at : null;
   let approved = which === "approved";
-  let changed: "card" | null = which === "changed" ? "card" : null;
+  let changed: "card" | "others" | null = which === "changed" ? "card" : which === "others" ? "others" : null;
   let moved = which !== "moved";
   const set = (to: boolean) => async () => {
     if (to && !moved) {
@@ -96,7 +98,7 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
     logins: async () => {
       if (which === "checking") return new Promise(() => undefined);
       if (which === "unread") return { error: "Check your connection, then try again." };
-      return { version: "a".repeat(64), approved, changed, theirServer: which === "server", approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
+      return { version: "a".repeat(64), approved, changed, theirServer: which === "server", ...(every ? { all: true, byAll: given !== null, backAll: given !== null } : {}), approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
     },
     loginsApprove: set(true),
     loginsWithdraw: set(false),

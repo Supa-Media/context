@@ -2,10 +2,13 @@
  * The person's yes to a bot's logins on their computer (docs/decisions/app-and-console/computer-logins.md), as three asks
  * of `/app/bots/run`:
  *
- * - `{op: "logins-status", bot}` → `{on, version, approved, changed, approvedAt, environment, hosts, repos, theirServer?}`: the hash of the bot's
+ * - `{op: "logins-status", bot}` → `{on, version, approved, changed, approvedAt, environment, hosts, repos, theirServer?, all?, byAll?, backAll?}`: the hash of the bot's
  *   card and environment as they are now, and of whether GitHub is offered there; whether that very version was approved, which of the two changed since an
  *   earlier yes, when that yes was, the websites a login is added for, and the environment's
  *   repositories. Never a login. `theirServer` is true when the card names somebody else's server kept for every bot here.
+ *   `all` is true where Approve is for every bot of theirs in the environment (their own server, kept for bots); `byAll`
+ *   when such a yes holds now, and `changed` is then `others` for a card somebody else, or the app, saved since; `backAll`
+ *   when taking it back takes back every bot's.
  * - `{op: "logins-approve", bot, version}` → `{ok}`: approves the version the person was shown. One that changed since
  *   is refused, so nobody approves words they did not see.
  * - `{op: "logins-withdraw", bot}` → `{ok}`: takes the yes back, from whatever version. A run that has logins loses them
@@ -37,12 +40,16 @@ function changedOf(given, now) {
   return card && !environment ? "card" : environment && !card ? "environment" : "both";
 }
 
-/** Whether the card names a server somebody else keeps for every bot here: its owner could read what a run writes there, and use its logins until it ends. */
-async function onTheirServer(props, owner, { env, workspaceId, callWorkspace }) {
+/**
+ * The server kept for every bot here that the card names: `own`, where one approval covers all of this person's bots in the
+ * environment; `theirs`, whose owner could read what a run writes there and use its logins until it ends; null for none.
+ */
+async function serverOf(props, owner, { env, workspaceId, callWorkspace }) {
   const { computer } = botRunner.runSettings(props);
-  if (computer === null || computer === botRunner.ANY_COMPUTER) return false;
+  if (computer === null || computer === botRunner.ANY_COMPUTER) return null;
   const found = await callWorkspace(env, workspaceId, "ws.machine.get", { id: computer });
-  return found?.ok === true && found.machine.ownerId !== owner && keptForAll(found.machine);
+  if (found?.ok !== true || !keptForAll(found.machine)) return null;
+  return found.machine.ownerId === owner ? "own" : "theirs";
 }
 
 /** `card` is the asking person's own; `person` says the ask came from them, in the app. */
@@ -63,17 +70,26 @@ export async function loginsAct(ask, store, session, env, card, { person, comput
   const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
   if (read.skip) return refused(read.skip === "unread" ? BUSY : "The bot's card or its environment can't be read. Check both, then try again.");
   if (ask.op === "logins-status") {
-    const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approved", ...of }).catch(() => null);
+    const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approved", ...of, wide: read.wide }).catch(() => null);
     if (kept?.ok !== true) return refused(BUSY);
     const logins = await loginsFor(store, read.environment, env, list === undefined ? {} : { list }).catch(() => undefined);
     if (logins === undefined) return refused(BUSY);
-    const theirs = await onTheirServer(read.props, owner, { env, workspaceId, callWorkspace }).catch(() => null);
-    if (theirs === null) return refused(BUSY);
-    const approved = kept.version === read.version;
-    return [{ on: true, version: read.version, approved, changed: approved || typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts), approvedAt: Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, hosts: logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(theirs ? { theirServer: true } : {}) }, 200];
+    const server = await serverOf(read.props, owner, { env, workspaceId, callWorkspace }).catch(() => undefined);
+    if (server === undefined) return refused(BUSY);
+    // Where one approval covers all of this person's bots, it is what is shown; elsewhere each bot has its own.
+    const all = server === "own" && read.wide !== undefined;
+    const byAll = all && Number.isSafeInteger(kept.all);
+    const approved = byAll ? !kept.others || kept.version === read.version : kept.version === read.version;
+    // One approved with the others has no yes of its own to compare: what ended theirs is the environment.
+    const before = all && !byAll && typeof kept.version !== "string" && Number.isSafeInteger(kept.before) ? kept.before : null;
+    const changed = approved ? null : byAll ? "others" : before !== null ? "environment" : typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts);
+    return [{ on: true, version: read.version, approved, changed, approvedAt: byAll ? kept.all : before !== null ? before : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, hosts: logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
   }
   if (read.version !== ask.version) return refused("The bot's card or its environment changed since you opened this. Look at it again, then approve.");
-  const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts }).catch(() => null);
+  const server = await serverOf(read.props, owner, { env, workspaceId, callWorkspace }).catch(() => undefined);
+  if (server === undefined) return refused(BUSY);
+  const all = server === "own" && read.wide !== undefined;
+  const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts, ...(all ? { wide: read.wide } : {}) }).catch(() => null);
   if (kept?.ok !== true) return refused(BUSY);
   // A run that waits for this starts now; one nobody could tell starts at its next try.
   await computers({ action: "approved", bot: ask.bot, owner: card.owner }).catch(() => null);

@@ -22,10 +22,30 @@ It stays off until Bug Basher has passed it in writing.
   same name is neither named nor opened.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
-  again. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
+  again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
   the approval is taken from the app's own session alone. A server that boxes each run asks for it whatever the switches
   say: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
+- **On their own server, one approval covers all of their bots.** Seyi (as Dev2), 2026-12-26, "I hate that I have to approve
+  each move", and yes to "Use one approval for all your bots on bot-dev, even when a bot or an AI on your account changes a
+  bot's card?" It holds on a server kept for bots that is that person's own, for every bot of theirs in the environment, new
+  ones too, while the environment note is word for word what they approved. A laptop, and a colleague's server, still ask
+  for each bot. What it gives up was said on the card: their bots and connected AIs save as them, so a card one of those
+  changes runs there without being seen.
+- **Environments approved this way are one circle.** A bot of theirs may change its card from one to another, as it may add a
+  bot to either, so approve only environments whose bots may reach each other's logins. One not approved this way still asks.
+- **It stops at a card anybody else had a hand in.** The workspace object keeps, for every note, who saved it
+  (`workspaceStore/noteSavers.js`), as each write lands. A save counts as the person's own only from an AI client or a bot
+  they connected (`store/ownSave.js`). A save from the app doesn't count, even theirs: two people typing in one open note
+  share their words, so the app of one can save what the other typed, and nothing in the save tells them apart. Nor does a
+  group chat's, a synced table's, Tex's own (its texts, jobs, routines and other scheduled runs, which act on what others can write), one with no name, one written in two steps from the gateway, one that finished somebody
+  else's half-done save, or a card that was moved, renamed or brought back. That bot then waits for its person's Approve on its page, which
+  settles the card as they were shown it and nothing saved after. For a minute after that press only the exact words
+  start, so a start that read an earlier card gets nothing from it. What was saved before the object began to keep this is
+  not known, and the first press covers it.
+- **A run already going keeps its logins when its card changes**, under either approval; a changed environment that is
+  approved again ends them. **Taking it back takes back every bot's**, because the card may be unreadable and with it the
+  environment. `apps/mcp/test/oneApproval.test.mjs` holds all of this.
 - **The approval says what it lets a bot do, and can be taken back.** The bot's panel has a Logins row, for its own person
   alone and only while this is on. It names every website a run may use a login for, says a run may do there whatever the
   login allows, names each GitHub repository of the environment and what the bot may do there with Context's own access, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of

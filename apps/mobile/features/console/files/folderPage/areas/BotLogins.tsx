@@ -83,13 +83,13 @@ export function useBotLogins(io: BotRunIO, { bot, person, active, about, waits }
 export function loginsWords({ status, problem }: Pick<LoginsControl, "status" | "problem">): { tone: StatusTone; words: string } | null {
   if (problem !== null) return { tone: "quiet", words: "Couldn't be checked" };
   if (status === undefined || status === null) return null;
-  if (status.approved) return { tone: "ok", words: "Approved" };
+  if (status.approved) return { tone: "ok", words: status.byAll ? "Approved for all your bots" : "Approved" };
   return { tone: "waiting", words: status.changed === null ? "Needs your approval" : "Changed, needs your approval" };
 }
 
 const NAMES: Readonly<Record<string, string>> = { "api.anthropic.com": "Claude", "api.openai.com": "OpenAI" };
 const listed = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
-const CHANGED = { card: "Its card", environment: "Its environment", both: "Its card and environment", github: "Context's GitHub access for it" } as const;
+const CHANGED = { card: "Its card", environment: "Its environment", both: "Its card and environment", github: "Context's GitHub access for it", others: "Its card" } as const;
 
 /** "Dec 25 at 2:15 PM", on the reader's own clock. */
 export const approvedOn = (at: number, zone?: string): string => {
@@ -107,6 +107,10 @@ export const loginsLets = (bot: string, environment: string | null, theirServer 
   return theirServer ? `${lets} That server is somebody else's. Whoever runs it could read what ${bot} writes there and its conversation, kept for up to a week, and use its logins while it works.` : lets;
 };
 
+/** What one approval for all of a person's bots lets them do, where it is asked on their own server. */
+export const loginsLetsAll = (environment: string): string =>
+  `Lets all your bots that use the ${titleOf(environment)} environment run on your server, this one and any you add later, with that environment as it is now, setup script included. Your bots and connected AIs save changes as you, so a bot one of them adds or changes runs there without asking you again.`;
+
 const onGithub = (host: string) => /(^|\.)github\.com$/.test(host);
 
 /** Whether Context has GitHub access for it: its own, so not one of the saved logins. */
@@ -116,27 +120,34 @@ const githubGiven = ({ hosts, repos }: Pick<BotLogins, "hosts" | "repos">) => re
  * What it may do on GitHub; the repositories are listed under it. A bot on its owner's own computer runs with what that
  * person can reach there, so each says that too.
  */
-export function loginsGithub(status: Pick<BotLogins, "hosts" | "repos">): string {
-  if (status.repos.length === 0) return "Context gives it no GitHub access, because no repositories are listed for it. It can still use any GitHub sign-in or SSH key this computer has.";
-  if (!githubGiven(status)) return "Context has no GitHub access for it yet, so it can use any GitHub sign-in or SSH key this computer has. If that changes, you'll be asked again first.";
-  return "On GitHub it uses Context's access, not a login of yours, and only in the repositories below. It can read and change their code and releases, open and merge their pull requests, and change, start and stop their workflows. A workflow can use the secrets saved in its repository. If you're signed in to GitHub on this computer yourself, or have an SSH key for it there, the bot could still use that.";
+export function loginsGithub(status: Pick<BotLogins, "hosts" | "repos">, every = false): string {
+  const [it, them, bots] = every ? ["they", "them", "your bots"] : ["it", "it", "the bot"];
+  const It = every ? "They" : "It";
+  if (status.repos.length === 0) return `Context gives ${them} no GitHub access, because no repositories are listed for ${them}. ${It} can still use any GitHub sign-in or SSH key this computer has.`;
+  if (!githubGiven(status)) return `Context has no GitHub access for ${them} yet, so ${it} can use any GitHub sign-in or SSH key this computer has. If that changes, you'll be asked again first.`;
+  return `On GitHub ${it} ${every ? "use" : "uses"} Context's access, not a login of yours, and only in the repositories below. ${It} can read and change their code and releases, open and merge their pull requests, and change, start and stop their workflows. A workflow can use the secrets saved in its repository. If you're signed in to GitHub on this computer yourself, or have an SSH key for it there, ${bots} could still use that.`;
 }
 
 /** Which logins its runs may use, every website by name. One saved later counts too: the approval is of the two notes. */
-export function loginsGiven({ hosts: all, environment }: Pick<BotLogins, "hosts" | "environment">): string {
+export function loginsGiven({ hosts: all, environment }: Pick<BotLogins, "hosts" | "environment">, every = false): string {
+  const who = every ? "They" : "It";
   const hosts = all.filter((host) => !onGithub(host));
-  if (hosts.length > 0) return `It can use your saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and any you save for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.`;
-  return environment === null ? "No logins are saved for it yet." : "No logins are saved for this environment yet. It can use any you save later, without asking you again.";
+  if (hosts.length > 0) return `${who} can use your saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and any you save for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.`;
+  return environment === null ? "No logins are saved for it yet." : `No logins are saved for this environment yet. ${who} can use any you save later, without asking you again.`;
 }
 
 /** What isn't approved: other people write there too. */
 export const LOGINS_NOT_COVERED = "Your approval doesn't cover its mail, its MEMORY.md or other notes beside its card. What somebody writes there can still steer it.";
+export const LOGINS_NOT_COVERED_ALL = "Your approval doesn't cover their mail, their MEMORY.md or other notes beside their cards. What somebody writes there can still steer them.";
 
 /** Where the approval stands, and what comes next. */
-export function loginsStand({ approved, changed, approvedAt, environment, ...github }: Pick<BotLogins, "approved" | "changed" | "approvedAt" | "environment" | "hosts" | "repos">, zone?: string): string {
+export function loginsStand({ approved, changed, approvedAt, environment, all, byAll, backAll, ...github }: Pick<BotLogins, "approved" | "changed" | "approvedAt" | "environment" | "hosts" | "repos" | "all" | "byAll" | "backAll">, zone?: string): string {
   const on = approvedAt === null ? "" : ` ${approvedOn(approvedAt, zone)}`;
+  if (approved && backAll) return `Approved${on}${byAll ? ", for all your bots in this environment" : ""}. If you take it back, none of your bots can start there, and those running now lose their logins and the GitHub access Context gives them.`;
+  if (changed === "others") return "Its card was changed by somebody else, by Tex or in the app since you approved your bots. This one won't start there until you approve it again.";
   if (approved) return `Approved${on}. If you take it back, it can't start there, and a run going now loses its logins${githubGiven(github) ? " and the GitHub access Context gives it" : ""}.`;
   if (changed !== null) return `${CHANGED[changed]} changed since you approved it${on === "" ? "" : ` on${on}`}. It won't start there until you approve it again.`;
+  if (all) return "Any change to its environment note needs your approval again. So does a change to a bot's card that somebody else or Tex makes, or that you make in the app, for that bot.";
   return `Any change to its card${environment === null ? "" : " or its environment note"} needs your approval again before it next starts there.`;
 }
 
@@ -164,6 +175,8 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const { status } = control;
+  // What Approve is for here: all of their bots, or this one alone.
+  const forAll = status?.all === true && status.changed !== "others" && status.environment !== null;
   const act = async (ask: Promise<{ ok: true } | { error: string }>) => {
     readingFor.slug = null;
     setBusy(true);
@@ -187,9 +200,9 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
     <View style={styles.box} testID="bot-run-logins">
       {status === null || status === undefined || control.problem !== null ? null : (
         <>
-          <RowText style={styles.words} testID="bot-run-logins-lets">{loginsLets(name, status.environment, status.theirServer)}</RowText>
-          <RowText style={styles.words} testID="bot-run-logins-given">{loginsGiven(status)}</RowText>
-          <RowText style={styles.words} testID="bot-run-logins-github">{loginsGithub(status)}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-lets">{forAll ? loginsLetsAll(status.environment ?? "") : loginsLets(name, status.environment, status.theirServer)}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-given">{loginsGiven(status, forAll)}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-github">{loginsGithub(status, forAll)}</RowText>
           {!githubGiven(status) ? null : (
             <View style={styles.repos} testID="bot-run-logins-repos">
               {status.repos.map((repo) => (
@@ -197,7 +210,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
               ))}
             </View>
           )}
-          <RowText style={styles.words} testID="bot-run-logins-not-covered">{LOGINS_NOT_COVERED}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-not-covered">{forAll ? LOGINS_NOT_COVERED_ALL : LOGINS_NOT_COVERED}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-stand">{loginsStand(status)}</RowText>
           <View style={styles.links}>
             {onCard === undefined ? null : <TextLink style={link} label="Read its card" onPress={reading(onCard)} testID="bot-run-logins-card" />}
@@ -218,7 +231,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
         ) : status.approved ? (
           <Button label={busy ? "Taking it back…" : "Take back approval"} kind="quiet" size={size} disabled={busy} onPress={() => void act(io.loginsWithdraw!(bot))} testID="bot-run-logins-withdraw" />
         ) : (
-          <SolidButton label={busy ? "Approving…" : "Approve"} size={size} disabled={busy} onPress={() => void act(io.loginsApprove!(bot, status.version))} testID="bot-run-logins-approve" />
+          <SolidButton label={busy ? "Approving…" : forAll ? "Approve all my bots" : "Approve"} size={size} disabled={busy} onPress={() => void act(io.loginsApprove!(bot, status.version))} testID="bot-run-logins-approve" />
         )}
       </View>
     </View>

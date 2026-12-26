@@ -248,10 +248,11 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const approving = computerLoginsOn(session);
   let picked = null;
   let version;
+  let wide;
   if (approving) {
     const read = await readForLogins(card, { store, session, env, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
     if (read.skip) return refuse("environment");
-    ({ version } = read);
+    ({ version, wide } = read);
     picked = { environment: read.environment };
     card = { ...card, props: read.props };
   }
@@ -281,7 +282,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   }
   if (needs && !own) return refuse("needsSecrets");
   const bot = { ownerId, name: ask.bot };
-  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, ...(approving ? { version, environment: picked.environment?.name ?? null, logins: logins !== null } : {}) };
+  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, ...(approving ? { version, wide, environment: picked.environment?.name ?? null, logins: logins !== null } : {}) };
   // On a computer kept for this person's bots a run may last as long as in the cloud, so its grant does too. Minted only
   // once that computer is the one that would take it.
   let run = opened;
