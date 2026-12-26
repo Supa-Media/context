@@ -265,7 +265,7 @@ function ProviderRow({
           <RowNote>{AFTER_SENTENCE}</RowNote>
           <RowButtons>
             <RowButton
-              label={`Open ${provider.name}`}
+              label={`Open ${provider.shortName ?? provider.name}`}
               accessibilityLabel={
                 connected ? `Connect another ${provider.name}, opens ${provider.name}` : `${link.label}, opens ${provider.name}`
               }

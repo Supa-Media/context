@@ -21,7 +21,7 @@ export const HOME_FAQ: readonly FaqEntry[] = [
     question: "What is Context.LC?",
     answer:
       "Context.LC is a shared notes workspace for people, groups, and the AI tools they use. " +
-      "ChatGPT, Claude, Cursor, and other MCP-compatible clients can read and write the same plain Markdown notes over MCP.",
+      "ChatGPT (on plans that allow custom servers), Claude, Grok Build (formerly Cursor), and other MCP-compatible clients can read and write the same plain Markdown notes over MCP.",
   },
   {
     question: "How do I add Context to Claude?",
