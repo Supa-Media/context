@@ -1,11 +1,12 @@
 /** What the side panel's pages are built from: a heading over a group, a row that opens or changes something, and how a metric stands, in words. */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { fonts, layout, leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
+import { useHoverTitle } from "../../../design/useHoverTitle";
 import type { OrgArea, OrgMetric } from "../model";
 import { useOrg, type OrgOpen, type OrgUi } from "../orgUi";
 import { hasNumber, STANDING_WORDS, standingOf, targetSaid, type Reading } from "../readingWords";
@@ -56,11 +57,13 @@ export function PanelRow({ label, name, sub, lead, right, onPress, picks = false
   const { compact } = useOrg();
   const styles = useThemedStyles(makeStyles);
   const size = compact ? styles.wordsTouch : null;
+  const words = useRef<View | null>(null);
+  useHoverTitle(words, sub === undefined || sub === "" ? name : `${name}, ${sub}`);
   const inside = (
     <>
       {label === undefined ? null : <Text variant="rowTitle" style={[styles.label, size]}>{label}</Text>}
       {lead}
-      <View style={styles.grow}>
+      <View ref={words} style={styles.grow}>
         <Text variant="rowTitle" numberOfLines={1} style={size}>{name}</Text>
         {sub === undefined || sub === "" ? null : <Text variant="rowSub" numberOfLines={1}>{sub}</Text>}
       </View>

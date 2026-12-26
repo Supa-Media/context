@@ -65,7 +65,7 @@ export function menuActs(model: OrgModel, subject: OrgSubject): MenuAct[] {
     const name = (id: string) => areaIn(model, id)?.name ?? "";
     return [
       ...(own ? [{ id: "rename", label: "Rename" } as const] : []),
-      ...(area.metrics[0] !== undefined && area.metrics[0].note !== null ? [{ id: "short", label: "Set its short name on the chart" } as const] : []),
+      ...(area.metrics[0] !== undefined && area.metrics[0].note !== null ? [{ id: "short", label: "Set its short name" } as const] : []),
       { id: "metric", label: "Add a metric to it" },
       { id: "add", label: "Add an area inside" },
       { id: "runs", label: "Change who runs it" },

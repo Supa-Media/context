@@ -80,8 +80,8 @@ export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, hei
           <View style={styles.face}>
             <HolderFace holder={seat.holder} size={FACE} />
           </View>
-          <View style={styles.drawn}>{load?.open === 0 ? <Table id={seat.id} /> : <Desk id={seat.id} ground={ground} free={seat.holder === null} open={open} />}</View>
-          {open > 0 && !busy ? <Text style={styles.count}>{open}</Text> : null}
+          <View style={styles.drawn}>{load?.open === 0 ? <Table id={seat.id} /> : <Desk id={seat.id} ground={ground} free={seat.holder === null} open={open} busy={busy} />}</View>
+          {open > 0 ? <Text style={styles.count}>{open}</Text> : null}
         </View>
         <PickedName on={picked} seed={`desk:${seat.id}`} centered>
           <Text style={[styles.name, picked && styles.picked]} numberOfLines={1}>{holderWords(seat.holder)}</Text>
@@ -97,7 +97,7 @@ export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, hei
 });
 
 /** From above: the desk, a laptop, and the pile. */
-function Desk({ id, ground, free, open }: { id: string; ground: string; free: boolean; open: number }) {
+function Desk({ id, ground, free, open, busy }: { id: string; ground: string; free: boolean; open: number; busy: boolean }) {
   const colors = useColors();
   const { edge, laptop } = useMemo(() => deskPaths(id), [id]);
   return (
@@ -111,7 +111,7 @@ function Desk({ id, ground, free, open }: { id: string; ground: string; free: bo
         </G>
       )}
       {pile(id, open).map(({ x, y, turn }, i) => (
-        <Rect key={i} x={x} y={y} width={17} height={12} rx={1.5} transform={`rotate(${turn} ${x + 9} ${y + 6})`} fill={colors.cardSurface} stroke={colors.text2} strokeWidth={1.1} />
+        <Rect key={i} x={x} y={y} width={17} height={12} rx={1.5} transform={`rotate(${turn} ${x + 9} ${y + 6})`} fill={colors.cardSurface} stroke={busy ? colors.statusWarn : colors.text2} strokeWidth={1.1} />
       ))}
     </Drawing>
   );

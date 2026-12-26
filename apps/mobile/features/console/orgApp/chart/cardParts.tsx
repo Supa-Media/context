@@ -1,5 +1,5 @@
 /** The lines of a card, the same on the chart and in the phone's list: an area on its tape, a supporting metric, what waits. */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { FocusRing } from "../../../design/components/FocusRing";
 import { Icon } from "../../../design/components/Icon";
@@ -7,6 +7,7 @@ import { PickedName } from "../../../design/components/PickedName";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { layout, pointerType, radii, space, touchType } from "../../../design/tokens";
+import { useHoverTitle } from "../../../design/useHoverTitle";
 import { AreaPill } from "../AreaPill";
 import { areaName, isBusy, seatsHeldBy, type OrgArea, type OrgHolder, type OrgMetric } from "../model";
 import { useOrg, type OrgUi } from "../orgUi";
@@ -108,8 +109,10 @@ export function WaitLine({ seat, holder, touch = false }: { seat: string; holder
   const colors = useColors();
   const { count, rest } = waitWords(ui, seat, holder);
   const words = touch ? styles.touchWords : styles.words;
+  const line = useRef<View | null>(null);
+  useHoverTitle(line, waitSaid(ui, seat, holder));
   return (
-    <View style={[styles.sub, touch && styles.touch]}>
+    <View ref={line} style={[styles.sub, touch && styles.touch]}>
       <Icon name="clock" size={12} color={isBusy(ui.load.get(holder.id), ui.usual) ? colors.statusWarn : colors.muted} />
       <Text numberOfLines={1} style={[words, styles.muted, styles.shrinks]}>
         {count === 0 ? null : <Text style={[words, styles.strong]}>{`${count} `}</Text>}

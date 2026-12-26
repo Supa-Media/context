@@ -7,7 +7,7 @@ import { Text } from "../../design/components/Text";
 import { UndoLine } from "../../design/components/UndoLine";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { space } from "../../design/tokens";
+import { layout, leading, pointerType, space, touchType } from "../../design/tokens";
 import { teamLine, teamWords, useOrg } from "./orgUi";
 import { counted, standingOf } from "./readingWords";
 import type { Publishing } from "./usePublish";
@@ -26,38 +26,37 @@ export function OrgBar({ publishing, onPublish, onDrop, areasFailed }: { publish
   return (
     <View>
       <View style={[styles.bar, phone && styles.phone]} testID="org-bar">
-        {phone ? <BackButton to={ui.workspace.name} onPress={() => ui.setDeep(false)} touch testID="org-back" /> : null}
+        {phone ? <BackButton to={ui.workspace.name} onPress={() => ui.setDeep(false)} touch bare testID="org-back" /> : null}
         <View style={styles.title}>
-          <Text variant="rowTitle" numberOfLines={1} style={styles.name}>{teamWords(ui)}</Text>
-          {phone ? null : (
+          <Text numberOfLines={1} style={[styles.name, phone && styles.nameTouch]}>{teamWords(ui)}</Text>
+          {phone || waiting > 0 ? null : (
             <Text variant="paneSub" numberOfLines={1} style={styles.muted} testID="org-line">
               {areasFailed ? "The areas could not be read just now" : teamLine(ui, (reading) => standingOf(reading) === "good")}
             </Text>
           )}
         </View>
+        {phone && waiting > 0 ? null : (
+          <ViewSwitch
+            options={[{ value: "chart", label: "Chart" }, { value: "office", label: "Office" }]}
+            value={ui.view}
+            onChange={ui.setView}
+            label="Show the organization as"
+            testID="org-app-view"
+            optionTestID={(value) => `org-app-view-${value}`}
+            {...(phone ? { minOptionHeight: layout.minTouchTarget, labelSize: touchType.ui } : {})}
+          />
+        )}
+        {/* While changes wait, Publish is the one button here; a card's own menu still adds. */}
         {waiting > 0 ? (
           <>
-            {publishing.left === null ? <UndoLine message={phone ? changes : `${changes} not published`} onUndo={publishing.busy ? undefined : ui.undo} touch={phone} testID="org-waiting" undoTestID="org-undo" /> : null}
+            {publishing.left === null ? <UndoLine message={phone || ui.open !== null ? changes : `${changes} not published`} onUndo={publishing.busy ? undefined : ui.undo} touch={phone} testID="org-waiting" undoTestID="org-undo" /> : null}
             <Button kind="primary" label={publishing.busy ? "Publishing…" : "Publish"} disabled={publishing.busy} onPress={onPublish} style={styles.publish} testID="org-publish" />
           </>
+        ) : ui.canEdit && !phone ? (
+          <View ref={add} collapsable={false}>
+            <Button label="Add" onPress={() => measureAnchor(add.current, (anchor) => ui.askMenu({ kind: "add" }, anchor))} testID="org-add" />
+          </View>
         ) : null}
-        {phone && waiting > 0 ? null : (
-          <>
-            <ViewSwitch
-              options={[{ value: "chart", label: "Chart" }, { value: "office", label: "Office" }]}
-              value={ui.view}
-              onChange={ui.setView}
-              label="Show the organization as"
-              testID="org-app-view"
-              optionTestID={(value) => `org-app-view-${value}`}
-            />
-            {ui.canEdit && !phone ? (
-              <View ref={add} collapsable={false}>
-                <Button label="Add" onPress={() => measureAnchor(add.current, (anchor) => ui.askMenu({ kind: "add" }, anchor))} testID="org-add" />
-              </View>
-            ) : null}
-          </>
-        )}
       </View>
       {publishing.said === null ? null : (
         <UndoLine message={publishing.said} tone="crit" icon="bang" onUndo={onDrop} undoLabel="Drop the rest" style={styles.said} testID="org-publish-failed" />
@@ -68,10 +67,11 @@ export function OrgBar({ publishing, onPublish, onDrop, areasFailed }: { publish
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    bar: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: space.x4, paddingHorizontal: space.x5 },
+    bar: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: space.x4, paddingHorizontal: space.x5, borderBottomWidth: 1, borderBottomColor: colors.line },
     phone: { paddingHorizontal: space.x3, gap: space.x2 },
-    title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x3 },
-    name: { color: colors.text, flexShrink: 0, maxWidth: "60%" },
+    title: { flex: 1, minWidth: 96, flexDirection: "row", alignItems: "baseline", gap: space.x3 },
+    name: { fontSize: pointerType.lede, lineHeight: leading(pointerType.lede, 1.4), fontWeight: "600", color: colors.text, flexShrink: 0, maxWidth: "100%" },
+    nameTouch: { fontSize: touchType.ui, lineHeight: leading(touchType.ui, 1.4) },
     muted: { color: colors.muted, flexShrink: 1 },
     // A button stands at the top of a row unless told otherwise.
     publish: { alignSelf: "center" },

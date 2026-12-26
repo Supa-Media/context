@@ -7,6 +7,7 @@ import { measureAnchor } from "../../../design/components/menuAnchor";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { leading, pointerType, radii, space } from "../../../design/tokens";
+import { useHoverTitle } from "../../../design/useHoverTitle";
 import { HolderFace } from "../HolderFace";
 import type { OrgHolder } from "../model";
 import { holderWords, useOrg } from "../orgUi";
@@ -64,11 +65,14 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
   const [near, setNear] = useState(false);
   const [focused, setFocused] = useState<"card" | "more" | "fold" | null>(null);
   const more = useRef<View | null>(null);
+  const whole = useRef<View | null>(null);
   const { seat, team, folded } = card;
   const holder = holderWords(seat.holder);
   const picked = ui.open?.kind === "seat" && ui.open.id === seat.id;
   const drop = hauled !== null && hauled.kind !== "metric" && hauled.over === seat.id;
   const waits = rows.some((row) => row.kind === "wait") ? `, ${waitSaid(ui, seat.id, seat.holder!)}` : "";
+  // A name cut on the card is whole on hover.
+  useHoverTitle(whole, `${seat.title}, ${holder}`);
   const shows = !HOVERS || near || focused !== null;
   return (
     <View
@@ -79,6 +83,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
       {...mark({ seat: seat.id, node: node.key })}
     >
       <Pressable
+        ref={whole}
         role="button"
         aria-label={`${seat.title}, ${holder}${waits}`}
         aria-current={picked}
@@ -90,7 +95,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
       >
         <FocusRing visible={focused === "card"} radius={radii.xl} />
       </Pressable>
-      <View style={styles.head}>
+      <View style={[styles.head, ui.canEdit && shows && styles.beside]}>
         <HolderFace holder={seat.holder} size={FACE} />
         <View style={styles.words}>
           <Text numberOfLines={ui.show.holders ? 1 : 2} style={styles.title}>{seat.title}</Text>
@@ -187,6 +192,8 @@ const makeStyles = (colors: Colors) =>
     drop: { backgroundColor: colors.surface2 },
     gone: { opacity: 0.35 },
     head: { pointerEvents: "none", flexDirection: "row", alignItems: "center", gap: space.x2, height: HEAD - 1, paddingHorizontal: space.x2 },
+    // Room for the button that shows on hover, so it never stands on the name.
+    beside: { paddingRight: FACE + FOOT },
     words: { flex: 1, minWidth: 0 },
     title: { fontSize: pointerType.ui, lineHeight: leading(pointerType.ui, 1.2), fontWeight: "600", color: colors.text },
     quiet: { color: colors.muted },

@@ -14,8 +14,11 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
 - **An area is a pill on masking tape**, `Growth · 8/10 New`: the tape is the guide's tag. The ring on it says how the
   area's main metric stands. This is an exception to the guide's rule that status is an icon and words
   ([icons and marks](../../design/ui-guide/2-icons-and-marks.md)); the words are in the key and for a screen reader.
+  The key also offers **Color**, which tints the tape green or amber in place of the ring. That is a tinted tag, which
+  the guide otherwise forbids; it is in the approved mock and is never what the app opens with.
 - **An area has one main metric and any number of supporting ones.** The first line of `metrics:` is the main one. A metric
-  note may say `short:`, the word it goes by on a pill.
+  note may say `short:`, the word it goes by on a pill. A metric has no holder of its own: whoever runs the area answers
+  for its metrics, so the setup form has no "Held by".
 - **The notes stay the source of truth** ([org-chart-is-the-notes](../identity-and-access/org-chart-is-the-notes.md)).
   Nothing about the chart is stored anywhere else. A change is kept back in the page, shown at once and undoable, until
   Publish writes the difference, one write for each note (`orgApp/publishPlan.ts`). Every write is one an agent can make

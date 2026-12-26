@@ -27,10 +27,10 @@ interface Next {
 }
 
 const ICONS: Readonly<Record<Act, IconName | "org">> = {
-  rename: "compose", add: "plus", area: "liveMap", holder: "person", parent: "org", before: "chevronLeft", after: "chevronRight", remove: "trash",
-  short: "compose", metric: "liveMap", runs: "person", into: "org",
+  rename: "compose", add: "plus", area: "tag", holder: "person", parent: "org", before: "chevronLeft", after: "chevronRight", remove: "trash",
+  short: "compose", metric: "table", runs: "person", into: "org",
   setup: "gear", main: "arrowUp",
-  newSeat: "person", newArea: "liveMap",
+  newSeat: "person", newArea: "tag",
 };
 
 export function OrgOverlays() {

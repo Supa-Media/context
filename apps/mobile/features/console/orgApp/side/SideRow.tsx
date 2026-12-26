@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { PickedName } from "../../../design/components/PickedName";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { leading, pointerType, radii, space, touchType } from "../../../design/tokens";
+import { useHoverTitle } from "../../../design/useHoverTitle";
 import { useOrg } from "../orgUi";
 
 /** A heading over a group of rows in the list. */
@@ -32,6 +33,8 @@ export function SideRow({ lead, name, sub, right, says, on = false, marked = fal
 }) {
   const { compact } = useOrg();
   const styles = useThemedStyles(makeStyles);
+  const words = useRef<View | null>(null);
+  useHoverTitle(words, sub === undefined ? name : `${name}, ${sub}`);
   return (
     <PressRow
       onPress={onPress}
@@ -43,7 +46,7 @@ export function SideRow({ lead, name, sub, right, says, on = false, marked = fal
       testID={testID}
     >
       {lead}
-      <View style={styles.words}>
+      <View ref={words} style={styles.words}>
         <PickedName on={on && marked} seed={`org-team:${name}`}>
           <Text variant="rowTitle" numberOfLines={1} style={[compact && styles.nameTouch, on && marked && styles.picked]}>{name}</Text>
         </PickedName>

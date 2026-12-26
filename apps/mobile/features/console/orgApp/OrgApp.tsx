@@ -22,6 +22,7 @@ import { setOrgDraft, useOrgDraft } from "./draft";
 import { lostEdits } from "./edits";
 import { OrgBar } from "./OrgBar";
 import { OrgChart } from "./chart/OrgChart";
+import { TOOLS } from "./chart/sizes";
 import { OrgOffice } from "./office/OrgOffice";
 import { OrgSide } from "./OrgSide";
 import { OrgOverlays } from "./panel/OrgOverlays";
@@ -116,10 +117,13 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
   const locked = publishing.busy || publishing.left !== null || settling !== null;
   const shared = useMemo(() => (locked ? { ...ui, canEdit: false } : ui), [ui, locked]);
   const phone = input.compact;
+  // Over the chart, clear of its key and zoom; on a phone a line as wide as the glass, whatever page is up.
+  const toasts = <ToastHost toasts={[...ui.toasts]} onDismiss={ui.dropToast} {...(phone ? { strip: true } : { bottomInset: TOOLS })} />;
   const page = (
     <View style={styles.main}>
       <OrgBar publishing={publishing} onPublish={() => void publish()} onDrop={() => void drop()} areasFailed={areasFailed} />
       <View style={styles.view}>{ui.view === "office" ? <OrgOffice /> : <OrgChart />}</View>
+      {phone ? null : toasts}
     </View>
   );
   return (
@@ -133,7 +137,7 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
           </>
         )}
         <OrgOverlays />
-        <ToastHost toasts={[...ui.toasts]} onDismiss={ui.dropToast} />
+        {phone ? toasts : null}
       </View>
     </OrgUiContext.Provider>
   );

@@ -30,14 +30,9 @@ export function DeleteAreaDialog({ area, onClose }: { area: OrgArea; onClose: ()
       <Text variant="body">This only takes it off the chart. Its notes stay in the files.</Text>
       <DialogActions>
         <Button kind="quiet" label="Cancel" onPress={onClose} testID="org-delete-cancel" />
-        {keeps === "" ? (
-          <Button kind="primary" label="Delete it" onPress={remove(true)} testID="org-delete-all" />
-        ) : (
-          <>
-            <Button kind="quiet" label="Delete all" onPress={remove(true)} testID="org-delete-all" />
-            <Button kind="primary" label="Keep what’s inside" onPress={remove(false)} testID="org-delete-keep" />
-          </>
-        )}
+        {/* Each its own child: the actions count them to stack three on a phone. */}
+        <Button kind={keeps === "" ? "primary" : "quiet"} label={keeps === "" ? "Delete it" : "Delete all"} onPress={remove(true)} testID="org-delete-all" />
+        {keeps === "" ? null : <Button kind="primary" label="Keep what’s inside" onPress={remove(false)} testID="org-delete-keep" />}
       </DialogActions>
     </Dialog>
   );
