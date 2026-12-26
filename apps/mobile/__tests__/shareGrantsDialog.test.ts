@@ -221,3 +221,29 @@ describe("an @name outside the workspace", () => {
     expect(byId("share-suggest-@nora")).toBeNull();
   });
 });
+
+describe("the person picked in Share with (SUPA-337)", () => {
+  const field = () => document.body.querySelector('[aria-label="Share with"]');
+
+  test("taking them off puts the cursor back in the field", () => {
+    mount(LIST);
+    type("marc");
+    press(byId("share-suggest-u2"));
+    expect(field()).toBeNull();
+    press(byId("share-picked")!.querySelector<HTMLElement>('[aria-label^="Remove "]'));
+    expect(byId("share-picked")).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  test("sharing with them does not, so a phone's keyboard stays down", async () => {
+    mount(LIST);
+    type("marc");
+    press(byId("share-suggest-u2"));
+    press(byId("share-picked")!.querySelector<HTMLElement>('[aria-label^="Remove "]'));
+    type("marc");
+    press(byId("share-suggest-u2"));
+    await act(async () => press(byId("share-submit")));
+    expect(field()).not.toBeNull();
+    expect(document.activeElement).not.toBe(field());
+  });
+});

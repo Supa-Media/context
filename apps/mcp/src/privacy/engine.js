@@ -247,10 +247,11 @@ const ID_KEY = /^(?:notes|files)\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-
 /**
  * The same id key kept in Tex's Durable Object instead of the bucket
  * (`texStore/keys.js`): `tex/<owner>/notes/<noteId>.md`, the owner
- * `person:<workspaceId>` or `chat:<chatId>`. A row whose key has this form
- * keeps its note's text there (decided by the owner, 2026-10-31).
+ * `person:<workspaceId>`, `chat:<chatId>` or `bot:<workspaceId>:<botId>`. A row
+ * whose key has this form keeps its note's text there (decided by the owner,
+ * 2026-10-31; a bot's, 2026-12-24).
  */
-const TEX_KEY = /^tex\/(?:person|chat):[A-Za-z0-9_-]{1,64}\/(?:notes|files)\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\.[^/]*)?$/;
+const TEX_KEY = /^tex\/(?:(?:person|chat):[A-Za-z0-9_-]{1,64}|bot:[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64})\/(?:notes|files)\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\.[^/]*)?$/;
 
 export function isTexKey(key) {
   return typeof key === "string" && TEX_KEY.test(key);
@@ -487,6 +488,47 @@ export function readsByOtherRulesOf(rules) {
 }
 
 /**
+ * The name a bot's own run holds for its own folder in its person's personal workspace, `@#own-folder:bots/<person>/<bot>`
+ * (`session.js` `ownFolderNames`; Seyi, 2026-12-25, `docs/decisions/privacy-and-sharing/bots-own-folder.md`). It opens
+ * what is private under that one folder, and nothing else a role would. The colon keeps it apart from every name the
+ * control plane can send (`rowAccess.js` `ROW_NAME_PATTERN`), so no grant, group or handle is ever read as one.
+ */
+const OWN_FOLDER = "@#own-folder:";
+const OWN_FOLDER_PATH = /^bots\/[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** The name for one bot's own folder, or null for a path that is not one bot's folder. */
+export function ownFolderName(path) {
+  return typeof path === "string" && OWN_FOLDER_PATH.test(path) ? `${OWN_FOLDER}${path}` : null;
+}
+
+/** The folders these names open as a bot's own. */
+export function ownFoldersOf(names) {
+  if (!(names instanceof Set) || names.size === 0) return [];
+  return [...names].flatMap((name) => (typeof name === "string" && name.startsWith(OWN_FOLDER) && OWN_FOLDER_PATH.test(name.slice(OWN_FOLDER.length)) ? [name.slice(OWN_FOLDER.length)] : []));
+}
+
+/** Whether `key` is inside a folder these names open as a bot's own, compared folded. */
+export function inOwnFolder(key, names) {
+  const own = ownFoldersOf(names);
+  if (own.length === 0) return false;
+  const folded = foldPath(key);
+  return own.some((folder) => folded.startsWith(`${folder}/`));
+}
+
+/** `names` without the bot's own folder: what a move is judged by, since moving a private note to a team folder would publish it. */
+export function withoutOwnFolder(names) {
+  return ownFoldersOf(names).length === 0 ? names : new Set([...names].filter((name) => !name.startsWith(OWN_FOLDER)));
+}
+
+/** The served rules as a move is judged by them (`withoutOwnFolder`): the same rules for everyone but a bot's own run. */
+export function rulesForMoves(rules) {
+  const names = readerNamesOf(rules);
+  const kept = withoutOwnFolder(names);
+  if (kept === names) return rules;
+  return Object.defineProperty([...rules], READER_NAMES, { value: kept, enumerable: false });
+}
+
+/**
  * May this caller see this key at all?
  *
  * ## A group is reached through the session's names, never by the role
@@ -512,7 +554,8 @@ export function canSee(key, scope, rules, overrides, grantedGroups) {
     return visibility !== SEALED && SEALED_TOKEN.test(visibility) && grantedGroups !== undefined && grantedGroups !== null && grantedGroups.has(visibility);
   }
   if (visibility === "team") return !readsAsGuest(grantedGroups);
-  if (visibility === "private") return false;
+  // A bot's own run, in its own folder of its person's personal workspace, and nowhere else (`ownFolderName`).
+  if (visibility === "private") return inOwnFolder(key, grantedGroups);
   return grantedGroups !== undefined && grantedGroups !== null && grantedGroups.has(visibility);
 }
 

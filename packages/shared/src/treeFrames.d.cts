@@ -16,6 +16,7 @@ export type ServerFrame =
 
 export declare function decodeClientFrame(raw: unknown): ClientFrame | null;
 export declare function decodeServerFrame(raw: unknown): ServerFrame | null;
+export declare function headAccess(token: unknown): string | null;
 export declare function watchFrame(folders: Iterable<string>, options?: { head?: boolean }): string;
 export declare function pingFrame(): string;
 export declare function listingFrame(folder: string, page: unknown): string;

@@ -8,7 +8,7 @@
  *
  * Sabotage, each confirmed to fail a case here:
  *  - drop the `canSee` check in `listTrash` and a member is listed the private note;
- *  - drop `rulesAsTrashed` and a note private by its own row reads as its folder's;
+ *  - drop `rulesAsTrashed` and a note private by its own row reads as its folder's (more cases in `trashedAccess.test.ts`);
  *  - drop the date check in `claimErasure` and a fresh trash is erased;
  *  - drop the keyed check in `claimErasure` and an unkeyed workspace's rows are erased;
  *  - delete the keys before recording them and a failed bucket leaves bytes nobody remembers;
@@ -64,6 +64,8 @@ describe("the Trash page lists what is in the trash", () => {
   test("a trashed note, where it was, who moved it, and when it is erased", async () => {
     const f = await keyedFixture();
     const at = Date.now() - 3 * DAY;
+    // Its own setting, which goes to the trash with it: without one a trashed note is its owner's only.
+    await f.t.mutation(internal.functions.nodesAccess.setOperationTier, { workspaceId: f.ws, path: "1-projects/keep.md", base: "team" });
     const key = await trash(f, "1-projects/keep.md", at);
 
     const { items, keepDays } = await list(f.owner, f);

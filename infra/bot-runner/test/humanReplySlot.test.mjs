@@ -132,15 +132,10 @@ test("flag, model choice, commands, and prompt stay minimal and safe", () => {
   assert.equal(runEnvOf({ harness: "claude-code" }, {}, { HUMAN_REPLY_SLOT: "0" }).HUMAN_REPLY_SLOT, "0");
   assert.equal(runEnvOf({ harness: "claude-code" }, {}, { HUMAN_REPLY_SLOT: "off" }).HUMAN_REPLY_SLOT, "0");
 
-  // The card's own model answers a person, whatever its small one is.
-  const small = JSON.stringify({ small: "claude-haiku-5-5", large: "claude-opus-5-5" });
-  assert.equal(humanReplyModel({ HELPER_MODELS: small, MODEL: "claude-opus-5-6" }), "claude-opus-5-6");
-  assert.equal(humanReplyModel({ MODEL: "bad model;rm" }), "");
-  // Switched off, it goes back to the small one, or the run's own with none it can use.
-  assert.equal(humanReplyModel({ CARD_MODEL_REPLIES: "0", HELPER_MODELS: small, MODEL: "claude-opus-5-6" }), "claude-haiku-5-5");
-  for (const HELPER_MODELS of [JSON.stringify({ small: "bad model;rm" }), "not-json", "null", undefined]) {
-    assert.equal(humanReplyModel({ CARD_MODEL_REPLIES: "0", HELPER_MODELS, MODEL: "claude-sonnet-5-5" }), "claude-sonnet-5-5");
-  }
+  assert.equal(humanReplyModel({ HELPER_MODELS: JSON.stringify({ small: "claude-haiku-5-5", large: "claude-opus-5-5" }), MODEL: "claude-opus-5-5" }), "claude-haiku-5-5");
+  assert.equal(humanReplyModel({ HELPER_MODELS: JSON.stringify({ small: "gpt-6-luna" }), MODEL: "gpt-6-sol" }), "gpt-6-luna");
+  assert.equal(humanReplyModel({ HELPER_MODELS: JSON.stringify({ small: "bad model;rm" }), MODEL: "claude-sonnet-5-5" }), "claude-sonnet-5-5");
+  assert.equal(humanReplyModel({ HELPER_MODELS: "not-json", MODEL: "claude-sonnet-5-5" }), "claude-sonnet-5-5");
 
   const claudeCmd = humanReplyCommandOf("claude-code");
   assert.match(claudeCmd, /--max-turns 8/);
@@ -306,7 +301,7 @@ test("daemon: serializes bursts in one slot, moves success to human-done, and ne
   assert.equal(stats.failed, 0);
   assert.equal(stats.fellBack, 0);
   assert.equal(Number(readFileSync(maxFile, "utf8")), 1, "burst must be serialized in one reserved slot");
-  assert.deepEqual(readFileSync(modelsFile, "utf8").trim().split("\n"), ["claude-opus-5-5", "claude-opus-5-5"]);
+  assert.deepEqual(readFileSync(modelsFile, "utf8").trim().split("\n"), ["claude-haiku-5-5", "claude-haiku-5-5"]);
   assert.equal(readJsonDir(dirs.done).length, 2);
   assert.equal(readJsonDir(dirs.mainInbox).length, 0);
   assert.equal(readJsonDir(dirs.active).length, 0);

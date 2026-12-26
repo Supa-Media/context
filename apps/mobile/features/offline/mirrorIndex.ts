@@ -84,6 +84,11 @@ export interface MirrorIndex {
    * table has said where (`syncTreeChanges` on the server).
    */
   changes?: ChangeCursor;
+  /**
+   * The mark of the last whole list the gateway sent, and when: the same words
+   * again are the same list. Only where every note it named is on the device.
+   */
+  said?: { mark: string; at: number };
 }
 
 /** A position in the server's tree change log. See `mirrorChanges.ts`. */
@@ -93,6 +98,11 @@ export interface ChangeCursor {
   privacy: string;
   /** When this copy was last walked whole, by this device's clock. */
   walkedAt: number;
+  /**
+   * The workspace was online only when this copy was walked. A place to ask from says what changed on the server, not
+   * on this device: once the choice differs, only a whole walk names the notes to download or drop (`listForSync`).
+   */
+  onlineOnly?: true;
 }
 
 export function emptyIndex(): MirrorIndex {
@@ -105,6 +115,29 @@ const VISIBILITY = /^(private|team|@.+)$/;
 
 function isVisibility(value: unknown): value is Visibility {
   return typeof value === "string" && VISIBILITY.test(value);
+}
+
+/** One entry read back, or `null` for anything that is not one. */
+export function parseEntry(value: unknown): MirrorEntry | null {
+  const entry = value as Partial<MirrorEntry> | null | undefined;
+  if (typeof entry?.path !== "string" || typeof entry.etag !== "string") return null;
+  if (!isVisibility(entry.visibility) || !isVisibility(entry.inherited)) return null;
+  if (typeof entry.body !== "boolean" || typeof entry.syncedAt !== "number") return null;
+  return {
+    path: entry.path,
+    etag: entry.etag,
+    ...(typeof entry.rawEtag === "string" ? { rawEtag: entry.rawEtag } : {}),
+    visibility: entry.visibility,
+    inherited: entry.inherited,
+    exception: entry.exception === true,
+    readOnly: entry.readOnly === true,
+    body: entry.body,
+    syncedAt: entry.syncedAt,
+    ...(typeof entry.size === "number" ? { size: entry.size } : {}),
+    ...(typeof entry.updatedAt === "number" ? { updatedAt: entry.updatedAt } : {}),
+    ...(entry.encrypted === true ? { encrypted: true } : {}),
+    ...(typeof entry.base === "string" ? { base: entry.base } : {}),
+  };
 }
 
 /**
@@ -120,25 +153,8 @@ export function parseIndex(raw: string | null): MirrorIndex | null {
     if (parsed?.v !== MIRROR_INDEX_VERSION || !Array.isArray(parsed.entries)) return null;
     const entries = new Map<string, MirrorEntry>();
     for (const value of parsed.entries) {
-      const entry = value as Partial<MirrorEntry>;
-      if (typeof entry?.path !== "string" || typeof entry.etag !== "string") continue;
-      if (!isVisibility(entry.visibility) || !isVisibility(entry.inherited)) continue;
-      if (typeof entry.body !== "boolean" || typeof entry.syncedAt !== "number") continue;
-      entries.set(entry.path, {
-        path: entry.path,
-        etag: entry.etag,
-        ...(typeof entry.rawEtag === "string" ? { rawEtag: entry.rawEtag } : {}),
-        visibility: entry.visibility,
-        inherited: entry.inherited,
-        exception: entry.exception === true,
-        readOnly: entry.readOnly === true,
-        body: entry.body,
-        syncedAt: entry.syncedAt,
-        ...(typeof entry.size === "number" ? { size: entry.size } : {}),
-        ...(typeof entry.updatedAt === "number" ? { updatedAt: entry.updatedAt } : {}),
-        ...(entry.encrypted === true ? { encrypted: true } : {}),
-        ...(typeof entry.base === "string" ? { base: entry.base } : {}),
-      });
+      const entry = parseEntry(value);
+      if (entry !== null) entries.set(entry.path, entry);
     }
     const folders = new Map<string, Visibility>();
     for (const pair of Array.isArray(parsed.folders) ? parsed.folders : []) {
@@ -164,6 +180,7 @@ export function parseIndex(raw: string | null): MirrorIndex | null {
         : {}),
       ...(typeof parsed.listedAt === "number" ? { listedAt: parsed.listedAt } : {}),
       ...(isChangeCursor(parsed.changes) ? { changes: parsed.changes } : {}),
+      ...(typeof parsed.said?.mark === "string" && typeof parsed.said.at === "number" ? { said: parsed.said } : {}),
     };
   } catch {
     return null;

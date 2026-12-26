@@ -21,6 +21,12 @@ jest.mock("../features/console/files/ShareDialog", () => ({ ShareDialog: functio
 jest.mock("../features/console/files/ConflictResolver", () => ({ ConflictResolver: function ConflictResolver() {} }));
 jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: function MeetingsTab() {} }));
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
+jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay: function AgentSetupOverlay() {} }));
+jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
+
+jest.mock("../features/console/emoji/AddEmojiDialog", () => ({ AddEmojiDialog: function AddEmojiDialog() {} }));
+jest.mock("../features/console/home/PhoneHome", () => ({ PhoneHome: function PhoneHome() {} }));
+jest.mock("../features/console/home/PhoneInbox", () => ({ PhoneInbox: function PhoneInbox() {} }));
 
 import * as AdminPaneEntry from "../features/admin/AdminPaneEntry";
 import * as AdminPaneModule from "../features/admin/AdminPane";
@@ -47,10 +53,29 @@ import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
 import * as MeetingsTabModule from "../features/console/aside/MeetingsTab";
 import * as TexChatTabEntry from "../features/tex/chat/TexChatTabEntry";
 import * as TexChatTabModule from "../features/tex/chat/TexChatTab";
+import * as AgentSetupOverlayEntry from "../features/agentSetup/AgentSetupOverlayEntry";
+import * as AgentSetupOverlayModule from "../features/agentSetup/AgentSetupOverlay";
+import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
+import * as ComponentSheetModule from "../features/kitSheet/ComponentSheet";
+
+import * as AddEmojiDialogEntry from "../features/console/emoji/AddEmojiDialogEntry";
+import * as AddEmojiDialogModule from "../features/console/emoji/AddEmojiDialog";
+import * as HomeViewsEntry from "../features/console/home/HomeViewsEntry";
+import * as PhoneHomeModule from "../features/console/home/PhoneHome";
+import * as PhoneInboxModule from "../features/console/home/PhoneInbox";
 
 describe("code split entries with the flag off", () => {
   it("leaves the flag off by default", () => {
     expect(process.env.EXPO_PUBLIC_CODE_SPLIT).toBeUndefined();
+  });
+
+  it("hands the emoji provider the same dialog as before", () => {
+    expect(AddEmojiDialogEntry.AddEmojiDialog).toBe(AddEmojiDialogModule.AddEmojiDialog);
+  });
+
+  it("hands a visitor on a phone the same Home and Inbox as before", () => {
+    expect(HomeViewsEntry.PhoneHome).toBe(PhoneHomeModule.PhoneHome);
+    expect(HomeViewsEntry.PhoneInbox).toBe(PhoneInboxModule.PhoneInbox);
   });
 
   it("hands the admin routes the same staff console and pane as before", () => {
@@ -93,6 +118,14 @@ describe("code split entries with the flag off", () => {
   it("hands the aside the same Meetings tab as before", () => {
     expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingsTabModule.MeetingsTab);
     expect(TexChatTabEntry.TexChatTab).toBe(TexChatTabModule.TexChatTab);
+  });
+
+  it("hands the kit preview route the same component sheet as before", () => {
+    expect(ComponentSheetEntry.ComponentSheet).toBe(ComponentSheetModule.ComponentSheet);
+  });
+
+  it("hands the console sheets the same guided setup as before", () => {
+    expect(AgentSetupOverlayEntry.AgentSetupOverlay).toBe(AgentSetupOverlayModule.AgentSetupOverlay);
   });
 
   it("hands note views the same conflict view as before", () => {

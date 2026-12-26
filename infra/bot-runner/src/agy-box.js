@@ -1,3 +1,4 @@
+import { boxOf } from "./box.js";
 import { agyModels, agyQuota, googleLogin } from "./antigravity.js";
 import { freshOptions, AGY_HOME as HOME, AGY_LOGIN_DIR, AGY_USER, PATH, SYSTEM_BUNDLE } from "./container.js";
 
@@ -77,7 +78,7 @@ async function discover(box, key, model) {
 // Each login has its own alarm and no workspace, bot grant, repository or snapshot.
 // The private binding never returns provider stderr or raw login files.
 export async function agyAction(runner, ctx, ask) {
-  const box = ctx.container;
+  const box = boxOf(ctx);
   const { op, loginId, key } = ask;
   let keep = false;
   try {

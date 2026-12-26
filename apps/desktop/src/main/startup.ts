@@ -7,7 +7,8 @@
  */
 
 import { app } from "electron";
-import { dropMisaddressed, recoverStaleFinalize } from "../core/sync/outbox.ts";
+import { dropMisaddressed } from "../core/sync/outbox.ts";
+import { recoverStaleFinalize, retryUnexplained } from "../core/sync/outboxRecovery.ts";
 import { memoryTokenStore } from "../core/sync/tokenStore.ts";
 import type { TokenStore } from "../core/sync/tokenStore.ts";
 import { GatewayConnection } from "../core/sync/connection.ts";
@@ -49,15 +50,12 @@ export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
   ctx.settings = await store.readSettings();
   ctx.outbox = await store.readOutbox();
   /*
-    A `finalize` that was already stuck when this launch's queue was written to
-    disk is handled the moment it is read back, not thirty seconds from now on
-    the first timer tick: "a meeting stuck on Finalizing for two hours" is
-    exactly a session whose owning process is gone, and the next one to open
-    this queue is this line. `drainOnce` runs the same check on every later
-    pass, so this is belt-and-braces for the one case that matters most —
-    nobody watching the tray between a crash and the next launch.
+    A `finalize` the gateway had already refused for too long when this queue
+    was written to disk is handled the moment it is read back, not thirty
+    seconds from now on the first timer tick. `drainOnce` runs the same check
+    on every later pass.
   */
-  ctx.outbox = recoverStaleFinalize(ctx.outbox, Date.now());
+  ctx.outbox = recoverStaleFinalize(retryUnexplained(ctx.outbox, Date.now()), Date.now());
   /*
     And any words this queue is holding for the wrong meeting go here, once,
     on the way in. `queueWrite` refuses them on every enqueue from now on, but

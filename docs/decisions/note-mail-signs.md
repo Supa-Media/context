@@ -34,6 +34,16 @@ first mock's sentences were turned down as too wordy.
   has, claimed or not" in `infra/bot-runner/test/workSignal.test.mjs`.
 - A bot run outside Context never says it is working: nothing there tells us.
 
+## An update is not an answer, and the row says so
+
+Asked by Dev on 2026-12-24, of a topic that said "Waiting on" under the bot's own reply: "sometimes a bot updates even
+though it isnt actually done". Where whoever a thread waits on has sent an `ack` since the last message to them, the
+topic's row, the line under the question and Needs you say "Urkel replied, not done yet". The thread still waits on them
+(`mailThreads.cjs` is unchanged), so nothing owed is dropped, and asking again says "Waiting on" again. It never says
+"working": an update proves nothing of a run, and the signs above say that. The gateway works it out as it reads
+(`mailRows/progress.js`), as `progress`; no row keeps it. A chat's own mark for an ask past its deadline is as it was.
+Reversing it fails "a bot's update leaves the thread waiting on it and says so" in `apps/mcp/test/mailRowsChats.test.mjs`.
+
 ## A step is shown only to someone who may read the work it is about
 
 A step is the bot's own words. One helper can hold work from several notes, and its step may be about any of them, so

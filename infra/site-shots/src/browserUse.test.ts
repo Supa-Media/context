@@ -203,6 +203,40 @@ describe("a saved Browser Use profile", () => {
     expect(seen).toEqual([true]);
   });
 
+  // Found by Bug Basher, 2026-12-25. Sabotage checked: `profileNew` alone restoring again fails both of these.
+  it("does not put the jar over a new profile's browser that is already running, and does on its next browser", async () => {
+    const api = vendor();
+    const env = ledgerEnv(new BrowseLedger(kv()));
+    const seen: unknown[] = [];
+    const drive = (async (_s: unknown, _b: unknown, _f: unknown, options?: { restoreJar?: boolean }) => (seen.push(options?.restoreJar), page)) as Drive;
+    const ask = { owner: OWNER, profile: PROFILE, profileNew: true, keep: true, jar, steps: [{ do: "read" }] };
+    // The person signs in on the take-over link after the first; the second is still told the profile is new.
+    await browseOnBrowserUse(env, "/browse", ask, api.fetcher, drive);
+    await browseOnBrowserUse(env, "/browse", ask, api.fetcher, drive);
+    expect(seen).toEqual([true, false]);
+    expect(created(api)).toHaveLength(1);
+    await browseOnBrowserUse(env, "/browse", { ...ask, fresh: true }, api.fetcher, drive);
+    expect(seen).toEqual([true, false, true]);
+    expect(created(api)).toHaveLength(2);
+  });
+
+  it("does not put the jar over the browser for a job that was told busy, and runs once it is released", async () => {
+    const api = vendor();
+    const env = { ...ledgerEnv(new BrowseLedger(kv())), BROWSER_IDLE: fakeIdle() };
+    const seen: unknown[] = [];
+    const drive = (async (_s: unknown, _b: unknown, _f: unknown, options?: { restoreJar?: boolean }) => (seen.push(options?.restoreJar), page)) as Drive;
+    const ask = { owner: OWNER, profile: PROFILE, profileNew: true, keep: true, jar, steps: [{ do: "read" }] };
+    const chat = { ...ask, holder: "chat-turn-one-0001" };
+    const job = { ...ask, holder: "job-pass-two-0002" };
+    expect((await browseOnBrowserUse(env, "/browse", chat, api.fetcher, drive)).status).toBe(200);
+    expect((await browseOnBrowserUse(env, "/browse", job, api.fetcher, drive)).status).toBe(409);
+    await browseOnBrowserUse(env, "/browse/release", { owner: OWNER, holder: chat.holder }, api.fetcher, drive);
+    // The job still says the profile is new, as it heard before it waited; the person may have signed in since.
+    expect((await browseOnBrowserUse(env, "/browse", job, api.fetcher, drive)).status).toBe(200);
+    expect(seen).toEqual([true, false]);
+    expect(created(api)).toHaveLength(1);
+  });
+
   it("starts from the jar on a profile Browser Use no longer has, and says so", async () => {
     const base = vendor();
     const calls: unknown[] = [];

@@ -15,10 +15,13 @@ import { workspaceStub } from "./api.js";
 import { restartSafeStub } from "./restartRetry.js";
 import { mcpEntry } from "../mcp/mcpEntryPoint.js";
 import { DECISION_OPS } from "./decisionLedger.js";
+import { BOT_SPEND_OPS } from "./botSpend.js";
 import { BINDING_OPS } from "./bindingRows.js";
 import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { SHARE_INDEX_OPS } from "./shareTokens.js";
+import { MAC_OPS } from "./macSockets.js";
+import { SEARCH_SPLIT_OPS } from "./searchOutbox.js";
 import { countDoorCall, meterDoorResponse } from "../observability/callCounts.js";
 
 export const WORKSPACE_STORE_PATH = "/internal/workspace-store";
@@ -28,8 +31,11 @@ const CALL = "x-tex-call";
  * and `ws.binding.put` keeps one (`bindingRows.js`). The control plane only ever clears it. `person.texting.open`
  * opens a text's session: the control plane writes the texting record, never a session (`personTexting.js`).
  */
+// Asking the person's own Mac (`macSockets.js`) is the gateway's, behind the check on the person's own session.
+// A bot's spend (`botSpend.js`) is counted by the gateway, from the run's own grant.
 // An old share link's index (`shareIndex.js`) is written by the workspace object itself, never through the door.
-const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET, ...Object.values(DECISION_OPS)]);
+// Search split ops (`searchOutbox.js`, `searchAuthorize.js`) are gateway-only: `ws.search.read` returns raw note text without judging a reader.
+const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET, ...Object.values(DECISION_OPS), ...Object.values(BOT_SPEND_OPS), ...Object.values(MAC_OPS), ...Object.values(SEARCH_SPLIT_OPS)]);
 
 function opOf(call) {
   try {
@@ -116,7 +122,8 @@ async function serveDoor(request, env, { controlPlane = null } = {}, door, meter
     if (fields?.open !== undefined) return json({ error: "forbidden" }, 403);
   }
   try {
-    return await door.step("object", () => stub.fetch(new Request("https://workspace-store.internal/door", { method: "POST", headers: { [CALL]: call }, body })));
+    // The op's name alone after the path, for the log of heavy calls, which reads no header (`infra/workspace-store/heavy-calls`).
+    return await door.step("object", () => stub.fetch(new Request(`https://workspace-store.internal/door?op=${encodeURIComponent(door.call)}`, { method: "POST", headers: { [CALL]: call }, body })));
   } catch (error) {
     // The object did not answer: queued past its limit at a busy hour ("Durable Object is overloaded"), reset under
     // the call by a deploy, or thrown. Until 2026-12-09 that escaped as the Worker's own "unhandled Error" (about

@@ -15,6 +15,9 @@
  *   close     a project with nothing left open that nobody closed
  *
  * It holds task ids, paths, names and times. Never a subject or a line of mail.
+ *
+ * A waiting row is planned here so a run woken for it can unblock it. The hourly look starts one such run, then
+ * leaves the same waiting rows alone until a new one joins them (SUPA-459).
  */
 
 import { foldStatus } from "../lists/statuses.js";
@@ -36,6 +39,10 @@ export function kindOf(task) {
   const step = task.step === undefined ? undefined : STEPS[String(task.step).toLowerCase()];
   if (task.kind === "doc" && step !== undefined) return step;
   if (task.kind === "project") {
+    // It waits on an overloaded bot, and this one is to hand it to a free one (`shareWork.js`).
+    if (task.overloaded) return "yours";
+    // Its lowest owner is to assign it (`ownedProjects.js`), however far off the work is.
+    if (task.unassigned === true && task.disposition === "actionable") return "yours";
     if (LATER.has(foldStatus(task.status))) return null;
     if (task.holds === false) return "bot";
     if (task.blocker) return person(task.blocker.owner) ? "decision" : "bot";

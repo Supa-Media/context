@@ -58,6 +58,8 @@ test("a thread that is open when the store is made again is read by the new one"
   expect(host.textContent).toContain("The winch parts came this morning");
   await draw(mail, { saved: fakeSaved() });
   expect(host.textContent).toContain("The winch parts came this morning");
+  // Its chat's topics are a step back, read by the new store too.
+  await press("agent-mail-to-topics", "");
   expect(all("agent-mail-topic-").length).toBeGreaterThan(0);
 });
 

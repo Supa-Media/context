@@ -148,11 +148,11 @@ test("the control plane's resolution, sent back as `resolved`, adds the grantee 
   });
   assert.deepEqual(answer, { status: 200, body: { ok: true, version: 6 } });
   const plan = store.access.set().rows.find((row) => row.path === "projects/plan.md");
-  assert.deepEqual(plan.grantees, [{ kind: "user", id: "user-ana", role: "view", grantedBy: OWNER.userId }]);
+  assert.deepEqual(plan.grantees, [{ kind: "user", id: "user-ana", role: "view", grantedBy: OWNER.userId, grantedAt: 4 }]);
   const changes = queued(mirror);
   assert.equal(changes.length, 1);
   assert.equal(changes[0].op, "access");
-  assert.deepEqual(changes[0].record.added, [{ kind: "user", id: "user-ana", role: "view" }]);
+  assert.deepEqual(changes[0].record.added, [{ kind: "user", id: "user-ana", role: "view", grantedBy: OWNER.userId, grantedAt: 4 }]);
 });
 
 test("after resolution, a call by the same name in another case is answered from the cache", async () => {
@@ -162,7 +162,7 @@ test("after resolution, a call by the same name in another case is answered from
   assert.equal(again.status, 200);
   assert.equal(again.body.ok, true, JSON.stringify(again.body));
   const me = store.access.set().rows.find((row) => row.path === "notes/me.md");
-  assert.deepEqual(me.grantees, [{ kind: "user", id: "user-ana", role: "edit", grantedBy: OWNER.userId }]);
+  assert.deepEqual(me.grantees, [{ kind: "user", id: "user-ana", role: "edit", grantedBy: OWNER.userId, grantedAt: 5 }]);
   assert.equal(mirror.count(), 2);
 });
 
@@ -232,8 +232,8 @@ test("an email and a cached handle in one call both land", async () => {
   assert.equal(answer.body.ok, true, JSON.stringify(answer.body));
   const plan = store.access.set().rows.find((row) => row.path === "projects/plan.md");
   assert.deepEqual(plan.grantees, [
-    { kind: "email", id: "x@example.com", role: "view", grantedBy: OWNER.userId },
-    { kind: "user", id: "user-ana", role: "edit", grantedBy: OWNER.userId },
+    { kind: "email", id: "x@example.com", role: "view", grantedBy: OWNER.userId, grantedAt: 4 },
+    { kind: "user", id: "user-ana", role: "edit", grantedBy: OWNER.userId, grantedAt: 4 },
   ]);
   assert.equal(queued(mirror).length, 1);
 });

@@ -2,7 +2,8 @@
  * A CHAT'S LEDGER AS A READER OUTSIDE A TURN READS IT: a group chat's history file and conversations file, the Tex
  * page, Download as folders and the Lab (`packages/shared/src/texContract/membersSeal.cjs`). What was said while
  * someone in the chat now was away is left out, counted in the answer's `sealed`, and no entry carries a plain hash of
- * anyone's number. A chat with no members log reads as before, without those hashes.
+ * anyone's number. A chat with no members log reads as before, without those hashes. No entry carries the prompt words a
+ * developer's turn keeps either (`capturedPrompt.js`), unless the caller names `captures: datedCaptures`, as the Lab does.
  *
  * `sealedLedger(ledger)` wraps a ledger whose `read` answers now (the object's own, `ledger.js`) or later (one over the
  * wire, `ledgerFor`); its answers come back the same way. Only `read` and `chats` are kept: nothing that writes, and
@@ -15,6 +16,7 @@
 
 import { MEMBERS_SNAPSHOT_READ, brokenSeal, roomSealOf, sealedAnswer, sealedThreadIds } from "../../../../packages/shared/src/texContract/membersSeal.cjs";
 import { THREADS_SUFFIX } from "../../../../packages/shared/src/texContract/threadsFold.cjs";
+import { withoutCaptures } from "./capturedPrompt.js";
 
 /** Pages of a threads ledger read to find its sealed threads, and their size (as `threadsFold.cjs` reads it). */
 const THREAD_PAGES = 20;
@@ -37,7 +39,7 @@ function guarded(fn, fallback) {
 const baseChat = (chat) => (typeof chat === "string" && chat.endsWith(THREADS_SUFFIX) ? chat.slice(0, -THREADS_SUFFIX.length) : chat);
 
 /** `ledger` read as a reader outside a turn may read it; null stays null. */
-export function sealedLedger(ledger) {
+export function sealedLedger(ledger, { captures = withoutCaptures } = {}) {
   if (ledger === null || ledger === undefined || typeof ledger.read !== "function") return ledger;
   const seals = new Map();
   const threads = new Map();
@@ -63,7 +65,7 @@ export function sealedLedger(ledger) {
     read(chat, options) {
       return then(sealOf(baseChat(chat)), (seal) => {
         const ids = baseChat(chat) !== chat ? threadIdsOf(chat, seal) : null;
-        return then(ids, (threadIds) => then(ledger.read(chat, options), (answer) => sealedAnswer(answer, seal, { threadIds })));
+        return then(ids, (threadIds) => then(ledger.read(chat, options), (answer) => captures(sealedAnswer(answer, seal, { threadIds }))));
       });
     },
     ...(typeof ledger.chats === "function" ? { chats: (...args) => ledger.chats(...args) } : {}),

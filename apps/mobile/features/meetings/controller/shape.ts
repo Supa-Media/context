@@ -24,6 +24,7 @@ export interface MeetingsControllerShape {
   projections: Map<string, MeetingProjection>;
   config: ConfigureInput | null;
   epoch: number;
+  held: number;
   deferredConfigure: ConfigureInput | null;
   persistTimers: Map<string, ReturnType<typeof setTimeout>>;
   syncTimer: ReturnType<typeof setTimeout> | null;
@@ -44,6 +45,7 @@ export interface MeetingsControllerShape {
   healFinishedNotes(): Promise<void>;
   retainedRecorder(incoming: MeetingRecorder): MeetingRecorder;
   reset(): void;
+  leaveAccount(options: { keep: boolean }): void;
   start(input: StartInput): Promise<string>;
   continueMeeting(input: ContinueInput): Promise<string | null>;
   shareCallAudio(): Promise<boolean>;

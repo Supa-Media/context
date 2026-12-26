@@ -99,7 +99,9 @@ describe("the app's searches are timed on our side", () => {
     expect(rest).toEqual([]);
     expect(row).toMatchObject({ workspaceId, surface: "app", answeredBy: "index", found: true });
     expect(row.ms).toBeGreaterThanOrEqual(0);
-    expect(Object.keys(row).sort()).toEqual(ROW_FIELDS);
+    // An index hit buys no listing, so the refresh outcome is "none" and the one field added is it.
+    expect(row.refresh).toBe("none");
+    expect(Object.keys(row).sort()).toEqual([...ROW_FIELDS, "refresh"].sort());
     // The words typed are nowhere in it.
     expect(JSON.stringify(row)).not.toContain(WORD);
   }, 30_000);
@@ -342,5 +344,51 @@ describe("summarize", () => {
     expect(summarize([300, 100, 200])).toEqual({ count: 3, avg: 200, p50: 200, p95: 300 });
     const hundred = Array.from({ length: 100 }, (_, i) => i + 1);
     expect(summarize(hundred)).toMatchObject({ avg: 51, p50: 50, p95: 95 });
+  });
+});
+
+describe("a miss's refresh outcome is kept on the row", () => {
+  test("refresh is stored when the search knows it, and left off the row when it does not", async () => {
+    const t = setupTest();
+    const ada = await createUser(t, "ada@example.invalid");
+    const workspaceId = await createWorkspace(t, ada, "ada-context");
+    await t.mutation(internal.functions.searchTimings.record, {
+      workspaceId,
+      surface: "app",
+      answeredBy: "index",
+      found: false,
+      refresh: "listed",
+      ms: 40,
+    });
+    await t.mutation(internal.functions.searchTimings.record, {
+      workspaceId,
+      surface: "app",
+      answeredBy: "fast",
+      found: true,
+      ms: 5,
+    });
+    const stored = await rows(t);
+    expect(stored).toHaveLength(2);
+    expect(stored[0].refresh).toBe("listed");
+    expect(stored[1].refresh).toBeUndefined();
+    expect(Object.keys(stored[1]).sort()).toEqual(ROW_FIELDS);
+  });
+});
+
+describe("the gateway's refresh outcome", () => {
+  async function post(t: TestConvex, body: Record<string, unknown>) {
+    const response = await gatewayPost(t, "/gateway/search-timing", body, {});
+    return response.status;
+  }
+
+  test("a gateway row keeps a known refresh outcome and drops one it does not know", async () => {
+    const t = setupTest();
+    const ada = await createUser(t, "ada@example.invalid");
+    const workspaceId = await createWorkspace(t, ada, "ada-context");
+    expect(await post(t, { workspaceId, answeredBy: "index", found: false, ms: 90, refresh: "listed" })).toBe(200);
+    expect(await post(t, { workspaceId, answeredBy: "index", found: false, ms: 91, refresh: "a sentence somebody typed" })).toBe(200);
+    const stored = await rows(t);
+    expect(stored.map((row) => row.refresh)).toEqual(["listed", undefined]);
+    expect(Object.keys(stored[1]).sort()).toEqual(ROW_FIELDS);
   });
 });

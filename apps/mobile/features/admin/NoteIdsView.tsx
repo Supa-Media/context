@@ -106,7 +106,7 @@ export function NoteIdsView() {
           />
         </View>
         {said ? (
-          <NoticeLine mark={said.tone === "ok" ? "✓" : "!"} tone={said.tone}>
+          <NoticeLine tone={said.tone}>
             {said.text}
           </NoticeLine>
         ) : null}

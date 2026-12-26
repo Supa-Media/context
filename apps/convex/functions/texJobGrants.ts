@@ -31,7 +31,7 @@ export const grantTexJob = internalMutation({
 });
 
 export const endTexJob = internalMutation({
-  args: { userId: v.id("users"), job, texted: v.optional(v.boolean()) },
+  args: { userId: v.id("users"), job, hashedAccessToken: v.optional(v.string()), texted: v.optional(v.boolean()), kind: v.optional(v.literal("attention")) },
   returns: v.union(v.literal("ended"), v.literal("unknown")),
   handler: endTexJobHandler,
 });

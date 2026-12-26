@@ -30,7 +30,7 @@ import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
  * visitor's edits stay in their tab, so they may rename and move there, and
  * copy the page's link; they have no workspace to share into and no archive.
  */
-export type NoteActionId = "newNote" | "read" | "pageText" | "share" | "rename" | "moveTo" | "addProperty" | "copyText" | "subscribe" | "copyLink" | "archive" | "restore";
+export type NoteActionId = "newNote" | "search" | "read" | "pageText" | "share" | "rename" | "moveTo" | "addProperty" | "copyText" | "subscribe" | "copyLink" | "archive" | "restore";
 
 export interface NoteActionContext {
   /** The note or folder that is open. */
@@ -61,6 +61,8 @@ export interface NoteActionContext {
   shareInBar?: boolean;
   /** The phone's, whose note has no bottom bar to hold the compose key (Quiet, 2026-12-22). */
   newNote?: boolean;
+  /** The phone's, for the same reason: Search is one press from any list, and was none from an open note (SUPA-343). */
+  search?: boolean;
 }
 
 export function noteActionItems({
@@ -73,12 +75,14 @@ export function noteActionItems({
   subscribed,
   shareInBar = false,
   newNote = false,
+  search = false,
 }: NoteActionContext): MenuItem<NoteActionId>[] {
   const writable = canEdit && !entry.readOnly;
   const archived = restoreTargetFor(entry.path) !== null;
   const items: MenuItem<NoteActionId>[] = [];
 
   if (newNote && canEdit) items.push({ id: "newNote", label: "New note", testID: "note-action-new" });
+  if (search) items.push({ id: "search", label: "Search", testID: "note-action-search" });
 
   /*
     Reading mode, first of the note's own. It was an eye in the top bar beside •••; the owner's

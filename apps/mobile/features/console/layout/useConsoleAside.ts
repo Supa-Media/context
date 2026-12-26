@@ -38,7 +38,10 @@ export function useConsoleAside({
   meetingsAsked = null,
   vaultAsked = false,
   texAsked = false,
+  approvalsOnPhone = false,
 }: {
+  /** The phone shell has Tex beside a note, so what Tex is waiting on is read there too. */
+  approvalsOnPhone?: boolean;
   /** `?vault=1` (or an old `?settings=vault`) is on the address. */
   vaultAsked?: boolean;
   /** `?tex=1` is on the address (`aside/texAsk.ts`). */
@@ -228,7 +231,7 @@ export function useConsoleAside({
     // The pinned context is left out: it is reach, not membership (see scope.ts).
     workspaceIds: approvalsIn.workspaceIds,
     endpoint: data.endpoint,
-    enabled: !phone && !data.demo && approvalsIn.workspaceId !== null,
+    enabled: (!phone || approvalsOnPhone) && !data.demo && approvalsIn.workspaceId !== null,
   });
 
   const resumeMeeting = useResumeMeeting();

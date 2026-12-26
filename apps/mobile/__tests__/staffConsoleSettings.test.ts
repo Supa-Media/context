@@ -80,7 +80,7 @@ describe("Settings render", () => {
 
   it("shows Loading in both panels until the queries answer", () => {
     const html = page.render!(data({ alerts: undefined, links: undefined }));
-    expect(html.match(/Loading…/g)).toHaveLength(2);
+    expect(html.match(/aria-label="Loading"/g)).toHaveLength(2);
   });
 });
 

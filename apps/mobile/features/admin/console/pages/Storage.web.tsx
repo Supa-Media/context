@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@context/convex/_generated/api";
 import { useReportOnce } from "../../useReportOnce";
 import { LOAD_FAILED, failureLine, type RolloutStatus } from "../../encryption";
-import { confirmBox, esc, kpi, legend, panel, pill } from "../kit";
+import { confirmBox, esc, kpi, legend, panel, pill, waitBox } from "../kit";
 import { S, render, setF, toast } from "../state";
 import type { ConsolePage } from "../types";
 
@@ -101,7 +101,7 @@ function refusedLine(move: LastMove) {
   return `<div class="sub">${pill(`Failed: ${why}`, "bad")}</div>`;
 }
 
-const LOADING = '<div class="empty">Loading…</div>';
+const LOADING = waitBox();
 
 /** The encryption panel's pill: the rollout's state, in the artifact's words. */
 function rolloutPill(r: RolloutStatus) {

@@ -23,12 +23,14 @@ import { keepEarlierToken } from "./controlPlane/earlierTokens";
 import { ensureChatHome, chatHomeOf } from "./textGroupHome";
 import { chatPerson, handleOf, linkedUser } from "./textGroupAccounts";
 import { syncHomePhones } from "./guestPhones";
+import { namesOnTurn, numberStands, type Found } from "./chatRoster";
 import { guestLabel } from "./textGroupGuests";
+import { ownChatLineOn } from "./ownChatLine";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { READS_AS_CHAT_NAME } from "./nodes/chatFolders";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
-import { personalWorkspaceOf } from "../textLinks";
+import { isPhoneNumber, personalWorkspaceOf } from "../textLinks";
 import { askerReach, liveReach, reachOf, type RoomPerson, type RoomRole } from "./textGroupReach";
 import { reachBlockers, type Blocker } from "./textGroupBlockers";
 import { speaksUpOf } from "./texChatRules";
@@ -53,8 +55,12 @@ export interface HomeOnlyArgs {
    * reads the chat's.
    */
   asked: boolean;
+  /** A turn no text of theirs started, a job's report included (`asked` alone is true for that). */
+  routine?: boolean;
   /** The workspaces the text names (Tex's `worker/groupNamed.ts`): the only way an ask reads past the room's. */
   named?: string[];
+  /** Tex's `fd.groupEmailSenders` is on: an email here may be matched to its account (`textGroupAccounts.ts`). */
+  emailSenders?: boolean;
 }
 
 /** A home-only turn's answer, before the chat's style and mail are added (`functions/textGroups.ts`). */
@@ -67,6 +73,8 @@ export interface HomeOnlyReady {
   names: { phone: string; handle: string; name?: string }[];
   guests: { phone: string; label: string }[];
   guestTagger?: string;
+  /** This text's sender has no account and may be told they can text Tex on their own (`lib/ownChatLine.ts`). Nothing is stored. */
+  ownChatLine?: true;
   /** The slugs of the shared workspaces this turn reads, by name: the asker's own on a turn somebody asked for, the chat's on one nobody did (`lib/textGroupReach.ts`). */
   reach: string[];
   /** Who here is not in each of the asker's workspaces the whole chat doesn't share, so the turn logs it and Tex can judge the room (`lib/textGroupBlockers.ts`). */
@@ -92,10 +100,11 @@ export async function homeOnlyTurn(
   const names: { phone: string; handle: string; name?: string }[] = [];
   const guests: { phone: string; label: string }[] = [];
   const people: Id<"users">[] = [];
+  const found: Found[] = [];
   const unnamed: { phone: string; label: string }[] = [];
   const named: { userId: Id<"users">; label: string }[] = []; // each account here, by its guest label for one with no handle
   for (const phone of others) {
-    const userId = phone === args.sender ? senderUser : await linkedUser(ctx, phone);
+    const userId = phone === args.sender ? senderUser : await linkedUser(ctx, phone, args.emailSenders);
     // A number with no account at all is a guest. One with an account, by a texted link or a confirmed sign-in (a
     // guest's light account from a note link, `functions/guestPass.ts`, included), is a person here (`linkedUser`).
     if (userId === null) {
@@ -103,6 +112,7 @@ export async function homeOnlyTurn(
       continue;
     }
     if (!people.includes(userId)) people.push(userId);
+    found.push({ userId, phone });
     named.push({ userId, label: await guestLabel(args.groupKey, phone) });
     // Each account's name beside its handle, so the turn can say who is here (Tex's `gateway/agent/groupNames.js`). An
     // account with no handle yet (a light account) is told by its label, as a guest is, though it counts as a person.
@@ -148,7 +158,7 @@ export async function homeOnlyTurn(
       // The asker's own grant when an account holder asked; a guest's ask and a run nobody asked for stand on the sponsor.
       holder: own !== null && senderUser !== null ? senderUser : sponsor,
       reachFor: own !== null ? "asker" : "chat",
-      people,
+      found,
       reach: reachIds,
       reachPeople: own?.people ?? reachPeople,
       reachGuests: own?.guests ?? reachGuests,
@@ -162,12 +172,14 @@ export async function homeOnlyTurn(
     });
     if (!ok) return null;
     // The numbers of the people with no account, kept so a guest's code can open the home (`functions/guestPass.ts`).
-    await syncHomePhones(ctx, chat._id, guests.map((guest) => guest.phone));
+    await syncHomePhones(ctx, chat._id, guests.map((guest) => guest.phone), await numberStands(ctx, (await ctx.db.get(chat._id)) ?? chat));
   }
   const introduced = intro && minted;
   if (introduced) await ctx.db.patch(chat._id, { introducedAt: Date.now() });
   const timeZone = effectiveTimeZone(undefined, await accountTimeZone(ctx, senderUser ?? sponsor));
   const handle = senderUser === null ? "" : await handleOf(ctx, senderUser);
+  // Never an email sender: Tex answers no 1:1 text from one. Asked of the sponsor worked out above, not the row's: a guest's first ever turn runs before the row has one.
+  const ownChatLine = senderUser === null && isPhoneNumber(args.sender) && minted && args.asked && args.routine !== true && (await ownChatLineOn(ctx, sponsor));
   return {
     slug: pinned.slug,
     intro: introduced,
@@ -184,6 +196,7 @@ export async function homeOnlyTurn(
     // The asker's own personal workspace is theirs to share on their own ask, so it is never held as the room's.
     ...(own !== null ? { unshared: reach.filter((row) => row.askerOwn !== true && !chatReachIds.includes(row.workspace._id)).map((row) => row.workspace.slug).filter((slug) => !opened.has(slug)) } : {}),
     ...(senderUser === null ? { guestTagger: await guestLabel(args.groupKey, args.sender) } : {}),
+    ...(ownChatLine ? { ownChatLine: true as const } : {}),
   };
 }
 
@@ -212,7 +225,8 @@ async function mintHomeOnlyGrant(
     sponsor: Id<"users">;
     holder: Id<"users">;
     reachFor: "asker" | "chat";
-    people: Id<"users">[];
+    /** Everyone with an account in the chat and the number each was found by: whom the home may name (`chatRoster.ts`). */
+    found: Found[];
     reach: Id<"workspaces">[];
     reachPeople: Id<"users">[];
     reachGuests: string[];
@@ -227,7 +241,7 @@ async function mintHomeOnlyGrant(
 ): Promise<boolean> {
   const meterWorkspace = (await phoneSignInPaused(ctx, input.sponsor)) ? null : await personalWorkspaceOf(ctx, input.sponsor);
   if (meterWorkspace === null) return false;
-  const folder = await ensureChatHome(ctx, input.chat, input.people, input.sponsor);
+  const folder = await ensureChatHome(ctx, (await ctx.db.get(input.chat._id)) ?? input.chat, await namesOnTurn(ctx, input.chat._id, input.found), input.sponsor);
   if (folder === null) return false;
   await ensureGroupClient(ctx, TEXTS_GROUP_CLIENT_ID, TEXTS_GROUP_CLIENT_NAME);
   // The home is the one thing this grant may change; its row's own role (`liveGrants.ts`) says it is an editor's.

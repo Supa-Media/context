@@ -10,7 +10,8 @@
  * not fire two hundred requests in a burst; the next pass picks up the rest.
  */
 
-import { nextDrain, applyDrain, recoverStaleFinalize } from "./outbox.ts";
+import { nextDrain, applyDrain } from "./outbox.ts";
+import { recoverStaleFinalize } from "./outboxRecovery.ts";
 import type { Outbox, OutboxKind } from "./outbox.ts";
 import { postEntry } from "./client.ts";
 import type { GatewayConfig } from "./client.ts";

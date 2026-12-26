@@ -92,6 +92,15 @@ export function ownersOf(properties: Properties): string[] {
   return words(properties.owner, false);
 }
 
+/** An `assignee:` that says there is none: the gateway's own words for it (`ownedProjects.js`). */
+const NOBODY = /^(unassigned|nobody|none|tbd)$/i;
+
+/** Whose turn a project is: its `assignee:` line's first name, or undefined where nobody has it. */
+export function assigneeOf(properties: Properties): string | undefined {
+  const [name] = words(properties.assignee, false);
+  return name === undefined || NOBODY.test(name) ? undefined : name;
+}
+
 /**
  * Free words, as a list or one comma-separated line; each once. Only the
  * front matter's: this is what an edit of `tags:` starts from.

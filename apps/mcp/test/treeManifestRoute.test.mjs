@@ -117,3 +117,114 @@ test("a session without read access is refused before anything is asked", async 
   assert.equal((await handleTreeManifest(request({}), store, { scope: "team", scopes: [], grantedGroups: new Set() })).status, 403);
   assert.equal(asked.length, 0);
 });
+
+// What changed since a marker (flag `mcp.tree-changes`, SUPA-203). The object's half is `treeChanges.test.mjs`.
+//
+// Sabotage (each run alone, reverted): `agreed` always true fails "a changed name the gateway refuses gives the whole
+// list"; the flag not read fails "turned off, nobody is given a marker"; `refused` not counted fails "a refused name on
+// any page of a whole list takes the marker with it"; the reason sent on fails "why a whole list is wanted is logged".
+const ON = { ...TEAM, flags: ["mcp.tree-changes"] };
+const MARK = "object:0123456789abcdef0123";
+const NEXT = "object:abcdef01234567890123";
+const changed = (over = {}) => ({ served: true, changes: true, entries: [entry("areas/a.md")], gone: ["areas/b.md"], folders: [{ path: "areas/new", visibility: "team" }], goneFolders: ["areas/old"], marker: NEXT, manifestUsable: true, ...over });
+const askedSince = async (page, session = ON, body = { since: MARK }) => {
+  const made = handlerStore(page);
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(JSON.parse(line));
+  try {
+    const response = await handleTreeManifest(request(body), made.store, session);
+    return { status: response.status, body: await response.json(), asked: made.asked, lines };
+  } finally {
+    console.log = log;
+  }
+};
+
+test("what changed is handed on in the app's own words, asked with the marker for the session's reader", async () => {
+  const { status, body, asked, lines } = await askedSince(changed());
+  assert.equal(status, 200);
+  assert.deepEqual(body, {
+    changes: true,
+    entries: [entry("areas/a.md")],
+    gone: ["areas/b.md"],
+    folders: [{ path: "areas/new", visibility: "team" }],
+    goneFolders: ["areas/old"],
+    marker: NEXT,
+    manifestUsable: true,
+    source: "object",
+  });
+  assert.deepEqual([asked[0].since, asked[0].mark, asked[0].scope, asked[0].userId], [MARK, undefined, "team", "u1"]);
+  assert.deepEqual(lines, [{ event: "tree_answer", answer: "changes", reason: null, workspaceId: "w1", files: 1, gone: 1, folders: 2 }]);
+});
+
+test("a changed name the gateway refuses gives the whole list, whichever list it is in, and names nothing", async () => {
+  const hidden = "private/b.md";
+  for (const over of [
+    { entries: [entry("areas/a.md"), entry(hidden, "private")] },
+    { gone: [hidden] },
+    { folders: [{ path: "private", visibility: "private" }] },
+    { goneFolders: ["private"] },
+    { entries: [{ path: "areas/a.md" }] },
+  ]) {
+    const { status, body, lines } = await askedSince(changed(over));
+    assert.equal(status, 200);
+    assert.deepEqual(body, { full: true, source: "object" }, JSON.stringify(over));
+    assert.equal(lines.at(-1).reason, "disagree");
+  }
+});
+
+test("why a whole list is wanted is logged and never sent", async () => {
+  const cases = [
+    [{ served: true, full: "rules" }, "rules"],
+    [{ served: false }, "not_served"],
+    [{ behind: true, ...changed() }, "behind"],
+    // An object from before this question answers with the first page of a whole list.
+    [served([entry("areas/a.md")]), "old_object"],
+    [changed({ marker: "nodes:0123456789abcdef0123" }), "malformed"],
+    [changed({ gone: undefined }), "malformed"],
+  ];
+  for (const [page, reason] of cases) {
+    const { status, body, lines } = await askedSince(page);
+    assert.deepEqual([status, body], [200, { full: true, source: "object" }], reason);
+    assert.equal(lines.at(-1).reason, reason);
+  }
+});
+
+test("a whole list's first page is asked for a marker and hands it on; a later page is not", async () => {
+  const first = await askedSince({ ...served([entry("areas/a.md")]), marker: MARK }, ON, {});
+  assert.equal(first.asked[0].mark, true);
+  assert.equal(first.body.marker, MARK);
+  assert.equal(first.body.unsure, undefined);
+  const later = await askedSince({ ...served([entry("areas/a.md")]), marker: MARK }, ON, { cursor: "areas/0.md" });
+  assert.equal(later.asked[0].mark, undefined);
+  assert.equal(later.body.marker, undefined);
+});
+
+test("a refused name on any page of a whole list takes the marker with it", async () => {
+  for (const page of [served([entry("private/b.md", "private")]), served([], [{ path: "private", visibility: "private" }])]) {
+    const first = await askedSince({ ...page, marker: MARK }, ON, {});
+    assert.deepEqual([first.body.marker, first.body.unsure], [undefined, true]);
+    const later = await askedSince(page, ON, { cursor: "areas/0.md" });
+    assert.equal(later.body.unsure, true);
+  }
+});
+
+test("turned off, nobody is given a marker, and an app holding one is told to take the whole list", async () => {
+  const first = await askedSince({ ...served([entry("areas/a.md")]), marker: MARK }, TEAM, {});
+  assert.deepEqual([first.asked[0].mark, first.body.marker], [undefined, undefined]);
+  const since = await askedSince(changed(), TEAM);
+  assert.deepEqual([since.status, since.body, since.asked.length], [200, { full: true, source: "object" }, 0]);
+  assert.equal(since.lines.at(-1).reason, "flag_off");
+});
+
+test("a marker of another kind, or beside a cursor, is refused; a failing object is unavailable, not a whole list", async () => {
+  for (const body of [{ since: "nodes:0123456789abcdef0123" }, { since: "object:short" }, { since: 5 }, { since: "" }, { since: MARK, cursor: "a" }]) {
+    const { status, asked } = await askedSince(changed(), ON, body);
+    assert.deepEqual([status, asked.length], [400, 0], JSON.stringify(body));
+  }
+  const failing = handlerStore(changed());
+  failing.store.objectReading.client.rows.tree = async () => {
+    throw new Error("overloaded");
+  };
+  assert.equal((await handleTreeManifest(request({ since: MARK }), failing.store, ON)).status, 503);
+});

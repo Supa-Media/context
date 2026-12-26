@@ -2,9 +2,7 @@ import { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { Path, Svg } from "react-native-svg";
 import { useColors } from "../theme";
-
-/** The hand-drawn #, one stroke at a time, in the order a hand writes it. */
-const STROKES = ["M41 11C38 36 33 64 28 89", "M72 11C70 38 65 62 60 89", "M13 36C38 33 64 36 90 34", "M10 67C36 65 60 67 86 65"] as const;
+import { HASH_STROKES } from "./hashStrokes";
 
 /** Longer than any of the strokes, so one dash covers a whole stroke. */
 const DASH = 84;
@@ -39,7 +37,7 @@ export function HashLoader({ size, still = false, color, testID }: { size: numbe
     <View aria-hidden style={{ width: size, height: size }} testID={testID}>
       <Animated.View style={[StyleSheet.absoluteFill, still ? null : { opacity: turn.interpolate({ inputRange: [0, 0.8, 0.96, 1], outputRange: [1, 1, 0, 0] }) }]}>
         <Svg width={size} height={size} viewBox="0 0 100 100">
-          {STROKES.map((d, index) => {
+          {HASH_STROKES.map((d, index) => {
             const from = STARTS[index]!;
             return (
               <AnimatedPath

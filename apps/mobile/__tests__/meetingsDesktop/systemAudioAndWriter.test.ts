@@ -374,6 +374,8 @@ describe("the shell records it, and the shell writes it", () => {
       state: "finalizing",
       transcript: [segment("seg-1", "hello")],
       startedAt: "2026-09-07T10:00:00.000Z",
+      endedAt: "2026-09-07T10:01:00.000Z",
+      recordedMs: 55_000,
     } as never;
 
     await gateway.putSession(null, session);
@@ -391,7 +393,13 @@ describe("the shell records it, and the shell writes it", () => {
     // made with the same credential — the shell is transport, not a protocol.
     expect(shell.writes[1].body).toEqual({ segments: [segment("seg-1", "hello")] });
     expect(shell.writes[2].body).toEqual({ markdown: "my notes" });
-    expect(shell.writes[3].body).toEqual({});
+    // When it ended and how long it recorded are this device's to say: the
+    // queue may send this hours later. Never as `endedAt`, which shells up to
+    // 0.2.14 read as their own meeting and give up on.
+    expect(shell.writes[3].body).toEqual({
+      events: [{ type: "end", at: "2026-09-07T10:01:00.000Z" }],
+      recordedMs: 55_000,
+    });
     expect(shell.writes.every((write) => write.context === null)).toBe(true);
   });
 
@@ -474,6 +482,46 @@ describe("the shell records it, and the shell writes it", () => {
     expect(page.notesWritten()).toBe(1);
     // The shell was asked first: if its queue gets through, it is the one that files it.
     expect(shell.writes.map((write) => write.kind)).toEqual(["finalize"]);
+  });
+
+  /*
+    AUDIO THE SHELL KEPT WHILE OFFLINE. Sabotage, run: drop the `audioWaiting`
+    branch in `desktopGateway.finalize` and the first fails (the window files a
+    note without those words); drop `heldPieces` from `stopAndFold`'s empty check
+    and the second fails.
+  */
+  test("...but never while the shell is still writing down audio it kept", async () => {
+    const shell = fakeDesktopBridge({
+      capabilities: { mic: true },
+      write: (write) => ({ sessionId: write.sessionId, queued: true, notePath: null, rejected: null, audioWaiting: 2 }),
+    });
+    const page = fakeGateway();
+    const gateway = createDesktopGateway(shell.bridge.meetings!, { fallback: page, now: minutesAfterEnd(300) });
+    await expect(gateway.finalize(null, held)).rejects.toMatchObject({
+      name: "MeetingHeldByDevice",
+      message: DESKTOP_WRITE_SENTENCES.audioWaiting,
+    });
+    expect(page.notesWritten()).toBe(0);
+  });
+
+  test.each([
+    [3, "finalizing"],
+    [0, "empty"],
+  ])("a meeting with no words on screen and %i pieces of kept audio ends as %s", async (audioWaiting, state) => {
+    const shell = fakeDesktopBridge({ capabilities: { mic: true }, summary: { audioWaiting } });
+    installShell(shell);
+    const controller = new MeetingsController();
+    await controller.configure({
+      workspaceId: "ws_1",
+      store: memoryStore(),
+      gateway: meetingsWriterFor(fakeGateway()),
+      recorder: await resolveRecorder("web"),
+      device: { platform: "web" },
+    });
+    await controller.start({ title: "Recorded on a train" });
+    await controller.end();
+    expect(controller.getSnapshot().records[0].session.state).toBe(state);
+    expect(shell.writes.some((write) => write.kind === "finalize")).toBe(state === "finalizing");
   });
 
   test("...but not before the limit: a meeting that ended minutes ago is still the shell's", async () => {

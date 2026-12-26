@@ -13,14 +13,15 @@
  * **A read never throws.** `normalizeSettings` and `normalizeOutbox` repair
  * whatever comes back, including nothing at all. See their own headers for what
  * "repair" is allowed to mean — for settings it is deliberately not "keep going
- * with what parsed".
+ * with what parsed". A queue that cannot be read whole is set aside first,
+ * because the next write would replace the only copy of a meeting.
  */
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { normalizeSettings } from "../core/settings.ts";
 import type { DesktopSettings } from "../core/settings.ts";
-import { normalizeOutbox } from "../core/sync/outbox.ts";
+import { emptyOutbox, readOutboxFile } from "../core/sync/outbox.ts";
 import type { Outbox } from "../core/sync/outbox.ts";
 import { EMPTY_CURSOR, normalizeCursor } from "../core/imessage/cursor.ts";
 import type { ImessageCursor } from "../core/imessage/cursor.ts";
@@ -105,7 +106,27 @@ export class DesktopStore {
   }
 
   async readOutbox(): Promise<Outbox> {
-    return normalizeOutbox(await readJson(this.outboxPath));
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await readFile(this.outboxPath, "utf8"));
+    } catch (error) {
+      // No file is a first launch, and nothing is lost.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyOutbox();
+    }
+    const { outbox, lost } = readOutboxFile(raw);
+    if (lost) await this.#keepDamagedOutbox();
+    return outbox;
+  }
+
+  /** Copied, or moved when it cannot be read. A failure is logged: a launch goes on without it. */
+  async #keepDamagedOutbox(): Promise<void> {
+    const aside = `${this.outboxPath}.damaged-${Date.now()}`;
+    try {
+      await copyFile(this.outboxPath, aside).catch(() => rename(this.outboxPath, aside));
+      console.warn("meeting_queue_damaged kept=true");
+    } catch {
+      console.warn("meeting_queue_damaged kept=false");
+    }
   }
 
   async writeOutbox(outbox: Outbox): Promise<void> {

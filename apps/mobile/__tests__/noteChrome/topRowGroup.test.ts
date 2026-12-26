@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { act } from "react";
 import { describe, expect, test } from "@jest/globals";
 import { dataWith, emptyEditor, FILE, mountConsole, NOTE, OPEN_LINK, sheet } from "./fixtures";
 
@@ -98,17 +99,18 @@ describe("the top row ends in one group, and it is the note's", () => {
     app.press(app.find("note-actions"));
     const label = sheet("note-action-read")?.textContent ?? null;
     // The menu has no Cancel row now (UI guide 3-components, Menu): Escape closes it.
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    // In `act`, so it has closed before ••• is pressed again: a press on ••• with its menu open closes it.
+    act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     return label;
   };
 
-  test("the bar carries no eye, and ••• offers a new note, then reading", () => {
+  test("the bar carries no eye, and ••• offers a new note, Search, then reading", () => {
     const app = mountConsole(dataWith());
     expect(app.find("note-read")).toBeNull();
     app.press(app.find("note-actions"));
     const rows = [...document.body.querySelectorAll('[data-testid^="note-action-"]')];
     // New note leads because the phone's foot, where it was, is not drawn over a note.
-    expect(rows.slice(0, 2).map((row) => row.getAttribute("data-testid"))).toEqual(["note-action-new", "note-action-read"]);
+    expect(rows.slice(0, 3).map((row) => row.getAttribute("data-testid"))).toEqual(["note-action-new", "note-action-search", "note-action-read"]);
     // Share is a button on the bar, so ••• does not say it twice.
     expect(sheet("note-action-share")).toBeNull();
   });

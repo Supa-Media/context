@@ -13,7 +13,8 @@
  */
 
 import { StyleSheet, View } from "react-native";
-import { Button, Dot, Text, space, useThemedStyles, type Colors } from "../design";
+import { Button, Text, space, useThemedStyles, type Colors } from "../design";
+import { StatusIcon } from "../design/components/StatusWords";
 import { healthTone, type IndexHealth, type MigrationRow, type WorkspaceIndexes } from "./searchIndexes";
 import type { IndexActions } from "./IndexRows";
 import { radii } from "../design/tokens/radii";
@@ -33,7 +34,7 @@ export function FileTreeDetail({ row, actions }: { row: WorkspaceIndexes; action
   return (
     <View style={styles.box} testID={`admin-files-detail-${id}`}>
       <View style={styles.head}>
-        {row.files.health === "none" ? null : <Dot tone={healthTone(row.files.health)} />}
+        {row.files.health === "none" ? null : <StatusIcon tone={healthTone(row.files.health)} />}
         <Text variant="rowTitle" style={styles.grow}>
           File tree
         </Text>
@@ -56,7 +57,7 @@ function Line({ tone, label, text, problem }: { tone: IndexHealth; label: string
   return (
     <View style={styles.line}>
       <View style={styles.lineTop}>
-        {tone === "none" ? null : <Dot tone={healthTone(tone)} />}
+        {tone === "none" ? null : <StatusIcon tone={healthTone(tone)} />}
         {tone === "none" ? null : (
           <Text variant="rowSub" style={styles.strong}>
             {label}
@@ -94,10 +95,9 @@ const makeStyles = (colors: Colors) =>
       flexBasis: 240,
       gap: space.x2,
       padding: space.x3,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
     },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28 },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

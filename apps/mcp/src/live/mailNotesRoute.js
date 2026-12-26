@@ -18,7 +18,7 @@
  * for its read receipts (`mail/reads.js`, `workspaceStore/mailReads.js`; Dev, 2026-11-26).
  *
  * With `{ask}` it is one of Agent Mail's reads from the workspace's mail rows (SUPA-292,
- * `workspaceStore/mailRows/reads.js`): `chats { view }`, `threads { chat, closed? }` (or `{ chats }`, up to ten at once),
+ * `workspaceStore/mailRows/reads.js`): `chats { view }`, `threads { chat, closed?, q? }` (or `{ chats }`, up to ten at once),
  * `thread { thread }`, `asks`, `closed`, `search { q }` or `chat { at }` (the chat the note at that path is shown in), each a
  * page of at most 50 with a `next` to pass back. The answer is `{kind: "mailRows", ask, …, people, me, next}`. Where the
  * rows are off it is 409 `not_object`, and the app asks as it did before.
@@ -52,12 +52,12 @@ const MAX_QUERY = 200;
 const MAX_HITS = 50;
 
 /** What each read from the rows takes besides `ask`. A bot's reads by a note's path come through its tools, not here. */
-const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "next"], thread: ["thread", "next"], asks: ["next"], closed: ["next"], search: ["q", "next"], chat: ["at"] });
+const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "q", "next"], thread: ["thread", "next"], asks: ["next"], closed: ["next"], search: ["q", "next"], chat: ["at"] });
 
 /** What a read is for on the page, in one of these words only: the live timings are kept for each (`agent-mail-speed.md`). */
 export function surfaceOf({ ask, view, chats, q }) {
   if (ask === "chats") return view === "team" ? "team" : "inbox";
-  if (ask === "threads") return Array.isArray(chats) ? "ahead" : "chat";
+  if (ask === "threads") return Array.isArray(chats) ? "ahead" : q !== undefined ? "search" : "chat";
   if (ask === "search") return typeof q === "string" && q.trim() !== "" ? "search" : "names";
   return { thread: "thread", asks: "asks", closed: "closed", chat: "page" }[ask] ?? null;
 }
@@ -210,7 +210,7 @@ async function serveMailNotes(request, store, session, laps) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   // What a person does on the page: start, reply, close, rename, seen. It answers null for anything else.
-  const acted = await handleMailAct(request, store, session);
+  const acted = await handleMailAct(request, store, session, laps.parts());
   if (acted !== null) {
     laps.of("act");
     return acted;

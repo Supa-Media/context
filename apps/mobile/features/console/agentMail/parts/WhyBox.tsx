@@ -38,6 +38,7 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
   return (
     <>
       <TextField
+        size="md"
         label={label}
         hint={hint}
         error={problem ?? undefined}
@@ -59,7 +60,7 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
         testID="agent-mail-ask-why"
       />
       <View style={styles.row}>
-        <Button kind="primary" size={look.compact ? "lg" : "md"} label={sending ? "Closing" : action} disabled={sending} onPress={() => void close()} testID="agent-mail-ask-close" />
+        <Button kind="primary" size={look.compact ? "lg" : "md"} label={sending ? "Marking done" : action} disabled={sending} onPress={() => void close()} testID="agent-mail-ask-close" />
         <TextLink label="Not now" onPress={onNotNow} testID="agent-mail-ask-not-now" />
       </View>
     </>

@@ -1,12 +1,24 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { layout } from "../tokens/layout";
+import { motion } from "../tokens/motion";
 import { useSharedReducedMotion } from "./Reveal";
 
 /** Which way a page change moves: deeper pushes in from the right, up comes in from the left. */
 export type SlideDirection = "forward" | "back" | "none";
 
-/** How long a page takes to slide in. Longer than `motion.layoutMs`: it travels a third of the screen. */
-export const PAGE_SLIDE_MS = 280;
+/**
+ * How a page arrives (UI guide, section 6). On a phone it crosses the screen: a third of the width, at the slowest of
+ * the three speeds. On a computer the pane is wide and the page is already where the eye is, so it fades in with a
+ * small nudge, at the middle speed: a third of a wide window is a long way to throw a page of text.
+ */
+export const PAGE_NUDGE = 24;
+export function pageArrival(width: number): { travel: number; ms: number } {
+  return width < layout.narrowBreakpoint ? { travel: width / 3, ms: motion.crossMs } : { travel: PAGE_NUDGE, ms: motion.layoutMs };
+}
+
+/** The page that slides, for what is on it: a page pushed over it brings it back (`usePushedOver`). */
+export const SlidingPage = createContext<RefObject<View | null> | null>(null);
 
 /**
  * A page that slides in when it changes, the way Apple Notes moves between a
@@ -16,21 +28,34 @@ export const PAGE_SLIDE_MS = 280;
  * The page on screen used to be replaced in one frame, so going into a folder,
  * opening a note and going back all looked the same — a flash — and nothing
  * said which way you had gone. Now a page you go *into* comes in from the
- * right and one you go back *up* to comes in from the left, a third of the
- * screen's width, fading up as it travels, on the app's own curve.
+ * right and one you go back *up* to comes in from the left, fading up as it
+ * travels, on the app's own curve (`pageArrival`: how far and how long).
  *
  * Only the arriving page moves: the console draws one page at a time and the
  * one it is leaving is already gone, so this is a push's second half rather
  * than a stack with two pages in it — which is also what keeps a long note
- * from being drawn twice for a quarter of a second.
+ * from being drawn twice while it travels.
  *
  * Reduced motion draws the page where it belongs, at once. The first page is
- * never animated: arriving in the app is not a navigation.
+ * never animated (unless it came `after` another): arriving in the app is not a navigation.
+ *
+ * In a browser the browser moves the page itself (`arriveFrom`), for two
+ * reasons found by filming it (Dec 24, 2026):
+ *
+ *  - Its clock starts when the page is painted. A note that is slow to draw
+ *    used to lose the first half of a 280 ms slide: the JavaScript clock had
+ *    started before the first frame, which was drawn at the start and the
+ *    second already half way across.
+ *  - Nothing is left on the page afterwards. A transform that stayed, even
+ *    one that moves nothing, would make the page the box that everything
+ *    `position: fixed` inside a note is placed against: a picture opened to
+ *    fill the window would fill the note's pane instead.
  */
 export function PageSlide({
   pageKey,
   directionOf,
   enabled = true,
+  after,
   children,
   testID,
 }: {
@@ -39,13 +64,27 @@ export function PageSlide({
   /** Which way the change from one key to the next goes. */
   directionOf: (from: string, to: string) => SlideDirection;
   enabled?: boolean;
+  /** The page that was on the screen before this slide was drawn, when there was one: the first page then arrives too. */
+  after?: string;
   children: ReactNode;
   testID?: string;
 }) {
   const reduced = useSharedReducedMotion();
   const { width } = useWindowDimensions();
+  const arrival = pageArrival(width);
   const progress = useRef(new Animated.Value(1)).current;
-  const shown = useRef(pageKey);
+  const page = useRef<View | null>(null);
+  // Kept while it is drawn again. An animated view lets go of its ref on every render and takes it back only after what
+  // is inside it has run its own effects, and one of those may be asking for this page (`usePushedOver`).
+  const hold = useCallback((node: View | null) => {
+    if (node !== null) page.current = node;
+  }, []);
+  const byBrowser = Platform.OS === "web";
+  // Read when a page arrives, not watched: turning a phone or dragging a window wider is not a navigation.
+  const arrivalNow = useRef(arrival);
+  arrivalNow.current = arrival;
+  const arrived = useRef(after ?? pageKey);
+  const shown = useRef(after ?? pageKey);
   const direction = useRef<SlideDirection>("none");
   if (shown.current !== pageKey) {
     direction.current = directionOf(shown.current, pageKey);
@@ -54,39 +93,62 @@ export function PageSlide({
 
   // Before paint, so the new page is never drawn in place for a frame and then jumps away to slide in.
   useLayoutEffect(() => {
-    if (!enabled || reduced || direction.current === "none") {
+    const opened = arrived.current !== pageKey;
+    arrived.current = pageKey;
+    if (!opened || !enabled || reduced || direction.current === "none") {
       progress.setValue(1);
       return;
+    }
+    const { travel, ms } = arrivalNow.current;
+    if (byBrowser) {
+      progress.setValue(1);
+      return arriveFrom(page.current, direction.current === "back" ? -travel : travel, ms);
     }
     progress.setValue(0);
     const run = Animated.timing(progress, {
       toValue: 1,
-      duration: PAGE_SLIDE_MS,
-      // `motion.ease`, the app's one curve, as numbers: `Easing` takes no CSS string.
-      easing: Easing.bezier(0.2, 0, 0, 1),
+      duration: ms,
+      easing: Easing.bezier(...motion.easeBezier),
       useNativeDriver: Platform.OS !== "web",
     });
     run.start();
     return () => run.stop();
-  }, [pageKey, enabled, reduced, progress]);
+  }, [pageKey, enabled, reduced, progress, byBrowser]);
 
-  const from = direction.current === "back" ? -width / 3 : width / 3;
+  const from = direction.current === "back" ? -arrival.travel : arrival.travel;
   return (
     <View style={styles.clip}>
       <Animated.View
+        ref={hold}
         style={[
           styles.page,
-          {
-            opacity: progress,
-            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }],
-          },
+          byBrowser
+            ? null
+            : {
+                opacity: progress,
+                transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }],
+              },
         ]}
         testID={testID}
       >
-        {children}
+        <SlidingPage.Provider value={page}>{children}</SlidingPage.Provider>
       </Animated.View>
     </View>
   );
+}
+
+/** The browser's own animation, which takes its transform away again when it ends or is stopped. Nothing off the web. */
+export function arriveFrom(node: unknown, from: number, ms: number): (() => void) | undefined {
+  const page = node as { animate?: (frames: object[], timing: object) => { cancel: () => void } } | null;
+  if (page === null || typeof page.animate !== "function") return undefined;
+  const run = page.animate(
+    [
+      { opacity: 0, transform: `translateX(${from}px)` },
+      { opacity: 1, transform: "none" },
+    ],
+    { duration: ms, easing: motion.ease },
+  );
+  return () => run.cancel();
 }
 
 /*
@@ -98,6 +160,6 @@ export function PageSlide({
   scroll container that focusing something inside can scroll; a `clip` one
   is not.
 */
-const CLIP: ViewStyle = Platform.OS === "web" ? ({ overflow: "clip" } as unknown as ViewStyle) : { overflow: "hidden" };
+export const CLIP: ViewStyle = Platform.OS === "web" ? ({ overflow: "clip" } as unknown as ViewStyle) : { overflow: "hidden" };
 
 const styles = StyleSheet.create({ clip: { flex: 1, ...CLIP }, page: { flex: 1 } });

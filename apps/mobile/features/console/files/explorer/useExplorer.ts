@@ -358,7 +358,7 @@ export function useExplorer({
     setMenu(null);
     setRefusal(reason);
   }, []);
-  const { dragHandlers, dropTarget } = useTreeDrag({
+  const { dragHandlers, dropTarget, carried, gap } = useTreeDrag({
     files,
     workspaceSort,
     contextLabel,
@@ -393,6 +393,8 @@ export function useExplorer({
     menu,
     setMenu,
     dropTarget,
+    carried,
+    gap,
     refusal,
     setRefusal,
     setPicked,

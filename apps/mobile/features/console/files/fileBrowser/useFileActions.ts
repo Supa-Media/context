@@ -22,18 +22,29 @@ import { objectServes } from "./objectServes";
 import { listOneFolder } from "./folderListing";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
+import { movePage } from "../../home/phoneHistory";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
+import { collectBotStores } from "../botStoresDownload";
+import { gatewayOriginFrom } from "../../../meetings/gateway";
 
 type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsValues };
 
 export function useFileActions(deps: FileActionsDeps) {
   const { options, folderIcons } = deps;
-  const { moved } = folderIcons;
+  const { moved: iconMoved } = folderIcons;
 
   const workspaceId = options.workspaceId as Id<"workspaces"> | null;
+  // What follows a file to its new path: its folder's icon, and the phone's ‹.
+  const moved = useCallback(
+    (from: string, to: string) => {
+      iconMoved(from, to);
+      movePage(from, to, workspaceId);
+    },
+    [iconMoved, workspaceId],
+  );
   const workspaceGenerationRef = useRef({ workspaceId, epoch: 0 });
   if (workspaceGenerationRef.current.workspaceId !== workspaceId) {
     workspaceGenerationRef.current = { workspaceId, epoch: workspaceGenerationRef.current.epoch + 1 };
@@ -130,6 +141,12 @@ export function useFileActions(deps: FileActionsDeps) {
   const readMessagesLogAction = useAction(api.functions.messagesExport.readLogForExport);
   const readChatLedgerAction = useAction(api.functions.texLedgerExport.readChatLedgerForExport);
   const listChatLedgersAction = useAction(api.functions.texLedgerExport.listChatLedgersForExport);
+  // The bots' own chats, for the whole workspace's download, from the gateway (`botStoresDownload.ts`).
+  const readBotStores = useCallback(
+    (id: Id<"workspaces">) =>
+      collectBotStores({ origin: gatewayOriginFrom(MCP_ENDPOINT), slug: id === workspaceId ? slug : null, mint: async (refresh) => (await mintGrant({ workspaceId: id }, refresh)).accessToken }),
+    [mintGrant, slug, workspaceId],
+  );
   const writeNote = useWriteNote();
   const submitFormAction = useAction(api.functions.forms.submitForm);
   const storeNoteImageAction = useAction(api.functions.files.storeNoteImage);
@@ -261,7 +278,7 @@ export function useFileActions(deps: FileActionsDeps) {
   return {
     workspaceId, workspaceGenerationRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
-    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction,
+    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,

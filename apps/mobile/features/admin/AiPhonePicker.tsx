@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, space, useThemedStyles, type Colors } from "../design";
+import { Icon } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
 import { useMenuAnchor } from "../design/components/menuAnchor";
 import type { Anchor } from "../design/components/popoverPlacement";
@@ -52,7 +53,7 @@ export function AiPhonePicker({ place, rail, counts, onView }: {
     <View>
       <Pressable ref={button.ref} role="button" accessibilityLabel={`AI: ${label}. Change`} onPress={open} style={styles.button} testID="admin-ai-picker">
         <Text variant="rowTitle" numberOfLines={1} style={styles.label}>{label}</Text>
-        <Text variant="meta" style={styles.caret}>▾</Text>
+        <Icon name="chevronDown" size={16} />
       </Pressable>
       {menu !== null ? <Menu<PickId> items={pickerMenu(place, rail, counts)} {...(menu.anchor === undefined ? {} : { anchor: menu.anchor })} title="AI" onSelect={pick} onDismiss={() => setMenu(null)} /> : null}
     </View>
@@ -61,7 +62,6 @@ export function AiPhonePicker({ place, rail, counts, onView }: {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    button: { flexDirection: "row", alignItems: "center", gap: space.x2, borderWidth: 1, borderColor: colors.line, borderRadius: radii.sm, paddingHorizontal: space.x3, paddingVertical: space.x2, minWidth: 0 },
+    button: { flexDirection: "row", alignItems: "center", gap: space.x2, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control, paddingHorizontal: space.x3, paddingVertical: space.x2, minWidth: 0 },
     label: { flex: 1, minWidth: 0, color: colors.text },
-    caret: { color: colors.muted },
   });

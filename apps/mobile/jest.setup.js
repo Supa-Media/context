@@ -40,3 +40,16 @@ if (typeof globalThis.TextDecoder === "undefined") {
 // The production CUJ account's address is a build-time GitHub variable
 // (`features/auth/email.ts`); the suite routes a fake one.
 process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL = "cuj@example.test";
+
+/*
+  The phone shell is held back in a test run (`phoneShell/usePhoneShellState.ts`). The suites that draw the console on
+  a phone, signed in, were written for the phone before it, and they render as a browser does only as a stand-in: that
+  phone is still what the iPhone and Android apps, a visitor and the demo get. The shell's own suites are in
+  `__tests__/phoneShell/`.
+*/
+process.env.EXPO_PUBLIC_PHONE_SHELL = "off";
+
+require("./features/offline/account").setCurrentAccount("test-account");
+
+// The router's own files are not built for Jest. A test that follows navigation mocks it itself, and that one wins.
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }) }));

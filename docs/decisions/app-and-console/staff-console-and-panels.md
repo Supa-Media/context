@@ -96,6 +96,19 @@ hundred as zero pixels is the worse lie.
 screen. One number arriving on one page from two different reads, with two
 different ceilings, is how a dashboard starts disagreeing with itself.
 
+### The staff console wears the app's look (Dev, 2026-12-24)
+
+The web console was ported "exactly like the artifact" in November, and kept that artifact's pencil underlines, line
+icons, coloured buttons and native controls after the app moved off them. Dev asked for one look on every page, so the
+UI guide now wins over the artifact: the highlighter is behind whatever is picked (a page in the sidebar, a window, a
+filter, a row's name), a status is its small icon and words, icons are the app's drawings, a box is an edge with no
+fill, and the # writes itself while a page waits. The console keeps its layout and its acts.
+
+The phone version (`AdminPane`) uses the shared kit: `ViewSwitch` for its tabs, `PickedName` for its rows,
+`BackButton`, `StatusWords`. Coloured status dots are gone from the app as well; a dot is left only as a mark on a rail
+button and for recording. `__tests__/flowPages.test.ts` fails when a typed mark, a filled picked row or a status dot
+comes back.
+
 ### Both left panels fold, and the seam between them is the control
 
 The console's two left panels on a pointer layout are the rail and the file
@@ -329,8 +342,8 @@ for strikethrough only by the web build's own long-press, which raises the same
 menu as a bottom sheet. The place the missing keys would land is the bar, on the
 day it stops being full.
 
-**Highlight is the fourth marker chord, ⌘⇧H** (SUPA-341, 2026-12-24, behind
-`notes.editor-ux`, off until QA passes). `==words==` was drawn and had no
+**Highlight is the fourth marker chord, ⌘⇧H** (SUPA-341, 2026-12-24, on for
+the web with `notes.editor-ux-web`, off in the iPhone app). `==words==` was drawn and had no
 control. It is now in the right-click menu, on the chord, and on the phone's bar
 over a selection and behind Aa. ⌘⇧H is a browser chord too (Home in Safari and
 in Chrome on a Mac, History in Firefox), so the editor takes it only while the

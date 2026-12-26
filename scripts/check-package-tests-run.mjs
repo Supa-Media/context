@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Every workspace package that has a test suite is run by a pull request.
+ * Every workspace package that has a test suite is run by the full checks.
  *
  * ── WHAT WENT WRONG, FIVE TIMES ───────────────────────────────────────────
  *
@@ -25,7 +25,7 @@
  * ── WHAT IT ASSERTS ───────────────────────────────────────────────────────
  *
  * For every package under `apps/`, `packages/` or `infra/` that declares a
- * `test` script, some workflow that accepts `pull_request` must show evidence
+ * `test` script, some workflow full-checks.yml calls must show evidence
  * of RUNNING it — not of mentioning it. A path in a `paths:` filter, in a
  * concurrency group or in a comment is a mention; what counts is:
  *
@@ -38,13 +38,12 @@
  * mention-shaped check would have reported it covered for the wrong reason,
  * and would have gone on doing so after that job was deleted.
  *
- * ── WHY IT PARSES THE `on:` BLOCK ─────────────────────────────────────────
+ * ── WHY FULL-CHECKS.YML ───────────────────────────────────────────────────
  *
- * `grep -l pull_request .github/workflows/*.yml` matches every deploy
- * workflow, because each explains in prose why it deliberately has none. A
- * grep-shaped guard reads those comments as configuration and reports the
- * opposite of the truth — `check-workflow-triggers.mjs` documents the same
- * trap and solves it the same way.
+ * A pull request runs the tests its change reaches (`pnpm check`,
+ * merge-check.yml), and full-checks.yml runs every suite on main before a
+ * deploy. A suite in a workflow that file does not call runs nowhere, so only
+ * the workflows it calls count, read from its `uses:` lines.
  *
  * ── AND THERE IS NO EXEMPTION LIST, DELIBERATELY ──────────────────────────
  *
@@ -60,6 +59,7 @@
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fullCheckSuites } from "./lib/workflow-jobs.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const WORKSPACE_DIRS = ["apps", "packages", "infra", "plugins"];
@@ -79,13 +79,6 @@ export function stripComments(text) {
     .join("\n");
 }
 
-/** Whether a workflow's `on:` block has a `pull_request` trigger. */
-export function acceptsPullRequest(text) {
-  const match = /^on:\s*$([\s\S]*?)^\S/m.exec(`${text}\n\u0000`);
-  const block = match ? match[1] : "";
-  return /^\s{2}pull_request:/m.test(block);
-}
-
 /** A call to the framework's reusable CI pipeline. */
 const FRAMEWORK_CI = /^\s*uses:\s*Supa-Media\/supa-framework\/\.github\/workflows\/ci\.yml@/m;
 
@@ -100,7 +93,7 @@ export function evidenceOfExecution(pkg, workflows) {
   const path = pkg.path.replace(/\\/g, "/");
   const found = [];
   for (const workflow of workflows) {
-    if (!workflow.acceptsPullRequest) continue;
+    if (!workflow.inFullChecks) continue;
     const text = workflow.text;
     const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const name = pkg.name ? pkg.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : null;
@@ -117,7 +110,7 @@ export function evidenceOfExecution(pkg, workflows) {
       // The framework's reusable pipeline runs `Test Convex Backend` as
       // `cd apps/convex && pnpm run test` when no `convex-package` is passed
       // (supa-framework .github/workflows/ci.yml). Since 2026-10-07 that is
-      // the only place the control-plane suite runs on a pull request;
+      // the only place the control-plane suite runs whole;
       // Gateway Contracts used to run it a second time.
       found.push({ workflow: workflow.name, how: "framework ci" });
     }
@@ -148,72 +141,73 @@ function readRepository(root) {
   }
   const workflows = [];
   const dir = join(root, ".github", "workflows");
+  const suites = fullCheckSuites(readFileSync(join(dir, "full-checks.yml"), "utf8"));
   for (const file of readdirSync(dir)) {
     if (!file.endsWith(".yml") && !file.endsWith(".yaml")) continue;
     const text = stripComments(readFileSync(join(dir, file), "utf8"));
-    workflows.push({ name: file, text, acceptsPullRequest: acceptsPullRequest(text) });
+    workflows.push({ name: file, text, inFullChecks: suites.includes(file) });
   }
   return { packages, workflows };
 }
 
-/** The packages nothing runs on a pull request. */
+/** The packages nothing in the full checks runs. */
 export function uncovered(packages, workflows) {
   return packages.filter((pkg) => evidenceOfExecution(pkg, workflows).length === 0);
 }
 
 function selfTest() {
+  const caller = "jobs:\n  a:\n    uses: ./.github/workflows/a.yml\n  ci:\n    uses: ./.github/workflows/ci.yml\n  # uses: ./.github/workflows/b.yml\n";
+  if (fullCheckSuites(caller).join() !== "a.yml,ci.yml") throw new Error("self-test: the full checks' suites were misread");
   const workflow = (name, on, body) => ({
     name,
     text: stripComments(`${on}\n${body}`),
-    acceptsPullRequest: acceptsPullRequest(stripComments(`${on}\n${body}`)),
+    inFullChecks: fullCheckSuites(caller).includes(name),
   });
-  const PR = "on:\n  pull_request:\n  push:\n    branches: [main]\njobs:";
-  const PUSH_ONLY = "on:\n  push:\n    branches: [main]\njobs:";
+  const SUITE = "on:\n  workflow_call:\njobs:";
   const pkg = { path: "packages/thing", name: "@context/thing" };
 
   const cases = [
     [
       "a working-directory at the package counts",
-      [workflow("a.yml", PR, "      - working-directory: packages/thing\n        run: node test/test.mjs")],
+      [workflow("a.yml", SUITE, "      - working-directory: packages/thing\n        run: node test/test.mjs")],
       true,
     ],
     [
       "a run command naming the path counts",
-      [workflow("a.yml", PR, "      - run: node packages/thing/test/test.mjs")],
+      [workflow("a.yml", SUITE, "      - run: node packages/thing/test/test.mjs")],
       true,
     ],
     [
       "a pnpm filter naming the package counts",
-      [workflow("a.yml", PR, "      - run: pnpm --filter @context/thing test")],
+      [workflow("a.yml", SUITE, "      - run: pnpm --filter @context/thing test")],
       true,
     ],
     [
       // The rule this file exists for. A paths: filter is the most common way
       // a package is named by a workflow that never runs it.
       "a paths: filter is a mention and does not count",
-      [workflow("a.yml", "on:\n  pull_request:\n    paths:\n      - packages/thing/**\njobs:", "      - run: echo hi")],
+      [workflow("a.yml", "on:\n  push:\n    paths:\n      - packages/thing/**\njobs:", "      - run: echo hi")],
       false,
     ],
     [
-      // And the reason the `on:` block is parsed rather than grepped.
-      "a push-only workflow that runs it does not count",
-      [workflow("a.yml", PUSH_ONLY, "      - working-directory: packages/thing\n        run: node test/test.mjs")],
+      "a workflow the full checks do not call does not count",
+      [workflow("b.yml", SUITE, "      - working-directory: packages/thing\n        run: node test/test.mjs")],
       false,
     ],
     [
       "a comment naming the package does not count",
-      [workflow("a.yml", PR, "      # working-directory: packages/thing\n      - run: echo hi")],
+      [workflow("a.yml", SUITE, "      # working-directory: packages/thing\n      - run: echo hi")],
       false,
     ],
     [
       "the framework's CI pipeline runs apps/convex",
-      [workflow("ci.yml", PR, "  ci:\n    uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main")],
+      [workflow("ci.yml", SUITE, "  ci:\n    uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main")],
       true,
       { path: "apps/convex", name: "@context/convex" },
     ],
     [
       "and no other package",
-      [workflow("ci.yml", PR, "  ci:\n    uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main")],
+      [workflow("ci.yml", SUITE, "  ci:\n    uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main")],
       false,
     ],
     [
@@ -232,7 +226,7 @@ function selfTest() {
 
   // A guard that reports nothing because it found nothing to check is the
   // failure this repository keeps meeting. Prove the reporting path fires.
-  const missed = uncovered([pkg], [workflow("a.yml", PR, "      - run: echo hi")]);
+  const missed = uncovered([pkg], [workflow("a.yml", SUITE, "      - run: echo hi")]);
   if (missed.length !== 1) throw new Error("self-test: an uncovered package must be reported");
 
   console.log(`ok   self-test passed (${cases.length + 1} cases)`);
@@ -251,16 +245,16 @@ function main() {
   const missing = uncovered(packages, workflows);
   if (missing.length > 0) {
     console.error(
-      `FAIL — ${missing.length} package(s) with a test suite are not run by any workflow that accepts pull requests:\n` +
+      `FAIL — ${missing.length} package(s) with a test suite are not run by any workflow full-checks.yml calls:\n` +
         missing.map((pkg) => `  ${pkg.path} (${pkg.name ?? "unnamed"})`).join("\n") +
-        "\n\nAdd a job that runs the suite to a workflow with a `pull_request` trigger.\n" +
+        "\n\nAdd a job that runs the suite to a workflow full-checks.yml calls.\n" +
         "See the header of this file for why an exemption list is not the answer.",
     );
     process.exit(1);
   }
-  const prCount = workflows.filter((one) => one.acceptsPullRequest).length;
+  const suiteCount = workflows.filter((one) => one.inFullChecks).length;
   console.log(
-    `OK — ${packages.length} package(s) with a test suite, each run by one of ${prCount} pull-request workflow(s).`,
+    `OK — ${packages.length} package(s) with a test suite, each run by one of ${suiteCount} workflow(s) in the full checks.`,
   );
 }
 

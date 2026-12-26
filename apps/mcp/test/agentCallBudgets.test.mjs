@@ -19,7 +19,7 @@ async function fixture(extraAreas, flags = []) {
     "areas/ops/about.md": "---\nowner: Grok Bot\nposition: operations\n---\n# Ops",
     "organization/positions/chief.md": "---\nkind: human\nactor: user_fixture\n---\n# Chief",
     "organization/positions/operations.md": "---\nkind: bot\nactor: grok-bot\nreports_to: chief\n---\n# Operations",
-    "areas/bots/grok-bot/about.md": "---\nmail: grok-bot\n---\n# Grok Bot",
+    "areas/bots/grok-bot/about.md": "---\nkind: agent\nmail: grok-bot\n---\n# Grok Bot",
     "areas/ops/plan.md": "# Plan\n\nRun the local fixture.",
   };
   for (let i = 0; i < extraAreas; i++) {
@@ -56,7 +56,7 @@ async function fixture(extraAreas, flags = []) {
         return {
           async fetch(request) {
             const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call")));
-            const body = op === "ws.facts" || op === "ws.rows.manifest" ? await request.clone().json() : null;
+            const body = ["ws.facts", "ws.rows.manifest"].includes(op) ? await request.clone().json() : null;
             const key = op === "ws.facts" ? `${op}:${body.ask}` : op;
             // Which folder a listing asked for: "" is the whole tree, a scan of every row the object holds.
             if (op === "ws.rows.manifest") manifestFolders.push(body.folder ?? "");
@@ -225,5 +225,27 @@ test("orient's overview and a bot's check-in never list the whole tree with mcp.
       const same = (text) => text.replace(stamp, "").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
       assert.equal(same(after.text), same(before.text));
     });
+  }
+});
+
+// SUPA-365: the bot's card is settled in one call, and a check-in makes no more calls than it did. Sabotage: have
+// `tools/dispatch.js` mark `orientCardAnswerOff` always → fails; ask the object twice in `orient/boundAs.js` → fails.
+test("a check-in with mcp.orient-card-answer on makes no more object calls, and says the same", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const total = ({ byOp }) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
+  const plain = (text) => text.replace(/cursor: "\d+"/, "cursor").replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "");
+  for (const others of [[], ["mcp.orient-parallel-binding"]]) {
+    const off = await fixture(0, others);
+    const on = await fixture(0, [...others, "mcp.orient-card-answer"]);
+    for (const args of [{ for: "Grok Bot", check: true }, { for: "Grok Bot", check: true }, { for: "Grok Bot", check: true, work: true }, { for: "Grok Bot" }]) {
+      const before = await off("orient", args);
+      const after = await on("orient", args);
+      assert.ok(total(after) <= total(before), `${total(before)} → ${total(after)}: ${JSON.stringify(after.byOp)}`);
+      assert.equal(before.byOp["ws.facts:botCard"], undefined);
+      assert.equal(after.byOp["ws.facts:botCard"], 1);
+      if (!args.work) assert.equal(plain(after.text), plain(before.text));
+    }
   }
 });

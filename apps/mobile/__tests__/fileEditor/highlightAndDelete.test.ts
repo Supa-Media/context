@@ -1,55 +1,11 @@
 /**
- * The mockup's markdown tinting, and the permanent-delete sentence.
+ * The permanent-delete sentence.
  *
  * Split out of `fileEditor.test.ts`; see `fixtures.ts` in this folder.
  */
 
 import { describe, expect, test } from "@jest/globals";
 import { describeDeleteForever } from "../../features/console/files/paths";
-import { highlightMarkdown } from "../../features/console/files/highlight";
-
-describe("the mockup's markdown tinting", () => {
-  test("frontmatter delimiters and keys are tinted, values are not", () => {
-    const spans = highlightMarkdown("---\nupdated: 2026-08-26\nstatus: active\n---\n\nbody\n");
-    const keyText = spans
-      .filter((span) => span.tone === "key")
-      .map((span) => span.text)
-      .join("");
-    expect(keyText).toContain("---");
-    expect(keyText).toContain("updated:");
-    expect(keyText).toContain("status:");
-    expect(keyText).not.toContain("2026-08-26");
-  });
-
-  test("a heading is tinted", () => {
-    const spans = highlightMarkdown("# Title\n\nbody\n");
-    expect(spans.find((span) => span.tone === "heading")?.text).toBe("# Title");
-  });
-
-  /** A `---` further down is a horizontal rule, not a second frontmatter block. */
-  test("only a leading block counts as frontmatter", () => {
-    const spans = highlightMarkdown("body\n\n---\n\nmore\n");
-    expect(spans.every((span) => span.tone === undefined)).toBe(true);
-  });
-
-  test("plain prose is left alone, and nothing is lost", () => {
-    const text = "Just some words.\nAnd a second line.\n";
-    const spans = highlightMarkdown(text);
-    expect(spans.map((span) => span.text).join("")).toBe(text);
-    expect(spans).toHaveLength(1);
-  });
-
-  test("round-trips any input exactly", () => {
-    for (const text of [
-      "",
-      "#no space is not a heading\n",
-      "---\nonly: one\n",
-      "---\na: 1\n---\n# H\n\n## H2\ntext",
-    ]) {
-      expect(highlightMarkdown(text).map((span) => span.text).join("")).toBe(text);
-    }
-  });
-});
 
 /**
  * What the permanent-delete dialog promises.

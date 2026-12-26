@@ -43,14 +43,14 @@ import { FilterMenu } from "./FilterMenu";
 import { SheetHead } from "./SheetHead";
 import { SyncedBanner } from "./SyncedBanner";
 import { SheetSourcesButton } from "./SheetSources";
-import { measureNode, type Anchor } from "./Popover";
-import { GRID_CHROME_HEIGHT, SheetGrid, type FinishHow, type GridEditing, type RowMark } from "./SheetGrid";
+import { measureNode, type Anchor } from "../../../design/components/Popover";
+import { GRID_CHROME_HEIGHT, GRID_CHROME_HEIGHT_TOUCH, SheetGrid, type FinishHow, type GridEditing, type RowMark } from "./SheetGrid";
 import { fitWidth } from "./columnLayout";
 import { RowMenu } from "./RowMenu";
 import { useSheetHistory } from "./useSheetHistory";
 import { CellComments } from "./CellComments";
 import { isNotesColumn, threadOn } from "./cellNotes";
-import { cellNodeIn, useCellComments } from "./useCellComments";
+import { cellNodeIn, openAtCell, useCellComments, useWantedCell } from "./useCellComments";
 import type { TexInNoteHost } from "../comments/tex/contract";
 import { isApplePlatform } from "../../../design/applePlatform";
 import type { EditorKeys } from "./CellEditor";
@@ -87,6 +87,7 @@ import {
   type SheetFilter,
   type SheetViewState,
 } from "./sheetModel";
+import { isComposing } from "../../../engine/composing";
 
 export type SheetViewProps = {
   path: string;
@@ -116,6 +117,17 @@ const DOUBLE_PRESS_MS = 400;
 const NEW_ROW_SPACE = 32 + space.x1;
 /** Room for a horizontal scrollbar where the platform draws one under the rows rather than over them (Windows, Linux: up to 17). */
 const SCROLLBAR_SLACK = 17;
+/** The focus is on a column's name, a row's number or a total, not on a cell. */
+function onButton(e: KeyboardEvent): boolean {
+  if (!(e.target instanceof Element)) return false;
+  return e.target.closest('[role="button"]') !== null && e.target.closest('[data-testid="sheet-cell"]') === null;
+}
+
+/** Enter or Space there: that button's own press, never the selected cell's. */
+function pressesButton(e: KeyboardEvent): boolean {
+  return (e.key === "Enter" || e.key === " ") && onButton(e);
+}
+
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 export function SheetView({ path, text, readOnly: canNotEdit, people = [], visibility, say, compact = false, onChangeText, keptBy, fill = false, commenter = null, commentModerator = false, tex = null }: SheetViewProps): JSX.Element {
@@ -157,6 +169,8 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
   const [slotHeight, setSlotHeight] = useState<number | null>(null);
   // Each column's drawn width, written by the grid as it draws: the phone's width stepper starts from it.
   const drawnWidths = useRef<Record<string, number>>({});
+  // Moves the grid to a row, written by the grid as it draws (`SheetGrid`).
+  const towardRow = useRef<((row: number | null) => boolean) | null>(null);
   const { commit, undo } = useSheetHistory(path, text, onChangeText);
   useEffect(() => {
     setSelection(null);
@@ -165,6 +179,13 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
     setMenu(null);
     setRowMark(null);
   }, [path]);
+  useWantedCell(path, notes.threads, (at) => {
+    setSelection({ row: at.row, col: at.column });
+    // Another ask's comment, open here, goes first: a reply must never land on it.
+    notes.setOpen(null);
+    const { row, column, thread } = at;
+    return openAtCell(() => cellNodeIn(gridRef.current, row, column), (there) => towardRow.current?.(there ? null : row) ?? false, () => notes.setOpen({ row, column, thread: thread.id, prefill: "" }));
+  });
 
   // The editor's state, read synchronously: a blur that follows an Enter must find it already closed.
   const editRef = useRef<GridEditing | null>(null);
@@ -240,6 +261,8 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
   };
 
   const onKey = (e: KeyboardEvent) => {
+    // An open menu has the keyboard, and so does a button in the grid for the keys that press it.
+    if (isComposing(e) || menu !== null || pressesButton(e)) return;
     const open = editRef.current;
     if (open) {
       // A suggestion list takes its arrows, and Enter on a highlighted choice, first.
@@ -289,7 +312,11 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
       // Tab at the first or last column leaves the grid, as it would leave any other control.
       if (e.key === "Tab" && selection !== null && next !== null && next.row === selection.row && next.col === selection.col) return;
       e.preventDefault();
-      if (next) setSelection(next);
+      if (next) {
+        setSelection(next);
+        // The focus follows the pick off a button, so the next Enter edits the cell and does not press the button again.
+        if (onButton(e)) focusGrid();
+      }
       return;
     }
     if (!selection) return;
@@ -586,6 +613,7 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
           onOpenColumn={openColumn}
           onAddColumn={() => addColumnAt("end", null)}
           onOpenCalc={openCalc}
+          calcOpen={menu?.kind === "calc" ? menu.column : null}
           onDraft={(value) => {
             const open = editRef.current;
             if (open) setEditing({ ...open, draft: value });
@@ -596,8 +624,9 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
           onResize={readOnly ? undefined : (name, width) => setWidth(name, width)}
           onEdgeHover={setOverEdge}
           widthsOut={drawnWidths}
+          towardOut={towardRow}
           {...(fill && slotHeight !== null
-            ? { maxBodyHeight: slotHeight - GRID_CHROME_HEIGHT - (readOnly ? 0 : NEW_ROW_SPACE) - SCROLLBAR_SLACK }
+            ? { maxBodyHeight: slotHeight - (touch ? GRID_CHROME_HEIGHT_TOUCH : GRID_CHROME_HEIGHT) - (readOnly ? 0 : NEW_ROW_SPACE) - SCROLLBAR_SLACK }
             : {})}
           editorKeys={editorKeys}
           notes={{ marked: notes.marked, open: notes.open === null ? null : { row: notes.open.row, column: notes.open.column } }}

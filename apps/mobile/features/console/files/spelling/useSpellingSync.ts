@@ -2,7 +2,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { observedUserId, onObservedUserChange } from "../../../observability/client";
-import { applyAccountSpelling, setSpellingSaver } from "./store";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
+import { applyAccountSpelling, buildDictionaryAfterNote, DICTIONARY_AFTER_NOTE_FLAG, setSpellingSaver } from "./store";
 
 /**
  * Keeps the note editor's spelling settings following the account while
@@ -20,6 +21,9 @@ export function useSpellingSync(): void {
   const learn = useMutation(api.functions.spelling.learnSpellingWord);
   const forget = useMutation(api.functions.spelling.forgetSpellingWord);
   const set = useMutation(api.functions.spelling.setMySpelling);
+
+  const afterNote = useFlagWhereConnected(DICTIONARY_AFTER_NOTE_FLAG) && me !== null;
+  useEffect(() => buildDictionaryAfterNote(afterNote), [afterNote]);
 
   useEffect(() => {
     if (me === null) {

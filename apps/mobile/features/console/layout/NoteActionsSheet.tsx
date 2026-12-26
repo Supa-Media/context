@@ -31,12 +31,15 @@ export function NoteActionsSheet({
   contextLabel,
   setBarDialog,
   onNewNote,
+  onSearch,
   onDismiss,
 }: {
   data: ConsoleData;
   entry: FileEntry;
   /** The phone's New note row; absent where the row is not drawn. */
   onNewNote?: () => void;
+  /** The phone's Search row, under New note; absent where the row is not drawn. */
+  onSearch?: () => void;
   /** The ••• button's rect: the menu opens from it (UI guide 3-components, Menu). */
   anchor?: Anchor;
   contextLabel: string;
@@ -62,6 +65,7 @@ export function NoteActionsSheet({
     // A page's bar on a phone is its cover's, with ••• alone on it.
     shareInBar: !(page && onNewNote !== undefined),
     newNote: onNewNote !== undefined,
+    search: onSearch !== undefined,
   });
 
   const copyNoteText = useCopyNoteText(data);
@@ -70,6 +74,7 @@ export function NoteActionsSheet({
   const run = (id: NoteActionId) => {
     onDismiss();
     if (id === "newNote") return onNewNote?.();
+    if (id === "search") return onSearch?.();
     if (id === "read") return setReadMode(!reading);
     if (id === "pageText") return setPageAsText(entry.path, !asText);
     if (id === "addProperty") return askAddProperty();
@@ -95,8 +100,8 @@ export function NoteActionsSheet({
  * about what Share does.
  */
 export function runNoteAction(
-  /** New note, reading mode, Add property, Copy text and Subscribe are the sheet's own rows (`NoteActionsSheet`), not operations on the note. */
-  id: Exclude<NoteActionId, "newNote" | "read" | "pageText" | "addProperty" | "copyText" | "subscribe">,
+  /** New note, Search, reading mode, Add property, Copy text and Subscribe are the sheet's own rows (`NoteActionsSheet`), not operations on the note. */
+  id: Exclude<NoteActionId, "newNote" | "search" | "read" | "pageText" | "addProperty" | "copyText" | "subscribe">,
   {
     data,
     entry,

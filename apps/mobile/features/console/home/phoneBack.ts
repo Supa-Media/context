@@ -128,17 +128,18 @@ export function slideDirection(from: string, to: string): SlideDirection {
  * Go to one of the levels: a folder by selecting it, or one of the two top
  * pages by saying which and closing whatever is open. The one place both
  * callers of `PhoneBack` go through, so a ‹ and a swipe cannot disagree.
+ *
+ * `false` when the page would not be left: a draft that cannot be saved.
  */
 export function goToLevel(
   target: PhoneBackTarget,
-  files: { select: (path: string) => unknown; deselect: () => unknown },
-): void {
+  files: { select: (path: string) => boolean; deselect: () => boolean },
+): boolean {
   const key = target.folder ?? (target.view === "folders" ? FOLDERS_PAGE : "");
   if (key !== previousPage()) leavePage(key === "");
   if (target.folder !== null) {
-    void files.select(target.folder);
-    return;
+    return files.select(target.folder);
   }
   setHomeView(target.view ?? "inbox");
-  void files.deselect();
+  return files.deselect();
 }

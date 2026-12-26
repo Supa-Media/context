@@ -44,10 +44,14 @@ describe("asking where the open note went", () => {
   });
 
   test("tells another member it was not them", async () => {
-    const f = await fixture("s3");
-    await trashed(f, f.ownerId, "1-projects/launch/brief.md", TRASH);
-    const answer = await f.member.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path: "1-projects/launch/brief.md" });
-    expect(answer).toMatchObject({ trash: TRASH, byYou: false });
+    const f = await keyedFixture();
+    const path = "1-projects/launch/brief.md";
+    // The note's own setting goes to the trash with it, and is what a member is judged by there (`rulesAsTrashed`).
+    await f.t.mutation(internal.functions.nodesAccess.setOperationTier, { workspaceId: f.ws, path, base: "team" });
+    const { to } = await startRowTrash(f.ctx, { workspaceId: f.ws, store: f.store, path, clearance: OWNER, now: Date.now() });
+    await trashed(f, f.ownerId, path, to);
+    const answer = await f.member.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path });
+    expect(answer).toMatchObject({ trash: to, byYou: false });
   });
 
   test("answers nothing once the note was restored", async () => {
@@ -95,7 +99,7 @@ describe("asking about a note inside a folder that went to the trash", () => {
   test("answers where the note sits inside the folder's trash", async () => {
     const f = await fixture("s3");
     await trashed(f, f.ownerId, "1-projects/launch", FOLDER_TRASH);
-    expect(await ask(f.member, f, "1-projects/launch/brief.md")).toMatchObject({ trash: `${FOLDER_TRASH}/brief.md`, byYou: false });
+    expect(await ask(f.owner, f, "1-projects/launch/brief.md")).toMatchObject({ trash: `${FOLDER_TRASH}/brief.md`, byYou: true });
     expect(await ask(f.owner, f, "1-projects/launch/sub/deep.md")).toMatchObject({ trash: `${FOLDER_TRASH}/sub/deep.md`, byYou: true });
   });
 
@@ -116,12 +120,11 @@ describe("asking about a note inside a folder that went to the trash", () => {
     expect(await ask(f.owner, f, "1-projects/launch/plan.md")).toBeNull();
   });
 
-  test("a hidden note under a shared folder answers nothing to a member", async () => {
+  test("a hidden note answers nothing to a member, and its owner is told", async () => {
     const f = await fixture("s3");
     const trash = ".context/trash/2026-10-14T06-00-00-000Z/1-projects";
     await trashed(f, f.ownerId, "1-projects", trash);
     expect(await ask(f.member, f, "1-projects/secret/codes.md")).toBeNull();
-    expect(await ask(f.member, f, "1-projects/keep.md")).toMatchObject({ trash: `${trash}/keep.md` });
     expect(await ask(f.owner, f, "1-projects/secret/codes.md")).toMatchObject({ trash: `${trash}/secret/codes.md` });
   });
 

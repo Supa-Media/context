@@ -5,7 +5,7 @@
  * reading only the top page, Tex saw it in a picture and could press none of it.
  *
  * Each frame is its own document, read with its own numbers: the top page's
- * are 1 to 300, the first frame's from 1001, the second's from 2001, so a
+ * are 1 to 900, the first frame's from 1001, the second's from 2001, so a
  * number names one element whichever document holds it. A step on a frame's
  * element checks that frame's own site (`where` in ./browse.ts), never the
  * top page's: a password typed for one site never lands in another's frame.

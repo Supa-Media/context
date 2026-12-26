@@ -112,7 +112,7 @@ export function Feed({
     );
   }
   return (
-    <View testID="map-feed" accessibilityRole="list">
+    <View testID="map-feed" role="group" aria-label="What is happening">
       {items.map((item) => (
         <Pressable
           key={item.key}

@@ -10,7 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import { KNOWN_SECRETS, unsetKnownSecrets } from "../../report";
 import { ago } from "./ago";
-import { confirmBox, esc, ic, panel, pill } from "../kit";
+import { confirmBox, esc, ic, panel, pill, waitBox } from "../kit";
 import { S, go, render, toast } from "../state";
 import type { ConsolePage } from "../types";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
@@ -42,7 +42,7 @@ function useCredentialsData() {
 }
 type CredentialsData = ReturnType<typeof useCredentialsData>;
 
-const LOADING = '<div class="empty">Loading…</div>';
+const LOADING = waitBox();
 
 /** The Replace/Delete confirm's sentence: what stops working without the secret (the known name's words). */
 const unsetMeans = (name: string) => KNOWN_SECRETS.find((known) => known.name === name)?.unsetMeans ?? "What uses it stops.";

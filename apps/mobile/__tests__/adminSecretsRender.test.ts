@@ -178,7 +178,7 @@ describe("credentials", () => {
   test("delete asks first, and says what stops working", async () => {
     const container = mount();
     click(container, "admin-tab-credentials");
-    expect(find("admin-credentials-count")?.textContent).toBe("4");
+    expect(find("admin-tab-credentials")?.getAttribute("aria-label")).toBe("Credentials, 4 not set");
     click(container, "admin-secret-delete-STRIPE_SECRET_KEY");
     // The press opened a confirmation; it did not delete anything.
     expect(mockCalls).toEqual([]);

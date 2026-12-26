@@ -24,6 +24,8 @@ export interface ChipsPlacementProps {
   source: FolderListSource | undefined;
   /** Whether the common properties are read out on the line (`chipsFit`). */
   offers: boolean;
+  /** Whether an empty line keeps its height. Not on a note just made on a phone, where nothing can appear on it. */
+  keepsRoom: boolean;
   rows: PropertyRow[];
   onSet?: SetProperty;
   addAsked: number;

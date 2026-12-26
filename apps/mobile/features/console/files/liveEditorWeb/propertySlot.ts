@@ -19,12 +19,15 @@
  * chips inside are moved, never remounted, and a menu or a half-typed tag
  * survives the title changing above it.
  *
+ * An element that moves loses the focus, though, so a chip just used or a tag
+ * box between two tags is given it back once the redraw is over (`keepFocus`).
+ *
  * Events in the box are the chips', not the editor's (`ignoreEvent`), and the
  * box is not editable: a click on a chip must not put a caret in the note.
  */
 
 import { type EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { titleRange } from "./titleLine";
 
 /** Put the chips' host under the title, or `null` to take the box away. */
@@ -35,20 +38,36 @@ class PropertySlotWidget extends WidgetType {
     readonly host: HTMLElement,
     /** The text has no title line, so the name is drawn over the editor (`stylesheet.ts` spaces it for that). */
     readonly untitled: boolean,
+    /** The text under the title brings its own space (`spacedBelow`), so a box with nothing in it needs none. */
+    readonly spaced: boolean,
   ) {
     super();
   }
 
   eq(other: PropertySlotWidget): boolean {
-    return other.host === this.host && other.untitled === this.untitled;
+    return other.host === this.host && other.untitled === this.untitled && other.spaced === this.spaced;
+  }
+
+  get className(): string {
+    const names = ["cm-lp-property-slot"];
+    if (this.untitled) names.push("cm-lp-property-slot-untitled");
+    if (this.spaced) names.push("cm-lp-property-slot-spaced");
+    return names.join(" ");
   }
 
   toDOM(): HTMLElement {
     const box = document.createElement("div");
-    box.className = this.untitled ? "cm-lp-property-slot cm-lp-property-slot-untitled" : "cm-lp-property-slot";
+    box.className = this.className;
     box.contentEditable = "false";
     box.appendChild(this.host);
     return box;
+  }
+
+  /** Only the spacing changed: the box stays, so somebody else typing under the title can't take the focus out of a chip. */
+  updateDOM(box: HTMLElement): boolean {
+    if (this.host.parentElement !== box) return false;
+    box.className = this.className;
+    return true;
   }
 
   destroy(box: HTMLElement): void {
@@ -85,10 +104,32 @@ export function propertySlotAt(state: EditorState): { pos: number; side: 1 | -1 
   return { pos: doc.line(number).from, side: -1 };
 }
 
+/**
+ * Whether the text under the title already stands off it, for a box with
+ * nothing in it (a note just made on a phone, `PropertyChips.tsx`).
+ *
+ * A blank line under the title does, once words follow it: it is drawn as the
+ * gap between two blocks (`livePreview/rhythm.ts`). So does the one in a new
+ * note, over the grey line that says where to start. Anything else would sit
+ * against the title: words written straight under it, which is what Enter at
+ * the end of the title makes, and the empty line Enter leaves the caret on.
+ * That line is counted before anything is typed on it, so the first letter
+ * does not move it. By structure, never by the caret, as `rhythm.ts` is.
+ */
+export function spacedBelow(state: EditorState): boolean {
+  const title = titleRange(state);
+  if (title === null) return false;
+  const { doc } = state;
+  const under = doc.lineAt(title.to).number + 1;
+  if (under > doc.lines || doc.line(under).text.trim() !== "") return false;
+  return doc.sliceString(title.to).trim() !== "" || doc.lines === under + 1;
+}
+
 function decorate(state: EditorState, host: HTMLElement | null): DecorationSet {
   if (host === null) return Decoration.none;
   const { pos, side } = propertySlotAt(state);
-  return Decoration.set([Decoration.widget({ widget: new PropertySlotWidget(host, titleRange(state) === null), block: true, side }).range(pos)]);
+  const widget = new PropertySlotWidget(host, titleRange(state) === null, spacedBelow(state));
+  return Decoration.set([Decoration.widget({ widget, block: true, side }).range(pos)]);
 }
 
 const propertySlotField = StateField.define<{ host: HTMLElement | null; decorations: DecorationSet }>({
@@ -102,8 +143,28 @@ const propertySlotField = StateField.define<{ host: HTMLElement | null; decorati
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 });
 
+/**
+ * What in the host has the focus before a redraw has it after. `update` runs
+ * before the editor touches the page and `docViewUpdate` right after.
+ */
+const keepFocus = ViewPlugin.define((view) => {
+  let held: HTMLElement | null = null;
+  return {
+    update() {
+      const host = view.state.field(propertySlotField, false)?.host ?? null;
+      const at = document.activeElement;
+      held = host !== null && at instanceof HTMLElement && host.contains(at) ? at : null;
+    },
+    docViewUpdate() {
+      const was = held;
+      held = null;
+      if (was !== null && was.isConnected && document.activeElement === document.body) was.focus({ preventScroll: true });
+    },
+  };
+});
+
 export function propertySlot(): Extension {
-  return propertySlotField;
+  return [propertySlotField, keepFocus];
 }
 
 /** Draw the box with `host` in it, or take it away. */

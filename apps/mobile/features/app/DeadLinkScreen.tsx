@@ -1,10 +1,6 @@
-import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { EmptyState } from "../design/components/EmptyState";
-import { StageBackdrop } from "../design/components/StageBackdrop";
-import { useThemedStyles, type Colors } from "../design/theme";
 import { CONSOLE_ROUTE } from "../auth/redirect";
+import { FlowEnd } from "../flow/FlowEnd";
 
 /**
  * A URL that named nothing.
@@ -47,27 +43,10 @@ export function DeadLinkScreen({
   /** One muted line, for the person to act on. */
   detail?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
-
   return (
-    <View style={styles.ground} testID="dead-link">
-      <StageBackdrop />
-      <CenteredScroll>
-        <EmptyState
-          headline={title}
-          detail={detail}
-          action={{
-            label: "Go to your notes",
-            onPress: () => router.replace(CONSOLE_ROUTE),
-            testID: "dead-link-console",
-          }}
-        />
-      </CenteredScroll>
-    </View>
+    <FlowEnd icon="link" title={title} testID="dead-link" action={{ label: "Go to your notes", onPress: () => router.replace(CONSOLE_ROUTE), testID: "dead-link-console" }}>
+      {detail}
+    </FlowEnd>
   );
 }
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-});

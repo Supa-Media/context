@@ -11,6 +11,7 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { isTicked } from "./lists";
+import { playTick } from "./tickMotion";
 
 /**
  * A bullet, drawn in place of the `-` that means it.
@@ -97,6 +98,8 @@ export class TaskWidget extends WidgetType {
     if (this.trailingSpace) classes.push("cm-lp-task-spaced");
     span.className = classes.join(" ");
     span.setAttribute("role", "checkbox");
+    // The words of the task are the line it is in, which is read after it.
+    span.setAttribute("aria-label", "Task");
     span.setAttribute("aria-checked", this.checked ? "true" : "false");
     const box = document.createElement("span");
     box.className = "cm-lp-task-box";
@@ -141,14 +144,16 @@ export const taskToggle = EditorView.domEventHandlers({
     const at = view.posAtDOM(widget) + 1;
     const marker = nodeAt(syntaxTree(view.state).resolveInner(at, 1), "TaskMarker");
     if (marker === null) return false;
+    const ticked = isTicked(view.state.doc, marker.from, marker.to);
     view.dispatch({
-      changes: {
-        from: marker.from,
-        to: marker.to,
-        insert: isTicked(view.state.doc, marker.from, marker.to) ? "[ ]" : "[x]",
-      },
+      changes: { from: marker.from, to: marker.to, insert: ticked ? "[ ]" : "[x]" },
       userEvent: "input",
     });
+    if (!ticked) {
+      const { node } = view.domAtPos(marker.from);
+      const line = (node instanceof HTMLElement ? node : node.parentElement)?.closest<HTMLElement>(".cm-line");
+      if (line != null) playTick(line);
+    }
     // Claimed, so the press does not also drop a caret in the middle of the
     // three characters it just rewrote — which would reveal the markup and
     // replace the box the person is looking at with `[x]`.

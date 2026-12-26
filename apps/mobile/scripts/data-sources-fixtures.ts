@@ -180,6 +180,7 @@ export function countedNotes(): ListNote[] {
     for (let i = 0; i < n; i += 1) out.push({ path: `${folder}/${status}-${i}.md`, properties: { status } });
   };
   add("areas/reliability/incidents", "closed", 14);
+  add("areas/reliability/incidents", "in progress", 3);
   add("projects", "active", 6);
   add("projects", "done", 31);
   for (let i = 0; i < 12; i += 1) {

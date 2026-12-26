@@ -45,6 +45,8 @@ export const mockConsoleState: {
   selectedPath: string | null;
   /** The bucket's search, where a test wants one; none by default, as before. */
   search?: (query: string, prefix?: string) => Promise<never>;
+  /** The workspaces ⌘K may search, and its answer, where a test wants them; none listed and never answered by default. */
+  everywhere?: { contexts: { contexts: unknown[] }; answer: unknown };
   /** The context on screen: `w1` is the owner's own, `w2` one where this person is an editor. */
   selectedContextId?: string;
   /** The address's query, as `useGlobalSearchParams` returns it. */
@@ -144,14 +146,15 @@ jest.mock("convex/react", () => ({
   // One client for the whole file, as a provider gives: a fresh one per
   // render would re-send the search on every render, forever.
   useConvex: () => mockConvexClient,
-  useQueries: () => mockNoQueries,
+  useQueries: () => mockConsoleState.everywhere ?? mockNoQueries,
 }));
 /** Every search ⌘K sent across workspaces, newest last. */
 export const everywhereAsked: { query: string; contexts?: string[] }[] = [];
 const mockConvexClient = {
   action: (_fn: unknown, args: { query: string; contexts?: string[] }) => {
     everywhereAsked.push(args);
-    return new Promise(() => {});
+    const { everywhere } = mockConsoleState;
+    return everywhere === undefined ? new Promise(() => {}) : Promise.resolve(everywhere.answer);
   },
 };
 const mockNoQueries = {};
@@ -320,6 +323,7 @@ afterEach(() => {
   mockConsoleState.pathname = "/console/@nora";
   mockConsoleState.selectedPath = null;
   delete mockConsoleState.search;
+  delete mockConsoleState.everywhere;
   delete mockConsoleState.selectedContextId;
   navigated.length = 0;
 });

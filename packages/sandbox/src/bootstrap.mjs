@@ -4,10 +4,11 @@
  * The configs a preview's first deploy puts its gateway and its Tex Worker up with.
  *
  * The two Workers bind each other, and Cloudflare refuses a binding to a Worker, or to a Durable Object class in one,
- * that does not exist yet. Tex's chat, job and Lab job objects are the Tex Worker's (Supa-Media/tex's wrangler.jsonc), and
- * the gateway binds them there by `script_name`. So on a preview whose Tex Worker does not exist yet:
+ * that does not exist yet. The gateway binds the Tex Worker as the service `TEXTING`; it binds none of its Durable
+ * Objects on a preview (`config.mjs` `stripTexObjects`), and one a branch adds is held back here too. So on a preview
+ * whose Tex Worker does not exist yet:
  *
- *   1. the gateway goes up without its `TEXTING` service binding and without every Durable Object binding in the Tex
+ *   1. the gateway goes up without its `TEXTING` service binding and without any Durable Object binding in the Tex
  *      Worker (`gateway`);
  *   2. the Tex Worker goes up without its binding to itself, `TEXTING` (`agent`), and its first deploy makes the
  *      classes;
@@ -59,27 +60,21 @@ const valueOf = (block, key) => {
 };
 
 /**
- * The rendered gateway config without its `TEXTING` service binding and without every Durable Object binding in the
- * preview's Tex Worker. Throws unless there is exactly one `TEXTING` binding and at least one such Durable Object.
+ * The rendered gateway config without its `TEXTING` service binding and without any Durable Object binding in the
+ * preview's Tex Worker. Throws unless there is exactly one `TEXTING` binding, to that Worker.
  */
 export function gatewayBootstrap(text, { pr }) {
   const agent = `context-agent-pr${validPr(pr)}`;
   let texting = 0;
-  let objects = 0;
   const kept = tomlBlocks(text).filter((block) => {
     const header = block[0].trim();
-    if (header === "[[env.preview.services]]" && valueOf(block, "binding") === "TEXTING") {
+    if (header === "[[env.preview.services]]" && valueOf(block, "binding") === "TEXTING" && valueOf(block, "service") === agent) {
       texting += 1;
       return false;
     }
-    if (header === "[[env.preview.durable_objects.bindings]]" && valueOf(block, "script_name") === agent) {
-      objects += 1;
-      return false;
-    }
-    return true;
+    return !(header === "[[env.preview.durable_objects.bindings]]" && valueOf(block, "script_name") === agent);
   });
-  if (texting !== 1) throw new Error(`expected one TEXTING binding in the gateway's preview, found ${texting}`);
-  if (objects === 0) throw new Error("expected the gateway's preview to bind Durable Objects in its Tex Worker, found none");
+  if (texting !== 1) throw new Error(`expected one TEXTING binding to the preview's Tex Worker in the gateway's preview, found ${texting}`);
   return kept.map((block) => block.join("\n")).join("\n");
 }
 

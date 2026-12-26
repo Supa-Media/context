@@ -24,10 +24,10 @@ export const makeStyles = (colors: Colors) =>
     viewsPhone: { paddingHorizontal: space.x4 },
     // Tabs underlined, not pills (the boards Dev2 approved, 2026-11-28).
     // A boxed field: 1px line, corner 10, the ground behind it, 36 tall on the desktop (rules.md "Fields").
-    search: { flexDirection: "row", alignItems: "center", marginHorizontal: space.x4, marginTop: space.x3, marginBottom: space.x1, borderWidth: 1, borderColor: colors.line, borderRadius: radii.control, backgroundColor: colors.ground, paddingHorizontal: space.x3 },
-    searchWide: { height: 36 },
-    searchInput: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text },
-    searchClear: { paddingHorizontal: space.x1 },
+    search: { marginHorizontal: space.x4, marginTop: space.x3, marginBottom: space.x1 },
+    // As tall as its box and out to its edge: 28 wide, 44 for a finger.
+    searchClear: { alignSelf: "stretch", width: 28, marginRight: -10, alignItems: "center", justifyContent: "center" },
+    searchClearTouch: { width: 44, marginRight: -14 },
     listScroll: { flex: 1 },
     // A phone's list ends above the floating search and compose keys, as a note's text does (`noteEditor/document.tsx`, 96).
     phoneListEnd: { paddingBottom: 96 },

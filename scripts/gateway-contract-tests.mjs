@@ -26,7 +26,8 @@
  * cross-package contract still exist" and names the files carrying it. It is
  * deliberately **not** how CI chooses what to run. Which gateway changes run
  * the control-plane suite is `scripts/convex-gateway-reads.mjs`, which resolves
- * imports rather than matching text, and is held to `ci.yml`'s convex filter by
+ * imports rather than matching text, and is held to the convex list in
+ * `.github/change-filters.yml` by
  * `check-ci-path-gates.mjs`; the tests it finds reading the gateway whole run
  * in Gateway Contracts on every gateway change.
  *

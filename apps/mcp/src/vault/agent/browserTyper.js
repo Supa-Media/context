@@ -16,6 +16,8 @@
  */
 
 const PROVIDERS = new Set(["browserbase", "browser-use", "cloudflare"]);
+/** A payment's id, as the screenshot Worker reads it (`infra/site-shots/src/payment.ts`). */
+const PAYMENT = /^[A-Za-z0-9_-]{8,128}$/;
 const MAX_ORIGIN = 2048;
 const MAX_TAG = 256;
 
@@ -42,8 +44,12 @@ export function checkHandle(raw) {
   const holder = isText(raw.holder, MAX_TAG) ? raw.holder : null;
   if (provider !== "cloudflare" && owner === null) return { error: "browser handle: no owner" };
   if (provider === "cloudflare" && session === null && origin !== null) return { error: "browser handle: no session" };
+  // The payment this browser is on, by Tex's code: a page with a card typed on it, and the yes it used, are that payment's alone.
+  const named = raw.payment !== undefined && raw.payment !== null;
+  if (named && !(typeof raw.payment === "string" && PAYMENT.test(raw.payment))) return { error: "browser handle: bad payment" };
+  const payment = named ? raw.payment : null;
   const caps = raw.caps && typeof raw.caps === "object" && !Array.isArray(raw.caps) ? raw.caps : null;
-  return { handle: { provider, origin, passwordBox, owner, session, holder, caps } };
+  return { handle: { provider, origin, passwordBox, owner, session, holder, payment, caps } };
 }
 
 async function post(binding, body) {
@@ -59,7 +65,7 @@ function bodyFor(handle, step) {
   const steps = [step];
   const holder = handle.holder !== null ? { holder: handle.holder } : {};
   if (handle.provider === "browserbase") return { provider: "browserbase", owner: handle.owner, steps, ...holder };
-  if (handle.provider === "browser-use") return { provider: "browser-use", owner: handle.owner, steps, ...(handle.caps ? { caps: handle.caps } : {}), ...holder };
+  if (handle.provider === "browser-use") return { provider: "browser-use", owner: handle.owner, steps, ...(handle.caps ? { caps: handle.caps } : {}), ...holder, ...(handle.payment !== null ? { payment: handle.payment } : {}) };
   return { session: handle.session, steps };
 }
 

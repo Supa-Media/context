@@ -409,3 +409,49 @@ describe("objectRowsMirror.tree, a move into Archive", () => {
     expect(rows.filter((row) => row.archiveOf !== undefined)).toEqual([]);
   });
 });
+
+describe("objectRowsMirror.tree, the links to what moved", () => {
+  const linkEntries = (t: T) => t.run((ctx) => ctx.db.query("linkRepairs").collect());
+
+  // Sabotage, each confirmed to fail: queue only a folder past `ROW_MOVE_MAX`, as it was until SUPA-346; drop
+  // `inbound` from the mirror's `queueFileLinks`.
+  test("a moved note queues its links, and so does a small folder, file by file", async () => {
+    const t = tester();
+    const ws = await boundWorkspace(t, "tree-links");
+    await objectHome(t, ws);
+    const { projects, plan } = await seedTree(t, ws);
+    await t.mutation(internal.functions.objectRowsMirror.tree, {
+      workspaceId: ws,
+      objectAt: 100,
+      record: change({ moves: [{ id: plan, kind: "file", from: "1-projects/plan.md", to: "1-projects/next.md", at: 100 }] }),
+    });
+    expect((await linkEntries(t)).map((entry) => entry.pairs)).toEqual([[{ from: "1-projects/plan.md", to: "1-projects/next.md" }]]);
+
+    await t.mutation(internal.functions.objectRowsMirror.tree, {
+      workspaceId: ws,
+      objectAt: 200,
+      record: change({ moves: [{ id: projects, kind: "folder", from: "1-projects", to: "work", at: 200 }] }),
+    });
+    expect((await linkEntries(t)).map((entry) => entry.pairs)[1]).toEqual([{ from: "1-projects/next.md", to: "work/next.md" }]);
+    // Only the links to them: a moved note's own are never rewritten from where it was.
+    expect((await linkEntries(t)).map((entry) => entry.inbound)).toEqual([true, true]);
+  });
+
+  test("a trash and its restore queue nothing: the links never left", async () => {
+    const t = tester();
+    const ws = await boundWorkspace(t, "tree-links-trash");
+    await objectHome(t, ws);
+    const { plan } = await seedTree(t, ws);
+    await t.mutation(internal.functions.objectRowsMirror.tree, {
+      workspaceId: ws,
+      objectAt: 100,
+      record: change({ folders: trashFolders(100), moves: [{ id: plan, kind: "file", from: "1-projects/plan.md", to: TRASH_PATH, at: 100 }], trash: true }),
+    });
+    await t.mutation(internal.functions.objectRowsMirror.tree, {
+      workspaceId: ws,
+      objectAt: 200,
+      record: change({ moves: [{ id: plan, kind: "file", from: TRASH_PATH, to: "1-projects/plan.md", at: 200 }] }),
+    });
+    expect(await linkEntries(t)).toEqual([]);
+  });
+});

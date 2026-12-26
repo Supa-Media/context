@@ -101,6 +101,8 @@ const GLYPHS = {
   org: ORG,
   page: ICONS.page!,
   key: ICONS.key!,
+  // The Computers panel's rail button (docs/decisions/app-and-console/computers.md).
+  laptop: ICONS.laptop!,
   links: LINKS,
   mail: MAIL,
   agentMail: AGENT_MAIL,

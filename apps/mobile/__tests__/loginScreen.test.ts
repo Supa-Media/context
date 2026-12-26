@@ -70,7 +70,6 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { LoginScreen } from "../features/auth/LoginScreen";
 import { codeDigits } from "../features/auth/CodeBoxes";
-import { SignInPreview } from "../features/auth/SignInPreview";
 import { landAfterSignIn } from "../features/auth/landing";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -211,7 +210,7 @@ describe("signing in", () => {
     await view.press("login-submit");
     expect(mockEntered).toEqual([]);
     expect(mockCalls).toEqual([]);
-    expect(view.text()).toContain("Enter your password.");
+    expect(view.text()).toContain("Enter your password");
     const field = view.byId("login-password") as HTMLInputElement;
     expect(field.type).toBe("password");
     await view.type("login-password", "Abcdefghjk23456789Zz");
@@ -238,7 +237,7 @@ describe("signing in", () => {
     expect(mockProviders).toEqual(["test-email-reviewer"]);
     expect(view.byId("login-use-password")).not.toBeNull();
     await view.press("login-use-password");
-    expect(view.text()).toContain("Enter your password.");
+    expect(view.text()).toContain("Enter your password");
     expect((view.byId("login-password") as HTMLInputElement).type).toBe("password");
     await view.type("login-password", "Abcdefghjk23456789Zz");
     await view.press("login-submit");
@@ -258,8 +257,8 @@ describe("signing in", () => {
       await view.press("login-submit");
       expect(mockEntered).toEqual([]);
       expect(mockProviders).toEqual([]);
-      expect(view.text()).toContain("Enter your password.");
-      expect(view.text()).not.toContain("Check your email.");
+      expect(view.text()).toContain("Enter your password");
+      expect(view.text()).not.toContain("Check your email");
       await view.type("login-password", "Abcdefghjk23456789Zz");
       await view.press("login-submit");
       expect(mockProviders).toEqual(["reviewer-password"]);
@@ -288,7 +287,7 @@ describe("signing in", () => {
     await view.press("login-submit");
     expect(mockEntered).toEqual([]);
     expect(mockCalls).toEqual([]);
-    expect(view.text()).toContain("Enter your password.");
+    expect(view.text()).toContain("Enter your password");
     const field = view.byId("login-password") as HTMLInputElement;
     expect(field.type).toBe("password");
     await view.type("login-password", "Abcdefghjk23456789Zz");
@@ -299,21 +298,6 @@ describe("signing in", () => {
     await view.press("login-change-email");
     expect(view.byId("login-email")).not.toBeNull();
     view.unmount();
-  });
-
-  test("the illustration never shows a code somebody could type", () => {
-    // Rendered directly: on the screen it is only drawn on a wide window, and a
-    // test that skipped itself when it was not drawn would check nothing.
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
-    act(() => {
-      root.render(createElement(SignInPreview, { kind: "email", email: "nora@example.com" }));
-    });
-    expect(container.textContent).toContain("is your Context code");
-    expect(container.textContent).not.toMatch(/\d{6}/);
-    act(() => root.unmount());
-    container.remove();
   });
 });
 
@@ -377,7 +361,7 @@ describe("the request screen on a phone", () => {
     view.unmount();
   });
 
-  test("the send button is full width on a phone and sized to its label on a desktop", () => {
+  test("the send button is as wide as the field above it, on a phone and on a desktop", () => {
     atWidth(390);
     const phone = mount();
     expect(getComputedStyle(phone.byId("login-submit")!).alignSelf).toBe("stretch");
@@ -385,7 +369,7 @@ describe("the request screen on a phone", () => {
 
     atWidth(1280);
     const desktop = mount();
-    expect(getComputedStyle(desktop.byId("login-submit")!).alignSelf).toBe("flex-start");
+    expect(getComputedStyle(desktop.byId("login-submit")!).alignSelf).toBe("stretch");
     desktop.unmount();
     atWidth(0);
   });

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { showMarkdown } from "./helpers";
+import { settledBox, showMarkdown } from "./helpers";
 
 /**
  * Formatting a note with a pointer, in a real browser.
@@ -91,9 +91,10 @@ test("a right-click over the note opens the formatting menu at the pointer", asy
   await expect(bold).toBeVisible();
 
   // At the pointer, not in a corner. `place` flips rather than clips, and this
-  // click is nowhere near an edge, so the box's own corner is the point.
-  const menu = await page.getByTestId("menu-root").boundingBox();
-  if (menu === null) throw new Error("the menu is not laid out");
+  // click is nowhere near an edge, so the box's own corner is the point: once
+  // the menu has stopped. It grows out of that corner (UI guide, section 6),
+  // so a box read as it appears is a few pixels short of where it lands.
+  const menu = await settledBox(page.getByTestId("menu-root"));
   expect(Math.abs(menu.x - point.x)).toBeLessThan(2);
   expect(Math.abs(menu.y - point.y)).toBeLessThan(2);
 });

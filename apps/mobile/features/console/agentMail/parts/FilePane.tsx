@@ -6,7 +6,7 @@ import { useThemedStyles } from "../../../design/theme";
 import type { PageBody } from "../ports";
 import { makeStyles } from "./appStyles";
 import { BackKey, Bar, CloseKey, Key } from "./Bits";
-import type { OpenFile } from "./Details";
+import type { OpenFile } from "./BotDetails";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 

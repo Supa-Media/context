@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import {
   SOURCES,
   configProblems,
@@ -10,6 +10,7 @@ import {
   renderedProblems,
   stripLegacySiteShots,
   stripJsonComments,
+  stripTexObjects,
 } from "./config.mjs";
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
@@ -25,7 +26,7 @@ const real = (id) => {
 /** A rendered copy of a real config, with its preview section as text for the checks. */
 const rendered = (id) => {
   const source = real(id);
-  const text = renderConfig(source.id === "mcp" ? stripLegacySiteShots(source.text) : source.text, opts);
+  const text = renderConfig(source.id === "mcp" ? stripTexObjects(stripLegacySiteShots(source.text)) : source.text, opts);
   return { ...source, text, section: previewSection(text, source.kind) };
 };
 
@@ -160,18 +161,45 @@ test("a Durable Object bound in a Worker that is not the preview's own is a prob
   assert.ok(configProblems(inject("router", bind("context-mcp-staging")), { pr: PR }).some((problem) => problem.includes("Durable Object")));
   assert.ok(configProblems(inject("router", bind("context-site-shots-staging")), { pr: PR }).some((problem) => problem.includes("Durable Object")));
   assert.equal(configProblems(inject("router", bind("context-agent-pr42")), { pr: PR }).some((problem) => problem.includes("Durable Object")), false);
-  // The gateway's preview binds Tex's objects in its own Tex Worker, and nowhere else.
+  // Nor may the gateway's preview bind one in staging's Tex Worker.
   const tomlStaging = { toml: '[[env.preview.durable_objects.bindings]]\nname = "X"\nclass_name = "TexChat"\nscript_name = "context-agent-staging"' };
   assert.ok(configProblems(inject("mcp", tomlStaging), { pr: PR }).some((problem) => problem.includes("Durable Object")));
-  assert.match(rendered("mcp").section, /script_name = "context-agent-pr42"/);
 });
 
-test("the gateway binds Tex's live objects in the preview's own Tex Worker, and makes none of them", () => {
+test("a preview's gateway binds none of Tex's objects, so a preview's Tex may keep them in one namespace", () => {
   const mcp = rendered("mcp");
+  assert.doesNotMatch(mcp.section, /"(?:TEX_CHAT|TEX_JOB|TexChat|TexJob)"/);
   for (const name of ["TexChat", "TexJob"]) {
-    assert.match(mcp.section, new RegExp(`class_name = "${name}"\\nscript_name = "context-agent-pr42"`), `the gateway binds ${name} in the Tex Worker`);
     assert.doesNotMatch(mcp.text, new RegExp(`new_sqlite_classes = \\["${name}"\\]`), `no gateway migration makes ${name}`);
   }
+  // Staging and production are as they were.
+  for (const script of ["context-agent", "context-agent-staging"]) {
+    assert.ok(mcp.text.includes(`name = "TEX_CHAT"\nclass_name = "TexChat"\nscript_name = "${script}"\n`), script);
+    assert.ok(mcp.text.includes(`name = "TEX_JOB"\nclass_name = "TexJob"\nscript_name = "${script}"\n`), script);
+  }
+});
+
+test("a branch that still binds Tex's chat and job objects in its preview is rendered without them, and nothing else moves", () => {
+  const committed = real("mcp").text;
+  const block = (binding, name, script = "context-agent-__PREVIEW__") => `[[env.preview.durable_objects.bindings]]\nname = "${binding}"\nclass_name = "${name}"\nscript_name = "${script}"\n`;
+  const next = '[[env.preview.durable_objects.bindings]]\nname = "SEARCH_QUALITY_KEY"';
+  assert.equal(committed.split(next).length, 2);
+  const branch = committed.replace(next, `# As main had them.\n${block("TEX_CHAT", "TexChat")}\n${block("TEX_JOB", "TexJob")}\n${next}`);
+  assert.equal(stripTexObjects(branch), committed.replace(next, `# As main had them.\n\n\n${next}`));
+  assert.equal(stripTexObjects(branch.replace(/\n/g, "\r\n")).includes('"TEX_CHAT"\r\nclass_name = "TexChat"\r\nscript_name = "context-agent-__PREVIEW__"'), false);
+  assert.equal(stripTexObjects(committed), committed, "main's own config has none");
+  // Another Worker's object, or one with a further key, is left for the checks and Cloudflare to refuse.
+  for (const other of [block("TEX_CHAT", "TexChat", "context-agent-staging"), `${block("TEX_CHAT", "TexChat")}environment = "production"\n`]) {
+    assert.ok(stripTexObjects(`${committed}\n${other}`).includes(other));
+  }
+});
+
+test("no code in the gateway reads the two bindings a preview goes without", () => {
+  // If this fails, the gateway needs them again: see stripTexObjects before binding them on a preview.
+  const files = readdirSync(new URL("../../../apps/mcp/src/", import.meta.url), { recursive: true }).filter((file) => /\.(?:m?js|cjs|ts)$/.test(file));
+  assert.ok(files.length > 100);
+  const readers = files.filter((file) => /\bTEX_(?:CHAT|JOB)\b/.test(read(`apps/mcp/src/${file}`)));
+  assert.deepEqual(readers, []);
 });
 
 test("a PHOTON binding in the preview is a problem", () => {

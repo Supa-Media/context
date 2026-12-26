@@ -1,7 +1,7 @@
 /** Files kept in memory, for tests and the screenshots page: a picture and a sheet are there from the start. */
 
 import { officeArt } from "../../../design/tokens/officeColors";
-import type { FilesPort, Stored } from "../data/attachments";
+import type { FilesPort, Held, Stored } from "../data/attachments";
 
 export const FAKE_PICTURE = "upload-0a1b2c3d4e5f6071.png";
 export const FAKE_SHEET = `file-${"4d".repeat(16)}.csv`;
@@ -13,7 +13,7 @@ const SLIPWAY =
 
 /** `wait` is how long one takes to store, and `until` holds every one back until it settles; `problem` refuses every one. */
 export function fakeFiles({ wait = 0, until, problem = null }: { wait?: number; until?: Promise<void>; problem?: string | null } = {}): FilesPort & { stored: { type: string; leaf: string; size: number }[] } {
-  const held = new Map<string, Blob>([
+  const held = new Map<string, Held>([
     [FAKE_PICTURE, new Blob([SLIPWAY], { type: "image/svg+xml" })],
     [FAKE_SHEET, new Blob(["part,count\nbolt,12\n"], { type: "text/csv" })],
   ]);
@@ -30,6 +30,6 @@ export function fakeFiles({ wait = 0, until, problem = null }: { wait?: number; 
       held.set(leaf, file);
       return { ok: true, leaf };
     },
-    read: async (_note, leaf) => held.get(leaf) ?? null,
+    read: async (_note, leaf) => (held.get(leaf) as Blob | undefined) ?? null,
   };
 }

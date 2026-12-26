@@ -31,6 +31,14 @@ export interface Recovery {
   baseline: string;
   desired: string;
   baseEtag?: string | null;
+  /**
+   * The text last sent and not answered. The server may hold it already, so it
+   * is what goes again, word for word: the gateway knows a replacement it has
+   * taken by its exact text, and a longer one would put the same words in twice.
+   */
+  sent?: string;
+  /** This is going once more because the server had not put it in: never a third time, or it could be added without end. */
+  again?: true;
   /** Typed here before the shared document arrived; see this file. Absent on an older legacy draft. */
   offline?: true;
   /**

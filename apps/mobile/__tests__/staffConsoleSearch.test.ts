@@ -3,6 +3,7 @@
  * two views rendered from real report shapes, the Indexes side panel, escaping of what the database
  * wrote, and that each act calls the right Convex mutation with the right arguments.
  */
+import { waitBox } from "../features/admin/console/marks";
 import { beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@context/convex/_generated/api";
@@ -215,7 +216,7 @@ describe("Search: speed and quality", () => {
   it("keeps the panels and shows Loading in their bodies while the report loads", () => {
     const h = html(undefined);
     expect(h).toContain("Which result they open");
-    expect(h).toContain('<div class="empty">Loading…</div>');
+    expect(h).toContain(waitBox());
     expect(h).not.toContain("NaN");
   });
 

@@ -85,7 +85,7 @@ export function AppWindow() {
               read this note 2 min ago
             </div>
             <div>
-              <b>Cursor</b>
+              <b>Grok Build</b>
               <br />
               can't see it: Supper club is shared with the team only
             </div>
@@ -104,7 +104,7 @@ const POINTS = [
   ],
   [
     "Every AI, one sign-in",
-    "Claude, ChatGPT, Codex, Cursor and Gemini CLI connect once and see what you can see.",
+    "Claude, ChatGPT, Codex, Grok Build and Gemini CLI connect once and see what you can see.",
   ],
   [
     "Write together",

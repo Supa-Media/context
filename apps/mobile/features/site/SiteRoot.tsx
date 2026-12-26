@@ -2,10 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Card } from "../design/components/Card";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { StageBackdrop } from "../design/components/StageBackdrop";
-import { Text } from "../design/components/Text";
+import { FlowEnd } from "../flow/FlowEnd";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { ShareScreen } from "../share/ShareScreen";
 import { PLATFORM_ORIGIN, siteRoutePathFrom } from "./host";
@@ -97,10 +94,9 @@ export function SiteRoot({ hostname }: { hostname: string }) {
 
   if (binding === null || routePath === null) {
     return (
-      <Message
-        title="Nothing here"
-        body="This page doesn't exist, or is no longer shared."
-      />
+      <FlowEnd bare icon="file" title="Nothing here" testID="site-message">
+        This page doesn't exist, or is no longer shared.
+      </FlowEnd>
     );
   }
 
@@ -140,29 +136,4 @@ export function SiteRoot({ hostname }: { hostname: string }) {
   );
 }
 
-function Message({ title, body }: { title: string; body?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.ground} testID="site-message">
-      <StageBackdrop />
-      <CenteredScroll>
-        <Card>
-          <Text variant="paneTitle" role="heading" aria-level={1}>
-            {title}
-          </Text>
-          {body !== undefined ? (
-            <Text variant="paneSub" style={styles.body}>
-              {body}
-            </Text>
-          ) : null}
-        </Card>
-      </CenteredScroll>
-    </View>
-  );
-}
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
-    body: { marginTop: 6 },
-  });
+const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.ground } });

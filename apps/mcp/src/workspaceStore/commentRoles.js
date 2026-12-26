@@ -18,6 +18,7 @@
 import { orgCoreOn } from "../projects/orgCore.js";
 import { isRole, roleAskKey, roleThreadOf, roleWho } from "./commentRoleKeys.js";
 import { obligationId, obligations } from "./obligations.js";
+import { TEX } from "./texInbox.js";
 import { chart, deliveryOf, namesOf, seatOf } from "./positionMail.js";
 
 const MAX_HOPS = 16;
@@ -51,7 +52,8 @@ export function commentRoles(sql, { enabled, routing, userOf, now = Date.now }) 
     const delivery = routed ? deliveryOf(current, seat.id, now(), route) : null;
     const held = seat.actor ? seat : routed ? chain.find((each) => each.actor) : null;
     const person = held?.kind === "human" ? held.actor : null;
-    if (delivery === null) return { bot: null, person, power: null, forWhom: null };
+    // Tex works its position's mail, not its comments: those ask the person, as before (`texInbox.js`).
+    if (delivery === null || delivery.handler === TEX) return { bot: null, person, power: null, forWhom: null };
     return { bot: delivery.handler, person, power: delivery.power, forWhom: delivery.power === null ? null : delivery.owedBy };
   }
 

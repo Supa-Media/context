@@ -193,6 +193,18 @@ const AA = 4.5;
 /** WCAG's threshold for non-text UI (a dot, a border, a focus ring). */
 const AA_NON_TEXT = 3;
 
+describe("the two inks found under 4.5 by a scan of every screen (Dev2, 2026-12-24)", () => {
+  test("light's chrome grey reads on the note sheet and the beige beside it", () => {
+    expect(contrast(lightColors.chromeMuted, lightColors.noteSheet)).toBeGreaterThanOrEqual(AA);
+    expect(contrast(lightColors.chromeMuted, lightColors.surface2)).toBeGreaterThanOrEqual(AA);
+  });
+
+  test("dark's link blue reads on a dialog's card", () => {
+    expect(contrast(darkColors.noteLink, "#262320")).toBeGreaterThanOrEqual(AA);
+    expect(contrast(darkColors.noteLink, darkColors.noteSheet)).toBeGreaterThanOrEqual(AA);
+  });
+});
+
 describe("light palette contrast", () => {
   const grounds = {
     ground: lightColors.ground,

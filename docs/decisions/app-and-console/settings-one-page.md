@@ -122,6 +122,27 @@ steps of a new workspace, connecting a source, importing notes, connecting an AI
 - **Activity and Not found keep the console's own bar**, so they have no second Back of their own. The list in the tree's foot
   popover keeps its narrow form (`ActivityList`).
 
+**Pages a link opens are one of three kinds** (Dev, 2026-12-24, on the vault's "Saved" page, which had kept an older set's
+wordmark, card and big title: "purge out all the slop"):
+
+- **It asks for something**: the frame above (`FlowPage`). The vault's add, view and share pages, connecting an app, a texts
+  link, an invitation, Gmail, installing the app, and a note or legal page somebody only reads.
+- **Nothing is left to do** (saved, connected, expired, refused, not found): `FlowEnd` (`features/flow/FlowEnd.tsx`), which is
+  the app's own empty page: one drawing, a short title, one line when it helps and a button only where it goes somewhere.
+  While the answer is on its way, `FlowWait`, the writing #.
+- **A step of signing in**: `OneSignInFrame`, the # with its eyes over one field.
+
+All three stand on `noteSheet`, the ground the app's own pages have. The static `/legal/` pages take the same sizes and
+colours. The older set (`LinkPage`, `Title`, `StageBackdrop`, `SignInPreview`, `AccountSheet`, `BottomBar` and the
+`/preview/onboarding` pages) is deleted.
+
 What a "simplification" would cost: a step that draws its own box or intro is the look the owner sent back. Tests:
 `flowPages.test.ts` fails when one of these screens imports a card, a notice or a choice list; the screens' own tests hold their
-buttons and titles.
+buttons and titles. The same file fails when a page in a link's folder draws the old wordmark, stage or card.
+
+## Notifications is on the list on an iPhone (2026-12-25)
+
+Seyi, sent to turn phone alerts on (SUPA-376): *"I dont even see notification settings"*. The control was only a group low
+on Profile. It has its own row under Account and its own page, on the iPhone app alone (`iPhoneOnly` in `sections.ts`),
+because no other app is sent alerts. Profile keeps the same control while Tex's directions name it there.
+Test: `settingsNotificationsRow.test.ts`.

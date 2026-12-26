@@ -53,7 +53,8 @@ import { peerRunsOf, setPeerTexRuns } from "../comments/tex/peerRuns";
 import { useWindowDimensions } from "react-native";
 import { densityFor } from "../../../app/frame";
 import type { SharedDoc } from "../../presence/sharedDoc";
-import { editability, replaceDocument } from "../editorSetup";
+import { editability } from "../editorSetup";
+import { refreshNote } from "./sameNote";
 import { refreshNoteLinks, type NoteLinkContext } from "../noteLinks";
 import type { FormHostRef, FormResponseRetract, FormResponseUpdate, FormVote } from "../formBlock";
 import { listHost, type ListHostRef } from "../listBlock/model";
@@ -64,17 +65,18 @@ import { useColors } from "../../../design/theme";
 import type { LiveEditorProps, MenuOpen } from "./contract";
 import { ensureStyles } from "./stylesheet";
 import { mountEditor } from "./mount";
+import { setEditorName } from "../editorName";
 import { showTitleNote } from "./titleLine";
 import { showPropertySlot } from "./propertySlot";
 import { showStarterAskSlot } from "./starterAskSlot";
-import { bindSharedDocument, followNote } from "./sharedBinding";
+import { bindSharedDocument, followNote, reportedSince } from "./sharedBinding";
 import { runEditorMenuAction } from "./contextMenu";
 import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
 import { noteUxOn } from "../noteUx";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
-import { takeWantedThread } from "../comments/wantedThread";
+import { takeWantedThread, useThreadAsks } from "../comments/wantedThread";
 import { redrawDiagrams } from "../livePreview/diagram";
 import { useOpenUrl } from "./openUrl";
 
@@ -102,6 +104,7 @@ export function LiveEditor({
   onMissingNote,
   onLinkHold,
   notePath,
+  earlierPaths,
   notePaths,
   notePathsWhole,
   onSubmitForm,
@@ -188,6 +191,7 @@ export function LiveEditor({
     path: notePath ?? null,
     paths: notePaths,
     whole: notePathsWhole,
+    closed: onOpenNote === undefined,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
     onOpenUrl,
     onOpenTag,
@@ -341,6 +345,8 @@ export function LiveEditor({
   // decide whether a write is a genuine external change or the echo of our own
   // last keystroke. See the module comment.
   const latestValue = useRef(value);
+  // The text the app last drew here, and those handed to `onChange` since — see `followNote`.
+  const reported = useRef<string[]>([value]);
 
   useEffect(() => {
     return mountEditor({
@@ -350,6 +356,7 @@ export function LiveEditor({
       editable, typingSoon,
       editableCompartment,
       latestValue,
+      reported,
       bound,
       presenceRef,
       handlers,
@@ -373,6 +380,11 @@ export function LiveEditor({
     // down and losing the selection and undo history with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The text box carries the note's name, and the new one when another note opens here.
+  useEffect(() => {
+    view.current?.dispatch({ effects: setEditorName.of(accessibilityLabel) });
+  }, [accessibilityLabel]);
 
   // Tex in this note appears or goes: the editor's Tex facet follows. The
   // first answer is the one the editor was built with, so nothing is sent then.
@@ -425,7 +437,7 @@ export function LiveEditor({
 
   const shownPath = useRef(notePath ?? null);
   useEffect(() => {
-    followNote({ view, shownPath, collab, bound, latestValue, notePath, value, shared: presence?.shared ?? null });
+    followNote({ view, shownPath, collab, bound, latestValue, reported, notePath, earlierPaths, value, shared: presence?.shared ?? null });
     // `value` is read, not depended on: a keystroke changes it under the same
     // path and is the effect below's business, not this one's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -530,6 +542,7 @@ export function LiveEditor({
   // what the comparison is for, and without it the caret jumps to the end of
   // the document on every keystroke.
   useEffect(() => {
+    reported.current = reportedSince(reported.current, value);
     const current = view.current;
     if (current === null) return;
     if (value === latestValue.current) return;
@@ -561,10 +574,11 @@ export function LiveEditor({
 
     // Not an edit — a different note, a discarded draft, a resolved conflict —
     // and not an entry in the undo history either, or the bar's undo key steps
-    // back into the note before this one. See `replaceDocument`.
-    replaceDocument(current, value);
+    // back into the note before this one. A caret in the note stays on its line: see `refreshNote`.
+    refreshNote(current, value, presence?.shared);
   }, [value]);
 
+  const threadAsks = useThreadAsks();
   // A thread asked for from Agent Mail's "Open in note" opens once this note holds it (`comments/wantedThread.ts`).
   useEffect(() => {
     const current = view.current;
@@ -573,7 +587,7 @@ export function LiveEditor({
     // Opened at the thread: its highlight scrolled to the middle of the pane, the thread's card or sheet open on it.
     const at = thread === null ? -1 : current.state.doc.toString().indexOf(`<!--c:${thread}-->`);
     if (thread !== null) current.dispatch({ effects: [setActiveThread.of(thread), ...(at >= 0 ? [EditorView.scrollIntoView(at, { y: "center" })] : [])] });
-  }, [notePath, value]);
+  }, [notePath, value, threadAsks]);
 
   useEffect(() => {
     const current = view.current;
@@ -647,7 +661,6 @@ export function LiveEditor({
       <div
         ref={host}
         className="cm-lp-root"
-        aria-label={accessibilityLabel}
         style={{ flex: 1, minHeight: 0, overflow: "hidden" }}
       />
       {menuAt === null || view.current === null ? null : (

@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { Linking, StyleSheet, TextInput, View } from "react-native";
-import { useFieldFont } from "../../design/fieldFont";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { texPageType } from "../../design/tokens";
+import { Linking, StyleSheet, View } from "react-native";
+import { TextField } from "../../design/components/Input";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { Button, ButtonRow, Notice } from "./TexMachineParts";
-import { pageStyles, T, useWide } from "./TexPageParts";
+import { T, useWide } from "./TexPageParts";
 import { TOOL_LABEL, hereOf } from "./texMachineFormat";
 import type { Machine, MachineSignIn, ToolName } from "./texMachineTypes";
 import { radii } from "../../design/tokens/radii";
@@ -58,10 +57,8 @@ export function SignInPanel({
   onCode: (signInId: string, code: string) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const wide = useWide();
-  const field = useFieldFont(texPageType.field);
   const [code, setCode] = useState("");
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -173,24 +170,20 @@ export function SignInPanel({
       <View style={styles.step}>
         <T size={13} weight="600" tone="muted">Step 2</T>
         <T line={1.5}>{`The page then shows a code. Paste it here.`}</T>
-        <TextInput
+        <TextField
+          label={`${label} sign-in code`}
+          labelHidden
+          size={wide ? "md" : "lg"}
           value={code}
           onChangeText={setCode}
           placeholder="Paste the code"
-          placeholderTextColor={colors.muted}
           autoCapitalize="none"
           autoCorrect={false}
           autoComplete="off"
-          accessibilityLabel={`${label} sign-in code`}
           onSubmitEditing={() => void send()}
-          style={[pageStyles(colors, wide).input, field]}
+          {...(refused ? { error: refused } : {})}
           testID="tex-machine-signin-code"
         />
-        {refused ? (
-          <T size={13} tone="crit" testID="tex-machine-signin-refused">
-            {refused}
-          </T>
-        ) : null}
         <ButtonRow aside={`The code goes straight to ${here} to finish signing in. Context doesn't keep it.`}>
           <Button label="Finish sign-in" disabled={sending || code.trim() === ""} onPress={() => void send()} testID="tex-machine-signin-send" />
           <Button label="Cancel" look="quiet" onPress={onClose} testID="tex-machine-signin-cancel" />

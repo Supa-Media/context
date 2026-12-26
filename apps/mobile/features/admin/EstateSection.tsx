@@ -172,7 +172,7 @@ export function EstateSection({ days }: { days: number }) {
               style={styles.gapTop}
               testID="admin-provisioning"
             >
-              <NoticeLine mark={p.provisioningFailed > 0 ? "!" : "·"} tone={p.provisioningFailed > 0 ? "warn" : "neutral"}>
+              <NoticeLine tone={p.provisioningFailed > 0 ? "warn" : "neutral"}>
                 <Text variant="check" style={styles.strong}>
                   {formatCount(p.provisioningFailed)} managed bucket
                   {p.provisioningFailed === 1 ? "" : "s"} failed

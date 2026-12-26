@@ -55,6 +55,7 @@ export function PhoneMap({ page, camera, peek, onOpenNote }: { page: MapPageStat
           onPress={() => setOpen((o) => !o)}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
+          aria-expanded={open}
           accessibilityLabel={open ? "Show less" : "Show more of what is happening"}
           style={styles.grabRow}
           testID="map-sheet-toggle"

@@ -132,7 +132,9 @@ describe("dragging", () => {
     await drag("side", -100);
     expect(drawn("side")).toBe(400);
     await press(find("agent-mail-who"));
-    await press(starting("agent-mail-topic-")[0]);
+    // A chat's topic has the middle whole; a thread sits beside a list only from Asks.
+    await press(find("agent-mail-asks"));
+    await press(starting("agent-mail-ask-")[0]);
     await drag("topics", 80);
     expect(drawn("topics")).toBe(420);
   });

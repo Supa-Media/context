@@ -151,9 +151,9 @@ export function consoleClientsFrom(
     machine: grant.isMachine === true,
     app: isOwnClient(grant.clientId),
     status: grantTone(grant.status, grant.lastUsedAt),
-    revoke: () => {
-      void revoke({ grantId: grant.grantId });
-    },
+    // The answer goes to the row, which says so when it failed.
+    revoke: () => revoke({ grantId: grant.grantId }),
+    ...(grant.removal === undefined ? {} : { removal: grant.removal }),
   }));
   return clients;
 }

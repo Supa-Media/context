@@ -13,6 +13,7 @@ import { stagehands } from "./bots.mjs";
 import { Box } from "./box.mjs";
 import { Clock, Scope, currentScope, installGlobals, runIn, seeded } from "./clock.mjs";
 import { Context, WORKSPACE } from "./context.mjs";
+import { Orchestrated } from "./orchestrated.mjs";
 
 const MINUTE = 60_000;
 let hooked = false;
@@ -35,7 +36,7 @@ export async function loadCode(root) {
     "workspaceStore/hookClearance.js", "tools/notes/mail.js", "store/privacyAuthority.js", "privacy/engine.js",
   ].map((file) => from(`${gateway}/${file}`)).concat(from("packages/shared/src/botFolders.cjs")));
   const workWake = has(`${gateway}/workspaceStore/workWake.js`) ? await from(`${gateway}/workspaceStore/workWake.js`) : null;
-  const botRunner = await from("packages/shared/src/botRunner.cjs");
+  const [{ default: botRunner }, { default: modelClasses }] = await Promise.all(["botRunner.cjs", "modelClasses.cjs"].map((file) => from(`packages/shared/src/${file}`)));
   const [{ withServedTree }, { createMemoryStore }] = await Promise.all([from("apps/mcp/test/servedTree.mjs"), from("apps/mcp/test/gmailSync/fixtures.mjs")]);
   const commands = new Map([
     [scripts.trustCommand()[2], "trust"], [scripts.runCommand("claude-code")[2], "launch"], [scripts.inboxCommand()[2], "inbox"],
@@ -49,7 +50,12 @@ export async function loadCode(root) {
   return {
     poolWritesThreads, coordinator, coordinatorTools, threadMessages, helperMessages, threadRecords,
     worker, harnesses, ledger, work, helperPool, humanReply, plan, commands, streamUsage: stream.streamUsage,
-    boxes: botRunner.default.BOXES,
+    boxes: botRunner.BOXES, boxFor: botRunner.boxFor,
+    /** The model a helper of this size runs on, as the gateway and the box work it out from the card. */
+    modelFor: (card, size) => {
+      const { harness, model, billing } = botRunner.runSettings(card);
+      return work.helperModel(size, JSON.stringify(modelClasses.modelClassesOf(card, { harness, model, provider: botRunner.providerOf(billing), modelOf: botRunner.modelOf })), model);
+    },
     gateway: { deliver, gate, workList, mailUrgency, botWake, workWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
   };
 }
@@ -78,6 +84,10 @@ class Host {
     /** How many more main sessions read their list and end with all of it left. */
     this.leaves = 0;
     this.brokenStarts = 0;
+    /** What its turns cost, by the runner's own day. */
+    this.spent = {};
+    /** The bot on an orchestrator of its own (`orchestrated.mjs`), or null on the runner. */
+    this.system = world.orchestrator ? new Orchestrated(this, world.orchestrator) : null;
     this.#wake();
   }
 
@@ -85,6 +95,10 @@ class Host {
   #wake() {
     this.scope?.end();
     this.scope = new Scope();
+    if (this.system) {
+      this.object = this.system.wake(this.#ctx(this.scope));
+      return;
+    }
     this.object = runIn(this.scope, () => new this.world.code.worker.BotRunnerKept(this.#ctx(this.scope), {
       GATEWAY: { fetch: (request) => this.world.gatewayDoor(request) },
       RESTART_RETRY: "1", RELIABLE_ASKS: "1", PERSON_FIRST: "1", HEAVY_LOCK: "1", HELPER_CLASSES: "1", HUMAN_REPLY_SLOT: "1", ...this.world.switches,
@@ -105,6 +119,13 @@ class Host {
     this.timer = at === null ? null : runIn(null, () => this.world.clock.at(at, () => this.#ring()));
   }
 
+  /** Calls the object as Cloudflare does. What an orchestrator's code throws there is its flaw. */
+  ask(method, ...args) {
+    const { scope, object, system } = this;
+    const work = () => runIn(scope, async () => object[method](...args));
+    return system ? system.guarded(method, work) : work();
+  }
+
   async #ring(tries = 0) {
     if (this.alarming) {
       this.timer = this.world.clock.after(1000, () => this.#ring(tries));
@@ -114,7 +135,7 @@ class Host {
     this.alarm = null;
     this.alarming = true;
     try {
-      await runIn(scope, () => this.object.alarm());
+      await this.ask("alarm");
       if (this.scope === scope) this.alarming = false;
     } catch {
       if (this.scope !== scope) return;
@@ -194,16 +215,32 @@ class Host {
     this.box = null;
   }
 
-  get state() { return this.data.get("state") ?? "idle"; }
+  get state() { return (this.system ? this.system.said.state : this.data.get("state")) ?? "idle"; }
+
+  get health() { return this.system ? this.system.said.health : this.data.get("health"); }
+
+  /** The runner's own day, and whether what the bot spent in it has reached its card's limit. */
+  get day() { return this.world.code.ledger.ledgerFor(null, this.world.clock.now).day; }
+
+  get overLimit() { return (this.spent[this.day] ?? 0) >= Number(this.card.daily_limit); }
 }
 
 export class World {
-  constructor(code, { seed = 1, bots, start = Date.UTC(2027, 0, 12, 14), exact = false, switches = {}, cardFields = {} }) {
+  constructor(code, { seed = 1, bots, start = Date.UTC(2027, 0, 12, 14), exact = false, switches = {}, cardFields = {}, orchestrator = null, starts = 1, readIn = 0 }) {
     this.code = code;
     this.seed = seed;
     this.exact = exact;
     this.switches = switches;
-    this.cardFields = cardFields;
+    /** The share of the work a coordinator starts threads for by itself. Real ones leave some of it (Dec 25, 2026). */
+    this.starts = starts;
+    /** Minutes a helper reads before its first ask on a project, for the asks `--related` gives. */
+    this.readIn = readIn;
+    /** What each helper's conversation has done: `{ asks, projects }`, the same one when it goes on or is reopened. */
+    this.conversations = new Map();
+    // Beside the box coordinator an orchestrator gets that bot's card: the gateway reads the line when it delivers mail.
+    this.cardFields = orchestrator ? { ...cardFields, coordinator: "on" } : cardFields;
+    /** What runs the bots in the runner's place (`orchestrated.mjs`), or null. */
+    this.orchestrator = orchestrator;
     this.random = seeded(seed);
     this.clock = new Clock(start);
     this.start = start;
@@ -213,6 +250,10 @@ export class World {
     this.stops = [];
     this.items = [];
     this.errors = [];
+    /** What an orchestrator's own code threw: its fault, not the simulator's. */
+    this.flaws = [];
+    /** Helpers started past a daily limit, by bot. */
+    this.pastLimit = {};
     this.samples = [];
     this.tokens = { main: 0, wake: 0, helper: 0, reply: 0 };
     this.turns = [];
@@ -244,11 +285,24 @@ export class World {
   }
 
   /** One turn of a model: `attempt` is the piece of mail it worked on, or null for reading and handing out. */
-  spend(kind, { tokens, model, usage, attempt }) {
+  spend(kind, { tokens, model, usage, attempt, host }) {
     this.tokens[kind] += tokens;
     const usd = this.code.ledger.usageCost(model, usage).costUsd;
     if (!(usd > 0)) this.broken(new Error(`the runner's price list has no price for ${model}`));
     this.turns.push({ kind, model, usd, attempt });
+    host.spent[host.day] = (host.spent[host.day] ?? 0) + usd;
+  }
+
+  /** Counts the helpers started past their bot's daily limit, so a system that forgot the limit doesn't just look quicker. */
+  helperStarted(host) {
+    const { mail } = host.bot;
+    if (host.overLimit) this.pastLimit[mail] = (this.pastLimit[mail] ?? 0) + 1;
+  }
+
+  conversationOf(host, id) {
+    const key = `${host.bot.mail} ${id}`;
+    if (!this.conversations.has(key)) this.conversations.set(key, { asks: new Set(), projects: new Set(), minutes: 0 });
+    return this.conversations.get(key);
   }
 
   /** What reached a running box, so a scenario can check a kind of item arrived (a `signal`, say). */
@@ -256,10 +310,15 @@ export class World {
     try {
       const item = JSON.parse(text);
       this.items.push({ ...item, bot: host.bot.mail, door, minute: this.minute() });
-      if (item.type === "signal" && ["quiet", "failed", "exited"].includes(item.signal)) for (const stall of this.stalls) if (stall.host === host) stall.noticed(`signal ${item.signal}`);
+      if (item.type === "signal") this.heard(host, item.signal);
     } catch {
       this.broken(new Error("an item that is not JSON reached a box"));
     }
+  }
+
+  /** A bot was told that one of its threads went wrong. */
+  heard(host, signal) {
+    if (["quiet", "failed", "exited"].includes(signal)) for (const stall of this.stalls) if (stall.host === host) stall.noticed(`signal ${signal}`);
   }
 
   /** The box's thread list where the runner writes one (`threads.json`), or null. */
@@ -278,7 +337,7 @@ export class World {
     const answer = await this.code.worker.default.fetch(new Request(url, init), {
       BOT_RUNNER_DO: { idFromName: (name) => name, get: (name) => {
         const host = this.host(name.slice(WORKSPACE.length + 1));
-        return { deliver: (ask) => runIn(host.scope, () => host.object.deliver(ask)), status: () => runIn(host.scope, () => host.object.status()) };
+        return { deliver: (ask) => host.ask("deliver", ask), status: () => host.ask("status") };
       } },
     }, { waitUntil() {} });
     return answer;
@@ -368,7 +427,9 @@ export class World {
         const helpers = host.box?.helpers().length ?? 0;
         const waiting = [...this.context.threads.values()].filter((thread) => thread.open && thread.to === host.bot.mail && thread.kind === "work" && ![...thread.workers].some((worker) => !worker.scope.ended)).length;
         const moving = host.box?.helpers().filter((child) => !child.silent).length ?? 0;
-        this.samples.push({ bot: host.bot.mail, helpers, waiting, slots: host.bot.helpers, box: host.box?.instance ?? null, moving });
+        const on = (host.box?.helpers() ?? []).map((child) => child.project).filter(Boolean);
+        this.samples.push({ together: on.length - new Set(on).size, minute: this.minute(), stopped: host.state === "paused" || host.health?.ok === false, bot: host.bot.mail, helpers, waiting, slots: host.bot.helpers, box: host.box?.instance ?? null, moving });
+        host.system?.look();
         this.#watchStop(host);
       }
       this.clock.after(MINUTE, look);
@@ -378,7 +439,7 @@ export class World {
 
   /** A bot that stopped starting runs (paused at its limit, or unhealthy) while something waits is a stop its person should hear of. */
   #watchStop(host) {
-    const health = host.data.get("health");
+    const { health } = host;
     const why = host.state === "paused" ? "paused at its daily limit" : health?.ok === false ? health.why : null;
     const last = this.stops.findLast((stop) => stop.host === host && stop.endedAt === null);
     if (why && last?.why !== why) {
@@ -404,6 +465,7 @@ export class World {
       console.log = log;
       for (const host of this.hosts) {
         host.scope.end();
+        host.system?.end();
         host.crash();
         rmSync(host.home, { recursive: true, force: true });
       }

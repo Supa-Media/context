@@ -4,7 +4,7 @@
  * grouped. Each group head is `GroupHead` (the Board's own); each project is a
  * `FolderRow` called by its note's heading (its file name when it has none:
  * Steve Jobs, 2026-12-05) and ending in its health words, owner and
- * "N days ago".
+ * assignee.
  *
  * A project is dragged by its row: grouped by priority, dropped anywhere in a
  * group it takes that group's priority; grouped otherwise, dropped on a head or
@@ -17,8 +17,8 @@
  * nothing like the mock"): count chips over the list (active, in progress,
  * to do, need attention, no priority; each one filters), then a table of
  * compact rows: its priority (P0 and P1 only), the short name, its health
- * words (the Board card's, `cardStatus`), the owner, Updated ("today", "3d")
- * and Links (the pull requests the project's `prs:` line names).
+ * words (the Board card's, `cardStatus`), the owner, the assignee (in
+ * place of the mock's Updated: Dev2, 2026-12-26) and Links (the pull requests the project's `prs:` line names).
  */
 
 import type { FolderListSource } from "../../listBlock/model";
@@ -34,6 +34,7 @@ import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
+import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FileEntry } from "../../types";
@@ -46,7 +47,6 @@ import { ownerLabel, type OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
 import {
   areaLabelOf,
-  daysAgo,
   filterProjects,
   foldLowPriorities,
   formatStatusLabel,
@@ -54,6 +54,7 @@ import {
   healthOf,
   inQuick,
   NO_AREA,
+  NO_FILTER,
   PRIORITY_GROUPS,
   priorityKey,
   projectName,
@@ -63,11 +64,13 @@ import {
   type ProjectGroupBy,
   type ProjectQuick,
 } from "./projectFilters";
+import type { LeadChart } from "./projectLeads";
+import { EVERYONE, useProjectLead } from "./useProjectLead";
 import { useDerivedProjectItems } from "./useDerivedProjectItems";
 import { planGroupDrop, runGroupDrop } from "./dropPlans";
 import { prUrl, type PrWritten } from "./prState";
 import { COLUMNS, MID_NAME_MIN, RANKED_COLUMNS, RankedLinks, RankedTrail, type ListDensity } from "./RankedTrail";
-import { ownersOf, priorityOf, priorityWord } from "../taskProps";
+import { assigneeOf, ownersOf, priorityOf, priorityWord } from "../taskProps";
 import { projectAreaTag } from "../areas/areaProjects";
 import { useCardLifecycle, type CardLifecycle } from "./CardSteps";
 import { cardStatus } from "./cardStatus";
@@ -77,7 +80,7 @@ export const NARROW_BELOW = 880;
 /**
  * The List draws by its own width, not the page's (Dev2, 2026-12-07: with the panel open in a laptop window the
  * names were squeezed to nothing and "12 PRs" ran past the panel's rule): from `WIDE_FROM` the mock's full table,
- * from `MID_FROM` a row of priority, name, health words, face, Updated and Links, and under it the phone's row.
+ * from `MID_FROM` a row of priority, name, health words and the owner's and assignee's faces, and under it the phone's row.
  */
 export const WIDE_FROM = 760;
 export const MID_FROM = 520;
@@ -87,6 +90,8 @@ export function densityOf(width: number): ListDensity {
 }
 /** A name's width at its widest; longer names wrap or are cut. */
 export const NAME_WIDTH = 360;
+/** The widest a row's status word is drawn. */
+export const STATUS_MAX = 160;
 export { COLUMNS };
 /** A wide page's List keeps this much: its priority and name, and the columns after it. */
 export const RANKED_WIDTH = NAME_WIDTH + 620;
@@ -94,6 +99,7 @@ export const RANKED_WIDTH = NAME_WIDTH + 620;
 export const RANKED_PANEL_WIDTH = 380;
 
 const GROUP_WORDS: Record<ProjectGroupBy, string> = { priority: "Priority", status: "Status", owner: "Owner", area: "Area" };
+const MENU_TITLES = { lead: "Lead", filter: "Filter", group: "Group" } as const;
 const BYS: readonly ProjectGroupBy[] = ["priority", "status", "owner", "area"];
 
 export interface RankedListProps {
@@ -128,11 +134,13 @@ export interface RankedListProps {
   readonly lifecycleSource?: FolderListSource;
   /** The pull requests sheet's index by project id (`sheetPrs.ts`), so a row counts what its panel lists. */
   readonly sheet?: ReadonlyMap<string, readonly PrWritten[]>;
+  /** The org chart the Lead menu is made from (`projectLeads.ts`); null or absent, there is no menu. */
+  readonly leadChart?: LeadChart | null;
 }
 
 export function RankedList(props: RankedListProps) {
   const { items: rawItems, rows, by, filter, onState, now, canWrite, pageWidth } = props;
-  const items = useDerivedProjectItems(rawItems, props.lifecycleSource);
+  const everyItem = useDerivedProjectItems(rawItems, props.lifecycleSource);
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const screen = useWindowDimensions();
@@ -148,11 +156,14 @@ export function RankedList(props: RankedListProps) {
   // A column's name sorts inside each group; the third press goes back to the list's own order.
   const [sorted, setSorted] = useState<Sorted | null>(null);
   const sortBy = (key: string) => setSorted(sorted?.key === key && sorted.dir === "desc" ? null : nextSort(sorted, key));
-  const [menu, setMenu] = useState<{ kind: "filter" | "group"; anchor: Anchor } | null>(null);
+  const [menu, setMenu] = useState<{ kind: "lead" | "filter" | "group"; anchor: Anchor } | null>(null);
   const filtering = filter.owner.length + filter.status.length + filter.area.length > 0;
   const [quick, setQuick] = useState<ProjectQuick>("active");
   const doneWords = props.doneWords;
   const isDone = useCallback((status: string) => doneWords?.includes(status.toLowerCase()) === true, [doneWords]);
+  const { items, lead, leadItems } = useProjectLead({ items: everyItem, chart: props.leadChart ?? null, picked: filter.lead, isDone, owners: props.owners });
+  // One lead's projects are a narrowed list too: its empty priorities are not drawn as drop places.
+  const narrowed = filtering || lead !== null;
   const counts = useMemo(() => quickCounts(items, now, isDone), [items, now, isDone]);
 
   const visible = useMemo(
@@ -163,7 +174,7 @@ export function RankedList(props: RankedListProps) {
     const found = groupProjects(visible, by, isDone);
     // A priority with nothing in it is still a group to drop on, in its place, when nothing is filtered out.
     if (by === "priority") {
-      if (filtering || quick !== "active") return found;
+      if (narrowed || quick !== "active") return found;
       const present = new Map(found.map((group) => [group.key, group]));
       const priorities = PRIORITY_GROUPS.map(
         (priority) => present.get(priorityKey(priority)) ?? { key: priorityKey(priority), label: priorityWord(priority), count: 0, items: [] as FolderItem[] },
@@ -171,11 +182,11 @@ export function RankedList(props: RankedListProps) {
       return [...priorities, ...found.filter((group) => !/^p[0-4]$/.test(group.key))];
     }
     // A status with nothing in it is still a column to drop on, when nothing is filtered out.
-    if (by !== "status" || filtering || props.statusWords === undefined) return found;
+    if (by !== "status" || narrowed || props.statusWords === undefined) return found;
     const present = new Set(found.map((group) => group.key));
     const empty = props.statusWords.filter((word) => !present.has(word)).map((word) => ({ key: word, label: word, count: 0, items: [] as FolderItem[] }));
     return [...found, ...empty];
-  }, [visible, by, filtering, quick, isDone, props.statusWords]);
+  }, [visible, by, narrowed, quick, isDone, props.statusWords]);
   // A phone names P0 and P1 only; later priorities fold under one "Other" head (the approved mock, 2026-12-09).
   const groups = useMemo(() => (by === "priority" && density === "narrow" ? foldLowPriorities(allGroups) : allGroups), [allGroups, by, density]);
 
@@ -201,7 +212,9 @@ export function RankedList(props: RankedListProps) {
   const menuItems =
     menu === null
       ? []
-      : menu.kind === "group"
+      : menu.kind === "lead"
+        ? leadItems
+        : menu.kind === "group"
         ? BYS.map((each) => ({ id: `by:${each}`, label: GROUP_WORDS[each], checked: each === by }))
         : [
             ...ownerOptions.map((owner) => ({ id: `owner:${owner}`, label: owner, checked: filter.owner.includes(owner) })),
@@ -210,6 +223,11 @@ export function RankedList(props: RankedListProps) {
           ];
 
   const pick = (id: string) => {
+    if (menu?.kind === "lead") {
+      const { lead: _was, ...rest } = filter;
+      setFilter(id === EVERYONE ? rest : { ...rest, lead: id });
+      return;
+    }
     if (menu?.kind === "group") {
       onState({ by: id.slice(3) as ProjectGroupBy, filter });
       return;
@@ -232,8 +250,11 @@ export function RankedList(props: RankedListProps) {
   ));
   const tools = (
     <View style={styles.tools}>
-      <Anchored label="Filter" filtering={filtering} onOpen={(anchor) => setMenu({ kind: "filter", anchor })} testID="projects-filter" />
-      <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} onOpen={(anchor) => setMenu({ kind: "group", anchor })} testID="projects-group" />
+      {leadItems.length === 0 ? null : (
+        <Anchored label={`Lead: ${lead ?? "Everyone"}`} filtering={lead !== null} open={menu?.kind === "lead"} onOpen={(anchor) => setMenu({ kind: "lead", anchor })} testID="projects-lead" />
+      )}
+      <Anchored label="Filter" filtering={filtering} open={menu?.kind === "filter"} onOpen={(anchor) => setMenu({ kind: "filter", anchor })} testID="projects-filter" />
+      <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} open={menu?.kind === "group"} onOpen={(anchor) => setMenu({ kind: "group", anchor })} testID="projects-group" />
     </View>
   );
 
@@ -285,7 +306,7 @@ export function RankedList(props: RankedListProps) {
         <Menu
           items={menuItems}
           anchor={menu.anchor}
-          title={menu.kind === "group" ? "Group" : "Filter"}
+          title={MENU_TITLES[menu.kind]}
           onSelect={(id: string) => {
             pick(id);
             setMenu(null);
@@ -294,9 +315,22 @@ export function RankedList(props: RankedListProps) {
         />
       )}
       {groups.length === 0 ? (
-        <Text variant="meta" style={styles.empty} testID="projects-empty">
-          Nothing matches the filter.
-        </Text>
+        <View style={styles.empty}>
+          <Text variant="meta" style={styles.emptyWords} testID="projects-empty">
+            Nothing matches the filter.
+          </Text>
+          <View style={styles.emptyWay}>
+            <TextLink
+              label="Show every project"
+              tone="quiet"
+              onPress={() => {
+                setQuick("active");
+                setFilter(NO_FILTER);
+              }}
+              testID="projects-show-all"
+            />
+          </View>
+        </View>
       ) : null}
       {groups.map((group) => {
         const groupDrop = canDrop ? (path: string) => drop(path, group, true, false) : undefined;
@@ -359,10 +393,8 @@ export function sortedItems(items: readonly FolderItem[], sorted: Sorted | null,
       ? projectName(item).toLowerCase()
       : sorted.key === "owner"
         ? (ownersOf(item.properties)[0]?.toLowerCase() ?? null)
-        : sorted.key === "updated"
-          ? item.updatedAt === null
-            ? null
-            : -item.updatedAt
+        : sorted.key === "assignee"
+          ? (assigneeOf(item.properties)?.toLowerCase() ?? null)
           : HEALTH_ORDER[healthOf(item, now).tone];
   const way = sorted.dir === "asc" ? 1 : -1;
   return [...items].sort((a, b) => {
@@ -416,7 +448,7 @@ function fallbackRow(item: FolderItem): FileEntry {
   };
 }
 
-function Anchored({ label, filtering, onOpen, testID }: { label: string; filtering: boolean; onOpen: (anchor: Anchor) => void; testID: string }) {
+function Anchored({ label, filtering, open, onOpen, testID }: { label: string; filtering: boolean; open: boolean; onOpen: (anchor: Anchor) => void; testID: string }) {
   const ref = useRef<View>(null);
   return (
     <View ref={ref}>
@@ -424,6 +456,8 @@ function Anchored({ label, filtering, onOpen, testID }: { label: string; filteri
         label={label}
         kind="quiet"
         size="sm"
+        hasPopup="menu"
+        expanded={open}
         trailing={filtering ? <Text variant="meta">•</Text> : undefined}
         onPress={() => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }))}
         testID={testID}
@@ -493,7 +527,6 @@ function RankedRow({
   const trail = (
     <RankedTrail
       item={item}
-      now={now}
       density={density}
       done={done}
       health={health}
@@ -521,18 +554,19 @@ function RankedRow({
   const showStep = lifecycleSource !== undefined && !narrow;
   const titleAfter =
     statusLabel !== "" || showStep ? (
-      <View style={styles.titleAfter}>
+      <>
         {statusLabel !== "" ? (
           <Text variant="meta" style={styles.statusLabel} numberOfLines={1} testID="projects-status">
             {statusLabel}
           </Text>
         ) : null}
         {showStep ? <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> : null}
-      </View>
+      </>
     ) : undefined;
-  // Said whole, since the row is one button: where it stands, whose it is and when it last changed.
+  // Said whole, since the row is one button: where it stands, whose it is and whose turn it is.
   const owner = ownersOf(item.properties)[0];
-  const spoken = [projectName(item), statusLabel, done && statusLabel !== "" ? "" : health.words, owner === undefined ? "" : ownerLabel(owners, owner), item.updatedAt === null ? "" : `updated ${daysAgo(item.updatedAt, now)}`]
+  const assignee = assigneeOf(item.properties);
+  const spoken = [projectName(item), statusLabel, done && statusLabel !== "" ? "" : health.words, owner === undefined ? "" : ownerLabel(owners, owner), assignee === undefined ? "" : `assigned to ${ownerLabel(owners, assignee)}`]
     .filter((each) => each !== "")
     .join(", ");
   return (
@@ -550,7 +584,7 @@ function RankedRow({
                 ) : (
                   <>
                     {done ? "" : `${health.words} · `}
-                    <Text variant="treeMeta" testID="projects-status">
+                    <Text variant="meta" testID="projects-status">
                       {statusLabel}
                     </Text>
                   </>
@@ -594,7 +628,8 @@ const makeStyles = (colors: Colors) =>
     toolbar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2 },
     // The choices carry 6 of their own room for the highlighter; the first word still starts on the title's line.
     chips: { marginLeft: -6, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, flexGrow: 1, flexShrink: 1, maxWidth: "100%" },
-    tools: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    // Wraps: a lead's long name on a phone sends Group to a line of its own rather than off the edge.
+    tools: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2 },
     /** Short of the table there is no row of names between the filters and the first group. */
     toolsAlone: { marginBottom: space.x2 },
     group: { marginBottom: space.x4 },
@@ -604,7 +639,10 @@ const makeStyles = (colors: Colors) =>
     ruled: { borderBottomWidth: 1, borderBottomColor: colors.line },
     priority: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     priorityTop: { color: colors.text, fontWeight: "600" },
-    empty: { paddingVertical: space.x3, color: colors.chromeMuted },
+    empty: { paddingVertical: space.x3 },
+    // A row, so the link starts at the words' left edge.
+    emptyWay: { flexDirection: "row" },
+    emptyWords: { color: colors.chromeMuted },
     emptyGroup: {
       paddingVertical: space.x3,
       paddingHorizontal: space.x3,
@@ -617,8 +655,7 @@ const makeStyles = (colors: Colors) =>
     // The scroll cuts what is past its edges, so it holds the room a thumb has round a word.
     chipScroll: { marginLeft: -6, marginVertical: -7, flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: space.x2 },
-    // What the name leaves of its column, and no more: a long step ends in an ellipsis. It once kept its full width and
-    // ran under the health words (Seyi, 2026-12-23).
-    titleAfter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minWidth: 0, overflow: "hidden" },
-    statusLabel: { color: colors.chromeMuted, flexShrink: 0 },
+    // Always whole: beside a long name the step goes first (`RowStep`), then the name is cut, and never this (A-H27).
+    // Up to a width no usual status reaches: a sentence written as a status ends in "…" and leaves the name its room (A-P40).
+    statusLabel: { color: colors.chromeMuted, flexShrink: 0, maxWidth: STATUS_MAX },
   });

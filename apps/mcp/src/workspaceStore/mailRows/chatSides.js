@@ -7,6 +7,7 @@
 import notePreview from "../../../../../packages/shared/src/texShared/notePreview.cjs";
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { pairOf } from "./sameChat.js";
+import { withoutTexMail } from "./texMail.js";
 import { all } from "./walk.js";
 
 const { noteTitleOf } = notePreview;
@@ -17,9 +18,7 @@ export const chatNotes = (ctx, chat) => ctx.notesOf(chat);
 export const sidesOf = (ctx, noteId) => ctx.sidesOf(noteId);
 
 export function readNotes(ctx, chat) {
-  return ctx.reader.chats
-    .notesOf(chat)
-    .filter((note) => ctx.sees(note))
+  return withoutTexMail(ctx, ctx.reader.chats.notesOf(chat).filter((note) => ctx.sees(note)))
     .sort((a, b) => b.last_at - a.last_at || (a.note_id < b.note_id ? 1 : -1));
 }
 

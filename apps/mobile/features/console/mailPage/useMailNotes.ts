@@ -23,6 +23,14 @@ export const MAIL_REFRESH_MS = 2 * 60_000;
  * 2026-11-27: every load 0.1 to 0.9 s), so 15 s only kept a lost ask on screen as "Gathering mail…" for longer.
  */
 export const MAIL_TIMEOUT_MS = 8_000;
+/**
+ * How long a send, a close or any other act is waited for. An act given up on early still happens, and the page then
+ * says it did not: on 2026-12-24 replies were saved in 12 to 31 seconds and called unsent at eight.
+ */
+export const MAIL_ACT_TIMEOUT_MS = 60_000;
+/** The reads of `/files/mail`; anything else asked there is an act. */
+const READS = ["ask", "q", "read"];
+const waitFor = (body: Record<string, unknown>): number => (Object.keys(body).length === 0 || READS.some((key) => key in body) ? MAIL_TIMEOUT_MS : MAIL_ACT_TIMEOUT_MS);
 const SEEN_KEY = "context.mailSeen";
 
 /** The gateway's `/files/mail` address beside the MCP endpoint, or null for one this build cannot reach. */
@@ -147,14 +155,14 @@ export async function askMailGatewayFor(options: {
   token: (refresh: false | { rejected: string }) => Promise<string>;
   body: Record<string, unknown>;
   fetchImpl?: typeof fetch;
-  /** How long one ask may take; the mail routes use MAIL_TIMEOUT_MS unless a caller answers slower. */
+  /** How long one ask may take; a mail read or act has its own (`waitFor`) unless a caller says. */
   timeoutMs?: number;
 }): Promise<{ status: number; body: unknown } | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
   const send = async (token: string) => {
     const abort = typeof AbortController === "function" ? new AbortController() : null;
-    const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? MAIL_TIMEOUT_MS);
+    const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? waitFor(options.body));
     try {
       const response = await doFetch(options.url, {
         method: "POST",

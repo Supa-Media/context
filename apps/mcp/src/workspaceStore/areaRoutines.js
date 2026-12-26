@@ -105,8 +105,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
   // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
   let directory = null;
-  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, managed, signal, rows, arm, now, isMember: (row) => memberOfNote(row) });
-  const inbox = withAskStates(botInbox(sql, { rows, now, directory: () => directory, orgCore }), states, sql, { rows, arm, now });
+  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, managed, signal, rows, objects, arm, now, isMember: (row) => memberOfNote(row) });
+  const inbox = withAskStates(botInbox(sql, { rows, objects, now, directory: () => directory, orgCore }), states, sql, { rows, arm, now });
   const pending = new Set();
   let scheduled = false;
 
@@ -151,7 +151,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()), texSits: (handle) => texSitsFor(sql, handle) });
+  const bots = botDirectory({ sql, rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()), texSits: (handle) => texSitsFor(sql, handle) });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
@@ -271,7 +271,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       }
     }
     for (const path of kept.keys()) if (!seen.has(path)) sql.exec("DELETE FROM ws_area_routines WHERE path = ?", path);
-    sql.exec("DELETE FROM ws_bot_usage WHERE at < ?", at - USAGE_KEPT_MS);
+    // Whole weeks, which are indexed: by time it read every line of usage kept, at each scan.
+    sql.exec("DELETE FROM ws_bot_usage WHERE week < ?", weekOf(at - USAGE_KEPT_MS, DEFAULT_ROUTINE_ZONE));
     setMeta("stale", "0");
     setMeta("scanned", at);
   }
@@ -386,6 +387,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       const at = now();
       // Webhook retries, escalations and dead letters for unseen asks (`askStates.js`); never holds a routine back.
       try {
+        // Asks whose thread was archived or moved go or follow it first, so no state reads as dropped (`botInbox.js`).
+        inbox.tidy(null, at);
         const asks = states.run(at);
         if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) {
           // Each dead letter by bot, note id, thread and reason (never a path or words), so a log read can count them.

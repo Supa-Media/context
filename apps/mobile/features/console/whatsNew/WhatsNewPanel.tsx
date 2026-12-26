@@ -50,9 +50,10 @@ export function WhatsNewPanel({
   }, []);
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose}>
+    <Modal aria-label="What's new" transparent visible animationType="none" onRequestClose={onClose}>
       {phone ? null : (
         <Pressable
+          tabIndex={-1}
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
           onPress={onClose}
           accessibilityLabel="Close what's new"

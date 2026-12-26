@@ -13,6 +13,14 @@ on:
 
 permissions: {}
 
+# A newer event on the same pull request supersedes an older signal that is still
+# waiting for a runner, so the older run is cancelled rather than holding one
+# (SUPA-400). The newer run still finishes and wakes the auto-merge sweep, which
+# sweeps every open pull request. Same pattern as mcp.yml and fast-guards.yml.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   signal:
     name: Signal the auto-merge sweep

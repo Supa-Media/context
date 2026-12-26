@@ -314,18 +314,18 @@ describe("the list is the context switcher too", () => {
   }
 
   test("every context this person can reach is a row", () => {
-    const host = list(() => {});
+    list(() => {});
     for (const slug of ["ada", "kim", "town-choir"]) {
-      expect(host.querySelector(`[data-testid="settings-context-${slug}"]`)).not.toBeNull();
+      expect(document.querySelector(`[data-testid="settings-context-${slug}"]`)).not.toBeNull();
     }
   });
 
   test("pressing another context asks to switch to it", () => {
     const asked: string[] = [];
-    const host = list((slug) => asked.push(slug));
+    list((slug) => asked.push(slug));
     act(() => {
       (
-        host.querySelector('[data-testid="settings-context-town-choir"]') as HTMLElement
+        document.querySelector('[data-testid="settings-context-town-choir"]') as HTMLElement
       ).click();
     });
     expect(asked).toEqual(["town-choir"]);
@@ -333,9 +333,9 @@ describe("the list is the context switcher too", () => {
 
   test("pressing the context you are already in is not a navigation", () => {
     const asked: string[] = [];
-    const host = list((slug) => asked.push(slug));
+    list((slug) => asked.push(slug));
     act(() => {
-      (host.querySelector('[data-testid="settings-context-ada"]') as HTMLElement).click();
+      (document.querySelector('[data-testid="settings-context-ada"]') as HTMLElement).click();
     });
     expect(asked).toEqual([]);
   });
@@ -436,7 +436,7 @@ describe("the workspace is one switcher, under This workspace", () => {
     act(() => {
       (host.querySelector('[data-testid="settings-workspace-switcher"]') as HTMLElement).click();
     });
-    const chips = host.querySelectorAll('[data-testid^="settings-context-"][aria-current="true"]');
+    const chips = document.querySelectorAll('[data-testid^="settings-context-"][aria-checked="true"]');
     expect(chips).toHaveLength(1);
   });
 });
@@ -515,8 +515,8 @@ describe("every section names itself exactly once", () => {
     a bar titled "Overview" over a panel titled "Overview" is what this
     started as.
   */
-  // Plan is listed only where something is sold; `?settings=premium` lands on General.
-  test.each(SETTINGS_SECTIONS.map((e) => [e.key, e.key === "premium" || e.key === "organization" ? "General" : e.label] as const))(
+  // Plan is listed only where something is sold, and Notifications only on an iPhone (`settingsNotificationsRow.test.ts`): here both land on General.
+  test.each(SETTINGS_SECTIONS.map((e) => [e.key, ["premium", "organization", "notifications"].includes(e.key) ? "General" : e.label] as const))(
     "%s",
     (key, label) => {
       const host = overlay(key);

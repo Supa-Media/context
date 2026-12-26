@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { PressRow, WindowDots } from "../design/components/Button";
-import { Dot } from "../design/components/Dot";
+import { statusForTone } from "../design/components/Pill";
+import { StatusIcon } from "../design/components/StatusWords";
 import { StatusWords } from "../design/components/StatusWords";
 import { PageTitle } from "../design/components/PageTitle";
 import { Text } from "../design/components/Text";
@@ -68,7 +69,7 @@ export function ConsoleShell({
         <View style={styles.switcher}>
           {insideContext ? (
             <>
-              <Dot tone={current?.status ?? "warn"} />
+              <StatusIcon tone={statusForTone(current?.status ?? "warn")} />
               <Text variant="wsSwitch">{atName(current?.slug ?? route.slug)}</Text>
               <Text variant="wsSwitch" style={styles.switcherKind}>
                 {current?.kind ?? ""}
@@ -136,7 +137,7 @@ export function ConsoleShell({
                 accessibilityLabel={`Open ${atName(context.slug)}`}
                 selected={route.kind === "context" && route.slug === context.slug}
                 onPress={() => onNavigate(selectContextRoute(context.slug))}
-                leading={<Dot tone={context.status} />}
+                leading={<StatusIcon tone={statusForTone(context.status)} />}
               />
             ))}
           </View>

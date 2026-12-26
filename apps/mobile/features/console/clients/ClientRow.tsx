@@ -1,6 +1,6 @@
-import { RowButton, SettingsRow } from "../settings/rows/SettingsRow";
+import { RowButton, RowProblem, SettingsRow } from "../settings/rows/SettingsRow";
 import type { ConsoleClient } from "../types";
-import { useArming } from "../useArming";
+import { REMOVAL_FAILED, REMOVING, useRemoval } from "./useRemoval";
 
 /**
  * One connected AI app, and whose it is.
@@ -30,28 +30,32 @@ export function ClientRow({ client }: { client: ConsoleClient }) {
     connected again from scratch, and the button sits in a list of look-alike
     rows where a mis-tap is easy.
   */
-  const armed = useArming(() => client.revoke?.());
+  const { armed, removing, failed } = useRemoval(async () => await client.revoke?.(), client.removal);
   const confirming = armed.stage === "armed";
+  const detail = removing ? REMOVING : client.detail;
   const whose = client.mine ? `${client.name}'s access to ${client.context}` : `another member's ${client.name} access to ${client.context}`;
   return (
-    <SettingsRow
-      nested
-      title={client.context}
-      value={client.mine ? client.detail : `Another member's · ${client.detail}`}
-      /*
-        Present in the demo but disabled: the mockup shows it on every row, and
-        hiding it there would misrepresent the design, but a demo console must
-        never offer a button that pretends to act.
-      */
-      control={
-        <RowButton
-          label={confirming ? "Confirm" : "Remove"}
-          confirm={confirming}
-          accessibilityLabel={confirming ? `Confirm: remove ${whose}` : `Remove ${whose}`}
-          disabled={client.revoke === undefined}
-          onPress={armed.press}
-        />
-      }
-    />
+    <>
+      <SettingsRow
+        nested
+        title={client.context}
+        value={client.mine ? detail : `Another member's · ${detail}`}
+        /*
+          Present in the demo but disabled: the mockup shows it on every row, and
+          hiding it there would misrepresent the design, but a demo console must
+          never offer a button that pretends to act.
+        */
+        control={
+          <RowButton
+            label={confirming ? "Confirm" : "Remove"}
+            confirm={confirming}
+            accessibilityLabel={confirming ? `Confirm: remove ${whose}` : `Remove ${whose}`}
+            disabled={client.revoke === undefined}
+            onPress={armed.press}
+          />
+        }
+      />
+      {failed ? <RowProblem testID={`client-problem-${client.id}`}>{REMOVAL_FAILED}</RowProblem> : null}
+    </>
   );
 }

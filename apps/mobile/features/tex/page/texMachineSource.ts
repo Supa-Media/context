@@ -33,6 +33,8 @@ export interface MachineSourceOptions {
   pairing: PairingCalls;
   /** The person's own handle, left out of a chat's people: "Only you" already names them. */
   selfHandle?: string;
+  /** The person's own user id, when the caller has it: tells their own computers from ones they run as the workspace's owner. */
+  selfId?: string;
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -159,7 +161,7 @@ export function withGatewayMachines(base: TexPageSource, options: MachineSourceO
       if (machines.kind !== "ok") return machines;
       await Promise.all(groupsNeeded(chat).map(peopleOf));
       const here = (people.get(chat) ?? []).filter((p) => p.handle !== options.selfHandle).map((p) => handleLabel(p.handle));
-      const page = machinesPageOf({ ok: true, machines: machines.value }, { now: now(), groupChats, pairing, people });
+      const page = machinesPageOf({ ok: true, machines: machines.value }, { now: now(), groupChats, pairing, people, ...(options.selfId ? { selfId: options.selfId } : {}) });
       if (page && here.length) page.chatPeople = here;
       return page ? ({ kind: "ok", value: page } as Read<MachinesPage>) : { kind: "failed" };
     },

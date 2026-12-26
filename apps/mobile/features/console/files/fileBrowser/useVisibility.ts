@@ -14,6 +14,7 @@
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useEffect } from "react";
+import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { onBucketWrite } from "../bucketWrites";
 import { ancestorsOf, parentPath } from "../paths";
 import { findEntry } from "../tree";
@@ -184,6 +185,7 @@ export function useVisibility(deps: VisibilityDeps) {
     if (workspaceId === null) return;
     return onBucketWrite((write) => {
       if (write.workspaceId !== workspaceId) return;
+      requestMirrorRefresh(workspaceId, { own: true });
       const held = listingsRef.current;
       const parent = parentPath(write.path);
       /*

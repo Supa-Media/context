@@ -19,6 +19,7 @@ import { deskEligible } from "../../../../../packages/shared/src/texContract/des
 import { canSee, effectiveVisibility } from "../../privacy/engine.js";
 import { HISTORY_PATH } from "../../../../../packages/shared/src/texContract/chatHistoryPath.cjs";
 import { ONE_TO_ONE_CHAT } from "../../../../../packages/shared/src/texContract/texStoreNames.cjs";
+import { withoutCaptures } from "../../texStore/capturedPrompt.js";
 import { toolError, toolText } from "../results.js";
 
 /** The most entries one read shows, and the most characters, so the answer fits in a tool result. */
@@ -60,13 +61,15 @@ export async function readOwnHistory(store, paging = {}) {
  * when there is no ledger to read: the newest `HISTORY_READ_ENTRIES` entries before `before` (or the newest of all),
  * only `job`'s when one is named, cut to `HISTORY_READ_CHARS`. A person's own read passes their ledger as it is; a
  * group chat's page (`groupHistoryRead.js`) passes it sealed (`texStore/sealedLedger.js`), whose answer counts what it
- * left out as `sealed`, said here as `view.sealed`.
+ * left out as `sealed`, said here as `view.sealed`. The prompt words a developer's turn keeps are dropped before anything
+ * is measured (`texStore/capturedPrompt.js`). When the newest entry alone is too long for a page, the page is empty,
+ * `view.tooLong` names its seq, and `view.before` pages past it.
  */
 export async function historyPage(ledger, chat, { before = null, job = null } = {}) {
   if (ledger === null || ledger === undefined || typeof ledger.read !== "function") return null;
   const from = Number.isSafeInteger(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER;
   const only = typeof job === "string" && JOB_ID.test(job) ? job : null;
-  const read = await ledger.read(chat, { before: from, limit: HISTORY_READ_ENTRIES, ...(only ? { job: only } : {}) });
+  const read = withoutCaptures(await ledger.read(chat, { before: from, limit: HISTORY_READ_ENTRIES, ...(only ? { job: only } : {}) }));
   const all = (Array.isArray(read?.entries) ? read.entries : []).slice().reverse();
   let entries = all;
   let older = Number.isSafeInteger(read?.before);
@@ -77,7 +80,9 @@ export async function historyPage(ledger, chat, { before = null, job = null } = 
   const nextOf = (list) => {
     if (!older) return {};
     if (list === all && Number.isSafeInteger(read?.before)) return { before: read.before };
-    return list.length > 0 && oldestSeq(list) < Number.MAX_SAFE_INTEGER ? { before: oldestSeq(list) } : {};
+    // Nothing fit: the newest entry alone is too long, so page past it.
+    if (list.length === 0) return Number.isSafeInteger(all.at(-1)?.seq) ? { before: all.at(-1).seq, tooLong: all.at(-1).seq } : {};
+    return oldestSeq(list) < Number.MAX_SAFE_INTEGER ? { before: oldestSeq(list) } : {};
   };
   const textOf = (list) => JSON.stringify({ manifest: read?.manifest ?? null, view: { shown: list.length, older, ...nextOf(list), ...(only ? { job: only } : {}), ...sealed }, entries: list }, null, 2);
   let text = textOf(entries);

@@ -42,12 +42,12 @@ type NoteReadsDeps =
     | "voteFormAction"
     | "workspaceId"
   >
-  & Pick<BrowserStateValues, "editor" | "selectedPathRef">
+  & Pick<BrowserStateValues, "editor" | "shownNotePath">
   & Pick<OfflineQueueValues, "offline" | "offlineRef">;
 
 export function useNoteReads(deps: NoteReadsDeps) {
   const {
-    options, editor, offline, offlineRef, readNote, retractSubmissionAction, selectedPathRef,
+    options, editor, offline, offlineRef, readNote, retractSubmissionAction, shownNotePath,
     updateSubmissionAction, voteFormAction, workspaceId,
   } = deps;
 
@@ -109,7 +109,7 @@ export function useNoteReads(deps: NoteReadsDeps) {
   const voteForm = useCallback(
     async (vote: FormVote): Promise<FormOutcome> => {
       if (workspaceId === null) return { ok: false, message: "No context is open." };
-      const path = selectedPathRef.current;
+      const path = shownNotePath();
       if (path === null) return { ok: false, message: "No note is open." };
       try {
         await voteFormAction({ workspaceId, path, ...vote });
@@ -127,7 +127,7 @@ export function useNoteReads(deps: NoteReadsDeps) {
   const updateFormResponse = useCallback(
     async (change: FormResponseUpdate): Promise<FormOutcome> => {
       if (workspaceId === null) return { ok: false, message: "No context is open." };
-      const path = selectedPathRef.current;
+      const path = shownNotePath();
       if (path === null) return { ok: false, message: "No note is open." };
       try {
         await updateSubmissionAction({
@@ -148,7 +148,7 @@ export function useNoteReads(deps: NoteReadsDeps) {
   const retractFormResponse = useCallback(
     async (change: FormResponseRetract): Promise<FormOutcome> => {
       if (workspaceId === null) return { ok: false, message: "No context is open." };
-      const path = selectedPathRef.current;
+      const path = shownNotePath();
       if (path === null) return { ok: false, message: "No note is open." };
       try {
         await retractSubmissionAction({ workspaceId, path, ...change });

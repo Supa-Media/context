@@ -114,7 +114,7 @@ export interface CallbackMessage {
 export function callbackMessage(outcome: CallbackOutcome): CallbackMessage {
   switch (outcome.kind) {
     case "connected":
-      return { headline: `${outcome.teamName} is connected.`, body: "Go back to your texts with Tex." };
+      return { headline: `${outcome.teamName} is connected`, body: "Go back to your texts with Tex." };
     case "finishing":
       return {
         headline: `Finishing ${outcome.teamName}…`,
@@ -146,8 +146,11 @@ export function failureMessage(error: unknown): string {
 
 export interface ConnectLinkCopy {
   title: string;
-  line: string;
-  /** "Already connected: Acme, Lab", or null when nothing is. */
+  /** What Tex would be able to do. */
+  reads: string;
+  /** What it may not do alone. */
+  asks: string;
+  /** "Acme, Lab": the teams already connected, or null when none is. */
   already: string | null;
   /** "Slack isn't set up on Context yet.", or null when the provider is set up. */
   unavailableLine: string | null;
@@ -163,9 +166,10 @@ export function connectLinkCopy(info: {
   const name = info.providerName;
   return {
     title: `Connect ${name} to Tex`,
-    line: `Tex will be able to read and act in ${name} as you. Anything it posts or changes waits for your yes.`,
-    already: info.connectedTeams.length === 0 ? null : `Already connected: ${info.connectedTeams.join(", ")}`,
-    unavailableLine: info.available ? null : `${name} isn't set up on Context yet.`,
+    reads: `Tex can read and act in ${name} as you`,
+    asks: "It asks before it posts or changes anything",
+    already: info.connectedTeams.length === 0 ? null : info.connectedTeams.join(", "),
+    unavailableLine: info.available ? null : `${name} isn't set up on Context yet`,
     button: info.available ? `Continue to ${name}` : null,
   };
 }

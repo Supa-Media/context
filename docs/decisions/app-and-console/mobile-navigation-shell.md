@@ -509,6 +509,10 @@ discard the copies of a context the person still has.
 
 ### The phone shell is the artboards' five pieces, and a visitor gets the same ones (2026-09-27)
 
+> Superseded in part, 2026-12-25: the tree is the phone's Files page now
+> (`phoneShell/PhoneFiles.tsx`). Nothing opened the `TreeSheet` or `RecentSheet`
+> described below any more, and both are removed.
+
 The owner approved the phone artboards (screens 1, 2, 7 and 9) on 2026-09-27.
 Each piece is a change to the one shell, and none is a homepage-only surface: a
 signed-out visitor differs only by data and permissions.

@@ -10,7 +10,8 @@
  *
  * - `textsTex`: the account has at least one phone linked for texting
  *   (`phoneLinks`, the same rows `people.ts` reads as `textingPhones`).
- * - `hasActiveClient`: one of its grants is active (`census.ts`, as before).
+ * - `hasActiveClient`: it has an active grant of an AI app, never one of
+ *   Context's own clients or our desktop app (`lib/outsideGrants.ts`).
  * - `inSharedWorkspace`: it is a member of a workspace whose kind is `shared`.
  * - `signsInWithPhone`: it has a verified sign-in phone (`rosterPhone`'s rule).
  *
@@ -23,6 +24,7 @@
  * and `phoneButOff` the accounts with a sign-in phone and no texting link.
  */
 
+import { v, type Infer } from "convex/values";
 import type { Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { CENSUS_CEILING, pageOf, type Page } from "../census";
@@ -38,32 +40,49 @@ export interface GrowthFacts {
   signsInWithPhone: boolean;
 }
 
-export interface GrowthRow {
-  step: string;
-  count: number;
+export const growthRowValidator = v.object({
+  step: v.string(),
+  count: v.number(),
+  /** A read behind this step filled, so `count` is a floor and prints with a "+". */
+  isFloor: v.boolean(),
+});
+
+export type GrowthRow = Infer<typeof growthRowValidator>;
+
+/** Which of the reads behind the steps filled. */
+export interface GrowthFloors {
+  accounts: boolean;
+  texting: boolean;
+  clients: boolean;
+  shared: boolean;
+  letIn: boolean;
 }
 
 /**
  * Every account, against four independent thresholds. Like `funnelOf`, each
  * step is counted on its own, never clamped to the one above it.
  */
-export function growthFunnelOf(accounts: readonly GrowthFacts[]): GrowthRow[] {
+export function growthFunnelOf(accounts: readonly GrowthFacts[], floors: GrowthFloors): GrowthRow[] {
   return [
-    { step: "signed-up", count: accounts.length },
-    { step: "texted-tex", count: accounts.filter((a) => a.textsTex).length },
-    { step: "connected-a-client", count: accounts.filter((a) => a.hasActiveClient).length },
-    { step: "in-a-shared-workspace", count: accounts.filter((a) => a.inSharedWorkspace).length },
+    ...accountSteps(accounts, floors),
+    { step: "in-a-shared-workspace", count: accounts.filter((a) => a.inSharedWorkspace).length, isFloor: floors.accounts || floors.shared },
+  ];
+}
+
+/** The steps both funnels share. Every step is counted over the accounts read, so a filled accounts page marks them all. */
+function accountSteps(accounts: readonly GrowthFacts[], floors: GrowthFloors): GrowthRow[] {
+  return [
+    { step: "signed-up", count: accounts.length, isFloor: floors.accounts },
+    { step: "texted-tex", count: accounts.filter((a) => a.textsTex).length, isFloor: floors.accounts || floors.texting },
+    { step: "connected-a-client", count: accounts.filter((a) => a.hasActiveClient).length, isFloor: floors.accounts || floors.clients },
   ];
 }
 
 /** The waitlist's funnel: `let-in` first, then the accounts let in. */
-export function waitlistGrowthFunnelOf(letIn: number, accounts: readonly GrowthFacts[]): GrowthRow[] {
-  return [
-    { step: "let-in", count: letIn },
-    { step: "signed-up", count: accounts.length },
-    { step: "texted-tex", count: accounts.filter((a) => a.textsTex).length },
-    { step: "connected-a-client", count: accounts.filter((a) => a.hasActiveClient).length },
-  ];
+export function waitlistGrowthFunnelOf(letIn: number, accounts: readonly GrowthFacts[], floors: GrowthFloors): GrowthRow[] {
+  // An account is let in by a waitlist row, so a filled waitlist page can miss accounts in every later step too.
+  const under: GrowthFloors = { ...floors, accounts: floors.accounts || floors.letIn };
+  return [{ step: "let-in", count: letIn, isFloor: floors.letIn }, ...accountSteps(accounts, under)];
 }
 
 /**
@@ -73,8 +92,10 @@ export function waitlistGrowthFunnelOf(letIn: number, accounts: readonly GrowthF
  * sign-in phone and no texting link: the people who have a number Tex could
  * answer, and are not linked for it.
  */
-export function texAccessOf(accounts: readonly GrowthFacts[]): { canText: number; phoneButOff: number } {
+export function texAccessOf(accounts: readonly GrowthFacts[], floors: GrowthFloors): { canText: number; phoneButOff: number; isFloor: boolean } {
   return {
+    // With links or accounts left unread, `canText` is a floor and `phoneButOff` could be off either way.
+    isFloor: floors.accounts || floors.texting,
     canText: accounts.filter((a) => a.textsTex).length,
     phoneButOff: accounts.filter((a) => a.signsInWithPhone && !a.textsTex).length,
   };

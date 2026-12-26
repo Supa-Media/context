@@ -1,5 +1,5 @@
 import { Menu } from "../../design/components/Menu";
-import type { LinkRect } from "./linkRect";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { baseName, displayName, folderLabel, parentPath } from "./paths";
 
 /**
@@ -16,8 +16,8 @@ export function WhichNoteMenu({
   /** What the link says. The heading, with the sentence under it, which the heading line is too narrow for. */
   name: string;
   paths: readonly string[];
-  /** The link that was pressed. Absent from the Not found page, and the menu then sits at the top. */
-  anchor?: LinkRect;
+  /** What was pressed: the link, or Create on the Not found page. */
+  anchor?: Anchor;
   onPick: (path: string) => void;
   onDismiss: () => void;
 }) {

@@ -1,5 +1,5 @@
 /**
- * One ask in the Asks list, with its two actions: Answer, and Close with a reason whoever asked reads. A pointer sees
+ * One ask in the Needs you list, with its actions: Answer, Later (`LaterMenu.tsx`), and Done with a reason whoever asked reads. A pointer sees
  * them over the row as it passes; a finger opens them from the row's "more" key. Each opens a box under the row, so an
  * ask is settled without leaving the list. A row can also be picked, to close several at once (`AskFoot.tsx`).
  */
@@ -17,11 +17,13 @@ import { focusFromKeyboard } from "../../../design/focusModality";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { lookedWords } from "../data/looked";
+import { backDay, backWords } from "../data/later";
 import type { AskRow, MailParty, PeopleMap } from "../data/types";
 import { namesOf, sameSides, useBotCards } from "../data/names";
-import { dueWords, nameOf, pageName, rowTime } from "../data/words";
+import { askedWords, dueWords, nameOf, owesWords, pageName, rowTime } from "../data/words";
 import { Composer } from "./Composer";
 import { ChatFace } from "./Faces";
+import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import { PickMark } from "./Picking";
@@ -52,12 +54,12 @@ export const AskLine = memo(AskLineRow, (was, is) =>
 
 function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onAsk, onExpect }: AskLineProps) {
   useBotCards();
-  const note = mine ? lookedWords(ask) : null;
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
   const [over, setOver] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [when, setWhen] = useState<{ anchor: Anchor | undefined } | null>(null);
   const [marked, setMarked] = useState(false);
   const [room, setRoom] = useState(0);
   const holder = useRef<View>(null);
@@ -66,10 +68,15 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const title = ask.topic !== "" || ask.note === null ? ask.topic : pageName(ask.note);
   const where = ask.by === "assignee" ? "assigned to you" : ask.by === "line" ? "on this page" : ask.source === "comment" ? "in a comment" : ask.source === "review" ? "in a review" : "";
   const late = ask.overdue && ask.due_at !== null;
-  const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : late ? dueWords(ask.due_at!, now) : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
+  const back = ask.back_at ?? null;
+  // One put off says when it is back, and nothing else until then.
+  const note = mine && back === null ? lookedWords(ask) : null;
+  const says = ask.excerpt !== undefined && ask.thread !== null && ask.from !== me ? askedWords(ask, people) : null;
+  const words = back !== null ? backWords(back, now) : !mine ? `${late ? `${dueWords(ask.due_at!, now)}. ` : ""}${owesWords(ask, me, people)}` : late ? dueWords(ask.due_at!, now) : says !== null ? says : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
   // What kind of ask it is comes first: an approval holds something up until it is answered.
-  const said = [ask.approval ? "Approval" : null, note?.words].filter(Boolean).join(". ") || null;
-  const time = rowTime(ask.since, now);
+  const said = [ask.approval && back === null ? "Approval" : null, note?.words].filter(Boolean).join(". ") || null;
+  // On a phone or beside a thread the line has said it, and needs the room.
+  const time = back === null ? rowTime(ask.since, now) : look.compact || narrow ? "" : backDay(back, now);
   const settles = ask.settles !== false;
   const pointer = !look.compact && pageOnComputer();
   // Its thread is open beside the list, with a box of its own to answer in.
@@ -80,7 +87,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const asker = ask.from === "" || ask.from === me ? null : nameOf(ask.from, people);
   const picking = acts.picked.size > 0;
   const picked = acts.picked.has(ask.ask);
-  const shown = pointer && box === null && !picking && (over || focused);
+  const shown = pointer && box === null && !picking && (over || focused || when !== null);
   const lit = on || picked || (shown && over);
   const id = `agent-mail-ask-${ask.ask}`;
   const wanted = acts.next?.ask === ask.ask ? acts.next : null;
@@ -96,8 +103,9 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   }, [wanted]);
   const face = parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} /></View> : <ChatFace parties={parties} size={36} ground={lit ? colors.surface3 : colors.noteSheet} />;
   const key = (kind: AskKind, label: string) => (
-    <Button size="sm" label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => acts.open(ask.ask, kind)} style={styles.key} testID={`${id}-${kind}`} />
+    <Button size="sm" kind={kind === "answer" && acts.at === null ? "primary" : "quiet"} label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => acts.open(ask.ask, kind)} style={kind === "answer" && acts.at === null ? styles.middle : styles.key} testID={`${id}-${kind}`} />
   );
+  const put = (pick: LaterItem) => (pick === "custom" ? acts.open(ask.ask, "when") : acts.later([ask], untilOf(pick, acts.now())));
   return (
     <View
       ref={holder}
@@ -105,7 +113,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow title={title} line={words} waiting={mine && late} note={said} why={note?.why ?? null} time={shown ? "" : time} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
+        <MailRow title={title} line={words} waiting={mine && late && back === null} note={said} why={note?.why ?? null} time={shown ? "" : time} lines={(look.compact && says !== null && !late) || ((look.compact || narrow) && late && !mine && ask.progress === true) ? 2 : 1} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
         {!settles || (!pointer && !picking) ? null : (
           <View style={[styles.mark, narrow && styles.markNarrow]}>
             <PickMark label={title} picked={picked} shown={picking || (over && box === null)} ground={lit ? colors.surface3 : colors.noteSheet} focused={marked} onFocused={setMarked} onPress={() => acts.pick(ask.ask)} testID={`${id}-pick`} />
@@ -115,29 +123,38 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
           // Always there for the keyboard, which shows them by reaching them.
           <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onLayout={(event) => setRoom(Math.ceil(event.nativeEvent.layout.width))} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
             {answers ? key("answer", "Answer") : null}
-            {key("close", "Close")}
+            {!mine ? null : (
+              <Button size="sm" label="Later" accessibilityLabel={`Later: ${title}`} hasPopup="menu" expanded={when !== null} icon={({ size, color }) => <Icon name="clock" size={size} color={color} />} onPress={(event) => setWhen({ anchor: anchorFromEvent(event) })} style={styles.key} testID={`${id}-when`} />
+            )}
+            {key("close", "Done")}
           </View>
         ) : (
           <View style={[styles.more, narrow && styles.moreNarrow]}>
-            <Button kind="icon" size="lg" label={`Answer or close: ${title}`} hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={{ width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />
+            <Button kind="icon" size="lg" label={`Answer, later or done: ${title}`} tip="Answer, later or done" hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={{ width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />
           </View>
         )}
       </View>
       {menu === null ? null : (
-        <Menu<AskKind | "select">
+        <Menu<"ask-answer" | "ask-later" | "ask-done" | "select" | LaterItem>
           items={[
-            ...(answers ? [{ id: "answer" as const, label: "Answer", testID: `${id}-answer` }] : []),
-            { id: "close", label: "Close", testID: `${id}-close` },
+            ...(answers ? [{ id: "ask-answer" as const, label: "Answer", testID: `${id}-answer` }] : []),
+            ...(mine ? [{ id: "ask-later" as const, label: "Later", items: laterItems(back !== null, acts.now()), testID: `${id}-when` }] : []),
+            { id: "ask-done", label: "Done", testID: `${id}-close` },
             { id: "select", label: "Select", testID: `${id}-select` },
           ]}
           anchor={menu.anchor}
-          onSelect={(kind) => (kind === "select" ? acts.pick(ask.ask) : acts.open(ask.ask, kind))}
+          onSelect={(kind) => (kind === "select" ? acts.pick(ask.ask) : kind === "ask-answer" ? acts.open(ask.ask, "answer") : kind === "ask-done" ? acts.open(ask.ask, "close") : kind === "ask-later" ? undefined : put(kind))}
           onDismiss={() => setMenu(null)}
         />
       )}
+      {when === null ? null : <Menu<LaterItem> items={laterItems(back !== null, acts.now())} anchor={when.anchor} onSelect={put} onDismiss={() => {
+        setWhen(null);
+        // Passing over the menu counted as passing over the row.
+        setOver(false);
+      }} />}
       {box === null ? null : (
         <View style={[styles.box, narrow && styles.boxNarrow]} testID={`${id}-box`}>
-          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : <CloseBox ask={ask} asker={asker} acts={acts} />}
+          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later([ask], until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} asker={asker} acts={acts} />}
         </View>
       )}
     </View>
@@ -180,9 +197,9 @@ function CloseBox({ ask, asker, acts }: BoxProps) {
     <WhyBox
       words={acts.words(ask.ask, "close")}
       onWords={(words) => acts.write(ask.ask, "close", words)}
-      label="Why close it?"
+      label="Why is it done?"
       hint={asker === null ? "Kept with the ask." : `${asker} reads this.`}
-      action="Close ask"
+      action="Mark done"
       onClose={() => acts.send(ask, "close", asker)}
       onNotNow={acts.shut}
       problem={acts.problem(ask.ask, "close")}
@@ -193,10 +210,12 @@ function CloseBox({ ask, asker, acts }: BoxProps) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     page: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-    keys: { position: "absolute", right: 0, top: space.x3, flexDirection: "row", gap: space.x2 },
-    keysNarrow: { right: space.x3, top: 10 },
+    // In the middle of the row, whose own margin is under it.
+    keys: { position: "absolute", right: 0, top: 0, bottom: space.x1, alignItems: "center", flexDirection: "row", gap: space.x2 },
+    keysNarrow: { right: space.x3 },
     // Over the row's own hover ground, so the words behind never show through.
-    key: { backgroundColor: colors.surface },
+    key: { alignSelf: "center", backgroundColor: colors.surface },
+    middle: { alignSelf: "center" },
     away: { opacity: 0, pointerEvents: "none" },
     // Over the face, which it takes the place of.
     mark: { position: "absolute", left: 0, top: space.x3 + 3 },
@@ -204,7 +223,7 @@ const makeStyles = (colors: Colors) =>
     more: { position: "absolute", right: -space.x3, top: space.x1 },
     moreNarrow: { right: 0, top: 2 },
     // In line with the row's words, past its face.
-    box: { paddingLeft: 36 + space.x3, paddingBottom: space.x3, gap: space.x3 },
+    box: { paddingLeft: 36 + space.x3, paddingTop: space.x2, paddingBottom: space.x3, gap: space.x3 },
     boxNarrow: { paddingLeft: space.x3, paddingRight: space.x3 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x4 },
   });

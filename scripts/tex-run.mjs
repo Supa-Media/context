@@ -21,6 +21,11 @@
  *
  *   node scripts/tex-run.mjs --workflow FILE --key KEY [--input name=value ...] [--timeout-ms N] [--interval-ms N]
  *
+ *   node scripts/tex-run.mjs --stop --workflow FILE --key KEY [--timeout-ms N]
+ *
+ * `--stop` cancels the run KEY names, if it is still going, and waits for it to end: a preview that was cancelled or
+ * failed must not leave Tex's deploy adding Durable Objects after it gave up its place (scripts/preview-room.mjs).
+ *
  * The run is found by KEY at the end of its title ("… (KEY)"), as Tex's workflows name their runs. Prints the run id
  * on stdout's last line as `run_id=<id>` when it finished successfully. GH_TOKEN is read from the environment and
  * sent only to api.github.com; it is never printed.
@@ -51,8 +56,12 @@ export function rateLimitWaitMs(headers, now = Date.now()) {
 }
 
 export function parseArgs(argv) {
-  const opts = { workflow: "", key: "", inputs: {}, timeoutMs: 12 * 60_000, intervalMs: 20_000, findMs: 3 * 60_000 };
+  const opts = { workflow: "", key: "", inputs: {}, timeoutMs: 12 * 60_000, intervalMs: 20_000, findMs: 3 * 60_000, stop: false };
   for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === "--stop") {
+      opts.stop = true;
+      continue;
+    }
     const [flag, value] = [argv[i], argv[i + 1]];
     if (flag === "--workflow") opts.workflow = value;
     else if (flag === "--key") opts.key = value;
@@ -184,6 +193,32 @@ export async function run(opts, { token, fetch, now = Date.now, sleep = (ms) => 
   }
 }
 
+/** 0 when no run for the key is going any more, PENDING when GitHub kept us from knowing. */
+export async function stop(opts, { token, fetch, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.error } = {}) {
+  const deadline = now() + opts.timeoutMs;
+  const gh = client({ token, fetch, now, sleep, deadline, log });
+  const since = new Date(now() - 60 * 60_000).toISOString().slice(0, 19) + "Z";
+  const list = `/repos/${REPO}/actions/workflows/${opts.workflow}/runs?event=workflow_dispatch&created=%3E%3D${since}&per_page=100`;
+  // A run asked for a moment before the cancel can take a few seconds to be listed.
+  const findBy = Math.min(deadline, now() + 30_000);
+  let asked = false;
+  for (;;) {
+    const found = await gh.call("GET", list);
+    if (found.pending) return PENDING;
+    const hit = found.ok ? (found.body?.workflow_runs ?? []).find((r) => String(r.display_title ?? "").endsWith(`(${opts.key})`)) : null;
+    if (hit?.status === "completed") return 0;
+    if (hit && !asked) {
+      log(`Stopping Supa-Media/tex run ${hit.id}.`);
+      const cancelled = await gh.call("POST", `/repos/${REPO}/actions/runs/${hit.id}/cancel`);
+      if (cancelled.pending) return PENDING;
+      asked = cancelled.ok;
+    }
+    if (found.ok && !hit && now() + 5000 > findBy) return 0;
+    if (now() + 5000 > deadline) return PENDING;
+    await sleep(5000);
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const token = process.env.GH_TOKEN ?? "";
   if (!token) {
@@ -197,5 +232,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(error.message);
     process.exit(2);
   }
-  process.exit(await run(opts, { token }));
+  process.exit(await (opts.stop ? stop : run)(opts, { token }));
 }

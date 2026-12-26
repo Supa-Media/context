@@ -41,6 +41,29 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-25",
+    text: 'manage action mail_pins mutes mail for the person: args { op: "mute", chat }, or { op: "mute", note, thread } for one thread, keeps it from ever showing as unread for them, and unmute ends it. What waits on them still shows.',
+  },
+  {
+    date: "2026-12-25",
+    text: 'manage action asks puts asks off for the person: args { op: "later", asks, until } takes them out of what waits on them until that time, an ISO time with its offset, and until: "now" brings them back. Nobody is told, and op list still shows them.',
+  },
+  {
+    date: "2026-12-25",
+    text: 'manage action mail_pins puts a chat in a section the person names: args { op: "pin", chat, section: "Design crew" }. { op: "unpin", chat } takes it out, and list says each chat\'s section.',
+  },
+  {
+    date: "2026-12-25",
+    text: 'manage action mail_pins also marks mail unread for the person: args { op: "mark_unread", note, thread } puts one thread back to unread for them until they read it, and { op: "mark_read", note, thread } ends it.',
+  },
+  {
+    date: "2026-12-25",
+    text:
+      "feature_flags (manage flags), Context staff only: list Context's feature flags, or set one with { flag, to: off, testers, everyone " +
+      "or default, why }, once the person allowed this connection in the staff console. More people need read or override.",
+    newTool: true,
+  },
+  {
     date: "2026-12-24",
     text: "orient { for, check: true, work: true, block: { id, version, done: true } } settles a comment in the bot's work list that needs no reply, so it is not listed again until a newer line comes. A person's comment, or one asked of a position, is settled by a reply.",
   },
@@ -798,7 +821,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "eb7aaa48";
+export const TOOL_SHAPE = "f3a16053";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

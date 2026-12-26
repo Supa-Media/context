@@ -8,7 +8,7 @@
  *
  * - `served: false`: not this object's to judge. The notes or the access do not live here yet (home `object` for
  *   both), no access set or guest rules are held, or a mark is still open (`marks.js`): a narrowing Convex took may
- *   not have landed. The gateway then answers `not_object` and the control plane judges, as before. Also for a
+ *   not have landed. The control plane then judges, as before. Also for a
  *   reader who has blocked somebody (`blocked` names anyone) while the held set does not say who wrote each grant
  *   (`granters`, `accessRows.js`): the block rule below cannot be applied from rows that do not name their writers.
  * - `view: null`: every refusal, alike. A path that is not there, a trashed row, a note held back, a reader with no
@@ -17,8 +17,8 @@
  * - `view`: the row the grant reaches, the names the reader holds here (`@#<id>`, `@#<id>!edit`), and whether the
  *   row that governs the path names them with edit. `list: true` on a folder adds its children the reader may see.
  *
- * The reader is who the gateway says, from the control plane's answer for their own access token
- * (`/gateway/grant-reader`): their user id and their confirmed addresses. Nothing a client sends names them.
+ * The reader is who the control plane says (`grantReader.readerOf`, asked by `lib/grants/fromObject.ts` for the
+ * signed-in caller): their user id and their confirmed addresses. Nothing a client sends names them.
  *
  * **A block takes the blocked person's grants away from the blocker** (`apps/convex/functions/lib/grants/outsider.ts`
  * `blockedGrantNames`, the same rule): `blocked` is every account the reader has blocked, from the control plane. A row

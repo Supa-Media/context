@@ -37,6 +37,8 @@ import { texInNote } from "../comments/tex/runner";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { texRelaySend } from "../comments/tex/peerRuns";
 import { commentSheet } from "../comments/sheet";
+import { offerReach } from "../editorReach";
+import { reachOf } from "./reach";
 import { DIAGRAM_FRAME_PATH } from "../livePreview/diagram";
 import { parseOpening } from "../livePreview/parseOpening";
 import { configuredSandboxOrigin, readMockFile, type MockHost } from "../mockFrame/host";
@@ -46,6 +48,9 @@ import { getSpelling } from "../spelling/store";
 import { followShowMarkdown } from "./showMarkdown";
 import { pageStyleNonce } from "./styleNonce";
 
+/** A cap on `reported`, for an app that never draws what it is handed. */
+const REPORTS_KEPT = 16;
+
 export function mountEditor({
   host,
   view,
@@ -54,6 +59,7 @@ export function mountEditor({
   typingSoon,
   editableCompartment,
   latestValue,
+  reported,
   bound,
   presenceRef,
   handlers,
@@ -79,6 +85,7 @@ export function mountEditor({
   typingSoon?: boolean;
   editableCompartment: { current: Compartment };
   latestValue: { current: string };
+  reported: { current: string[] };
   bound: { current: SharedDoc | null };
   presenceRef: { current: LiveEditorProps["presence"] };
   handlers: { current: EditorHandlers };
@@ -130,6 +137,7 @@ export function mountEditor({
           keeps a note nobody else is in behaving exactly as it always did.
         */
         if (!mayPersist({ bound: bound.current, canWrite: presenceRef.current?.canWrite === true })) return;
+        reported.current = [...reported.current.slice(1 - REPORTS_KEPT), text];
         handlers.current.onChange(text);
       },
       onSave: () => {
@@ -173,9 +181,10 @@ export function mountEditor({
         typingSoon,
         editableCompartment: editableCompartment.current,
         handlers: bridged,
-        // Absent when this surface has nowhere to navigate to; the extension
-        // is then not installed at all and links are plain text.
-        links: onOpenNote === undefined ? undefined : links,
+        // An editable surface with nowhere to navigate to has none of this. A
+        // page only being read keeps its web links, and draws a link to a
+        // note as plain text (`NoteLinkContext.closed`).
+        links: onOpenNote === undefined && editable ? undefined : links,
         forms,
         /*
           Images. Passed unconditionally: the ref is the thing that is empty
@@ -381,8 +390,10 @@ export function mountEditor({
     selectTitle: () => selectTitle(created),
   };
   handlers.current.controls?.(api);
+  const withdrawReach = offerReach(reachOf(created));
 
   return () => {
+    withdrawReach();
     handlers.current.controls?.(null);
     created.dom.removeEventListener("focusin", reportFocus);
     created.dom.removeEventListener("focusout", reportBlur);

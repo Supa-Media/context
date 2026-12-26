@@ -186,6 +186,23 @@ export async function createBucketScopedToken(options: {
   permissionGroupId: string;
   name: string;
 }): Promise<MintedToken> {
+  const { bucket, ...rest } = options;
+  return await createScopedToken({ ...rest, buckets: [bucket] });
+}
+
+/**
+ * The same token for exactly the buckets named. More than one bucket is a
+ * preview's shared key alone (`managedProvisioningFns/previewSharedKey.ts`):
+ * a customer's bucket is always behind a key of its own.
+ */
+export async function createScopedToken(options: {
+  apiToken: string;
+  accountId: string;
+  buckets: readonly string[];
+  jurisdiction: R2Jurisdiction;
+  permissionGroupId: string;
+  name: string;
+}): Promise<MintedToken> {
   const result = await cloudflareRequest<{ id?: string; value?: string }>({
     apiToken: options.apiToken,
     method: "POST",
@@ -196,13 +213,12 @@ export async function createBucketScopedToken(options: {
         {
           effect: "allow",
           permission_groups: [{ id: options.permissionGroupId }],
-          resources: {
-            [bucketResourceSelector(
-              options.accountId,
-              options.jurisdiction,
-              options.bucket,
-            )]: "*",
-          },
+          resources: Object.fromEntries(
+            options.buckets.map((bucket) => [
+              bucketResourceSelector(options.accountId, options.jurisdiction, bucket),
+              "*",
+            ]),
+          ),
         },
       ],
     },

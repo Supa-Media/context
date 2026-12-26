@@ -38,6 +38,7 @@ jest.mock("@context/convex/_generated/api", () => {
   return { api: anyRef, internal: anyRef };
 });
 jest.mock("convex/react", () => ({
+  useConvex: () => undefined,
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: false }),
   useQuery: () => undefined,
   useMutation: () => async () => null,

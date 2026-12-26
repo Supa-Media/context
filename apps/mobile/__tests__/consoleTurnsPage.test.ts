@@ -2,6 +2,7 @@
  * The staff console's Turns page, drawn from real data: the turns, the texts received, the side
  * panel's step-by-step waterfall, and that a name from the database is escaped.
  */
+import { waitBox } from "../features/admin/console/marks";
 import { floorToMinute, textWindow, turnsPage, TURNS_KEPT_DAYS } from "../features/admin/console/pages/Turns.web";
 import { beforeEach, describe, expect, it } from "@jest/globals";
 import { S } from "../features/admin/console/state";
@@ -164,9 +165,9 @@ describe("Turns page", () => {
     expect(html).toContain("Maya &lt;b&gt;L&lt;/b&gt;");
     expect(html).not.toContain("<b>L</b>");
     // Status words: the tone is the class on `stw`, the words sit in `.w`, behind the guide's mark.
-    expect(html).toMatch(/<span class="stw ok"><svg class="mk mk-underline"[\s\S]*?<\/svg><span class="w">Answered<\/span><\/span>/);
-    expect(html).toMatch(/<span class="stw warn"><svg class="mk mk-underline"[\s\S]*?<\/svg><span class="w">Ran out of steps<\/span><\/span>/);
-    expect(html).toMatch(/<span class="stw bad"><svg class="mk mk-marker"[\s\S]*?<\/svg><span class="w">Failed<\/span><\/span>/);
+    expect(html).toMatch(/<span class="stw ok"><svg class="i si"[\s\S]*?<\/svg><span class="w">Answered<\/span><\/span>/);
+    expect(html).toMatch(/<span class="stw warn"><svg class="i si"[\s\S]*?<\/svg><span class="w">Ran out of steps<\/span><\/span>/);
+    expect(html).toMatch(/<span class="stw bad"><svg class="i si"[\s\S]*?<\/svg><span class="w">Failed<\/span><\/span>/);
     expect(html).toContain(`<td>${whenOf(failed.at)}</td>`);
     expect(whenOf(failed.at)).toMatch(/^[A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}$/);
     expect(html).toContain('<td class="r">4.2 s</td>');
@@ -204,14 +205,14 @@ describe("Turns page", () => {
 
   it("marks a failed step and says when a turn is not in the list", () => {
     const html = props(fixture(), "t-3")!;
-    expect(html).toContain("Calendar · write ✕");
+    expect(html).toContain("Calendar · write failed");
     expect(props(fixture(), "nope")).toBeNull();
   });
 
   it("draws the loading state with the tools row", () => {
     const html = render(undefined);
     expect(html).toContain('<div class="tools">');
-    expect(html).toContain('<div class="empty">Loading…</div>');
+    expect(html).toContain(waitBox());
     expect(html).not.toContain("kpis");
   });
 

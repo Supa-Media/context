@@ -51,7 +51,7 @@ function noteOfThread(state: MailState, { thread, chat }: OpenThread): string | 
   const threads = state.threads[chat];
   const row = [...(threads?.open.rows ?? []), ...(threads?.closed.rows ?? [])].find((each) => each.thread === thread);
   const sections = state.asks.sections;
-  const ask = sections === null ? undefined : [...sections.you, ...sections.directs, ...sections.team].find((each) => each.thread === thread);
+  const ask = sections === null ? undefined : [...sections.you, ...sections.directs, ...sections.team, ...sections.later].find((each) => each.thread === thread);
   return row?.note ?? ask?.note ?? null;
 }
 function noteOfChat(state: MailState, chat: string): string | null {
@@ -113,7 +113,7 @@ export function placedAt({ note, thread, to }: MailAddress, state: MailState, si
   if (kept !== undefined && (thread === null || kept.note_id !== null)) return { chat: kept.chat, with: kept.with, thread: thread === null ? null : `${kept.note_id}:${thread}` };
   const { sections } = state.asks;
   if (thread === null || sections === null) return null;
-  const ask = [...sections.you, ...sections.directs, ...sections.team].find((each) => each.note === note && each.thread?.endsWith(`:${thread}`) === true);
+  const ask = [...sections.you, ...sections.directs, ...sections.team, ...sections.later].find((each) => each.note === note && each.thread?.endsWith(`:${thread}`) === true);
   return ask === undefined || ask.chat === null ? null : { chat: ask.chat, with: ask.with ?? sides(ask.chat, state.people), thread: ask.thread };
 }
 

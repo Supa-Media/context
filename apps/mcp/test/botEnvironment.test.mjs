@@ -31,6 +31,9 @@ test("a full note parses to its network, hosts, repos, setup and variables", () 
 test("an empty note is an allowlist with nothing on it", () => {
   assert.deepEqual(parseEnvironment("", "bare").environment, { name: "bare", network: "allowlist", hosts: [], repos: [], setup: "", variables: {} });
   assert.equal(parseEnvironment(note("network: full"), "x").environment.network, "full");
+  // A sign-in's label is a short word. A line that isn't one, an email included, is left out and stops no run.
+  assert.deepEqual(parseEnvironment(note("accounts: [claude-code/account-1=team, codex/account-1=ada@example.test, account-2=x]"), "x").environment.accounts, { "claude-code/account-1": "team" });
+  assert.equal("accounts" in parseEnvironment(note("accounts: [nonsense]"), "x").environment, false);
   assert.equal(parseEnvironment(note("network: none"), "x").environment.network, "none");
 });
 

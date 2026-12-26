@@ -30,9 +30,10 @@
  * ## Three sources, one row shape
  *
  *  - `activity`: a line of `activity.md`, mirrored. A line changes while it is
- *    near the top of the file (a merge moves it and rewrites its time), so the
- *    mirror deletes every activity row from the file's oldest line onward and
- *    writes the file's lines again. Lines that fell off the file's end stay.
+ *    near the top of the file (a merge moves it and rewrites its time), so from
+ *    the file's oldest line onward the mirror makes the rows the file's lines,
+ *    writing only what differs (D1 charges by the row written). Lines that fell
+ *    off the file's end stay.
  *  - `audit`: one change record, only from before the first mirror began
  *    (`activityFrom`) — after that, the file already says it. Built with the
  *    file's own `entryFor`, so the substance rules are the file's.
@@ -232,37 +233,62 @@ export function mirrorFromOf(count, cutoff, previous) {
 }
 
 /**
- * `activity.md`'s lines as they are now: every activity row in the span the
- * file covers (`mirrorFromOf`) replaced by the file's lines, and the first
+ * The file's lines as rows, each id the line's time and its place among the
+ * lines of that same time, counted from the oldest (the file's last). Never its
+ * position in the file: the newest line is first, so one new line would change
+ * every id and every row would be written again. Padded, because ids sort as
+ * text and a page's `id DESC` is then the file's own order.
+ */
+function mirrorRows(entries) {
+  const rows = [];
+  const seen = new Map();
+  for (const entry of (Array.isArray(entries) ? entries : []).slice().reverse()) {
+    const row = lineRow(entry, { id: "", source: "activity" });
+    if (row === null) continue;
+    const place = seen.get(row[1]) ?? 0;
+    seen.set(row[1], place + 1);
+    row[0] = `activity:${row[1]}:${String(place).padStart(3, "0")}`;
+    rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * `activity.md`'s lines as they are now: the activity rows in the span the
+ * file covers (`mirrorFromOf`) made equal to the file's lines, and the first
  * mirror's start remembered as the point audit records stop being needed.
+ *
+ * Only a difference is written: a row the file no longer says is deleted, a
+ * line with no row is inserted, and a row that already says its line is left
+ * alone. Rows from when an id held a position match no line, so the first
+ * mirror after that replaces the span once; older rows stay as they are.
  *
  * An empty or missing file deletes nothing — the rows are what it said, and
  * the audit trail still stands behind the gateway's half of them.
  */
 export function mirrorStatements(entries, { etag = null, now = Date.now() } = {}) {
-  const rows = [];
-  let cutoff = null;
-  (Array.isArray(entries) ? entries : []).forEach((entry, index) => {
-    const row = lineRow(entry, { id: `activity:${entry?.at}:${index}`, source: "activity" });
-    if (row === null) return;
-    rows.push(row);
-    cutoff = cutoff === null ? row[1] : Math.min(cutoff, row[1]);
-  });
+  const rows = mirrorRows(entries);
+  const cutoff = rows.reduce((low, row) => (low === null ? row[1] : Math.min(low, row[1])), null);
   const statements = [];
   if (cutoff !== null) {
     const short = rows.length < MAX_ENTRIES ? 1 : 0;
     statements.push({
       sql: `DELETE FROM history_events WHERE source = 'activity' AND at >= CASE WHEN ?2 = 1
               THEN min(?1, coalesce((SELECT CAST(value AS INTEGER) FROM index_state WHERE key = ?3), ?1))
-              ELSE ?1 END`,
-      params: [cutoff, short, HISTORY_STATE.mirrorFrom],
+              ELSE ?1 END
+              AND id NOT IN (SELECT value FROM json_each(?4))`,
+      params: [cutoff, short, HISTORY_STATE.mirrorFrom, JSON.stringify(rows.map((row) => row[0]))],
     });
     statements.push(
       ...chunks(rows, HISTORY_WRITE_ROWS).map((group) => ({
         sql: `INSERT INTO history_events (id, at, source, kind, paths, moves, n, tool, by, via, agent, team)
               ${INSERT_SELECT}
               ON CONFLICT(id) DO UPDATE SET at = excluded.at, kind = excluded.kind, paths = excluded.paths,
-                moves = excluded.moves, n = excluded.n, by = excluded.by, via = excluded.via, team = excluded.team`,
+                moves = excluded.moves, n = excluded.n, by = excluded.by, via = excluded.via, team = excluded.team
+              WHERE (history_events.at, history_events.kind, history_events.paths, history_events.moves,
+                  history_events.n, history_events.by, history_events.via, history_events.team)
+                IS NOT (excluded.at, excluded.kind, excluded.paths, excluded.moves,
+                  excluded.n, excluded.by, excluded.via, excluded.team)`,
         params: [JSON.stringify(group)],
       })),
     );

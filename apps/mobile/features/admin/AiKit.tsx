@@ -10,7 +10,10 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { Button, Pill, Text, space, useThemedStyles, type Colors, type PillTone } from "../design";
+import { BackButton } from "../design/components/BackButton";
+import { PickedName } from "../design/components/PickedName";
 import { TextLink } from "../design/components/TextLink";
+import { radii } from "../design/tokens/radii";
 import { useCompact } from "./AdminKit";
 import { ListRow } from "./AdminTable";
 import { TableHead, TableRow, type Column } from "../design/components/Table";
@@ -28,14 +31,16 @@ export function PageHead({ crumbs = [], title, sub, actions, testID }: {
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const compact = useCompact();
   return (
     <View style={styles.head} testID={testID}>
-      <View style={styles.headLeft}>
+      <View style={[styles.headLeft, compact && styles.headLeftCompact]}>
         {crumbs.map((crumb) => (
-          <TextLink key={crumb.label} label={`${crumb.label} ›`} onPress={crumb.onPress} />
+          <BackButton key={crumb.label} to={crumb.label} onPress={crumb.onPress} />
         ))}
-        <Text variant="paneTitle" role="heading" aria-level={1} numberOfLines={1} style={styles.title}>{title}</Text>
-        {sub ? <Text variant="meta" numberOfLines={1} style={styles.headSub}>{sub}</Text> : null}
+        {/* On a phone the picker right above already says the name. */}
+        {compact && crumbs.length === 0 ? null : <Text variant="paneTitle" role="heading" aria-level={1} numberOfLines={1} style={styles.title}>{title}</Text>}
+        {sub ? <Text variant="meta" numberOfLines={compact ? 2 : 1} style={styles.headSub}>{sub}</Text> : null}
       </View>
       {actions ? <View style={styles.actions}>{actions}</View> : null}
     </View>
@@ -67,7 +72,7 @@ export function NextLine({ children, action, onAction, testID }: { children: Rea
         <Text variant="meta" style={styles.strong}>Next: </Text>
         {children}
       </Text>
-      {action && onAction ? <LinkText label={`${action} ›`} onPress={onAction} testID={testID ? `${testID}-go` : undefined} /> : null}
+      {action && onAction ? <LinkText label={action} onPress={onAction} testID={testID ? `${testID}-go` : undefined} /> : null}
     </View>
   );
 }
@@ -113,11 +118,13 @@ export function StatusPill({ status, cheaper = false }: { status: SetupStatus; c
 }
 
 /** A cell's text: a title on one line and, under it, a second line clamped to one. */
-export function Cell({ title, sub, strong = false, tone, align }: { title: string; sub?: string | null; strong?: boolean; tone?: "ok" | "warn" | "crit"; align?: "right" }) {
+export function Cell({ title, sub, strong = false, tone, align, picked = false }: { title: string; sub?: string | null; strong?: boolean; tone?: "ok" | "warn" | "crit"; align?: "right"; picked?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.cell}>
-      <Text variant={strong ? "rowTitle" : "meta"} numberOfLines={1} style={[tone ? styles[tone] : null, align === "right" && styles.right]}>{title}</Text>
+      <PickedName on={picked} seed={title}>
+        <Text variant={strong ? "rowTitle" : "meta"} numberOfLines={1} style={[tone ? styles[tone] : null, align === "right" && styles.right]}>{title}</Text>
+      </PickedName>
       {sub ? <Text variant="meta" numberOfLines={1} style={align === "right" ? styles.right : null}>{sub}</Text> : null}
     </View>
   );
@@ -143,10 +150,10 @@ export function TableLine({ columns, cells, title, sub, trailing, first, last, s
       role={onPress ? "button" : undefined}
       disabled={!onPress}
       onPress={onPress}
-      style={(state) => [selected && styles.selected, (state as { hovered?: boolean }).hovered && onPress ? styles.hover : null]}
+      style={(state) => [(state as { hovered?: boolean }).hovered && onPress ? styles.hover : null]}
       testID={testID}
     >
-      {compact ? <ListRow first={first} title={title} sub={sub} trailing={trailing} /> : <TableRow columns={columns} cells={cells} last={last} />}
+      {compact ? <ListRow first={first} title={selected ? <Cell title={title} strong picked /> : title} sub={sub} trailing={trailing} /> : <TableRow columns={columns} cells={cells} last={last} />}
     </Pressable>
   );
 }
@@ -224,6 +231,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x3, flexWrap: "wrap" },
     headLeft: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minWidth: 0 },
+    // Too narrow for a title and a line beside it: the line goes under.
+    headLeftCompact: { flexDirection: "column", alignItems: "flex-start", gap: space.x1 },
     title: { flexShrink: 1 },
     headSub: { flexShrink: 1 },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x2 },
@@ -240,7 +249,7 @@ const makeStyles = (colors: Colors) =>
       borderLeftColor: colors.accent,
     },
     nextText: { flexShrink: 1, color: colors.text },
-    strip: { flexDirection: "row", borderWidth: 1, borderColor: colors.line, borderRadius: 10, backgroundColor: colors.surface },
+    strip: { flexDirection: "row", borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line },
     // Two to a row on a phone: five stacked figures push the page's content off the first screen.
     stripCompact: { flexWrap: "wrap" },
     stat: { flex: 1, minWidth: 0, gap: space.x1, paddingVertical: space.x3, paddingHorizontal: space.x4 },
@@ -253,9 +262,8 @@ const makeStyles = (colors: Colors) =>
     // Stretched to its column's width, so `numberOfLines` has an edge to truncate at.
     cell: { gap: 2, minWidth: 0, alignSelf: "stretch" },
     right: { textAlign: "right" },
-    selected: { backgroundColor: colors.rowSelected },
     hover: { backgroundColor: colors.chipFill },
-    box: { borderWidth: 1, borderColor: colors.line, borderRadius: 10, backgroundColor: colors.surface, padding: space.x4, gap: space.x3, minWidth: 0 },
+    box: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.popup, padding: space.x4, gap: space.x3, minWidth: 0 },
     boxHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x3 },
     boxTitle: { flexShrink: 1 },
     quietly: { paddingVertical: space.x2 },

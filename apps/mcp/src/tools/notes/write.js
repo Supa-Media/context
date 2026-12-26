@@ -12,6 +12,7 @@ import { byteSize, frontMatterBlock, frontmatterVisibility, normalizeVisibility,
 import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
+import { savedMailLines } from "./mailJoinedText.js";
 import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal, recordMockMaker } from "./mockMaker.js";
@@ -24,9 +25,9 @@ import { isDrawingPath, parseDrawing } from "../../../../../packages/drawings/sr
 import { isEncryptedNote } from "../../encryption.js";
 import { isPersonalCommunicationsPath, normalizePath } from "../../notes/paths.js";
 import { parseFormBlocks } from "../../forms.js";
-import { websiteSaveLine } from "./websiteSaveLine.js";
+import { placeSaveLine } from "./placeSaveLine.js";
 import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } from "../../pages.js";
-import { persistExactVisibility, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
+import { persistExactVisibility, PRIVACY_CONCURRENT_ERROR, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
 import { projectWrittenNoteAfterResponse } from "../../search/writeProjection.js";
 import { recordChange } from "../../activity/record.js";
@@ -34,7 +35,8 @@ import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
-import { prepareNoteImages, storeNoteImages } from "../../notes/uploadedImages.js";
+import { storeNoteImages } from "../../notes/uploadedImages.js";
+import { prepareAttachedImages } from "./attachedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
 import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
@@ -42,6 +44,7 @@ import { positionMemorySave } from "./positionMemorySave.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
 import { mailInSave } from "./writeMail.js";
+import { commentsInSave, savedCommentLines } from "./writeComments.js";
 import { aboutMeTooLong } from "../../../../../packages/shared/src/texContract/aboutNoteLimits.cjs";
 import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared/src/texContract/aboutLines.cjs";
 import { phase, phaseTook } from "../../mcp/phase.js";
@@ -49,11 +52,11 @@ import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { positionNumberForWrite } from "../../projects/positionNumbering.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
-import { lifecycleOwnerProblem } from "../../projects/lifecycleOwners.js";
+import { noInboxProblem } from "../../projects/assigneeInbox.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
+import { ownFolderSave } from "./ownFolderWrite.js";
 import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
-
 
 export async function toolWriteNote(writer, scope, rules, overrides, args, options = {}) {
   // A new private note may skip its own find and name checks, leaving them to the workspace object's create
@@ -245,13 +248,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
    * "this note was singled out". The lookup now runs for every reason, and the
    * body is the same in each.
    */
-  if (scope === "team" && requestedVisibility && requestedVisibility !== "team") {
-    return toolError(
-      "permission denied: a team connection cannot create or change private content; use a personal connection"
-    );
-  }
-  if (
-    scope === "team" &&
+  const { ownPrivate, refusal } = ownFolderSave(scope, rules, overrides, path, { requested: requestedVisibility, share: args.share });
+  if (refusal) return refusal;
+  if (scope === "team" && !ownPrivate &&
     ((pathOverride !== undefined && pathOverride !== "team") ||
       (!exists && inheritedVisibility !== "team") ||
       (exists && existingVisibility !== "team"))
@@ -300,12 +299,12 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     store.actor?.workspaceKind === "shared" && inheritedVisibility === "team";
   const desiredVisibility = publishedForLink || folderDefault
     ? "team"
-    : requestedVisibility || existingVisibility || scope;
+    : requestedVisibility || existingVisibility || (ownPrivate ? "private" : scope);
   // An existing note saved with no visibility asked for keeps the tier it has: `desiredVisibility` is then the
   // note's own effective visibility, so writing it would change nothing but cost a control-plane round trip on every
   // save (a median 2.1 s in production, 2026-11-02). Re-pinning it from this request's rules could also undo another
   // person's change made since they were read.
-  const tierKept = exists && !requestedVisibility && !publishedForLink;
+  const tierKept = exists && (!requestedVisibility || ownPrivate) && !publishedForLink;
   /*
    * `create_form` NEVER OVERWRITES, AND SAYS SO HERE RATHER THAN LOOKING FIRST.
    *
@@ -370,10 +369,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   });
   const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
   if (unproven) return toolError(unproven);
-  // A new or changed open step's owner must reach an inbox, or its asks are dead letters (`projects/lifecycleOwners.js`).
-  const ownerless = sheet && typeof store.objectBots?.lifecycleUnreached === "function"
-    ? await lifecycleOwnerProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, (names) => store.objectBots.lifecycleUnreached(names))
-    : null;
+  // A project's new holder, or a new or changed open step's owner, must reach an inbox (`projects/assigneeInbox.js`, `projects/lifecycleOwners.js`).
+  const ownerless = await noInboxProblem(store, path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, { sheet });
   if (ownerless) return toolError(ownerless);
   // A tool's whole-note save that would cut a long note by more than half, as a save made from a part would (`partialEtag.js`).
   if (options.guardShrink === true && storedBody !== null && !isEncryptedNote(storedBody)) {
@@ -403,10 +400,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       restoredOpening = true;
     }
   }
-  // The note's mail in a whole-note save: kept, put back, and a memo's rule (`writeMail.js`).
-  const mailed = sheet ? { content, keptMail: false, mailPutBack: false } : await mailInSave(store, path, storedBody, content, options);
+  // The comments and mail a whole-note save left out or changed, put back (`writeComments.js`, `writeMail.js`).
+  const commented = await commentsInSave(store, path, storedBody, content, options);
+  const mailed = sheet ? { content, keptMail: false, mailPutBack: false } : await mailInSave(store, path, storedBody, commented.content, options);
   if (mailed.refusal) return toolError(mailed.refusal);
-  const { keptMail, mailPutBack } = mailed;
   content = mailed.content;
   // An about line says who it came from and the day it was written, dated here, never by a model (`agent/aboutLines.js`).
   if (isAboutNotePath(path) && !(storedBody !== null && isEncryptedNote(storedBody))) {
@@ -594,14 +591,22 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         : "conflict: note was created while this write was in progress; re-read and try again",
     );
   }
+  // Whether the tier asked for was refused after the text was stored: the save is recorded all the same, as private.
+  let tierRefused = false;
   if (desiredVisibility === "team" && !sealedHome && !tierKept && !inherited("team")) {
-    await phase(store, "write_tier", () => persistExactVisibility(store, path, "team", rules));
+    try {
+      await phase(store, "write_tier", () => persistExactVisibility(store, path, "team", rules));
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== PRIVACY_CONCURRENT_ERROR) throw error;
+      tierRefused = true;
+    }
   }
+  const savedVisibility = tierRefused ? "private" : desiredVisibility;
   await phase(store, "write_record", () =>
     recordChange(store, action, scope, [path], {
       etag: put.etag,
-      visibility: desiredVisibility,
-      team_visible: desiredVisibility === "team",
+      visibility: savedVisibility,
+      team_visible: savedVisibility === "team",
       /*
         What the activity file needs to tell an edit from a keystroke, measured
         on the bytes that were STORED rather than on the text that was sent: for
@@ -623,7 +628,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     path,
     content: body,
     version: put.etag,
-    visibility: desiredVisibility,
+    visibility: savedVisibility,
   });
   // A Tex sign-up's untouched starter notes take the person's own facts from their about note (SUPA-205).
   if (fillsStarters(path)) await phase(store, "write_starters", () => fillTexStarters(store, body).catch(() => []));
@@ -635,7 +640,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   if (collaborationResult) {
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {
-    await announceWriteToPresence(store, { path, content: body, etag: put.etag, actor: caretActor });
+    await announceWriteToPresence(store, { path, noteId: put.noteId, content: body, etag: put.etag, actor: caretActor });
+  }
+  if (tierRefused) {
+    return toolError(`saved: ${path} (etag ${put.etag}), but its visibility was not changed: who can see it was changed while this save was in progress. Read it again before asking for team.`);
   }
   // After the note is safely stored, never before: a response file for a note
   // whose own write then failed is a file referring to a form that does not
@@ -655,16 +663,16 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const statusLine = isDrawingPath(path)
     ? null
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
-  // A save under website/ says which address or part of the site it is, and that it waits for Publish.
-  const siteLine = websiteSaveLine([args?.path, path], body);
+  // A save under website/ says which address or part of the site it is, and that it waits for Publish; a chat's reminder, whether it is scheduled.
+  const placeLine = await phase(store, "write_place", () => placeSaveLine(store, args?.path, path, body));
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
   return withActivityHint(toolText(
     `written: ${path} (etag ${put.etag})\nvisibility: ${desiredVisibility}` +
       (restoredOpening
         ? "\nfront matter: the opening --- line was missing, so it was put back; the properties above it would otherwise have been lost"
         : "") +
-      (keptMail ? "\nmail: this save left out the note's mail, so it was kept at the end; mail is sent with write action mail, never rewritten" : "") +
-      (mailPutBack ? "\nmail: this save carried the note's mail changed, so the note's own mail was put back; mail is sent with write action mail, never rewritten" : "") +
+      savedMailLines(mailed.keptMail, mailed.mailPutBack, store.explicitToolContract?.next) +
+      savedCommentLines(commented.kept, options.commentDeletedWith ?? (store.explicitToolContract && "delete_comment")) +
       (publishedForLink
         ? " (published to this workspace so the link can open it; the answers note keeps its own visibility)"
         : "") +
@@ -681,20 +689,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (shareLines.length ? `\n${shareLines.join("\n")}` : "") +
       (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
-      (siteLine === null ? "" : `\n${siteLine}`) +
+      (placeLine === null ? "" : `\n${placeLine}`) +
       repairedLine(repaired.fixed)
   ), { created: !existing });
-}
-
-async function prepareAttachedImages(store, path, content, images, storedBody) {
-  if (images === undefined) return { content, images: [] };
-  if (isDrawingPath(path)) return { error: "images cannot be attached to a drawing: attach the image to a note instead, and embed the drawing there." };
-  if (storedBody !== null && isEncryptedNote(storedBody)) {
-    return {
-      error:
-        "this note is encrypted, and an attached image would be stored in the clear beside it. " +
-        "Nothing was written; attach the image to a note that is not encrypted.",
-    };
-  }
-  return prepareNoteImages(content, images, store);
 }

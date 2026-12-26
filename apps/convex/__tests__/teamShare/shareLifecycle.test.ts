@@ -326,6 +326,47 @@ describe("the readable link's preview", () => {
     );
   });
 
+  /** Copy link hands out the clean address, which is not always the stored name. */
+  test("a note is found by its clean address, and only when it is linked", async () => {
+    const t = setupTest();
+    const { ownerId, workspaceId } = await scenario(t);
+    const { token } = await teamLink(t, ownerId, workspaceId, "1-projects/My Big Plan.md");
+
+    expect(await preview(t, "owner-workspace", "1-projects/my-big-plan.md")).toMatchObject({
+      title: "My Big Plan",
+      cardToken: token,
+    });
+    expect(await preview(t, "owner-workspace", "1-projects/my-other-plan.md")).toEqual(NOTHING);
+
+    const [listed] = await asUser(t, ownerId).query(api.functions.shares.listShares, { workspaceId });
+    await asUser(t, ownerId).mutation(api.functions.shares.revokeShare, { shareId: listed.shareId });
+    expect(await preview(t, "owner-workspace", "1-projects/my-big-plan.md")).toEqual(NOTHING);
+  });
+
+  test("a clean address two linked notes share names neither", async () => {
+    const t = setupTest();
+    const { ownerId, workspaceId } = await scenario(t);
+    await teamLink(t, ownerId, workspaceId, "1-projects/My Plan.md");
+    await teamLink(t, ownerId, workspaceId, "1-projects/My & Plan.md");
+    expect(await preview(t, "owner-workspace", "1-projects/my-plan.md")).toEqual(NOTHING);
+  });
+
+  test("a clean address does not reach a personal share, or a name the product wrote", async () => {
+    const t = setupTest();
+    const { ownerId, workspaceId } = await scenario(t);
+    const juno = await createUser(t, "juno@example.invalid");
+    await createWorkspace(t, juno, "juno");
+    await asUser(t, ownerId).mutation(api.functions.shares.createShare, {
+      workspaceId,
+      path: "1-projects/For Juno.md",
+      recipient: "@juno",
+    });
+    await teamLink(t, ownerId, workspaceId, "1-projects/README.md");
+
+    expect(await preview(t, "owner-workspace", "1-projects/for-juno.md")).toEqual(NOTHING);
+    expect(await preview(t, "owner-workspace", "1-projects/readme.md")).toEqual(NOTHING);
+  });
+
   /**
    * THE bound. A note nobody has linked is the same answer as a note that does
    * not exist, so probing paths reveals only the set the owner published.

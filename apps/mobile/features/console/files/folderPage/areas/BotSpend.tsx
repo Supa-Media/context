@@ -11,8 +11,9 @@ import { densityFor } from "../../../../app/frame";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
-import { layout, space } from "../../../../design/tokens";
+import { layout, space, touchType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowText } from "./RowText";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { EditFoot, Meter } from "./RunParts";
 import { spendOf, type RunNow } from "./runSetup";
@@ -28,6 +29,7 @@ export interface BotSpendProps {
 /** Today's spend under the status line, one line and its meter (the compact panel, Dev 2026-12-12). */
 export function BotSpend({ run, now, editable, onRaise }: BotSpendProps) {
   const styles = useThemedStyles(makeStyles);
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const spend = spendOf(run, now);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -39,18 +41,18 @@ export function BotSpend({ run, now, editable, onRaise }: BotSpendProps) {
   return (
     <View style={styles.spend} accessibilityLabel="Spend" testID="bot-spend">
       <View style={styles.amountRow}>
-        <Text variant="tree" style={styles.amount} testID="bot-spend-amount">
+        <RowText style={styles.amount} testID="bot-spend-amount">
           {spend.spent}
-        </Text>
-        <Text variant="tree" style={styles.of} testID="bot-spend-of">
+        </RowText>
+        <RowText style={styles.of} testID="bot-spend-of">
           {spend.of.replace(/, estimated$/, "")}
-        </Text>
+        </RowText>
         {!editable ? null : spend.raised ? (
-          <Text variant="treeMeta" style={styles.ok} testID="bot-spend-raised">
+          <RowText style={styles.ok} testID="bot-spend-raised">
             Raised for today
-          </Text>
+          </RowText>
         ) : (
-          <TextLink label={busy ? "Raising…" : "Raise"} accessibilityLabel="Raise the limit for today" onPress={() => void raise()} disabled={busy} style={[styles.raise, spend.paused && styles.hot]} testID="bot-spend-raise" />
+          <TextLink label={busy ? "Raising…" : "Raise"} accessibilityLabel="Raise the limit for today" onPress={() => void raise()} disabled={busy} style={[styles.raise, compact && styles.raiseTouch, spend.paused && styles.hot]} testID="bot-spend-raise" />
         )}
       </View>
       <Meter pct={spend.pct} full={spend.atLimit} />
@@ -82,7 +84,7 @@ export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const save = async () => {
     const amount = Number(typed.trim().replace(/^\$/, ""));
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000) return setProblem("A daily limit is dollars, more than $0 and up to $1000.");
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 5000) return setProblem("A daily limit is dollars, more than $0 and up to $5000.");
     setBusy(true);
     const why = await onLimit(amount);
     setBusy(false);
@@ -94,24 +96,24 @@ export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
       {editing ? (
         <View style={styles.edit}>
           <View style={styles.limitRow}>
-            <Text variant="tree">Daily limit $</Text>
+            <RowText>Daily limit $</RowText>
             <TextField label="Daily limit in dollars" labelHidden size="sm" containerStyle={styles.limitField} value={typed} onChangeText={setTyped} onSubmitEditing={() => void save()} inputMode="decimal" autoFocus accessibilityLabel="Daily limit in dollars" testID="bot-spend-limit-field" />
           </View>
           <EditFoot note="At the limit it pauses and mails you" busy={busy} onCancel={() => { setEditing(false); setTyped(String(run.dailyLimit)); setProblem(null); }} onSave={() => void save()} testID="bot-spend-limit" />
         </View>
       ) : (
         <View style={[styles.limitRow, compact && styles.touchRow]} testID="bot-spend-limit">
-          <Text variant="tree" style={styles.grow}>Daily limit</Text>
+          <RowText label style={styles.grow}>Daily limit</RowText>
           {editable ? (
             <Pressable role="button" accessibilityLabel="Change the daily limit" onPress={() => { setTyped(String(run.dailyLimit)); setEditing(true); }} style={styles.limitPress} hitSlop={13} testID="bot-spend-limit-edit">
-              <Text variant="tree" style={styles.limitValue}>
+              <RowText style={styles.limitValue}>
                 {spend.limit}
-              </Text>
+              </RowText>
             </Pressable>
           ) : (
-            <Text variant="tree" style={styles.ink}>
+            <RowText style={styles.ink}>
               {spend.limit}
-            </Text>
+            </RowText>
           )}
         </View>
       )}
@@ -138,13 +140,14 @@ const makeStyles = (colors: Colors) =>
     of: { color: colors.text2, flexShrink: 1, minWidth: 0 },
     grow: { flexGrow: 1 },
     raise: { flexShrink: 0 },
+    raiseTouch: { fontSize: touchType.ui, paddingVertical: 12, paddingRight: space.x3 },
     hot: { color: colors.warnText },
     ok: { color: colors.okText },
     ink: { color: colors.text },
     limitPress: {},
     limitValue: { color: colors.text },
     edit: { gap: space.x2, marginTop: 2 },
-    limitRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 },
+    limitRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36 },
     touchRow: { minHeight: layout.minTouchTarget },
     limitField: { width: 72 },
     trail: { width: 12 },

@@ -19,7 +19,8 @@
  *
  * A change that names nothing Convex can hold answers `applied: false` with a reason and writes nothing:
  * `no_row` (no live row with that id in this workspace), `bad_grantee` (a user or group id that does not name a
- * real one here, an email that does not normalize, `accounts` outside the pinned workspace or at an edit role),
+ * real one here, an email that does not normalize, `accounts` outside the pinned workspace or at an edit role, a
+ * giver that is no account id or a date that is no time),
  * `bad_actor` (an actor id that names no user), and `bad_record` (more grantees than a list may hold).
  *
  * Built with `internalMutationMirrored`: the write is not opened as an outbox entry, so the object is not told its own
@@ -27,6 +28,7 @@
  */
 
 import { type Infer, v } from "convex/values";
+import { normalizeEmail } from "@context/shared";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutationMirrored, flushRowChanges } from "./lib/rowWatch/mutations";
@@ -47,6 +49,9 @@ export const accessGranteeValidator = v.object({
   /** A user or group id as text; an email; or `members` / `accounts` for those kinds. */
   id: v.string(),
   role: v.union(v.literal("view"), v.literal("edit")),
+  /** Who gave a `user` or `email` grant and when, as the object holds them. An older gateway sends neither. */
+  grantedBy: v.optional(v.string()),
+  grantedAt: v.optional(v.number()),
 });
 
 export const accessRecordValidator = v.object({
@@ -135,6 +140,16 @@ async function applyAccess(
     if (asked === null) return refused("bad_grantee");
     wanted = await wantedOf(ctx, workspaceId, asked);
     if (wanted === null) return refused("bad_grantee");
+    // What the object changed keeps the giver and date the object holds; what it left alone keeps Convex's own.
+    for (const grantee of record.added) {
+      if (grantee.grantedAt === undefined || (grantee.kind !== "user" && grantee.kind !== "email")) continue;
+      const by = grantee.grantedBy === undefined ? undefined : ctx.db.normalizeId("users", grantee.grantedBy);
+      if (by === null || !Number.isFinite(grantee.grantedAt) || grantee.grantedAt <= 0) return refused("bad_grantee");
+      const id = grantee.kind === "email" ? normalizeEmail(grantee.id) : grantee.id;
+      for (const grant of wanted) {
+        if (grant.kind === grantee.kind && grant.role === grantee.role && (grant.granteeUserId ?? grant.granteeEmail) === id) grant.given = { by, at: grantee.grantedAt };
+      }
+    }
   }
 
   const state = await ctx.db

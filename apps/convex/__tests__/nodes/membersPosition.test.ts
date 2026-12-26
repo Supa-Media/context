@@ -215,3 +215,54 @@ describe("the console says where All Context users is offered", () => {
     expect(staffRows.find((w) => w.slug === "staff-personal")?.offersAllContextUsers).toBeUndefined();
   });
 });
+
+describe("one rule for a tier, from the gateway and the console", () => {
+  const gateway = (w: World, to: "private" | "team", base: "private" | "team" | "inherit" = to, actor: { userId: Id<"users">; role: "owner" | "editor" } = { userId: w.owner, role: "owner" }) =>
+    w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId: w.ws, path: PLAN, base, tier: to, actor });
+  const now = async (w: World) => ({ access: await accessOn(w), list: (await list(w))?.grantees.map((entry) => `${entry.kind}:${entry.role}`).sort() });
+  const LISTS: Record<string, Array<Record<string, unknown>>> = {
+    nobody: [],
+    members: [{ members: true, role: "view" }],
+    "members and a person": [{ members: true, role: "edit" }, { email: "pat@example.test", role: "edit" }],
+    "a person": [{ email: "pat@example.test", role: "view" }],
+  };
+  for (const [label, grantees] of Object.entries(LISTS)) {
+    test(`${label} on the list`, async () => {
+      for (const to of ["private", "team"] as const) {
+        const [console_, tool] = [await world(), await world()];
+        for (const w of [console_, tool]) await save(w, grantees, "private");
+        expect(await tier(console_, to)).toMatchObject({ ok: true });
+        // The tree's root is private, so the gateway sends `inherit` for it.
+        expect(await gateway(tool, to, to === "private" ? "inherit" : to)).toMatchObject({ ok: true });
+        expect(await now(tool)).toEqual(await now(console_));
+        expect((await now(tool)).list).not.toContain("members:view");
+      }
+    });
+  }
+
+  test("an editor's changes no list", async () => {
+    const w = await world();
+    await save(w, [{ members: true, role: "view" }], "private");
+    const editor = { userId: w.kola, role: "editor" as const };
+    expect(await gateway(w, "private", "private", editor)).toEqual({ ok: false, code: "FORBIDDEN" });
+    expect(await gateway(w, "team", "team", editor)).toMatchObject({ ok: true });
+    expect(await now(w)).toEqual({ access: { base: "team" }, list: ["members:view"] });
+  });
+
+  test("an editor's team in a team folder is refused on a row with a list, and changes nothing", async () => {
+    const w = await world();
+    await save(w, [{ members: true, role: "view" }], "private");
+    await w.t.run(async (ctx) => {
+      const folder = await treeNodeAt(ctx.db, w.ws, "1-projects");
+      await ctx.db.patch(folder!._id, { access: { base: "team" } });
+    });
+    for (const base of ["private", "team"] as const) {
+      await gateway(w, base, base, { userId: w.owner, role: "owner" });
+      await save(w, [{ members: true, role: "view" }], base);
+      const before = await now(w);
+      expect(before).toEqual({ access: { base }, list: ["members:view"] });
+      expect(await gateway(w, "team", "inherit", { userId: w.kola, role: "editor" })).toEqual({ ok: false, code: "FORBIDDEN" });
+      expect(await now(w)).toEqual(before);
+    }
+  });
+});

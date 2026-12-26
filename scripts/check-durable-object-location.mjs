@@ -34,7 +34,7 @@ const ROOTS = [
 const PLACERS = new Set([
   "apps/mcp/src/objectPlace.js",
   "packages/shared/src/texContract/objectPlace.cjs",
-  "infra/bot-runner/src/index.js",
+  "infra/bot-runner/src/objectPlace.js",
   "infra/egress-service/src/handler.ts",
   "infra/sentry-worker/src/worker.js",
   "infra/site-shots/src/idle.ts",

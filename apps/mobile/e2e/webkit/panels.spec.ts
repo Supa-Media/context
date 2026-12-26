@@ -173,8 +173,9 @@ test("the panel folded leaves the note nearly the whole window", async ({ page }
   // that has to work without one.
   await page.getByTestId("status-toggle-explorer").click();
 
-  const after = await box(page, "fixture-note");
-  expect(after.width).toBeGreaterThan(before.width + 200);
+  // Asked until it is so: the room closes over 200 ms (`SideRoom`, #1789), and a
+  // box read on the way is the width the note is leaving.
+  await expect.poll(async () => (await box(page, "fixture-note")).width).toBeGreaterThan(before.width + 200);
 
   // The instruments stay: the status bar is the way back, and a mode that hides
   // its own escape hatch is one people enter exactly once.

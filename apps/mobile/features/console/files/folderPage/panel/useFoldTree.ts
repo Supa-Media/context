@@ -23,7 +23,7 @@
  * round (Dev, 2026-12-07).
  */
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useFrame } from "../../../../app/appFrame/context";
 
 export function useFoldTree(fold = true): void {
@@ -31,7 +31,8 @@ export function useFoldTree(fold = true): void {
   // Read when the panel opens and closes, not a reason to run again.
   const latest = useRef(frame);
   latest.current = frame;
-  useEffect(() => {
+  // Before the page is drawn: coming back to a page with its panel open never shows the tree and then folds it.
+  useLayoutEffect(() => {
     if (!fold) return;
     const shown = latest.current.regions.explorer === "column";
     if (shown) latest.current.setExplorerFolded(true);

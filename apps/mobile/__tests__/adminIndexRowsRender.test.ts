@@ -61,8 +61,7 @@ describe("the Indexes rows", () => {
     expect(box.querySelectorAll('[role="table"]')).toHaveLength(1);
     const names = box.querySelectorAll('[role="columnheader"]').length;
     expect(names).toBe(6);
-    expect(opener(box).getAttribute("role")).toBe("row");
-    expect(opener(box).querySelectorAll('[role="cell"]')).toHaveLength(names);
+    expect(opener(box).closest('[role="row"]')!.querySelectorAll('[role="cell"]')).toHaveLength(names);
     expect(box.textContent).toContain("The search service did not answer");
   });
 
@@ -73,6 +72,50 @@ describe("the Indexes rows", () => {
     expect(opener(box).getAttribute("aria-expanded")).toBe("true");
     expect(opener(box).getAttribute("aria-label")).toBe("@maya, hide details");
     expect(box.querySelector('[data-testid="admin-indexes-detail-maya"]')).not.toBeNull();
+  });
+
+  test("a row's opener is a native button, which Enter and Space press, and the one stop Tab makes on the row", () => {
+    const box = mount(1440);
+    const button = opener(box);
+    // jsdom does not press a native button by key, as a browser does, so what is held here is that it is one.
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.getAttribute("aria-label")).toBe("@maya, show details");
+    const line = button.closest<HTMLElement>('[role="row"]')!;
+    expect([line, ...line.querySelectorAll<HTMLElement>("*")].filter((each) => each.tabIndex === 0)).toEqual([button]);
+  });
+
+  // jsdom selects nothing by dragging, so what is held is what a browser needs to: no words inside a button,
+  // the pointer going through it, and focus left alone until a click is finished.
+  test("every cell's words can be selected: none is in a button, and a press alone moves no focus", () => {
+    const box = mount(1440);
+    const button = opener(box);
+    const line = button.closest<HTMLElement>('[role="row"]')!;
+    expect(line.textContent).toContain("@maya");
+    expect(line.querySelectorAll("button")).toHaveLength(1);
+    expect(button.textContent).toBe("");
+    expect(getComputedStyle(button).pointerEvents).toBe("none");
+    // On mouse down a browser focuses the row, the nearest focusable parent of the words.
+    act(() => line.focus());
+    expect(document.activeElement).toBe(line);
+  });
+
+  test("a finished click on any cell leaves focus on the button, so Space presses it and does not scroll", () => {
+    const box = mount(1440);
+    const cells = opener(box).closest('[role="row"]')!.querySelectorAll<HTMLElement>('[role="cell"]');
+    for (const cell of cells) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      act(() => cell.click());
+      expect(document.activeElement).toBe(opener(box));
+    }
+  });
+
+  test("a click anywhere on a row opens it, once", () => {
+    const box = mount(1440);
+    const cells = opener(box).closest('[role="row"]')!.querySelectorAll<HTMLElement>('[role="cell"]');
+    act(() => cells[3]!.click());
+    expect(opener(box).getAttribute("aria-expanded")).toBe("true");
+    act(() => opener(box).click());
+    expect(opener(box).getAttribute("aria-expanded")).toBe("false");
   });
 
   test("a phone keeps its own two lines, and no table", () => {

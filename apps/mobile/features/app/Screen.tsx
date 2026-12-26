@@ -117,6 +117,11 @@ export function useSurfacePadding(chrome?: ChromeHeights): SurfacePadding {
 
 /* -------------------------------------------------------------------------- */
 
+/** A whole page is the page's main content; inside the frame, the frame's note card already is (`appFrame/body.tsx`). */
+function useMain(): "main" | undefined {
+  return useFrame().framed ? undefined : "main";
+}
+
 export interface ScreenProps {
   children: ReactNode;
   /** Our own floating chrome over this surface, added to the system's insets. */
@@ -137,6 +142,7 @@ export function Screen({ children, chrome, style, testID }: ScreenProps) {
   return (
     <View
       {...SAFE_AREA_MARK}
+      role={useMain()}
       style={[styles.fill, { paddingTop: padding.top, paddingBottom: padding.bottom }, style]}
       testID={testID}
     >
@@ -185,6 +191,7 @@ export function ScreenScroll({
   return (
     <View
       {...SAFE_AREA_MARK}
+      role={useMain()}
       style={[
         styles.fill,
         { paddingTop: padding.viewport.top, paddingBottom: padding.viewport.bottom },

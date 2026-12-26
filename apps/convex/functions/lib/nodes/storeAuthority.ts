@@ -1,6 +1,7 @@
 /**
  * The access rules as the credential barrier hands them to the store it opens
- * (`apps/mcp/src/store/privacyAuthority.js`): the rows, rendered for the reader, read once per operation.
+ * (`apps/mcp/src/store/privacyAuthority.js`): the rows, rendered for the reader, read once per operation
+ * (a run of search by meaning's catch-up reads them again for each of its passes).
  */
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
@@ -24,6 +25,7 @@ export interface StorePrivacyAuthority {
     base: string;
     expectedVersion?: number;
     expectedRow?: string;
+    saw?: "team";
     kind?: string;
     grantees?: unknown;
   }) => Promise<{ ok: true; version: number } | { ok: false; code?: string }>;
@@ -37,7 +39,7 @@ export async function storePrivacyAuthority(
 ): Promise<StorePrivacyAuthority> {
   return {
     rules: renderedRules(await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience })),
-    setAccess: async ({ path, base, expectedVersion, expectedRow, kind, grantees }) => {
+    setAccess: async ({ path, base, expectedVersion, expectedRow, saw, kind, grantees }) => {
       // A tier only: an operation never names people, and anything else is a caller's mistake.
       if (grantees !== undefined) return { ok: false, code: "INVALID" };
       if (base !== "private" && base !== "team" && base !== "inherit") return { ok: false, code: "INVALID" };
@@ -48,6 +50,7 @@ export async function storePrivacyAuthority(
         base,
         ...(expectedVersion === undefined ? {} : { expectedVersion }),
         ...(expectedRow === undefined ? {} : { expectedRow }),
+        ...(saw === undefined ? {} : { saw }),
         ...(kind === undefined ? {} : { kind }),
       });
     },

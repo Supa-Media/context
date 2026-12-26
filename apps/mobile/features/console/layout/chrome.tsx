@@ -1,7 +1,6 @@
 import { atName } from "../format";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
 import { Pill } from "../../design/components/Pill";
 import { StatusBar } from "../../design/components/StatusBar";
 import { layout, radii, space } from "../../design/tokens";
@@ -60,7 +59,7 @@ export function StorageChip({
   if (data.loading || data.storage !== null) return null;
 
   const pill = (
-    <Pill tone="warn" leading={<Dot tone="warn" />}>
+    <Pill tone="warn">
       no bucket connected
     </Pill>
   );
@@ -99,7 +98,7 @@ export function NoteLimitChip({
   const limit = data.noteLimit;
   if (limit === undefined || limit === null) return null;
   const pill = (
-    <Pill tone={limit.full ? "warn" : "neutral"} leading={limit.full ? <Dot tone="warn" /> : undefined}>
+    <Pill tone={limit.full ? "warn" : "neutral"}>
       {noteLimitLabel(limit)}
     </Pill>
   );
@@ -155,7 +154,7 @@ export function Status({
     // The workspace's name, on the right of the bar (the mock). The provider
     // and bucket are no longer drawn here: the bucket's name is in the
     // segment's tooltip and in Settings → Storage.
-    storageLabel: workspaceWords(selectedContext(data)),
+    storageLabel: data.visitor?.oneNote === true ? null : workspaceWords(selectedContext(data)),
     // How much of this context is in the hosted index, on every console route
     // rather than only in settings — which is the whole of what made a stuck
     // backfill and a working one look the same. `null` for a member, for a

@@ -1,25 +1,21 @@
 /**
  * The Features tab's tester groups (the owner, 2026-11-08: "a dog food or friends and family group"). Each group is a
- * plain row of people; with none, one line and "+ New group", never an empty box (the owner, 2026-11-11).
+ * plain row of people; with none, one line and "New group", never an empty box (the owner, 2026-11-11).
  */
 
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Text, fonts, space, useColors, useThemedStyles, type Colors } from "../design";
-import { pointerType } from "../design/tokens";
-import { useFieldFont } from "../design/fieldFont";
+import { Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { FieldButton } from "../design/components/FieldButton";
 import { ChipLine, LinkButton, Row, Section, useAct } from "./FeatureKit";
-import { radii } from "../design/tokens/radii";
 
 type Group = { groupId: string; name: string; people: { userId: string; name: string }[] };
 
 export function TesterGroupsPanel({ groups }: { groups: Group[] }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(pointerType.ui);
   const create = useMutation(api.functions.featureFlags.createTesterGroup);
   const { busy, problem, act } = useAct();
   const [naming, setNaming] = useState(false);
@@ -36,27 +32,28 @@ export function TesterGroupsPanel({ groups }: { groups: Group[] }) {
   return (
     <Section
       title="Tester groups"
-      aside={naming ? undefined : <LinkButton label="+ New group" onPress={() => setNaming(true)} testID="admin-group-create-open" />}
+      aside={naming ? undefined : <LinkButton label="New group" onPress={() => setNaming(true)} testID="admin-group-create-open" />}
       testID="admin-groups"
     >
       {naming ? (
         <Row>
           <View style={styles.newRow}>
-            <TextInput
-              accessibilityLabel="New group's name"
+            <TextField
+              label="New group's name"
+              labelHidden
+              size="sm"
               autoFocus
               value={name}
               onChangeText={setName}
               onSubmitEditing={() => void submit()}
               onKeyPress={(e) => (e.nativeEvent.key === "Escape" ? close() : undefined)}
               placeholder="Name, such as Dogfood"
-              placeholderTextColor={colors.muted}
               editable={!busy}
-              style={[styles.field, fieldFont]}
+              containerStyle={styles.field}
               testID="admin-group-create-field"
             />
-            <LinkButton label="Make group" disabled={busy || name.trim() === ""} style={{ alignSelf: "center" }} onPress={() => void submit()} testID="admin-group-create-button" />
-            <LinkButton label="Cancel" style={{ alignSelf: "center" }} onPress={close} testID="admin-group-create-cancel" />
+            <FieldButton label="Make group" kind="quiet" size="sm" disabled={busy || name.trim() === ""} onPress={() => void submit()} testID="admin-group-create-button" />
+            <FieldButton label="Cancel" kind="quiet" size="sm" onPress={close} testID="admin-group-create-cancel" />
           </View>
           {problem === null ? null : <Text variant="meta" style={styles.problem}>{problem}</Text>}
         </Row>
@@ -109,18 +106,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.x3 },
     shrink: { flexShrink: 1 },
     newRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
-    field: {
-      height: 28,
-      width: 240,
-      maxWidth: "100%",
-      paddingHorizontal: 10,
-      borderWidth: 1,
-      borderColor: colors.accent,
-      borderRadius: radii.sm,
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-      outlineStyle: "none",
-    } as object,
+    field: { width: 240, maxWidth: "100%" },
     problem: { color: colors.critText },
   });

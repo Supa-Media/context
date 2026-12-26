@@ -77,8 +77,10 @@ export const isPerson = (who) => typeof who === "string" && who.startsWith("@");
 export function commentPings(sql, { now = Date.now, onPing = () => {} } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
 
+  let pinged = 0;
   function prune(who, at) {
-    sql.exec("DELETE FROM ws_comment_pings WHERE at < ?", at - PING_KEPT_MS);
+    // Everyone's old ones go now and then, never on every ping: it reads the whole table.
+    if ((pinged += 1) % 100 === 1) sql.exec("DELETE FROM ws_comment_pings WHERE at < ?", at - PING_KEPT_MS);
     sql.exec("DELETE FROM ws_comment_pings WHERE who = ? AND rowid NOT IN (SELECT rowid FROM ws_comment_pings WHERE who = ? ORDER BY at DESC LIMIT ?)", who, who, MAX_PINGS_PER_WHO);
   }
 
@@ -151,7 +153,7 @@ export function commentPings(sql, { now = Date.now, onPing = () => {} } = {}) {
       const keys = [...new Set((Array.isArray(whos) ? whos : [whos]).map(whoKey).filter((key) => key !== null))];
       const items = [];
       for (const key of keys) {
-        for (const row of all(sql.exec("SELECT * FROM ws_comment_pings WHERE who = ? ORDER BY at DESC", key))) {
+        for (const row of all(sql.exec("SELECT * FROM ws_comment_pings WHERE who = ? AND at >= ? ORDER BY at DESC", key, now() - PING_KEPT_MS))) {
           items.push({ who: row.who, noteId: row.note_id, thread: row.thread, commentKey: row.comment_key, from: row.sender ?? null, at: Number(row.at), reason: row.reason, via: row.via ?? null, answeredAt: row.answered_at === null ? null : Number(row.answered_at) });
         }
       }

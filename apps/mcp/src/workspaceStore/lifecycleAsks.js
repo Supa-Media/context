@@ -49,12 +49,12 @@ import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../packages/shared/src/lifecycleCells.cjs";
-import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
 import { propsOf } from "./commentReach.js";
+import { personNamed, plainName, sameName } from "./personNamed.js";
 import { delegateOfPrincipal, texAssists } from "./principals.js";
 import { keepOwnSteps } from "./ownSteps.js";
-import { parseDue } from "./projectSteps.js";
+import { ASKS_BY_SHEET, parseDue } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
 import { darkRelay, relayLine, RELAY_THREAD } from "./darkRelay.js";
@@ -109,9 +109,7 @@ export const isFailedVerification = (step) => step.type === "verification" && st
 const responsibleOwner = (step) => isFailedVerification(step) && step.builder ? step.builder : step.owner;
 /** On hold on purpose (`parked`): asks nobody and holds the steps after it. */
 const parked = (step) => step.state === "parked";
-/** "Seyi", "@seyi", "seyi" and "Bug Basher (until a QA bot exists)" as one plain name. */
-export const plainName = (words) => String(words ?? "").trim().replace(/\s*\([^)]*\)\s*$/, "").replace(/^@+/, "").replace(/\s+/g, " ").trim();
-const sameName = (a, b) => plainName(a) !== "" && plainName(a).toLowerCase() === plainName(b).toLowerCase();
+export { plainName };
 const namesIn = (cell) => String(cell ?? "").split(";").map((each) => each.trim()).filter((each) => each !== "");
 const headOf = (cells) => cells.map((cell) => String(cell).trim().toLowerCase().replace(/:[a-z]+$/, ""));
 const escape = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -280,17 +278,18 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
  *
  * @param {any} sql
  * @param {{rows: any, facts: any, inbox: () => any, bots: () => any, areasRoot: () => string | null,
- *   projectsRoot?: () => string | null, enabled?: () => boolean, now?: () => number}} deps
+ *   projectsRoot?: () => string | null, enabled?: () => boolean, changed?: (path: string) => void, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, dark = null, now = Date.now }) {
-  for (const statement of SCHEMA) sql.exec(statement);
+export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, dark = null, changed = () => {}, now = Date.now }) {
+  for (const statement of [...SCHEMA, ASKS_BY_SHEET]) sql.exec(statement);
   addNoteColumns(sql);
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
   const relay = dark === null ? null : darkRelay(sql, { seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
-  // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`).
-  const modeNow = () => `routing-v2:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
+  // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`). `v3`: a due
+  // that names its zone is read in it, so due times stored five hours late are corrected.
+  const modeNow = () => `routing-v3:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
   const roots = () => {
     const root = projectsRoot();
@@ -306,22 +305,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
   }
 
-  /** The person a name is, as `@handle`: a person card by handle, or one whose `name:` or `aka:` says it. */
-  function personOf(name) {
-    const root = areasRoot();
-    if (typeof root !== "string" || root === "") return null;
-    const handle = plainName(name).toLowerCase();
-    if (/^[a-z0-9][a-z0-9._-]{0,63}$/.test(handle) && propsOf(facts, `${root}/people/${handle}.md`)?.kind === "person") return `@${handle}`;
-    const cards = typeof rows?.filesUnder === "function" ? rows.filesUnder(`${root}/people/`).slice(0, 200) : [];
-    for (const card of cards) {
-      if (typeof card?.path !== "string" || !isNotePath(card.path)) continue;
-      const props = propsOf(facts, card.path);
-      if (props?.kind !== "person") continue;
-      const said = [props.name, ...(Array.isArray(props.aka) ? props.aka : [props.aka])].filter((each) => typeof each === "string");
-      if (said.some((each) => sameName(each, name))) return `@${withoutTextExtension(card.path.slice(root.length + "/people/".length)).toLowerCase()}`;
-    }
-    return null;
-  }
+  const personOf = (name) => personNamed({ facts, rows, areasRoot }, name);
 
   /** Whose inbox a name reaches: `{bot, via}` (via: the person it is for), or null. */
   function inboxOf(name) {
@@ -537,6 +521,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       at,
       retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
+    changed(project.path); // In the same run its open steps are written: the project's row reads them (`projectIndex.js`).
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
     return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
   }
@@ -581,7 +566,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       if (!sweepDue && sweptMode === modeAtStart) return [];
       let files = [];
       try {
-        files = all(sql.exec("SELECT path, note_id, etag FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
+        files = all(sql.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
       } catch {
         return [];
       }

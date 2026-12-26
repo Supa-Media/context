@@ -6,6 +6,7 @@
  * this mirrors.
  */
 
+import { RESERVED_CONSOLE_ROOT_SEGMENTS } from "@context/shared/src/cleanUrls.cjs";
 import { coverPreview, GENERIC_PREVIEW, ORIGIN, type PreviewMeta } from "./meta";
 import { decodeSafely, boundTitle } from "./textBounds";
 import { normalisePath } from "./meta";
@@ -34,17 +35,35 @@ import { SHARE_CARD_PREFIX } from "./shareLinks";
  */
 export function consoleNoteFrom(url: URL): { slug: string; path: string } | null {
   const segments = normalisePath(url.pathname).split("/").filter(Boolean);
+  if (segments[0] === "console" && segments.length > 2) return cleanConsoleNoteFrom(segments);
   // `console`, `@slug`, and nothing after it — a settings URL is not a note.
   if (segments.length !== 2 || segments[0] !== "console") return null;
 
   const handle = decodeSafely(segments[1]);
   if (!handle.startsWith("@")) return null;
-  const slug = handle.slice(1);
+  return noteAddress(handle.slice(1), url.searchParams.get("note"));
+}
+
+/**
+ * The same link in its clean form, `/console/seyi/projects/plan.md`, which is
+ * what Copy link and the address bar have given since clean URLs went on
+ * (SUPA-233). The handle carries no `@` there. Refused for everything `?note=` is refused for. The path is the
+ * clean one, which may differ from the stored name (`My Plan.md` is
+ * `my-plan.md`); the control plane matches it against the linked notes.
+ */
+function cleanConsoleNoteFrom(segments: string[]): { slug: string; path: string } | null {
+  const parts = segments.slice(2).map(decodeSafely);
+  // `/console/<slug>/settings` is the app's own page, never a note.
+  if (RESERVED_CONSOLE_ROOT_SEGMENTS.has(parts[0].toLowerCase())) return null;
+  return noteAddress(decodeSafely(segments[1]), parts.join("/"));
+}
+
+/** The handle and path, when both have a shape a linked note could have. */
+function noteAddress(slug: string, path: string | null): { slug: string; path: string } | null {
   // The same shape a name claim can have. Anything else never existed, so it
   // costs no round trip to say so.
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(slug)) return null;
 
-  const path = url.searchParams.get("note");
   if (path === null || path === "" || path.length > 512) return null;
   // Refused rather than forwarded: a rooted or traversing path is a
   // hand-edited URL, and the honest answer is the frozen card.

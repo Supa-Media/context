@@ -19,8 +19,8 @@ import { ACTIVITY_PATH } from "../../activity/activity";
 import { isPassphraseNote } from "../../encryption/envelope";
 import type { EditorControls } from "../LiveEditor";
 import { NoteAccessory } from "../NoteAccessory";
-import { NOTE_UX_FLAG, setNoteUx } from "../noteUx";
-import { useFlagWhereConnected } from "../../../flags/useFlag";
+import { setNoteUx } from "../noteUx";
+import { useNoteUx } from "../useNoteUx";
 import { LinkSheet } from "../LinkSheet";
 import { LinkHoldMenu, runLinkHold } from "../LinkHoldMenu";
 import type { HeldLink } from "../linkHold";
@@ -442,8 +442,8 @@ export function NoteEditor({
     it did.
   */
   const { registerDismissable } = frame;
-  // The new controls' flag, told to the parts of the editor React does not draw (`noteUx.ts`).
-  const noteUx = useFlagWhereConnected(NOTE_UX_FLAG);
+  // Whether the new controls are on, told to the parts of the editor React does not draw (`noteUx.ts`).
+  const noteUx = useNoteUx();
   useEffect(() => setNoteUx(noteUx), [noteUx]);
   useEffect(
     () => registerDismissable(() => controls.current?.closeFind?.() ?? false),

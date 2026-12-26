@@ -26,7 +26,7 @@
  * `formOps` importing the real `apps/mcp/src/forms.js`. Only the socket is fake.
  */
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../functions/lib/clearance";
 import { api } from "../_generated/api";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
@@ -42,11 +42,6 @@ import { memoryStore, type MemoryStore } from "./storeStub.helpers";
 import { FORM_BLOCK, FORM_NOTE, RESPONSES, type Fixture, bodyOf, fixture, keyOf, rewriteForm, submit } from "./keyedFixture.forms.helpers";
 import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 
 /** The response file, parsed back through the format that wrote it. */
 async function responses(f: Fixture): Promise<Array<{ id: string; by: string; values: Record<string, string>; votes: string[] }>> {

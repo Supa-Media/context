@@ -144,8 +144,8 @@ function bodyOf(key: StepKey, { agent, slug, signin, onSwitchAgent }: StepProps 
         rows: (
           <SettingsRow
             logo="claude"
-            title="On ChatGPT's free plan?"
-            value="Plugins need a paid ChatGPT plan. Claude's free plan works"
+            title="On another ChatGPT plan?"
+            value="OpenAI's help page lists custom servers only for Business and Enterprise/Edu. Claude's free plan works, with one custom connector"
             wrap
             control={<RowButton label="Use Claude" accessibilityLabel="Set up Claude instead" onPress={onSwitchAgent} testID="agent-setup-switch" />}
           />

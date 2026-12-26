@@ -44,9 +44,19 @@ export interface BackupCursor {
   videosNewest: number;
   videosOldest: number | null;
   filesBytes: number;
+  /** Which reading of a text's words the rows were sent with. See `TEXT_READING`. */
+  textReading: number;
 }
 
 export const BACKUP_CURSOR_VERSION = 1;
+
+/**
+ * Raised when an older build read the words of a text wrongly, so that every
+ * text is sent once more and the wrong copy is replaced.
+ *
+ * 2: `attributedBody` was read as "+" (`imessage/attributedBody.ts`).
+ */
+export const TEXT_READING = 2;
 
 export const FRESH_BACKUP_CURSOR: BackupCursor = Object.freeze({
   version: BACKUP_CURSOR_VERSION,
@@ -60,6 +70,7 @@ export const FRESH_BACKUP_CURSOR: BackupCursor = Object.freeze({
   videosNewest: 0,
   videosOldest: null,
   filesBytes: 0,
+  textReading: TEXT_READING,
 });
 
 function rowId(value: unknown): number | null {
@@ -80,10 +91,14 @@ export function normalizeBackupCursor(raw: unknown): BackupCursor {
   if (newest === null || changes === null || (source["oldest"] !== null && oldest === null)) return { ...FRESH_BACKUP_CURSOR };
   // A history position above the forward one is a file nobody wrote.
   if (oldest !== null && oldest > newest + 1) return { ...FRESH_BACKUP_CURSOR };
+  // `oldest: null` makes the next pass start over from the newest text, back
+  // through all of history. Files keep their own places.
+  const current = source["textReading"] === TEXT_READING;
   return {
     version: BACKUP_CURSOR_VERSION,
+    textReading: TEXT_READING,
     newest,
-    oldest,
+    oldest: current ? oldest : null,
     changesAfterNs: changes,
     chatsDigest: digest(source["chatsDigest"]),
     peopleDigest: digest(source["peopleDigest"]),

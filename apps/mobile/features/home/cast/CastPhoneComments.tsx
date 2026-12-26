@@ -7,6 +7,12 @@ import { CastCommentCard } from "./CastCommentCard";
 import { CastKeyboard, keyboardHeight } from "./CastKeyboard";
 
 /**
+ * The keyboard coming up in a cast. A cast is a recording played back at its own pace, timed to its script, so it keeps
+ * the speed it was written at and none of the app's three (UI guide, section 6: "a cast's playback").
+ */
+const CAST_KEYBOARD_MS = 200;
+
+/**
  * A phone's comments, at the foot of Context's window: the latest as a card,
  * the one before it faded behind (`CastCommentCard`), and while a person
  * types one, the keyboard they type it on, coming up from the bottom and
@@ -39,13 +45,13 @@ export function CastPhoneComments({
           <CastCommentCard said={current} badge={colors?.get(current.who)} />
         </View>
       )}
-      <View style={{ height: room, transition: `height ${motion.layoutMs}ms ${motion.ease}` } as ViewStyle} />
+      <View style={{ height: room, transition: `height ${CAST_KEYBOARD_MS}ms ${motion.ease}` } as ViewStyle} />
       {keyboard ? (
         // Below the window until somebody types, then up from the bottom edge.
         <View
           style={[
             styles.keyboard,
-            { transform: typing ? "translateY(0)" : "translateY(100%)", transition: `transform ${motion.layoutMs}ms ${motion.ease}` } as ViewStyle,
+            { transform: typing ? "translateY(0)" : "translateY(100%)", transition: `transform ${CAST_KEYBOARD_MS}ms ${motion.ease}` } as ViewStyle,
           ]}
         >
           <CastKeyboard pressed={typing ? pressedKey(current.text) : null} scale={scale} />

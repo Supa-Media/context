@@ -11,13 +11,14 @@
 import { toolError } from "../tools/results.js";
 import { ownComment, workList } from "./workList.js";
 
-export async function settleComment(store, bot, answer, { id, version }, { work, reviews, managed }) {
+export async function settleComment(store, bot, answer, { id, version }, { work, reviews, managed, keep = {} }) {
   const found = typeof id === "string" && typeof version === "string" && Array.isArray(answer?.items) ? await ownComment(bot, answer.items, id, version) : null;
   if (found === null) return toolError("Stale: no comment to you in your work list has that id and version. Run overview again.");
   const settled = (await store.objectComments?.settle?.({ bot }, found.note, found.thread, found.at)) ?? null;
   let after = null;
   try {
-    after = settled === null ? null : await store.objectBots.check(bot, { work });
+    // `keep`: this call's caller reads only whether it worked, so no handover notice is used up here (SUPA-380).
+    after = settled === null ? null : await store.objectBots.check(bot, { work, ...keep });
   } catch {
     after = null;
   }

@@ -41,8 +41,8 @@ somebody wanted this entry on the bar:
 
   Every number in that sentence used to be the one before the separator (45.4,
   37.4, 43.7). The correction was made in `tokens.ts` and `BottomBar.tsx` and
-  did not reach here; see `bottomBarGeometry`, which subtracts the rule
-  explicitly so that no prose has to remember to.
+  did not reach here. (The key bar itself was deleted on 2026-12-24: the
+  console's bottom row is a search field and the new-note button.)
 
 `BottomBar` amended its own rule in that change too, and narrowly: it carries
 exactly **one** destination, in the last position, behind a separator that keeps

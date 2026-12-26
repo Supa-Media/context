@@ -236,6 +236,7 @@ export function NamePrompt({
     <Shell title={title} onClose={onCancel} sheet={sheet}>
       {description ? <Text variant="paneSub">{description}</Text> : null}
       <TextField
+        size="md"
         label={title}
         labelHidden
         value={value}

@@ -9,7 +9,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@context/convex/_generated/api";
 import { ago } from "./ago";
-import { confirmBox, esc, panel, pill, sw } from "../kit";
+import { confirmBox, esc, panel, pill, sw, waitBox } from "../kit";
 import { S } from "../state";
 
 export type MoveList = FunctionReturnType<typeof api.functions.texChatMoves.listTexChatMoves>;
@@ -49,7 +49,7 @@ export const moveId = (kind: "person" | "group", key: string) => `${kind}:${key}
 const last4 = (phone: string) => `…${phone.slice(-4)}`;
 
 export function movesPanel(list: MoveList | undefined, number: string | null): string {
-  if (list === undefined) return panel("ln-moves", "Move chats", "", '<div class="empty">Loading…</div>');
+  if (list === undefined) return panel("ln-moves", "Move chats", "", waitBox());
   const moved = [...list.people, ...list.groups].filter((row) => row.move?.status === "moved").length;
   const ask = (id: string, label: string) =>
     S.confirm === `lnmv${id}` ? confirmBox(`Text ${esc(label)} the new number from the old one?`, "Send", "lnmvgo", id) : "";

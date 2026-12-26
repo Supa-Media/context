@@ -10,7 +10,8 @@ import { useCompactSettings } from "../console/settings/rows/SettingsRow";
 import { Button } from "../design/components/Button";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { WELCOME_ROUTE } from "../onboarding/route";
-import { FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
+import { FlowGroup, FlowPage } from "../flow/Flow";
+import { FlowWait } from "../flow/FlowEnd";
 import { InvitationRows } from "./InvitationRows";
 import { DeadEnd } from "./InviteScreen";
 import {
@@ -117,11 +118,7 @@ export function InviteListBody({
       return null;
 
     case "loading":
-      return (
-        <FlowPage title="Invitations" testID="invite-list-page">
-          <FlowNote>Checking your invitations…</FlowNote>
-        </FlowPage>
-      );
+      return <FlowWait words="Checking your invitations…" testID="invite-list-page" />;
 
     case "unavailable":
       return (
@@ -224,6 +221,6 @@ function InvitationGroup({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
+    ground: { flex: 1, backgroundColor: colors.noteSheet },
     answer: { flexDirection: "row", gap: 8, paddingTop: 12 },
   });

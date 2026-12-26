@@ -7,8 +7,9 @@
 import type { RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
+import { TIGHT_ROW_HEIGHT } from "../../../design/components/menuGeometry";
 import { radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../../design/theme";
 
 export interface SuggestionMenuProps {
   /** The field the menu hangs from. */
@@ -28,6 +29,7 @@ export function SuggestionList({ suggestions, highlight, onPick }: Omit<Suggesti
           key={s}
           accessibilityRole="button"
           accessibilityState={{ selected: i === highlight }}
+          {...({ "aria-current": i === highlight } as object)}
           onPress={() => onPick(s)}
           style={(state) => [styles.option, (i === highlight || (state as { hovered?: boolean }).hovered) && styles.optionOn]}
         >
@@ -40,21 +42,19 @@ export function SuggestionList({ suggestions, highlight, onPick }: Omit<Suggesti
   );
 }
 
-export const makeSuggestionStyles = (colors: Colors) =>
+export const makeSuggestionStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
     menu: {
       minWidth: 180,
       maxHeight: 248,
-      padding: space.x1,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xl,
-      backgroundColor: colors.surface3,
+      padding: 6,
+      borderRadius: radii.popup,
+      backgroundColor: colors.menuSurface,
+      boxShadow: shadows.popup,
       overflow: "hidden",
     },
-    floating: { boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)" } as object,
     inline: { position: "absolute", top: 30, left: 0, zIndex: 10 },
-    option: { height: 28, justifyContent: "center", paddingHorizontal: space.x2, borderRadius: radii.sm },
-    optionOn: { backgroundColor: colors.surface2 },
+    option: { height: TIGHT_ROW_HEIGHT, justifyContent: "center", paddingHorizontal: space.x2, borderRadius: radii.control },
+    optionOn: { backgroundColor: colors.line },
     optionText: { color: colors.text },
   });

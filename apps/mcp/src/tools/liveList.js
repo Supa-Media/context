@@ -106,7 +106,7 @@ const REFRESH_STEPS = [
   [/chatgpt|openai/i, "In ChatGPT: Settings › Connectors › Context › Refresh."],
   [/claude.?code/i, "In Claude Code, start a new session."],
   [/claude/i, "In Claude, remove the Context connector and add it again (Settings › Connectors)."],
-  [/cursor/i, "In Cursor, restart Cursor."],
+  [/cursor|grok[\s._-]*build/i, "In Grok Build (formerly Cursor), restart the app."],
 ];
 
 /** The step for this app, or a general one for an app not named above. */

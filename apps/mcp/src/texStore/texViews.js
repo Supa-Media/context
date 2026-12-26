@@ -12,12 +12,14 @@
  * Without the binding (a test that gives none, a deployment without Tex's Worker) the views are empty.
  */
 
-/** One chat's ledger read, and only that chat's. */
+import { withoutCaptures } from "./capturedPrompt.js";
+
+/** One chat's ledger read, and only that chat's, without the prompt words a developer's turn keeps. */
 export function oneChatRead(ledger, chat) {
   return async (asked, options) => {
     if (asked !== chat || typeof ledger?.read !== "function") return { entries: [] };
     const given = options && typeof options === "object" && !Array.isArray(options) ? options : {};
-    return await ledger.read(chat, given);
+    return withoutCaptures(await ledger.read(chat, given));
   };
 }
 

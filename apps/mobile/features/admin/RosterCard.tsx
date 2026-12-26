@@ -19,7 +19,8 @@
 
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Dot, Pill, Text, leading, useThemedStyles, type Colors } from "../design";
+import { Pill, Text, leading, useThemedStyles, type Colors } from "../design";
+import { StatusIcon } from "../design/components/StatusWords";
 import { pointerType } from "../design/tokens";
 import {
   EmptyNote,
@@ -288,7 +289,7 @@ function Count({ value }: { value: number }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.cell}>
-      {value === 0 ? <Dot tone="warn" /> : null}
+      {value === 0 ? <StatusIcon tone="waiting" /> : null}
       <Text style={[styles.num, value === 0 && styles.warn]}>{formatCount(value)}</Text>
     </View>
   );

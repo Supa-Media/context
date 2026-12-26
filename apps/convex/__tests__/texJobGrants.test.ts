@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { DREAMS_CLIENT_ID } from "../functions/lib/texJobClients";
+import { DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID } from "../functions/lib/texJobClients";
 import { HOUSEKEEPING_CLIENT_ID } from "../functions/lib/texJobClients";
 import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 
@@ -117,6 +117,61 @@ describe("granting a job", () => {
     for (const path of ["/agent-texts/jobs/grant", "/agent-texts/jobs/end", "/agent-texts/jobs/linked", "/agent-texts/jobs/person"]) {
       expect((await agentPost(t, path, { userId, job: "dream" }, "wrong-secret")).status).toBe(401);
     }
+  });
+});
+
+/**
+ * Two runs of one job for one person at once (a check-in and a new-mail look, or two deployments of Tex). The person
+ * had one grant row, so a second run's token replaced the first's, and either run's end expired whichever token was
+ * there: the other run's reads and saves were refused partway through (SB-105).
+ */
+describe("two runs of one job at once", () => {
+  async function run(t: T, userId: Id<"users">) {
+    const { body } = await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "heartbeat" });
+    return (body.grant as { accessToken: string }).accessToken;
+  }
+  const end = (t: T, userId: Id<"users">, accessToken?: string) =>
+    agentPost(t, "/agent-texts/jobs/end", { userId, job: "heartbeat", ...(accessToken === undefined ? {} : { accessToken }) });
+
+  test("a second run starting leaves the first one's access alone", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    const first = await run(t, userId);
+    const second = await run(t, userId);
+    expect(await session(t, first)).not.toBeNull();
+    expect(await session(t, second)).not.toBeNull();
+  });
+
+  test("a run that ends, ends its own access and no other run's", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    const first = await run(t, userId);
+    const second = await run(t, userId);
+    expect((await end(t, userId, first)).body.status).toBe("ended");
+    expect(await session(t, first)).toBeNull();
+    expect(await session(t, second)).not.toBeNull();
+    await end(t, userId, second);
+    expect(await session(t, second)).toBeNull();
+  });
+
+  test("an end naming no run ends them all; one naming another person's run ends nothing", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    const other = await linked(t, "bo", "+15555550101");
+    const first = await run(t, userId);
+    const second = await run(t, userId);
+    await end(t, other.userId, second);
+    expect(await session(t, second)).not.toBeNull();
+    await end(t, userId);
+    expect(await session(t, first)).toBeNull();
+    expect(await session(t, second)).toBeNull();
+  });
+
+  test("runs one after another keep using one grant row", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    for (let i = 0; i < 3; i += 1) await end(t, userId, await run(t, userId));
+    expect((await grantsFor(t, userId)).filter((g) => g.clientId === HEARTBEAT_CLIENT_ID)).toHaveLength(1);
   });
 });
 

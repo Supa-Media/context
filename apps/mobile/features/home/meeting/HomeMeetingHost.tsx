@@ -68,7 +68,7 @@ export function HomeMeetingHost({
   return (
     <>
       {showing ? null : <RecordingBar onOpen={show} />}
-      <Modal visible={showing} animationType="slide" onRequestClose={() => show(null)}>
+      <Modal aria-label="Meeting" visible={showing} animationType="slide" onRequestClose={() => show(null)}>
         {shown === null ? null : <LiveMeetingScreen meetingId={shown} onClose={() => show(null)} />}
       </Modal>
     </>

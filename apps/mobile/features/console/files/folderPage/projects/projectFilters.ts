@@ -35,6 +35,8 @@ export interface ProjectFilter {
   readonly owner: readonly string[];
   readonly status: readonly string[];
   readonly area: readonly string[];
+  /** One person or bot on the org chart, by `ProjectLead.key` (`projectLeads.ts`); absent for everyone. */
+  readonly lead?: string;
 }
 
 export const NO_FILTER: ProjectFilter = { owner: [], status: [], area: [] };
@@ -164,12 +166,6 @@ export function healthOf(item: Pick<ProjectRow, "status" | "properties" | "updat
 /** Whole calendar days from `ms` to `now`; 0 for today or a time ahead. */
 export function daysBetween(ms: number, now: number): number {
   return Math.max(0, Math.round((startOfDay(now) - startOfDay(ms)) / DAY));
-}
-
-/** The Updated column's word: "today", else "Nd" (the mock's "3d"). */
-export function shortAgo(ms: number, now: number): string {
-  const days = daysBetween(ms, now);
-  return days === 0 ? "today" : `${days}d`;
 }
 
 /** Words a folder name keeps in capitals. */

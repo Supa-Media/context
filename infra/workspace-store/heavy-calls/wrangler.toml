@@ -1,0 +1,16 @@
+# The receiver of the workspace objects' call records (index.js). No route, no public URL and no binding: only
+# Cloudflare calls it, for the Worker whose config names it as a tail consumer. scripts/workspace-store-worker.mjs
+# writes that config and deploys this.
+name = "context-heavy-calls"
+main = "index.js"
+compatibility_date = "2026-08-01"
+workers_dev = false
+preview_urls = false
+
+# Its own few lines only. Never a line for each time it runs: it runs for every call to a workspace object.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+invocation_logs = false

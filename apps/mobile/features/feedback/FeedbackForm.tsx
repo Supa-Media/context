@@ -193,11 +193,12 @@ function Item({
     <View style={[styles.item, first ? styles.itemFirst : null]} testID={testID}>
       <View style={styles.itemRow}>
         {fixed || onToggle === undefined ? (
-          <View accessibilityLabel={`${title}, always sent`}>{box}</View>
+          <View role="img" accessibilityLabel={`${title}, always sent`}>{box}</View>
         ) : (
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked }}
+            aria-checked={checked}
             accessibilityLabel={`Send ${title.toLowerCase()}`}
             onPress={() => onToggle(!checked)}
             hitSlop={8}

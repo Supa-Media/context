@@ -21,6 +21,8 @@ export interface ExtrasSink {
   onSetListProperty?: (path: string, key: string, value: string | null) => Promise<string | null>;
   /** One embedded CSV's text, as a folder page reads a note's body; `null` when this viewer has no such file. */
   onReadSheet?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
+  /** A thread asked for with `setThread` is open, its line `top` pixels below the editor's top edge. */
+  onThreadAt?: (top: number) => void;
 }
 
 export interface HostExtras {
@@ -30,6 +32,10 @@ export interface HostExtras {
   setBots: (faces: BotFaceMap) => void;
   /** The editor's new controls (`../../noteUx.ts`), on or off. */
   setNoteUx: (on: boolean) => void;
+  /** Open this comment thread once the note holds it; `null` drops one still waiting (`useWantedThread.ts`). */
+  setThread: (thread: string | null) => void;
+  /** What a screen reader calls the text box. */
+  setNoteName: (name: string) => void;
   /** `readable`: an embedded CSV can be read here (`sheet-load`). */
   setLists: (available: boolean, editable: boolean, readable?: boolean) => void;
   listsChanged: () => void;
@@ -85,6 +91,8 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
   const listed = new Set<string>();
   let bots: BotFaceMap = {};
   let noteUx = false;
+  let noteName = "";
+  let thread: string | null = null;
   const botsMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "bots", faces: bots });
   const commenter = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "commenter", author, moderator });
   const listing = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "lists", ...lists });
@@ -105,6 +113,15 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       noteUx = on;
       post({ v: PROTOCOL_VERSION, type: "note-ux", on });
     },
+    setThread: (next) => {
+      thread = next;
+      post({ v: PROTOCOL_VERSION, type: "thread", thread });
+    },
+    setNoteName: (name) => {
+      if (name === noteName) return;
+      noteName = name;
+      post({ v: PROTOCOL_VERSION, type: "note-name", name });
+    },
     setLists: (available, editable, readable = false) => {
       const next = { available, editable: available && editable, readable: available && readable };
       if (next.available === lists.available && next.editable === lists.editable && next.readable === lists.readable) return;
@@ -122,9 +139,16 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       send(botsMessage());
       send(listing());
       if (noteUx) send({ v: PROTOCOL_VERSION, type: "note-ux", on: true });
+      if (noteName !== "") send({ v: PROTOCOL_VERSION, type: "note-name", name: noteName });
+      if (thread !== null) send({ v: PROTOCOL_VERSION, type: "thread", thread });
     },
     receive: (message, reply) => {
       switch (message.type) {
+        case "thread-at":
+          // Open now, so a page that starts over doesn't open it again.
+          thread = null;
+          if (typeof message.top === "number" && Number.isFinite(message.top)) sink.onThreadAt?.(message.top);
+          return true;
         case "list-load": {
           const { token } = message;
           const answer = (source: WireListSource | null) => {

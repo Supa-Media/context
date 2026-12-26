@@ -212,4 +212,4 @@ function StepBody({ controller }: { controller: ReturnType<typeof useOnboarding>
   }
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.ground } });
+const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.noteSheet } });

@@ -45,6 +45,7 @@ const REFUSAL_STATUS = new Map<string, number>([
   ["BAD_RUN", 400],
   ["CHAT_NOT_FOUND", 404],
   ["TOO_MANY_MACHINES", 409],
+  ["LENDING_OFF", 410],
   ["UNAUTHORIZED", 401],
   ["WORKSPACE_MISMATCH", 404],
   ["RATE_LIMITED", 429],
@@ -306,12 +307,13 @@ async function detachChatHandler(ctx: ActionCtx, body: Record<string, unknown>):
 /**
  * The machines lent to a group chat grant's own chat, for that grant's person: `{ hashedAccessToken }`, the hash of
  * the token the gateway's session presented. The chat and the person are resolved from the grant here, never taken
- * from the body. Any other grant, a dead one, or a chat its person left is an empty list.
+ * from the body. Any other grant, a dead one, or a chat its person left is an empty list. `started: true` asks which
+ * computers a run already going there may still be read, stopped or messaged on (`texMachinesForGrant`).
  */
 async function machinesForChatHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const hashedAccessToken = tokenHashField(body, "hashedAccessToken");
   if (hashedAccessToken === null) return badRequest();
-  return json({ machines: await ctx.runQuery(internal.functions.texMachineChats.texMachinesForGrant, { hashedAccessToken }) });
+  return json({ machines: await ctx.runQuery(internal.functions.texMachineChats.texMachinesForGrant, { hashedAccessToken, ...(body.started === true ? { started: true } : {}) }) });
 }
 
 /** A chat's people with their ids, for one of them choosing who may use their computer there; 404 for anyone else. */

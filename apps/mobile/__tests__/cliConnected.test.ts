@@ -49,13 +49,12 @@ describe("the CLI's signed-in page", () => {
     const text = textOf("connected");
     expect(text).toContain("signed in");
     expect(text).toContain("terminal");
-    expect(text).toContain("Connections");
   });
 
   test("a refusal says nothing was granted and how to try again", () => {
     const text = textOf("refused");
     expect(text).toMatch(/not signed in/i);
-    expect(text).toContain("npx @supa-media/context");
+    expect(text.replace(/\u00a0/g, " ")).toContain("npx @supa-media/context");
     expect(text).not.toContain("You are signed in");
   });
 

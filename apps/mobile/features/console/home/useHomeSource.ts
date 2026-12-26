@@ -3,7 +3,7 @@ import { currentEpoch } from "../../offline/epoch";
 import { readIndex, treeOf } from "../../offline/mirror";
 import { onMirrorListed, onMirrorNotesChanged } from "../../offline/mirrorEvents";
 import { mirroredListNotes } from "../../offline/mirrorLists";
-import { openMirrorStore } from "../../offline/mirrorStore";
+import { openSavedCopies } from "../../offline/savedCopies";
 import { allTagsOf } from "../files/folderPage/taskProps";
 import { isMarkdown } from "../files/paths";
 import { sortOfListing, useWorkspaceSort } from "../files/listingOrder";
@@ -42,7 +42,8 @@ const EMPTY: HomeSource = { notes: [], folders: [], shared: new Set() };
  *
  * Where there is no copy on the device yet (a first launch, a visitor on the
  * homepage), the folders the console has already listed stand in: counts are
- * then what has been listed, which is what the tree itself would say.
+ * then what has been listed, which is what the tree itself would say. With
+ * `null` for a workspace nobody is asking, and it is empty.
  */
 export function useHomeSource(
   workspaceId: string | null | undefined,
@@ -66,7 +67,7 @@ export function useHomeSource(
       }
       running = true;
       try {
-        const store = await openMirrorStore();
+        const store = await openSavedCopies();
         if (store === null || cancelled) return;
         const index = await readIndex(store, tier, workspaceId);
         if (index === null || cancelled) return;
@@ -113,7 +114,10 @@ export function useHomeSource(
     };
   }, [workspaceId, tier]);
 
+  // `null` is nobody asking, on every screen but a phone's: a row for each note would be made and never drawn.
+  const asked = workspaceId !== null;
   const listed = useMemo<HomeSource>(() => {
+    if (!asked) return EMPTY;
     const notes: HomeNote[] = [];
     const folders = new Set<string>();
     const shared = new Set<string>();
@@ -137,7 +141,7 @@ export function useHomeSource(
       }
     }
     return notes.length === 0 && folders.size === 0 ? EMPTY : { notes, folders: [...folders], shared };
-  }, [listings]);
+  }, [asked, listings]);
 
   /*
     The device's copy has no jobs or order on its folders, so they always come
@@ -145,6 +149,7 @@ export function useHomeSource(
   */
   const folderFacts = useMemo(() => {
     const facts = new Map<string, FolderFacts>();
+    if (!asked) return facts;
     for (const listing of Object.values(listings)) {
       for (const entry of listing?.entries ?? []) {
         if (entry.kind !== "folder") continue;
@@ -157,7 +162,7 @@ export function useHomeSource(
       }
     }
     return facts;
-  }, [listings]);
+  }, [asked, listings]);
 
   /*
     Which folders are at the top is the tree's answer, as for the sidebar

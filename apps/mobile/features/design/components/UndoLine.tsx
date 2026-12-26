@@ -96,7 +96,8 @@ const makeStyles = (colors: Colors) =>
     // The action is a bold word, not a button: no box, no fill, no underline.
     // Padded so the word is a finger-sized target without drawing a box.
     action: { fontWeight: "600", flexShrink: 0, color: colors.text, paddingVertical: space.x2 },
-    touch: { paddingVertical: 12, paddingHorizontal: space.x2, marginHorizontal: -space.x2 },
+    // 13 above and below the word's 18 is the 44 a thumb needs.
+    touch: { paddingVertical: 13, paddingHorizontal: space.x2, marginHorizontal: -space.x2 },
   });
 
 const makeTones = (colors: Colors) =>

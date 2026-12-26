@@ -9,10 +9,14 @@ import { Platform } from "react-native";
  * and local development. Anything else reached this bundle through a
  * customer's domain, and gets the site rather than the app.
  *
+ * The desktop app serves its saved copy of the console at `app://console`,
+ * whose host is no domain at all.
+ *
  * Web only. Native apps have no host.
  */
 export function siteHostname(): string | null {
   if (Platform.OS !== "web" || typeof window === "undefined") return null;
+  if (window.location.protocol === "app:") return null;
   const host = window.location.hostname.toLowerCase();
   if (isPlatformHost(host)) return null;
   return host;

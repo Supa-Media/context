@@ -47,7 +47,8 @@ function inviteRow(row) {
 
 const checkRow = (name, row) => (name === "members" ? { checked: memberRow(row), tokenHash: null } : inviteRow(row));
 
-export function workspaceMembers(sql) {
+/** `rowGrants`: a member's row names, read against the rows held here (`rowNames.js`). */
+export function workspaceMembers(sql, { rowGrants = null } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   const meta = (name) => all(sql.exec("SELECT value FROM ws_member_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_member_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
@@ -102,6 +103,7 @@ export function workspaceMembers(sql) {
   };
 
   const api = {
+    rowGrants,
     /** Upsert rows of one table (`members` | `invites`); returns the checked rows kept (older ones are skipped). */
     put(name, rows) {
       tableOf(name);
@@ -231,15 +233,20 @@ export function workspaceMembers(sql) {
  * Not a live member: nobody (`null`), whatever the grant says, so a removed person is refused on their next request
  * even while their own object still lists this workspace. A member: `private` only for an owner whose grant asked for
  * it, else `team`; the tokens are the grant's minus every group name this workspace's members have carried, plus the
- * groups the member is in now, so a grant or a person's copy from before a removal from a group cannot carry it.
+ * groups the member is in now, so a grant or a person's copy from before a removal from a group cannot carry it. A row's
+ * name is read against the row's list (`rowNames.js`).
  *
  * @returns {{scope: "private"|"team", tokens: Set<string>}|null}
  */
-export function judgedReader(members, { userId, scope, groups }) {
+export function judgedReader(members, { userId, scope, groups, seatRun = false }) {
   const member = members.member(userId);
   if (member === null) return null;
+  // A seat run (SUPA-254, Torvalds's review of #1796): Tex answering an ask to the person's assistant seat reads as a
+  // plain team member, with none of the person's groups and never as an owner, so a note shared only with a group the
+  // person is in stays shut. The person must still be a member here.
+  if (seatRun === true) return { scope: "team", tokens: new Set() };
   const own = members.groupTokens();
   const tokens = new Set((Array.isArray(groups) ? groups : []).filter((token) => typeof token === "string" && !own.has(token)));
   for (const group of member.groups) tokens.add(`@${group}`);
-  return { scope: member.role === "owner" && scope === "private" ? "private" : "team", tokens };
+  return { scope: member.role === "owner" && scope === "private" ? "private" : "team", tokens: members.rowGrants?.names(member, tokens) ?? tokens };
 }

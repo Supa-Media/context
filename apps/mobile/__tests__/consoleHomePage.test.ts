@@ -2,6 +2,7 @@
  * The console's Home page view: `renderHome` draws the artifact's `P.home` markup, the five tiles and "Needs you".
  * While a needs source is still loading the list says so; it never reads "Nothing needs you" before it knows.
  */
+import { waitBox } from "../features/admin/console/marks";
 import { describe, expect, test } from "@jest/globals";
 import { renderHome, type HomeData } from "../features/admin/console/pages/Home.web";
 import type { TexStatsLike } from "../features/admin/console/pages/homeData";
@@ -41,13 +42,13 @@ const needsPanel = (html: string) => html.slice(html.indexOf('<section class="pn
 describe("Home's Needs you", () => {
   test("while a source loads and nothing is known yet, it says Loading… with no count", () => {
     const html = needsPanel(renderHome(data({ needsLoading: true })));
-    expect(html).toContain('<div class="empty">Loading…</div>');
+    expect(html).toContain(waitBox());
     expect(html).not.toContain("Nothing needs you.");
     expect(html).not.toContain('<span class="meta">');
   });
 
   test("before the page's data arrives at all, it says Loading…", () => {
-    expect(needsPanel(renderHome(undefined))).toContain('<div class="empty">Loading…</div>');
+    expect(needsPanel(renderHome(undefined))).toContain(waitBox());
   });
 
   test("once every source has answered with nothing, it reads 'Nothing needs you.' and a count of 0", () => {

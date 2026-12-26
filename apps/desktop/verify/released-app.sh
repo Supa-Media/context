@@ -7,7 +7,8 @@
 set -euo pipefail
 folder="$1"
 case "$(uname -m)" in arm64) arch=arm64 ;; *) arch=x64 ;; esac
-tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" -q '[.[].tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0]')"
+# The last Electron release. From v0.2.20 a release can be the Rust app, so the newest one is not always Electron.
+tag=v0.2.4
 mkdir -p "$folder"
 gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "Context-mac-$arch.dmg" --dir "$folder"
 ls -l "$folder" >&2

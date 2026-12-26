@@ -116,7 +116,7 @@ export async function compareGrants(ctx: ActionCtx, workspaceId: Id<"workspaces"
     for (const noteId of tokens) {
       const convex: ConvexGrant = await ctx.runQuery(internal.functions.shares.authorizeGrantRead, { userId, workspaceId, noteId });
       if (reader.reviewer) {
-        // The gateway refuses the reserved reviewer before it asks the object (`grantReadRoute.js`): Convex must refuse too.
+        // The reserved reviewer is refused before the object is asked (`fromObject.ts`): Convex must refuse too.
         counts[convex === null ? "reviewer" : "convex-only"] += 1;
         continue;
       }

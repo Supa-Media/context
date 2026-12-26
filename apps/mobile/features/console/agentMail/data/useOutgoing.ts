@@ -3,10 +3,13 @@
  * once or when the device is back online: nobody waits for the server to see their own words (SUPA-292).
  */
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { now as clock } from "../../../observability/timing/queue";
+import { sendClock } from "../../../observability/timing/sendClock";
 import type { MailPorts } from "../ports";
 import { waitingId, waitingThread, withOutgoing } from "./outgoing";
 import { NOT_SENT, type MailState, type MailStore } from "./store";
+import { OFFLINE_AND_FULL } from "./words";
 import type { Outgoing, Sent } from "./types";
 
 const NONE: readonly Outgoing[] = [];
@@ -30,6 +33,10 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
   const outgoing = useSyncExternalStore(outbox?.subscribe ?? never, outbox?.get ?? none, outbox?.get ?? none);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `sides` reads names the people map already holds.
   const state = useMemo(() => withOutgoing(held, outgoing, me, sides), [held, outgoing, me]);
+
+  // How long a message takes to show, and to be saved (docs/decisions/observability/app-timings.md).
+  const [sends] = useState(sendClock);
+  useEffect(() => sends.drew(outgoing), [sends, outgoing]);
 
   const landed = useRef(onLanded);
   landed.current = onLanded;
@@ -65,13 +72,15 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
   const send = async (mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">): Promise<Sent> => {
     const now = () => (mail.thread === null ? store.start(mail.chat, mail.topic, mail.text) : store.reply(mail.thread, mail.text));
     if (outbox === null) return now();
+    const pressed = clock();
     try {
-      const kept = await outbox.add(mail);
+      const kept = await outbox.add(mail, !offline);
+      sends.kept(kept, pressed, !offline);
       return { ok: true, thread: mail.thread ?? waitingThread(kept), chat: mail.chat, at: "" };
     } catch {
       // The device would not keep it, so it goes the way that waits, unless something before it in its thread has not gone.
       const behind = outbox.get().some((each) => each.thread === mail.thread && mail.thread !== null && each.problem === null && each.landed === undefined);
-      return offline || behind ? { ok: false, problem: NOT_SENT } : now();
+      return offline || behind ? { ok: false, problem: offline ? OFFLINE_AND_FULL : NOT_SENT } : now();
     }
   };
   return {
@@ -83,7 +92,7 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
       let last: string | null = null;
       for (const each of outbox === null ? [] : outgoing.filter((mail) => mail.chat === from && mail.problem !== null)) {
         // Kept under the new one before the old one goes, so it is never on neither.
-        last = await outbox!.add({ chat: to, thread: each.thread, topic: each.topic, text: each.text });
+        last = await outbox!.add({ chat: to, thread: each.thread, topic: each.topic, text: each.text }, !offline);
         outbox!.drop(each.id);
       }
       return last === null ? null : waitingThread(last);

@@ -6,8 +6,9 @@ name: Deploy Desktop (build the Linux app)
 # signed or notarised: there is no Gatekeeper to satisfy, so this needs no
 # secret and no environment.
 #
-# The version rule is the Mac job's, restated: `major.minor.<run number>` when
-# publish was requested, the committed version otherwise. The Mac job can still
+# The version is the Mac job's, `major.minor.<run number>`, when publish was
+# requested, and the committed one otherwise: nothing here updates itself, so a
+# build to try needs no number of its own. The Mac job can still
 # decline to publish (unsigned, unnotarised); then nothing here is uploaded, and
 # `deploy-desktop.yml`'s `publish-linux` refuses outright if the two versions
 # differ.

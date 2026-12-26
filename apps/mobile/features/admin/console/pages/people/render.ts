@@ -3,8 +3,8 @@
  * and wording. Every value from the database goes through `esc` (kit) or a helper that does.
  */
 import { S } from "../../state";
-import { face, pencil } from "../../marks";
-import { ic, esc, money, plural, pill, sw, panel, confirmBox, pop } from "../../kit";
+import { face } from "../../marks";
+import { ic, esc, money, plural, pill, sw, panel, confirmBox, pop, pickedIf, waitBox, hash } from "../../kit";
 import {
   CAME_LABEL,
   INVITE_TEXT,
@@ -78,7 +78,7 @@ export function highlight(text: string, query: string): string {
 const hl = (t: string) => highlight(t, S.q);
 
 const tog = (act: string, on: boolean, label: string, v?: string) =>
-  `<button class="tgw" aria-pressed="${on}" data-act="${act}"${v != null ? ` data-v="${v}"` : ""}>${on ? pencil("loop", label) : ""}${label}</button>`;
+  `<button class="tgw" aria-pressed="${on}" data-act="${act}"${v != null ? ` data-v="${v}"` : ""}>${pickedIf(on, label)}</button>`;
 
 function bulkActions(nLet: number, nTell: number, nRm: number): string {
   if (S.confirm === "letin") return confirmBox(`Let ${plural(nLet, "person", "people")} in? Each gets one email or text.`, "Let in", "letin");
@@ -116,8 +116,8 @@ function actCell(r: Row, tv: TexView): string {
 function persCell(r: Row): string {
   const head =
     r.k === "acct"
-      ? `<span class="who">${face(24)}<span style="min-width:0"><span class="nm">${hl(r.name)}</span> <span class="sub">${esc(r.sub)}</span></span></span>`
-      : `<span class="nm">${hl(r.name)}</span>${r.st === "in" && !r.told ? " " + pill("not told", "warn") : ""}${r.why ? `<div class="sub ponly">${hl(r.why)}</div>` : ""}`;
+      ? `<span class="who">${face(24)}<span style="min-width:0"><span class="nm">${pickedIf(S.x === r.id, hl(r.name))}</span> <span class="sub">${esc(r.sub)}</span></span></span>`
+      : `<span class="nm">${pickedIf(S.x === r.id, hl(r.name))}</span>${r.st === "in" && !r.told ? " " + pill("not told", "warn") : ""}${r.why ? `<div class="sub ponly">${hl(r.why)}</div>` : ""}`;
   return `${head}<div class="ponly" style="margin-top:2px">${pill(...STATUS[r.st])}</div>`;
 }
 
@@ -187,7 +187,7 @@ function compact(n: number): string {
 function activityBlock(p: Person): string {
   const a = p.activity;
   const head = `<div class="h">Last 30 days</div>`;
-  if (a === undefined) return `<div class="ppb">${head}<div class="sub">Loading</div></div>`;
+  if (a === undefined) return `<div class="ppb">${head}${hash()}</div>`;
   if (a === null) return `<div class="ppb">${head}<div class="sub">Could not be read</div></div>`;
   const sum = (s: Split | null) => (s === null ? 0 : s.app + s.ai);
   const quiet = a.activeDays === 0 && a.texts === 0 && a.calls === 0 && sum(a.created) + sum(a.edited) + sum(a.read) + (a.tokensIn ?? 0) + (a.tokensOut ?? 0) === 0;
@@ -218,7 +218,7 @@ function linePanel(tv: TexView, texOnCount: number): string {
   let body: string;
   switch (tv.state) {
     case "loading":
-      body = `<div class="sub">Loading</div>`;
+      body = hash();
       break;
     case "not_connected":
       meta = "Tex: Linq not connected";
@@ -253,7 +253,7 @@ function linePanel(tv: TexView, texOnCount: number): string {
 }
 
 function limitsHtml(acct: AiAccount | null | undefined): string {
-  if (acct === undefined) return `<div class="sub">Loading</div>`;
+  if (acct === undefined) return hash();
   if (acct === null || acct.today.length === 0) return `<div class="sub">none</div>`;
   return `<div class="fun">${acct.today
     .map((t) => {
@@ -266,7 +266,7 @@ function limitsHtml(acct: AiAccount | null | undefined): string {
 /** "Check it's you" codes this hour, with Reset while any went out (Dev, 2026-11-28). */
 function codesHtml(p: Person, codes: CodeLimit | undefined): string {
   let line: string;
-  if (codes === undefined) line = `<span class="sub">Loading</span>`;
+  if (codes === undefined) line = hash();
   else if (codes.sent > 0) {
     const more = codes.sent >= codes.limit && codes.resetsAt !== null ? ` · more at ${esc(clock(codes.resetsAt))}` : "";
     line = `<span>${esc(codes.sent)} of ${esc(codes.limit)} sent this hour${more}</span>`;
@@ -304,7 +304,7 @@ export function render(d: PeopleData | undefined, now = Date.now()): string {
     ps === "invited" && people ? `<span class="row sub" style="gap:6px">Friends can invite ${sw(invitesOn, "invon", "x", "Friends can invite")}</span>` : ""
   }<span class="spacer"></span><button class="primary" data-act="addppl">Add people</button></div>`;
 
-  if (!people) return tools + `<div class="pn"><div class="empty">Loading</div></div>`;
+  if (!people) return tools + `<div class="pn">${waitBox()}</div>`;
 
   const adding = S.adding
     ? `<div class="pn" style="padding:12px;display:flex;flex-direction:column;gap:8px"><label class="field">Emails or phones, one per line<textarea id="addbox" placeholder="dana@example.com&#10;+1 555 555 0100"></textarea></label><div class="row"><button class="primary" data-act="addgo">Let them in</button><button class="ghost" data-act="addcancel">Cancel</button><span class="sub">Each gets one email or text.</span></div></div>`
@@ -348,7 +348,7 @@ export function lineBlock(d: PeopleData, p: Person): string {
   const one = p.phone === null ? `<div class="sub">No phone, so no 1:1 with Tex.</div>` : lineRow("Their 1:1 with Tex", dm.has(p.phone), `data-phone="${esc(p.phone)}"`);
   const theirs =
     d.groups === undefined
-      ? `<div class="sub">Loading their group chats…</div>`
+      ? hash()
       : d.groups.groups.length === 0
         ? `<div class="sub">No group chats with Tex.</div>`
         : d.groups.groups.map((g) => lineRow(g.name ?? "A group chat with no name", groups.has(g.groupKey), `data-key="${esc(g.groupKey)}"`)).join("");

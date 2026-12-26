@@ -1,8 +1,9 @@
 /**
  * The apex's public, indexable pages that are not the app: `/sitemap.xml`,
  * the `/shared-ai-memory` page, the `/mcp` page (and `/mcp.md`, the same
- * words as markdown), and the 404 a crawler gets for an address that is
- * neither a page nor an app screen.
+ * words as markdown), the guides under `/guides/` (words in `guides.ts`), and
+ * the 404 a crawler gets for an address that is neither a page nor an app
+ * screen.
  *
  * Served the same to a person and a crawler, from constants, with no
  * upstream.
@@ -16,18 +17,21 @@
 
 import { CLAUDE_CODE_ADD, MCP_ENDPOINT } from "./agentFront";
 import { markdownToHtml } from "./agentDocs";
+import { GUIDE_PAGES, GUIDE_PATHS, guideFor, type GuidePage } from "./guides";
 import { escapeHtml } from "./preview/meta";
 import { faqJsonLd, FREE_ACCOUNT_SENTENCE, type FaqEntry } from "./faq";
 
 export const ORIGIN = "https://context.lc";
 
-export type PublicPageName = "sitemap" | "shared-ai-memory" | "mcp" | "mcp-md";
+export type PublicPageName = "sitemap" | "shared-ai-memory" | "mcp" | "mcp-md" | "guides" | { guide: GuidePage; markdown: boolean };
 
 export const SITEMAP_PATH = "/sitemap.xml";
 export const SHARED_MEMORY_PATH = "/shared-ai-memory";
 /** Where a person or an agent learns the endpoint. Bare `/connect` moves here (`route.ts`). */
 export const MCP_PAGE_PATH = "/mcp";
 export const MCP_MARKDOWN_PATH = "/mcp.md";
+/** The list of search guides. */
+export const GUIDES_PATH = "/guides";
 
 /**
  * Every address in the sitemap: indexable, self-canonical, and served by
@@ -47,13 +51,18 @@ export const SITEMAP_PATHS: readonly string[] = [
   SHARED_MEMORY_PATH,
   MCP_PAGE_PATH,
   MCP_MARKDOWN_PATH,
+  GUIDES_PATH,
+  ...GUIDE_PATHS,
 ];
 
 /** The page a path asks for, or null. Trailing slash folds; query is ignored. */
 export function publicPageFor(pathname: string): PublicPageName | null {
   if (pathname === SITEMAP_PATH) return "sitemap";
   if (pathname === MCP_MARKDOWN_PATH) return "mcp-md";
+  const guide = guideFor(pathname);
+  if (guide !== null) return guide;
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (path === GUIDES_PATH) return "guides";
   return path === SHARED_MEMORY_PATH ? "shared-ai-memory" : path === MCP_PAGE_PATH ? "mcp" : null;
 }
 
@@ -64,9 +73,9 @@ export const SITEMAP_XML =
   `</urlset>\n`;
 
 export const SHARED_MEMORY_TITLE =
-  "Shared AI memory across ChatGPT, Claude, and Cursor, backed by notes you own | Context.LC";
+  "Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC";
 export const SHARED_MEMORY_DESCRIPTION =
-  "Share memory between ChatGPT, Claude, Cursor, and other MCP-compatible clients with Context.LC. " +
+  "Share memory between ChatGPT, Claude, Grok Build (formerly Cursor), and other MCP-compatible clients with Context.LC. " +
   "The same plain Markdown notes stay in files you own.";
 export const SHARED_MEMORY_H1 = "Shared AI memory, backed by notes you own";
 
@@ -81,7 +90,8 @@ export const SHARED_MEMORY_FAQ: readonly FaqEntry[] = [
   {
     question: "Can ChatGPT and Claude share the same memory?",
     answer:
-      `Yes. Connect both to ${MCP_ENDPOINT} and sign in to the same Context account. ` +
+      "Yes, if your ChatGPT plan can add a custom MCP server. OpenAI's help page lists that only for Business and " +
+      `Enterprise/Edu, and an admin or owner may need to add it. Connect both to ${MCP_ENDPOINT} and sign in to the same Context account. ` +
       "Both then read and write the same notes.",
   },
   {
@@ -91,10 +101,10 @@ export const SHARED_MEMORY_FAQ: readonly FaqEntry[] = [
       "so there is no API key to paste.",
   },
   {
-    question: "Does it work with Claude Code and Cursor?",
+    question: "Does it work with Claude Code and Grok Build (formerly Cursor)?",
     answer:
       `Any client that can add a remote MCP server can connect. In Claude Code, run ${CLAUDE_CODE_ADD}, then /mcp to sign in. ` +
-      "In Cursor, add the same server address.",
+      "In Grok Build, add the same server address.",
   },
   {
     question: "Where are my notes stored?",
@@ -109,7 +119,7 @@ export const SHARED_MEMORY_FAQ: readonly FaqEntry[] = [
 /** The page's prose, as markdown. The FAQ section is built from SHARED_MEMORY_FAQ. */
 export const SHARED_MEMORY_MARKDOWN = `# ${SHARED_MEMORY_H1}
 
-Context.LC is shared Markdown notes for people, groups, and the AI tools they use. ChatGPT, Claude, Cursor, and other MCP-compatible clients read and write the same notes, instead of keeping a separate memory inside each assistant.
+Context.LC is shared Markdown notes for people, groups, and the AI tools they use. ChatGPT (on plans that allow custom servers), Claude, Grok Build (formerly Cursor), and other MCP-compatible clients read and write the same notes, instead of keeping a separate memory inside each assistant.
 
 ## How Context gives AI tools shared memory
 
@@ -117,13 +127,13 @@ The memory is plain Markdown notes. An AI client connects over MCP at \`${MCP_EN
 
 ## Share memory between ChatGPT and Claude
 
-Add \`${MCP_ENDPOINT}\` as a custom connector in each client and sign in to the same Context account. A decision saved from one chat is there in the other. The Claude steps are in [Set up Context in Claude](/claude).
+Add \`${MCP_ENDPOINT}\` as a custom connector in each client and sign in to the same Context account. A decision saved from one chat is there in the other. In ChatGPT, OpenAI's help page lists custom servers only for Business and Enterprise/Edu. The Claude steps are in [Set up Context in Claude](/claude).
 
 ## An MCP memory server in files you own
 
 Context is a remote MCP server. The notes behind it are plain Markdown files in storage you own, not rows in a database only one assistant can read. Each client you connect signs in on its own, and one connection reaches every workspace your account belongs to, addressed as \`@name\`.
 
-## Persistent context across Claude Code and Cursor
+## Persistent context across Claude Code and Grok Build (formerly Cursor)
 
 A coding session can read the notes a chat wrote, and save what it decided for the next session. In Claude Code:
 
@@ -131,7 +141,7 @@ A coding session can read the notes a chat wrote, and save what it decided for t
 ${CLAUDE_CODE_ADD}
 \`\`\`
 
-Then run \`/mcp\` and sign in. In Cursor, add the same server address as a remote MCP server.
+Then run \`/mcp\` and sign in. In Grok Build (formerly Cursor), add the same server address as a remote MCP server.
 
 ## What stays true
 
@@ -158,8 +168,6 @@ const SHARED_MEMORY_JSON_LD = {
       "@type": "WebPage",
       "@id": `${SHARED_MEMORY_URL}#webpage`,
       url: SHARED_MEMORY_URL,
-      name: SHARED_MEMORY_TITLE,
-      description: SHARED_MEMORY_DESCRIPTION,
       isPartOf: { "@id": `${ORIGIN}/#website` },
     },
     faqJsonLd(SHARED_MEMORY_FAQ, `${SHARED_MEMORY_URL}#faq`),
@@ -168,7 +176,7 @@ const SHARED_MEMORY_JSON_LD = {
 
 export const MCP_PAGE_TITLE = "Connect to Context.LC over MCP";
 export const MCP_PAGE_DESCRIPTION =
-  `Connect ChatGPT, Claude, Cursor, or another MCP client to Context.LC. MCP endpoint: ${MCP_ENDPOINT}. ` +
+  `Connect ChatGPT, Claude, Grok Build (formerly Cursor), or another MCP client to Context.LC. MCP endpoint: ${MCP_ENDPOINT}. ` +
   "Streamable HTTP, OAuth sign-in, no API key.";
 
 /**
@@ -181,11 +189,11 @@ export const MCP_PAGE_MARKDOWN = `# ${MCP_PAGE_TITLE}
 - Transport: Streamable HTTP
 - Auth: OAuth (no API key)
 
-Guides: [Set up Context in Claude](${ORIGIN}/claude), [Set up Context in Grok Bot](${ORIGIN}/agents), and [Shared AI memory](${ORIGIN}${SHARED_MEMORY_PATH}).
+Guides: [Set up Context in Claude](${ORIGIN}/claude), [Set up Context in Grok Bot](${ORIGIN}/agents), [Shared AI memory](${ORIGIN}${SHARED_MEMORY_PATH}), [Share notes between Claude Code and other AI tools](${ORIGIN}/guides/claude-code), [Connect every AI tool you use](${ORIGIN}/guides/mcp-configuration), and [Stop re-explaining your project](${ORIGIN}/guides/zero-curation).
 
 ## What this is
 
-Context.LC is shared Markdown notes for people, groups, and the AI tools they use. It is a remote MCP server: ChatGPT, Claude, Cursor, and other MCP-compatible clients connect to the endpoint above and read and write the same notes.
+Context.LC is shared Markdown notes for people, groups, and the AI tools they use. It is a remote MCP server: ChatGPT (on plans that allow custom servers), Claude, Grok Build (formerly Cursor), and other MCP-compatible clients connect to the endpoint above and read and write the same notes.
 
 ## Add it to a client
 
@@ -219,8 +227,6 @@ const MCP_PAGE_JSON_LD = {
       "@type": "WebPage",
       "@id": `${MCP_PAGE_URL}#webpage`,
       url: MCP_PAGE_URL,
-      name: MCP_PAGE_TITLE,
-      description: MCP_PAGE_DESCRIPTION,
       isPartOf: { "@id": `${ORIGIN}/#website` },
     },
   ],
@@ -232,6 +238,8 @@ interface PublicHtmlPage {
   url: string;
   markdown: string;
   jsonLd: unknown;
+  /** Styles only this page needs. */
+  css?: string;
 }
 
 /** One public page: its markdown in a head of its own, with its structured data beside it. */
@@ -264,7 +272,7 @@ a{color:#2A45CF}
 code,pre{font-family:ui-monospace,monospace;font-size:.9em}
 pre{padding:12px 14px;background:#F4F0EA;overflow:auto}
 p,li{margin:.4em 0}
-</style>
+${page.css ?? ""}</style>
 </head>
 <body>
 <nav><a href="/">Context.LC</a> · <a href="${MCP_PAGE_PATH}">Connect over MCP</a> · <a href="/claude">Claude guide</a> · <a href="/agents">Grok Bot guide</a> · <a href="${SHARED_MEMORY_PATH}">Shared AI memory</a> · <a href="/llms.txt">llms.txt</a></nav>
@@ -298,6 +306,64 @@ export function renderMcpPageHtml(): string {
   });
 }
 
+/** Below 880 wide, a link's tap area is at least 44px (UI guide, section 5). */
+const GUIDE_CSS =
+  "@media (max-width:879px){nav{display:flex;flex-wrap:wrap;column-gap:20px;font-size:0}" +
+  "nav a{display:flex;align-items:center;min-height:44px;font-size:16px}main a{padding:9px 0}main li > a:only-child{display:block}}\n";
+
+export const GUIDES_TITLE = "Context guides: one set of notes for you, your team and your AI";
+export const GUIDES_DESCRIPTION =
+  "Guides to Context: connect Claude, ChatGPT and other AI tools to one set of shared notes, and stop explaining your project again.";
+
+const GUIDES_URL = `${ORIGIN}${GUIDES_PATH}`;
+
+/** The list at `/guides`: the question each search guide answers, and nothing else. */
+export const GUIDES_MARKDOWN = `# Context guides
+
+${GUIDE_PAGES.map((guide) => `- [${guide.title}](${ORIGIN}${guide.path})`).join("\n")}
+`;
+
+/** `/guides`: an indexable list of the guides. */
+export function renderGuidesIndexHtml(): string {
+  return renderPublicHtml({
+    title: GUIDES_TITLE,
+    description: GUIDES_DESCRIPTION,
+    url: GUIDES_URL,
+    markdown: GUIDES_MARKDOWN,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      "@id": `${GUIDES_URL}#webpage`,
+      url: GUIDES_URL,
+      name: "Context guides",
+      isPartOf: { "@id": `${ORIGIN}/#website` },
+    },
+    css: GUIDE_CSS,
+  });
+}
+
+/** `/guides/<slug>`: the guide's markdown, as an article. */
+export function renderGuidePageHtml(guide: GuidePage): string {
+  const url = `${ORIGIN}${guide.path}`;
+  return renderPublicHtml({
+    title: guide.title,
+    description: guide.description,
+    url,
+    markdown: guide.markdown,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "@id": `${url}#article`,
+      url,
+      mainEntityOfPage: url,
+      headline: guide.title,
+      publisher: { "@type": "Organization", name: "Context.LC", url: ORIGIN },
+      isPartOf: { "@id": `${ORIGIN}/#website` },
+    },
+    css: GUIDE_CSS,
+  });
+}
+
 function cached(body: string | null, type: string, headers: HeadersInit = {}): Response {
   return new Response(body, {
     status: 200,
@@ -316,11 +382,17 @@ export function publicPageResponse(page: PublicPageName, method: string): Respon
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
   const [body, type] =
-    page === "sitemap"
-      ? [SITEMAP_XML, "application/xml; charset=utf-8"]
-      : page === "mcp-md"
-        ? [MCP_PAGE_MARKDOWN, "text/markdown; charset=utf-8"]
-        : [page === "mcp" ? renderMcpPageHtml() : renderSharedMemoryHtml(), "text/html; charset=utf-8"];
+    typeof page === "object"
+      ? page.markdown
+        ? [page.guide.markdown, "text/markdown; charset=utf-8"]
+        : [renderGuidePageHtml(page.guide), "text/html; charset=utf-8"]
+      : page === "sitemap"
+        ? [SITEMAP_XML, "application/xml; charset=utf-8"]
+        : page === "mcp-md"
+          ? [MCP_PAGE_MARKDOWN, "text/markdown; charset=utf-8"]
+          : page === "guides"
+            ? [renderGuidesIndexHtml(), "text/html; charset=utf-8"]
+            : [page === "mcp" ? renderMcpPageHtml() : renderSharedMemoryHtml(), "text/html; charset=utf-8"];
   return cached(method === "HEAD" ? null : body, type);
 }
 

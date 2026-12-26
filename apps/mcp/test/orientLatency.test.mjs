@@ -2,12 +2,15 @@ import test from "node:test";
 import assert from 'node:assert/strict';
 import { botCheckAnswer } from '../src/orient/botCheck.js';
 import { bindBot } from '../src/mail/boundBot.js';
+import { cardRead, noCard } from './cardRead.mjs';
 
 test('flagged check overlaps only its own card read with binding and waits for authorization before inbox', async () => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const seen = [];
   const store = {
+    // Only the earlier card lookup overlaps the two; the card's answer needs the binding first (`mcp.orient-card-answer`).
+    orientCardAnswerOff: true,
     orientParallelBinding: true,
     actor: { name: '@nora' },
     treeFacts: async ({ ask }) => { seen.push(ask); return ask === 'jobs' ? { served: true, jobs: { areas: 'areas' }, roots: [] } : { served: true, props: [] }; },
@@ -33,13 +36,15 @@ test('without the flag the card read waits for binding', async () => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const seen = [];
-  const store = { actor: { name: '@nora' }, treeFacts: async ({ ask }) => { seen.push(ask); return { served: false }; }, objectBots: { check: async () => ({ items: [] }) } };
+  const store = { actor: { name: '@nora' }, treeFacts: cardRead(), objectBots: { check: async () => ({ items: [] }) } };
+  const read = store.treeFacts;
+  store.treeFacts = async (request) => { seen.push(request.ask); return await read(request); };
   const pending = botCheckAnswer(store, 'Forge', null, Date.now(), async () => { await gate; return [{ bot: 'forge', name: 'Forge' }]; });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(seen, []);
   release();
   await pending;
-  assert.ok(seen.includes('jobs'));
+  assert.deepEqual(seen, ['botCard']);
 });
 
 /** One bot's check-ins as separate requests on one grant: each has its own actor, and `world.bots` is what the object holds. */
@@ -53,7 +58,7 @@ function requests({ held, grantId }) {
   const store = () => ({
     ...(held ? { orientHeldBinding: true } : {}),
     actor: { name: '@nora', workspaceId: 'ws-held', grantId },
-    treeFacts: async () => ({ served: false }),
+    treeFacts: noCard,
     objectBots: { check: async () => { world.inbox += 1; return { items: [] }; } },
     objectReading: { client: { mail: { bound, bind: async () => ({ served: true, ok: true }) } }, home: 'object', scope: 'team', names: [], workspaceId: 'ws-held', userId: 'u1' },
   });

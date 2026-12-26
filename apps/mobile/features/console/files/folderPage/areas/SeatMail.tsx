@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Button } from "../../../../design/components/Button";
+import { FieldButton } from "../../../../design/components/FieldButton";
 import { Text } from "../../../../design/components/Text";
 import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
@@ -44,7 +44,7 @@ export function SeatMail({ seat, holder, send, open, quiet = false }: { seat: Ma
           placeholder={`Mail the ${seat.title} seat…`}
           testID="bot-panel-seat-input"
         />
-        <Button label={busy ? "Sending…" : "Send"} kind={quiet ? "quiet" : "primary"} size="sm" style={styles.send} disabled={busy} onPress={() => void go()} testID="bot-panel-seat-send" />
+        <FieldButton label={busy ? "Sending…" : "Send"} kind={quiet ? "quiet" : "primary"} size="sm" disabled={busy} onPress={() => void go()} testID="bot-panel-seat-send" />
       </View>
       {said !== null && "path" in said ? (
         <View style={styles.sent}>
@@ -71,7 +71,6 @@ const makeStyles = (colors: Colors) =>
     box: { gap: space.x2 },
     write: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     field: { flex: 1, minWidth: 0 },
-    send: { alignSelf: "center" },
     sent: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
     muted: { color: colors.muted },
     problem: { color: colors.critText },

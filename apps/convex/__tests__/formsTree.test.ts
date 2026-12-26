@@ -3,12 +3,8 @@
  * inside the form operation, so only its answer names it (`indexChangeOf`).
  */
 
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { RESPONSES, fixture, submit } from "./keyedFixture.forms.helpers";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 test("the response file's new version reaches the Convex tree at once", async () => {
   // Sabotage: drop `form` from `indexChangeOf` and the tree keeps the version

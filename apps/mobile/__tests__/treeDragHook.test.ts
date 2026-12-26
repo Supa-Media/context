@@ -254,6 +254,39 @@ describe("useTreeDrag", () => {
     expect(probe.refused).toEqual([]);
   });
 
+  test("the gap stays open across the middle of a folder, and closes off the list", async () => {
+    const probe = drag();
+    const over = (path: string, at: number | "gap") => act(() => probe.value().dragHandlers!.onDragOver(path, [], at));
+    act(() => probe.value().dragHandlers!.onDragStart("Recipes"));
+    over("Projects", 0.1);
+    over("Projects", 0.5);
+    expect(probe.value().dropTarget).toEqual({ path: "Projects", zone: "into" });
+    expect(probe.value().gap).toEqual({ path: "Projects", zone: "above" });
+    // Between two rows for a moment is not off the list.
+    act(() => probe.value().dragHandlers!.onDragLeave("Projects"));
+    over("Projects", "gap");
+    expect(probe.value().dropTarget).toEqual({ path: "Projects", zone: "above" });
+    await act(async () => void (await new Promise((done) => setTimeout(done, 90))));
+    expect(probe.value().gap).toEqual({ path: "Projects", zone: "above" });
+    // On the next row before off the last, as a browser says it, and then still.
+    over("website", 0.1);
+    act(() => probe.value().dragHandlers!.onDragLeave("Projects"));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 90))));
+    expect(probe.value().gap).toEqual({ path: "website", zone: "above" });
+    act(() => probe.value().dragHandlers!.onDragLeave("website"));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 90))));
+    expect(probe.value().gap).toBeNull();
+  });
+
+  test("dropped on a row that has just moved under the pointer, it lands where it was drawn", () => {
+    const probe = drag();
+    act(() => probe.value().dragHandlers!.onDragStart("Recipes"));
+    act(() => probe.value().dragHandlers!.onDragOver("Projects", [], 0.1));
+    act(() => probe.value().dragHandlers!.onDrop("website", [], 0.5));
+    expect(probe.placed).toEqual([["Recipes", "", ["Capture", "Recipes", "Projects", "website"]]]);
+    expect(probe.moved).toEqual([]);
+  });
+
   test("a folder dropped between its own children is refused out loud", () => {
     const probe = drag();
     act(() => probe.value().dragHandlers!.onDragStart("Projects"));

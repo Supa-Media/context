@@ -339,7 +339,7 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
           <Pressable
             onPress={() => setShowTranscript((open) => !open)}
             accessibilityRole="button"
-            accessibilityState={{ expanded: showTranscript }}
+            accessibilityState={{ expanded: showTranscript }} aria-expanded={showTranscript}
             accessibilityLabel={
               showTranscript ? "Hide the transcript section" : "Show the transcript section"
             }

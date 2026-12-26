@@ -7,6 +7,9 @@
  * leaves nothing standing. A row is taken only for a bot that has a card here, says Context runs it, and is that
  * owner's: the runner names all three, and none is believed without the card.
  *
+ * A bot on a computer has no runner Worker to say this. Its queue is in this same object (`botRunner/machineRun.js`), and
+ * says when a run starts, goes on and ends (`atComputer`), into the same row, so a read costs what it did.
+ *
  * What a reader gets is decided when it is read (`signOf`): whoever may see the card gets the word and the model; only
  * the bot's own person gets why; and a thread it is on goes only to someone who may read that thread's note, with
  * nothing said of the ones left out.
@@ -15,13 +18,20 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botSigns from "../../../../packages/shared/src/botSign.cjs";
+import { lostOn, serveTexBots } from "./texGiven.js";
 
 const { cardMailName, cardOwner } = botFolders;
-const { runsOnCloudflare } = botRunner;
+const { runsOnCloudflare, runsOnComputer } = botRunner;
 const { botSign, readHealth, readWork } = botSigns;
 
 export const BOT_STATE_OP = "ws.bots.signal";
+/** How long one word about a run on a computer stands, and an unanswered thread is said to have stopped: as the cloud runner's do. */
+export const AT_COMPUTER_KEPT_MS = 12 * 60_000;
+export const STOPPED_KEPT_MS = 24 * 60 * 60_000;
+/** The calls about a bot on Tex's system, beside the ones about how a bot is doing (`serve.js`). */
+export { serveTexBots };
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bot_states (bot TEXT PRIMARY KEY, health TEXT, work TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL)";
+const MAX_WORK = 20;
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -36,6 +46,15 @@ export function botStates(store, { now = Date.now } = {}) {
     for (const listener of listeners) listener(what);
   };
   const rowOf = (bot) => all(sql.exec("SELECT health, work FROM ws_bot_states WHERE bot = ?", bot))[0] ?? null;
+  const write = (bot, health, work) => {
+    sql.exec("INSERT INTO ws_bot_states (bot, health, work, at) VALUES (?, ?, ?, ?) ON CONFLICT (bot) DO UPDATE SET health = excluded.health, work = excluded.work, at = excluded.at", bot, health, work, now());
+    tell({ bot });
+  };
+  /** Work as it is kept: by the note's id, so a moved note's sign goes with it. */
+  const placed = (work) => work.flatMap(({ note, thread, ...rest }) => {
+    const noteId = NOTE_KEY.exec(rows.byPath(note)?.storageKey ?? "")?.[1];
+    return noteId === undefined ? [] : [{ noteId, thread: `${noteId}:${thread}`, ...rest }];
+  });
   const lastCheck = (bot) => store.areaRoutines?.inbox?.lastCheck?.(bot) ?? null;
 
   return {
@@ -48,17 +67,34 @@ export function botStates(store, { now = Date.now } = {}) {
       const name = cardMailName(card);
       const held = rowOf(name);
       const said = health === undefined ? (held?.health ?? null) : JSON.stringify(readHealth(health));
-      const doing = work === undefined ? (held?.work ?? "[]") : JSON.stringify((readWork(work) ?? []).flatMap(({ note, thread, ...rest }) => {
-        const noteId = NOTE_KEY.exec(rows.byPath(note)?.storageKey ?? "")?.[1];
-        return noteId === undefined ? [] : [{ noteId, thread: `${noteId}:${thread}`, ...rest }];
-      }));
-      sql.exec("INSERT INTO ws_bot_states (bot, health, work, at) VALUES (?, ?, ?, ?) ON CONFLICT (bot) DO UPDATE SET health = excluded.health, work = excluded.work, at = excluded.at", name, said, doing, now());
-      tell({ bot: name });
+      const doing = work === undefined ? (held?.work ?? "[]") : JSON.stringify(placed(readWork(work) ?? []));
+      write(name, said, doing);
+      return true;
+    },
+
+    /**
+     * A bot's run on a computer: `since` when it started and the `on` threads it is for, or `since` null once it is
+     * over, with the threads it left `stopped`. False for a bot whose card is not a computer's: another says how it is.
+     */
+    atComputer({ bot, since = null, on = [], stopped = [] }) {
+      const card = store.areaRoutines?.bots?.cardOfMail?.(bot) ?? null;
+      if (card === null || !runsOnComputer(card.props)) return false;
+      const name = cardMailName(card);
+      const at = now();
+      const work = placed(since === null
+        ? stopped.map((each) => ({ ...each, how: "stopped", since: at, until: at + STOPPED_KEPT_MS }))
+        : on.map((each) => ({ ...each, how: "run", since, until: at + AT_COMPUTER_KEPT_MS })));
+      // What earlier runs left stays until a run takes that thread up.
+      const before = JSON.parse(rowOf(name)?.work ?? "[]").filter((each) => each.how === "stopped" && each.until > at && !work.some((one) => one.thread === each.thread));
+      write(name, JSON.stringify(readHealth({ running: since === null ? null : { until: at + AT_COMPUTER_KEPT_MS } })), JSON.stringify([...work, ...before].slice(0, MAX_WORK)));
       return true;
     },
 
     /** A bot's card was saved: its pause, limit or model may be another now. */
     cardSaved: (path) => tell({ path }),
+
+    /** Something else said of the bot changed (`texGiven.js`): its sign is looked at again. */
+    changed: (path) => tell({ path }),
 
     /** The sign of the bot `card` is for one person, judged by `judge`; null where they may not see the card. */
     signOf(card, { judge, handles }) {
@@ -68,8 +104,11 @@ export function botStates(store, { now = Date.now } = {}) {
       const held = rowOf(bot);
       const owner = plain(cardOwner(card));
       const mine = owner !== "" && handles.some((handle) => plain(handle) === owner);
-      const sign = botSign({ props: card.props, health: readHealth(JSON.parse(held?.health ?? "null")), checkedAt: lastCheck(bot), mine, now: at });
-      if (!runsOnCloudflare(card.props)) return sign;
+      const said = botSign({ props: card.props, health: readHealth(JSON.parse(held?.health ?? "null")), checkedAt: lastCheck(bot), mine, now: at });
+      // A run on Tex's system that a restart ended part way, which nothing will finish by itself.
+      const lost = said.word === undefined ? lostOn(store, card, at) : null;
+      const sign = lost === null ? said : { ...said, word: "stopped", ...(mine ? { why: { kind: "stopped", since: lost.since } } : {}), until: lost.until };
+      if (!runsOnCloudflare(card.props) && !runsOnComputer(card.props)) return sign;
       const work = JSON.parse(held?.work ?? "[]").filter((each) => {
         const row = each.until > at ? rows.byNoteId(each.noteId) : null;
         return row !== null && row !== undefined && judge.sees(row) === true;

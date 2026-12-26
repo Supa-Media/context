@@ -50,6 +50,7 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { MAX_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT, FRAME_PATH, READY_TIMEOUT_MS, hasHung, newMockId, readFrameMessage, renderMessage, themeMessage } from "./bridge";
 import { initialMode, type MockDevice } from "./device";
+import { HtmlPreviewWidget } from "../livePreview/htmlPreview";
 import { mockTheme, onMockTheme, type MockHost } from "./host";
 import { pageHash, pinsKey, type PinView } from "./pinModel";
 import { FullScreen } from "./fullscreen";
@@ -343,6 +344,31 @@ function gapElement(path: string): HTMLElement {
   const gap = element("div", "cm-lp-mock-gap");
   gap.append(document.createTextNode("Embed not found: "), element("span", "cm-lp-mock-gap-name", path));
   return gap;
+}
+
+/** A `![[name.html]]` in a note whose mocks are drawn still (`received.ts`): the file, as the script-free preview. */
+export class StillMockWidget extends WidgetType {
+  constructor(
+    private readonly path: string,
+    private readonly host: MockHost,
+  ) {
+    super();
+  }
+  eq(other: StillMockWidget): boolean {
+    return other.path === this.path && other.host.origin === this.host.origin;
+  }
+  toDOM(): HTMLElement {
+    const block = element("div", "cm-lp-mock-block");
+    block.append(element("div", "cm-lp-mock-loading", "Loading…"));
+    void this.host.read(this.path).then((html) => {
+      block.replaceChildren(html === null ? gapElement(this.path) : new HtmlPreviewWidget(html).toDOM());
+      EditorView.findFromDOM(block)?.requestMeasure();
+    });
+    return block;
+  }
+  ignoreEvent(): boolean {
+    return false;
+  }
 }
 
 /** A `![[name.html]]` that cannot be drawn here: named, so the gap explains itself. */

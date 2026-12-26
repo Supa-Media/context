@@ -48,6 +48,11 @@ export interface OwnedSession {
    */
   cleared?: boolean;
   charged: boolean;
+  /**
+   * The payment whose card is typed on this browser's page, by the id the caller sent (`./payment.ts`). Set before any
+   * part of a card is typed and gone only with this record, so it outlives a caller that stopped half way.
+   */
+  payment?: string;
   /** The effective caps the session started under, so its spend warns against them when the idle alarm stops it. */
   caps?: BrowserUseCaps;
 }
@@ -172,8 +177,22 @@ export class BrowseLedger {
 
   async remember(owner: string, session: OwnedSession): Promise<void> {
     const sessions = (await this.kv.get<Record<string, OwnedSession>>("sessions")) ?? {};
-    sessions[owner] = session;
+    const kept = sessions[owner];
+    // The same browser written back by a call that read it earlier keeps its payment.
+    const payment = kept?.id === session.id ? kept.payment : undefined;
+    sessions[owner] = payment === undefined ? session : { ...session, payment };
     await this.kv.put("sessions", sessions);
+  }
+
+  /** Gives the owner's running browser to one payment. False when it is another browser now, or another payment's. */
+  async claimPayment(owner: string, id: string, payment: string): Promise<boolean> {
+    const sessions = (await this.kv.get<Record<string, OwnedSession>>("sessions")) ?? {};
+    const session = sessions[owner];
+    if (!session || session.id !== id || session.charged) return false;
+    if (session.payment !== undefined) return session.payment === payment;
+    sessions[owner] = { ...session, payment };
+    await this.kv.put("sessions", sessions);
+    return true;
   }
 
   async recall(owner: string): Promise<OwnedSession | null> {
@@ -203,6 +222,7 @@ export interface LedgerStub {
   remember(owner: string, session: OwnedSession): Promise<void>;
   recall(owner: string): Promise<OwnedSession | null>;
   forget(owner: string): Promise<void>;
+  claimPayment(owner: string, id: string, payment: string): Promise<boolean>;
 }
 
 export interface LedgerEnv {

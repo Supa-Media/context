@@ -24,6 +24,7 @@ import { botFolderMail, isBotPair, mergeMail } from "../mail/botPairs.js";
 import { isGroupNote } from "../mail/botGroups.js";
 import { isAreaMailNote } from "../mail/areaMail.js";
 import { obligationId } from "./obligations.js";
+import { hasTable } from "./hasTable.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const noteIdOf = (key) => /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1] ?? null;
@@ -37,10 +38,6 @@ const BY_ID = [
   { table: "ws_position_mail", id: ["note_id"] },
   { table: "ws_mail_refs", id: ["note_id"] },
 ];
-
-function tableHas(sql, table) {
-  return all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table)).length > 0;
-}
 
 function columnsOf(sql, table) {
   return all(sql.exec(`SELECT name FROM pragma_table_info('${table}')`)).map((row) => row.name);
@@ -65,11 +62,11 @@ const THREAD_COLUMNS = ["thread_key", "thread"];
  * With `threads`, only rows of those threads move, and a table that names no thread moves only with `rest` (the note's
  * own pair takes what is not any one thread's).
  */
-function moveRows(sql, oldId, oldPath, newId, newPath, { threads = null, rest = true } = {}) {
+export function moveRows(sql, oldId, oldPath, newId, newPath, { threads = null, rest = true } = {}) {
   let moved = 0;
   const only = Array.isArray(threads) ? threads : null;
   for (const { table, id, path } of BY_ID) {
-    if (!tableHas(sql, table)) continue;
+    if (!hasTable(sql, table)) continue;
     const columns = columnsOf(sql, table);
     const threadColumn = THREAD_COLUMNS.find((each) => columns.includes(each)) ?? null;
     if (only !== null && threadColumn === null && !rest) continue;
@@ -88,7 +85,7 @@ function moveRows(sql, oldId, oldPath, newId, newPath, { threads = null, rest = 
       }
     }
   }
-  if (tableHas(sql, "ws_mail_urgency")) {
+  if (hasTable(sql, "ws_mail_urgency")) {
     const pick = only !== null ? ` AND thread IN (${only.map(() => "?").join(", ") || "NULL"})` : "";
     const picked = only ?? [];
     const n = all(sql.exec(`SELECT COUNT(*) AS n FROM ws_mail_urgency WHERE path = ?${pick}`, oldPath, ...picked))[0]?.n ?? 0;
@@ -99,7 +96,7 @@ function moveRows(sql, oldId, oldPath, newId, newPath, { threads = null, rest = 
     }
   }
   // An obligation's id names its note (`obligationId`), and its receipt names the obligation: both move together.
-  if (tableHas(sql, "ws_obligations")) {
+  if (hasTable(sql, "ws_obligations")) {
     for (const row of all(sql.exec("SELECT * FROM ws_obligations WHERE note_id = ?", oldId))) {
       if (only !== null && !only.includes(row.thread)) continue;
       const id = obligationId(row.source, newId, row.thread, row.owed_by);
@@ -108,7 +105,7 @@ function moveRows(sql, oldId, oldPath, newId, newPath, { threads = null, rest = 
         continue;
       }
       sql.exec("UPDATE ws_obligations SET id = ?, note_id = ? WHERE id = ?", id, newId, row.id);
-      if (tableHas(sql, "ws_obligation_receipts")) sql.exec("UPDATE ws_obligation_receipts SET obligation = ? WHERE obligation = ?", id, row.id);
+      if (hasTable(sql, "ws_obligation_receipts")) sql.exec("UPDATE ws_obligation_receipts SET obligation = ? WHERE obligation = ?", id, row.id);
       moved += 1;
     }
   }

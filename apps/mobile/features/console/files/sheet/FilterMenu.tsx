@@ -22,7 +22,7 @@ import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { Popover, type Anchor } from "./Popover";
+import { Popover, type Anchor } from "../../../design/components/Popover";
 import {
   distinctValues,
   filterOpsFor,
@@ -204,7 +204,7 @@ export function FilterMenu({
   }
 
   return (
-    <Popover anchor={anchor} width={phone ? 340 : 264} maxHeight={380} onDismiss={onClose} testID="sheet-filter-menu">
+    <Popover name="Filter" anchor={anchor} width={phone ? 340 : 264} maxHeight={380} onDismiss={onClose} testID="sheet-filter-menu">
       <View style={styles.body}>{body}</View>
     </Popover>
   );

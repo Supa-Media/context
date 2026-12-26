@@ -67,7 +67,8 @@ function mount({
   draft = "",
   path = "projects/cafe/untitled-2026-10-14.md",
   folderLists,
-}: { width?: number; canEdit?: boolean; draft?: string; path?: string; folderLists?: FolderListSource } = {}) {
+  madeHere = false,
+}: { madeHere?: boolean; width?: number; canEdit?: boolean; draft?: string; path?: string; folderLists?: FolderListSource } = {}) {
   const changes: string[] = [];
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 956, configurable: true });
@@ -80,7 +81,7 @@ function mount({
     act(() => root.unmount());
     container.remove();
   });
-  let state: EditorState = { ...emptyEditor, status: "clean", path, baseline: draft, draft };
+  let state: EditorState = { ...emptyEditor, status: "clean", path, baseline: draft, draft, ...(madeHere ? { madeHere: true as const } : {}) };
   const render = () =>
     root.render(
       createElement(NoteEditor, {
@@ -173,6 +174,33 @@ describe("a new note", () => {
   });
 });
 
+/*
+  M10 (SUPA-343): on a phone the line has nothing on it in a new note, and its
+  height was a hole between the title and the first line.
+
+  SABOTAGE: `keepsRoom` always true fails the first test; always false on a
+  phone fails the second.
+*/
+describe("the line's room when it is empty, on a phone", () => {
+  test("none on a note just made, until it has something to say", async () => {
+    const app = mount({ width: 390, madeHere: true, draft: "# \n\n" });
+    expect(app.host()).not.toBeNull();
+    // What the editor's own sheet looks for to take the box's padding away.
+    expect(app.host()!.matches(":empty")).toBe(true);
+    act(() => askAddProperty());
+    expect(app.anywhere("note-properties-adding")).not.toBeNull();
+  });
+
+  test("kept on any other note, where who changed it last can still arrive", () => {
+    const app = mount({ width: 390, draft: "# Plan\n\nTwo quotes.\n" });
+    expect(app.host()!.matches(":empty")).toBe(false);
+  });
+
+  test("and a new note on a wide screen still offers Add a property", () => {
+    expect(mount({ madeHere: true, draft: "# \n\n" }).chip("note-chip-more")).not.toBeNull();
+  });
+});
+
 describe("a note with properties", () => {
   const TASK = "---\nupdated: 2026-10-01\nstatus: to do\npriority: p0\n---\n\n# Order the machine\n\nTwo quotes.\n";
 
@@ -231,6 +259,65 @@ describe("a note with properties", () => {
     expect(app.chip("note-chip-status")!.textContent).toContain("To do");
     expect(app.chip("note-chip-status")!.getAttribute("role")).not.toBe("button");
     expect(app.chip("note-chip-more")).toBeNull();
+  });
+});
+
+// The menu dismisses itself after a choice, which took the box the choice had just opened with it (#1657).
+describe("a choice that opens a box", () => {
+  const DUE = "---\nstatus: to do\ndue: 2026-10-15\n---\n\n# Order the machine\n";
+
+  test("Pick a date… opens the date box, and the menu is gone", async () => {
+    const app = mount({ draft: DUE });
+    await app.press(app.chip("note-chip-due"));
+    await app.press(app.anywhere("menu-item-pick:due"));
+    expect(app.anywhere("menu-root")).toBeNull();
+    expect(app.anywhere("quick-add-due-panel")).not.toBeNull();
+    expect(app.changes).toEqual([]);
+  });
+
+  test("Escape, or a saved day, gives the focus back to the date", async () => {
+    const app = mount({ draft: DUE });
+    document.body.appendChild(app.host()!);
+    const open = async () => {
+      await app.press(app.chip("note-chip-due"));
+      await app.press(app.anywhere("menu-item-pick:due"));
+      return app.anywhere("quick-add-due-field") as HTMLInputElement;
+    };
+    const key = (field: HTMLElement, name: string) => act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+    key(await open(), "Escape");
+    expect(app.anywhere("quick-add-due-panel")).toBeNull();
+    expect(document.activeElement).toBe(app.chip("note-chip-due"));
+    const field = await open();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "2026-11-03");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    key(field, "Enter");
+    expect(app.latest()).toContain("due: 2026-11-03");
+    expect(document.activeElement).toBe(app.chip("note-chip-due"));
+  });
+
+  test("Tags, under Add a property, opens the tag box", async () => {
+    const app = mount();
+    await add(app, "tags");
+    expect(app.anywhere("menu-root")).toBeNull();
+    expect(app.anywhere("quick-add-tag-panel")).not.toBeNull();
+  });
+
+  test("Owner, under Add a property, opens the people list", async () => {
+    const app = mount({ folderLists: { load: async () => null, searchOwners: async () => ({ people: [], agents: [], truncated: false }) } });
+    await add(app, "owner");
+    expect(app.anywhere("owner-picker")).not.toBeNull();
+  });
+
+  test("a press outside still closes the menu", async () => {
+    const app = mount({ draft: DUE });
+    await app.press(app.chip("note-chip-due"));
+    expect(app.anywhere("menu-root")).not.toBeNull();
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(app.anywhere("menu-root")).toBeNull();
   });
 });
 

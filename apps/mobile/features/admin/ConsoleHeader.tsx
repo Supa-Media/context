@@ -10,8 +10,9 @@
  */
 
 import { ViewSwitch } from "../design/components/ViewSwitch";
-import { Pressable, StyleSheet, View } from "react-native";
-import { SideScroll, Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
+import { useRef } from "react";
+import { StyleSheet, View, type ScrollView } from "react-native";
+import { SideScroll, Text, leading, space, useThemedStyles } from "../design";
 import { pointerType, touchType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
 import { ADMIN_TABS, WINDOW_CHOICES, type AdminTab } from "./report";
@@ -41,36 +42,30 @@ export function ConsoleHeader({
   const styles = useThemedStyles(makeStyles);
   const compact = useCompact();
   const windowed = isWindowed(tab);
+  const row = useRef<ScrollView>(null);
 
-  const tabs = ADMIN_TABS.map((entry) => {
-    const on = entry.key === tab;
-    return (
-      <Pressable
-        key={entry.key}
-        role="tab"
-        aria-selected={on}
-        accessibilityLabel={
-          entry.key === "credentials" && unsetCount > 0
-            ? `${entry.label}, ${unsetCount} not set`
-            : entry.label
-        }
-        onPress={() => onTab(entry.key)}
-        style={styles.tab}
-        testID={`admin-tab-${entry.key}`}
-      >
-        <Text style={[styles.tabLabel, compact && styles.tabLabelCompact, on && styles.tabOn]}>
-          {entry.label}
-        </Text>
-        {entry.key === "credentials" && unsetCount > 0 ? (
-          // The count is words after the label, as the view switch draws one: no bubble, no tint (rubric: no pills or badges).
-          <Text style={[styles.tabLabel, compact && styles.tabLabelCompact, styles.countText]} testID="admin-credentials-count">
-            {unsetCount}
-          </Text>
-        ) : null}
-        {on ? <View style={styles.marker} /> : null}
-      </Pressable>
-    );
-  });
+  const tabs = (
+    <ViewSwitch
+      options={ADMIN_TABS.map((entry) => {
+        const unset = entry.key === "credentials" && unsetCount > 0 ? unsetCount : null;
+        return {
+          value: entry.key,
+          label: entry.label,
+          count: unset,
+          ...(unset === null ? {} : { accessibilityLabel: `${entry.label}, ${unset} not set` }),
+        };
+      })}
+      value={tab}
+      onChange={onTab}
+      label="Staff console"
+      wrap={!compact}
+      style={styles.words}
+      minOptionHeight={compact ? 44 : 36}
+      labelSize={compact ? pointerType.lede : undefined}
+      onChosenLayout={compact ? (x) => row.current?.scrollTo({ x: Math.max(0, x - space.x8), animated: false }) : undefined}
+      optionTestID={(key) => `admin-tab-${key}`}
+    />
+  );
 
   return (
     <View>
@@ -91,17 +86,11 @@ export function ConsoleHeader({
         {windowed && !compact ? <WindowPicker days={days} onDays={onDays} /> : null}
       </View>
       {compact ? (
-        <SideScroll
-          style={[styles.tabs, styles.tabsCompact]}
-          contentContainerStyle={styles.tabsCompactContent}
-          role="tablist"
-        >
+        <SideScroll ref={row} style={styles.tabsCompact} contentContainerStyle={styles.tabsCompactContent}>
           {tabs}
         </SideScroll>
       ) : (
-        <View style={[styles.tabs, styles.tabsRow]} role="tablist">
-          {tabs}
-        </View>
+        <View style={styles.tabs}>{tabs}</View>
       )}
       {windowed && compact ? (
         <View style={styles.windowRow}>
@@ -135,7 +124,7 @@ export function WindowPicker({
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
     top: {
       flexDirection: "row",
@@ -150,35 +139,10 @@ const makeStyles = (colors: Colors) =>
     },
     subCompact: { fontSize: pointerType.lede, lineHeight: leading(pointerType.lede, 1.5) },
 
-    tabs: { borderBottomWidth: 1, borderBottomColor: colors.line },
-    tabsRow: { flexDirection: "row", gap: 22, marginTop: 18 },
+    tabs: { marginTop: 18 },
+    words: { columnGap: 18 },
     tabsCompact: { marginTop: space.x3, marginHorizontal: -space.x4, flexGrow: 0 },
-    tabsCompactContent: { gap: 20, paddingHorizontal: space.x4 },
-    tab: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      paddingTop: 10,
-      paddingBottom: 11,
-    },
-    tabLabel: {
-      fontSize: pointerType.ui,
-      lineHeight: leading(pointerType.ui, 1.55),
-      fontWeight: "500",
-      color: colors.muted,
-    },
-    tabLabelCompact: { fontSize: pointerType.lede, lineHeight: leading(pointerType.lede, 1.5) },
-    tabOn: { color: colors.text },
-    marker: {
-      position: "absolute",
-      left: 0,
-      right: 0,
-      bottom: -1,
-      height: 2,
-      borderRadius: radii.pill,
-      backgroundColor: colors.accent,
-    },
-    countText: { color: colors.muted, fontVariant: ["tabular-nums"] },
+    tabsCompactContent: { paddingHorizontal: space.x4 },
 
     windowRow: { marginTop: space.x4, flexDirection: "row" },
   });

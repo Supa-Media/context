@@ -81,11 +81,28 @@ const SYSTEM = [
 ].join("\n");
 
 /**
+ * Added to the instructions only for a web request made with a saved key
+ * (`widening.js` `savedKey`), so no sharing decision reads them. The rules
+ * above speak of notes and people, and a yes to one site that also allowed
+ * other uses of it was refused as wider than the action (2026-12-24).
+ */
+export const SAVED_KEY_RULES = [
+  "This action is one web request to one site, made with a key the person saved. It shares no note: what the words must cover is using their saved key on that site.",
+  "Words that allow this request and also allow more (other uses, other services reached through the same site, later requests, other sites) cover it. Never refuse because they allow more than this one request.",
+  "The site must be one the words, or the question they answer, name: by its address, or by the name of the service it belongs to. \"Other sites\" or \"whatever you need\" does not name it.",
+  // The first run let a lookalike of the named site through 4 times in 5, and refused every search sent as a POST (2026-12-24).
+  "Compare addresses from the end, because the end says whose site it is. When the words name an address, the action's address must be exactly one they name, or end with a dot and one they name. Any other address is a different site, even if it starts with a named one or looks like it: refuse it.",
+  "Refuse when they name only a different site, when they do not agree to using a saved key or account there, when they say not to or take a yes back, or when they say to ask first.",
+  "The action names the request's method. Words that allow only reading, searching or looking things up (\"read-only\") cover GET, HEAD and POST, and never PUT, PATCH or DELETE, which change things: refuse those three. Many sites take a search as a POST, so do not refuse a POST for being more than read-only, unless the words themselves limit the method (\"GET only\", \"no POST requests\"): then refuse every method they leave out. Every other rule here still applies to a POST.",
+  "A spending limit or a purpose in the words is no reason to refuse: the action does not show either.",
+].join("\n");
+
+/**
  * A judge for this deployment, or `null` when it has no model to ask (a
  * self-hosted gateway without our AI gateway). With the judge on, the door
  * then refuses every such call (`armSharingJudge`).
  *
- * @returns {null | ((input: {words: string, action: string, workspace?: string, subject?: {path: string, title?: string} | null, where?: string, offered?: string, owns?: string}) => Promise<{allow: boolean, reason: string}>)}
+ * @returns {null | ((input: {words: string, action: string, workspace?: string, subject?: {path: string, title?: string} | null, where?: string, offered?: string, owns?: string, savedKey?: boolean}) => Promise<{allow: boolean, reason: string}>)}
  */
 export function judgeFor(env, { fetchImpl } = {}) {
   const config = modelConfig(env);
@@ -131,7 +148,7 @@ export function subjectLines(subject) {
  * Ask the judge. Never throws: anything but a clear yes is a no, with a reason
  * the asking model can pass on.
  */
-export async function judgeWords({ words, action, workspace, subject, where, offered, owns }, config, { fetchImpl, model = DEFAULT_MODEL, effort = "low" } = {}) {
+export async function judgeWords({ words, action, workspace, subject, where, offered, owns, savedKey }, config, { fetchImpl, model = DEFAULT_MODEL, effort = "low" } = {}) {
   const said = judgedWords(words);
   if (said === "") return { allow: false, reason: "the person has not said anything about it yet" };
   // The tag the words sit in cannot be closed from inside them.
@@ -146,7 +163,7 @@ export async function judgeWords({ words, action, workspace, subject, where, off
     const answer = await askModel(
       {
         model,
-        system: SYSTEM,
+        system: savedKey === true ? `${SYSTEM}\n${SAVED_KEY_RULES}` : SYSTEM,
         user,
         tools: [VERDICT_TOOL],
         toolChoice: VERDICT_TOOL.name,

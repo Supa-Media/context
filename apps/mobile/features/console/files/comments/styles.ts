@@ -14,6 +14,7 @@
 
 import type { Colors } from "../../../design/theme";
 import { radii } from "../../../design/tokens/radii";
+import { motion } from "../../../design/tokens/motion";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
 /** The colours comments are drawn in. */
@@ -59,7 +60,7 @@ function marginStyles(colors: CommentPalette): string {
   cursor: pointer;
 }
 .cm-lp-root .cm-cmt-hl-resolved { background: transparent; border-bottom: 2px dotted ${colors.warn}; }
-.cm-lp-root .cm-cmt-hl { transition: background-color 120ms ease; }
+.cm-lp-root .cm-cmt-hl { transition: background-color ${motion.quickMs}ms ${motion.ease}; }
 .cm-cmt-msg { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; }
 .cm-cmt-av {
   width: 22px; height: 22px; border-radius: 50%;

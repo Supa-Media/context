@@ -33,12 +33,9 @@ key:
   read-only rule moved a row lower: the sheet draws no Note, Drawing or Folder
   without `canEdit`, and `canCreateAnything` hides the key only when the sheet
   would have no rows at all.
-- **The width argument gets easier, not harder.** Seven targets plus the rule
-  needed 309pt and spent the pill's padding and part of the sliver at 375 and
-  below. Six need less, and `bottomRowWidth.test.ts` keeps the seven-key solve as
-  a probe of `BottomBar` — the shape the geometry must survive if a destination
-  is ever added back — separately from `CONSOLE_KEYS`, which is what the product
-  draws.
+- **The row of keys and its width solver are gone** (2026-12-24): the console's
+  bottom row has been a search field and the new-note button since 2026-09-30,
+  and nothing drew the old key bar any more.
 
 **The tests that fail if it is reversed**: `is six keys, ending at Save, with no
 separator and no microphone` in `apps/mobile/__tests__/bottomRowWidth.test.ts`,

@@ -1,3 +1,4 @@
+import { waitBox } from "../features/admin/console/marks";
 import { beforeEach, describe, expect, it } from "@jest/globals";
 /**
  * The People page's model, HTML and props against the artifact's (`staff-console.html`, `P.people`).
@@ -208,7 +209,7 @@ describe("render", () => {
 
   it("shows a loading placeholder before the list arrives", () => {
     const html = render(undefined);
-    expect(html).toContain('<div class="empty">Loading</div>');
+    expect(html).toContain(waitBox());
     expect(html).toContain('<button class="primary" data-act="addppl">Add people</button>');
   });
 

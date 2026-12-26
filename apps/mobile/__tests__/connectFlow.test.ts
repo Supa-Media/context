@@ -120,7 +120,7 @@ describe("the callback", () => {
 describe("the messages", () => {
   test("a connected team names itself and points back to Tex", () => {
     expect(callbackMessage({ kind: "connected", teamName: "Acme" })).toEqual({
-      headline: "Acme is connected.",
+      headline: "Acme is connected",
       body: "Go back to your texts with Tex.",
     });
   });
@@ -161,9 +161,8 @@ describe("the link page copy", () => {
   test("a ready link names the provider and what Tex may do in it", () => {
     const copy = connectLinkCopy({ providerName: "Slack", connectedTeams: [], available: true });
     expect(copy.title).toBe("Connect Slack to Tex");
-    expect(copy.line).toBe(
-      "Tex will be able to read and act in Slack as you. Anything it posts or changes waits for your yes.",
-    );
+    expect(copy.reads).toBe("Tex can read and act in Slack as you");
+    expect(copy.asks).toBe("It asks before it posts or changes anything");
     expect(copy.already).toBeNull();
     expect(copy.unavailableLine).toBeNull();
     expect(copy.button).toBe("Continue to Slack");
@@ -171,12 +170,12 @@ describe("the link page copy", () => {
 
   test("the teams already connected are listed", () => {
     const copy = connectLinkCopy({ providerName: "Slack", connectedTeams: ["Acme", "Lab"], available: true });
-    expect(copy.already).toBe("Already connected: Acme, Lab");
+    expect(copy.already).toBe("Acme, Lab");
   });
 
   test("a provider with no client on this deployment says so, with no button", () => {
     const copy = connectLinkCopy({ providerName: "Slack", connectedTeams: [], available: false });
-    expect(copy.unavailableLine).toBe("Slack isn't set up on Context yet.");
+    expect(copy.unavailableLine).toBe("Slack isn't set up on Context yet");
     expect(copy.button).toBeNull();
   });
 });

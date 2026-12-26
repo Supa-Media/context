@@ -4,7 +4,7 @@ import { currentEpoch } from "./epoch";
 import { readIndex } from "./mirror";
 import { searchMirror, type DeviceSearchAnswer } from "./mirrorSearch";
 import { useMirrorStatuses } from "./mirrorStatus";
-import { openMirrorStore } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 import type { BlendedDeviceSearch } from "../console/search/useBlendedSearch";
 import { visibilityTierForRole } from "../console/visibility";
 
@@ -33,7 +33,7 @@ export function useDeviceSearch(
   return useMemo(() => {
     if (workspaceId === null || tier === "unknown") return null;
     return async (query: string) => {
-      const store = await openMirrorStore();
+      const store = await openSavedCopies();
       if (store === null) return null;
       return searchMirror(store, tier, workspaceId, query);
     };
@@ -66,7 +66,7 @@ export function useMirrorPaths(
     let cancelled = false;
     const epoch = currentEpoch();
     void (async () => {
-      const store = await openMirrorStore();
+      const store = await openSavedCopies();
       if (store === null) return;
       const index = await readIndex(store, tier, workspaceId);
       // A sign-out while this was reading: the names belong to a session that is over.
@@ -110,7 +110,7 @@ export function useBlendedDeviceSearch(
       statuses,
       search: async ({ workspaceId, role }, query) => {
         const tier = visibilityTierForRole(role);
-        const store = await openMirrorStore();
+        const store = await openSavedCopies();
         if (store === null) return null;
         if (tier === "unknown") {
           // No clearance, no copy: `useMirrorSync` never files one for it.

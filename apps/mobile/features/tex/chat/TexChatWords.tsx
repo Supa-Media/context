@@ -1,11 +1,11 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { fonts, texChatType } from "../../design/tokens";
+import { fonts, layout, radii, space, texChatType, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { chatBlocks, type ChatBlock, type ChatInline } from "./appChatMarkdown";
 import { textPieces } from "./appChatText";
-import { radii } from "../../design/tokens/radii";
+import { useChatOnPage } from "./chatPage";
 
 /** Opens an `https:` link in a new tab. Nothing else in the chat is tappable. */
 function openLink(href: string): void {
@@ -37,7 +37,9 @@ export interface TexChatWordsProps {
  * paints its own default colour otherwise, which put white on the accent.
  */
 export function TexChatWords({ text, mine, onOpenNote }: TexChatWordsProps) {
-  const styles = useThemedStyles(makeStyles);
+  const panel = useThemedStyles(makeStyles);
+  const large = useThemedStyles(makePageStyles);
+  const styles = useChatOnPage() ? large : panel;
   const ink = mine ? styles.inkMine : styles.inkTheirs;
 
   if (mine) {
@@ -230,3 +232,23 @@ const makeStyles = (colors: Colors) =>
     cardFolder: { fontSize: texChatType.status, lineHeight: 15, color: colors.muted },
     cardOpen: { fontSize: texChatType.small, color: colors.noteLink },
   });
+
+/** The same words on a phone's page: 16, and a note as something a finger can press. */
+const makePageStyles = (colors: Colors): Styles => {
+  const panel = makeStyles(colors);
+  const words = { fontSize: touchType.ui, lineHeight: 23 };
+  return {
+    ...panel,
+    ...StyleSheet.create({
+      body: { ...words, fontWeight: "400" },
+      stack: { maxWidth: "100%", gap: space.x2 },
+      code: { ...panel.code, fontSize: layout.phoneRowSub, lineHeight: 22 },
+      dot: { ...panel.dot, top: 9 },
+      marker: { ...panel.marker, ...words },
+      card: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.minTouchTarget, paddingHorizontal: space.x3, borderWidth: 0, borderColor: colors.line, borderRadius: radii.control, backgroundColor: colors.chipFill, paddingVertical: space.x1 },
+      cardTitle: { fontSize: touchType.ui, lineHeight: 22, fontWeight: "400", color: colors.text },
+      cardFolder: { fontSize: layout.phoneRowMeta, lineHeight: 16, color: colors.muted },
+      cardOpen: { fontSize: layout.phoneRowMeta, color: colors.muted },
+    }),
+  } as unknown as Styles;
+};

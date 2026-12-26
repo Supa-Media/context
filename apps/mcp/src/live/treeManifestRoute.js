@@ -14,24 +14,85 @@
  * Who may see each name is judged twice, as `folderNotesRoute.js` judges it: by the object, which names only what the
  * reader may see, and here again with the rules the gateway holds (`canSee` for a note, `folderVisibleAtScope` for a
  * folder), so neither alone decides. The reader is the session's, never anything in the body, which takes a cursor
- * and nothing else.
+ * or a marker and nothing else.
+ *
+ * **What changed since** (flag `mcp.tree-changes`, SUPA-203). A whole list's first page carries a `marker`, and an ask
+ * with `since: marker` answers `changes: true` with only the files and folders that changed, and the next marker, or
+ * `full: true`: take the whole list. It never says why; the log does. A name the object allowed and this gateway
+ * refuses means the two hold different rules, so no marker is given on that answer: a whole list's later page says
+ * `unsure: true`, and the app drops the marker its first page gave.
  */
 
 import { canSee } from "../privacy/engine.js";
+import { flagOn } from "../flags.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { folderVisibleAtScope } from "../workspaceStore/listing.js";
+import { MARKER } from "../workspaceStore/treeChanges.js";
 
 export const TREE_MANIFEST_PATH = "/files/tree";
 
 const MAX_BODY_BYTES = 4 * 1024;
 const MAX_PATH = 1024;
-const FIELDS = new Set(["cursor"]);
+const FIELDS = new Set(["cursor", "since"]);
 const VISIBILITY = (value) => typeof value === "string" && value !== "";
 
 const notServed = () => json({ error: "not_object" }, 409);
+
+/** One answer's line: which kind it was and why, in codes and counts, never a path. */
+const logged = (answer, reason, { workspaceId }, counts = {}) => console.log(JSON.stringify({ event: "tree_answer", answer, reason, workspaceId, ...counts }));
+
+/** "Take the whole list", with why in the log alone. */
+function wholeList(reason, reader) {
+  logged("full", reason, reader);
+  return json({ full: true, source: "object" });
+}
+
+/** A file's entry with only the fields the tree draws, or `null` for a malformed one. */
+function entryOut(entry) {
+  if (!entry || typeof entry.path !== "string" || !VISIBILITY(entry.visibility) || !VISIBILITY(entry.inherited)) return null;
+  return {
+    path: entry.path,
+    ...(typeof entry.etag === "string" && entry.etag !== "" ? { etag: entry.etag } : {}),
+    ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
+    ...(Number.isFinite(entry.updatedAt) ? { updatedAt: entry.updatedAt } : {}),
+    ...(typeof entry.noteId === "string" && entry.noteId !== "" ? { noteId: entry.noteId } : {}),
+    visibility: entry.visibility,
+    inherited: entry.inherited,
+    exception: entry.exception === true,
+    readOnly: entry.readOnly === true,
+  };
+}
+
+/** The object's answer of what changed, judged again here: any name refused, or malformed, and the app takes a whole list. */
+function changesAnswer(page, sees, seesFolder, reader) {
+  if (typeof page?.full === "string") return wholeList(page.full, reader);
+  if (page?.served !== true) return wholeList("not_served", reader);
+  // An object older than this question answers it with the first page of a whole list.
+  if (page.changes !== true) return wholeList("old_object", reader);
+  const { entries, gone, folders, goneFolders, marker } = page;
+  if (![entries, gone, folders, goneFolders].every(Array.isArray) || typeof marker !== "string" || !MARKER.test(marker)) return wholeList("malformed", reader);
+  const files = entries.map(entryOut);
+  const agreed =
+    files.every((entry) => entry !== null && sees(entry.path)) &&
+    gone.every((path) => typeof path === "string" && sees(path)) &&
+    folders.every((folder) => typeof folder?.path === "string" && VISIBILITY(folder.visibility) && seesFolder(folder.path)) &&
+    goneFolders.every((path) => typeof path === "string" && seesFolder(path));
+  if (!agreed) return wholeList("disagree", reader);
+  logged("changes", null, reader, { files: files.length, gone: gone.length, folders: folders.length + goneFolders.length });
+  return json({
+    changes: true,
+    entries: files,
+    gone,
+    folders: folders.map(({ path, visibility }) => ({ path, visibility })),
+    goneFolders,
+    marker,
+    manifestUsable: true,
+    source: "object",
+  });
+}
 
 async function readBody(request) {
   const length = Number(request.headers.get("content-length"));
@@ -56,45 +117,47 @@ export async function handleTreeManifest(request, store, session) {
   if (cursor !== null && (typeof cursor !== "string" || cursor === "" || cursor.length > MAX_PATH || cursor.includes("\0"))) {
     return json({ error: "invalid_request" }, 400);
   }
+  const since = body.since === undefined || body.since === null ? null : body.since;
+  if (since !== null && (cursor !== null || typeof since !== "string" || !MARKER.test(since))) return json({ error: "invalid_request" }, 400);
+  const follows = flagOn(session, "mcp.tree-changes");
 
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client.rows?.tree !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
+  // Turned off, for an app already holding a marker too: it is told to take the whole list, which carries no marker.
+  if (since !== null && !follows) return wholeList("flag_off", reader);
 
   const [privacy, page] = await Promise.all([
     loadPrivacyState(store),
-    client.rows.tree({ ...(cursor === null ? {} : { cursor }), ...judged }).catch(() => null),
+    client.rows.tree({ ...(cursor === null ? {} : { cursor }), ...(since === null ? {} : { since }), ...(follows && cursor === null && since === null ? { mark: true } : {}), ...judged }).catch(() => null),
   ]);
   if (privacy.error) return json({ error: "unavailable" }, 503);
   if (page === null) return json({ error: "unavailable" }, 503);
-  if (settledBehind(page)) return notServed();
-  if (page?.served !== true || !Array.isArray(page.entries) || !Array.isArray(page.folders)) return notServed();
-  if (page.cursor !== null && typeof page.cursor !== "string") return notServed();
-
+  if (settledBehind(page)) return since === null ? notServed() : wholeList("behind", reader);
   const { rules, overrides } = privacy;
   const names = session.grantedGroups;
   const clearance = { scope: session.scope, names };
+  const sees = (path) => canSee(path, session.scope, rules, overrides, names);
+  const seesFolder = (path) => folderVisibleAtScope(path, clearance, rules, overrides);
+  if (since !== null) return changesAnswer(page, sees, seesFolder, reader);
+
+  if (page?.served !== true || !Array.isArray(page.entries) || !Array.isArray(page.folders)) return notServed();
+  if (page.cursor !== null && typeof page.cursor !== "string") return notServed();
   const entries = [];
+  let refused = 0;
   for (const entry of page.entries) {
-    if (!entry || typeof entry.path !== "string" || !VISIBILITY(entry.visibility) || !VISIBILITY(entry.inherited)) continue;
-    if (!canSee(entry.path, session.scope, rules, overrides, names)) continue;
-    entries.push({
-      path: entry.path,
-      ...(typeof entry.etag === "string" && entry.etag !== "" ? { etag: entry.etag } : {}),
-      ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
-      ...(Number.isFinite(entry.updatedAt) ? { updatedAt: entry.updatedAt } : {}),
-      ...(typeof entry.noteId === "string" && entry.noteId !== "" ? { noteId: entry.noteId } : {}),
-      visibility: entry.visibility,
-      inherited: entry.inherited,
-      exception: entry.exception === true,
-      readOnly: entry.readOnly === true,
-    });
+    const file = entryOut(entry);
+    if (file !== null && sees(file.path)) entries.push(file);
+    else refused += 1;
   }
   const folders = [];
   for (const folder of page.folders) {
-    if (!folder || typeof folder.path !== "string" || !VISIBILITY(folder.visibility)) continue;
-    if (folder.path !== "" && !folderVisibleAtScope(folder.path, clearance, rules, overrides)) continue;
-    folders.push({ path: folder.path, visibility: folder.visibility });
+    if (folder && typeof folder.path === "string" && VISIBILITY(folder.visibility) && (folder.path === "" || seesFolder(folder.path))) {
+      folders.push({ path: folder.path, visibility: folder.visibility });
+    } else refused += 1;
   }
-  return json({ entries, folders, cursor: page.cursor, truncated: false, manifestUsable: true, source: "object" });
+  if (cursor === null) logged("full", follows ? "asked" : "flag_off", reader, { refused });
+  const marker = follows && cursor === null && refused === 0 && typeof page.marker === "string" && MARKER.test(page.marker) ? { marker: page.marker } : {};
+  const unsure = follows && refused > 0 ? { unsure: true } : {};
+  return json({ entries, folders, cursor: page.cursor, truncated: false, manifestUsable: true, source: "object", ...marker, ...unsure });
 }

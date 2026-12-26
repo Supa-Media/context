@@ -8,7 +8,7 @@
  * check on a pull request (four minutes across three shards), and it ran on
  * every texting-assistant fix, although nothing in `apps/convex` reaches
  * Tex's gateway code or the gateway's own tests (2026-10-20). So the convex
- * filter in `ci.yml` names the gateway files Convex actually reaches, and
+ * list in .github/change-filters.yml names the gateway files Convex actually reaches, and
  * `check-ci-path-gates.mjs` fails when it stops covering what this derives:
  *
  * - every `apps/mcp` file reached by following imports out of every file in
@@ -103,7 +103,7 @@ export function scannerTests(root = ROOT, { scanners } = convexGatewayReads(root
 }
 
 /**
- * The watch list `ci.yml` carries, for pasting: a directory as `dir/**`, except
+ * The watch list .github/change-filters.yml carries, for pasting: a directory as `dir/**`, except
  * under `tools/`, which the texting assistant's own tools share with the ones
  * Convex imports, so each reached file there is named.
  */
@@ -154,7 +154,7 @@ if (invoked && import.meta.url === pathToFileURL(invoked).href) {
     // Relative to apps/convex, where vitest runs.
     for (const file of scannerTests()) console.log(relative(CONVEX, file));
   } else if (process.argv.includes("--filter")) {
-    for (const pattern of suggestedFilter(convexGatewayReads().files)) console.log(`          - '${pattern}'`);
+    for (const pattern of suggestedFilter(convexGatewayReads().files)) console.log(`  - '${pattern}'`);
   } else {
     const { files, scanners } = convexGatewayReads();
     console.log(JSON.stringify({ files, scanners }, null, 2));

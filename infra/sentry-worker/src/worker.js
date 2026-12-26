@@ -8,6 +8,8 @@
  * stored here.
  */
 
+import frames from "../../../packages/shared/src/stackFrames.cjs";
+
 export const MAX_BODY_BYTES = 256_000;
 const ISSUE_ID_PATTERN = /^\d{1,32}$/;
 const EVENT_ID_PATTERN = /^[a-f0-9]{32}$/i;
@@ -24,10 +26,10 @@ export default {
       return response;
     } catch (error) {
       console.error("sentry_inbox_failed", error instanceof InboxFailure ? error.message : error instanceof Error ? error.name : "unknown");
-      // Report a fixed description only: exception messages, stacks and request
-      // details may contain private Context data. Leave the existing response
+      // Report where in our own source it was thrown, and nothing it said:
+      // messages and request details may contain private Context data. Leave the existing response
       // and Sentry webhook in place during the migration's dual run.
-      if (ctx?.waitUntil) ctx.waitUntil(captureFailure(env, "incident-inbox"));
+      if (ctx?.waitUntil) ctx.waitUntil(captureFailure(env, "incident-inbox", error));
       return json({ error: "unavailable" }, 503);
     }
   },
@@ -49,7 +51,7 @@ function answered(outcome, response) {
   return response;
 }
 
-async function captureFailure(env, source) {
+async function captureFailure(env, source, error) {
   if (env.POSTHOG_ERRORS_ENABLED === "false" || !/^phc_[A-Za-z0-9]+$/.test(env.POSTHOG_PROJECT_TOKEN || "")) return;
   try {
     await fetch("https://us.i.posthog.com/capture/", {
@@ -59,7 +61,7 @@ async function captureFailure(env, source) {
         api_key: env.POSTHOG_PROJECT_TOKEN,
         event: "$exception",
         distinct_id: "context-incident-inbox",
-        properties: { $exception_list: [{ type: "Error", value: "[redacted]" }], $exception_source: source },
+        properties: { $exception_list: [frames.safeException("Error", error, env.ERROR_SOURCE_MAP)], $exception_source: source },
       }),
       signal: AbortSignal.timeout(3_000),
     });
@@ -89,7 +91,7 @@ export class ContextTokenBroker {
       return json({ accessToken: token });
     } catch (error) {
       console.error("context_token_refresh_failed", error instanceof Error ? error.name : "unknown");
-      if (this.state.waitUntil) this.state.waitUntil(captureFailure(this.env, "incident-token-broker"));
+      if (this.state.waitUntil) this.state.waitUntil(captureFailure(this.env, "incident-token-broker", error));
       return json({ error: "unavailable" }, 503);
     }
   }
@@ -160,6 +162,20 @@ async function route(request, env) {
 
   const path = incidentPath(env.SENTRY_INCIDENT_PREFIX, incident.shortId);
   const content = source.render(incident);
+  const refused = await saveNote(env, incident, { path, content });
+  if (refused === null) return answered("filed", json({ accepted: true }, 202));
+  // Only a conflict that names the version there proves the note is there.
+  if (refused.code !== "CONFLICT" || !refused.etag) throw new InboxFailure(`context_write_refused_${refused.code}`);
+  // The note is already there. A second delivery of the same alert has nothing to add, and failing it only had the
+  // sender try again (SUPA-256). An issue that came back does: the same save, over the version Context just named.
+  if (!incident.reopened) return answered("already_filed", json({ accepted: true }, 202));
+  const again = await saveNote(env, incident, { path, content, expected_etag: refused.etag });
+  if (again !== null) throw new InboxFailure(`context_write_refused_${again.code}`);
+  return answered("filed", json({ accepted: true }, 202));
+}
+
+/** Save the note. Null once saved; a refusal as Context's own fixed code, with the version it named. Else throws. */
+async function saveNote(env, incident, note) {
   const accessToken = await contextAccessToken(env);
   const response = await fetch(env.CONTEXT_MCP_ENDPOINT, {
     method: "POST",
@@ -174,8 +190,7 @@ async function route(request, env) {
       params: {
         name: "write_note",
         arguments: {
-          path,
-          content,
+          ...note,
           visibility: "team",
           // The destination was explicitly approved as a shared incident inbox.
           confirm_team_publish: true,
@@ -192,8 +207,18 @@ async function route(request, env) {
     throw new InboxFailure("context_answer_unreadable");
   }
   if (result?.error) throw new InboxFailure("context_rpc_error");
-  if (result?.result?.isError) throw new InboxFailure("context_write_refused");
-  return answered("filed", json({ accepted: true }, 202));
+  return result?.result?.isError ? refusal(result.result.content) : null;
+}
+
+/**
+ * Why Context refused: the code on its `outcome:` line (`apps/mcp/src/mcp/outcome.js`), which is one of its fixed
+ * words, never the prose beside it, which can hold the note. Only the version is read out of that.
+ */
+function refusal(content) {
+  const texts = (Array.isArray(content) ? content : []).map((block) => field(block?.text));
+  const outcome = texts.findLast((text) => text.startsWith("outcome: "));
+  const code = /"error":"([A-Z_]{1,40})"/.exec(outcome ?? "")?.[1] ?? "UNKNOWN";
+  return { code, etag: /^conflict: [^\n]*\(current etag ([^\s)]{1,200})\)/.exec(texts[0] ?? "")?.[1] };
 }
 
 async function readBodyUpTo(request, maximum) {

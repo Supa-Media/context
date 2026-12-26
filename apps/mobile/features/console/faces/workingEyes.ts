@@ -18,17 +18,19 @@ export interface Look {
 export const AT_REST: Look = { turn: 0, open: 1 };
 export const LOOP_MS = 4000;
 const FRAME_MS = 32;
+/** One turn of the eyes. A bot working is live, so its loop keeps its own beat and none of the three speeds (`tokens/motion.ts`). */
+const TURN_MS = 280;
 const SHUT = 0.08;
 
 /** Each move: when it starts, how long it takes, and what it goes from and to. Between two moves nothing changes. */
 const MOVES: readonly { at: number; ms: number; key: keyof Look; from: number; to: number }[] = [
-  { at: 400, ms: motion.drawMs, key: "turn", from: 0, to: -1 },
-  { at: 1520, ms: motion.drawMs, key: "turn", from: -1, to: 1 },
-  { at: 2640, ms: motion.drawMs, key: "turn", from: 1, to: 0 },
+  { at: 400, ms: TURN_MS, key: "turn", from: 0, to: -1 },
+  { at: 1520, ms: TURN_MS, key: "turn", from: -1, to: 1 },
+  { at: 2640, ms: TURN_MS, key: "turn", from: 1, to: 0 },
   { at: 3400, ms: 120, key: "open", from: 1, to: SHUT },
   { at: 3520, ms: 120, key: "open", from: SHUT, to: 1 },
 ];
-const ease = Easing.bezier(0.2, 0, 0, 1);
+const ease = Easing.bezier(...motion.easeBezier);
 
 /** The look `ms` into the loop, and how long until it next changes. */
 export function lookAt(ms: number): Look & { next: number } {

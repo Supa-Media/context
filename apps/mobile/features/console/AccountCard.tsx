@@ -1,12 +1,14 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { PressRow } from "../design/components/Button";
 import { Text } from "../design/components/Text";
 import { MARGIN } from "../design/components/popoverPlacement";
-import { radii, space } from "../design/tokens";
-import { useThemedStyles, type Colors } from "../design/theme";
+import { leading, radii, space, touchType } from "../design/tokens";
+import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { densityFor } from "../app/frame";
 import { HereMark } from "../design/components/HereMark";
+import { useMenuKeys } from "../design/components/menuKeys";
 
 /**
  * The card the account button opens: who you are, then the workspaces, then
@@ -31,6 +33,8 @@ export interface AccountCardRow {
   accessibilityLabel?: string;
   /** Quiet text after the label: "yours" on your own workspace. */
   detail?: string;
+  /** Quiet words on a line of their own under the label, for what must never be cut: your role in a workspace. */
+  line?: string;
   /** A workspace's mark, or an icon. */
   leading?: ReactNode;
   /**
@@ -108,6 +112,8 @@ export function AccountCard({
   onSelect,
   onDismiss,
   touch = false,
+  name = "Account",
+  testID = "account-card",
 }: {
   anchor: AccountCardAnchor;
   sections: AccountCardSection[];
@@ -115,24 +121,33 @@ export function AccountCard({
   onDismiss: () => void;
   /** Opened by a finger (the phone): rows rise to Menu's 44 touch floor. */
   touch?: boolean;
+  /** What a screen reader calls it. */
+  name?: string;
+  testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const view = useWindowDimensions();
   const box = cardPlacement(anchor, view);
+  const card = useRef<View | null>(null);
+  useMenuKeys(card);
+  // A phone's page steps back behind an open menu, as it does behind the shared one.
+  const compact = densityFor(view.width) === "compact";
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onDismiss}>
+    <Modal aria-label={name} transparent visible animationType="none" onRequestClose={onDismiss}>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        tabIndex={-1}
+        style={[StyleSheet.absoluteFill, compact && styles.fade]}
         onPress={onDismiss}
-        accessibilityLabel="Close account menu"
-        testID="account-card-scrim"
+        accessibilityLabel={`Close ${name.toLowerCase()} menu`}
+        testID={`${testID}-scrim`}
       />
       <View
+        ref={card}
         role="menu"
-        aria-label="Account"
+        aria-label={name}
         style={[styles.card, box]}
-        testID="account-card"
+        testID={testID}
       >
         <ScrollView style={styles.scroll} contentContainerStyle={styles.sections}>
           {sections
@@ -147,6 +162,7 @@ export function AccountCard({
                       numberOfLines={1}
                       style={[
                         styles.label,
+                        touch ? styles.labelTouch : null,
                         section.quiet === true || row.muted === true ? styles.quiet : null,
                         row.badge === true ? styles.bold : null,
                         row.danger === true ? styles.danger : null,
@@ -155,12 +171,21 @@ export function AccountCard({
                       {row.label}
                     </Text>
                   );
+                  const named =
+                    row.checked === true ? (
+                      <HereMark seed={row.label} group="account" style={[styles.current, row.line === undefined ? null : styles.currentOver]}>
+                        {words}
+                      </HereMark>
+                    ) : (
+                      words
+                    );
                   return (
                     <PressRow
                       key={row.id}
+                      role="menuitem"
                       accessibilityLabel={row.accessibilityLabel ?? row.label}
                       onPress={() => onSelect(row.id)}
-                      radius={radii.sm}
+                      radius={radii.control}
                       style={touch ? [styles.row, styles.rowTouch] : styles.row}
                       hoverStyle={styles.rowHover}
                       ariaChecked={row.checked}
@@ -169,12 +194,13 @@ export function AccountCard({
                       {row.leading === undefined ? null : (
                         <View style={styles.leading}>{row.leading}</View>
                       )}
-                      {row.checked === true ? (
-                        <HereMark seed={row.label} group="account" style={styles.current}>
-                          {words}
-                        </HereMark>
+                      {row.line === undefined ? (
+                        named
                       ) : (
-                        words
+                        <View style={styles.lines}>
+                          {named}
+                          <Text variant="alsoLine">{row.line}</Text>
+                        </View>
                       )}
                       {row.detail === undefined ? null : (
                         <Text variant="treeMeta" numberOfLines={1} style={styles.detail}>
@@ -192,24 +218,24 @@ export function AccountCard({
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
+    fade: { backgroundColor: colors.pageFade },
     /**
-     * The menu's own surface, with its hairline edge. No inner panels: the
-     * rows sit directly on it and one hairline divides the two groups.
+     * The shared menu's own surface: its corner and its soft shadow, no edge.
+     * No inner panels: the rows sit directly on it and one hairline divides
+     * the two groups.
      */
     card: {
       position: "absolute",
-      padding: 6,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xl,
-      backgroundColor: colors.surface2,
-      boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)",
+      borderRadius: radii.popup,
+      backgroundColor: colors.menuSurface,
+      boxShadow: shadows.popup,
       overflow: "hidden",
     },
     scroll: { flexGrow: 0, flexShrink: 1 },
-    sections: {},
+    // The room round the rows is inside the scroll, which would otherwise cut a focused row's ring.
+    sections: { padding: 6 },
     rule: { height: 1, backgroundColor: colors.lineStrong, marginVertical: 6, marginHorizontal: space.x1 },
     row: {
       flexDirection: "row",
@@ -221,13 +247,18 @@ const makeStyles = (colors: Colors) =>
     },
     /** Menu's touch floor (PR 661): a thumb lands where it aims. */
     rowTouch: { minHeight: 44 },
-    rowHover: { backgroundColor: colors.surface2 },
+    rowHover: { backgroundColor: colors.line },
     leading: { width: 20, alignItems: "center", justifyContent: "center" },
     label: { flexShrink: 1, fontWeight: "400" },
+    /** The shared menu's size on a phone. */
+    labelTouch: { fontSize: touchType.ui, lineHeight: leading(touchType.ui, 1.4) },
     quiet: { color: colors.text2 },
     bold: { fontWeight: "600" },
-    /** The swipe is a touch wider than the word, so it reads as marked. */
-    current: { flexShrink: 1, paddingHorizontal: space.x1, alignSelf: "center" },
+    /** The swipe is a touch wider than the word, so it reads as marked; the word stays in line with the others. */
+    current: { flexShrink: 1, paddingHorizontal: space.x1, marginHorizontal: -space.x1, alignSelf: "center" },
+    /** Over a second line the swipe starts where that line does, and ends with the name. */
+    currentOver: { alignSelf: "flex-start", maxWidth: "100%" },
+    lines: { flex: 1, minWidth: 0 },
     danger: { color: colors.critText },
     /** "yours", "3 left": at the row's far edge, as the mock has it. */
     detail: { marginLeft: "auto", paddingLeft: space.x2 },

@@ -1,18 +1,11 @@
 name: Editor bundle
 # Its own workflow file because ci.yml is at the 1,000-line cap
-# (architecture.config.json); its triggers and concurrency mirror ci.yml's.
+# (architecture.config.json).
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (and by hand on a branch). A pull request runs only merge-check.yml
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 on:
-  pull_request:
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
-
-# The same grouping as ci.yml: a newer push to a pull request cancels the run
-# for the older commit, and pushes to main are each kept.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  workflow_call:
 
 jobs:
   # ── THE COMMITTED EDITOR BUNDLE IS CHECKED HERE AND NOWHERE ELSE ──────────
@@ -60,11 +53,13 @@ jobs:
             apps/mobile/features/console/presence/**
             apps/mobile/features/chaos/figureGeometry.ts
             apps/mobile/features/chaos/texMarkDom.ts
+            apps/mobile/features/engine/composing.ts
             apps/mobile/features/console/settings/rows/settingsDrawings.ts
             apps/mobile/features/design/components/icons/**
             apps/mobile/features/design/components/quietIcons.ts
             apps/mobile/features/design/tokens/colors.ts
             apps/mobile/features/design/tokens/landingColors.ts
+            apps/mobile/features/design/tokens/motion.ts
             apps/mobile/features/design/tokens/radii.ts
             apps/mobile/features/design/tokens/typeScale.ts
             apps/mobile/features/voice/**
@@ -165,24 +160,3 @@ jobs:
             apps/mobile/features/console/files/webview/bundle.generated.ts
             apps/mobile/features/console/map/live/webview/bundle.generated.ts
           if-no-files-found: error
-
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
-  required-gate:
-    name: required gate (editor-bundle)
-    if: ${{ always() }}
-    needs: [editor-bundle]
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: scripts/ci-required-gate.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Every needed job passed, or skipped for an allowed reason
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs

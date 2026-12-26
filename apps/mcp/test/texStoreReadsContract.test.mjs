@@ -17,6 +17,8 @@ const ID = "0190f3a2-1b2c-7d3e-8f40-123456789abc";
 const KEYS = [
   `tex/person:ws_1/notes/${ID}.md`,
   `tex/chat:abc/files/${ID}.png`,
+  `tex/bot:ws_1:bot_1/notes/${ID}.md`,
+  `tex/bot:ws_1/notes/${ID}.md`,
   `tex/chat:abc/state/${"a".repeat(64)}.json`,
   `tex/person:abc/state/${"a".repeat(64)}.json`,
   `tex/other:abc/notes/${ID}.md`,

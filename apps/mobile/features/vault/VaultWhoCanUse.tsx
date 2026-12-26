@@ -1,9 +1,6 @@
-import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Busy } from "../design/components/Busy";
-import { Text } from "../design/components/Text";
-import { radii } from "../design/tokens";
-import { useThemedStyles, type Colors } from "../design/theme";
+import { Fragment, useState } from "react";
+import { Pressable, View } from "react-native";
+import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsRow } from "../console/settings/rows/SettingsRow";
 import { shareChoices, type ChatPerson, type ShareChoice, type VaultChat, type VaultWorkspace } from "./vaultLink";
 
 /**
@@ -29,55 +26,43 @@ export function VaultWhoCanUse({
   onInvite?: (handle: string) => Promise<"invited" | "already">;
   busy: boolean;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const choices = shareChoices(chat, workspace);
   if (choices.length < 2) return null;
   const others = chat?.people.filter((person) => person.status !== "you") ?? [];
   return (
-    <View style={styles.box} accessibilityRole="radiogroup" testID="vault-who">
-      <Text variant="listGroup">Who can use it</Text>
-      {choices.map((choice) => (
-        <Option
-          key={choice}
-          choice={choice}
-          on={value === choice}
-          disabled={busy}
-          onPress={() => onChange(choice)}
-          title={
-            choice === "chat"
-              ? `People in ${chat?.label ?? "this chat"}`
-              : choice === "workspace"
-                ? `Everyone in @${workspace.handle}`
-                : "Only me"
-          }
-          detail={
-            choice === "chat"
-              ? "Tex can sign in for anyone in this chat. Nobody sees the password."
-              : choice === "workspace"
-                ? "Every member's Tex and every chat on this workspace, including people who join later."
-                : chat === null
-                  ? "Tex uses it only when you ask."
-                  : "Tex uses it only when you ask, in any chat, this one included."
-          }
-        >
-          {choice === "chat" && others.length > 0 ? (
-            <View style={styles.faces}>
-              {chat?.people.map((person, index) => (
-                <Text key={`${person.name}-${index}`} variant="rowSub" style={styles.face}>
-                  {person.name}
-                </Text>
-              ))}
-            </View>
-          ) : null}
-          {choice === "workspace" && value === "workspace" && chat !== null ? (
-            <Members chat={chat} onInvite={chat.canInvite ? onInvite : undefined} busy={busy} />
-          ) : null}
-        </Option>
-      ))}
+    <View accessibilityRole="radiogroup" accessibilityLabel="Who can use it" testID="vault-who">
+      <SettingsGroup title="Who can use it">
+        {choices.map((choice) => (
+          <Fragment key={choice}>
+            <Option
+              choice={choice}
+              on={value === choice}
+              disabled={busy}
+              onPress={() => onChange(choice)}
+              title={choice === "chat" ? `People in ${chat?.label ?? "this chat"}` : choice === "workspace" ? `Everyone in @${workspace.handle}` : "Only me"}
+              detail={
+                choice === "chat"
+                  ? others.length > 0
+                    ? `${others.map((person) => person.name).join(", ")}. Tex signs in for them, and nobody sees the password`
+                    : "Tex signs in for them, and nobody sees the password"
+                  : choice === "workspace"
+                    ? "Every member's Tex and every chat on this workspace, including people who join later"
+                    : chat === null
+                      ? "Tex uses it only when you ask"
+                      : "Tex uses it only when you ask, in any chat, this one included"
+              }
+            />
+            {choice === "workspace" && value === "workspace" && chat !== null ? (
+              <Members chat={chat} onInvite={chat.canInvite ? onInvite : undefined} busy={busy} />
+            ) : null}
+          </Fragment>
+        ))}
+      </SettingsGroup>
     </View>
   );
 }
 
+/** One of the few: a row whose name wears the highlighter once picked. The whole row is the radio. */
 function Option({
   choice,
   on,
@@ -85,7 +70,6 @@ function Option({
   onPress,
   title,
   detail,
-  children,
 }: {
   choice: ShareChoice;
   on: boolean;
@@ -93,9 +77,7 @@ function Option({
   onPress: () => void;
   title: string;
   detail: string;
-  children?: React.ReactNode;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
       accessibilityRole="radio"
@@ -104,22 +86,15 @@ function Option({
       accessibilityLabel={title}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.option, on && styles.optionOn]}
       testID={`vault-who-${choice}`}
     >
-      <View style={[styles.dot, on && styles.dotOn]}>{on ? <View style={styles.dotInner} /> : null}</View>
-      <View style={styles.grow}>
-        <Text variant="rowTitle">{title}</Text>
-        <Text variant="rowSub">{detail}</Text>
-        {children}
-      </View>
+      <SettingsRow icon={choice === "chat" ? "chat" : choice === "workspace" ? "people" : "person"} title={title} value={detail} chosen={on} wrap />
     </Pressable>
   );
 }
 
 /** Each person in the chat, whether they are in the workspace, and "Add" beside who isn't. */
 function Members({ chat, onInvite, busy }: { chat: VaultChat; onInvite?: (handle: string) => Promise<"invited" | "already">; busy: boolean }) {
-  const styles = useThemedStyles(makeStyles);
   const [sent, setSent] = useState<Record<string, "sending" | "invited" | "failed">>({});
   const missing = chat.people.filter((person) => person.status === "not_member" || person.status === "invited");
   const invite = (handle: string) => {
@@ -131,36 +106,34 @@ function Members({ chat, onInvite, busy }: { chat: VaultChat; onInvite?: (handle
     );
   };
   return (
-    <View style={styles.members} testID="vault-who-members">
+    <View testID="vault-who-members">
       {chat.people.map((person, index) => {
         const state = person.handle === null ? undefined : sent[person.handle];
         return (
-          <View key={`${person.name}-${index}`} style={styles.member}>
-            <Text variant="rowSub" style={styles.grow}>
-              {person.name}
-            </Text>
-            <Text variant="rowSub" style={inWorkspace(person) ? styles.in : undefined}>
-              {statusWords(person, state)}
-            </Text>
-            {person.status === "not_member" && person.handle !== null && onInvite !== undefined && state !== "invited" ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Add ${person.name} to the workspace`}
-                disabled={busy || state === "sending"}
-                onPress={() => invite(person.handle as string)}
-                style={styles.add}
-                testID={`vault-who-add-${person.handle}`}
-              >
-                {state === "sending" ? <Busy /> : <Text variant="rowSub" style={styles.addText}>Add</Text>}
-              </Pressable>
-            ) : null}
-          </View>
+          <SettingsRow
+            key={`${person.name}-${index}`}
+            nested
+            title={person.name}
+            value={statusWords(person, state)}
+            tone={inWorkspace(person) ? "ok" : undefined}
+            control={
+              person.status === "not_member" && person.handle !== null && onInvite !== undefined && state !== "invited" ? (
+                <RowButton
+                  label={state === "sending" ? "Adding…" : "Add"}
+                  accessibilityLabel={`Add ${person.name} to the workspace`}
+                  disabled={busy || state === "sending"}
+                  onPress={() => invite(person.handle as string)}
+                  testID={`vault-who-add-${person.handle}`}
+                />
+              ) : undefined
+            }
+          />
         );
       })}
       {missing.length > 0 ? (
-        <Text variant="rowSub" testID="vault-who-missing">
-          {missingLine(missing, onInvite !== undefined)}
-        </Text>
+        <RowDetail attached testID="vault-who-missing">
+          <RowNote small>{missingLine(missing, onInvite !== undefined)}</RowNote>
+        </RowDetail>
       ) : null}
     </View>
   );
@@ -185,38 +158,3 @@ export function missingLine(missing: ChatPerson[], canInvite: boolean): string {
   const tail = canInvite ? " Add invites them to join." : " An owner of the workspace can add them.";
   return `${who} ${verb} in this chat but not the workspace, so Tex can't use it for them yet.${tail}`;
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    box: { gap: 10, paddingTop: 4 },
-    option: {
-      flexDirection: "row",
-      gap: 12,
-      alignItems: "flex-start",
-      padding: 12,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: colors.line,
-    },
-    optionOn: { borderColor: colors.accent, backgroundColor: colors.rowSelected },
-    grow: { flex: 1, gap: 2 },
-    dot: {
-      width: 18,
-      height: 18,
-      marginTop: 2,
-      borderRadius: radii.card,
-      borderWidth: 1.5,
-      borderColor: colors.lineStrong,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    dotOn: { borderColor: colors.accent },
-    dotInner: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accent },
-    faces: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
-    face: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: radii.pill, backgroundColor: colors.chipFill },
-    members: { gap: 6, marginTop: 8 },
-    member: { flexDirection: "row", alignItems: "center", gap: 8 },
-    in: { color: colors.okText },
-    add: { paddingHorizontal: 10, paddingVertical: 2, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.accent },
-    addText: { color: colors.accentText, fontWeight: "600" },
-  });

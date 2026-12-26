@@ -5,7 +5,7 @@
  * (the Graphite/Paper palettes and the constellation map's graph colours),
  * `typography.ts` (font families, the type scale, `tracking`/`leading`),
  * `spacing.ts`, `radii.ts`, `layout.ts` (the application frame's measurements,
- * `clamp` and `bottomBarGeometry`) and `shadows.ts` (elevation). This file
+ * `clamp`) and `shadows.ts` (elevation). This file
  * re-exports every one of them under its original name, so every existing
  * `from "…/design/tokens"` import keeps working unchanged.
  */
@@ -51,8 +51,6 @@ export { radii } from "./tokens/radii";
 export {
   layout,
   clamp,
-  type BottomBarGeometry,
-  bottomBarGeometry,
 } from "./tokens/layout";
 
 export { darkShadows, type Shadows, lightShadows, ring } from "./tokens/shadows";

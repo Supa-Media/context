@@ -36,7 +36,7 @@ export function DomainJoin({
   }, [join, workspace, onJoined, onRefused]);
 
   return (
-    <View style={[styles.fill, { backgroundColor: colors.ground }]} testID="domain-join">
+    <View style={[styles.fill, { backgroundColor: colors.noteSheet }]} testID="domain-join">
       <Busy size={24} />
     </View>
   );

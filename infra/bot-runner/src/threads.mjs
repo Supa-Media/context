@@ -105,7 +105,7 @@ export function threadBoard(dir, now = Date.now) {
 }
 
 /**
- * Every process now, by pid: parent, process group, CPU ticks, resident KiB, and the KiB only it holds (`own`, without
+ * Every process now, by pid: name, parent, process group, CPU ticks, resident KiB, and the KiB only it holds (`own`, without
  * the program files several processes share). A process that ends mid-read is skipped.
  */
 export function processTable(proc = "/proc") {
@@ -123,6 +123,7 @@ export function processTable(proc = "/proc") {
       const rss = kib("VmRSS") ?? 0;
       const anon = kib("RssAnon");
       table.set(Number(name), {
+        name: stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")")),
         ppid: Number(fields[1]), group: Number(fields[2]), ticks: (Number(fields[11]) || 0) + (Number(fields[12]) || 0),
         rss, own: anon === null ? rss : anon + (kib("RssShmem") ?? 0),
       });

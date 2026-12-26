@@ -126,6 +126,7 @@ export function ReportDialogView({
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: alsoBlock }}
+                aria-checked={alsoBlock}
                 accessibilityLabel={`Also block ${personLabel(person)}`}
                 onPress={() => setAlsoBlock(!alsoBlock)}
                 style={styles.blockRow}

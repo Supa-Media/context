@@ -66,7 +66,7 @@ const AREAS: [string, string][] = [
   ["areas/support/relay", "relay"],
 ];
 
-export function AreaMailFixture() {
+export function AreaMailFixture({ write = false }: { /** `at=write`: each panel has its box to start a conversation, and sending goes nowhere. */ write?: boolean }) {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const phone = width < 700;
@@ -84,6 +84,7 @@ export function AreaMailFixture() {
               read: async (path) => ({ text: NOTES[path] ?? "", encrypted: false }),
               me: "@ada",
               open: () => undefined,
+              ...(write ? { create: async () => undefined } : {}),
             }}
           />
         </View>

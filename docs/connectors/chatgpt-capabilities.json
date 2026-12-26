@@ -86,7 +86,6 @@
     "data_sync",
     "manage_members",
     "manage_username",
-    "pair_device",
     "tex_line",
     "set_area",
     "read_organization",
@@ -398,6 +397,11 @@
       ]
     },
     {
+      "capability": "manage.flags",
+      "tools": [],
+      "exclusion": "Context's own feature flags are its staff's, and are not part of this directory contract."
+    },
+    {
       "capability": "manage.run_model",
       "tools": [],
       "exclusion": "The Architecture Lab's model runs are staff-only (people who edit @context-lc's AI setup) and are not part of this directory contract."
@@ -446,9 +450,8 @@
     },
     {
       "capability": "manage.pair_device",
-      "tools": [
-        "pair_device"
-      ]
+      "tools": [],
+      "exclusion": "Approving a computer's pairing code is excluded: this connector takes no code that lets another device in."
     },
     {
       "capability": "manage.tex_line",

@@ -91,14 +91,16 @@ export function VoiceSheet({
       that was just pressed, and a card that fades in beside the control you are
       already looking at reads as a lag rather than as a transition.
     */
-    <Modal transparent animationType={compact ? "slide" : "none"} onRequestClose={onCancel} visible>
+    <Modal aria-label={SHEET_TITLE} transparent animationType={compact ? "slide" : "none"} onRequestClose={onCancel} visible>
       <Pressable
+        tabIndex={-1}
         style={[styles.scrim, compact ? styles.scrimCompact : styles.scrimPointer]}
         accessibilityLabel="Not now"
         onPress={onCancel}
       >
         {/* Swallow presses inside the card, so only the scrim closes it. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.card, compact ? styles.cardCompact : styles.cardPointer]}
           onPress={() => {}}
           accessibilityLabel={SHEET_TITLE}

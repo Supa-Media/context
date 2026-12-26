@@ -33,6 +33,8 @@ export function ExplorerTree({
   onPick,
   dragHandlers,
   dropTarget,
+  carried,
+  gap,
   markedPaths,
   agentMarks,
   background,
@@ -50,6 +52,8 @@ export function ExplorerTree({
   onPick: ExplorerState["onPick"];
   dragHandlers: ExplorerState["dragHandlers"];
   dropTarget: ExplorerState["dropTarget"];
+  carried: ExplorerState["carried"];
+  gap: ExplorerState["gap"];
   markedPaths: ExplorerState["markedPaths"];
   agentMarks: ExplorerState["agentMarks"];
   background: ExplorerState["background"];
@@ -66,7 +70,8 @@ export function ExplorerTree({
     <ScrollView
       style={styles.scroll}
       contentContainerStyle={styles.scrollContent}
-      role="tree"
+      // A place to go from, not an ARIA tree: its rows are buttons that say open or closed, reached by Tab.
+      role="navigation"
       aria-label="Folders and notes"
       testID="explorer-tree"
     >
@@ -120,6 +125,8 @@ export function ExplorerTree({
           onPick={onPick}
           drag={dragHandlers}
           dropTarget={dropTarget}
+          carried={carried}
+          gap={gap}
           pendingStateFor={files.pending?.stateFor}
           markedPaths={markedPaths}
           agentMarks={agentMarks}

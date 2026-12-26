@@ -101,7 +101,7 @@ test("a page opened again after a reload shows the last list at once", async () 
 
 test("a top chat, asked for before anyone points at it", async () => {
   await opened();
-  expect(await took(() => guest(2)().click(), log)).toBeLessThanOrEqual(BUDGET_MS);
+  expect(await took(() => guest(2)().click(), topics)).toBeLessThanOrEqual(BUDGET_MS);
 });
 
 test("a chat further down, asked for while the pointer rests on it", async () => {
@@ -125,7 +125,9 @@ test("a thread that has just changed opens on what was held, and the new message
   const thread = mail.threads.find((each) => `agent-mail-chat-${each.chat}` === chat)!;
   await act(async () => mail.arrive(thread.thread, "One more thing."));
   const same = () => host.querySelector<HTMLElement>(`[data-testid="${chat}"]`)!;
-  expect(await took(() => same().click(), log)).toBeLessThanOrEqual(BUDGET_MS);
+  expect(await took(() => same().click(), topics)).toBeLessThanOrEqual(BUDGET_MS);
+  // Its topic was read ahead with its chat, so it opens on what was held.
+  expect(await took(() => all("agent-mail-topic-")[0]!.click(), log)).toBeLessThanOrEqual(BUDGET_MS);
   await pass(3 * READ_MS);
   expect(host.querySelector('[data-testid="agent-mail-log"]')!.textContent).toContain("One more thing.");
 });
@@ -140,7 +142,7 @@ test("Agent Mail opened again in the same visit, and the chat that was read in i
   root = createRoot(host);
   await draw();
   expect(all("agent-mail-chat-").length).toBeGreaterThan(0);
-  expect(await took(() => guest(2)().click(), log)).toBeLessThanOrEqual(BUDGET_MS);
+  expect(await took(() => guest(2)().click(), topics)).toBeLessThanOrEqual(BUDGET_MS);
 });
 
 test("a search shows what the page holds, then the server's answer in its place", async () => {

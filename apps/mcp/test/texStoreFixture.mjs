@@ -8,6 +8,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { TexStore } from "../src/texStore.js";
 import { PLACED_PREFIX, placeOf } from "../src/texStore/move.js";
+import { savepoints } from "./durableSqlite.mjs";
 
 /** `node:sqlite` in the Durable Object's `sql.exec(...).toArray()` shape. */
 export function durableSql() {
@@ -28,6 +29,7 @@ export function durableSql() {
 function stateOver() {
   let gate = Promise.resolve();
   const storage = {
+    transactionSync: (work) => savepoints(storage.sql)(work),
     sql: durableSql(),
     alarm: undefined,
     setAlarm(at) {

@@ -59,7 +59,7 @@ export function JoinCard({
   return (
     <View ref={box} style={styles.card} testID="join-card">
       {step === "joined" || step === "already" ? (
-        <WaitlistResult flow={flow} />
+        <WaitlistResult flow={flow} card />
       ) : step === "request" ? (
         <>
           <View style={styles.row}>

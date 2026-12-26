@@ -188,6 +188,7 @@ export async function writeGrantedNoteHandler(
       scope: "team",
       grantedNames: grant.names,
       actorName,
+      actorUserId: userId,
       operation: { kind: "write", path: grant.path, text: args.text, expectedEtag: args.expectedEtag },
     })) as Extract<OperationResult, { kind: "written" }>;
   } catch (error) {

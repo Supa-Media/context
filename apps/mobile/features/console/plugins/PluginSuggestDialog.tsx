@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Dialog, DialogActions } from "../../design/components/Dialog";
+import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { fonts, pointerType as t, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { radii, space } from "../../design/tokens";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { shown } from "./PluginSettingsPane";
 import { pluginWorkNote, type RuntimeView } from "./runtime";
 
@@ -38,7 +39,6 @@ import { pluginWorkNote, type RuntimeView } from "./runtime";
  */
 export function PluginSuggestDialog({ runtime }: { runtime?: RuntimeView }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   /*
     Optional, because the console renders this before it knows whether there is
     a runtime at all — a viewer who is not the owner has none, and neither does
@@ -142,12 +142,12 @@ export function PluginSuggestDialog({ runtime }: { runtime?: RuntimeView }) {
         dismiss; rows are plain Pressables, not nested in another one, so every
         row is a single target.
       */}
-      <TextInput
-        style={styles.input}
+      <TextField
+        label={modal.placeholder || "Search"}
+        labelHidden
         value={query}
         onChangeText={setQuery}
         placeholder={modal.placeholder || "Search"}
-        placeholderTextColor={colors.muted}
         autoFocus
         autoCapitalize="none"
         autoCorrect={false}
@@ -203,16 +203,6 @@ export function PluginSuggestDialog({ runtime }: { runtime?: RuntimeView }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     who: { color: colors.muted },
-    input: {
-      fontFamily: fonts.body,
-      fontSize: t.body,
-      color: colors.text,
-      paddingHorizontal: space.x2,
-      paddingVertical: space.x2,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.control,
-    },
     list: { maxHeight: 320 },
     row: { paddingHorizontal: space.x2, paddingVertical: space.x2, borderRadius: radii.control },
     rowActive: { backgroundColor: colors.accentDim },

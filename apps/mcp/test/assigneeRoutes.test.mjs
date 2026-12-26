@@ -3,7 +3,7 @@
 //
 // Sabotage: drop `inbox()?.add?.(...)` → "a person assignee reaches the assistant" fails; drop the receipt in `sync` →
 // "moving the line ends the ask" fails; drop `|| !enabled()` → "the switch off" fails; drop `isBot(name)` → "a bot
-// assignee is not routed" fails.
+// assignee is not routed" fails; ignore `personOf` → "named by their card" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assigneeLine, assigneeRoutesWatch, assigneeRoutingOn } from "../src/workspaceStore/assigneeRoutes.js";
@@ -33,6 +33,7 @@ function world({ enabled = true, orgCore = false } = {}) {
     inbox: () => inbox,
     isBot: (name) => ["workhorse", "grok bot"].includes(name.toLowerCase()),
     delegateOf: (handle) => ({ ada: "grok-bot", cal: "tex" })[handle] ?? null,
+    personOf: (name) => (name === "Ada Byron" ? "@ada" : null),
     enabled: () => enabled,
     orgCore: () => orgCore,
     defer: (work) => work(),
@@ -112,4 +113,11 @@ test("a project assigned to a person whose assistant is Tex is an ask on them, i
   assert.equal(inbox.check("tex").length, 0);
   save("p1", PATH, page("assignee: Workhorse"));
   assert.deepEqual(open(), []);
+});
+
+test("a person named by their card's name, not their handle, reaches their assistant all the same", { skip }, () => {
+  const { inbox, save } = world();
+  save("p1", PATH, page("owner: linus"), true);
+  save("p1", PATH, page("assignee: Ada Byron"));
+  assert.equal(inbox.check("grok-bot").length, 1);
 });

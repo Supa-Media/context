@@ -34,6 +34,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Loading } from "../../../design/components/Loading";
 import { Reveal } from "../../../design/components/Reveal";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
@@ -55,6 +56,7 @@ import { useOutsideProjectsState } from "./projects/useOutsideProjects";
 import { useDetailsHold } from "./projects/detailsHold";
 import { useFlagOrDefaultWhereConnected } from "../../../flags/useFlag";
 import { INSTANT_PAGES_FLAG } from "../prefetchWorkspaceViews";
+import { useLeadChart } from "./projects/useLeadChart";
 import { useSheetIndex } from "./projects/sheetPrs";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
@@ -71,6 +73,7 @@ import { areaTree } from "./areas/seat";
 import { archiveFolderNow, areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./areas/areaProjects";
 import { useAreaChoices } from "./areas/useAreaChoices";
+import { TEX_AND_BOTS } from "./areas/TexFirst";
 import { botsShelfOf, useBotsFolderNotes } from "./areas/useBotsFolder";
 import type { LedeEditing } from "./LedeEditor";
 import { AboutBlock } from "./AboutBlock";
@@ -128,6 +131,7 @@ import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard, type Board
 import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { SideScroll } from "../../../design/components/SideScroll";
 import { Button } from "../../../design/components/Button";
+import { BusyPart } from "../../../observability/timing/busy";
 
 export type { FolderPageHost } from "./useFolderPage";
 
@@ -249,6 +253,7 @@ export function FolderPage({
   const outsideProjects = outside.notes;
   // The pull requests sheet, so a row's "N PRs" counts what its panel lists (`projects/sheetPrs.ts`).
   const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
+  const leads = useLeadChart(host?.leadChart, host?.workspaceId ?? null, projectsList);
   // While the folder listing is still on its way, draw from the notes already loaded (e.g. from preload or mirror)
   // rather than throwing them away and rendering an empty Projects List.
   const effectiveRows = useMemo(
@@ -675,6 +680,7 @@ export function FolderPage({
       {...(botsShelf?.bot == null ? {} : { bot: botsShelf.bot })}
       compact={compact}
       canEdit={loaded.canEdit}
+      complete={loaded.complete}
       faceOf={(owner) => faceFor({ faceOf, owners }, owner ?? undefined)}
       label={label}
       isAgent={agents.isAgent}
@@ -693,7 +699,7 @@ export function FolderPage({
     />
   );
   // The office's side panel draws a bot's own panel and nothing else (Dev2, Dec 16: "use the same panel as the bots page").
-  if (bare) return seats ? areasNode : <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />;
+  if (bare) return seats ? areasNode : <Loading place="pane" words="Loading areas" style={styles.waiting} testID="areas-waiting" />;
 
   return (
     <>
@@ -703,7 +709,7 @@ export function FolderPage({
         large={compact}
         plain={plainHead}
         countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
-        title={summary?.title ?? fallbackTitle}
+        title={botsShelf?.bot === null && host?.botsOnTex?.tex === true ? TEX_AND_BOTS : (summary?.title ?? fallbackTitle)}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
         switcher={
@@ -794,7 +800,7 @@ export function FolderPage({
       ) : null}
       <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} flush={seats || rankedWide !== null || (boardLike && drawsRedesign)} style={styles.contents}>
         {seatsWaiting ? (
-          <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
+          <Loading place="pane" words="Loading areas" style={styles.waiting} testID="areas-waiting" />
         ) : seats ? (
           <>
           {phonePanel === null ? null : <View testID="areas-phone-panel">{phonePanel}</View>}
@@ -807,8 +813,8 @@ export function FolderPage({
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
-                couldNotLoad ?? (waiting ? (
-                  <View style={styles.waiting} accessibilityLabel="Loading" testID="projects-waiting" />
+                couldNotLoad ?? (waiting || (projectLook.look.filter.lead !== undefined && !leads.known) ? (
+                  <Loading place="pane" words="Loading projects" style={styles.waiting} testID="projects-waiting" />
                 ) : (
                 <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
                   {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
@@ -827,6 +833,7 @@ export function FolderPage({
                     onOpen={openItem}
                     pageWidth={pageWidth}
                     sheet={prSheet}
+                    leadChart={leads.chart}
                     statusWords={GROUPS.flatMap((group) => list[group])}
                     doneWords={list.done.map((word) => word.toLowerCase())}
                     openPath={panel.path}
@@ -847,7 +854,9 @@ export function FolderPage({
         ) : boardLike && couldNotLoad !== null ? (
           couldNotLoad
         ) : waiting ? (
-          <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting" />
+          <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting">
+            <BusyPart id="folder-waiting" />
+          </View>
         ) : boardLike && items.length === 0 ? (
           <Text variant="meta" style={styles.aside}>
             Nothing here to track yet. A note or folder added here can be given a status.

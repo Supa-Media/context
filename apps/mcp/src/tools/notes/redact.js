@@ -16,7 +16,7 @@
 
 import { CollaborationError, purgeHistory, supported as collaborationSupported } from "@context/collaboration";
 import { recordChange } from "../../activity/record.js";
-import { toolError, toolText } from "../results.js";
+import { toolError, toolText, writePermissionError } from "../results.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 
@@ -79,8 +79,10 @@ export async function toolRedactNote(store, scope, rules, overrides, args) {
   const opened = read.opened;
   if (!opened || typeof opened.text !== "string" || typeof opened.path !== "string") return toolError("this note cannot be redacted: it is not a text note.");
   const path = opened.path;
+  // Its history is as much the note as its words: a note this connection only reads keeps both.
+  if ((store.readOnlyAt?.(path) === true || store.keptAt?.(path) === true)) return writePermissionError("write destination");
   if (path.startsWith("tex/")) return toolError("a note in tex/ lives in Tex's own store, which keeps no editing history here. Nothing was changed.");
-  if (opened.encrypted) return toolError("an encrypted note keeps no editing history to purge. To take words out, write the note whole without them.");
+  if (opened.encrypted) return toolError("an encrypted note keeps no editing history to purge. To take words out of its text, write the note whole without them. That leaves its comments as they are: delete the comment that holds the words, or decrypt the note (manage encrypt, encrypted: false) and call redact again.");
   if (/^kind: drawing$/m.test(read.content?.[0]?.text ?? "")) return toolError("a drawing is redacted in the app: open it there to change it.");
 
   const phrase = args.redact.phrase;
@@ -92,7 +94,8 @@ export async function toolRedactNote(store, scope, rules, overrides, args) {
       const text = opened.text.split(phrase).join(args.redact.with ?? REDACTED);
       // `mailOwn`: a save never rewrites mail lines but here, where the owner takes the phrase out of them too. Only the
       // phrase changes, and it may hold no fence, so every line keeps its time and sender.
-      const written = await toolWriteNote(store, scope, rules, overrides, { path, content: text, expected_etag: etag }, { mailOwn: true });
+      // `commentsOwn`: the same for the words inside a comment, which any other save puts back (`writeComments.js`).
+      const written = await toolWriteNote(store, scope, rules, overrides, { path, content: text, expected_etag: etag }, { mailOwn: true, commentsOwn: true });
       if (written.isError) {
         const said = written.content?.[0]?.text ?? "";
         return toolError(/^conflict/.test(said) ? "conflict: the note changed while it was being redacted. Nothing was purged; call it again." : said);

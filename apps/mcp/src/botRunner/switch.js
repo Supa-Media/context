@@ -68,6 +68,8 @@ export async function switchAct(ask, store, session, env, card, person) {
   const { bot, op, harness, model } = ask;
   const { userId: owner, workspaceId } = store.actor;
   const where = { workspaceId, bot };
+  // A computer's bot runs on that computer's own sign-in: there is no sign-in of Context's to switch or test.
+  if (card?.mine && shared.runsOnComputer(card.props)) return refuse("This bot runs on a computer, on that computer's own sign-in. Change its harness on its card.");
   if (!owner || !card?.mine || !shared.runsOnCloudflare(card.props)) return refuse("Choose one of your Context-managed bots.");
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return stale();

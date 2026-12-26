@@ -83,7 +83,7 @@ function JobLine({ line, look }: { line: HistoryLine; look: Look }) {
   );
   return (
     <View testID={`tex-history-job-${run.key}`}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${line.who}: ${line.text}`} onPress={() => setOpen((was) => !was)} style={look === "phone" ? styles.stacked : styles.line} testID={`tex-history-entry-${line.id}`}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${line.who}: ${line.text}`} onPress={() => setOpen((was) => !was)} style={look === "phone" ? styles.stacked : styles.line} testID={`tex-history-entry-${line.id}`}>
         {look === "phone" ? (
           <View style={styles.whoTime}>
             <T size={13} weight="600" tone={whoTone(line)} numberOfLines={1}>

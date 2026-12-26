@@ -15,7 +15,9 @@
  */
 import { errorWords } from "../../console/files/browser/errorWords";
 import type { MeetingsControllerShape } from "./shape";
-import { currentEpoch } from "../../offline/epoch";
+import { gatewayFor } from "./account";
+import { withDeadline } from "./deadline";
+import { currentTypingEpoch } from "../../offline/epoch";
 import { onSpooledAudioChange, spooledAudioCounts, type MeetingRecorder } from "../capture";
 import { newMeetingId } from "../ids";
 import { NOT_DURABLE_REASON, loadMeetings } from "../local";
@@ -25,25 +27,6 @@ import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from ".
 import { PROTOCOL_VERSION, type Attendee } from "../protocol";
 import { can, hasNothingCaptured, isLive, seedProjection, transcriptionFor } from "../session";
 import { type ConfigureInput, type StartInput, type ContinueInput, DRAIN_DEADLINE_MS, DEFAULT_EMPTY_REASON, UNCONFIGURED } from "./types";
-
-/**
- * Wait for `work`, or for `ms`, whichever is first. A timeout, not a
- * cancellation: `work` goes on, and whatever it has not finished is in the
- * spool by then.
- */
-async function withDeadline(work: Promise<unknown>, ms: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      work,
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-}
 
 export class LifecycleMixin {
   /* ------------------------------- lifecycle ------------------------------ */
@@ -59,7 +42,11 @@ export class LifecycleMixin {
    * **A recording keeps the recorder it started with**, which is the half that
    * was missing. See `retainedRecorder`.
    */
-  async configure(this: MeetingsControllerShape, input: ConfigureInput): Promise<void> {
+  async configure(this: MeetingsControllerShape, asked: ConfigureInput): Promise<void> {
+    const input = { ...asked, gateway: gatewayFor(asked.gateway, asked.store) };
+    if (this.config !== null && this.config.store.filed?.account() !== input.store.filed?.account()) {
+      this.leaveAccount({ keep: true });
+    }
     // A meeting keeps its workspace while it records: a switch dropped its projections, and the running
     // recorder's words with them, so it waits for `end()` (docs/decisions/meetings.md, 2026-12-01).
     if (this.config !== null && this.config.workspaceId !== input.workspaceId && this.snapshot.live !== null) {
@@ -75,7 +62,7 @@ export class LifecycleMixin {
     }
 
     this.config = { ...input };
-    this.epoch = currentEpoch();
+    this.epoch = currentTypingEpoch();
     this.projections.clear();
     this.activityControlTokens.clear();
     this.audioOff?.();
@@ -92,7 +79,9 @@ export class LifecycleMixin {
       canContinue: input.gateway.canContinue === true,
     });
 
+    const held = this.held;
     const { records, unreadable } = await loadMeetings(input.store, input.workspaceId);
+    if (held !== this.held) return;
     for (const record of records) {
       this.projections.set(record.session.id, {
         session: record.session,
@@ -179,6 +168,7 @@ export class LifecycleMixin {
 
   /** Forget the configuration, for a sign-out or a context switch. */
   reset(this: MeetingsControllerShape): void {
+    this.held += 1;
     const activityMeetingId = this.snapshot.live?.session.id ?? null;
     this.deferredConfigure = null;
     this.detachRecorder();
@@ -545,6 +535,7 @@ export class LifecycleMixin {
     config: ConfigureInput,
     activityMeetingId: string | null,
   ): Promise<void> {
+    const endedAt = this.nowIso(); // The press, not when the last audio was back.
     await config.recorder.stop().catch(() => {
       // A recorder that will not stop is not a reason to refuse to end a
       // meeting. It is reported through `onError`, which is already wired.
@@ -570,7 +561,6 @@ export class LifecycleMixin {
 
     const live = this.snapshot.live;
     if (live === null) return;
-    const endedAt = this.nowIso();
     this.apply(live.session.id, { type: "end", at: endedAt });
     releaseRecordingLease(live.session.id);
 
@@ -587,7 +577,7 @@ export class LifecycleMixin {
     if (
       ended &&
       hasNothingCaptured(ended.session) &&
-      (this.snapshot.audio[live.session.id]?.kept ?? 0) === 0
+      (this.snapshot.audio[live.session.id]?.kept ?? 0) + (config.recorder.heldPieces?.() ?? 0) === 0
     ) {
       this.apply(live.session.id, {
         type: "empty",

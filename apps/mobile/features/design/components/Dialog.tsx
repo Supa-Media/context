@@ -1,4 +1,4 @@
-import { Children, createContext, useContext, type ReactNode } from "react";
+import { Children, createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -9,12 +9,16 @@ import {
   useWindowDimensions,
   type NativeSyntheticEvent,
   type TargetedEvent,
+  type ViewStyle,
 } from "react-native";
 import { densityFor } from "../../app/frame";
-import { fonts, leading, pointerType as t, radii } from "../tokens";
+import { arriveAlone, leaveBehind } from "../leaving";
+import { fonts, leading, motion, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
 import { Button, ButtonGroupContext, DialogButtonSizeContext } from "./Button";
+import { FocusReturn } from "./FocusReturn";
 import { Icon } from "./Icon";
+import { useSharedReducedMotion } from "./Reveal";
 import { Text } from "./Text";
 
 /**
@@ -25,14 +29,19 @@ import { Text } from "./Text";
  *
  * - **Dialog**: 460 wide (`width` for a dialog with a chart in it), on the menus'
  *   paper with their shadow and corner and no border, over the `scrim` token.
- *   The title is Libron 20.
+ *   The title is Libron 19.
  * - **On a phone** (below `layout.narrowBreakpoint`, or `sheet`): the same card,
  *   closer to the window's sides.
  * - **Popover** (`anchor`): the card opens where the thing that raised it is,
  *   over a clear scrim. Ignored on a phone.
  *
  * Its actions go in `DialogActions`, which sizes every Button in it: 36 and
- * bottom right on a computer, 48 and an equal share of the width on a phone.
+ * bottom right on a computer, 44 and an equal share of the width on a phone.
+ *
+ * **How it moves** (UI guide, section 6), in a browser: the page dims and the
+ * card rises 8 at the middle speed; when it is answered or dismissed both go
+ * at the quick one (`leaveBehind`), while the app carries on. On iOS and
+ * Android it keeps the platform's fade.
  */
 export function Dialog({
   title,
@@ -50,6 +59,7 @@ export function Dialog({
   overlay,
   titleTestID,
   scrimProps,
+  tellRoom = false,
   testID,
 }: {
   title: string;
@@ -84,6 +94,8 @@ export function Dialog({
   titleTestID?: string;
   /** Extra props for the scrim: the feedback dialog marks itself out of its own screenshot. */
   scrimProps?: Record<string, unknown>;
+  /** Measure the title, so what is inside can ask `useDialogRoom` how tall it may be. */
+  tellRoom?: boolean;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -92,19 +104,46 @@ export function Dialog({
   // dialog follows the window on its own.
   const onPhone = sheet ?? (anchor === undefined && densityFor(frame.width) === "compact");
   const placed = anchor === undefined || onPhone ? null : placeAnchored(anchor, frame);
+  const [headHeight, setHeadHeight] = useState<number | null>(null);
+  const around = onPhone ? PHONE_AROUND : CARD_AROUND;
+  const room = headHeight === null ? null : frame.height - headHeight - 2 * around.scrim - around.top - around.bottom - BODY_TOP;
+  const reduced = useSharedReducedMotion();
+  const moving = arriving !== null && !reduced ? arriving : null;
+  const scrim = useRef<View>(null);
+  // A question that takes over from another finds the page still dimmed by it, and goes on from however much of
+  // that was left, rather than dimming the page again from nothing.
+  const [dimmed, setDimmed] = useState(false);
+  const canMove = useRef(moving !== null);
+  canMove.current = moving !== null;
+  useLayoutEffect(() => {
+    const left = arriveAlone("popup");
+    if (left !== null && canMove.current) {
+      setDimmed(true);
+      (scrim.current as unknown as HTMLElement | null)?.animate?.([{ opacity: left }, { opacity: 1 }], { duration: motion.layoutMs, easing: motion.ease });
+    }
+    return () =>
+      leaveBehind(scrim.current, {
+        part: { find: (within) => within.querySelector('[role="dialog"], [role="alertdialog"]'), to: SETTLED_BACK },
+      });
+  }, []);
   return (
     <Modal
+      aria-label={accessibleName ?? title}
       transparent
-      animationType="fade"
+      // In a browser the dimming and the card's rise are the app's own (`arriving`), not the platform's fade.
+      animationType={arriving === null ? "fade" : "none"}
       onRequestClose={dismissable ? onClose : () => {}}
       visible
       // An iPad turned sideways keeps the dialog: the consent dialog was built
       // this way for App Review, and every dialog now is.
       supportedOrientations={ORIENTATIONS}
     >
+      <FocusReturn />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.avoid}>
       <Pressable
-        style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim]}
+        tabIndex={-1}
+        ref={scrim}
+        style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim, !dimmed && moving?.scrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
         onPress={dismissable ? onClose : undefined}
         {...(Platform.OS === "web" ? { onFocus: intoFirstField } : {})}
@@ -117,6 +156,7 @@ export function Dialog({
             width !== undefined && !onPhone && { maxWidth: width },
             onPhone && styles.phoneCard,
             placed !== null && [styles.anchored, placed],
+            moving?.card,
           ]}
           onPress={() => {}}
           accessibilityLabel={accessibleName ?? title}
@@ -124,7 +164,7 @@ export function Dialog({
           aria-modal
           testID={testID ?? (onPhone ? "dialog-sheet" : "dialog-card")}
         >
-          <View style={styles.head}>
+          <View style={styles.head} onLayout={tellRoom ? (event) => setHeadHeight(event.nativeEvent.layout.height) : undefined}>
             <Text role="heading" aria-level={2} style={styles.title} testID={titleTestID}>
               {title}
             </Text>
@@ -144,7 +184,9 @@ export function Dialog({
           </View>
           <PhoneContext.Provider value={onPhone}>
             <DialogButtonSizeContext.Provider value={onPhone ? "lg" : "md"}>
-              <View style={styles.body}>{children}</View>
+              <RoomContext.Provider value={room}>
+                <View style={styles.body}>{children}</View>
+              </RoomContext.Provider>
             </DialogButtonSizeContext.Provider>
           </PhoneContext.Provider>
         </Pressable>
@@ -157,11 +199,38 @@ export function Dialog({
 
 const ORIENTATIONS: ("portrait" | "landscape")[] = ["portrait", "landscape"];
 
+/** Where a card starts from and goes back to: 8 lower and a touch smaller. */
+const SETTLED_BACK = "translateY(8px) scale(.98)";
+const ARRIVE = { animationDuration: `${motion.layoutMs}ms`, animationTimingFunction: motion.ease };
+/**
+ * The dimming and the card's rise, in a browser. Made by `StyleSheet.create`,
+ * the only place react-native-web turns keyframes into a rule (see `Menu.web`).
+ */
+const arriving =
+  Platform.OS === "web"
+    ? StyleSheet.create({
+        scrim: { animationKeyframes: { from: { opacity: 0 }, to: { opacity: 1 } }, ...ARRIVE },
+        card: { animationKeyframes: { from: { transform: SETTLED_BACK }, to: { transform: "none" } }, ...ARRIVE },
+      } as unknown as Record<"scrim" | "card", ViewStyle>)
+    : null;
+
 /**
  * Whether the dialog around is the phone's; `DialogActions` reads it.
  * `null` outside any dialog.
  */
 const PhoneContext = createContext<boolean | null>(null);
+
+/** The space outside the card and inside its top and bottom edges, and between the title and the body. */
+const CARD_AROUND = { scrim: 24, top: 22, bottom: 20 };
+const PHONE_AROUND = { scrim: 20, top: 20, bottom: 20 };
+const BODY_TOP = 10;
+
+const RoomContext = createContext<number | null>(null);
+
+/** How tall a `tellRoom` dialog's body can be in this window. `null` until the title is measured. */
+export function useDialogRoom(): number | null {
+  return useContext(RoomContext);
+}
 
 /** Whether this is drawn inside a `Dialog`, for a part shared with screens that are not. */
 export function useInDialog(): boolean {
@@ -173,12 +242,19 @@ export function useInDialog(): boolean {
  * easy as yes. Bottom right at 36 on a computer; on a phone each takes an equal
  * share of the width at 44, where a thumb is.
  */
-export function DialogActions({ children }: { children: ReactNode }) {
+export function DialogActions({
+  children,
+  stacked: asked = false,
+}: {
+  children: ReactNode;
+  /** On a phone, one above the other with the main button on top: for labels too long to share a row. */
+  stacked?: boolean;
+}) {
   const styles = useThemedStyles(makeStyles);
   const phone = useContext(PhoneContext) === true;
   // Three or more on a phone stack full width: an equal share of 350pt is too
   // narrow for "Use default (Tex)".
-  const stacked = phone && Children.toArray(children).length > 2;
+  const stacked = phone && (asked || Children.toArray(children).length > 2);
   const fill = !phone ? false : stacked ? "column" : "row";
   return (
     <ButtonGroupContext.Provider value={{ size: phone ? "lg" : "md", fill }}>
@@ -245,7 +321,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     backgroundColor: colors.scrim,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    padding: CARD_AROUND.scrim,
   },
   card: {
     width: "100%",
@@ -253,13 +329,14 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     borderRadius: radii.popup,
     backgroundColor: colors.menuSurface,
     maxHeight: "100%",
-    paddingVertical: 24,
-    paddingHorizontal: 28,
+    paddingTop: CARD_AROUND.top,
+    paddingBottom: CARD_AROUND.bottom,
+    paddingHorizontal: 24,
     boxShadow: shadows.popup,
   },
   /** On a phone the card is the same card, in the middle, close to the window's sides. */
-  phoneScrim: { padding: 20 },
-  phoneCard: { maxWidth: 460, paddingVertical: 20, paddingHorizontal: 20 },
+  phoneScrim: { padding: PHONE_AROUND.scrim },
+  phoneCard: { maxWidth: 460, paddingTop: PHONE_AROUND.top, paddingBottom: PHONE_AROUND.bottom, paddingHorizontal: 20 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: {
     flexShrink: 1,
@@ -271,7 +348,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   },
   close: { marginLeft: "auto" },
   /** Shrinks, so a ScrollView inside scrolls rather than pushing the card off the window. */
-  body: { marginTop: 10, gap: 14, flexShrink: 1 },
+  body: { marginTop: BODY_TOP, gap: 14, flexShrink: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginTop: 8 },
   phoneActions: { flexWrap: "nowrap", gap: 12 },
   stackedActions: { flexDirection: "column-reverse" },

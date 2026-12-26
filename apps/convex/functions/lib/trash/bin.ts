@@ -22,7 +22,7 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { DatabaseReader } from "../../../_generated/server";
 import { TRASH_ROOT } from "../fileOps/store";
-import { PrivacyOverrides, type PrivacyRule, type Visibility } from "../privacy";
+import { PrivacyOverrides, SEALED, type PrivacyRule } from "../privacy";
 import type { Rules } from "../nodes/log";
 import { nodeAt, rowsAfter } from "../nodes/paths";
 
@@ -150,34 +150,24 @@ function fromRows(folder: string, live: readonly Doc<"nodes">[]): TrashedItem | 
 }
 
 /**
- * The rules as they stood for what a stamp folder holds, before it was trashed.
+ * The rules for what a stamp folder holds, each at its own name.
  *
- * With privacy on rows, a note's or folder's own setting is on its row, and a
- * row trash takes the row (setting and all) to `.context/trash/<stamp>/<path>`.
- * Judged by the live rules alone, a private note in a shared folder would read
- * as the folder's, and a member would be shown it. So each rule under the
- * stamp folder is put back at its own name, over whatever holds that name now:
- * the trashed note is judged as it was. With privacy in the file, nothing is
- * under the trash and the rules come back as they are.
+ * A note's or folder's own setting is on its row, and a row trash takes the row (setting and all) to
+ * `.context/trash/<stamp>/<path>`. So each rule under the stamp folder is read back at the name it was trashed from,
+ * and those are the only rules the trash is judged by. A trashed row with no setting of its own, nor one on a folder
+ * trashed with it, is its owner's only. A sealed chat home stays sealed (`lib/nodes/sealedChats.ts`), from an owner too.
+ *
+ * The Trash page, a trashed note's place and text, and Restore all judge by this one answer. A restore puts a private
+ * setting on such a row as it comes back (`lib/nodes/trashPin.ts`).
  */
 export function rulesAsTrashed(live: Rules, folder: string): Rules {
   const under = `${folder}/`;
-  const restored = (path: string) => (path.startsWith(under) ? path.slice(under.length) : null);
-  const moved: PrivacyRule[] = [];
+  const rules: PrivacyRule[] = [];
   for (const rule of live.rules) {
-    const path = restored(rule.prefix);
-    if (path !== null && path !== "") moved.push({ prefix: path, vis: rule.vis });
+    if (rule.vis === SEALED) rules.push(rule);
+    else if (rule.prefix.startsWith(under)) rules.push({ prefix: rule.prefix.slice(under.length), vis: rule.vis });
   }
-  const movedOverrides = new Map<string, Visibility>();
-  for (const [key, vis] of live.overrides) {
-    const path = restored(key);
-    if (path !== null && path !== "") movedOverrides.set(path, vis);
-  }
-  if (moved.length === 0 && movedOverrides.size === 0) return live;
-  const shadowed = new Set(moved.map((rule) => rule.prefix));
-  const rules = [...live.rules.filter((rule) => !shadowed.has(rule.prefix)), ...moved];
   const overrides = new PrivacyOverrides();
-  for (const [key, vis] of live.overrides) if (!movedOverrides.has(key)) overrides.set(key, vis);
-  for (const [key, vis] of movedOverrides) overrides.set(key, vis);
+  for (const [key, vis] of live.overrides) if (key.startsWith(under)) overrides.set(key.slice(under.length), vis);
   return { rules, overrides };
 }

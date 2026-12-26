@@ -8,8 +8,8 @@ import { useThemedStyles, type Colors } from "../design/theme";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { WELCOME_ROUTE } from "../onboarding/route";
-import { FlowButton, FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
-import { SettingsRow } from "../console/settings/rows/SettingsRow";
+import { FlowButton, FlowGroup, FlowPage } from "../flow/Flow";
+import { FlowEnd, FlowWait } from "../flow/FlowEnd";
 import { InvitationRows } from "./InvitationRows";
 import {
   contextLabel,
@@ -136,11 +136,7 @@ export function InviteBody({
       return null;
 
     case "loading":
-      return (
-        <FlowPage title="Invitation" testID="invite-page">
-          <FlowNote>Checking this invitation…</FlowNote>
-        </FlowPage>
-      );
+      return <FlowWait words="Checking this invitation…" testID="invite-page" />;
 
     case "unavailable":
       // Not `dead`. The list failed to load, which says nothing at all about
@@ -232,21 +228,16 @@ export function DeadEnd({
   testID?: string;
 }) {
   return (
-    <FlowPage
+    <FlowEnd
+      icon="link"
       title={headline}
       testID={testID}
-      foot={
-        <>
-          <FlowButton label="My notes" accessibilityLabel="Go to your notes" onPress={onLeaveForConsole} testID="invite-console" />
-          <FlowButton label="Set up my own" accessibilityLabel="Set up your own workspace" onPress={onLeaveForWelcome} testID="invite-welcome" />
-        </>
-      }
+      action={{ label: "My notes", accessibilityLabel: "Go to your notes", onPress: onLeaveForConsole, testID: "invite-console" }}
+      second={{ label: "Set up my own", accessibilityLabel: "Set up your own workspace", onPress: onLeaveForWelcome, testID: "invite-welcome" }}
     >
-      <FlowGroup>
-        <SettingsRow icon="link" title={detail} wrap />
-      </FlowGroup>
-    </FlowPage>
+      {detail}
+    </FlowEnd>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.ground } });
+const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.noteSheet } });

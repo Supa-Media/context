@@ -26,7 +26,10 @@ import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import { carriedDraft } from "./carriedDraft";
+import type { FileBrowserOptions } from "./types";
+import { areOfAnother, withKeptWords } from "./keptWords";
 import { INSTANT_OPEN_MS } from "./timing";
+import { useFollowRename } from "./useFollowRename";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
 import { noteReaderHandoff } from "../noteReaderHandoff";
 import { retryUnfinishedRead } from "./retryRead";
@@ -38,6 +41,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
 type OpenNoteDeps =
+  & { options: Pick<FileBrowserOptions, "canEdit"> }
   & Pick<FileActionsValues, "readNote" | "readNotesAction" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
@@ -50,6 +54,7 @@ type OpenNoteDeps =
     | "dispatch"
     | "editorRef"
     | "openRun"
+    | "selectedPathRef"
     | "setNavigations"
     | "setNotice"
     | "setOpening"
@@ -71,9 +76,13 @@ export function useOpenNote(deps: OpenNoteDeps) {
   const {
     autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
     reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setDidntOpen, setNotFound,
-    settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, renamingRef, unsentCreates,
-    saveLedger,
+    settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, unsentCreates,
+    saveLedger, options,
   } = deps;
+  /** Words the sync record holds for a note this person may write: shown at once, over a copy or a late read (SUPA-368). */
+  const canEditRef = useRef(options.canEdit);
+  canEditRef.current = options.canEdit;
+  const keptTyping = async (path: string) => (canEditRef.current ? offlineRef.current.keptTyping(path) : null);
 
   // A read that left before this device's own save landed shows that save (`saveLedger.ts`, bug 1).
   const ledgerReads = useRef<LedgerReads<NoteRead> | null>(null);
@@ -117,6 +126,9 @@ export function useOpenNote(deps: OpenNoteDeps) {
   /** Not found, and shown in the trash instead (`openMissing`): nothing left to refuse. */
   const shownTrashed = async (error: unknown, path: string, current: () => boolean): Promise<boolean> =>
     toFileError(error).code === "FILE_NOT_FOUND" && openMissing.current !== null && (await openMissing.current(path, current));
+
+  /** The note last asked for, while the editor may still hold the one before it. See `followRename`. */
+  const headedTo = useRef<string | null>(null);
 
   /**
    * Put a note in the editor, from the bucket if it can be reached and from the
@@ -164,6 +176,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
       openRun.current += 1;
       const mine = openRun.current;
       let unanswered = false;
+      headedTo.current = path;
       setOpening(path);
       setUnreadable(null);
       setDidntOpen((shut) => (shut === path ? shut : null));
@@ -273,15 +286,20 @@ export function useOpenNote(deps: OpenNoteDeps) {
             cancel: (handle) => clearTimeout(handle),
           });
           let early: OpenNote | null = null;
+          let earlyText = "";
           if (quick.kind === "timeout" && openRun.current === mine) {
             const copy = await offline.instantCopy(source);
             const waiting =
               carriedFrom !== undefined ||
               offline.pendingFor(path) !== undefined ||
               (await offline.savedDraft(path)) !== null;
-            if (copy !== null && !waiting && openRun.current === mine) {
-              early = relabel(copy.value);
-              dispatch({ type: "opened", note: early, fromCache: true, checking: true });
+            const words = await keptTyping(path);
+            // A copy of one note and kept words of another: only the server can say which is there now, so it is waited for.
+            if (copy !== null && !waiting && openRun.current === mine && !areOfAnother(copy.value, words)) {
+              const shown = withKeptWords(relabel(copy.value), words);
+              earlyText = shown.restored?.text ?? shown.note.text;
+              early = shown.note;
+              dispatch({ type: "opened", ...shown, fromCache: true, checking: true });
               trackEvent("note_opened", { cached: true });
               settleOpening(path);
             }
@@ -298,9 +316,19 @@ export function useOpenNote(deps: OpenNoteDeps) {
             } else note = relabel(read);
             if (early !== null) {
               if (openRun.current !== mine) return;
+              const words = await keptTyping(path);
+              if (openRun.current !== mine) return;
+              const kept = withKeptWords(note, words);
               const shown = editorRef.current;
-              if (shown.path === path && shown.status === "clean") {
+              // Another note has the path now. The earlier one's words go aside with it, unless typing goes on in them.
+              if (note.encrypted !== true && shown.path === path && areOfAnother(note, words) && (shown.heldCopy === true || shown.draft === earlyText)) {
                 dispatch({ type: "reloaded", note });
+                await offline.noteAnswered(path, note);
+                return;
+              }
+              // Typing over the copy keeps it. A held copy takes none, so the current version goes in under the words it shows.
+              if (shown.path === path && (shown.status === "clean" || shown.heldCopy === true || (shown.keptInSync === true && note.encrypted === true))) {
+                dispatch({ type: "arrived", note: kept.note });
               } else dispatch({ type: "checked", path });
               return;
             }
@@ -380,8 +408,11 @@ export function useOpenNote(deps: OpenNoteDeps) {
         // in an editor that has moved on to another context, another note, or
         // no note at all — see the module comment at the top of this file.
         if (openRun.current !== mine) return;
+        if (!fromCache && note.encrypted !== true) await offline.noteAnswered(forwardedTo ?? path, note);
+        const kept = withKeptWords(note, restored === undefined ? await keptTyping(forwardedTo ?? path) : null);
+        if (openRun.current !== mine) return;
         const carried = carriedDraft(carriedFrom, note, editorRef.current, collaborationPaths.current);
-        dispatch({ type: "opened", note, fromCache, notice, restored: restored ?? carried });
+        dispatch({ type: "opened", note: kept.note, fromCache, notice, restored: restored ?? carried ?? kept.restored });
         // Not a navigation: the address is corrected in place (`noteAddress.ts`, a `replace`), so Back never returns to the dead name.
         if (forwardedTo !== null) setSelectedPath(forwardedTo);
         trackEvent("note_opened", { cached: fromCache });
@@ -455,6 +486,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         leaveBlankNew(path);
         const epoch = workspaceGenerationRef.current.epoch;
         const mine = ++openRun.current;
+        headedTo.current = path;
         setSelectedPath(path);
         setNavigations((count) => count + 1);
         setOpening(path);
@@ -524,6 +556,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
           return true;
         }
         offlineRef.current.rememberNote(written);
+        // Before it opens: words kept for an earlier note of this name are not this one's.
+        void offlineRef.current.noteAnswered(path, written);
         dispatch({ type: "opened", note: written });
         return true;
       }
@@ -630,59 +664,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     return true;
   }, [autosave]);
 
-  /**
-   * The open note, renamed: the editor goes on to its new name with what it is
-   * holding. Not `select`, which is a navigation — it flushes the autosave to
-   * the path the editor is on, which is the name the file just left, and opens
-   * the bucket's copy over whatever was typed while the rename was in flight.
-   * That was the rename "bugging out": the words typed after a title came back
-   * as a second note at the old name, and vanished from the one on screen.
-   */
-  const followRename = useCallback(
-    (from: string, to: string, prepare?: () => Promise<void>, onLeave?: (path: string, text: string) => Promise<void>): void => {
-      if (workspaceId === null || editorRef.current.path !== from) return;
-      const epoch = workspaceGenerationRef.current.epoch;
-      const mine = ++openRun.current;
-      const shown = editorRef.current;
-      // Identity follows the committed move immediately. Keep its content
-      // until the canonical destination read can carry/rebase the draft.
-      editorRef.current = { ...shown, path: to };
-      dispatch({ type: "renamed", from, to });
-      setSelectedPath(to);
-      const hold = { path: to, held: shown.draft !== shown.baseline ? shown.draft : null };
-      renamingRef.current = hold;
-      void (async () => {
-        try {
-          if (prepare !== undefined) await raceTimeout(prepare(), {
-            ms: 10_000,
-            schedule: (fn, ms) => setTimeout(fn, ms),
-            cancel: (handle) => clearTimeout(handle),
-          });
-          if (workspaceGenerationRef.current.epoch !== epoch || openRun.current !== mine) return;
-          const reading = openNote(to, from);
-          const readRun = openRun.current;
-          const reread = await raceTimeout(reading, {
-            ms: 10_000,
-            schedule: (fn, ms) => setTimeout(fn, ms),
-            cancel: (handle) => clearTimeout(handle),
-          });
-          if (reread.kind === "timeout" && workspaceGenerationRef.current.epoch === epoch && openRun.current === readRun) {
-            // The move is committed; a lost confirmation read must not hold
-            // all future typing or overwrite it if the old read answers later.
-            openRun.current += 1;
-            settleOpening(to);
-          }
-        } finally {
-          if (workspaceGenerationRef.current.epoch === epoch) {
-            if (renamingRef.current === hold) renamingRef.current = null;
-            if (editorRef.current.path === to && editorRef.current.status === "dirty") autosave.edited(to);
-            else if (editorRef.current.path !== to && hold.held !== null) void onLeave?.(to, hold.held);
-          }
-        }
-      })();
-    },
-    [openNote, workspaceId, workspaceGenerationRef, autosave],
-  );
+  const followRename = useFollowRename({ ...deps, openNote, headedTo });
 
   return { openNote, prefetch, prefetchShown, select, deselect, followRename, openMissing };
 }

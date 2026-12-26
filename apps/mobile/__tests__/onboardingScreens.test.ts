@@ -10,7 +10,6 @@ import { NameStep } from "../features/onboarding/steps/NameStep";
 
 // "How did you hear about us?" reads the account from the server; its own screen test is `heardChips.test.ts`.
 jest.mock("../features/onboarding/steps/HeardChips", () => ({ HeardChips: () => null }));
-import { ConnectionsStep } from "../features/onboarding/redesign/ConnectionsStep";
 import { ForkStep, type ForkOffer } from "../features/onboarding/redesign/ForkStep";
 import { PaymentStep } from "../features/onboarding/redesign/PaymentStep";
 import { PointAtBucket } from "../features/onboarding/steps/PointAtBucket";
@@ -226,48 +225,6 @@ describe("the name screen", () => {
     );
 
     expect(text).toContain("That's a lot of contexts in one go");
-  });
-});
-
-describe("the tools screen", () => {
-  const rows = (status: "connected" | "not-connected") =>
-    [{ key: "claude-desktop" as const, name: "Claude", status, hasGuide: true }];
-
-  test("offers one command that installs Context into every coding agent", () => {
-    const { text } = render(
-      createElement(ConnectionsStep, {
-        clients: rows("not-connected"),
-        onOpenGuide: () => {},
-        onSkip: () => {},
-      }),
-    );
-    expect(text).toContain("npx -y @supa-media/context install");
-    // The endpoint stays, for the apps no command reaches.
-    expect(text).toMatch(/endpoint/i);
-  });
-
-  test("does not imply a connected client sees everything", () => {
-    // Every grant defaults to `team`, owners included. A first-run screen
-    // promising otherwise describes a product we deliberately do not ship.
-    const { text } = render(
-      createElement(ConnectionsStep, { clients: rows("not-connected"), onOpenGuide: () => {}, onSkip: () => {} }),
-    );
-    expect(text).toMatch(/team is the default/i);
-    expect(text).toMatch(/same URL for everyone/i);
-  });
-
-  test("offers a skip until a tool is connected, then a Continue — never Done", () => {
-    // The bootstrap step follows this one. A button saying "Done" that opens
-    // another step reads as broken.
-    const waiting = render(
-      createElement(ConnectionsStep, { clients: rows("not-connected"), onOpenGuide: () => {}, onSkip: () => {} }),
-    );
-    expect(waiting.text).toContain("Skip for now");
-    const connected = render(
-      createElement(ConnectionsStep, { clients: rows("connected"), onOpenGuide: () => {}, onSkip: () => {} }),
-    );
-    expect(connected.text).toContain("Continue");
-    expect(connected.text).not.toMatch(/\bDone\b/);
   });
 });
 

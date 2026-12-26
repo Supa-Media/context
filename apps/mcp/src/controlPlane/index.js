@@ -6,6 +6,7 @@ import { createUsageExportMethods } from "./usageExport.js";
 import { createJobMethods } from "./jobs.js";
 import { createLinkMethods } from "./links.js";
 import { createFeedbackMethods } from "./feedback.js";
+import { createFeatureFlagMethods } from "./featureFlags.js";
 import { createSiteMethods } from "./site.js";
 import { createRenderPassMethods } from "./renderPass.js";
 import { createVaultMethods } from "./vault.js";
@@ -27,7 +28,6 @@ import { createRowsMirrorMethods } from "./rowsMirror.js";
 import { createBotMailMethods } from "./botMail.js";
 import { createBotRunMethods } from "./botRuns.js";
 import { createIdentityMethods } from "./identity.js";
-import { createGrantReaderMethods } from "./grantReader.js";
 import { createTranscriptionMethods } from "./transcription.js";
 import { createTexCommandMethods } from "./texCommands.js";
 import { createTexPageMethods } from "./texPage.js";
@@ -54,12 +54,12 @@ export function createControlPlane(env, options = {}) {
   return {
     ...createSessionMethods({ post, required, env, sessionObjects: options.sessionObjects }),
     ...createGrantMethods({ post, required }),
-    ...createGrantReaderMethods({ post }),
     ...createReportingMethods({ post, required }),
     ...createUsageExportMethods({ post }),
     ...createJobMethods({ post, required }),
     ...createLinkMethods({ post, required }),
     ...createFeedbackMethods({ post }),
+    ...createFeatureFlagMethods({ post }),
     ...createSiteMethods({ post, required }),
     ...createRenderPassMethods({ post, required }),
     ...createVaultMethods({ post, required }),

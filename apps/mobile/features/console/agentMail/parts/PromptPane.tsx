@@ -19,7 +19,7 @@ export function PromptPane({ prompt, last, port, now, onBack, onClose }: { promp
   return (
     <View style={styles.pane} accessibilityLabel={shown.title} testID="agent-mail-prompt">
       <View style={[styles.head, look.compact && styles.headTouch]}>
-        {onBack === null ? null : <BackKey to="Asks" onPress={onBack} testID="agent-mail-prompt-back" />}
+        {onBack === null ? null : <BackKey to="Needs you" onPress={onBack} testID="agent-mail-prompt-back" />}
         <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.title, { fontSize: look.title }]}>{prompt === null ? shown.asker : `${shown.asker} needs your OK`}</Text>
         {onClose === null ? null : <CloseKey label="Hide this panel" onPress={onClose} testID="agent-mail-prompt-hide" />}
       </View>

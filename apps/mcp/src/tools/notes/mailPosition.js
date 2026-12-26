@@ -19,8 +19,12 @@
  */
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { toolError, toolText } from "../results.js";
+import { answerMinutes } from "../../asks/askPolicy.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
+import { askDueAt, easternLabel } from "../../workspaceStore/askDue.js";
+import { dueWithin } from "../../workspaceStore/asks/answerBy.js";
 import { toolReadNote } from "./read.js";
+import { dropRead, keepRead } from "./readAhead.js";
 import { toolWriteNote } from "./write.js";
 
 const { mailName } = mail;
@@ -125,13 +129,16 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
     return { result: toolError("position conversations are between two different numbered positions (pos-N); give both position notes a pos: number") };
   }
   const path = directPathOf(acts.position, acts.to);
-  const made = await makeConversation(store, scope, rules, overrides, path, acts.position, acts.to, acts.titles ?? {});
+  // Beside it, what this line might have meant to answer: the open asks from `to` this position works. None is settled.
+  const [made, candidates] = await Promise.all([
+    makeConversation(store, scope, rules, overrides, path, acts.position, acts.to, acts.titles ?? {}),
+    request.reply_to === undefined ? bots.position("candidates", { by, as: acts.position, to: acts.to, human }) : null,
+  ]);
   if (made) return { result: toolError(made) };
-  // What this line might have meant to answer: the open asks from `to` this position works. None is settled.
-  const candidates = request.reply_to === undefined ? await bots.position("candidates", { by, as: acts.position, to: acts.to, human }) : null;
   return {
     args: { ...args, path, mail: { ...request, to: `role:${acts.to}`, ...(sender.as ? { as: sender.as } : {}) } },
-    after: async (result) => {
+    after: async (sent) => {
+      const result = request.kind === "ask" && acts.toBot === true && !human ? withLine(sent, await dueLine(store, acts.to, request.text)) : sent;
       const open = candidates?.ok ? candidates.items : [];
       if (open.length === 0) return result;
       const list = open.slice(0, 10).map((item) => `${item.ref} (${item.path}, thread ${item.thread})`).join("; ");
@@ -140,24 +147,39 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   };
 }
 
+/** When the bot asked is due to answer, and that a later time the ask names does not move it; null with no limit set. */
+async function dueLine(store, to, text) {
+  const at = Date.now();
+  const minutes = await answerMinutes(store);
+  const due = dueWithin(minutes, text, at);
+  if (due === null) return null;
+  const later = (askDueAt(text, at) ?? 0) > due ? ", not the later time you gave" : "";
+  return `mail: ${to} owes you an answer by ${easternLabel(due)}${later}. Bots here answer each other within ${minutes} minutes. If it is late, your check-in says so: ask whoever else can do it, or their manager`;
+}
+
 /** `write mail` for position mail: prepared, sent through `send` (the ordinary mail path), then settled or annotated. */
 export async function sendPositionMail(store, scope, rules, overrides, args, send) {
-  const prepared = await preparePositionMail(store, scope, rules, overrides, args);
-  if (prepared.result) return prepared.result;
-  const sent = await send(prepared.args);
-  return sent?.isError ? sent : await prepared.after(sent);
+  try {
+    const prepared = await preparePositionMail(store, scope, rules, overrides, args);
+    if (prepared.result) return prepared.result;
+    const sent = await send(prepared.args);
+    return sent?.isError ? sent : await prepared.after(sent);
+  } finally {
+    // Refused before the note was needed, or thrown on the way: what was read for this line is not the next one's.
+    dropRead(store);
+  }
 }
 
 /** Makes the conversation note on its first line; null when it is there, else the refusal's text. */
 async function makeConversation(store, scope, rules, overrides, path, a, b, titles = {}) {
-  const read = await toolReadNote(store, scope, rules, overrides, path);
+  const read = keepRead(store, path, await toolReadNote(store, scope, rules, overrides, path));
   if (!read?.isError) return null;
   const said = (read?.content ?? []).map((part) => part.text ?? "").join("\n");
   if (!/not found/i.test(said)) return said;
   const [x, y] = [a, b].sort((p, q) => Number(p.slice(4)) - Number(q.slice(4)));
   const written = await toolWriteNote(store, scope, rules, overrides, { path, content: conversationText(x, y, titles), summary: "made this position conversation" }, { mailOwn: true, mustCreate: true });
   if (!written?.isError) return null;
-  const again = await toolReadNote(store, scope, rules, overrides, path);
+  const again = keepRead(store, path, await toolReadNote(store, scope, rules, overrides, path));
   return again?.isError ? (written.content ?? []).map((part) => part.text ?? "").join("\n") : null;
 }
 
@@ -175,6 +197,6 @@ export function conversationText(x, y, titles = {}) {
 }
 
 function withLine(result, line) {
-  if (!result || result.isError || !Array.isArray(result.content) || typeof result.content[0]?.text !== "string") return result;
+  if (line === null || !result || result.isError || !Array.isArray(result.content) || typeof result.content[0]?.text !== "string") return result;
   return { ...result, content: [{ ...result.content[0], text: `${result.content[0].text}\n${line}` }, ...result.content.slice(1)] };
 }

@@ -5,6 +5,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { NotificationSettings } from "../features/notifications/NotificationSettings.tsx";
 
+jest.mock("../features/flags/useFlag", () => ({ useFlagOnceKnown: () => false }));
+jest.mock("../features/notifications/alerts/AlertsRow", () => ({ AlertsRow: () => null }));
 const mockEnable = jest.fn<() => Promise<"registered" | "denied" | "failed">>();
 jest.mock("../features/notifications/device", () => ({ enableNotifications: () => mockEnable() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -1,5 +1,15 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type FileChooser } from "@playwright/test";
+
+/**
+ * Hands the chooser a folder without waiting for Playwright to say it is done. For a folder, 1.56 starts listening
+ * for the page's `input` event and hands the files over at the same time; when the files win it waits for an event
+ * that has already been (as its code reads; a run on 2026-12-25 spent 26 s there, over a page that was ready). What the
+ * page shows next is the proof: files that never arrive fail the very next line.
+ */
+function chooseFolder(chooser: FileChooser, folder: string): void {
+  void chooser.setFiles(folder).catch(() => undefined);
+}
 
 test("a chosen directory reaches the ready state and uploads", async ({
   page,
@@ -14,7 +24,7 @@ test("a chosen directory reaches the ready state and uploads", async ({
   await page.getByTestId("fixture-vault-merge").click();
   const chooser = await chooserPromise;
   await expect(page.getByText("Reading…", { exact: true })).toBeVisible();
-  await chooser.setFiles(vault);
+  chooseFolder(chooser, vault);
 
   await expect(
     page.getByText("Ready to import", { exact: true }),
@@ -55,7 +65,7 @@ test("replacement accepts the destructive acknowledgement regardless of casing",
   const chooserPromise = page.waitForEvent("filechooser");
   await page.getByTestId("fixture-vault-choose").click();
   const chooser = await chooserPromise;
-  await chooser.setFiles(vault);
+  chooseFolder(chooser, vault);
   await expect(page.getByText("Replace everything", { exact: true })).toBeVisible();
   await page.getByTestId("fixture-vault-upload").click();
   await expect(page.getByText("1 file uploaded", { exact: true })).toBeVisible();

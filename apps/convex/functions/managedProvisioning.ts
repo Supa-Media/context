@@ -14,6 +14,7 @@ import {
 } from "./lib/managedProvisioningFns/migrationRun";
 import { runMigrationPageOnMover, storageMoverOrigin } from "./lib/storageMover";
 import { requireUserId } from "./lib/managedProvisioningFns/helpers";
+import { refusalDetail } from "./lib/managedProvisioningFns/refusal";
 import { openMoverPageHandler } from "./lib/managedProvisioningFns/moverDoor";
 import { deleteManagedStorageAfterRetention } from "./lib/managedProvisioningFns/handoffDelete";
 import {
@@ -63,6 +64,7 @@ import {
   sealedTemporaryValidator,
   temporaryKeyStandingHandler,
 } from "./lib/managedProvisioningFns/temporaryKey";
+import { previewSharedKeyFor } from "./lib/managedProvisioningFns/previewSharedKey";
 import { retryManagedProvisioningHandler } from "./lib/managedProvisioningFns/retry";
 import {
   MANAGED_STORAGE_SETTLE_POLL_MS,
@@ -226,10 +228,10 @@ export const provisionManagedStorage = internalAction({
   args: { workspaceId: v.id("workspaces") },
   returns: v.object({ ok: v.boolean(), errorCode: v.optional(v.string()) }),
   handler: async (ctx, args): Promise<{ ok: boolean; errorCode?: string }> => {
-    const fail = async (errorCode: ManagedProvisionError) => {
+    const fail = async (errorCode: ManagedProvisionError, detail?: string) => {
       await ctx.runMutation(
         internal.functions.managedProvisioning.recordManagedProvisioning,
-        { workspaceId: args.workspaceId, state: "failed", errorCode },
+        { workspaceId: args.workspaceId, state: "failed", errorCode: detail === undefined ? errorCode : `${errorCode}: ${detail}` },
       );
       return { ok: false, errorCode };
     };
@@ -337,14 +339,19 @@ export const provisionManagedStorage = internalAction({
         is served on meanwhile, asked for together: the temporary one hangs off
         our own token, not off the key being minted (t114, 2026-12-01).
       */
-      const [minted, temporary] = await Promise.all([
-        createBucketScopedToken({
-          apiToken,
-          accountId,
-          bucket,
-          jurisdiction: "default",
-          permissionGroupId,
-          name: scopedTokenName(bucket),
+      const [key, temporary] = await Promise.all([
+        // A preview's seeded buckets share one key; everywhere else this is null and the bucket gets its own.
+        previewSharedKeyFor(ctx, bucket).then(async (shared) => {
+          if (shared !== null) return shared;
+          const minted = await createBucketScopedToken({
+            apiToken,
+            accountId,
+            bucket,
+            jurisdiction: "default",
+            permissionGroupId,
+            name: scopedTokenName(bucket),
+          });
+          return { accessKeyId: minted.id, secretAccessKey: await deriveS3SecretAccessKey(minted.value) };
         }),
         // Served at once on a temporary credential while the key just minted
         // settles; `null` keeps the old wait (`managedProvisioningFns/temporaryKey.ts`).
@@ -365,9 +372,8 @@ export const provisionManagedStorage = internalAction({
         *operator* token is never stored here either — it lives in `appSecrets`
         and was opened for this call alone.
       */
-      const secretAccessKey = await deriveS3SecretAccessKey(minted.value);
       const encryptedSecretAccessKey = await encryptSecret(
-        secretAccessKey,
+        key.secretAccessKey,
         requireKeyset(),
         {
           workspaceId: args.workspaceId,
@@ -382,7 +388,7 @@ export const provisionManagedStorage = internalAction({
             actorUserId: standing.ownerId,
             endpoint: r2Endpoint(accountId, "default"),
             bucket,
-            accessKeyId: minted.id,
+            accessKeyId: key.accessKeyId,
             encryptedSecretAccessKey,
             ...(temporary === null ? {} : { temporary }),
           },
@@ -396,7 +402,7 @@ export const provisionManagedStorage = internalAction({
             sourceBindingId: standing.bindingId,
             endpoint: r2Endpoint(accountId, "default"),
             bucket,
-            accessKeyId: minted.id,
+            accessKeyId: key.accessKeyId,
             encryptedSecretAccessKey,
           },
         );
@@ -419,6 +425,7 @@ export const provisionManagedStorage = internalAction({
         error instanceof CloudflareApiError
           ? "CLOUDFLARE_REFUSED"
           : "PROVISION_FAILED",
+        refusalDetail(error),
       );
     }
   },

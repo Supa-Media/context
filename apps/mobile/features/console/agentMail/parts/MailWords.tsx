@@ -3,7 +3,7 @@
 import { Linking, Platform, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { fonts, radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { chatBlocks, type ChatInline } from "../../../tex/chat/appChatMarkdown";
 import type { MailAddress } from "../../mailPage/mailAddress";
 import { quoteParts } from "../data/compose";
@@ -23,10 +23,10 @@ export interface PageLink {
   address?: MailAddress;
 }
 
-export function MailWords({ text, onOpenPage }: { text: string; onOpenPage: (page: PageLink) => void }) {
+export function MailWords({ text, quiet = false, onOpenPage }: { text: string; /** Said by the app of the topic, not by anyone in it: small and muted. */ quiet?: boolean; onOpenPage: (page: PageLink) => void }) {
   const styles = useThemedStyles(makeStyles);
   const parts = quoteParts(text);
-  if (!parts.some((part) => part.quote)) return <Words text={text} onOpenPage={onOpenPage} />;
+  if (!parts.some((part) => part.quote)) return <Words text={text} quiet={quiet} onOpenPage={onOpenPage} />;
   return (
     <View style={styles.stack}>
       {parts.map((part, i) =>
@@ -42,11 +42,12 @@ export function MailWords({ text, onOpenPage }: { text: string; onOpenPage: (pag
   );
 }
 
-function Words({ text, onOpenPage, quoted = false }: { text: string; onOpenPage: (page: PageLink) => void; quoted?: boolean }) {
+function Words({ text, onOpenPage, quoted = false, quiet = false }: { text: string; onOpenPage: (page: PageLink) => void; quoted?: boolean; quiet?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const colors = useColors();
   const links = useNoteLinks();
-  const size = { fontSize: look.body, lineHeight: look.bodyLine, ...(quoted ? QUOTED : {}) };
+  const size = { fontSize: quiet ? look.meta : look.body, lineHeight: quiet ? 18 : look.bodyLine, ...(quoted ? QUOTED : {}), ...(quiet ? { color: colors.muted } : {}) };
   const runs = (content: ChatInline[]) => content.map((run, i) => <Run key={i} run={run} size={size} styles={styles} onOpenPage={onOpenPage} />);
   return (
     <View style={styles.stack}>
@@ -82,7 +83,7 @@ function Words({ text, onOpenPage, quoted = false }: { text: string; onOpenPage:
   );
 }
 
-function Run({ run, size, styles, onOpenPage }: { run: ChatInline; size: { fontSize: number; lineHeight: number; fontStyle?: "italic" }; styles: ReturnType<typeof makeStyles>; onOpenPage: (page: PageLink) => void }) {
+function Run({ run, size, styles, onOpenPage }: { run: ChatInline; size: { fontSize: number; lineHeight: number; fontStyle?: "italic"; color?: string }; styles: ReturnType<typeof makeStyles>; onOpenPage: (page: PageLink) => void }) {
   const links = useNoteLinks();
   if (run.kind === "code") return <Text style={[styles.code, size]}>{run.text}</Text>;
   const marks = [run.strong === true && styles.strong, run.em === true && styles.em];

@@ -273,7 +273,7 @@ describe("the range picker", () => {
   test("Replay hands the stretch to the page, from the first day to now, and closes", async () => {
     const { page, calls } = pageWith();
     let closed = 0;
-    await mount(createElement(RangePicker, { page, compact: false, anchor: null, onClose: () => closed++ }));
+    await mount(createElement(RangePicker, { page, compact: false, onClose: () => closed++ }));
     const title = document.body.textContent ?? "";
     expect(title).toContain("Replay a stretch of time");
     expect(title).toContain("Nothing has happened here yet");
@@ -285,11 +285,63 @@ describe("the range picker", () => {
     expect(closed).toBe(1);
   });
 
-  test("Escape closes it", async () => {
-    const { page } = pageWith();
+  test("Escape and Cancel close it without replaying", async () => {
+    const { page, calls } = pageWith();
     let closed = 0;
-    await mount(createElement(RangePicker, { page, compact: false, anchor: null, onClose: () => closed++ }));
-    await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    await mount(createElement(RangePicker, { page, compact: false, onClose: () => closed++ }));
+    await act(async () => document.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" })));
     expect(closed).toBe(1);
+    await press(find(document.body, "map-range-cancel"));
+    expect(closed).toBe(2);
+    expect(calls.playStretch).toEqual([]);
+  });
+
+  test.each([false, true])("it is the app's one dialog, with both buttons (phone: %s)", async (compact) => {
+    const { page } = pageWith();
+    await mount(createElement(RangePicker, { page, compact, onClose: () => {} }));
+    const card = find(document.body, "map-range-picker")!;
+    expect(card.getAttribute("role")).toBe("dialog");
+    expect(card.getAttribute("aria-label")).toBe("Replay a stretch of time");
+    expect(Array.from(card.querySelectorAll('[role="button"]')).slice(-2).map((b) => b.textContent)).toEqual(["Cancel", "Replay"]);
+  });
+
+  /** The picker on `days` days of made-up history, in a window `height` tall. */
+  async function drawAt(height: number, days: number) {
+    const localHistoryDays = { days: Array.from({ length: days }, (_, i) => ({ at: startOfDay(NOW) - i * DAY_MS, count: 1 })), startsAt: startOfDay(NOW) - (days - 1) * DAY_MS, loading: false };
+    const { page } = pageWith({ localHistoryDays });
+    await mount(createElement(RangePicker, { page, compact: true, onClose: () => {} }));
+    await act(async () => {
+      Object.defineProperty(document.documentElement, "clientHeight", { value: height, configurable: true });
+      Object.defineProperty(window, "innerHeight", { value: height, configurable: true });
+      window.dispatchEvent(new Event("resize"));
+    });
+    return { strip: find(document.body, "map-range-strip")!.parentElement!, count: find(document.body, "map-range-count")! };
+  }
+  const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  test("in a short window the picked days and what they hold are above the strip, which is lower", async () => {
+    const { strip, count } = await drawAt(390, 30);
+    expect(follows(count, strip)).toBe(true);
+    expect(find(document.body, "map-range-picked")!.textContent).toMatch(/ to now7 changes/);
+    expect(getComputedStyle(strip).height).toBe("48px");
+  });
+
+  test("in a tall window they stay under it, as From and To", async () => {
+    const { strip, count } = await drawAt(844, 30);
+    expect(follows(strip, count)).toBe(true);
+    expect(find(document.body, "map-range-picked")).toBeNull();
+    expect(getComputedStyle(strip).height).toBe("96px");
+  });
+
+  test.each([[30, "1px"], [400, "0px"]])("a strip of %i days leaves its bars a width (gap %s)", async (days, gap) => {
+    const { strip } = await drawAt(844, days);
+    expect(getComputedStyle(strip.firstElementChild!).getPropertyValue("gap")).toBe(gap);
+  });
+
+  test("a mouse press on the strip leaves the focus where it is, so the first drag goes on", async () => {
+    await drawAt(844, 30);
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 });
+    await act(async () => void find(document.body, "map-range-strip")!.dispatchEvent(down));
+    expect(down.defaultPrevented).toBe(true);
   });
 });

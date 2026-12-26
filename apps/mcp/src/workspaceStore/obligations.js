@@ -24,6 +24,7 @@
 
 import { addBlockerColumns, reopenSet } from "./askBlockers.js";
 import { obligationLog } from "./obligationLog.js";
+import { TEX } from "./texInbox.js";
 
 /** The log's kind for an obligation (`obligationLog.js`): role mail names a position, a comment-source one is a position asked in
  * a comment (`commentRoles.js`), or a doc ask. */
@@ -110,6 +111,11 @@ export function obligations(sql) {
       by, at - WORKING_IDLE_MS, at, by, at, id, at,
     );
   const log = obligationLog(sql);
+  // What Tex had is new to its person, never late the moment they first see it (`texInbox.js`).
+  const giveBack = (row, now, by) => {
+    sql.exec("UPDATE ws_obligations SET handled_by = owed_by, power = NULL, via = 'returned', due_at = CASE WHEN handled_by = ? THEN NULL ELSE due_at END, started_at = NULL, started_by = NULL, worked_at = NULL WHERE id = ? AND receipt IS NULL", TEX, row.id);
+    log.reassigned({ id: row.id, toBot: row.owed_by, at: now, by, outcome: "handed_over" });
+  };
   const store = {
     /**
      * Open (or reopen with a newer ask) the obligation for one ask. An obligation already cleared by a receipt is
@@ -294,11 +300,16 @@ export function obligations(sql) {
      */
     handBack(now) {
       const due = store.overdue(now).slice(0, MAX_HANDED_BACK_PER_RUN);
-      for (const row of due) {
-        sql.exec("UPDATE ws_obligations SET handled_by = owed_by, power = NULL, via = 'returned', started_at = NULL, started_by = NULL, worked_at = NULL WHERE id = ? AND receipt IS NULL", row.id);
-        log.reassigned({ id: row.id, toBot: row.owed_by, at: now, by: "due", outcome: "handed_over" });
-      }
+      for (const row of due) giveBack(row, now, "due");
       return due;
+    },
+
+    /** Hand one open ask an assistant has to the person who owes it now, before it is due; true when it did. */
+    passOn(id, now) {
+      const row = all(sql.exec("SELECT * FROM ws_obligations WHERE id = ? AND receipt IS NULL AND power IS NOT NULL", id))[0];
+      if (!row || !Number.isSafeInteger(now)) return false;
+      giveBack(row, now, row.handled_by);
+      return true;
     },
 
     /** Whether the open obligation for this ask was handed back to its person. */
@@ -323,7 +334,7 @@ export function obligations(sql) {
  * The alarm's half of the hand-back: `wake()` says when the next assistant obligation falls due, `run()` hands back
  * every one past due and logs each by its ids only (never a line's words).
  */
-export function obligationsDue(sql, { now = Date.now } = {}) {
+export function obligationsDue(sql, { now = Date.now, handedBack = () => {} } = {}) {
   const owed = obligations(sql);
   return {
     wake: () => owed.nextDue(),
@@ -331,6 +342,7 @@ export function obligationsDue(sql, { now = Date.now } = {}) {
       const handed = owed.handBack(at);
       for (const row of handed)
         console.log(JSON.stringify({ event: "obligation_handed_back", position: row.position, via: row.via, due: row.due_at }));
+      handedBack(handed);
       return handed;
     },
   };

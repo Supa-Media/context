@@ -63,3 +63,80 @@ test("only a proven unchanged Durable Object graph may use shared objects", (t) 
   put("packages/shared/state.json", '{"schema":2}\n');
   assert.deepEqual(classifyDurableObjectChanges({ root, deployedSha: newerMain, head: commit() }).matched, ["packages/shared/state.json"]);
 });
+
+test("a field or argument named require does not switch sharing off, and a loader still does", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "preview-do-scope-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const commit = (source, extra) => {
+    for (const [path, text] of Object.entries({
+      "apps/mcp/wrangler.toml": 'main = "src/index.js"\n',
+      "apps/mcp/src/index.js": source,
+      "apps/mcp/src/state.js": "export default 1;\n",
+      ...extra,
+    })) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    git("init", "-q");
+    git("add", "-A");
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-m", "fixture");
+    return git("rev-parse", "HEAD");
+  };
+  const isolated = (source, extra = {}) => {
+    const sha = commit(source, extra);
+    return classifyDurableObjectChanges({ root, deployedSha: sha, head: sha }).isolated;
+  };
+  // The loaded file changes between the two commits, so "unchanged" would be wrong.
+  const changedHidden = (source) => classifyDurableObjectChanges({
+    root,
+    deployedSha: commit(source, { "apps/mcp/src/hidden.js": "export const k = 1;\n" }),
+    head: commit(source, { "apps/mcp/src/hidden.js": "export const k = 2;\n" }),
+  }).isolated;
+  // The shapes project_authority's `require` argument takes in the gateway.
+  assert.equal(isolated("export const schema = { require: { type: 'array' } };\n"), false);
+  assert.equal(isolated("export function f({ require }) { if (!require.length) return; for (const r of require) g(r); }\nfunction g() {}\n"), false);
+  assert.equal(isolated("export function f(args) { const { require, id } = args; return { id, require }; }\n"), false);
+  assert.equal(isolated("export const f = (args) => args.require;\n"), false);
+  // Loaders, and names nothing declares, are still unproven.
+  assert.equal(isolated("export const load = require;\n"), true);
+  assert.equal(isolated("export const f = (x) => ({ x, require });\n"), true);
+  assert.equal(isolated("export const f = (path) => require(path);\n"), true);
+  assert.equal(isolated("import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nexport const f = (path) => require(path);\n"), true);
+  assert.equal(isolated("export function f({ require }) { const g = () => { const require = globalThis.load; return require; }; return g; }\n"), true);
+  // A loader handed on under another name: as a value, or as a parameter's or a destructuring's default.
+  assert.equal(isolated("export const o = { require: require };\n"), true);
+  assert.equal(isolated("export const f = (r = require) => (path) => r(path);\n"), true);
+  assert.equal(isolated("export const f = ({ r = require }) => (path) => r(path);\n"), true);
+  assert.equal(isolated("export const load = globalThis.require;\n"), true);
+  // A bundler follows CommonJS's `module.require` like `require`, however it is written.
+  const commonjs = (source) => isolated('export { default } from "./load.cjs";\n', { "apps/mcp/src/load.cjs": source });
+  assert.equal(commonjs("module.exports = { load: (args) => args.require };\n"), false);
+  assert.equal(commonjs('module.exports = module.require("./state.js");\n'), true);
+  assert.equal(commonjs('module.exports = (module).require("./state.js");\n'), true);
+  assert.equal(commonjs('const load = module.require;\nmodule.exports = load("./state.js");\n'), true);
+  assert.equal(commonjs('module.exports = module?.require("./state.js");\n'), true);
+  assert.equal(commonjs('module.exports = module["require"]("./state.js");\n'), true);
+  assert.equal(commonjs('const name = "require";\nmodule.exports = module[name]("./state.js");\n'), true);
+  // TypeScript's casts and `declare` are erased before a bundler looks.
+  const typescript = (source) => isolated('export * from "./load.cts";\n', { "apps/mcp/src/load.cts": source });
+  assert.equal(typescript("export const f = (args: any) => (args as any).require;\n"), false);
+  assert.equal(typescript("export function f(args: any) { const { require }: any = args; return require; }\n"), false);
+  for (const cast of ["(module as any)", "module!", "(module satisfies any)", "(<any>module)"]) {
+    assert.equal(typescript(`module.exports = ${cast}.require("./state.js");\n`), true, cast);
+    assert.equal(typescript(`module.exports = ${cast}["require"]("./state.js");\n`), true, cast);
+  }
+  assert.equal(typescript('declare const { require }: any;\nexport const load = require;\n'), true);
+  assert.equal(typescript('declare var [require]: any;\nexport const load = require;\n'), true);
+  // A computed method name runs outside the method's own parameters.
+  for (const method of ["[load]({ require }) { return require; }", "set [load]({ require }) { use(require); }"]) {
+    const loaded = method.replace("load", 'require("./hidden.js").k');
+    for (const [open, close] of [["export const o = {", "};"], ["export class A {", "}"]]) {
+      const run = (body) => isolated(`${open} ${body} ${close}\nconst load = "k";\nfunction use() {}\n`, { "apps/mcp/src/hidden.js": "export const k = 1;\n" });
+      assert.equal(run(method), false, open + method);
+      assert.equal(changedHidden(`${open} ${loaded} ${close}\nfunction use() {}\n`), true, open + loaded);
+    }
+  }
+  // A name declared in one function says nothing about another.
+  assert.equal(isolated("export function f({ require }) { return require; }\nexport const g = () => require;\n"), true);
+});

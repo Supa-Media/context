@@ -204,19 +204,34 @@ describe("asking the gateway", () => {
     await mail.threads("c", { closed: true });
     expect((await mail.search(" oak ")).found.map((each) => each.name)).toEqual(["Marlow"]);
     await mail.seen("n1:t_1", new Date(AT).toISOString());
+    expect(await mail.unread("n1:t_1")).toBeNull();
+    expect(await mail.mute({ chat: "c", thread: "n1:t_1" }, true)).toBeNull();
+    expect(await mail.mute({ chat: newChatWith("pos-3") }, false)).toBeNull();
     expect(await mail.start({ chat: "c", topic: "Oars", text: "Two?" })).toMatchObject({ ok: true, thread: "n1:t_1" });
     await mail.start({ chat: newChatWith("pos-3"), topic: "Oars", text: "Two?" });
     await mail.reply({ thread: "n1:t_1", text: "Yes" });
     expect(await mail.close("n1:t_1")).toBeNull();
+    expect(await mail.hand({ thread: "n1:t_1", chat: newChatWith("pos-3"), name: "Marlow" })).not.toHaveProperty("open");
+    answer = { ...answer, body: { ...(answer.body as object), open: true } };
+    expect(await mail.hand({ thread: "n1:t_1", chat: "c", name: "Marlow" })).toMatchObject({ ok: true, open: true });
+    // Saved, and the server can't say where: it is handed over all the same.
+    answer = { status: 200, body: { ok: true, thread: null, chat: null, at: AT } };
+    expect(await mail.hand({ thread: "n1:t_1", chat: "c", name: "Marlow" })).toEqual({ ok: true, chat: null });
+    sent.pop();
     expect(sent).toEqual([
       { ask: "chats", view: "team", next: "n2" },
       { ask: "threads", chat: "c", closed: true },
       { ask: "search", q: "oak" },
       { seen: "n1:t_1", at: AT },
+      { seen: "n1:t_1", unread: true },
+      { mute: { thread: "n1:t_1", on: true } },
+      { mute: { chat: "pos-3", on: false } },
       { start: { chat: "c", topic: "Oars", text: "Two?" } },
       { start: { to: "pos-3", topic: "Oars", text: "Two?" } },
       { reply: { thread: "n1:t_1", text: "Yes" } },
       { close: "n1:t_1" },
+      { hand: { thread: "n1:t_1", to: "pos-3", name: "Marlow" } },
+      { hand: { thread: "n1:t_1", chat: "c", name: "Marlow" } },
     ]);
   });
 
@@ -251,6 +266,20 @@ describe("asking the gateway", () => {
     expect((await api().reply({ thread: "t", text: "x" })).ok).toBe(false);
     answer = null;
     expect((await api().reply({ thread: "t", text: "x" })).ok).toBe(false);
+  });
+
+  test("a send that got no answer may have gone, so it is not called unsent; one turned away is", async () => {
+    const unsure = "We can’t tell if that sent. Check the thread before you try again.";
+    for (const none of [null, { status: 503, body: { problem: "Busy." } }]) {
+      answer = none;
+      expect(await api().reply({ thread: "t", text: "x" })).toMatchObject({ ok: false, problem: unsure, lost: true });
+      expect(await api().start({ chat: "c", topic: "Oars", text: "x" })).toMatchObject({ ok: false, problem: unsure });
+      expect(await api().answerAsk("ob-1", "Yes")).toEqual({ ok: false, problem: unsure });
+    }
+    // A close can simply be done again, so it keeps the server's own words.
+    expect(await api().close("t")).toBe("Busy.");
+    answer = { status: 403, body: null };
+    expect(await api().reply({ thread: "t", text: "x" })).toEqual({ ok: false, problem: "Couldn’t send. Try again in a moment." });
   });
 });
 

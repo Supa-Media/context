@@ -32,6 +32,7 @@ Tests: `apps/convex/__tests__/chatNotesSealed.test.ts` (Sayo's CEO and staff cha
 - **Least privilege.** When anyone in the chat has no account, the reach is empty, because nothing can say what that person may read.
 - **The home is the default, and the memory.** A call with no `context` reaches the home. Reach narrows what Tex may use beyond the home. It never decides who may open the home, which names every account in it to edit.
 - **Every turn runs the same way.** A tag, a routine's run, a check-in and a job's report all get the chat's home plus its reach. An empty reach means the home alone, never a refusal. A command is never given by someone with no account.
+- **A sender may be an Apple ID email** (2026-12-25). iMessage sends some people's group texts from their email, and those were refused, so Tex never heard them. The email answers for the one account that has confirmed it, as a number does, so its sender can do here what they can from their number. An address no account confirmed, or two hold, is nobody's: its sender is a guest. **Matched only when the turn's request says Tex's `fd.groupEmailSenders` is on** (`emailSenders`, Urkel 2026-12-25): without it every email in the chat, a member's included, is a guest's, so the setting off stops all matching with no revert. Tex passes an email only from iMessage, because an SMS can name any address as its sender. Tests: "somebody texting from an email they confirmed is themselves" and "an email that is not confirmed, or that two accounts hold, is nobody's" (`textGroupHomeOnly.test.ts`).
 - **Usage goes to whoever sent.** A tagger with no account is metered under their number. The sponsor's grant pays.
 
 ## Tex never holds the home
@@ -53,6 +54,23 @@ The security review of 2026-11-30 (the members log and its newcomer gate) decide
 - A turn's own reads stay whole, because the turn seals them itself and holds a draft that drew on them.
 - The control plane's door refuses the object's other copies of a chat's words (desk, oldest entry, rounds, frozen and warm prompts), which no reader outside a turn needs.
 
+## The newest list names the chat's people
+
+The messaging app's member list says who is in a chat. Tex sends it to Context with a turn (`listed`, `readAt`) and by itself (`roster` on `POST /agent-texts/group`), and `apps/convex/functions/lib/chatRoster.ts` keeps the home to it.
+
+- The list whose read began last stands, whatever order lists arrive in.
+- A list narrows the home's names and the kept numbers. A turn adds names, from the people the list holds; a turn's own participants say nothing of who is listed.
+- When no list can be read, the app's own change report applies at the report's time. A list read later decides instead.
+- It works the same in a muted chat and in a chat too large for a turn. A list with nobody's account on it is a home that names nobody.
+- A person counts as listed by any of their account's numbers, by a confirmed email, or by the address a turn last found them under. Paused texting changes nothing.
+- WhatsApp lists some members by a private id, which may be anybody. While a list holds one, a name not found on the list stays and the answer is `unsure`, so Tex reads again. When both were on the last list, the id is somebody else's and the list decides as usual.
+- A chat that still has its older folder and group (from before homes) has them narrowed by the same list.
+- Only phone numbers are kept as a chat's numbers.
+- The row keeps keyed hashes and times, never a number or an email, and answers are counts.
+- `look: true` answers what a list would change and changes nothing.
+
+The switch is `tex.group-roster`, on by default. Tex's side sends the lists, so turn the switch off if Tex is rolled back to a version that sends none.
+
 ## Names
 
 The app draws a home by the chat's name, or by its people when there is none. Anyone in the chat can set the name, so it never enters a queue, a turn or a model, and it decides nothing about who sees what. Only the people named on a home are told its name.
@@ -64,6 +82,7 @@ The app draws a home by the chat's name, or by its people when there is none. An
 - Allowing `tex` or `tex/groups` to move: the rule is a path, and a renamed folder leaves the homes outside it.
 - Dropping any one shortcut above: a chat's name, its people or its existence reaches an owner through that door.
 - Naming the memory by the people again: every newcomer starts a new memory and cannot read what the chat kept.
+- Applying a list by when it arrived, or a turn's own participants in place of the list: the home and the app can name different people (`apps/convex/__tests__/textGroupRoster.test.ts`).
 - Retracting a home's note with `archive_note`: it moves out of the seal.
 - Reading a group chat's ledger outside a turn without `sealedLedger.js`: a newcomer, or a developer in the chat, reads what was said before they came, and every number's plain hash (`test/groupHistorySeal.test.mjs`).
 

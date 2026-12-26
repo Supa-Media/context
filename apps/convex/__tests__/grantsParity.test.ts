@@ -143,7 +143,7 @@ describe("the grants dry run over object-home workspaces", () => {
   });
 });
 
-describe("the grants run names a reader by grantee, never by a gateway request", () => {
+describe("the grants run names a reader by grantee, never by a token", () => {
   test("by account and by the one account an address answers to, with the same facts; nobody for an unknown one", async () => {
     const { t, workspaceId, outsider } = await withOutsider();
     const byAccount = await t.query(internal.functions.grantReader.readerOf, { grantee: { kind: "user", id: outsider }, workspaceId });
@@ -155,11 +155,11 @@ describe("the grants run names a reader by grantee, never by a gateway request",
     expect(await t.query(internal.functions.grantReader.readerOf, { grantee: { kind: "user", id: "not-an-id" }, workspaceId })).toBeNull();
   });
 
-  test("a token and a grantee together, or neither, are refused", async () => {
+  test("no grantee, or a token beside one, is refused", async () => {
     const { t, workspaceId, outsider } = await withOutsider();
-    await expect(t.query(internal.functions.grantReader.readerOf, { workspaceId })).rejects.toThrow();
+    await expect(t.query(internal.functions.grantReader.readerOf, { workspaceId } as never)).rejects.toThrow();
     await expect(
-      t.query(internal.functions.grantReader.readerOf, { hashedAccessToken: "x", grantee: { kind: "user", id: outsider as Id<"users"> }, workspaceId }),
+      t.query(internal.functions.grantReader.readerOf, { hashedAccessToken: "x", grantee: { kind: "user", id: outsider }, workspaceId } as never),
     ).rejects.toThrow();
   });
 });

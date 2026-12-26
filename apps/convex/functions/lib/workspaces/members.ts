@@ -12,7 +12,7 @@ import { requireAuthId } from "../signedIn";
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
-import { removeUserGrantsIn } from "../grants/removeUserGrants";
+import { takeGrantsOut } from "../grants/takeGrantsOut";
 import { personalWorkspaceOf } from "../faces/people";
 import { deleteMemberPlaces } from "../places";
 import { getMembership, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
@@ -104,8 +104,8 @@ export async function removeMemberAs(
   await ctx.db.delete(target._id);
   // Their pins and open counts here: nobody else's business, and no longer theirs.
   await deleteMemberPlaces(ctx, args.workspaceId, args.userId);
-  // Outside now: their account grants here go with them (`grants/removeUserGrants.ts`).
-  await removeUserGrantsIn(ctx, { workspaceId: args.workspaceId, userId: args.userId, actorUserId: actorId });
+  // Outside now: their account grants here go with them (`grants/takeGrantsOut.ts`).
+  await takeGrantsOut(ctx, { workspaceId: args.workspaceId, userId: args.userId, actorUserId: actorId, actorRole: "owner" });
 
   await recordAudit(ctx, {
     workspaceId: args.workspaceId,
@@ -139,7 +139,7 @@ export async function leaveWorkspaceHandler(
 
   await ctx.db.delete(membership._id);
   await deleteMemberPlaces(ctx, args.workspaceId, userId);
-  await removeUserGrantsIn(ctx, { workspaceId: args.workspaceId, userId, actorUserId: userId });
+  await takeGrantsOut(ctx, { workspaceId: args.workspaceId, userId, actorUserId: userId, actorRole: "member" });
 
   await recordAudit(ctx, {
     workspaceId: args.workspaceId,

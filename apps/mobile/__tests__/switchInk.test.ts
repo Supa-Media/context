@@ -3,7 +3,7 @@
  */
 
 /**
- * The on/off switch (`design/components/Switch.tsx`): a 44 × 26 track with a
+ * The on/off switch (`design/components/Switch.tsx`): a 36 × 22 track with a
  * 16px knob and a 3px inset. Off is a quiet outline with a knob in the same color; on is
  * Context blue with a paper knob, and never a status colour.
  *
@@ -67,22 +67,22 @@ const track = () => byTestId(`${SWITCH_TESTID}-track`);
 const knob = () => track().firstElementChild as HTMLElement;
 
 describe("Switch geometry", () => {
-  test("the track is 44 × 26, fully rounded, and the press target is 44", () => {
+  test("the track is 36 × 22, fully rounded, and the press target is 44", () => {
     mount(createElement(ThemeProvider, { scheme: "light", children: createElement(Switch, { value: false, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
-    expect([SWITCH_WIDTH, SWITCH_HEIGHT, SWITCH_HIT]).toEqual([44, 26, 44]);
+    expect([SWITCH_WIDTH, SWITCH_HEIGHT, SWITCH_HIT]).toEqual([36, 22, 44]);
     const style = getComputedStyle(track());
-    expect(style.width).toBe(px(44));
-    expect(style.height).toBe(px(26));
+    expect(style.width).toBe(px(36));
+    expect(style.height).toBe(px(22));
     expect(style.borderTopLeftRadius).toBe(px(radii.pill));
   });
 
-  test("the knob is 15px inside a 1.5px outline", () => {
+  test("the knob is 16px inside a 1.5px outline", () => {
     mount(createElement(ThemeProvider, { scheme: "light", children: createElement(Switch, { value: false, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
-    expect(SWITCH_KNOB).toBe(15);
-    expect(getComputedStyle(knob()).width).toBe(px(15));
-    expect(getComputedStyle(knob()).height).toBe(px(15));
+    expect(SWITCH_KNOB).toBe(16);
+    expect(getComputedStyle(knob()).width).toBe(px(16));
+    expect(getComputedStyle(knob()).height).toBe(px(16));
     expect(getComputedStyle(track()).borderTopWidth).toBe("1.5px");
-    expect(getComputedStyle(track()).paddingTop).toBe("4px");
+    expect(getComputedStyle(track()).paddingTop).toBe("1.5px");
   });
 });
 
@@ -96,7 +96,8 @@ describe("Switch colours", () => {
     mount(createElement(ThemeProvider, { scheme: scheme as "light" | "dark", children: createElement(Switch, { value: false, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
     const style = getComputedStyle(track());
     expect(rgba(style.borderTopColor)).toBe(rgba(colors.controlLine));
-    expect(rgba(style.backgroundColor)).toBe(rgba("rgba(0,0,0,0)"));
+    // No fill: the on colour at nothing, so the track fills through it as the knob crosses.
+    expect(rgba(style.backgroundColor).split(",").pop()).toBe("0");
     expect(rgba(getComputedStyle(knob()).backgroundColor)).toBe(rgba(colors.controlLine));
   });
 

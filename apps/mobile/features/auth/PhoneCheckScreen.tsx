@@ -3,6 +3,7 @@ import { useAction, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { RowButton, RowProblem, SettingsRow } from "../console/settings/rows/SettingsRow";
 import { FlowButton, FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
+import { joinedMover } from "../offline/moveFiled";
 import { AccountSetupJoined } from "./AccountSetupJoined";
 import { OTP_LENGTH } from "./CodeBoxes";
 import { CodeStep } from "./CodeStep";
@@ -67,7 +68,9 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
     setBusy(true);
     setError(null);
     try {
+      const move = joinedMover();
       const result = await confirmCode({ phone: sentTo, code: value });
+      await move(result.account);
       setError(confirmError(result.status));
       if (result.status === "joined") setJoined(true);
       else if (result.status !== "confirmed") setCode("");

@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } f
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MenuActionId, MenuItem } from "../../console/files/menu";
 import { radii, space } from "../tokens";
-import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
 import { Icon } from "./Icon";
 import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
 import { MARGIN, placeFrom, type Anchor } from "./popoverPlacement";
@@ -93,6 +93,7 @@ export function Menu<Id extends string = MenuActionId>({
 }: MenuProps<Id>) {
   const items = sheet?.items ?? pointerItems;
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const view = useWindowDimensions();
   const insets = useSafeAreaInsets();
   /**
@@ -121,6 +122,7 @@ export function Menu<Id extends string = MenuActionId>({
 
   return (
     <Modal
+      aria-label={title ?? "Actions"}
       transparent
       animationType="fade"
       visible
@@ -129,10 +131,11 @@ export function Menu<Id extends string = MenuActionId>({
       onRequestClose={onDismiss}
     >
       {/* The scrim takes the press outside the menu that dismisses it; the fade on it steps the page back. */}
-      <Pressable style={styles.scrim} accessible={false} accessibilityLabel="Close menu" onPress={onDismiss}>
+      <Pressable tabIndex={-1} style={styles.scrim} accessible={false} accessibilityLabel="Close menu" onPress={onDismiss}>
         <View style={[styles.fade, fadeFrom(anchor)]} />
         {/* Swallow presses inside the menu, so only the scrim dismisses. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.box, { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
           // Gesture containers must not group their action rows into one
           // iOS accessibility element.
@@ -141,7 +144,7 @@ export function Menu<Id extends string = MenuActionId>({
           accessibilityLabel={title ?? "Actions"}
           testID="menu-root"
         >
-          {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} /> : null}
+          {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} touch /> : null}
 
           {parent === null ? (sheet?.header ?? header ?? null) : null}
 
@@ -157,7 +160,7 @@ export function Menu<Id extends string = MenuActionId>({
                 testID="menu-back"
                 label={parent.label}
                 accessibilityLabel={`Back to ${parent.label}`}
-                leading={<Icon name="chevronLeft" size={20} />}
+                leading={<Icon name="chevronLeft" size={20} color={colors.muted} />}
                 touch
                 onActivate={() => setOpenId(null)}
               />

@@ -127,6 +127,38 @@ position and report.
   and its next pass takes them alone. Never the whole entry again: a moved
   note's relative links are read as written from its old place, so a second
   rewrite of one already done would point them somewhere else.
+- **An AI client's move follows only the links to the files** (`inbound`,
+  2026-12-24, SUPA-346). Its notes move one at a time, an entry each, and more
+  moves can land before a pass runs. Nothing records which folder a note's text
+  was written in, or where the note stood when a queued move was made, so every
+  rule that read a moved note's relative links named a wrong note for some order
+  of moves (four reviews of #1539). So an `inbound` pass has one rule,
+  `movedNotes` in `fileOps/references.ts`: in a note that has moved, by this
+  entry, by the forwarding ledger or by a move still queued (`claim` hands
+  the pass both ends of each), a relative link keeps its text. That is what these moves did before. In a note that never
+  moved a relative link follows, and is written as a path from the root: kept
+  relative, it would break when the note holding it moved next, as linked notes
+  moved one by one do. Paths from the root and bare names follow
+  anywhere. A link is only written if it reads back as its note among every name
+  after the move: a bare name another note also has becomes the path from the
+  root, and a link whose new path has no spelling (a wikilink to `C# notes`, a
+  top folder called `Q1: plans`) keeps its text. The app's own moves, and folders past `ROW_MOVE_MAX` rows, still read a moved
+  note from its old place, and still have that weakness.
+  `inboundLinks.test.ts` runs random moves and passes against the rule.
+- **A pass looks up what it needs** (2026-12-26, SUPA-476). It used to list
+  every file in the workspace, to know whether a bare name could mean another
+  note, and to open every front note when one moved, in case its `area:` line
+  named the folder. On 2026-12-26 one busy workspace's moves opened 43,000
+  notes in fifty minutes and quadrupled its file listings. Now the workspace
+  object answers all of it in one ask, `moveLinks`
+  (`apps/mcp/src/workspaceStore/moveLinks.js`): the notes linking to what
+  moved, the notes whose name a bare link could read as one that moved, and
+  the notes whose `area:` or `works_in` names a folder that moved, each from
+  an index. Only names that moved, old or new, matter: a bare link to any
+  other note is left as it is. The answers are supersets and the pass judges
+  each path and reads each note as before. Where the object cannot be sure
+  (its facts are behind, a name SQLite cannot fold, too many names, a
+  workspace not on its object) it says so and the pass lists.
 - **Why not paths filled in on read.** That was the first plan for this
   stage. A note's text is a collaboration document that every editor, the
   search index, the website and the export all read; showing other text than
@@ -150,7 +182,8 @@ What a "simplification" would cost: rewriting links in the request again
 makes a move's time grow with the notes that point into it, and an agent's
 move time out. `apps/convex/__tests__/nodes/linkRepair.test.ts` fails for the
 queueing, the narrowing rule, the notes left for the next pass, and the queue's
-lease and attempts, and
+lease and attempts, `inboundLinks.test.ts` for a looked-up pass that lists,
+`apps/mcp/test/moveLinks.test.mjs` for a lookup that answers short, and
 `apps/mcp/test/keyedFolderMove.test.mjs` for a gateway move writing a note.
 
 ## Every row's parent and name are its path

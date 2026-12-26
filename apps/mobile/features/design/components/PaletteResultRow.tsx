@@ -22,7 +22,7 @@ import { POINTER_ROW_HEIGHT, PaletteRow, TOUCH_ROW_HEIGHT, highlightRuns } from 
  * the highlighted row by arithmetic (`rowTop`), never by measuring.
  */
 
-export const RICH_POINTER_ROW_HEIGHT = 98;
+export const RICH_POINTER_ROW_HEIGHT = 92;
 export const RICH_TOUCH_ROW_HEIGHT = 104;
 
 /** Answers are three lines each, so their list takes more of the window than nine one-line rows did. */
@@ -138,7 +138,7 @@ export function PaletteResultRow({
     >
       <View style={styles.top}>
         <View style={styles.titleBox}>
-          <PickedName on={selected && !touch} seed={testID}>
+          <PickedName cursor on={selected && !touch} seed={testID}>
             <Text variant={label} numberOfLines={1} style={[styles.title, selected && !touch && styles.mark]}>
               {title.map((run, index) =>
                 run.matched ? (

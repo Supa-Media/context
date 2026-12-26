@@ -9,6 +9,7 @@ import { costsPage } from "./Costs.web";
 import { credentialsPage } from "./Credentials.web";
 import { flagsPage } from "./Flags.web";
 import { growthPage } from "./Growth.web";
+import { growthPageNext } from "./GrowthPage.web";
 import { homePage } from "./Home.web";
 import { linesPage } from "./Lines.web";
 import { peoplePage } from "./People.web";
@@ -21,7 +22,8 @@ import { usagePage } from "./Usage.web";
 
 export { hashForOldPath } from "../oldPaths";
 
-export type NavRow = { key: string; name: string; icon: string; page: ConsolePage };
+/** `next` is the page's new version, shown while its flag is on; it goes, with the old page, when the flag does. */
+export type NavRow = { key: string; name: string; icon: string; page: ConsolePage; next?: { flag: string; page: ConsolePage } };
 
 export const SECTIONS: Array<[string | null, NavRow[]]> = [
   [null, [{ key: "home", name: "Home", icon: "home", page: homePage }]],
@@ -35,7 +37,7 @@ export const SECTIONS: Array<[string | null, NavRow[]]> = [
   [
     "Growth",
     [
-      { key: "growth", name: "Growth", icon: "growth", page: growthPage },
+      { key: "growth", name: "Growth", icon: "growth", page: growthPage, next: { flag: "console.growth-page", page: growthPageNext } },
       { key: "usage", name: "Usage", icon: "usage", page: usagePage },
       { key: "active", name: "Active people", icon: "wait", page: activePage },
     ],

@@ -5,7 +5,7 @@
  */
 import type { AiCostsAccount, AiCostsReport } from "@context/convex/functions/lib/adminFns/aiCostsShape";
 import type { ConsoleCosts } from "@context/convex/functions/lib/adminFns/consoleCostsShape";
-import { bars, delta, esc, ic, kpi, legend, money, panel, plural } from "../kit";
+import { bars, delta, esc, ic, kpi, legend, money, panel, plural, pickedIf, waitBox } from "../kit";
 import { S, WIN } from "../state";
 
 /** The costs action's answer, or the page's own error when the call threw. */
@@ -91,7 +91,7 @@ export function featureKeyOf(feature: string): string {
 
 /** The whole page: loading, a banner for a read that failed, or the artifact's layout. */
 export function costsPageHtml(costs: CostsResult | undefined, report: AiCostsReport | undefined): string {
-  if (costs === undefined) return `<div class="empty">Loading…</div>`;
+  if (costs === undefined) return waitBox();
   if (!("configured" in costs)) return banner(esc(costs.error));
   if (costs.configured === false) return banner(TOKEN_MISSING);
   if (costs.error) return banner(esc(costs.error));
@@ -175,7 +175,7 @@ function featPanel(c: Live): string {
     .filter((f) => f.usd > 0)
     .map(
       (f) =>
-        `<tr><td>${esc(featureLabel(f))}${f.key === "tex" ? ' <button class="link" data-act="totex">by step ↓</button>' : ""}</td><td class="hp">${esc(f.models.map(modelName).join(" · "))}</td><td class="r">${Math.round(f.share * 100)}%</td><td class="r">${money(f.usd)}</td></tr>`,
+        `<tr><td>${esc(featureLabel(f))}${f.key === "tex" ? ' <button class="link" data-act="totex">by step</button>' : ""}</td><td class="hp">${esc(f.models.map(modelName).join(" · "))}</td><td class="r">${Math.round(f.share * 100)}%</td><td class="r">${money(f.usd)}</td></tr>`,
     )
     .join("");
   const empty = `<tr><td colspan="4" class="empty">Nothing spent in ${WIN[S.d]}</td></tr>`;
@@ -198,7 +198,7 @@ function texPanel(c: Live): string {
   const off = c.texSteps.filter((s) => !s.on).map((s) => s.label);
   const table = `<div class="tbl"><table><tr><th>Step</th><th class="hp">Model</th><th class="r hp">Calls</th><th>Share of Tex</th><th class="r">Cost</th><th class="r hp">Per text</th></tr>${body || `<tr><td colspan="6" class="empty">Tex spent nothing in ${WIN[S.d]}</td></tr>`}</table></div>`;
   const footer = off.length ? `<div class="sub" style="margin-top:8px">Switched off now and costing nothing: ${esc(off.join(", "))}.</div>` : "";
-  return panel("c-tex", "Tex replies by step", meta, table + footer, `<a class="link" href="https://context.lc/lab" target="_blank" rel="noopener">Each step in the Lab ↗</a>`);
+  return panel("c-tex", "Tex replies by step", meta, table + footer, `<a class="link" href="https://context.lc/lab" target="_blank" rel="noopener">Each step in the Lab</a>`);
 }
 
 /** The Split bar: one segment per feature key, coloured as the feature legend, widths from the account's cost. */
@@ -214,11 +214,11 @@ function splitOf(byFeature: Array<{ feature: string; costUsd: number }>, total: 
 function accountsPanel(report: AiCostsReport | undefined): string {
   const title = "By account";
   const meta = S.d === "1" ? "last 7 days; an account pays for the workspaces it owns" : "an account pays for the workspaces it owns";
-  if (!report) return panel("c-acc", title, meta, `<div class="empty">Loading…</div>`);
+  if (!report) return panel("c-acc", title, meta, waitBox());
   const rows = report.accounts
     .map((a) => {
       const split = a.costUsd > 0 ? splitOf(a.byFeature, a.costUsd) : "";
-      return `<tr class="click" tabindex="0" data-act="sel" data-id="${esc(a.userId)}" aria-selected="${S.x === a.userId}"><td>${esc(a.name ?? a.email ?? a.userId)} <span class="sub">${esc(a.handle ? "@" + a.handle : a.name ? a.email ?? "" : "")}</span></td><td class="hp" style="width:140px"><div class="share">${split}</div></td><td class="r">${money(a.costUsd)}</td></tr>`;
+      return `<tr class="click" tabindex="0" data-act="sel" data-id="${esc(a.userId)}" aria-selected="${S.x === a.userId}"><td>${pickedIf(S.x === a.userId, esc(a.name ?? a.email ?? a.userId))} <span class="sub">${esc(a.handle ? "@" + a.handle : a.name ? a.email ?? "" : "")}</span></td><td class="hp" style="width:140px"><div class="share">${split}</div></td><td class="r">${money(a.costUsd)}</td></tr>`;
     })
     .join("");
   const more = report.moreAccounts > 0 ? `<div class="sub" style="margin-top:8px">+ ${plural(report.moreAccounts, "more account", "more accounts")}</div>` : "";
@@ -231,7 +231,7 @@ export function accountPropsHtml(account: AiCostsAccount | null | undefined, x: 
   const card = report?.accounts.find((a) => a.userId === x);
   const name = card?.name ?? account?.email ?? card?.email ?? x;
   const head = `<div class="pph"><h3 tabindex="-1">${esc(name)}</h3><button class="ib sm" data-act="close" aria-label="Close">${ic("x")}</button></div>`;
-  if (account === undefined) return head + `<div class="empty">Loading…</div>`;
+  if (account === undefined) return head + waitBox();
   if (account === null) return head + `<div class="empty">Account not found</div>`;
   const limits = account.today.length
     ? `<div class="fun">${account.today

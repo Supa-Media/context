@@ -68,3 +68,11 @@ test("a bot that is well shows only its model", async () => {
   expect(row.querySelector('[data-testid^="agent-mail-dot-"]')).toBeNull();
   expect(head().getAttribute("aria-label")).toBe("Quill, details");
 });
+
+// Its retry time was 11:10 PM today whatever the time, so the test above failed every night from then to midnight, and main with it.
+test("the made-up bot on its backup is still on it at any time of day", () => {
+  for (const [hour, minute] of [[0, 0], [9, 30], [23, 10], [23, 59]] as const) {
+    const now = new Date(2026, 11, 24, hour, minute).getTime();
+    expect(fakeBots({ now }).quill!.retryAt).toBeGreaterThan(now);
+  }
+});

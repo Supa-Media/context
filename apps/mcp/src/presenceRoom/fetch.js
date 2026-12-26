@@ -10,7 +10,7 @@ import {
 } from "../presence.js";
 import { pruneActivity, recordActivity, recordPersonActivity } from "../agentActivity.js";
 import { peopleForCaller, recordPerson } from "../peopleActive.js";
-import { CLOSE_REAUTHORIZE, PRESENCE_SOCKET_MAX_MS, json, markSamePerson, publicMember } from "./wire.js";
+import { CLOSE_REAUTHORIZE, CLOSE_REFUSED, PRESENCE_SOCKET_MAX_MS, json, markSamePerson, publicMember } from "./wire.js";
 
 /**
  * Open one socket into this room.
@@ -59,9 +59,14 @@ export async function fetchRoom(request) {
     if (named && (typeof to !== "string" || !to.endsWith(".md") || to.length > 1024 || to.startsWith("/") || to.includes("\0"))) {
       return new Response(null, { status: 400 });
     }
+    // A move is for its own note's room too. A notice that names no note, or a room that recorded none, is taken as this room's.
+    const recorded = (await this.state.storage.get("note")) !== undefined;
+    if (recorded && typeof notice.noteId === "string" && !(await this.holds(notice.noteId))) return json({ moved: 0 });
     const sockets = this.openSockets();
     this.broadcast({ t: "moved", ...(to === null ? {} : { to }) });
     for (const ws of sockets) this.dropSocket(ws, CLOSE_REAUTHORIZE, "moved");
+    // The log is that note's, and nobody comes back to it at this name.
+    await this.state.storage.deleteAll();
     return json({ moved: sockets.length });
   }
 
@@ -141,6 +146,8 @@ export async function fetchRoom(request) {
     if (!notice || typeof notice.text !== "string") {
       return new Response(null, { status: 400 });
     }
+    // A save is for its own note's room.
+    if (!(await this.holds(notice.noteId))) return json({ delivered: false });
     const etag = typeof notice.etag === "string" ? notice.etag : null;
     const merger = this.mergerSocket();
 
@@ -292,6 +299,23 @@ export async function fetchRoom(request) {
     return new Response("missing collaboration identity", { status: 400 });
   }
 
+  const noteId = typeof intent.noteId === "string" && intent.noteId ? intent.noteId : null;
+  if (!collaborationV2) {
+    /*
+      A client coming back says which note its document is (`welcome.note`).
+      Where the name is another note's now, it is told so and closed for good.
+      Accepted first, because a browser cannot read why an upgrade was refused.
+    */
+    if (typeof intent.heldNote === "string" && intent.heldNote !== noteId) {
+      const pair = new WebSocketPair();
+      pair[1].accept();
+      pair[1].close(CLOSE_REFUSED, "another note");
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+  }
+  // Live sync too: the room is one note's, not only its log.
+  await this.holdLogFor(noteId);
+
   const now = Date.now();
   const room = this.roomFromSockets();
   const id = crypto.randomUUID();
@@ -346,6 +370,8 @@ export async function fetchRoom(request) {
       you too" (`me`) and never the key itself.
     */
     accountKey: typeof intent.accountKey === "string" && intent.accountKey ? intent.accountKey : null,
+    // Which note this socket opened, from the route; see `holdLogFor`.
+    noteId,
     ...(collaborationV2
       ? {
           grantId: intent.grantId,
@@ -396,7 +422,7 @@ export async function fetchRoom(request) {
       idleMs: MEMBER_IDLE_MS,
       reconnectAfterMs: PRESENCE_SOCKET_MAX_MS,
       members: markSamePerson(roster(room), this.openSockets(), attachment.accountKey),
-      ...(collaborationV2 ? {} : { seed }),
+      ...(collaborationV2 ? {} : { seed, ...(noteId === null ? {} : { note: noteId }) }),
     }),
   );
   this.broadcastJoin(publicMember(seated.member), attachment.accountKey, server);

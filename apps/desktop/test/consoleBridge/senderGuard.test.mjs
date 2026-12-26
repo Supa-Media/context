@@ -547,7 +547,10 @@ export async function runSenderGuardChecks(check) {
   {
     const { ipc, calls } = mainBridge();
     const answers = [];
-    for (const channel of HANDLED) {
+    // Texting is the Rust app's: this shell has a handler for it that always refuses.
+    const refusing = BRIDGE_CHANNELS.imessageSetSending;
+    const answered = HANDLED.filter((channel) => channel !== refusing);
+    for (const channel of answered) {
       const payload =
         channel === BRIDGE_CHANNELS.meetingsWrite
           ? { ...WRITE }
@@ -557,7 +560,9 @@ export async function runSenderGuardChecks(check) {
       answers.push(await ipc.handlers.get(channel)(sender(), payload));
     }
     check("the pinned console window is answered on every channel", answers.every((answer) => answer?.ok === true));
-    check("...and every verb behind it ran", calls.length === HANDLED.length);
+    check("...and every verb behind it ran", calls.length === answered.length);
+    const refusal = await ipc.handlers.get(refusing)(sender(), { enabled: true });
+    check("turning on texting is refused in words", refusal.ok === false && refusal.message === "This version of the app can't send texts.");
     check(
       "NO ANSWER THE MAIN PROCESS RETURNS CARRIES ANYTHING CREDENTIAL-SHAPED",
       answers.flatMap((answer) => contamination(answer)).length === 0,

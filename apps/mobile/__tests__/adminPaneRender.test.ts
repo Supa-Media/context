@@ -590,9 +590,9 @@ describe("the tabs separate the errands", () => {
 
   test("the credentials tab counts the known names not set, from any tab", () => {
     const container = mount();
-    expect(find("admin-credentials-count")?.textContent).toBe("5");
+    expect(find("admin-tab-credentials")?.getAttribute("aria-label")).toBe("Credentials, 5 not set");
     click(container, "admin-tab-estate");
-    expect(find("admin-credentials-count")?.textContent).toBe("5");
+    expect(find("admin-tab-credentials")?.getAttribute("aria-label")).toBe("Credentials, 5 not set");
   });
 });
 

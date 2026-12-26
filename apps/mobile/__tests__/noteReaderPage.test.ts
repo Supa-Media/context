@@ -111,7 +111,7 @@ describe("its numbers are the app's", () => {
     expect(css).toContain(`#note-reader.nr-phone .nr-h1{font-size:${touchType.noteTitle}px}#note-reader.nr-phone .nr-h2{font-size:${touchType.h2}px}`);
     expect(css).toContain(`-4px;font-size:${touchType.noteTitle}px;line-height:34px}`);
     expect(css).toContain(`-4px;font-size:${pointerType.noteTitle}px;line-height:40px}`);
-    for (const [size, height] of [["2em", "1.25"], ["1.4375em", "1.22"], ["1.25em", "1.27"]]) {
+    for (const [size, height] of [["2em", "1.25"], ["1.4375em", "1.22"], ["1.1875em", "1.27"]]) {
       expect(editor).toContain(`font-size: ${size}; line-height: ${height};`);
       expect(css).toContain(`font-size:${size};line-height:${height}`);
     }
@@ -127,6 +127,9 @@ describe("its numbers are the app's", () => {
     }
     expect(editor).toContain(".cm-lp-property-slot { padding: 8px 0 16px;");
     expect(css).toContain(".nr-details{padding:8px 0 16px;");
+    // Only with nothing in it at all, which is a note just made on a phone: never one the reader page draws.
+    expect(editor).toContain(".cm-lp-property-slot:has(> :empty) { padding: 0 0 16px; }");
+    expect(editor).toMatch(/\.cm-lp-property-slot-spaced:has\(> :empty\),\s*\.cm-lp-root \.cm-lp-property-slot-untitled:has\(> :empty\) \{ padding: 0; \}/);
     expect(editor).toContain(".cm-lp-property-slot-untitled { padding: 0 0 20px; }");
     expect(editor).toContain(".cm-lp-property-slot-untitled > * { position: relative; top: -12px; }");
     expect(css).toContain(".nr-untitled .nr-details{position:relative;top:-12px;padding:0 0 20px}");

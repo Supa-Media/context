@@ -7,7 +7,8 @@
  * `P8`.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { ROOT, require, BUILDER, P8 } from "./fixtures.mjs";
@@ -176,15 +177,30 @@ export async function runDeployWorkflowChecks(check) {
     /gh release view "\$TAG"/.test(WORKFLOW) &&
       steps.indexOf(steps.find((step) => /gh release view/.test(step))) < steps.indexOf(buildStep),
   );
-  check(
-    "artifact-only manual builds keep the committed package version, while every published release stamps a run-number patch in the ephemeral checkout",
-    /const base = String\(pkg\.version\)/.test(WORKFLOW) &&
-      /PUBLISH_REQUESTED === "true"/.test(WORKFLOW) &&
-      /GITHUB_RUN_NUMBER/.test(WORKFLOW) &&
-      /version = `\$\{major\}\.\$\{minor\}\.\$\{run\}`/.test(WORKFLOW) &&
-      /writeFileSync\("package\.json"/.test(WORKFLOW) &&
-      !/npm version/.test(WORKFLOW),
-  );
+  /*
+    Run, not matched: a build to try is signed, so its updater is armed. At the
+    committed version (0.2.0) it was older than the last release (0.2.4), and
+    would have downloaded that release and replaced itself with it on quit.
+  */
+  const versionScript = /node <<'NODE'\n([\s\S]*?)\n\s*NODE\n/.exec(
+    steps.find((step) => /name: Resolve the app version/.test(step)) ?? "",
+  )?.[1];
+  const checkout = mkdtempSync(join(tmpdir(), "desktop-version-"));
+  try {
+    writeFileSync(join(checkout, "package.json"), JSON.stringify({ version: "0.2.0" }));
+    execFileSync(process.execPath, ["-e", versionScript ?? "process.exit(1)"], {
+      cwd: checkout,
+      env: { GITHUB_RUN_NUMBER: "14", GITHUB_OUTPUT: join(checkout, "output") },
+    });
+    check(
+      "every build stamps its run number, one only to try included, so the updater never swaps it for an older release",
+      JSON.parse(readFileSync(join(checkout, "package.json"), "utf8")).version === "0.2.14" &&
+        readFileSync(join(checkout, "output"), "utf8") === "value=0.2.14\n" &&
+        !/npm version/.test(WORKFLOW),
+    );
+  } finally {
+    rmSync(checkout, { recursive: true, force: true });
+  }
   /*
     This used to be "the build step decides --publish from the same decision"
     — electron-builder's own GitHub provider published straight out of the

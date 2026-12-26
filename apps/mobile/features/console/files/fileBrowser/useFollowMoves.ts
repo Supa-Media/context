@@ -25,6 +25,7 @@ import { useEffect } from "react";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
+import { movePage } from "../../home/phoneHistory";
 import type { OpenNoteValues } from "./useOpenNote";
 import type { TrashedNoteValues } from "./useTrashedNote";
 
@@ -80,6 +81,7 @@ export function useFollowMoves(deps: FollowDeps): void {
           }
           // Still at the same name: it came back, or the listing was briefly behind.
           if (!still() || moved === path) return;
+          movePage(path, moved, workspaceId);
           followRename(path, moved);
         })();
       }, FOLLOW_DELAY_MS);

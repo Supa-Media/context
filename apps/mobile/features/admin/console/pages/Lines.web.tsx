@@ -13,7 +13,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import { ago } from "./ago";
-import { confirmBox, esc, panel, sw } from "../kit";
+import { confirmBox, esc, panel, sw, waitBox } from "../kit";
 import { S, render, toast } from "../state";
 import { moveOfId, movesPanel, type MoveList } from "./linesMoves.web";
 import type { ConsolePage } from "../types";
@@ -34,7 +34,7 @@ export type LinesData = {
 /** The run form of `.github/workflows/tell-texters-new-number.yml`: a dry run unless Send is ticked there. */
 export const TELL_NEW_NUMBER_URL = "https://github.com/Supa-Media/context/actions/workflows/tell-texters-new-number.yml";
 
-const LOADING = '<div class="empty">Loading…</div>';
+const LOADING = waitBox();
 
 /** The server's message for a failed call, or a flat sentence. Never `String(error)`. */
 function errText(error: unknown, fallback = "That did not work. Try again.") {

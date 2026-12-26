@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PENDING, isRateLimited, parseArgs, rateLimitWaitMs, run } from "./tex-run.mjs";
+import { PENDING, isRateLimited, parseArgs, rateLimitWaitMs, run, stop } from "./tex-run.mjs";
 
 const OPTS = parseArgs(["--workflow", "deploy-agent-preview.yml", "--key", "11-1", "--input", "pr=7", "--timeout-ms", "600000"]);
 
@@ -108,4 +108,30 @@ test("arguments", () => {
   assert.throws(() => parseArgs(["--workflow", "../x", "--key", "k"]));
   assert.throws(() => parseArgs(["--workflow", "a.yml"]));
   assert.throws(() => parseArgs(["--workflow", "a.yml", "--key", "k", "--input", "novalue"]));
+});
+
+const STOP = parseArgs(["--stop", "--workflow", "deploy-agent-preview.yml", "--key", "11-1", "--timeout-ms", "150000"]);
+const listed = (id, status, key = "11-1") => ({ status: 200, body: { workflow_runs: [{ id, status, display_title: `Agent preview for context#7 (${key})` }] } });
+
+test("--stop cancels the key's run once and waits for it to end", async () => {
+  const gh = fakeGitHub({
+    "GET /repos/Supa-Media/tex/actions/workflows/": [listed(99, "in_progress"), listed(99, "in_progress"), listed(99, "completed")],
+    "POST /repos/Supa-Media/tex/actions/runs/99/cancel": [{ status: 202 }],
+  });
+  assert.equal(await stop(STOP, gh.deps), 0);
+  assert.equal(gh.calls.filter((c) => c.method === "POST").length, 1);
+});
+
+test("--stop leaves a finished run and every other key's run alone", async () => {
+  const done = fakeGitHub({ "GET /repos/Supa-Media/tex/actions/workflows/": [listed(99, "completed")] });
+  assert.equal(await stop(STOP, done.deps), 0);
+  const other = fakeGitHub({ "GET /repos/Supa-Media/tex/actions/workflows/": [listed(98, "in_progress", "12-1")] });
+  assert.equal(await stop(STOP, other.deps), 0);
+  assert.ok(other.elapsed() >= 20_000, "a run asked for a moment ago may not be listed yet");
+  assert.deepEqual([...done.calls, ...other.calls].filter((c) => c.method === "POST"), []);
+});
+
+test("--stop reports pending when the run will not end in time", async () => {
+  const gh = fakeGitHub({ "GET /repos/Supa-Media/tex/actions/workflows/": [listed(99, "in_progress")], "POST /repos/Supa-Media/tex/actions/runs/99/cancel": [{ status: 202 }] });
+  assert.equal(await stop(STOP, gh.deps), PENDING);
 });

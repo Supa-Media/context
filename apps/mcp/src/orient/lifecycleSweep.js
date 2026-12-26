@@ -75,6 +75,7 @@ async function sweepTogether(store, bots, paths, budgetMs, behind = null) {
 
 /**
  * @param {any} store the session's store, with `objectBots` (`store/objectBots.js`)
+ * @param {{now?: () => number, budgetMs?: number, holdMs?: number}} [options]
  * @returns {Promise<number>} sheets handed over
  */
 export async function sweepLifecycles(store, { now = Date.now, budgetMs = SWEEP_BUDGET_MS, holdMs = SWEEP_HOLD_MS } = {}) {

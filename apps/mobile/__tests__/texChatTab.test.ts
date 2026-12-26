@@ -31,11 +31,11 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { AppChatRow, ChatLine, PendingLine } from "../features/tex/chat/appChatGateway";
 import type { AppChatView } from "../features/tex/chat/useAppChat";
-import { TEX_EMPTY, TEX_WORKING, TexChatTab, TexChatView } from "../features/tex/chat/TexChatTab";
+import { TEX_EMPTY, TexChatTab, TexChatView } from "../features/tex/chat/TexChatTab";
 import { AsideStrip } from "../features/console/aside/AsideStrip";
 import { AsidePanel } from "../features/console/aside/AsidePanel";
 import { forgetAsideChoice } from "../features/console/aside/asideChoice";
-import { texChatTarget } from "../features/console/layout/slots";
+import { computersTarget, texChatTarget } from "../features/console/layout/slots";
 import { MAX_FILE_BYTES } from "../features/tex/chat/appChatGateway";
 import { formatFileSize } from "../features/tex/chat/TexChatFileChip";
 
@@ -59,6 +59,8 @@ function fakeView(over: Partial<AppChatView> = {}): AppChatView & { calls: Calls
     busy: false,
     sending: false,
     error: null,
+    unread: false,
+    openedAt: null,
     answers: {},
     send: record("send") as AppChatView["send"],
     retry: record("retry") as AppChatView["retry"],
@@ -199,18 +201,6 @@ describe("the log", () => {
     const links = tab.find("tex-row-t1")?.querySelectorAll('[role="link"]') ?? [];
     expect(links.length).toBe(1);
     expect(links[0]?.textContent).toBe("https://example.com/a");
-  });
-
-  test("the typing mark shows while Tex is working on it", () => {
-    const tab = mount(fakeView({ busy: true }));
-    expect(tab.find("tex-typing")).not.toBeNull();
-    expect(tab.text()).toContain(TEX_WORKING);
-    expect(TEX_WORKING).toBe("Tex is working on it");
-  });
-
-  test("a view that is not busy shows no typing mark", () => {
-    const tab = mount(fakeView({ busy: false }));
-    expect(tab.find("tex-typing")).toBeNull();
   });
 
   test("the error sentence sits above the box", () => {
@@ -668,5 +658,27 @@ describe("the Tex tab in every workspace (Dev2, 2026-11-19)", () => {
     expect(texChatTarget({ demo: true, contexts, endpoint: "https://gateway.example" })).toBeNull();
     const notMine = [{ id: "ws_x", kind: "personal", role: "member" }] as never;
     expect(texChatTarget({ demo: false, contexts: notMine, endpoint: "https://gateway.example" })).toBeNull();
+  });
+});
+
+/** Broken on purpose (2026-12-25): always the personal workspace, or a member's shared one too; each fails here. */
+describe("whose computers the panel lists and adds to", () => {
+  const open = () => {};
+  const contexts = [
+    { id: "ws_shared", slug: "harbor", displayName: "Harbor Studio", kind: "shared", role: "editor" },
+    { id: "ws_read", slug: "reading", displayName: "Reading Room", kind: "shared", role: "member" },
+    { id: "ws_mine", slug: "ada", displayName: "Ada", kind: "personal", role: "owner" },
+  ] as never;
+  const at = (selectedContextId: string, demo = false) => computersTarget({ demo, contexts, endpoint: "https://gateway.example", selectedContextId } as never, open);
+  const own = { workspaceId: "ws_mine", handle: "ada", endpoint: "https://gateway.example", open };
+
+  test("the open shared workspace's, for its owner or editor, named so the panel can say so", () => {
+    expect(at("ws_shared")).toEqual({ ...own, workspaceId: "ws_shared", sharedName: "Harbor Studio" });
+  });
+
+  test("their own on their own workspace, and where they can only read", () => {
+    expect(at("ws_mine")).toEqual(own);
+    expect(at("ws_read")).toEqual(own);
+    expect(at("ws_shared", true)).toBeNull();
   });
 });

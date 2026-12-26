@@ -9,7 +9,9 @@
  * a key: it is run from the `Tex chat homes census` workflow, whose log is
  * public. `match` picks one chat by the first characters of the hash its
  * memory note is named by (`chat-<12 hex>.md`), so the run can say how that
- * one chat stands without naming it.
+ * one chat stands without naming it. `keys` is not for that workflow: it adds
+ * the keys of the chats that name somebody or keep a number,
+ * for the texting Worker's own door (`gatewayRoutes/agentTextGroupRoster.ts`).
  */
 
 import { v } from "convex/values";
@@ -17,6 +19,7 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { chatHomeOf, chatHomePath } from "./lib/textGroupHome";
+import { chatPeopleOf } from "./lib/textGroupGuestSync";
 import { liveNodeAt } from "./lib/nodes/paths";
 import { grantedNamesFor } from "./lib/grantedNames";
 import { listFolderFromNodes } from "./lib/nodes/listing";
@@ -24,6 +27,7 @@ import { clearanceOf } from "./lib/clearance";
 import { scopeForRole } from "./lib/filesFns/access";
 import { phoneSignInPaused } from "./lib/emailProof";
 import { personalWorkspaceOf } from "./textLinks";
+import { machinesLentTo } from "./texMachineChats";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 
 /** How one chat's home stands, as a code. */
@@ -81,11 +85,16 @@ async function payer(ctx: QueryCtx, chat: Doc<"textGroups">) {
 }
 
 export const census = internalQuery({
-  args: { match: v.optional(v.string()), recent: v.optional(v.number()) },
-  handler: async (ctx, { match, recent }) => {
+  args: { match: v.optional(v.string()), recent: v.optional(v.number()), keys: v.optional(v.literal(true)) },
+  handler: async (ctx, { match, recent, keys }) => {
     const pin = await pinnedContextWorkspace(ctx);
     const pinned = pin?._id ?? null;
     const chats = await ctx.db.query("textGroups").collect();
+    const held: string[] = [];
+    for (const chat of keys === true ? chats : []) {
+      const numbers = await ctx.db.query("chatGuestPhones").withIndex("by_chat", (q) => q.eq("chatId", chat._id)).first();
+      if ((chat.homeUsers ?? []).length > 0 || numbers !== null || (await chatPeopleOf(ctx, chat)).length > 0) held.push(chat.groupKey);
+    }
     const counts: Record<string, number> = {};
     const now = Date.now();
     let matched: Record<string, unknown>[] = [];
@@ -122,12 +131,35 @@ export const census = internalQuery({
       pinWhy: await pinWhy(ctx, pinned),
       chats: chats.length,
       homes: counts,
+      lending: await lending(ctx, chats),
       owners: pinned === null ? [] : await ownersSee(ctx, pinned, chats),
+      ...(keys === true ? { keys: held } : {}),
       ...(wanted !== null ? { matched } : {}),
       ...(latest.length > 0 ? { recent: recentRows } : {}),
     };
   },
 });
+
+/**
+ * How many chats still borrow a computer, asked before lending ends for everyone (SUPA-367): `lent` have one lent by
+ * somebody still in the chat, and in `works` a person of the chat can still use one, `tex.no-group-lending` and all.
+ */
+async function lending(ctx: QueryCtx, chats: Doc<"textGroups">[]): Promise<{ lent: number; works: number }> {
+  const said = { lent: 0, works: 0 };
+  for (const chat of chats) {
+    const row = await ctx.db.query("texMachineChats").withIndex("by_group", (q) => q.eq("groupKey", chat.groupKey)).first();
+    if (row === null) continue;
+    let lent = false;
+    let works = false;
+    for (const person of chat.homeUsers ?? []) {
+      lent ||= (await machinesLentTo(ctx, person, chat.groupKey, { started: true })).length > 0;
+      works ||= (await machinesLentTo(ctx, person, chat.groupKey)).length > 0;
+    }
+    if (lent) said.lent += 1;
+    if (works) said.works += 1;
+  }
+  return said;
+}
 
 /**
  * What each owner and editor of the pin sees of the homes, as counts (2026-11-02: an owner saw `tex/` empty in the app): how

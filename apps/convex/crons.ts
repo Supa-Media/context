@@ -451,44 +451,6 @@ crons.interval(
   {},
 );
 
-/**
- * Keep the id copy current (`functions/noteIds.ts`): a keyed row whose recheck is owed gets its diagnosis again,
- * a few a tick, so a rewrite of the bucket that moved a key's version under its row is caught. Nothing else is
- * started here: a workspace is keyed at its binding or by its first pass, and edits are written at their id keys as
- * they happen. Bucket-reaching, so its two paragraphs: it holds no decision, since every page re-reads its rows and
- * re-checks each file's etag before a copy is marked; it only decides when to look. Staff pause it.
- */
-crons.interval("keep the id copy of each file current", { minutes: 15 }, internal.functions.noteIds.keepCurrent, {});
-
-/**
- * File each workspace's editing history by note id (`functions/collaborationFiling.ts`), so a move never
- * carries a head again. Bucket-reaching, so its two paragraphs: it holds no decision, since every head is
- * copied create-only and a filed one is fenced, so a page run twice files nothing twice; it only decides
- * when to look, and a done workspace is never looked at again.
- */
-crons.interval("file editing history by note id", { minutes: 30 }, internal.functions.collaborationFiling.fileDue, {});
-
-/**
- * Check that every keyed workspace's rows say their paths through their parents (`functions/treeParents.ts`),
- * setting a parent or a name right from the stored path. Rows only; a done workspace is not looked at again.
- */
-crons.interval("check tree parents", { minutes: 30 }, internal.functions.treeParents.checkDue, {});
-
-/**
- * Switch every keyed workspace to paths built from parents (`functions/treeFlips.ts`) once a walk finds every
- * row where its parents put it and no row move is in flight. Rows only; a flipped workspace is not looked at again.
- */
-crons.interval("build tree paths", { minutes: 30 }, internal.functions.treeFlips.flipDue, {});
-
-/**
- * Rewrite the links to notes a move carried (`functions/linkRepairs.ts`) wherever entries wait with no pass
- * running; a move starts its own pass, so this picks up one that stopped or failed. Bucket-reaching, so its two
- * paragraphs: it holds no decision, since the move that queued the entry was already decided, and each pass
- * re-asks at the moment it writes everything that could have changed: the rules are read again, a referrer is
- * read again before it is written, and a link is never pointed at a name narrower than its own note.
- */
-crons.interval("follow moved notes' links", { minutes: 30 }, internal.functions.linkRepairs.repairDue, {});
-
 /** Delete image-upload tickets past their ten minutes (`apps/mcp/src/notes/imageUploads.js`); no bucket, no decision. */
 crons.interval("sweep spent image upload tickets", { hours: 1 }, internal.functions.controlPlane.sweepImageUploads, {});
 
@@ -625,13 +587,6 @@ crons.interval(
   internal.functions.feedback.purgeExpiredFeedbackReceipts,
   {},
 );
-
-/**
- * Keep each `dual` workspace's object copy of its rows and access rules current (`functions/workspaceObjects.ts`):
- * pushed whole only when the object's digest or rules version is not Convex's. Convex decides access while a
- * workspace is `dual`; a workspace at `object` is never pushed from here.
- */
-crons.interval("copy dual workspaces' rows into their objects", { minutes: 1 }, internal.functions.workspaceObjects.syncRows, {});
 
 /**
  * Move every managed workspace onto its workspace object (`functions/workspaceObjectsMove.ts`; owner, 2026-11-20):

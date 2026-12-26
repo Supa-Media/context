@@ -548,17 +548,17 @@ export function expressLink(link, referrerPath, targetPath) {
   if (style === "bare") {
     file = targetPath.slice(targetPath.lastIndexOf("/") + 1);
   } else if (style === "rooted") {
-    file = targetPath;
+    // `/index.md` keeps its slash: without it a top-level note's path is a bare name, which another note can carry.
+    file = written.startsWith("/") ? `/${targetPath}` : targetPath;
   } else {
     const relative = relativePath(dirOf(referrerPath), targetPath);
     /*
       Two notes in the same folder produce a bare relative path, which would
       read as a *bare* link on the way back in and resolve by name instead of by
-      position. `./` is what keeps that round trip honest, and is also kept when
-      the person wrote one.
+      position, and one in a folder beside it (`sub/a.md`) would read as a path
+      from the root. `./` is what keeps that round trip honest.
     */
-    const needsDot = !relative.startsWith("..") && (!relative.includes("/") || written.startsWith("./"));
-    file = needsDot ? `./${relative}` : relative;
+    file = relative.startsWith("../") ? relative : `./${relative}`;
   }
 
   if (link.kind === "wiki") return `${file.replace(/\.md$/, "")}${anchor}`;
@@ -566,14 +566,16 @@ export function expressLink(link, referrerPath, targetPath) {
 }
 
 /**
- * Percent-encode the characters that would end an inline link early.
+ * Percent-encode the characters that would end an inline link early or be read back as something else.
  *
  * Not `encodeURIComponent`, which would eat the slashes that make it a path.
- * Spaces, parentheses and angle brackets are the ones that actually break the
- * grammar; everything else in a bucket path is already safe.
+ * Spaces of any kind, parentheses and angle brackets break the grammar; a `#`
+ * in a name would start an anchor, and a `%` would be decoded. `file` is a path, never
+ * text already encoded, so nothing is encoded twice.
  */
 function encodeTarget(file) {
-  return file.replace(/[ ()<>]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  // `encodeURIComponent` leaves parentheses as they are.
+  return file.replace(/[%#\s()<>]/g, (character) => (character === "(" ? "%28" : character === ")" ? "%29" : encodeURIComponent(character)));
 }
 
 /* -------------------------------- rewrite -------------------------------- */
@@ -600,13 +602,19 @@ function encodeTarget(file) {
  * readable by the wrong people. Callers that rewrite notes they do not own
  * the audience of must pass it.
  *
+ * `names` is every note's name after the move, for a link to a note now at
+ * the top level (`topLevelPath`).
+ *
  * Returns `null` when nothing changed, so a caller can skip the write rather
  * than stamp a new etag and a `.history/` entry on an unchanged file — and
  * otherwise the new text with the number of targets it moved, because the count
  * is what a move reports back and deriving it by diffing afterwards would be a
  * second, disagreeing implementation of "what changed".
+ *
+ * @param {string} text
+ * @param {{ fromPath: string, toPath: string, renames: ReadonlyMap<string, string>, byName?: ReadonlyMap<string, string[]>, names?: ReadonlyMap<string, string[]>, forwardTarget?: any, allowTarget?: any }} options
  */
-export function rewriteLinks(text, { fromPath, toPath, renames, byName, forwardTarget = undefined, allowTarget = undefined }) {
+export function rewriteLinks(text, { fromPath, toPath, renames, byName, names = undefined, forwardTarget = undefined, allowTarget = undefined }) {
   const links = parseLinks(text);
   if (links.length === 0) return null;
 
@@ -628,7 +636,8 @@ export function rewriteLinks(text, { fromPath, toPath, renames, byName, forwardT
     // put needs nothing, and re-expressing `[[Eve]]` would respell it `[[eve]]`.
     if (destination === resolved && link.kind === "wiki" && styleOf(splitAnchor(link.target.trim()).file) === "bare") continue;
 
-    const replacement = expressLink(link, toPath, destination);
+    let replacement = expressLink(link, toPath, destination);
+    if (names !== undefined) replacement = topLevelPath(link, replacement, toPath, destination, names) ?? replacement;
     if (replacement === link.target) continue;
 
     out += text.slice(cursor, link.start) + replacement;
@@ -637,6 +646,25 @@ export function rewriteLinks(text, { fromPath, toPath, renames, byName, forwardT
   }
 
   return changed === 0 ? null : { text: out + text.slice(cursor), changed };
+}
+
+/** Whether `target`, written into the note at `fromPath`, is read back as a link to `path` and could mean no other note. */
+function readsBackAs(kind, target, fromPath, path, names) {
+  const again = parseLinks(kind === "wiki" ? `[[${target}]]` : `[x](${target})`)[0];
+  return again !== undefined && again.target === target && resolveLink(again, fromPath, names, { strict: true }) === path;
+}
+
+/**
+ * How a link written `folder/note` names its note once that is at the top level and the bare name could mean another
+ * note. A wikilink says `/note`. An inline link says it from the note it is in, because a website reads `/note.md` as
+ * the address of a page. `null` for any other link, and where the bare name can only mean this note.
+ */
+function topLevelPath(link, bare, fromPath, path, names) {
+  const target = link.target.trim();
+  if (path.includes("/") || target.startsWith("/") || styleOf(splitAnchor(target).file) !== "rooted") return null;
+  if (readsBackAs(link.kind, bare, fromPath, path, names)) return null;
+  const written = expressLink({ ...link, target: `${link.kind === "wiki" ? "/" : "./"}note${splitAnchor(target).anchor}` }, fromPath, path);
+  return readsBackAs(link.kind, written, fromPath, path, names) ? written : null;
 }
 
 /**

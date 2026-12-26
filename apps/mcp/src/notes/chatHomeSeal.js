@@ -41,4 +41,6 @@ export function attachHomeRoutineReports(store, session, controlPlane) {
     if (inside.length === 0) return Promise.resolve();
     return controlPlane.reportRoutineChange(session.workspaceId, userId, inside).catch(() => {});
   };
+  store.confirmRoutine = async (path, userId) =>
+    inChatHome(store, path) ? await controlPlane.reportRoutineChange(session.workspaceId, userId, [path], { confirm: true }) : null;
 }

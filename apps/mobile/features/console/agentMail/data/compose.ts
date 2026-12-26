@@ -4,6 +4,7 @@
  */
 
 import { noteFileEmbed } from "@context/shared/src/noteFiles.cjs";
+import { chatPlainText } from "../../../tex/chat/appChatMarkdown";
 import type { Upload } from "./attachments";
 
 /** Words picked out of a message, and what the reader wrote on them. */
@@ -35,6 +36,22 @@ const quoted = ({ words, note }: Quote): string => {
 export function composed(draft: Draft): string {
   const files = (draft.files ?? []).flatMap((each) => (each.state.is === "stored" ? [noteFileEmbed(each.state.leaf, each.name)] : []));
   return [...(draft.quotes ?? []).map(quoted), draft.words.trim(), files.join("\n")].filter((part) => part !== "").join("\n\n");
+}
+
+/** The most of a first line that names a topic. */
+const SUBJECT_LONG = 72;
+
+/**
+ * What a new topic is called: the subject given, else the first line of what was typed, else what was written on a
+ * quote or the quote itself, else the first file's name. Never the Markdown the message is sent as.
+ */
+export function topicOf(draft: Draft): string {
+  const given = draft.subject.trim();
+  if (given !== "") return given;
+  const said = [draft.words, ...(draft.quotes ?? []).flatMap((each) => [each.note, each.words])];
+  const line = said.flatMap((each) => each.split("\n")).map((each) => chatPlainText(each).replace(/\s+/g, " ").trim()).find((each) => each !== "");
+  const first = line ?? draft.files?.[0]?.name ?? "No subject";
+  return first.length <= SUBJECT_LONG ? first : `${first.slice(0, SUBJECT_LONG).replace(/\s+\S*$/, "")}…`;
 }
 
 export const tooLong = (text: string): string | null => (text.length <= MOST_WORDS ? null : `This is ${text.length.toLocaleString("en-US")} characters, and a message holds ${MOST_WORDS.toLocaleString("en-US")}. Shorten it to send.`);

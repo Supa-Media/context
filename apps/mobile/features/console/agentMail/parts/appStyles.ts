@@ -8,6 +8,8 @@ export const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     foot: { paddingHorizontal: space.x3, paddingVertical: space.x2 },
     page: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.noteSheet },
+    // In the phone's tabs every page that is not a note is on the ground.
+    shellPage: { backgroundColor: colors.ground },
     across: { flexDirection: "row" },
     list: { flexShrink: 0, backgroundColor: colors.chromeSurface, borderRightWidth: 1, borderRightColor: colors.line },
     sheet: { backgroundColor: colors.noteSheet, minWidth: 0 },

@@ -14,6 +14,7 @@ import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { Text, space, useThemedStyles, type Colors } from "../design";
+import { PickedName } from "../design/components/PickedName";
 import { TextLink } from "../design/components/TextLink";
 import { noteHref } from "../console/nav";
 import { useCompact } from "./AdminKit";
@@ -202,8 +203,10 @@ function TreeRow({
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable role="tab" aria-selected={on} onPress={onPress} style={[styles.treeRow, indent && styles.treeIndent, on && styles.treeOn]} testID={testID}>
-      <Text variant="tree" style={on ? styles.strong : null}>{label}</Text>
+    <Pressable role="tab" aria-selected={on} onPress={onPress} style={[styles.treeRow, indent && styles.treeIndent]} testID={testID}>
+      <PickedName on={on} seed={label}>
+        <Text variant="tree" numberOfLines={1} style={on ? styles.strong : null}>{label}</Text>
+      </PickedName>
       <Text variant="treeMeta" style={alert ? styles.alert : null}>{count}</Text>
     </Pressable>
   );
@@ -217,7 +220,6 @@ const makeStyles = (colors: Colors) =>
     treeHead: { marginTop: space.x3, marginBottom: space.x1, paddingHorizontal: space.x3 },
     treeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 7, paddingHorizontal: space.x3, borderRadius: radii.sm },
     treeIndent: { paddingLeft: space.x4 },
-    treeOn: { backgroundColor: colors.rowSelected },
     alert: { color: colors.crit, fontWeight: "700" },
     main: { flex: 1, minWidth: 0, gap: space.x4 },
     showing: {
@@ -228,10 +230,9 @@ const makeStyles = (colors: Colors) =>
       gap: space.x3,
       paddingVertical: space.x2,
       paddingHorizontal: space.x4,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
     },
     showingText: { flexShrink: 1 },
     showingActions: { flexDirection: "row", alignItems: "center", gap: space.x3 },

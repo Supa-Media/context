@@ -5,7 +5,7 @@
  */
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@context/convex/_generated/api";
-import { days, delta, esc, kpi, legend, lines, panel, pill, seg } from "../kit";
+import { days, delta, esc, kpi, legend, lines, panel, pill, seg, waitBox } from "../kit";
 import { S, WIN } from "../state";
 
 /** The report the server returns (`admin.searchReport`); the quality figures are its `quality` field. */
@@ -80,7 +80,7 @@ export function qualityHtml(
   const none = v.n > 0 ? 100 - found : 0;
   const val = (x: string) => (loading ? "…" : x);
   const body = (html: string) =>
-    loading ? '<div class="empty">Loading…</div>' : html;
+    loading ? waitBox() : html;
   const who = seg("Who searched", FROM_OPTIONS, k, "from");
 
   const kpis = `<div class="kpis">${kpi("Searches", val(count(v.n)), loading ? "" : S.d === "90" ? "in 30 days, all the log keeps" : "in " + WIN[S.d])}${kpi("Found what they wanted", val(found + "%"), loading ? "" : `opened a result · ${delta(found - v.foundBefore, true, " pts")} vs before`)}${kpi("Took the first result", val(pct(v.pos[0], found) + "%"), loading ? "" : "of searches that found something")}${kpi("Typical time", val(v.ms[0] + " ms"), loading ? "" : `slowest 1 in 20: ${v.ms[1]} ms`)}</div>`;

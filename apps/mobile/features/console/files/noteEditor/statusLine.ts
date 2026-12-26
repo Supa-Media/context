@@ -115,6 +115,8 @@ export function noteFoot({
     durability !== "" &&
     (state.status === "error" ||
       state.status === "queued" ||
+      // Sync is turning this note's words away: said at every width, as the mark in the bar has no room for why.
+      (presence?.collaboration?.unsynced !== undefined && state.status !== "conflict") ||
       (compact && state.status !== "conflict" && (local || typeof presence?.collaboration?.message === "string")));
   /* The manual write, where autosave will not make it — on a phone too, now.
      It was pointer-only because the phone's bottom row carried a `✓` Save;

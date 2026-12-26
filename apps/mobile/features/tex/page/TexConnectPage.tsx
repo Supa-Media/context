@@ -30,7 +30,7 @@ export function ConnectPage({ source, page, chat, go }: ViewProps) {
   const colors = useColors();
   const wide = useWide();
   const styles = useThemedStyles(makeStyles);
-  const card = pageStyles(colors, wide).card;
+  const card = pageStyles(colors).card;
   const [read, setRead] = useState<Read<MachinesPage> | null>(null);
   const [again, setAgain] = useState(0);
   const [copied, setCopied] = useState(false);

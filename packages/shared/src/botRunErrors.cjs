@@ -1,5 +1,7 @@
 "use strict";
 
+const { MAX_HELPER_LIMIT } = require("./botRunner.cjs");
+
 const failures = new Map([
   ["encrypted", "Codex reported an encrypted content verification problem."],
   ["budget", "Codex reported a plan or budget limit."],
@@ -27,6 +29,7 @@ const failures = new Map([
   ["input", "Codex rejected the request input."],
   ["server", "Codex reported a server error."],
   ["policy", "Codex reported a policy restriction."],
+  ["cut", "The last Codex turn ran out of time."],
 ]);
 
 function codexFailureWords(code) {
@@ -49,7 +52,7 @@ function helperCounts(value) {
   if (!value || typeof value !== "object") return;
   const {limit, started, running, peak, failed} = value;
   if (![limit, started, running, peak, failed].every(n => Number.isSafeInteger(n) && n >= 0) ||
-      limit < 1 || limit > 12 || running > peak || peak > limit || peak > started || failed + running > started) return;
+      limit < 1 || limit > MAX_HELPER_LIMIT || running > peak || peak > limit || peak > started || failed + running > started) return;
   // How many helpers each model started (`helperPool.mjs`): at most a few safe model ids, each count within started.
   const models = {};
   if (value.models && typeof value.models === "object") {
@@ -71,10 +74,11 @@ function helperCounts(value) {
   }).filter(Boolean) : [];
   const allFailed = started > 0 && failed === started;
   return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {}),
+    ...(Number.isSafeInteger(value.lingered) && value.lingered > 0 && value.lingered <= started ? {lingered: value.lingered} : {}),
     ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {}), ...(details.length ? {details} : {}), ...(Array.isArray(value.toolFailures) ? {toolFailures: value.toolFailures.slice(0, 32).filter(x => x && typeof x === "object").map(x => ({name: x.name, path: x.path, errorMessage: x.errorMessage}))} : {})};
 }
 
-const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
+const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "killed-done-grace", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
 const failureWords = {
   "spawn": "could not start",
   "killed-deadline": "stopped at the run's deadline",
@@ -82,6 +86,7 @@ const failureWords = {
   "killed-idle": "stopped after producing no output for the idle timeout",
   "killed-memory": "stopped at its memory limit",
   "killed-stopped": "stopped by its coordinator",
+  "killed-done-grace": "stopped after its answer, without finishing",
   "signal": "killed by a signal",
   "exit": "exited with an error code",
   "no-result": "ended without a result",
@@ -105,10 +110,11 @@ function helperFailures(value, started) {
     if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) failure.model = item.model;
     if (Number.isInteger(item.exit) && item.exit >= 0 && item.exit <= 255) failure.exit = item.exit;
     if (typeof item.signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(item.signal)) failure.signal = item.signal;
-    if (item.killed === "deadline" || item.killed === "shutdown" || item.killed === "idle" || item.killed === "memory" || item.killed === "stopped") failure.killed = item.killed;
+    if (item.killed === "deadline" || item.killed === "shutdown" || item.killed === "idle" || item.killed === "memory" || item.killed === "stopped" || item.killed === "done-grace") failure.killed = item.killed;
     if (typeof item.reported === "boolean") failure.reported = item.reported;
     if (Number.isSafeInteger(item.reportChars) && item.reportChars >= 0) failure.reportChars = Math.min(item.reportChars, 8000);
     if (typeof item.subtype === "string" && /^[a-z0-9_]{1,40}$/.test(item.subtype)) failure.subtype = item.subtype;
+    if (Number.isSafeInteger(item.waiting) && item.waiting > 0 && item.waiting <= 100) failure.waiting = item.waiting;
     if (typeof item.stderr === "string" && item.stderr.trim()) failure.stderr = item.stderr.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(-500);
     out.push(failure);
   }
@@ -127,6 +133,36 @@ function helperFailureLine(failure) {
   return head + ": " + parts.join(", ") + "." + (failure.stderr ? " stderr: " + failure.stderr : "");
 }
 
+const PROGRAM = /^[A-Za-z0-9@][A-Za-z0-9@._+/-]{0,59}$/;
+
+/** The killed processes the pool could name: programs and a helper's number, never an argument. */
+function victimsOf(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v) => v && typeof v === "object" && typeof v.name === "string" && /^[A-Za-z0-9_.:-]{1,16}$/.test(v.name)).slice(-8).map((v) => {
+    const out = { name: v.name };
+    if (typeof v.inHelper === "boolean") out.inHelper = v.inHelper;
+    for (const key of ["program", "parent"]) if (typeof v[key] === "string" && PROGRAM.test(v[key])) out[key] = v[key];
+    if (Number.isSafeInteger(v.helper) && v.helper > 0) out.helper = v.helper;
+    return out;
+  });
+}
+
+/**
+ * Each killed process as a person reads it: "node (likely expo/cli, started by pnpm, in helper 3)". The program is a
+ * match by name and size, never proof, so it says likely, and "no match" when there is none.
+ */
+function killedWords(names, victims) {
+  const left = [...victims];
+  // Both lists run oldest first and the pool may have missed the oldest, so they are paired from the newest.
+  return [...names].reverse().map((name) => {
+    const at = left.map((v) => v.name).lastIndexOf(name);
+    const v = at < 0 ? {} : left.splice(at, 1)[0];
+    const facts = [v.program ? "likely " + v.program : v.helper || v.parent ? "program not known" : "no match", v.parent && "started by " + v.parent,
+      v.helper ? "in helper " + v.helper : v.inHelper === true ? "in a helper" : v.inHelper === false ? "not in a helper" : null].filter(Boolean);
+    return name + " (" + facts.join(", ") + ")";
+  }).reverse();
+}
+
 /** The box's memory for one run, in bytes (SUPA-241): cgroup peak and limit, out-of-memory kills, largest helper. */
 function memoryOf(value) {
   if (!value || typeof value !== "object") return null;
@@ -139,10 +175,12 @@ function memoryOf(value) {
     const names = value.oomKilled.filter((n) => typeof n === "string" && /^[A-Za-z0-9_.:-]{1,16}$/.test(n)).slice(-8);
     if (names.length) out.oomKilled = names;
   }
+  const victims = victimsOf(value.oomVictims);
+  if (victims.length) out.oomVictims = victims;
   return Object.keys(out).length ? out : null;
 }
 
-/** One line a person can read for a run's memory: numbers only, in GiB. */
+/** One line a person can read for a run's memory: numbers and program names only, in GiB. */
 function memoryLine(memory) {
   const m = memoryOf(memory);
   if (!m) return null;
@@ -151,7 +189,7 @@ function memoryLine(memory) {
   if (m.peak) parts.push("The box peaked at " + gib(m.peak) + (m.max ? " of " + gib(m.max) : "") + " (cache included).");
   else if (m.max) parts.push("The box has " + gib(m.max) + ".");
   if (m.helperPeak) parts.push("The largest helper, with its tools, used " + gib(m.helperPeak) + ".");
-  if (m.oomKills !== undefined) parts.push(m.oomKills === 0 ? "No out-of-memory kills." : m.oomKills + " out-of-memory kill" + (m.oomKills === 1 ? "" : "s") + "." + (m.oomKilled ? " Killed: " + m.oomKilled.join(", ") + "." : " The kernel log did not name the killed process."));
+  if (m.oomKills !== undefined) parts.push(m.oomKills === 0 ? "No out-of-memory kills." : m.oomKills + " out-of-memory kill" + (m.oomKills === 1 ? "" : "s") + "." + (m.oomKilled ? " Killed: " + killedWords(m.oomKilled, m.oomVictims ?? []).join(", ") + "." : " The kernel log did not name the killed process."));
   return "Memory: " + parts.join(" ");
 }
 
@@ -170,7 +208,10 @@ function runDiagnostics(value = {}) {
     if (inboxReasons.has(value.inboxCode) || (typeof value.inboxCode === "string" && /^http-[45]\d\d$/.test(value.inboxCode))) result.inboxCode = value.inboxCode;
   }
   const code = value?.codexFailure;
-  if (typeof code === "string") result.codexFailure = failures.has(code) || /^(compact|request)-[45]\d\d$/.test(code) ? code : "other";
+  const known = (said) => (failures.has(said) || /^(compact|request)-[45]\d\d$/.test(said) ? said : "other");
+  if (typeof code === "string") result.codexFailure = known(code);
+  // What Codex last ran into in a turn that was cut off.
+  if (code === "cut" && typeof value?.codexCause === "string") result.codexCause = known(value.codexCause);
   if (value?.is_error === true) result.modelError = true;
   if (value?.modelError === true) result.modelError = true;
   if (value?.subtype === "error_max_turns" || value?.maxTurns === true) result.maxTurns = true;
@@ -186,7 +227,7 @@ function errorLines(run) {
     const label = run.harness === "antigravity" ? "Google Antigravity" : run.harness === "codex" ? "Codex" : "Claude Code";
     const reason = exit === 124 || exit === 137 ? "The process timed out or was terminated."
       : d.maxTurns ? "The run reached its turn limit."
-      : d.codexFailure ? codexFailureWords(d.codexFailure) : "The model run failed.";
+      : d.codexFailure ? codexFailureWords(d.codexFailure) + (d.codexCause && d.codexCause !== "other" ? " Before that: " + codexFailureWords(d.codexCause) : "") : "The model run failed.";
     lines.push(label + (exit ? " (exit " + exit + ")" : "") + " — " + reason);
   }
   if (d.helpersAllFailed) lines.push("Every helper failed (" + d.helpers.failed + " of " + d.helpers.started + "). Their work was not done and will be checked again.");

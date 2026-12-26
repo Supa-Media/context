@@ -16,6 +16,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { Button, Text, space, useThemedStyles, type Colors } from "../design";
+import { PickedName } from "../design/components/PickedName";
 import { TextLink } from "../design/components/TextLink";
 import { noteHref } from "../console/nav";
 import { EmptyNote, NoticeLine, Skeleton, useCompact } from "./AdminKit";
@@ -68,7 +69,7 @@ export function AiSection({ place, onPlace, days }: { place: AiPlace; onPlace: (
   return (
     <>
       {state.missing > 0 || state.truncated ? (
-        <NoticeLine mark="!" tone="warn">
+        <NoticeLine tone="warn">
           {state.truncated
             ? "Only part of the ai/ folder was read; some notes are not listed."
             : `${state.missing} ${state.missing === 1 ? "note" : "notes"} could not be read this time and are not listed.`}
@@ -141,7 +142,8 @@ export function AiTab({
       {compact ? (
         <AiPhonePicker place={place} rail={RAIL} counts={counts} onView={(key) => go(railPlace(key))} />
       ) : (
-        <View style={styles.rail} role="tablist" aria-label="AI">
+        <View style={styles.rail}>
+          <View role="tablist" aria-label="AI" aria-orientation="vertical" style={styles.tabs}>
           {RAIL.map((item) => (
             <RailRow
               key={item.key}
@@ -153,7 +155,8 @@ export function AiTab({
               testID={`admin-ai-view-${item.key}`}
             />
           ))}
-          <TextLink label="Files: the ai/ folder ›" onPress={() => go({ view: "files", part: "attention" })} style={styles.files} testID="admin-ai-view-files" />
+          </View>
+          <TextLink label="Files: the ai/ folder" onPress={() => go({ view: "files", part: "attention" })} style={styles.files} testID="admin-ai-view-files" />
         </View>
       )}
       <View style={styles.main}>{body}</View>
@@ -182,8 +185,10 @@ function RailRow({ label, count, on, alert, onPress, testID }: {
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable role="tab" aria-selected={on} onPress={onPress} style={[styles.railRow, on && styles.railOn]} testID={testID}>
-      <Text variant="tree" numberOfLines={1} style={on ? styles.strong : null}>{label}</Text>
+    <Pressable role="tab" aria-selected={on} onPress={onPress} style={styles.railRow} testID={testID}>
+      <PickedName on={on} seed={label}>
+        <Text variant="tree" numberOfLines={1} style={on ? styles.strong : null}>{label}</Text>
+      </PickedName>
       {count === null ? null : <Text variant="treeMeta" style={alert ? styles.alert : null}>{count}</Text>}
     </Pressable>
   );
@@ -194,8 +199,9 @@ const makeStyles = (colors: Colors) =>
     frame: { flexDirection: "row", gap: space.x5, alignItems: "flex-start" },
     frameCompact: { flexDirection: "column", gap: space.x3, alignItems: "stretch" },
     rail: { width: 200, flexShrink: 0, gap: 2, paddingTop: space.x1 },
+    // The rail lays its tabs out itself, as if this were not here.
+    tabs: { display: "contents" },
     railRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 7, paddingHorizontal: space.x3, borderRadius: radii.sm },
-    railOn: { backgroundColor: colors.rowSelected },
     files: { marginTop: space.x5, paddingHorizontal: space.x3 },
     alert: { color: colors.crit, fontWeight: "700" },
     strong: { color: colors.text, fontWeight: "600" },

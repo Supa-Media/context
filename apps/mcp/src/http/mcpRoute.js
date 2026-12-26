@@ -10,10 +10,12 @@
  * and the tools do, exactly as before.
  */
 
+import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
+import { attachTurnTools } from "../machines/turnTools.js";
 import { askReadAhead, dropReadAhead } from "../store/readAhead.js";
 import { appOriginOf } from "../notes/appLink.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
-import { resolvePresentedSession } from "./presentedToken.js";
+import { resolveAgentSession } from "./agentSession.js";
 import { attachPinnedDoors } from "./pinnedDoors.js";
 import { attachContextOpener, namedContextsIn, onceEach, peekBody, prefetchNamedContexts } from "./contextOpener.js";
 import { hasScope, SCOPE_READ, SessionRefusal, StorageUnavailable, storeForSession } from "../session.js";
@@ -40,7 +42,7 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   // A token's session is kept ten seconds per isolate (`mcpSessions.js`), keyed on the deployment's own env; the binding
   // and every other control plane call are asked every time.
   const controlPlane = mcpControlPlane(createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") }), workerEnv);
-  const session = await mcp.step("session", () => sessionOrRefusal(request, { slug, controlPlane, origin }));
+  const session = await mcp.step("session", () => sessionOrRefusal(request, { slug, controlPlane, origin, env }));
   if (session instanceof Response) {
     const directoryPath = new URL(request.url).pathname.match(/\/mcp\/chatgpt(?:\/v2)?$/)?.[0];
     if (directoryPath && session.status === 401) {
@@ -79,7 +81,7 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   prefetchNamedContexts(session, namedContextsIn(body), openOnce);
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane, body));
   if (store instanceof Response) {
-    const refused = await mcp.step("recheck_session", () => recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin })));
+    const refused = await mcp.step("recheck_session", () => recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin, env })));
     return mcp.done(refused ?? store);
   }
   equip(mcp.watch(store), { session, env, controlPlane, ctx: countBehind(ctx), request, origin, openOnce, mcp });
@@ -88,10 +90,10 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   // MCP ENTRY POINT: end
 }
 
-/** `{bot}` for a managed bot's run, from the client id its grant was minted with, else `{}`: which bot a busy object's calls are. */
+/** `{bot}` for a managed bot's run or its helper's, from the client id its grant was minted with, else `{}`: which bot a busy object's calls are. */
 export function runnerBotOf(session) {
-  const bot = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/.exec(session?.actorClientId ?? "")?.[1];
-  return bot === undefined ? {} : { bot };
+  const bot = botOfClient(session?.actorClientId) ?? helperOfClient(session?.actorClientId);
+  return bot === null ? {} : { bot };
 }
 
 /** One JSON-RPC message that reads nothing from the workspace: a notification (no id), or a ping. */
@@ -117,9 +119,9 @@ export function openOtherContext(mcp, target, env, controlPlane) {
 }
 
 /** The session this request's token resolves to, or the refusal `route.js` gives every transport path. */
-async function sessionOrRefusal(request, { slug, controlPlane, origin }) {
+async function sessionOrRefusal(request, { slug, controlPlane, origin, env }) {
   try {
-    return await resolvePresentedSession(request, { path: "/mcp", slug, controlPlane });
+    return await resolveAgentSession(request, { slug, controlPlane, env });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) throw error;
     // A 403 drops the slug from its challenge, so "a context you cannot reach"
@@ -184,6 +186,7 @@ export function equip(store, { session, env, controlPlane, ctx, request, origin,
   // The app's origin, for the note links an MCP write or read answers with (`notes/appLink.js`).
   store.appOrigin = appOriginOf(env);
   decorateRequestStore(store, { session, env, controlPlane, ctx, request, origin });
+  attachTurnTools(store, session, env);
   attachContextOpener(store, session, { env, controlPlane, origin, openOnce, pinnedName: PINNED_CONTEXT_NAME });
   attachPinnedDoors(store, session, (sibling) => mcp.step("open_pinned_context", () => storeForSession(sibling, env, controlPlane)).then((opened) => laySavePhase(mcp.watch(opened), mcp)), (opened, sibling) => attachLinkCalls(opened, sibling, controlPlane, env));
 }

@@ -5,8 +5,8 @@
  *
  * Read from the audit trail the console's trash writes
  * (`lib/nodes/trashTrail.ts`): the note trashed on its own, or inside a folder
- * that was, newest first. Answered only for a note this caller may see now,
- * judged by the tree's own copy of the rules. A restore made since, of the
+ * that was, newest first. Answered only for a note this caller may see,
+ * judged by the setting it took to the trash (`rulesAsTrashed`). A restore made since, of the
  * note or of a folder holding it, answers `null`: the note is back.
  *
  * `eraseAt` is when the trash is emptied of it (`trash.ts`): shown on the note,
@@ -61,9 +61,9 @@ async function answerFor(ctx: QueryCtx, actorUserId: Id<"users">, workspaceId: I
   // An owner's too where the path is sealed (`lib/nodes/sealedChats.ts`): `canSee` answers that by name.
   if (scope !== "private" || touchesChatHomes(path)) {
     // No rules (a missing or unparseable file) judge every path private, so the answer is the same as before.
-    // Judged as it stood when trashed: a row trash took the note's own setting with its row (`rulesAsTrashed`).
-    const live = await rulesForReaders(ctx, workspaceId);
-    const { rules, overrides } = folder === null ? live : rulesAsTrashed(live, folder);
+    // Judged by the setting it took to the trash (`rulesAsTrashed`).
+    if (folder === null) return null;
+    const { rules, overrides } = rulesAsTrashed(await rulesForReaders(ctx, workspaceId), folder);
     if (!canSee(path, clearance.scope, rules, overrides, clearance.names)) return null;
   }
   const by = entry.actorUserId;

@@ -16,8 +16,11 @@ import type { Id } from "../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../_generated/server";
 import { consoleTexBuckets } from "./lib/texStore";
 
-/** Tries before it stops and says so in the logs: about a day with the backoff below. */
-const MAX_ATTEMPTS = 12;
+/**
+ * Tries before the logs say it is stuck: about a day with the backoff below. It goes on after that, every six hours, as a
+ * managed bucket's erasure does (`managedErasure.ts`): the workspace is gone, so nobody else would ask again.
+ */
+const SAY_STUCK_AFTER = 12;
 
 /** One minute, doubling, at most six hours. */
 function backoffMs(attempt: number): number {
@@ -40,10 +43,7 @@ async function wipe(ctx: ActionCtx, owner: string, workspaceId: Id<"workspaces">
     await buckets(owner).wipe();
     console.log(JSON.stringify({ event: "tex_store_wiped", workspaceId, scope }));
   } catch {
-    if (attempt + 1 >= MAX_ATTEMPTS) {
-      console.error(JSON.stringify({ event: "tex_store_wipe_failed", workspaceId, scope, attempts: attempt + 1 }));
-      return null;
-    }
+    if (attempt + 1 >= SAY_STUCK_AFTER) console.error(JSON.stringify({ event: "tex_store_wipe_failed", workspaceId, scope, attempts: attempt + 1 }));
     const delay = backoffMs(attempt);
     await ctx.scheduler.runAfter(delay, internal.functions.texStoreWipe.wipeOwner, { owner, workspaceId, attempt: attempt + 1 });
   }

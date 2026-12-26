@@ -124,7 +124,7 @@ function TexQr({ qr, number, small }: { qr: string; number: string; small: boole
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
+    ground: { flex: 1, backgroundColor: colors.noteSheet },
     column: {
       width: "100%",
       maxWidth: COLUMN + layout.gutter * 2,

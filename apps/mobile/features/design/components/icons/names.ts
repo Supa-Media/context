@@ -96,10 +96,8 @@ export const ICON_NAMES = [
    * Recent, drawn as a clock because every platform draws recency as one.
    *
    * Deliberately not an `undo`-style curved arrow: that mark means "put this
-   * back" everywhere else in this set, and the sheet it opens does not undo
-   * anything — it lists where you have been. It replaced the tab-count square,
-   * which was a number rather than a drawing; see `RecentSheet.tsx` for why the
-   * number went.
+   * back" everywhere else in this set, and a list of where you
+   * have been does not undo anything.
    */
   "clock",
   /** The Map pane: nodes with edges between them. */

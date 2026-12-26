@@ -65,15 +65,11 @@ export function egressPlan(run) {
 }
 
 /**
- * Registers the plan on `container` before it starts: `exports` is the Worker's `ctx.exports`. Hostnames first, in
- * the plan's order, so each secret's host is held by its own handler.
+ * Registers the plan on `box` (`box.js`) before it starts. Hostnames first, in the plan's order, so each secret's host
+ * is held by its own handler.
  */
-export function registerEgress(container, exports, plan) {
-  for (const intercept of plan.intercepts) {
-    const handler = intercept.kind === "inject" ? exports.InjectSecrets({ props: intercept.props }) : exports.AllowHost({ props: intercept.props });
-    if (intercept.protocol === "https") container.interceptOutboundHttps(intercept.host, handler);
-    else container.interceptOutboundHttp(intercept.host, handler);
-  }
+export function registerEgress(box, plan) {
+  for (const intercept of plan.intercepts) box.route(intercept);
 }
 
 const refuse = () => new Response("Refused by the bot's environment.", { status: 403 });

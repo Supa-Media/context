@@ -391,7 +391,9 @@ describe("an owner written before handles", () => {
     expect(options()).not.toContain("NoraNot a member");
     expect(options()[0]).toBe("Nora Okafor");
     expect(all("owner-picker-option")[0].getAttribute("aria-selected")).toBe("true");
-    expect(all("owner-picker-option")[0].querySelector('[data-icon="check"]')).not.toBeNull();
+    // The pick is the shared menu's: marked behind the name, with no tick beside it.
+    expect(all("owner-picker-option")[0].querySelector('[data-icon="check"]')).toBeNull();
+    expect(getComputedStyle(all("owner-picker-option")[0].querySelector('[data-testid^="menu-label-"]')!).fontWeight).toBe("600");
     expect(writes).toEqual([]);
   });
 });
@@ -481,5 +483,31 @@ describe("what the picker offers, as data", () => {
   test("the local search prefers the folder's owners by first name", async () => {
     const found = await localOwnerSearch(["Ada Lovelace", "Nora Okafor", "Bola"])("", ["Nora"]);
     expect(found.people.map((person) => person.value)).toEqual(["Nora Okafor", "Ada Lovelace", "Bola"]);
+  });
+});
+
+describe("the owner picker's box (SUPA-337)", () => {
+  const box = () => getComputedStyle(one("owner-picker"));
+
+  test("on a computer it is the shared menu's: no edge, its corner and its rows", async () => {
+    await mount(entry("folder", "projects"), PROJECTS, host([], []));
+    await addOwner("loose");
+    await settle();
+    expect(box().borderTopWidth).not.toBe("1px");
+    expect(box().borderTopLeftRadius).toBe("14px");
+    expect(one("owner-picker-option").getAttribute("role")).toBe("option");
+    expect(getComputedStyle(one("owner-picker-option")).height).toBe("30px");
+  });
+
+  test("on a phone it is a card with room round it, never a sheet from the bottom, and a row takes a finger", async () => {
+    windowOf(390, 844);
+    await mount(entry("folder", "projects/web"), WEB, host([], []));
+    await press(one("folder-property-owner"));
+    await settle();
+    expect(box().position).toBe("relative");
+    expect(box().width).toBe("374px");
+    expect(box().borderTopLeftRadius).toBe("14px");
+    expect(getComputedStyle(one("owner-picker").parentElement!).justifyContent).not.toBe("flex-end");
+    expect(getComputedStyle(one("owner-picker-option")).minHeight).toBe("44px");
   });
 });

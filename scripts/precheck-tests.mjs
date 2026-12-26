@@ -1,29 +1,35 @@
 #!/usr/bin/env node
 /**
- * The test files a branch's change reaches, run by `pnpm precheck`
+ * The test files a branch's change reaches, run by `pnpm check`
  * (scripts/precheck.mjs), so a red suite shows before the push and not after
  * CI has been waited on.
  *
  * Three suites, each selected by its own rule and run only when a changed file
- * can reach it. Nothing here runs a full suite; a suite whose tests a change
+ * can reach it. Nothing here runs a full suite but the
+ * gateway's short integration file; a suite whose tests a change
  * does not reach is skipped, and the whole run is quick when nothing reaches any.
  *
  *  - gateway (apps/mcp): one import graph built from `test/unit.list`, read
  *    with the same import rules as scripts/import-reach.mjs. A test is reached
  *    when a changed file is in its import closure; the distance is the number
- *    of import hops, and the nearest tests run first.
+ *    of import hops, and the nearest tests run first. Any change under
+ *    `test/` also runs the source guards (`GATEWAY_GUARD`), and any change the
+ *    workspace object is built from, the row counts (`GATEWAY_ROWS`).
  *  - mobile (apps/mobile): the change must touch a path in the mobile change
- *    filter in .github/workflows/ci.yml (the list that decides whether CI runs
- *    the mobile job at all); then jest asks which tests relate to the changed
- *    source files.
- *  - convex (apps/convex): the same filter for the convex job, then
+ *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
+ *    source files. A change to a file a committed bundle is built from also
+ *    runs that bundle's own test, which reads its sources by path
+ *    (`BUNDLE_TESTS`), whatever the filter or the cap says, and a change to
+ *    the app's own source runs every test that scans it by path (`scanTests`).
+ *  - convex (apps/convex): the same for the convex list, then
  *    `vitest list --changed` for the tests that import a changed module,
  *    plus the structure tests that read function modules by path
  *    (`CONVEX_STRUCTURE_TESTS`) whenever a function module changed.
  *
  * Caps: a change that reaches more tests than a suite's cap runs the nearest
- * ones here and leaves the rest to CI. The caps keep the local time bounded:
- * CI runs every test selected here, and it is the place that proves the rest.
+ * ones here and leaves the rest to the full checks. The caps keep the time
+ * bounded: this is also the one check a pull request waits for (merge-check.yml),
+ * and full-checks.yml runs every suite whole on main before a deploy.
  *
  * Changed files are the working tree against the merge-base (which includes
  * uncommitted edits) plus untracked files, so a test is selected before its
@@ -34,20 +40,35 @@
  * CI, which runs every selected test and the rest of its suite, still catches
  * such a change.
  *
- *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run]
+ *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run] [--quick-until <time>]
+ *
+ * `--quick-until` is for the quick check (scripts/quick-check.mjs): fewer tests, no whole suite, and what is still
+ * running at that time (milliseconds, as Date.now() gives) is stopped and left to GitHub.
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
+import { CHANGE_FILTERS, changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
 import { appPackages, importsOf } from "./import-reach.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
+const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
+/**
+ * Fails when a `node:test` file is missing from `test/unit.list`. It finds the files by reading the folder, so no
+ * import links it to a new one, and the new one, being unlisted, isn't selected either: context#2021 passed its check
+ * that way, and main was red, with every deploy held, until the line was added.
+ */
+const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
+/**
+ * Counts the rows each common request reads in a workspace the size of a busy real one. It bundles the workspace object
+ * from a string, so no import links it to a change either: any change the object is built from runs it (about 4 seconds).
+ */
+const GATEWAY_ROWS = "apps/mcp/test/requestRows.workerd.test.mjs";
+const WORKSPACE_OBJECT = "apps/mcp/src/workspaceStore.js";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
-const CI_WORKFLOW = ".github/workflows/ci.yml";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 
 /**
@@ -59,6 +80,8 @@ const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
  * are left to CI, which runs the full suites and proves them there.
  */
 export const CAPS = { gateway: 100, mobile: 150, convex: 60 };
+/** The same for the quick check a bot's box runs (scripts/quick-check.mjs), which also stops at its time limit. */
+export const QUICK_CAPS = { gateway: 50, mobile: 8, convex: 8 };
 
 const byPath = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const compare = (a, b) => (a === b ? 0 : a < b ? -1 : 1);
@@ -124,7 +147,8 @@ export function gatewayGraph(root) {
 /**
  * Walks the graph backwards from every changed file (and every package a
  * changed file sits in) and reports the unit tests that reach one. A changed
- * test is at distance 0; an importer one hop further, and so on.
+ * test is at distance 0; an importer one hop further, and so on. A change under
+ * `apps/mcp/test/` puts the source guards at distance 0 too, so no cap drops them.
  */
 export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   const distance = new Map();
@@ -147,17 +171,32 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
       queue.push(importer);
     }
   }
-  const tests = graph.tests
+  const guarded = changed.some((file) => file.startsWith(`${GATEWAY}/test/`));
+  if (guarded) distance.set(GATEWAY_GUARD, 0);
+  if (distance.has(WORKSPACE_OBJECT)) distance.set(GATEWAY_ROWS, 0);
+  // Added whether or not unit.list names it: if it is ever dropped from the list, the runner refuses it by name.
+  const tests = [...new Set([...graph.tests, ...(guarded ? [GATEWAY_GUARD] : [])])]
     .filter((file) => distance.has(file) && existsSync(join(root, file)))
     .map((file) => ({ file, distance: distance.get(file) }))
     .sort((a, b) => a.distance - b.distance || byPath(a.file, b.file));
   return { tests, total: graph.tests.length };
 }
 
-/** Does any changed file fall under this suite's path list in ci.yml's change-filters? */
-function reachesSuite(root, suite, changed) {
-  const yamlPath = join(root, CI_WORKFLOW);
-  if (!existsSync(yamlPath)) throw new Error(`${CI_WORKFLOW} is missing, so the ${suite} change filter cannot be read`);
+/**
+ * Does the change touch the gateway or anything it is built from? Then its
+ * integration suite (test/test.mjs, where most of the privacy and tenant
+ * isolation checks are) runs whole: it is one file of about ten seconds, and
+ * it is the one no merge should skip.
+ */
+export function reachesGatewaySuite(root, changed) {
+  const watched = [...workspacePaths(["@context/mcp"], root), "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", "patches/**"];
+  return changed.filter((file) => watched.some((pattern) => matches(file, pattern)));
+}
+
+/** Does any changed file fall under this suite's list in .github/change-filters.yml? */
+export function reachesSuite(root, suite, changed) {
+  const yamlPath = join(root, CHANGE_FILTERS);
+  if (!existsSync(yamlPath)) throw new Error(`${CHANGE_FILTERS} is missing, so the ${suite} change filter cannot be read`);
   const filter = changeFilter(readFileSync(yamlPath, "utf8"), suite);
   return changed.filter((file) => [...filter].some((pattern) => matches(file, pattern)));
 }
@@ -168,15 +207,77 @@ const isFile = (path) => existsSync(path) && statSync(path).isFile();
 const toRepo = (root, cwd, printed) => relative(root, isAbsolute(printed) ? printed : join(cwd, printed)).replaceAll("\\", "/");
 
 /**
+ * The committed bundles and the test that says when one is stale. Each test hashes the files its bundle was built
+ * from, by path, so jest never links it to them: context#1986 changed `paths.ts`, its checks passed, and main was red,
+ * with every deploy held, until the editor's bundle was rebuilt (context#2018).
+ */
+export const BUNDLE_TESTS = [
+  { bundle: `${MOBILE}/features/console/files/webview/bundle.generated.ts`, test: `${MOBILE}/__tests__/editorBundle.test.ts` },
+  { bundle: `${MOBILE}/features/console/map/live/webview/bundle.generated.ts`, test: `${MOBILE}/__tests__/mapBundle.test.ts` },
+];
+
+/** The files a generated bundle says it was built from: the keys of its `BUNDLE_SOURCES`. */
+export function bundleSources(text) {
+  const block = /export const BUNDLE_SOURCES[^=]*= \{\n([\s\S]*?)\n\};/.exec(text);
+  const files = block === null ? [] : [...block[1].matchAll(/^\s*"([^"]+)":/gm)].map((match) => match[1]);
+  // An empty list would pick no test and say nothing, which is the fault this exists to stop.
+  if (files.length === 0) throw new Error("a generated bundle has no readable BUNDLE_SOURCES list");
+  return files;
+}
+
+/** The bundle tests a change to one of their sources reaches. */
+export function bundleTests(root, changed) {
+  const touched = new Set(changed);
+  return BUNDLE_TESTS.filter(({ bundle, test }) => {
+    if (!isFile(join(root, bundle)) || !isFile(join(root, test))) return false;
+    return bundleSources(readFileSync(join(root, bundle), "utf8")).some((file) => touched.has(file));
+  }).map(({ test }) => test);
+}
+
+/**
+ * Does this test file list the app's folders itself? Such a test (the palette's, say) reads every file it finds by
+ * path, so jest never links it to a change: context#2007 named a colour in a new page, its checks passed, and main was
+ * red until context#2031. Told by what the file does, so a new one is covered the day it is written.
+ */
+export const listsFolders = (text) =>
+  /\breaddir(Sync)?\b|\bopendir(Sync)?\b|\bglob(Sync)?\(|\bls-files\b/.test(text) ||
+  // The framework's guardrails list the app's folders inside the package (supa-framework.test.js).
+  /(\brequire\(|\bfrom\s)\s*["'`]@supa-media\/testing["'`/]/.test(text);
+export const scansApp = (text) => listsFolders(text) && /["'`/](features|app)["'`/]/.test(text);
+
+/** The app's own source: what its screens and routes are made of. A deleted file counts. */
+const APP_SOURCE = new RegExp(`^${MOBILE}/(features|app)/.*\\.(ts|tsx|js|jsx|mjs|cjs)$`);
+
+/** Every file under the mobile tests' folder, as repository paths. */
+export function mobileTestFiles(root) {
+  const folder = join(root, MOBILE, "__tests__");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .map((file) => `${MOBILE}/__tests__/${file.replaceAll("\\", "/")}`)
+    .filter((file) => SOURCE.test(file) && isFile(join(root, file)));
+}
+
+/** The tests that scan the whole app, when the app's source changed; none otherwise. */
+export function scanTests(root, changed) {
+  if (!changed.some((file) => APP_SOURCE.test(file))) return [];
+  return mobileTestFiles(root)
+    .filter((file) => /\.test\.[a-z]+$/.test(file) && scansApp(readFileSync(join(root, file), "utf8")))
+    .sort(byPath);
+}
+
+/**
  * The mobile tests related to the branch's changed source files, through jest's
  * own dependency walk. Only a change that touches the mobile filter's paths
  * asks jest at all; the answer is repository-relative test paths.
  */
 export function selectMobile({ root, changed }) {
   if (!existsSync(join(root, MOBILE))) return { tests: [], skipped: `${MOBILE} is not in this checkout` };
-  if (reachesSuite(root, "mobile", changed).length === 0) return { tests: [], skipped: "no changed file reaches it" };
+  // Asked first: a bundle has sources outside the mobile filter's paths, and a deleted file is a change too.
+  const always = [...new Set([...bundleTests(root, changed), ...scanTests(root, changed)])].sort(byPath);
+  const only = (skipped) => (always.length > 0 ? { tests: always, always } : { tests: [], skipped });
+  if (reachesSuite(root, "mobile", changed).length === 0) return only("no changed file reaches it");
   const sources = changed.filter((file) => SOURCE.test(file) && isFile(join(root, file)));
-  if (sources.length === 0) return { tests: [], skipped: "only non-source files it reads changed" };
+  if (sources.length === 0) return only("only non-source files it reads changed");
   const result = spawnSync("pnpm", ["exec", "jest", "--listTests", "--findRelatedTests", ...sources.map((file) => join(root, file))], {
     cwd: join(root, MOBILE),
     encoding: "utf8",
@@ -189,7 +290,7 @@ export function selectMobile({ root, changed }) {
     .filter((line) => SOURCE.test(line))
     .map((line) => toRepo(root, join(root, MOBILE), line))
     .filter((file) => isFile(join(root, file)));
-  return { tests: [...new Set(tests)].sort(byPath) };
+  return { tests: [...new Set([...tests, ...always])].sort(byPath), always };
 }
 
 /**
@@ -234,7 +335,8 @@ export function selectConvex({ root, base, changed }) {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => /\.test\.ts$/.test(line))
-    .map((line) => toRepo(root, join(root, CONVEX), line))
+    // Vitest names the project first: "[shared] __tests__/x.test.ts".
+    .map((line) => toRepo(root, join(root, CONVEX), line.replace(/^\[\w+\]\s+/, "")))
     .filter((file) => file.startsWith(`${CONVEX}/`) && isFile(join(root, file)));
   // vitest reads git's tracked changes, so a test file not yet added would be missed: the branch's own test files always count.
   const own = changed.filter((file) => file.startsWith(`${CONVEX}/`) && /\.test\.ts$/.test(file) && isFile(join(root, file)));
@@ -273,14 +375,14 @@ function similarity(file, changed) {
  * `tests` are repository paths or `{ file, distance }`; `left` counts the
  * reached tests not run.
  */
-export function rankAndCap(tests, changed, cap) {
+export function rankAndCap(tests, changed, cap, always = []) {
   const best = new Map();
   for (const test of tests) {
     const { file, distance } = typeof test === "string" ? { file: test, distance: undefined } : test;
     const known = distance ?? Infinity;
     if (!best.has(file) || known < best.get(file)) best.set(file, known);
   }
-  const changedSet = new Set(changed);
+  const changedSet = new Set([...changed, ...always]);
   const own = [...best.keys()].filter((file) => changedSet.has(file));
   const rest = [...best.keys()]
     .filter((file) => !changedSet.has(file))
@@ -296,6 +398,25 @@ export function rankAndCap(tests, changed, cap) {
   return { run: [...own, ...kept].sort(byPath), left: rest.length - kept.length };
 }
 
+/**
+ * The Convex tests that name a changed module themselves, by its import path or its `api.functions...` name. For the
+ * quick check: vitest's module graph takes 40 seconds to say almost every test, since `convex-test` loads everything.
+ */
+export function convexNaming(root, changed) {
+  const names = changed
+    .filter((file) => SOURCE.test(file) && !/\.test\.ts$/.test(file))
+    .map((file) => file.replace(SOURCE, "").replace(/\.d$/, ""))
+    .flatMap((file) => (file.startsWith(`${CONVEX}/functions/`) ? [file.slice(CONVEX.length + 1), file.slice(CONVEX.length + 1).replaceAll("/", ".")] : [`/${file.split("/").slice(-2).join("/")}`]));
+  const folder = join(root, CONVEX, "__tests__");
+  if (!existsSync(folder)) return [];
+  const named = (text) => names.some((name) => ['"', ".", "\n", ";", ",", ")", " "].some((end) => text.includes(name + end)));
+  return readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.test\.ts$/.test(file))
+    .map((file) => `${CONVEX}/__tests__/${file.replaceAll("\\", "/")}`)
+    .filter((file) => changed.includes(file) || named(readFileSync(join(root, file), "utf8")))
+    .concat(convexStructureTests(changed).filter((file) => isFile(join(root, file))));
+}
+
 /** The base to diff against: BASE_SHA when precheck set it, else the merge-base with origin/main, else main. */
 function defaultBase(root) {
   if (process.env.BASE_SHA) return process.env.BASE_SHA;
@@ -304,6 +425,43 @@ function defaultBase(root) {
   } catch {
     return "main";
   }
+}
+
+/** What a runner prints for a failed test: Jest's and Vitest's "FAIL", Node's "not ok" and "✖". */
+const FAILED_LINE = /^\s*(?:FAIL\s|not ok\s|✖ (?!failing tests))/m;
+const COLOUR = /\u001b\[[0-9;]*m/g;
+/** The exit code of a runner stopped at the time limit with no failed test printed. */
+const OUT_OF_TIME = -1;
+
+/** Starts a runner and stops it, with everything it started, at `until`. A failure printed before then still counts. */
+function runUntil(command, args, cwd, until) {
+  return new Promise((resolve) => {
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    let printed = "";
+    let stopped = false;
+    for (const [stream, target] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
+      stream.on("data", (chunk) => {
+        printed += chunk;
+        target.write(chunk);
+      });
+    }
+    const timer = setTimeout(() => {
+      stopped = true;
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // It ended by itself a moment ago.
+      }
+    }, Math.max(0, until - Date.now()));
+    child.on("error", () => resolve(1));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (!stopped) resolve(code ?? 1);
+      else resolve(FAILED_LINE.test(printed.replace(COLOUR, "")) ? 1 : OUT_OF_TIME);
+    });
+  });
 }
 
 /** Starts a runner with its output inherited; resolves to its exit code. */
@@ -320,12 +478,15 @@ function runInherit(command, args, cwd) {
 }
 
 /**
- * Runs the three suites one after another (each runner already uses every
+ * Runs the suites one after another (each runner already uses every
  * core, and precheck runs this beside its typecheck). Prints one line per suite
  * saying what it reached and ran, and returns 1 when a suite that ran failed or
  * could not select its tests, else 0.
  */
-export async function main({ root = ROOT, base, dryRun = false, log = (line) => console.log(line) } = {}) {
+export async function main({ root = ROOT, base, dryRun = false, quickUntil, log = (line) => console.log(line) } = {}) {
+  const quick = quickUntil !== undefined;
+  const caps = quick ? QUICK_CAPS : CAPS;
+  const start = quick ? (command, args, cwd) => runUntil(command, args, cwd, quickUntil) : runInherit;
   const diffBase = base ?? defaultBase(root);
   const changed = changedFiles(root, diffBase);
   const failed = [];
@@ -336,7 +497,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       return false;
     }
     const of = total === undefined ? `${reached.length} test files reached` : `${reached.length} of ${total} test files reached`;
-    const more = left > 0 ? `, ${left} more reached are left to CI` : "";
+    const more = left > 0 ? `, ${left} more reached are left to ${quick ? "GitHub" : "the full checks"}` : "";
     log(`precheck tests: ${name} — ${of}, running ${run.length}${more}`);
     if (dryRun) {
       for (const file of run) {
@@ -349,38 +510,65 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
 
   const suites = [
     {
+      name: "gateway integration",
+      whole: true,
+      select() {
+        if (!existsSync(join(root, GATEWAY_SUITE))) return { skipped: `${GATEWAY_SUITE} is not in this checkout` };
+        return { reached: reachesGatewaySuite(root, changed) };
+      },
+      runner: () => start(process.execPath, ["test/run.mjs", "integration"], join(root, GATEWAY)),
+    },
+    {
       name: "gateway",
-      cap: CAPS.gateway,
+      cap: caps.gateway,
       select() {
         if (!existsSync(join(root, GATEWAY))) return { skipped: `${GATEWAY} is not in this checkout` };
         const { tests, total } = selectGateway({ root, changed });
         if (tests.length === 0) return { skipped: "no changed file reaches it" };
         return { reached: tests, total };
       },
-      runner: (files) => runInherit(process.execPath, ["test/run.mjs", "unit", "--only", ...files.map((file) => file.slice(GATEWAY.length + 1))], join(root, GATEWAY)),
+      runner: (files) => start(process.execPath, ["test/run.mjs", "unit", "--only", ...files.map((file) => file.slice(GATEWAY.length + 1))], join(root, GATEWAY)),
     },
     {
       name: "mobile",
-      cap: CAPS.mobile,
+      cap: caps.mobile,
       select() {
-        const { tests, skipped } = selectMobile({ root, changed });
-        return skipped ? { skipped } : { reached: tests };
+        const { tests, always, skipped } = selectMobile({ root, changed });
+        return skipped ? { skipped } : { reached: tests, always };
       },
-      runner: (files) => runInherit("pnpm", ["exec", "jest", "--runTestsByPath", ...mobileTestArgs(files)], join(root, MOBILE)),
+      runner: (files) => start("pnpm", ["exec", "jest", "--runTestsByPath", ...mobileTestArgs(files)], join(root, MOBILE)),
     },
     {
       name: "convex",
-      cap: CAPS.convex,
+      cap: caps.convex,
       select() {
+        if (quick) return { reached: convexNaming(root, changed) };
         const { tests, skipped } = selectConvex({ root, base: diffBase, changed });
         return skipped ? { skipped } : { reached: tests };
       },
       runner: (files) =>
-        runInherit("pnpm", ["exec", "vitest", "run", ...files.map((file) => file.slice(CONVEX.length + 1)), "--passWithNoTests"], join(root, CONVEX)),
+        start("pnpm", ["exec", "vitest", "run", ...files.map((file) => file.slice(CONVEX.length + 1)), "--passWithNoTests"], join(root, CONVEX)),
     },
   ];
 
+  const timed = async (suite, files) => {
+    const started = Date.now();
+    const code = await suite.runner(files);
+    const seconds = ((Date.now() - started) / 1000).toFixed(1);
+    if (code === OUT_OF_TIME) {
+      log(`precheck tests: ${suite.name} — stopped at the time limit after ${seconds}s with no failure so far. GitHub runs the rest`);
+      return true;
+    }
+    log(`precheck tests: ${suite.name} ${code === 0 ? "passed" : "failed"} in ${seconds}s`);
+    return code === 0;
+  };
+
   for (const suite of suites) {
+    if (quick && suite.whole) continue;
+    if (quick && Date.now() >= quickUntil) {
+      log(`precheck tests: ${suite.name} — not started, out of time. GitHub runs it`);
+      continue;
+    }
     let picked;
     try {
       picked = suite.select();
@@ -395,16 +583,24 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       report(suite.name, { skipped: picked.skipped ?? "no changed file reaches it" });
       continue;
     }
+    if (suite.whole) {
+      log(`precheck tests: ${suite.name} — ${picked.reached.length} changed file(s) reach it, running it whole`);
+      if (!dryRun && !(await timed(suite, []))) failed.push(suite.name);
+      continue;
+    }
     // The reached list is what the reach rules returned; the cap decides what runs here.
-    const { run, left } = rankAndCap(picked.reached, changed, suite.cap);
+    const { run, left } = rankAndCap(picked.reached, changed, suite.cap, quick ? [] : picked.always);
     const distances = new Map(picked.reached.filter((test) => typeof test !== "string").map((test) => [test.file, test.distance]));
     const shown = report(suite.name, { reached: picked.reached, total: picked.total, run, left, distances });
     if (!shown || dryRun) continue;
-    const started = Date.now();
-    const code = await suite.runner(run);
-    const seconds = ((Date.now() - started) / 1000).toFixed(1);
-    log(`precheck tests: ${suite.name} ${code === 0 ? "passed" : "failed"} in ${seconds}s`);
-    if (code !== 0) failed.push(suite.name);
+    // Against a time limit, the branch's own tests go first; a runner given both would order them its own way.
+    const own = quick ? run.filter((file) => changed.includes(file)) : [];
+    const batches = [own, run.filter((file) => !own.includes(file))].filter((files) => files.length > 0);
+    for (const files of batches) {
+      if (await timed(suite, files)) continue;
+      failed.push(suite.name);
+      break;
+    }
   }
 
   if (failed.length) {
@@ -419,6 +615,10 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--quick-until") {
+      options.quickUntil = Number(argv[++i]);
+      if (!Number.isFinite(options.quickUntil)) throw new Error("--quick-until takes a time in milliseconds");
+    }
     else if (arg === "--root" || arg === "--base") {
       const value = argv[++i];
       if (!value) throw new Error(`${arg} takes a value`);
@@ -431,7 +631,7 @@ function parseArgs(argv) {
 }
 
 // Node realpaths `argv[1]` for a symlinked launch, so compare realpaths, not strings.
-function isDirectRun(moduleUrl, argvPath) {
+export function isDirectRun(moduleUrl, argvPath) {
   if (!argvPath) return false;
   try {
     return fileURLToPath(moduleUrl) === realpathSync(argvPath);

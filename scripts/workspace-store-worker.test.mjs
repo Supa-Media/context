@@ -4,8 +4,10 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CLASS_NAME, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName } from "./workspace-store-worker.mjs";
-import { boundElsewhere } from "./wait-durable-object-home.mjs";
+import { CLASS_NAME, GATE_BINDING, RECEIVER, bundledFiles, deployReceiver, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
+import receiver, { heavyLine } from "../infra/workspace-store/heavy-calls/index.js";
+import { boundElsewhere, listNamespaces } from "./wait-durable-object-home.mjs";
+import { erasedBotStores, wipeBotStores } from "../apps/mcp/src/workspaceStore/botStores.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -60,7 +62,7 @@ test("the store config carries the gateway's flags and bindings, and none of wha
   const gateway = fakeGateway();
   const config = storeConfig(gateway);
   assert.deepEqual(config.vars, gateway.vars);
-  assert.deepEqual(config.services, gateway.services);
+  assert.deepEqual(config.services.slice(0, -1), gateway.services);
   assert.deepEqual(config.analytics_engine_datasets, gateway.analytics_engine_datasets);
   assert.deepEqual(config.ai, gateway.ai);
   assert.deepEqual(config.images, gateway.images);
@@ -68,6 +70,12 @@ test("the store config carries the gateway's flags and bindings, and none of wha
   assert.equal(config.triggers, undefined);
   assert.equal(config.routes, undefined);
   assert.equal(config.vectorize, undefined, "an empty list is left out");
+});
+
+test("the gate's names are the ones the gateway exports and the object reads", () => {
+  const source = (path) => readFileSync(join(ROOT, "apps/mcp/src", path), "utf8");
+  assert.match(source("index.js"), /^export const TexBotGate = \{/m);
+  assert.ok(source("workspaceStore.js").includes(`this.env?.${GATE_BINDING} ??`));
 });
 
 test("a gateway with no WorkspaceStore of its own is refused, never guessed", () => {
@@ -83,6 +91,10 @@ test("the real gateway config yields a store config for production and staging",
     assert.equal(config.migrations[0].transferred_classes[0].from_script, gatewayName);
     // Every flag the object reads inside the gateway, it reads here too.
     assert.deepEqual(config.vars, gateway.vars);
+    // The gate a message for a bot on Tex goes through is the same environment's gateway's, by the name it exports and
+    // the name the object reads (`apps/mcp/src/workspaceStore.js`).
+    assert.deepEqual(config.services.filter((entry) => entry.binding === GATE_BINDING), [{ binding: GATE_BINDING, service: gatewayName, entrypoint: "TexBotGate" }]);
+    assert.equal(gateway.services.some((entry) => entry.binding === GATE_BINDING), false, "the gateway itself has none");
     for (const binding of gateway.durable_objects.bindings) {
       const copy = config.durable_objects.bindings.find((entry) => entry.name === binding.name);
       assert.ok(copy, `${binding.name} is carried`);
@@ -184,4 +196,136 @@ test("the email Worker's binding names the store Worker in the asked environment
 
   assert.equal(emailJsonc(production, "production", "context-mcp", "context-workspace-store"), production, "running it twice changes nothing");
   assert.throws(() => emailJsonc(jsonc, "preview", gatewayName("preview"), "x"), /expected one WORKSPACE_STORE/);
+});
+
+test("a gateway class that is not live yet is left out before the gateway deploys, and back in after", () => {
+  const gateway = fakeGateway();
+  gateway.durable_objects.bindings.push({ name: "BOT_STORE", class_name: "BotStore" });
+  const config = storeConfig(gateway);
+  const live = [{ script: "context-mcp-staging", class: "TexStore" }, { script: "context-agent-staging", class: "TexChat" }];
+  const names = (made) => made.config.durable_objects.bindings.map((binding) => binding.name);
+
+  const before = withoutNewClasses(config, live, "context-mcp-staging");
+  assert.deepEqual(before.leftOut, ["BotStore"]);
+  assert.deepEqual(names(before), ["TEX_STORE", "WORKSPACE_STORE", "TEX_CHAT"]);
+  // A different tag, so the deploy after the gateway puts the binding in.
+  assert.notEqual(deployTag({ files: [], config: before.config, secrets: {} }), deployTag({ files: [], config, secrets: {} }));
+
+  const after = withoutNewClasses(config, [...live, { script: "context-mcp-staging", class: "BotStore" }], "context-mcp-staging");
+  assert.deepEqual(after, { config, leftOut: [] });
+
+  // A class another Worker should hold is never dropped quietly; production's class does not count for staging.
+  assert.deepEqual(withoutNewClasses(config, [live[0], { script: "context-mcp", class: "BotStore" }], "context-mcp-staging").leftOut, ["BotStore"]);
+  assert.ok(names(withoutNewClasses(config, [live[0]], "context-mcp-staging")).includes("TEX_CHAT"));
+});
+
+test("a class list that could not be read, or shows the gateway holding nothing, stops the deploy", async () => {
+  const config = storeConfig(fakeGateway());
+  const answer = (status, body) => ({ token: "t", account: "a", fetchImpl: async () => new Response(JSON.stringify(body), { status }) });
+  await assert.rejects(listNamespaces(answer(500, {})), /answered 500/);
+  await assert.rejects(listNamespaces(answer(200, { success: false })), /namespace list/);
+  assert.throws(() => withoutNewClasses(config, [], "context-mcp-staging"), /not known; nothing deployed/);
+  assert.throws(() => withoutNewClasses(config, [{ script: "context-agent-staging", class: "TexChat" }], "context-mcp-staging"), /not known/);
+});
+
+test("while the binding is left out, the objects lose no bot's store: emptying one is owed, not dropped", async () => {
+  const stores = [{ bot: "note-1", name: "sample", erased: 1 }];
+  const deleted = [];
+  const sql = { exec: (query, ...args) => (query.startsWith("DELETE") && deleted.push(args), { toArray: () => (query.startsWith("SELECT") ? stores : []) }) };
+  const erased = erasedBotStores(sql, {}, { byNoteId: () => null, workspaceId: () => "ws_sample" });
+  await erased.run();
+  assert.ok(erased.wake() > Date.now(), "tried again later");
+  assert.equal(await wipeBotStores(sql, {}, "ws_sample"), 1, "a workspace's deletion waits");
+  assert.deepEqual(deleted, []);
+  assert.equal(await wipeBotStores({ exec: () => ({ toArray: () => [] }) }, {}, "ws_sample"), 0, "with no bot store, nothing waits");
+});
+
+test("both deploys leave new classes out before the gateway and add them after it", () => {
+  for (const [file, env, gatewayStep] of [["deploy-mcp.yml", "production", "- name: Deploy gateway\n"], ["deploy-staging.yml", "staging", "- name: Deploy staging Worker\n"]]) {
+    const workflow = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
+    const before = workflow.indexOf(`workspace-store-worker.mjs deploy ${env} --before-gateway GATEWAY_SECRET`);
+    const gateway = workflow.indexOf(gatewayStep);
+    const after = workflow.indexOf(`workspace-store-worker.mjs deploy ${env} GATEWAY_SECRET`);
+    assert.ok(before !== -1 && before < gateway && gateway < after, file);
+    // Required: a binding still refused after the gateway is live fails the run.
+    const step = workflow.slice(workflow.lastIndexOf("- name:", after), workflow.indexOf("- name:", after));
+    assert.doesNotMatch(step, /continue-on-error|\|\| true/, file);
+  }
+});
+
+test("production tells the objects that the bots' GitHub App is there, both times, and never gives them its key", () => {
+  const workflow = readFileSync(join(ROOT, ".github/workflows/deploy-mcp.yml"), "utf8");
+  const steps = workflow.split(/^      - name: /m).filter((step) => step.includes("workspace-store-worker.mjs deploy production"));
+  assert.equal(steps.length, 2);
+  for (const step of steps) {
+    assert.match(step, /deploy production .*'\?BOT_GITHUB_ON' '\?BOT_GITHUB_APP_SLUG' '\?BOT_GITHUB_BOT_USER_ID'/);
+    assert.match(step, /^ +BOT_GITHUB_ON: \$\{\{ secrets\.BOT_GITHUB_APP_ID != '' && secrets\.BOT_GITHUB_INSTALLATION_ID != '' && secrets\.BOT_GITHUB_APP_KEY != '' && 'yes' \|\| '' \}\}$/m);
+    assert.doesNotMatch(step, /^ +BOT_GITHUB_(APP_KEY|APP_ID|INSTALLATION_ID):/m);
+  }
+});
+
+test("production's objects hand their call records to the receiver, and no other environment's do", () => {
+  assert.deepEqual(storeConfig(fakeGateway({ name: "context-mcp" })).tail_consumers, [{ service: RECEIVER }]);
+  assert.equal(storeConfig(fakeGateway()).tail_consumers, undefined);
+  const toml = readFileSync(join(ROOT, "infra/workspace-store/heavy-calls/wrangler.toml"), "utf8");
+  assert.ok(toml.includes(`name = "${RECEIVER}"`));
+  // It runs for every call to an object: a log line for each run would cost more than the Worker.
+  assert.match(toml, /^\[observability\.logs\]\ninvocation_logs = false$/m);
+  assert.match(toml, /^workers_dev = false$/m);
+});
+
+test("a receiver that fails to deploy is a warning, and the objects' deploy goes on", (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  const ran = [];
+  assert.equal(deployReceiver((command, args) => ran.push([command, ...args].join(" "))), true);
+  assert.deepEqual(ran, ["pnpm exec wrangler deploy --config heavy-calls/wrangler.toml"]);
+  assert.equal(logged.mock.calls.length, 0);
+  assert.equal(deployReceiver(() => { throw Object.assign(new Error("private words"), { status: 1 }); }), false);
+  assert.match(logged.mock.calls[0].arguments[0], /^::warning::context-heavy-calls was not deployed \(exit 1\)/);
+  assert.doesNotMatch(logged.mock.calls[0].arguments[0], /private words/);
+  // The one place it is called from, before the objects' own deploy.
+  const source = readFileSync(join(ROOT, "scripts/workspace-store-worker.mjs"), "utf8");
+  const called = source.indexOf("if (config.tail_consumers) deployReceiver();");
+  assert.ok(called !== -1 && called < source.indexOf('"--secrets-file", secretsFile'));
+});
+
+const OBJECT = "0a".repeat(32);
+/** A record as Cloudflare hands it over; reading anything the receiver must not touch throws. */
+function record(event, overrides = {}) {
+  const made = { event, outcome: "ok", cpuTime: 1400.6, eventTimestamp: Date.parse("2026-12-25T09:10:00Z"), durableObjectId: OBJECT, ...overrides };
+  for (const key of ["logs", "exceptions", "diagnosticsChannelEvents", "scriptName", "wallTime"]) {
+    Object.defineProperty(made, key, { get: () => { throw new Error(`read ${key}`); } });
+  }
+  return made;
+}
+function call(url) {
+  const request = { url };
+  for (const key of ["headers", "getUnredacted", "cf", "method"]) Object.defineProperty(request, key, { get: () => { throw new Error(`read ${key}`); } });
+  return { request };
+}
+
+test("a call that computed for a second or more is one line: its operation, time, start and object", () => {
+  const same = { event: "workspace_call_heavy", outcome: "ok", cpuMs: 1401, startedAt: "2026-12-25T09:10:00.000Z", object: OBJECT };
+  assert.deepEqual(heavyLine(record(call("https://tex-store.internal/ws.rows.lookup"))), { ...same, type: "fetch", op: "ws.rows.lookup" });
+  assert.deepEqual(heavyLine(record(call("https://workspace-store.internal/door?op=ws.open"))), { ...same, type: "fetch", op: "ws.open" });
+  assert.deepEqual(heavyLine(record({ scheduledTime: new Date() })), { ...same, type: "alarm" });
+  assert.deepEqual(heavyLine(record({ getWebSocketEvent: { webSocketEventType: "message" } })), { ...same, type: "socket" });
+  assert.deepEqual(heavyLine(record(null)), { ...same, type: "other" });
+  assert.equal(heavyLine(record(call("https://x.internal/get"), { cpuTime: 1000 })).cpuMs, 1000);
+  assert.equal(heavyLine(record(call("https://x.internal/get"), { cpuTime: 999.9 })), null);
+  assert.equal(heavyLine(record(call("https://x.internal/get"), { cpuTime: undefined })), null);
+});
+
+test("nothing but a plain operation name is taken from a URL, and nothing odd from the rest", () => {
+  for (const url of ["https://x.internal/projects/plan.md", "https://x.internal/a%20plan", "https://x.internal/door", "https://x.internal/door?op=a/b", "https://x.internal/", `https://x.internal/${"a".repeat(65)}`, "not a url"]) {
+    assert.equal(heavyLine(record(call(url))).op, "other", url);
+  }
+  const line = heavyLine(record(call("https://x.internal/get?q=private+words#frag"), { outcome: "some words", durableObjectId: "nora", eventTimestamp: null }));
+  assert.deepEqual(line, { event: "workspace_call_heavy", type: "fetch", op: "get", outcome: "other", cpuMs: 1401, startedAt: null, object: null });
+});
+
+test("the receiver logs the heavy records of a batch and nothing for the rest", (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  receiver.tail([record(call("https://x.internal/get"), { cpuTime: 3 }), record(call("https://x.internal/put")), record(null, { cpuTime: 0 })]);
+  assert.deepEqual(logged.mock.calls.map((entry) => JSON.parse(entry.arguments[0]).op), ["put"]);
 });

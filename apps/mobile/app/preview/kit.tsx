@@ -1,4 +1,4 @@
-import { ComponentSheet } from "../../features/kitSheet/ComponentSheet";
+import { ComponentSheet } from "../../features/kitSheet/ComponentSheetEntry";
 
 /**
  * `/preview/kit` — the component sheet: every shared component in the theme

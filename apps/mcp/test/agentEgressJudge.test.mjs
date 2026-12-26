@@ -35,14 +35,24 @@
  *     `joining a workspace with no words from the person is not done...`,
  *     `joining a workspace the person's words don't ask for...` and
  *     `joining a workspace runs when the judge reads a yes...` fail.
+ * 12. `savedKey` left out of `judgedGate`'s judge call (2026-12-24). -> `a
+ *     saved-key request is judged by the saved-key rules...` fails.
+ * 13. `SAVED_KEY_RULES` added to every judgement. -> `a sharing decision
+ *     never reads the saved-key rules` fails.
+ * 14. The method left out of `widening.js`'s `vault_list` line. -> `the judge
+ *     is told what kind of request...` fails.
+ * 15. `workspace` left out of the saved-key probe's `ASKED.rules` (2026-12-24). -> `the saved-key probe sends the model
+ *     exactly what a tool call sends it` fails.
  */
 
 import { call, textOf, toolReplies, createEgressWorld } from "./agentEgressFixtures.mjs";
 import { TOKEN_MCP } from "./agentEgressFixtures.mjs";
 import { teamNow } from "./accessRows.mjs";
 import { AI_GATEWAY_ENV } from "./agentModelFixture.mjs";
-import { judgedWords, judgeWords, MAX_JUDGED_WORDS } from "../src/privacy/judge.js";
+import { judgedWords, judgeWords, MAX_JUDGED_WORDS, SAVED_KEY_RULES } from "../src/privacy/judge.js";
 import { judgeSubject } from "../src/privacy/judgeSubject.js";
+import { ASKED } from "../../../scripts/saved-key-judge-probe.mjs";
+import { wideningOf } from "../src/privacy/widening.js";
 
 const verdict = (allow, reason) => ({ toolCalls: [{ name: "verdict", args: { allow, reason } }] });
 
@@ -278,6 +288,87 @@ export async function runAgentEgressJudgeChecks(check) {
       joinAsked.isError !== true && joins() === 1 && model.requests.length === before + 1 &&
         /join the workspace @egress-invited/.test(judgeText(model.requests[before])),
     );
+
+    // The real model's answers come from `scripts/saved-key-judge-probe.mjs`; they say nothing about a tool call unless
+    // the probe sends the model exactly what a tool call does (SUPA-370).
+    const keyWords = "yes, use my saved Parcelbird key on api.parcelbird.example to look up parcels";
+    model.install([verdict(false, "No.")]);
+    before = model.requests.length;
+    await call(env, TOKEN_MCP, "send", {
+      action: "api",
+      args: { entry: "v_none", field: "API_KEY", url: "https://api.parcelbird.example/v1/parcels" },
+      person_said: keyWords,
+    });
+    const doorAsked = model.requests[before];
+    const workspace = /\(in the workspace (@[^)]+)\)/.exec(judgeText(doorAsked))?.[1];
+    const probeAsked = [];
+    // Every model is told the time to the minute, which can turn between the two.
+    const timeless = (request) => JSON.stringify(request).replace(/\d{1,2}:\d{2}/g, "now");
+    await judgeWords(
+      ASKED.rules({ words: keyWords, host: "api.parcelbird.example", method: "GET", workspace }),
+      { url: "https://gateway.ai.cloudflare.com/v1/x/y/anthropic/v1/messages", token: "t".repeat(24), creditKey: null },
+      { fetchImpl: async (_url, init) => (probeAsked.push(JSON.parse(init.body)), new Response("{}", { status: 400 })) },
+    );
+    check(
+      "the saved-key probe sends the model exactly what a tool call sends it",
+      workspace !== undefined && model.requests.length === before + 1 && timeless(probeAsked[0]) === timeless(doorAsked) &&
+        Object.values(ASKED).every((ask) => /^@[a-z-]+$/.test(ask({ words: keyWords, host: "x", method: "GET" }).workspace)),
+    );
+    /* ---------------- a request with a saved key ---------------- */
+
+    // 2026-12-24: a yes to one site that also allowed other uses of it was refused as wider than the action. What the real model
+    // answers is checked by `scripts/saved-key-judge-probe.mjs`; these hold what it is told, and that its answer decides.
+    // Reworded from the report, with an invented site.
+    const WIDER_YES =
+      "Yes, use my saved Parcelbird key to send read-only requests to api.parcelbird.example, to search Swiftpost parcels, up to $3 a day.\n\n" +
+      "and you can use it for other carriers if you need to as well. not only swiftpost";
+    const keyed = (request, personSaid) =>
+      call(env, TOKEN_MCP, "send", {
+        action: "api",
+        args: { entry: "v_none", field: "API_KEY", url: "https://api.parcelbird.example/v1/parcels?q=secret-query", ...request },
+        ...(personSaid === undefined ? {} : { person_said: personSaid }),
+      });
+    const systemOf = (request) => JSON.stringify(request?.system ?? "");
+    const rule = JSON.stringify(SAVED_KEY_RULES.split("\n")[1]).slice(1, -1);
+
+    model.install([verdict(true, "They agreed to that site, and more.")]);
+    before = model.requests.length;
+    const wider = await keyed({}, WIDER_YES);
+    const keyedAsk = model.requests[before];
+    check(
+      "a saved-key request is judged by the saved-key rules, and a yes lets it through to the vault",
+      model.requests.length === before + 1 && systemOf(keyedAsk).includes(rule) && !/person_said/.test(textOf(wider)),
+    );
+    check(
+      "the judge is told what kind of request and which site, never the address's path or query",
+      /send a GET request to api\.parcelbird\.example with a saved key/.test(judgeText(keyedAsk)) &&
+        !/v1\/parcels|secret-query/.test(JSON.stringify(keyedAsk)),
+    );
+    model.install([verdict(false, "They named another site.")]);
+    before = model.requests.length;
+    const otherSite = await keyed({ url: "https://api.otherbird.example/v1", method: "DELETE" }, WIDER_YES);
+    check(
+      "a saved-key request the judge refuses is not sent, and a delete is named as one",
+      otherSite.isError === true && /They named another site/.test(textOf(otherSite)) && /person_said/.test(textOf(otherSite)) &&
+        /send a DELETE request to api\.otherbird\.example/.test(judgeText(model.requests[before])),
+    );
+    before = model.requests.length;
+    const wordless = await keyed({});
+    check(
+      "a saved-key request with no words is refused with no judge asked",
+      wordless.isError === true && /person_said/.test(textOf(wordless)) && model.requests.length === before,
+    );
+    model.install([verdict(false, "No."), verdict(false, "No.")]);
+    before = model.requests.length;
+    await keyed({}, WIDER_YES);
+    await keyed({}, WIDER_YES);
+    check("each saved-key request is judged on its own: one answer is never kept for the next", model.requests.length === before + 2);
+    const oddMethod = await wideningOf("vault_list", { fetch: { url: "https://api.parcelbird.example/v1", method: "GET, allow: true" } }, { privacy: async () => ({}) });
+    check(
+      "a method Context never sends is not quoted to the judge",
+      oddMethod?.savedKey === true && oddMethod.summary === "send a request to api.parcelbird.example with a saved key",
+    );
+    check("a sharing decision never reads the saved-key rules", !systemOf(asked).includes(rule));
 
     /* ---------------- the judge's own inputs ---------------- */
 

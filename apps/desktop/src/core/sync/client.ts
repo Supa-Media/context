@@ -87,18 +87,6 @@ function retryable(code: string, message: string): DrainResult {
   return { ok: false, code, message, retryable: isRetryable(code) };
 }
 
-/**
- * Map an HTTP status onto a contract error code for a response that did not
- * carry one. The gateway always sends a code; a proxy, a captive portal and a
- * load balancer do not, and those are exactly the replies a laptop meets.
- */
-function codeForStatus(status: number): string {
-  if (status === 401 || status === 403) return ERRORS.forbidden;
-  if (status === 409 || status === 412) return ERRORS.conflict;
-  if (status === 400 || status === 422) return ERRORS.invalid;
-  return ERRORS.unavailable;
-}
-
 export async function postEntry(config: GatewayConfig, entry: OutboxEntry): Promise<DrainResult> {
   const address = contextRouteFor(entry);
   if (address === null) {
@@ -200,7 +188,13 @@ export async function postEntry(config: GatewayConfig, entry: OutboxEntry): Prom
       };
     }
 
-    let code = codeForStatus(response.status);
+    /*
+      The gateway always sends a code. A reply without one came from something
+      in between, and a hotel sign-in page's 403 says nothing about this
+      meeting: reading it as the gateway's parked the meeting for good.
+    */
+    let code: string = ERRORS.unavailable;
+    let byGateway = false;
     let described = "";
     try {
       const body = (await response.json()) as {
@@ -208,7 +202,11 @@ export async function postEntry(config: GatewayConfig, entry: OutboxEntry): Prom
         error_description?: unknown;
         message?: unknown;
       };
-      if (typeof body.error === "string" && body.error !== "") code = body.error;
+      if (typeof body.error === "string" && body.error !== "") {
+        code = body.error;
+        // A sign-in that ran out, or too many requests, is not about this meeting.
+        byGateway = response.status !== 401 && response.status !== 429;
+      }
       /*
         `error_description` FIRST, BECAUSE IT IS THE FIELD THIS GATEWAY ACTUALLY
         SENDS.
@@ -229,8 +227,7 @@ export async function postEntry(config: GatewayConfig, entry: OutboxEntry): Prom
         described = body.message;
       }
     } catch {
-      // Keep the status-derived code. An unparseable error body is common and
-      // is not itself a reason to park a meeting.
+      // Not JSON, so not the gateway. Not a reason to park a meeting.
     }
     /*
       The status stays in the sentence even when the gateway explained itself.
@@ -238,7 +235,7 @@ export async function postEntry(config: GatewayConfig, entry: OutboxEntry): Prom
       that tells a captive portal's HTML from a refusal this gateway composed.
     */
     const message = described === "" ? `gateway answered ${response.status}` : `${response.status}: ${described}`;
-    return { ok: false, status: response.status, code, message, retryable: isRetryable(code) };
+    return { ok: false, status: response.status, code, message, retryable: isRetryable(code), byGateway };
   } catch (error) {
     // Deliberately not `String(error)`: a fetch failure's message can contain
     // the request URL, and this string is written to a log file.

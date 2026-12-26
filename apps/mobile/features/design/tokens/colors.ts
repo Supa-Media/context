@@ -247,7 +247,7 @@ export const darkColors = {
   /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22), and the one sign-in (Dev, 2026-12-24). Other screens outside it keep `pageSurface`. */
   noteSheet: "#1C1A17",
   /** Links to notes: regular weight, no underline at rest. */
-  noteLink: "#657CE6",
+  noteLink: "#7087EA",
   /** The tile behind Claude Code's mark on a mail face (`console/faces/ClaudeFace.tsx`). */
   claudeTile: "#3A2A23",
   /** Claude Code's own mark, a touch lighter on the dark tile. */
@@ -270,6 +270,10 @@ export const darkColors = {
    * lighter than it in dark (Dev, 2026-12-24).
    */
   menuSurface: "#262320",
+  /** The phone's floating bar and keys: the menu's paper, let through a little and blurred (`design/components/Glass`). */
+  glass: "rgba(38,35,32,0.82)",
+  /** The same paper where nothing shows through: the ring round a count on the bar. */
+  glassSolid: "#22201D",
   /** The top seat of an Areas chart: the prototype's `--rootSurface`, a step off the page. */
   rootSurface: "#2B2825",
   /**
@@ -442,9 +446,9 @@ export const lightColors: Colors = {
 
   /** See the dark palette: the ground's ink at 5%, so it works on either surface. */
   chipFill: "rgba(26,23,20,0.05)",
-  /** See the dark palette's note. Light's `heroDim` happens to be the same grey. */
-  chromeMuted: "#7A7264",
-  /** Darker than `chromeMuted`, which falls to 4.2:1 on the beige frame. */
+  /** See the dark palette's note. 4.5:1 or more on the note sheet and on `surface2` (Dev2, 2026-12-24). */
+  chromeMuted: "#756E60",
+  /** Darker than `chromeMuted`, which falls under 4.5:1 on the beige frame. */
   frameMuted: "#6B6457",
   /**
    * Deliberately darker than `surface3`.
@@ -550,6 +554,8 @@ export const lightColors: Colors = {
   emptyMark: "#2A45CF",
   cardSurface: "#FFFDF9",
   menuSurface: "#FFFDF9",
+  glass: "rgba(255,253,249,0.86)",
+  glassSolid: "#FFFDF9",
   rootSurface: "#F7F4ED",
   castDesk: "#DDD7CC",
   castSwitcher: "#2B2825",

@@ -4,9 +4,8 @@
  * A keyed note's bytes sit at `notes/<noteId>.md`, so a trash that moved bytes
  * would move frozen path copies and leave the live note where it was. Instead
  * the note's row (or a folder's rows) move into `.context/trash/<stamp>/<path>`,
- * the hidden trash folder, and Restore moves them back. Nothing is copied, deleted or queued, and no privacy
- * rule is written: the note keeps its rules at its own name for Restore, as a
- * trash made in one go does (`trashPath`).
+ * the hidden trash folder, and Restore moves them back. Nothing is copied, deleted or queued, and a trash writes
+ * no setting: the row keeps its own for Restore.
  *
  * The collision rule matches the bytes': the stamp is the server's, and a
  * second trash in the same millisecond takes `<stamp>-2`, `<stamp>-3`, ... until
@@ -156,6 +155,8 @@ export async function startRowTrash(
  * ids, bytes and links go with them. The caller has already checked that `path`
  * is the name the trash came from and that the caller may see it
  * (`restoreTrashedPath`). A name a live row holds is refused, as a move is.
+ * What comes back with no setting of its own takes a private one in the same
+ * transaction (`trashPin.ts`).
  */
 export async function restoreRowTrash(
   ctx: ActionCtx,

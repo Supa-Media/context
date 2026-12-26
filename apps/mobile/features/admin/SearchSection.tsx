@@ -162,7 +162,7 @@ function Body({
   return (
     <>
       {report.truncated ? (
-        <NoticeLine mark="!" tone="warn">
+        <NoticeLine tone="warn">
           This window has more searches than the tab reads at once; the figures cover the newest ones.
         </NoticeLine>
       ) : null}

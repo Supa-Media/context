@@ -49,6 +49,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => m
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useTabs } from "../features/console/files/useTabs";
 import { useNoteRoom } from "../features/console/presence/useNoteRoom";
+import { isUnsaved } from "../features/console/files/editor";
 import { roomPathOf } from "../features/console/files/noteEditor/trashed";
 import { legacyDraftFor } from "../features/console/collaboration/legacyDraft";
 
@@ -121,6 +122,7 @@ function mount() {
       endpoint: "https://gateway.example/mcp",
       notePath: roomPathOf(browser),
       conflicted: browser.editor.status === "conflict",
+      unsaved: isUnsaved(browser.editor),
       textForSeed: () => browser.editor.draft,
       etagForSeed: () => browser.editor.etag,
       legacyDraft: () => legacyDraftFor(browser.editor),
