@@ -46,8 +46,10 @@ a one-use number and the hash of the run's own Context grant. So a copied pairin
 works once, and one run can't speak for another. The run must be live on that computer and before its deadline. The gateway then
 resolves the run's grant itself, and it must be that person's and that bot's.
 
-**Access ends with the run.** While an answer streams, the object is asked again every 15 seconds, and the answer is cut once
-the run is over, the mark is gone or the approval was taken back. At the run's deadline it is cut at once. **Stop ends the
+**Access ends with the run.** While an answer streams, the object is asked without a break, each question held until the answer
+is no (`loginRuns.js` `live`), and the answer is cut within a second or two once the run is over, the mark is gone or the
+approval was taken back (every 15 seconds until 2026-12-25). At the run's deadline it is cut at once. The program is told: an
+event stream ends with an error event, and an answer of a known length comes up short of it. Any other stream still looks whole. **Stop ends the
 logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
 ## Where a login may go, and what comes back
