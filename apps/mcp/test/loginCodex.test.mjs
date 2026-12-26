@@ -4,11 +4,13 @@
  * an account or a route of the tool's own, a colleague's sign-in, a sign-in in an answer, and an answer that outlives its run.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
 
 import { allowedAddress } from "../src/botRunner/computerLogins.js";
 import { environmentSignInFacts, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
 import { busyWhy, forgetAccounts } from "../src/http/codexSignIn.js";
+import { TOKEN } from "./botOnMachineWorld.mjs";
 import { protocol } from "./machineWorld.mjs";
 import { chatgptOf, loginWorld, PRIVATE } from "./loginOutWorld.mjs";
 
@@ -127,6 +129,18 @@ test("a new turn that waited in the account's own line is not waited for again, 
   assert.deepEqual([out.status, c.asked().length, waits.length], [429, 1, 0]);
   assert.match(c.asked()[0].headers["x-context-line-bot"], /^[0-9a-f]{64}$/);
   assert.notEqual(c.asked()[0].headers["x-context-line-own"], "no");
+});
+
+test("a bot's turn on Tex waits as its own, though its grant is a helper's, and a helper of it doesn't", async () => {
+  const c = chatgpt();
+  const { w, assign } = await started(c);
+  const { logins } = w.machines.run(assign.runId);
+  for (const [name, more] of [["turn", { turn: { id: "t1", tools: [] } }], ["helper", {}]]) {
+    const run = { ...assign, runId: `run_${name}`, grant: { token: `${TOKEN}nora.${name}` } };
+    w.machines.start({ runId: run.runId, machineId: "mch_nora", jobId: name, kind: "helper", bot: "ledger", chat: "bot", fromOwner: true, askerId: "user_nora", part: 1, tool: "codex", deadline: w.clock.at + 600_000, environment: "prod", grantHash: createHash("sha256").update(run.grant.token).digest("hex"), logins: { ...logins, grantHash: createHash("sha256").update(run.grant.token).digest("hex") }, ...more });
+    assert.equal((await w.out(run, ask)).state, "used", name);
+  }
+  assert.deepEqual(c.asked().map((each) => each.headers["x-context-line-own"]), ["1", undefined]);
 });
 
 test("a request refused once at a busy minute is answered, whole and once", async () => {
