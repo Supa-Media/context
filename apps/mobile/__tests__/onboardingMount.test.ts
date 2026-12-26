@@ -6,6 +6,7 @@ import { describe, expect, test } from "@jest/globals";
 import { act, createElement, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexProvider } from "convex/react";
+import { ConvexError } from "convex/values";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import {
   APPLY_STRUCTURE,
@@ -70,7 +71,11 @@ function fakeConvexClient(results: Record<string, unknown>) {
     watchQuery: (ref: AnyRef) => {
       const name = getFunctionName(ref);
       return {
-        localQueryResult: () => results[name],
+        localQueryResult: () => {
+          const thrown = results[`${name}:queryThrows`];
+          if (thrown !== undefined) throw thrown;
+          return results[name];
+        },
         // Subscribers are kept so a test can change an answer and tell them —
         // the way a probe landing reaches the hook in production.
         onUpdate: (callback: () => void) => {
@@ -199,6 +204,29 @@ async function claimNora(harness: Harness) {
   await harness.act(() => harness.current().claim());
   expect(harness.current().claimed).toEqual({ workspaceId: "w1", slug: "nora" });
 }
+
+describe("a session ending during onboarding", () => {
+  test("keeps the current screen before a name is claimed", async () => {
+    const results = happyDeployment() as Record<string, unknown>;
+    const harness = mountOnboarding(results);
+    await harness.act(() => harness.current().setName("nora"));
+    results["functions/workspaces:listMyWorkspaces:queryThrows"] = new ConvexError({ code: "NOT_AUTHENTICATED" });
+    await harness.notify();
+    expect(harness.current().claimed).toBeNull();
+    expect(harness.current().nameStatus.kind).toBe("available");
+    harness.unmount();
+  });
+
+  test("keeps the claimed workspace after a session ends", async () => {
+    const results = happyDeployment() as Record<string, unknown>;
+    const harness = mountOnboarding(results);
+    await claimNora(harness);
+    results["functions/workspaces:listMyWorkspaces:queryThrows"] = new ConvexError({ code: "NOT_AUTHENTICATED" });
+    await harness.notify();
+    expect(harness.current().claimed).toEqual({ workspaceId: "w1", slug: "nora" });
+    harness.unmount();
+  });
+});
 
 describe("the flow mounts without looping", () => {
   test("a first render subscribes and settles", () => {

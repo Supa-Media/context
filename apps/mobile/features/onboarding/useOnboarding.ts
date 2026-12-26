@@ -34,10 +34,11 @@
 
 import { trackEvent } from "../observability/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAction, useMutation, useQueries, useQuery, type RequestForQueries } from "convex/react";
+import { useAction, useMutation, useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
+import { useQueryWhileSignedIn } from "../console/useQueryWhileSignedIn";
 import { toBindStorageArgs, type ConnectFormValues, type Provider } from "../console/storage/connect";
 import { describeCreateFailure, type CreateFailure } from "./errors";
 import {
@@ -145,7 +146,7 @@ export function useOnboarding(
     settlingSlowAfter?: number;
   } = {},
 ): OnboardingController {
-  const workspaces = useQuery(api.functions.workspaces.listMyWorkspaces) as
+  const workspaces = useQueryWhileSignedIn(api.functions.workspaces.listMyWorkspaces, {}) as
     | Array<{ workspaceId: Id<"workspaces">; slug: string; kind: string; role: string }>
     | undefined;
 

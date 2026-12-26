@@ -49,6 +49,10 @@ export function AccountSafetyCard({
 
   const others = (sessions ?? []).filter((session) => !session.current);
 
+  // An empty answer means this device’s session has ended. Keep the rest of
+  // the account screen in place until the sign-in transition completes.
+  if (sessions?.length === 0) return null;
+
   return (
     <SettingsGroup title="Devices" testID="account-safety">
       {sessions === undefined ? (
