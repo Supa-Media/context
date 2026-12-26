@@ -92,6 +92,18 @@ afterEach(() => {
 });
 
 describe("signing out with reports waiting", () => {
+  test("does not send waiting reports when the session mark cannot be read", async () => {
+    const { queue } = openTab();
+    await queue.enqueue(report("a"));
+    device.store.getOrThrow = async (key) => {
+      if (key.endsWith(".session")) throw new Error("session read failed");
+      return device.held.get(key) ?? null;
+    };
+    await queue.drainQueue();
+    expect(sentIds()).toEqual([]);
+    expect(device.held.get(QUEUE_KEY)).toContain('"clientReportId":"a"');
+  });
+
   test("empties the queue", async () => {
     const { queue, signOut } = openTab();
     await queue.enqueue(report("a"));

@@ -38,7 +38,8 @@ export async function queueSession(): Promise<string> {
     await save(mine).catch(() => {});
     return unsaved ?? mine;
   }
-  const kept = await openStore().get(SESSION_KEY);
+  const store = openStore();
+  const kept = await (store.getOrThrow ?? store.get)(SESSION_KEY);
   // Ended while the store was answering: what it said is already out of date.
   return unsaved ?? kept ?? FIRST_SESSION;
 }
