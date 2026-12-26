@@ -18,7 +18,7 @@
  *   - `filter`: a whole file list narrowed to the projects folder (`.filter((key) => key.startsWith(`${projectsRoot}/`)`);
  *   - `sheets`: SQL that looks for `lifecycle.csv` among all file rows without their own index (`ws_rows_sheets`);
  *   - `facts`: SQL that looks for a front matter key in every note's facts (`FROM ws_facts … props LIKE`);
- *   - `list`: `projectList` asked without `index`, which reads every note's facts.
+ *   - `list`: `projectList` asked without `index: "serve"`, which reads every note's facts.
  *
  * The walks already there are counted per file in `apps/mcp/note-walks-baseline.json`, which only shrinks: a new one
  * fails, and removing one fails until `--write` lowers the count. A job that does need every note (building the search
@@ -50,7 +50,10 @@ const MEANT = /\/\/\s*note-walk-ok\s*:\s*\S+/i;
 const EVERY_FILE = /^SCAN .*INDEX ws_rows_live_files(?:_at|_id)?\b/;
 
 const LISTING = /\b(?:filesUnder|filesWithin)\s*\(/g;
-const PROJECTS_LITERAL = /["'`](?:1-)?projects\//;
+/** The projects folder by its name, as the whole first argument: a folder inside it is one project's, and fine. */
+const PROJECTS_LITERAL = /^\s*(["'`])(?:1-)?projects\/?\1\s*(?:,|$)/;
+/** A name as the whole first argument: `name`, `name + "/"`, `${name}/`. */
+const WHOLE_NAME = /^\s*(?:`\$\{\s*([A-Za-z_$][\w$]*)\s*\}\/?`|([A-Za-z_$][\w$]*)(?:\s*\+\s*(["'`])\/\3)?)\s*(?:,|$)/;
 /** What gives a name the workspace's projects folder. */
 const GIVES_ROOT = /projectsRoot|jobs\b[^;\n]*\bprojects\b/;
 
@@ -72,11 +75,22 @@ function isProjectsRoot(name, src, at) {
   return given !== null && GIVES_ROOT.test(given);
 }
 
-/** Whether `words`, code that starts at `at`, name the projects folder: `${root}/`, `projectsRoot`, or "projects/". */
+/** Whether `words`, a call's arguments that start at `at`, name the projects folder itself: `${root}/`, `projectsRoot`, or "projects/". */
 function namesProjects(words, src, at) {
   if (PROJECTS_LITERAL.test(words)) return true;
-  const names = [...words.matchAll(/\$\{\s*([A-Za-z_$][\w$]*)\s*\}/g), ...words.matchAll(/^\s*([A-Za-z_$][\w$]*)\s*(?:$|[,+])/g)].map((match) => match[1]);
-  return names.some((name) => isProjectsRoot(name, src, at));
+  const whole = WHOLE_NAME.exec(words);
+  return whole !== null && isProjectsRoot(whole[1] ?? whole[2], src, at);
+}
+
+/**
+ * Whether these fields ask for the project list from its index: `index: "serve"`, or a value worked out elsewhere (the
+ * rollback switch, `projectIndexMode`). "off", "shadow" and nothing at all read every note's facts (`projectIdFacts.js`).
+ */
+function fromIndex(words) {
+  const given = /\bindex\b\s*(?::\s*(?:(["'`])([^"'`]*)\1|([\w$.]+)))?/.exec(words);
+  if (given === null) return false;
+  if (given[1] !== undefined) return given[2] === "serve";
+  return !["undefined", "null", "false"].includes(given[3]);
 }
 
 /** The findings not marked as meant, in line order. */
@@ -126,13 +140,12 @@ export function walksIn(src) {
     if (starts !== null && namesProjects(starts[1], src, from)) add(match.index, "filter");
   }
   for (const match of code.matchAll(/\.projectList\s*(?:\?\.\s*)?\(/g)) {
-    if (!/\bindex\b/.test(passed(match).words)) add(match.index, "list");
+    if (!fromIndex(passed(match).words)) add(match.index, "list");
   }
   for (const { index, end, parts } of literals) {
     const text = parts.join(" ");
     if (/\bask\s*:\s*$/.test(src.slice(Math.max(0, index - 12), index)) && text === "projectList") {
-      const rest = code.slice(end);
-      if (!/\bindex\b/.test(rest.slice(0, rest.indexOf("}") + 1))) add(index, "list");
+      if (!fromIndex(src.slice(code.lastIndexOf("{", index), index) + src.slice(end, end + code.slice(end).indexOf("}") + 1))) add(index, "list");
     }
     if (!/^\s*(?:SELECT|WITH)\b/i.test(text)) continue;
     if (/\bws_rows\b/.test(text) && /lifecycle\.csv/i.test(text) && !/INDEXED BY ws_rows_sheets/.test(text)) add(index, "sheets");
@@ -184,6 +197,9 @@ function selfTest() {
     ["every note's facts", "sql.exec(`SELECT key FROM ws_facts WHERE props LIKE '%\"assignee\":%'`)", "facts"],
     ["the project list the old way", "store.facts.projectList({}, sees).projects", "list"],
     ["the same from the gateway", 'client.facts({ ask: "projectList", label, ...judged })', "list"],
+    ["the list with its index off", 'facts.projectList({ index: "off" }, sees);\nfacts.projectList({ index: "shadow" }, sees);\nfacts.projectList({ index: undefined }, sees);\nclient.facts({ ask: "projectList", index: "off" });', "list,list,list,list"],
+    ["one project's own folder", 'rows.filesUnder("projects/one/");\nrows.filesUnder(`${projectsRoot}/one/`);\nrows.filesUnder(projectsRoot + "/" + name);\nkeys.filter((key) => key.startsWith(`${projectsRoot}/${name}/`));', ""],
+    ["the folder and where to start", 'rows.filesUnder(`${projectsRoot}/`, cursor);\nrows.filesUnder(projectsRoot);\nrows.filesUnder("projects/", cursor);', "folder,folder,folder"],
     ["two in one file", 'rows.filesUnder("projects/");\nfacts.projectList({ label }, sees);', "folder,list"],
     ["the whole tree", 'rows.filesUnder("", cursor);\nrows.filesUnder();\nawait listAllKeys(store, "");\nawait listAllNoteKeys(store)', "every,every,every,every"],
     ["every entry a reader sees", "const entries = await visibleEntries(store, scope, rules, overrides);", "every"],
@@ -193,7 +209,7 @@ function selfTest() {
     ["another folder", "const root = areasRoot();\nrows.filesUnder(`${root}/people/`)", ""],
     ["the same name for another folder later", "const root = projectsRoot();\nuse(root);\nfunction b() {\n  const root = areasRoot();\n  rows.filesUnder(`${root}/`);\n}", ""],
     ["the sheets' own index", `sql.exec("SELECT path FROM ws_rows INDEXED BY ws_rows_sheets WHERE lower(substr(path, -13)) = 'lifecycle.csv'")`, ""],
-    ["the list from the index", 'facts.projectList({ index: "serve", sheets: false }, sees); client.facts({ ask: "projectList", index: mode })', ""],
+    ["the list from the index", 'facts.projectList({ index: "serve", sheets: false }, sees); client.facts({ ask: "projectList", index: mode }); client.facts({ index: "serve", ask: "projectList" })', ""],
     ["the table", "facts.projectRows({ open: true }, sees)", ""],
     ["a comment", "// rows.filesUnder(\"projects/\") read every note\nconst a = 1;", ""],
     ["one that is meant", '// note-walk-ok: the export copies every file\nrows.filesUnder("projects/");', ""],
