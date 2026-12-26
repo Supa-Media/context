@@ -23,7 +23,7 @@
     "apps/mcp/src/workspaceStore/botFeedback.js": 2,
     "apps/mcp/src/workspaceStore/botHandover.js": 5,
     "apps/mcp/src/workspaceStore/botInbox.js": 8,
-    "apps/mcp/src/workspaceStore/botScorecard.js": 2,
+    "apps/mcp/src/workspaceStore/botScorecard.js": 1,
     "apps/mcp/src/workspaceStore/botWake.js": 2,
     "apps/mcp/src/workspaceStore/bugRoutes.js": 1,
     "apps/mcp/src/workspaceStore/commentPings.js": 3,

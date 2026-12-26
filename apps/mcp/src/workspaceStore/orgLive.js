@@ -36,6 +36,7 @@ import { HOMES } from "./api.js";
 import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
 import { orgChartAsWritten } from "./orgChart.js";
+import { lastActs, OWN_ACTS } from "./botEvents.js";
 import { hasTable } from "./hasTable.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
@@ -56,8 +57,6 @@ export const ORG_LIVE_OP = "ws.org.live";
 /** The live office counts obligations cleared this far back (`closed7d`). */
 export const CLOSED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0, oldestAt: null });
-/** A bot's own acts that count as activity (`botEvents.js`); its check-ins do not. */
-const ACTIVITY_EVENTS = ["read", "answered", "closed"];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 /**
@@ -69,6 +68,8 @@ export const WEBHOOK_BATCH_MINUTES = 30;
 const wokenByWebhook = (props) => botRuntime(props, typeof props?.reach === "string" ? props.reach : "") === "webhook" && managedBatchOf(props) === null;
 /** The batch window `presenceOf` judges a card by: its own when Context runs it, the webhook window when woken by one. */
 const batchOf = (props) => managedBatchOf(props) ?? (wokenByWebhook(props) ? WEBHOOK_BATCH_MINUTES : null);
+/** The mail names of these bot cards. */
+const handlesOf = (cards) => cards.map((card) => cardMailName(card)).filter((handle) => typeof handle === "string" && handle !== "");
 /** The card's display name (`holder:`, "Grok Bot"), or null. */
 const cardName = (props) => (typeof props?.holder === "string" && props.holder.trim() !== "" ? props.holder.trim() : null);
 /**
@@ -173,14 +174,11 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
   // Bots: the cards this reader may open, with their presence.
   const checkedAt = new Map((inbox?.checks?.() ?? []).map((each) => [each.bot, Number(each.at)]));
   const inboxOf = new Map((inbox?.counts?.(sees) ?? []).map((each) => [each.bot, each]));
-  const activityAt = new Map();
-  if (hasTable(sql, "ws_bot_events")) {
-    const rows = all(sql.exec(`SELECT bot, MAX(at) AS at FROM ws_bot_events WHERE event IN (${ACTIVITY_EVENTS.map(() => "?").join(", ")}) GROUP BY bot`, ...ACTIVITY_EVENTS));
-    for (const row of rows) activityAt.set(row.bot, Number(row.at));
-  }
+  const botCards = cards() ?? [];
+  const activityAt = lastActs(sql, handlesOf(botCards));
   const bots = [];
   const seen = new Set();
-  for (const card of cards() ?? []) {
+  for (const card of botCards) {
     if (typeof card?.path !== "string" || !sees(card.path)) continue;
     const handle = cardMailName(card);
     if (typeof handle !== "string" || handle === "" || seen.has(handle)) continue;
@@ -302,16 +300,14 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
 
   // Bots: status at `from`, from the last check-in and own act at or before it.
   const lastCheck = new Map();
-  const lastAct = new Map();
+  const botCards = cards() ?? [];
+  const lastAct = lastActs(sql, handlesOf(botCards), from);
   if (hasTable(sql, "ws_bot_check_log")) {
     for (const row of all(sql.exec("SELECT bot, MAX(at) AS at FROM ws_bot_check_log WHERE at <= ? GROUP BY bot", from))) lastCheck.set(row.bot, Number(row.at));
   }
-  if (hasTable(sql, "ws_bot_events")) {
-    for (const row of all(sql.exec(`SELECT bot, MAX(at) AS at FROM ws_bot_events WHERE at <= ? AND event IN (${ACTIVITY_EVENTS.map(() => "?").join(", ")}) GROUP BY bot`, from, ...ACTIVITY_EVENTS))) lastAct.set(row.bot, Number(row.at));
-  }
   const bots = [];
   const shown = new Set();
-  for (const card of cards() ?? []) {
+  for (const card of botCards) {
     if (typeof card?.path !== "string" || !sees(card.path)) continue;
     const handle = cardMailName(card);
     if (typeof handle !== "string" || handle === "" || shown.has(handle)) continue;
@@ -341,7 +337,7 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
         if (row.mail_kind === "routine") continue;
         const target = heldBy(row.bot);
         if (target !== null) events.push({ kind: "mail", at: Number(row.at), from: row.sender ? heldBy(row.sender) : null, to: target });
-      } else if (ACTIVITY_EVENTS.includes(row.event) && shown.has(row.bot)) events.push({ kind: "activity", at: Number(row.at), bot: row.bot });
+      } else if (OWN_ACTS.includes(row.event) && shown.has(row.bot)) events.push({ kind: "activity", at: Number(row.at), bot: row.bot });
     }
   }
   if (hasTable(sql, "ws_position_mail")) {
