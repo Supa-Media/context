@@ -162,7 +162,8 @@ export async function texAsks(args, store, session, { replay }) {
       } catch (error) {
         return toolError(`Ask again: ${String(error?.message ?? "not armed").slice(0, 80)}`);
       }
-      await noteArmed(store, pays, { shown: typeof a.shown === "string" ? a.shown : null, now });
+      // Listed newest first; noted oldest first, because the note kept is the last one written.
+      await noteArmed(store, pays.toReversed(), { shown: typeof a.shown === "string" ? a.shown : null, now });
       return ok({ armed: wanted.length });
     }
     case "withdraw": {

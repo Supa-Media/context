@@ -322,3 +322,13 @@ test('a machine-runner run publishes only when it is told to', () => {
   assert.match(publishing[0], /\n    if: inputs\.publish\n/);
   assert.match(publishing[0], /\n    needs: \[version, checksums\]\n/);
 });
+
+// Every runner that updates itself takes an ordinary release within hours, so reaching everyone is what has to be asked
+// for: a publish is a prerelease until somebody unticks it.
+test('a machine-runner release is a prerelease unless it is told not to be', () => {
+  const text = readFileSync(new URL('../.github/workflows/release-machine-runner.yml', import.meta.url), 'utf8');
+  assert.match(text, /\n      prerelease:\n(?:        .*\n)*?        default: true\n        type: boolean\n/);
+  const steps = text.split(/\n\s*- (?=uses:|name:)/).filter((step) => /softprops\/action-gh-release/.test(step));
+  assert.ok(steps.length > 0, 'the release step is found');
+  for (const step of steps) assert.match(step, /\n\s*prerelease: \$\{\{ inputs\.prerelease \}\}\n/);
+});

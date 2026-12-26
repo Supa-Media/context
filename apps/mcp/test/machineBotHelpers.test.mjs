@@ -254,8 +254,8 @@ test("a bot on Tex with our own models starts a helper on the computer its card 
   }
 });
 
-test("with any of its flags off nothing starts, and a texting grant's own start is as it was", async () => {
-  for (const flag of ["bots.own-computers", "bots.on-tex", "bots.grant-per-run"]) {
+test("with its flag off nothing starts, and a texting grant's own start is as it was", async () => {
+  for (const flag of ["bots.own-computers"]) {
     const s = await setup();
     assert.deepEqual(await s.ask("assign", s.helper(), bot("ledger", { flags: ON.filter((each) => each !== flag) })), { ok: false, code: "notOn" });
     // Only whose grant it is was asked: no card, no computer.
@@ -567,11 +567,11 @@ test("a helper lasts two hours only on a computer kept for its person's bots, it
   assert.deepEqual(await start(kept, (s) => turnOf({ deadline: s.w.clock.at + 9 * HOUR })), { minutes: 30, long: false }, "a turn is short anywhere");
 });
 
-for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins, by the bot's approved version and its own grant`, async () => {
-  const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: none\nrepos: [acme/app]\n---\n" };
+for (const kind of ["helper", "turn"]) for (const boxed of [false, true]) test(`a ${kind} ${boxed ? "in a box" : "on a kept computer"} has its own run's logins, by the bot's approved version and its own grant`, async () => {
+  const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: full\nrepos: [acme/app]\n---\n" };
   const flags = [...TURNS, "bots.dedicated-computers", "bots.computer-logins"];
   const saved = (createdBy, host) => ({ meta: { createdBy, runnerNetwork: { environment: "web", host, header: "Authorization", scheme: "Bearer" } } });
-  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, memoryMb: 65_536 } });
+  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, environments: boxed, memoryMb: 65_536 } });
   s.deps.listVault = async () => [saved(NORA, "api.example.org"), saved(KIM, "api.kims.example")];
   const start = (body = {}, on = flags) => s.ask("assign", kind === "turn" ? turnOf(body) : s.helper(body), bot("ledger", { flags: on }));
   // Nobody approved the bot yet, or somebody changed it since.
@@ -589,8 +589,18 @@ for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins,
   const said = await start({ machineId: "any" });
   assert.equal(said.ok, true, JSON.stringify(said));
   assert.deepEqual(s.sent().at(-1).logins, { url: `${ORIGIN}/machines/out`, hosts: ["api.example.org"] });
+  // In a box, its environment too, as approved; a quick turn is over before a repository would be there.
+  assert.deepEqual(s.sent().at(-1).environment, boxed ? { network: "full", ...(kind === "turn" ? {} : { repos: ["acme/app"] }) } : undefined);
+  if (boxed) assert.match(s.sent().at(-1).system, kind === "turn" ? /not in this box: acme\/app/ : /cloned into ~\/work \(acme\/app\)/);
   const { logins } = s.w.machines.run(said.runId);
   assert.deepEqual([logins.grantHash, logins.ownerId, logins.bot, logins.environment, logins.repos], [said.grant, NORA, "ledger", "web", ["acme/app"]]);
+  if (boxed) {
+    // A brief as long as one may be is sent whole: what the box adds is in the system prompt.
+    s.w.machines.end(said.runId, { outcome: "finished" });
+    const long = "x".repeat(32_000);
+    assert.equal((await start({ machineId: "any", ...(kind === "turn" ? { turnId: "bot_long" } : { jobId: "job_long" }), brief: long })).ok, true);
+    assert.equal(s.sent().at(-1).brief, long);
+  }
   // Where the bots' GitHub App is for this workspace, the tool is told what it reaches and what to commit as.
   Object.assign(s.env, { BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: "a made up PRIVATE KEY", BOT_GITHUB_APP_SLUG: "context-bots", BOT_GITHUB_BOT_USER_ID: "42", BOT_GITHUB_WORKSPACES: createHash("sha256").update(WS).digest("hex") });
   const again = kind === "turn" ? { turnId: "bot_fedcba9876543210" } : { jobId: "thread_gh" };
@@ -601,7 +611,7 @@ for (const kind of ["helper", "turn"]) test(`a ${kind} has its own run's logins,
   assert.equal(next.ok, true, JSON.stringify(next));
   const frame = s.sent().at(-1);
   assert.deepEqual(frame.logins.hosts, ["github.com", "api.github.com", "api.example.org"]);
-  assert.match(kind === "turn" ? frame.system : frame.brief, /For GitHub too, in your repositories alone: .* Commit as .*<42\+context-bots\[bot\]@users\.noreply\.github\.com>\. Your repositories: acme\/app\./);
+  assert.match(boxed || kind === "turn" ? frame.system : frame.brief, /For GitHub too, in your repositories alone: .* Commit as .*<42\+context-bots\[bot\]@users\.noreply\.github\.com>\. Your repositories: acme\/app\./);
 });
 
 /** Two bots of Nora's on her kept computer: ledger, whose environment has a saved login, and scout, whose has none. */

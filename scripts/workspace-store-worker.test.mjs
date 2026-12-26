@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CLASS_NAME, GATE_BINDING, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
+import { CLASS_NAME, GATE_BINDING, RECEIVER, bundledFiles, deployReceiver, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
+import receiver, { heavyLine } from "../infra/workspace-store/heavy-calls/index.js";
 import { boundElsewhere, listNamespaces } from "./wait-durable-object-home.mjs";
 import { erasedBotStores, wipeBotStores } from "../apps/mcp/src/workspaceStore/botStores.js";
 
@@ -250,4 +251,70 @@ test("both deploys leave new classes out before the gateway and add them after i
     const step = workflow.slice(workflow.lastIndexOf("- name:", after), workflow.indexOf("- name:", after));
     assert.doesNotMatch(step, /continue-on-error|\|\| true/, file);
   }
+});
+
+test("production's objects hand their call records to the receiver, and no other environment's do", () => {
+  assert.deepEqual(storeConfig(fakeGateway({ name: "context-mcp" })).tail_consumers, [{ service: RECEIVER }]);
+  assert.equal(storeConfig(fakeGateway()).tail_consumers, undefined);
+  const toml = readFileSync(join(ROOT, "infra/workspace-store/heavy-calls/wrangler.toml"), "utf8");
+  assert.ok(toml.includes(`name = "${RECEIVER}"`));
+  // It runs for every call to an object: a log line for each run would cost more than the Worker.
+  assert.match(toml, /^\[observability\.logs\]\ninvocation_logs = false$/m);
+  assert.match(toml, /^workers_dev = false$/m);
+});
+
+test("a receiver that fails to deploy is a warning, and the objects' deploy goes on", (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  const ran = [];
+  assert.equal(deployReceiver((command, args) => ran.push([command, ...args].join(" "))), true);
+  assert.deepEqual(ran, ["pnpm exec wrangler deploy --config heavy-calls/wrangler.toml"]);
+  assert.equal(logged.mock.calls.length, 0);
+  assert.equal(deployReceiver(() => { throw Object.assign(new Error("private words"), { status: 1 }); }), false);
+  assert.match(logged.mock.calls[0].arguments[0], /^::warning::context-heavy-calls was not deployed \(exit 1\)/);
+  assert.doesNotMatch(logged.mock.calls[0].arguments[0], /private words/);
+  // The one place it is called from, before the objects' own deploy.
+  const source = readFileSync(join(ROOT, "scripts/workspace-store-worker.mjs"), "utf8");
+  const called = source.indexOf("if (config.tail_consumers) deployReceiver();");
+  assert.ok(called !== -1 && called < source.indexOf('"--secrets-file", secretsFile'));
+});
+
+const OBJECT = "0a".repeat(32);
+/** A record as Cloudflare hands it over; reading anything the receiver must not touch throws. */
+function record(event, overrides = {}) {
+  const made = { event, outcome: "ok", cpuTime: 1400.6, eventTimestamp: Date.parse("2026-12-25T09:10:00Z"), durableObjectId: OBJECT, ...overrides };
+  for (const key of ["logs", "exceptions", "diagnosticsChannelEvents", "scriptName", "wallTime"]) {
+    Object.defineProperty(made, key, { get: () => { throw new Error(`read ${key}`); } });
+  }
+  return made;
+}
+function call(url) {
+  const request = { url };
+  for (const key of ["headers", "getUnredacted", "cf", "method"]) Object.defineProperty(request, key, { get: () => { throw new Error(`read ${key}`); } });
+  return { request };
+}
+
+test("a call that computed for a second or more is one line: its operation, time, start and object", () => {
+  const same = { event: "workspace_call_heavy", outcome: "ok", cpuMs: 1401, startedAt: "2026-12-25T09:10:00.000Z", object: OBJECT };
+  assert.deepEqual(heavyLine(record(call("https://tex-store.internal/ws.rows.lookup"))), { ...same, type: "fetch", op: "ws.rows.lookup" });
+  assert.deepEqual(heavyLine(record(call("https://workspace-store.internal/door?op=ws.open"))), { ...same, type: "fetch", op: "ws.open" });
+  assert.deepEqual(heavyLine(record({ scheduledTime: new Date() })), { ...same, type: "alarm" });
+  assert.deepEqual(heavyLine(record({ getWebSocketEvent: { webSocketEventType: "message" } })), { ...same, type: "socket" });
+  assert.deepEqual(heavyLine(record(null)), { ...same, type: "other" });
+  assert.equal(heavyLine(record(call("https://x.internal/get"), { cpuTime: 1000 })).cpuMs, 1000);
+  assert.equal(heavyLine(record(call("https://x.internal/get"), { cpuTime: 999.9 })), null);
+  assert.equal(heavyLine(record(call("https://x.internal/get"), { cpuTime: undefined })), null);
+});
+
+test("nothing but a plain operation name is taken from a URL, and nothing odd from the rest", () => {
+  for (const url of ["https://x.internal/projects/plan.md", "https://x.internal/a%20plan", "https://x.internal/door", "https://x.internal/door?op=a/b", "https://x.internal/", `https://x.internal/${"a".repeat(65)}`, "not a url"]) {
+    assert.equal(heavyLine(record(call(url))).op, "other", url);
+  }
+  const line = heavyLine(record(call("https://x.internal/get?q=private+words#frag"), { outcome: "some words", durableObjectId: "nora", eventTimestamp: null }));
+  assert.deepEqual(line, { event: "workspace_call_heavy", type: "fetch", op: "get", outcome: "other", cpuMs: 1401, startedAt: null, object: null });
+});
+
+test("the receiver logs the heavy records of a batch and nothing for the rest", (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  receiver.tail([record(call("https://x.internal/get"), { cpuTime: 3 }), record(call("https://x.internal/put")), record(null, { cpuTime: 0 })]);
+  assert.deepEqual(logged.mock.calls.map((entry) => JSON.parse(entry.arguments[0]).op), ["put"]);
 });

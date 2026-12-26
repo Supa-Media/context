@@ -35,6 +35,7 @@ use tokio::process::Command;
 
 pub mod disk;
 pub mod door;
+mod environment;
 mod filter;
 pub mod image;
 pub mod room;
@@ -72,6 +73,17 @@ pub fn refused(a: &Assign) -> bool {
         || !a.network
         || a.computer_use
         || !crate::logins::brings(a, a.tool)
+}
+
+/// Whether this computer can't take the run, `boxed` or not. An environment brings a script and a network rule. They are
+/// only for a box: elsewhere the script would run on somebody's computer, and nothing would hold the run to the rule.
+/// And a box takes no run without one: a rule that is missing must not mean every website.
+pub fn turned_away(a: &Assign, boxed: bool) -> bool {
+    if boxed {
+        refused(a) || a.environment.is_none()
+    } else {
+        a.environment.is_some()
+    }
 }
 
 fn program() -> PathBuf {
@@ -212,6 +224,8 @@ pub struct Boxed {
     state: State,
     _door: Option<door::Host>,
     port: u16,
+    /// What its first program puts in it (`environment.rs`).
+    environment: Option<PathBuf>,
     disk: Option<disk::Watch>,
     /// `close` has ended it, so there is nothing left to end.
     closed: bool,
@@ -256,16 +270,22 @@ impl Boxed {
             // Podman would make it to put the sign-in in, for the account that starts the box and not for the run.
             make_private_dir(&folder.join("home/.codex")).map_err(io::Error::other)?;
         }
+        let run_dir = state.run_dir(&a.run_id);
+        let environment = match &a.environment {
+            Some(environment) => Some(environment::write(&run_dir, environment)?),
+            None => None,
+        };
         Ok(Some(Boxed {
             name: format!("context-{}", a.run_id),
             folder,
-            run_dir: state.run_dir(&a.run_id),
+            run_dir,
             runner_exe: runner_exe.to_path_buf(),
             size: Size::of(a),
             ends_in_s: a.deadline.saturating_sub(now_ms) / 1000 + GRACE_S,
             state: state.clone(),
             _door: None,
             port: 0,
+            environment,
             disk: None,
             closed: false,
             using: Some(using),
@@ -321,10 +341,11 @@ impl Boxed {
         cmd.arg(image::NAME)
             .arg(RUNNER)
             .args(["box-door", "--port", &self.port.to_string(), "--socket"])
-            .arg(self.socket())
-            .arg("--")
-            .arg(exe)
-            .args(args);
+            .arg(self.socket());
+        if let Some(environment) = &self.environment {
+            cmd.arg("--environment").arg(environment);
+        }
+        cmd.arg("--").arg(exe).args(args);
         Ok(cmd)
     }
 
@@ -467,12 +488,24 @@ pub fn forget(state_dir: &Path) {
 }
 
 /// Ends every box of this account. Podman's outlive the runner that started them.
-pub async fn end_all() {
+///
+/// True once podman says none is left, which is asked apart: only then may a box's files go without the box.
+pub async fn end_all() -> bool {
     let filter = format!("label={LABEL}");
     let end = ["rm", "--force", "--time=0", "--all", "--filter", &filter];
-    if let Err(why) = said(&end, Duration::from_secs(120)).await {
+    let left = ["ps", "--all", "--quiet", "--filter", &filter];
+    let ended = said(&end, Duration::from_secs(120)).await;
+    let none = none_left(said(&left, Duration::from_secs(60)).await);
+    if !none {
+        let why = ended.err().unwrap_or_else(|| "podman lists one".into());
         eprintln!("a box may still be running: {why}");
     }
+    none
+}
+
+/// Only an empty list says so: with no answer, a box may still be there.
+fn none_left(listed: Result<String, String>) -> bool {
+    listed.is_ok_and(|ids| ids.is_empty())
 }
 
 fn only_the_conversation(folder: &Path) {
@@ -499,16 +532,26 @@ fn only_the_conversation(folder: &Path) {
 /// Waits until a box can start here, building the image if need be.
 pub async fn ready(state: &State) {
     sweep(state, true).await;
+    let mut failed = 0;
     loop {
-        if let Err(why) = image::renew(&homes(state).join("empty")).await {
-            eprintln!("the box's image was not built: {why}");
+        match image::renew(&homes(state).join("empty")).await {
+            Ok(()) => failed = 0,
+            Err(why) => {
+                failed += 1;
+                eprintln!("the box's image was not built: {why}");
+            }
         }
         match missing(state).await {
             None => return,
             Some(why) => eprintln!("no box can start here yet: {why}"),
         }
-        tokio::time::sleep(Duration::from_secs(60)).await;
+        tokio::time::sleep(until_next_try(failed)).await;
     }
+}
+
+/// A minute, and twice as long after each build that failed, up to an hour: every one may download it all again.
+fn until_next_try(failed: u32) -> Duration {
+    Duration::from_secs(60 << failed.saturating_sub(1).min(6)).min(Duration::from_secs(60 * 60))
 }
 
 /// Once a day: conversations a week old go, and the image is built again when it is that old too.
@@ -522,14 +565,38 @@ pub async fn look_after(state: State) {
     }
 }
 
-/// At a start, and once a day: ends boxes nobody holds any more (`at_start`), and deletes conversations a week old.
+/// At a start, and once a day: ends boxes nobody holds any more, with what they left (`at_start`), and deletes
+/// conversations a week old.
 pub async fn sweep(state: &State, at_start: bool) {
-    if at_start {
-        end_all().await;
-    }
+    let all_gone = at_start && end_all().await;
     let homes = homes(state);
-    let _ =
-        tokio::task::spawn_blocking(move || forget_before(&homes, SystemTime::now() - KEPT)).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        forget_before(&homes, SystemTime::now() - KEPT);
+        // A box podman could not end may still write there. The next start tries again.
+        if all_gone {
+            finish_closing(&homes);
+        }
+    })
+    .await;
+}
+
+/// What `close` had no time for: a runner that was restarted or crashed leaves a run's whole folder, its copy of the
+/// code included. `tmp` is there until a box is closed. One that is closed is not touched, or every start would make
+/// it a week younger.
+fn finish_closing(homes: &Path) {
+    for folder in std::fs::read_dir(homes).into_iter().flatten().flatten() {
+        let folder = folder.path();
+        if !["tmp", "kept"]
+            .iter()
+            .any(|part| folder.join(part).is_dir())
+        {
+            continue;
+        }
+        // Not under a box that is using it.
+        if let Some(_using) = Using::take(&folder) {
+            only_the_conversation(&folder);
+        }
+    }
 }
 
 /// A conversation's age is its note's, written again by every box that carries it on. A folder with no note is a run

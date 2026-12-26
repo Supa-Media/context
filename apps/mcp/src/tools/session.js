@@ -57,7 +57,7 @@ import { authorityPreviewEnabled, readsProjectAuthority } from "./projectAuthori
 import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./advertised.js";
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
-import { MACHINE_RUN_REFUSAL, machineRunRefuses } from "./machineRun.js";
+import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machineRun.js";
 import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
@@ -152,6 +152,10 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
   const name = canonicalToolName(suppliedName);
   // An email or a calendar change always waits for a yes to its exact copy.
   if (Object.hasOwn(HELD_GATES, name)) return await HELD_GATES[name](supplied, { store, session, target });
+  // A job on a person's computer never shares or starts a routine, whatever words it passes (`machineRun.js`).
+  const widens = () => callWidening(name, args, { target, targetStore, into });
+  const heldRun = await machineRunHolds(session, name, args, widens);
+  if (heldRun !== null) return toolError(heldRun);
   if (typeof session.sharingJudge === "function" && session.egress?.approved !== true) {
     const refused = await judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid });
     if (refused) return refused;
@@ -252,18 +256,7 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
  * 2026-12-11): an owner or editor releasing the site the owner turned on.
  */
 async function judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid }) {
-  const writes =
-    typeof into === "string" && into !== "" && toolIsWriting(name) && !ROUTING_PLANNING_TOOLS.has(name);
-  const widening = await wideningOf(name, args, {
-    into,
-    writes,
-    // The exact-note overrides are the owner's alone, so a team-tier caller is
-    // measured without them, as `scope_info` shows that tier the folder rules.
-    privacy: async () => {
-      const privacy = await loadPrivacyState(targetStore);
-      return { rules: privacy.rules, overrides: target.scope === "private" ? privacy.overrides : new PrivacyOverrides() };
-    },
-  });
+  const widening = await callWidening(name, args, { target, targetStore, into });
   if (widening === null || widening.elsewhereOnly === true) return null;
   // A note made team-visible in a folder that already reads team matches the
   // folder: no judge (the owner, 2026-11-09), and the publish flag the tool
@@ -306,6 +299,21 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
           "Ask them in this chat. When they say so, call again with the same arguments and person_said set to " +
           "their words exactly as they wrote them, with your question first if they were answering it.",
   );
+}
+
+/** What this call would widen in the workspace it was routed to (`privacy/widening.js`), or null. */
+function callWidening(name, args, { target, targetStore, into }) {
+  const writes = typeof into === "string" && into !== "" && toolIsWriting(name) && !ROUTING_PLANNING_TOOLS.has(name);
+  return wideningOf(name, args, {
+    into,
+    writes,
+    // The exact-note overrides are the owner's alone, so a team-tier caller is
+    // measured without them, as `scope_info` shows that tier the folder rules.
+    privacy: async () => {
+      const privacy = await loadPrivacyState(targetStore);
+      return { rules: privacy.rules, overrides: target.scope === "private" ? privacy.overrides : new PrivacyOverrides() };
+    },
+  });
 }
 
 /** Whether the advertised schema for `name` takes `confirm_team_publish`. */
@@ -629,6 +637,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       reportToolUsage(store, params?.name, sourceTarget.session.workspaceId);
       return placeAnswerEtags(result, workspaceNameOf(sourceTarget.session));
     }
+    // This path never reaches the gate below, so a job's move to another workspace is held here.
+    const widens = () => wideningOf("move_note", args, { into: `@${destinationTarget.session.workspaceSlug}` });
+    const heldRun = await machineRunHolds(session, "move_note", args, widens);
+    if (heldRun !== null) return toolError(heldRun);
     const result = await answeringNoteCap(() =>
       toolMoveNoteAcrossContexts(
         sourceTarget.store,
@@ -756,7 +768,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
   const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
-    : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
+    : params?.name === "orient" ? { ...options, noticeFlags: session, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
   if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);

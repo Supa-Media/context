@@ -548,3 +548,18 @@ two tests rather than one — the cross-tenant assertion *and* the exclusion,
 which sees it in the calls it was handed even though the queues taken were
 right.
 
+### Sign out counts meetings and feedback reports too (2026-12-25)
+
+The Sign out question used to count only changes and meeting audio. It now also
+counts meetings whose words are in no note yet and feedback reports still to be
+sent (`offline/signOut.ts`),
+as a sentence for one kind and a list for more (`offline/signOutCopy.ts`).
+
+- **A meeting counts only if signing out would lose it** (`meetings/unsaved.ts`):
+  not one that is empty, saved, or in the Mac app's own queue. `isSynced` is not
+  that question: a finished meeting can owe a request about its title for good.
+- **Signing out empties the feedback queue.** Each report carries the sign-in it
+  was queued under (`feedback/queueSession.ts`), and signing out starts a new
+  one. `__tests__/feedbackQueueSession.test.ts` holds each case.
+- **The ways out that ask nothing are unchanged**, which is why this sits beside
+  `forget.ts` and not in it.

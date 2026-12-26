@@ -23,6 +23,7 @@ import {
   restoreRoutineWritersHandler,
   sweepRoutineWorkspacesHandler,
   takeRoutineWritersHandler,
+  type RoutineTaken,
 } from "./lib/routines/sync";
 import { claimDueRoutinesHandler, recordRoutineResultHandler } from "./lib/routines/runs";
 import { homeRoutineFiles as homeRoutineFilesOf } from "./lib/routines/homes";
@@ -40,7 +41,7 @@ const cadenceValidator = v.object({
 });
 const sendValidator = v.union(v.literal("text"), v.literal("note"), v.literal("both"));
 const clockValidator = v.object({ hour: v.number(), minute: v.number() });
-const writerValidator = v.object({ path: v.string(), userId: v.id("users") });
+const writerValidator = v.object({ path: v.string(), userId: v.id("users"), tries: v.optional(v.number()), retryAt: v.optional(v.number()) });
 const scheduleValidator = v.object({
   path: v.string(),
   cadence: cadenceValidator,
@@ -55,6 +56,8 @@ const scheduleValidator = v.object({
   chat: v.optional(v.string()),
   wake: v.optional(v.literal("mail")),
 });
+
+const takenValidator = v.object({ path: v.string(), nextRunAt: v.union(v.number(), v.null()), timeZone: v.string() });
 
 // ── Keeping the rows a description of the bucket ───────────────────────────
 
@@ -88,8 +91,9 @@ export const commitRoutines = internalMutation({
     schedules: v.array(scheduleValidator),
     complete: v.boolean(),
     writers: v.array(writerValidator),
+    ask: v.optional(v.array(v.string())),
   },
-  returns: v.object({ upserted: v.number(), deleted: v.number() }),
+  returns: v.object({ upserted: v.number(), deleted: v.number(), taken: v.array(takenValidator) }),
   handler: commitRoutinesHandler,
 });
 
@@ -101,9 +105,9 @@ export const homeRoutineFiles = internalQuery({
 });
 
 export const reconcileRoutines = internalAction({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => await reconcileRoutinesHandler(ctx, args),
+  args: { workspaceId: v.id("workspaces"), ask: v.optional(v.array(v.string())), last: v.optional(v.boolean()) },
+  returns: v.array(takenValidator),
+  handler: async (ctx, args): Promise<RoutineTaken[]> => await reconcileRoutinesHandler(ctx, args),
 });
 
 /** Every six hours (`crons.ts`): a scan for every workspace with a routine. */

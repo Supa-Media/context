@@ -121,9 +121,18 @@ test("a yes given while GitHub wasn't offered there doesn't cover it once it is"
   await w.start();
   assert.equal(w.assigns(w.server).length, 1);
   const [now] = await w.app({ op: "logins-status" });
-  assert.equal(now.approved, false);
+  // Neither note changed, and the approval says what did.
+  assert.deepEqual([now.approved, now.changed, now.repos], [false, "github", REPOS]);
   await w.approve();
   assert.deepEqual((await w.start()).logins.hosts, ["github.com", "api.github.com", "api.example.org"]);
+});
+
+test("a yes taken back ends a run's GitHub access too", async () => {
+  const { w, assign } = await started();
+  assert.equal((await w.out(assign, { address: `${GIT}/git-receive-pack` }, { site: github() })).response.status, 200);
+  assert.deepEqual(await w.app({ op: "logins-withdraw" }), [{ ok: true }, 200]);
+  const after = await w.out(assign, { address: `${GIT}/git-receive-pack` }, { site: github() });
+  assert.deepEqual([after.response.status, after.tries.length], [403, 0]);
 });
 
 test("a repository added to the note while it runs is not reached, and the next run waits for its person's yes", async () => {

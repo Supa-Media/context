@@ -15,6 +15,7 @@
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
+import { withoutOwnFolder } from "../privacy/engine.js";
 import { copyNote, duplicateNote } from "./fileCopy.js";
 
 export const FILE_OP_PATHS = new Set(["/files/trash", "/files/restore", "/files/move", "/files/copy", "/files/duplicate"]);
@@ -89,9 +90,11 @@ export async function handleFileOp(request, path, store, session) {
   if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) {
     return json({ error: "not_object" }, 409);
   }
-  if (COPY_PATHS.has(path)) return await serveCopy(path, asked, store, session);
+  // A bot's run changes nothing in its own private folder, so each of these is judged without it (`withoutOwnFolder`).
+  const names = withoutOwnFolder(session.grantedGroups ?? new Set());
+  if (COPY_PATHS.has(path)) return await serveCopy(path, asked, store, { scope: session.scope, groups: names });
   // The session's names are a Set (`grantedGroupsOf`), which JSON would send as `{}`: sent as a list.
-  const caller = { scope: session.scope, groups: [...(session.grantedGroups ?? [])], userId: session.actorUserId ?? null };
+  const caller = { scope: session.scope, groups: [...names], userId: session.actorUserId ?? null };
   const write = reading.client.write;
   const answer =
     path === "/files/trash"
@@ -128,8 +131,7 @@ const COPY_REFUSALS = new Map([
   ["defer", [409, "not_object"]],
 ]);
 
-async function serveCopy(path, asked, store, session) {
-  const caller = { scope: session.scope, groups: session.grantedGroups ?? new Set() };
+async function serveCopy(path, asked, store, caller) {
   let answer;
   try {
     answer = path === "/files/copy" ? await copyNote(store, caller, asked.from, asked.to) : await duplicateNote(store, caller, asked.path);

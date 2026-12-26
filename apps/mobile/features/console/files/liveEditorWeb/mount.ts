@@ -47,6 +47,9 @@ import { getSpelling } from "../spelling/store";
 import { followShowMarkdown } from "./showMarkdown";
 import { pageStyleNonce } from "./styleNonce";
 
+/** A cap on `reported`, for an app that never draws what it is handed. */
+const REPORTS_KEPT = 16;
+
 export function mountEditor({
   host,
   view,
@@ -55,6 +58,7 @@ export function mountEditor({
   typingSoon,
   editableCompartment,
   latestValue,
+  reported,
   bound,
   presenceRef,
   handlers,
@@ -80,6 +84,7 @@ export function mountEditor({
   typingSoon?: boolean;
   editableCompartment: { current: Compartment };
   latestValue: { current: string };
+  reported: { current: string[] };
   bound: { current: SharedDoc | null };
   presenceRef: { current: LiveEditorProps["presence"] };
   handlers: { current: EditorHandlers };
@@ -131,6 +136,7 @@ export function mountEditor({
           keeps a note nobody else is in behaving exactly as it always did.
         */
         if (!mayPersist({ bound: bound.current, canWrite: presenceRef.current?.canWrite === true })) return;
+        reported.current = [...reported.current.slice(1 - REPORTS_KEPT), text];
         handlers.current.onChange(text);
       },
       onSave: () => {

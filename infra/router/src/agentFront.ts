@@ -39,7 +39,8 @@ const BLOCK = `<div id="context-for-agents" style="position:absolute;width:1px;h
 <ul>
 <li>Claude: Customize, then Connectors, then add a custom connector with that URL.</li>
 <li>Claude Code: <code>claude mcp add --transport http context ${MCP_ENDPOINT}</code>, then <code>/mcp</code>.</li>
-<li>ChatGPT and Codex: chatgpt.com/plugins, Add, then Add custom MCP server with that URL.</li>
+<li>ChatGPT (OpenAI's help page lists Business and Enterprise/Edu only): chatgpt.com/plugins, Add, then Add custom MCP server with that URL.</li>
+<li>Codex CLI: codex mcp add context --url https://mcp.context.lc/mcp, then codex mcp login context.</li>
 <li>Any other MCP client: add a remote HTTP server at that URL.</li>
 </ul>
 <p>Once connected, call <code>orient</code> first. The six tools are orient, search, fetch, write, manage, and send. The whole guide is at <a href="/agents">context.lc/agents</a>, as Markdown at <a href="/agents.md">/agents.md</a>, and with every setup guide at <a href="/llms-full.txt">/llms-full.txt</a>.</p>

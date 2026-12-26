@@ -17,7 +17,8 @@ is bound as, which lifecycle sheets it had not read, and then what waits. The ob
 - **A lost answer is asked for again, not lost.** A check-in moves the bot's last check-in time and tells each handover
   notice once. If the object records it and the answer never arrives, the gateway checks in a second time. Both tries
   carry one id, and the object keeps for ten minutes what the first used up (`workspaceStore/checkTries.js`), so the
-  second gives the same previous check-in time and the same notices, judged again for that reader.
+  second gives the same previous check-in time and the same notices, judged again for that reader. With
+  [`mcp.handover-told-after`](./handover-told-after.md) on, the notices are not used up at all.
 - **Unread lifecycle sheets still go first.** Where there are any the object names them and records nothing. The gateway
   hands them over, then checks in, so their steps are in that answer.
 - **A managed runner's decision reviews start beside the check-in**, not after it. They check the connection for

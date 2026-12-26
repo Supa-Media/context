@@ -41,12 +41,13 @@ import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
-import { STEP_MS, within } from "./within.js";
+import { STEP_MS, within, whyFailed } from "./within.js";
 import { gaveUp, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
 import { planIn } from "./wakePrompt.js";
+import { accountOf, keepUsage, labelIn, recentDays, runUsage, USAGE_READ_MS, wokenBy } from "./usage.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
@@ -83,6 +84,11 @@ export class BotRunner extends DurableObject {
 
   async read(key, fallback = null) {
     return (await this.storage.get(key)) ?? fallback;
+  }
+
+  /** A read only the usage counts want: bounded, and `undefined` when it fails, so it never holds a run open. */
+  async counted(key) {
+    return within(this.read(key), USAGE_READ_MS, key).catch(() => undefined);
   }
 
   // ── Runs ──
@@ -232,8 +238,8 @@ export class BotRunner extends DurableObject {
     try {
       const sent = await sendSignals(this, run, { checkPulls });
       if (sent.length) log({ event: "signals", sent: sent.length, kinds: [...new Set(sent.map((item) => item.signal))] });
-    } catch {
-      log({ event: "signals_failed" });
+    } catch (error) {
+      log({ event: "signals_failed", why: whyFailed(error) });
     }
   }
 
@@ -260,6 +266,8 @@ export class BotRunner extends DurableObject {
     });
     const helpers = await sampleFor(this.storage, summary.lastRunAt);
     if (helpers) summary.helpers = helpers;
+    const usageDays = recentDays(await this.counted("usageDays"), botRunner.spendDay(Date.now()));
+    if (Object.keys(usageDays).length > 0) summary.usageDays = usageDays;
     return summary.state === "running" && live ? { ...summary, active: { harness: live.harness, model: live.model } } : summary;
   }
 
@@ -515,7 +523,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+    const kept = { generation, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
@@ -637,6 +645,10 @@ export class BotRunner extends DurableObject {
     if (diagnostics.helpers) log({ event: "helper_pool", harness: run.harness, ...diagnostics.helpers });
     const spend = runCost(run, result);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
+    const used = runUsage(run, result);
+    // Unread days are left as they are, not written over.
+    const days = await this.counted("usageDays");
+    const usageDays = days === undefined ? null : keepUsage(days, ledger.day, run, used);
     // Someone stopped it (`bot_run stop`): not a crash, so its health, its backup and its retries stay as they were.
     const stopped = exit === null && (await this.read("stoppedRun")) === run.startedAt;
     // A coordinator that never reached its tools: the way it ran is at fault, not its model, so the next run is an ordinary one.
@@ -688,7 +700,7 @@ export class BotRunner extends DurableObject {
       // A fast run's follow-up takes the background and bot work it left out; owed asks run even on a parked inbox.
       const waiting = [...owed.items, ...(parked ? [] : [...[...queue, ...pending].map((item) => (reliableAsksOn(this.env) ? missedRun(item) : item)), ...signals, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
       const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
-      await this.storage.put({ ledger, queue: waiting, queuedAt, freedAt: now, lastError: error, failStreak, handedOff, retrying: true, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
+      await this.storage.put({ ledger, ...(usageDays ? { usageDays } : {}), queue: waiting, queuedAt, freedAt: now, lastError: error, failStreak, handedOff, retrying: true, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
       await this.storage.delete("run");
       let next = null;
       if (waiting.length) {
@@ -705,7 +717,9 @@ export class BotRunner extends DurableObject {
       await this.storage.put("stoppedWork", stoppedWork({ run, box: this.#box ?? undefined, failed, stopped: before, now }));
       this.#box = null;
     });
-    log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
+    log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure, bot: (await this.counted("who"))?.bot ?? null,
+      harness: run.harness ?? null, model: run.model, ...accountOf(run), seconds: run.startedAt > 0 ? Math.round((Date.now() - run.startedAt) / 1000) : null,
+      wokenBy: wokenBy(run.asks), ...used });
     await this.checkHealth().catch(() => null);
   }
 

@@ -3,9 +3,13 @@ import { scopedKeyFor, type CacheScope } from "../../offline/keys";
 import { openStore } from "../../offline/store";
 import { createSharedDoc, fromBase64, toBase64, type SharedDoc } from "../presence/sharedDoc";
 import { applyTextDiff } from "./textEdits";
-import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, keepsEveryWord, keptOver, type Recovery } from "./offlineDraft";
-import { closeNote, openNote } from "./noteLease";
-import { mintFor } from "./mintFor";
+import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, keptOver, type Recovery } from "./offlineDraft";
+import { closeNote, endLive, openNote, setLive } from "./noteLease";
+import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow } from "./record";
+import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
+import { UnseenWords } from "./unseenWords";
+import { authorized } from "./mintFor";
+import { maySend } from "../../offline/filed";
 
 export { textEdits } from "./textEdits";
 export { keepsEveryWord } from "./offlineDraft";
@@ -20,6 +24,13 @@ export type DurableStatus =
   | "error"
   | "unavailable"
   | "revoked";
+
+/**
+ * Why words kept on this device are not on their way: sync is turning requests
+ * away (`refused`) and they go once it is back, or this person can no longer
+ * write the note (`revoked`) and they do not go.
+ */
+export type Unsynced = "refused" | "revoked";
 
 export interface DurableCollaboration {
   mode: "durable";
@@ -44,6 +55,7 @@ export interface DurableCollaboration {
   onVersionedChange: (text: string, baseSnapshot: string) => string | void;
   repair: () => void;
   message?: string;
+  unsynced?: Unsynced;
   shared: SharedDoc | null;
   subscribeLiveUpdates?: (listener: (frame: LiveUpdate) => void) => () => void;
   receiveLiveUpdate?: (documentId: string, update: string) => boolean;
@@ -87,7 +99,7 @@ export interface DurableControllerOptions {
   legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null };
   transport: CollaborationTransport;
   onText: (text: string) => void;
-  onState: (state: { status: DurableStatus; pending: number; etag: string | null; documentId: string | null; ready: boolean; drafting: boolean; text: string; recovery?: Recovery; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
+  onState: (state: { status: DurableStatus; pending: number; etag: string | null; documentId: string | null; ready: boolean; drafting: boolean; text: string; unsynced?: Unsynced; recovery?: Recovery; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
   online?: () => boolean;
   store?: ReturnType<typeof openStore>;
   now?: () => number;
@@ -102,34 +114,7 @@ export interface DurableControllerOptions {
   background?: true;
 }
 
-interface Persisted {
-  version: 1;
-  documentId: string | null;
-  etag: string | null;
-  snapshot: string;
-  pending: { id: string; update: string }[];
-  recovery?: Recovery;
-}
-
 const RETRIES = [500, 1500, 5000];
-
-function validRecord(value: unknown): value is Persisted {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Partial<Persisted>;
-  return (
-    row.version === 1 &&
-    (row.documentId === null || typeof row.documentId === "string") &&
-    (row.etag === null || typeof row.etag === "string") &&
-    typeof row.snapshot === "string" &&
-    Array.isArray(row.pending) &&
-    row.pending.every((one) => one && typeof one.id === "string" && typeof one.update === "string")
-    && (row.recovery === undefined || (typeof row.recovery === "object" && typeof row.recovery.baseline === "string" && typeof row.recovery.desired === "string"))
-  );
-}
-
-function emptyRecord(): Persisted {
-  return { version: 1, documentId: null, etag: null, snapshot: "", pending: [] };
-}
 
 /** The longest a rename may keep a note's typing from being sent. */
 const HOLD_LIMIT_MS = 30_000;
@@ -170,8 +155,13 @@ export class DurableCollaborationController {
   private readonly liveListeners = new Set<(frame: LiveUpdate) => void>();
   /** Whether `start` has read the record this device kept; see `persist`. */
   private loaded = false;
+  private markLoaded = () => {};
+  private readonly whenLoaded = new Promise<void>((done) => (this.markLoaded = done));
   /** The record this editor holds against a background send; see `noteLease.ts`. */
   private leased: string | null = null;
+  /** Whether the last answer was sync turning requests away; see `isSyncRefused`. */
+  private refused = false;
+  private readonly unseen = new UnseenWords();
 
   constructor(options: DurableControllerOptions) {
     this.options = options;
@@ -180,11 +170,14 @@ export class DurableCollaborationController {
     this.now = options.now ?? Date.now;
     this.doc = createSharedDoc({ onLocalUpdateBytes: (update) => this.localUpdate(update) });
     this.target = options.path;
-    this.doc.notePath = () => this.target;
+    Object.assign(this.doc, { notePath: () => this.target, placeOf: this.unseen.placeOf });
     // Typing the editor already holds, or is about to, on a note just shared under it:
     // taken as a draft from the start (`draftFromLegacy`), never held for a read.
     const legacy = draftFromLegacy(options.legacyDraft);
-    if (legacy !== undefined) this.record = { ...this.record, documentId: documentIdOf(legacy.baseEtag), recovery: legacy };
+    if (legacy !== undefined) {
+      this.record = { ...this.record, documentId: documentIdOf(legacy.baseEtag), recovery: legacy };
+      this.unseen.shows(legacy.desired);
+    }
     if (legacy !== undefined || (options.draftWaitMs === 0 && this.mayDraft())) this.draftable = true;
   }
 
@@ -200,6 +193,7 @@ export class DurableCollaborationController {
       text: this.shownText(),
       revision: this.doc.snapshot(),
       drafting: this.drafting(),
+      ...this.unsynced(),
       ...(this.record.recovery === undefined ? {} : { recovery: this.record.recovery }),
       onUpdate: (documentId, update) => this.applyLocalUpdate(documentId, update),
       shared: this.doc,
@@ -278,8 +272,10 @@ export class DurableCollaborationController {
     this.key = scopedKeyFor("collaboration", this.options.scope, this.options.workspaceId, path);
     if (this.leased !== null) {
       closeNote(this.leased);
+      endLive(this.leased, this.answered);
       this.leased = this.key;
       void openNote(this.key);
+      setLive(this.key, this.answered);
     }
     void this.persist().then((saved) => {
       if (saved) return this.store.remove(from).catch(() => {});
@@ -373,6 +369,7 @@ export class DurableCollaborationController {
   async start(): Promise<void> {
     if (this.options.background !== true) {
       this.leased = this.key;
+      setLive(this.key, this.answered);
       await openNote(this.key);
     }
     let raw: string | null = null;
@@ -392,6 +389,7 @@ export class DurableCollaborationController {
       }
     }
     this.loaded = true;
+    this.markLoaded();
     if (this.record.recovery !== undefined) {
       if (this.record.recovery === held.recovery) await this.persist();
       this.readyState = false;
@@ -445,7 +443,10 @@ export class DurableCollaborationController {
 
   private halt(): void {
     this.stopped = true;
-    if (this.leased !== null) closeNote(this.leased);
+    if (this.leased !== null) {
+      closeNote(this.leased);
+      endLive(this.leased, this.answered);
+    }
     this.leased = null;
     this.liveListeners.clear();
     if (this.flushTimer !== null) clearTimeout(this.flushTimer);
@@ -473,6 +474,13 @@ export class DurableCollaborationController {
   /** Updates waiting for the bucket, an offline draft counted as one. */
   private pendingCount(): number {
     return this.record.pending.length + (this.record.recovery?.offline === true ? 1 : 0);
+  }
+
+  /** Set only while there are words to speak of; `refused` only while they are on the device and will go. */
+  private unsynced(): { unsynced?: Unsynced } {
+    if (this.record.recovery === undefined && this.record.pending.length === 0) return {};
+    if (this.statusState === "revoked" || this.options.canWrite?.() === false) return { unsynced: "revoked" };
+    return this.refused && !this.persistFailed && this.options.online?.() !== false ? { unsynced: "refused" } : {};
   }
 
   /** Whether typing before the first read can become an offline draft: see `offlineDraft.ts`. */
@@ -514,8 +522,10 @@ export class DurableCollaborationController {
   private draft(text: string): void {
     if (!this.drafting() || this.options.canWrite?.() === false) return;
     const kept = this.record.recovery;
-    const base = kept === undefined ? this.options.base?.() : undefined;
+    const base = this.options.base?.();
     if (kept === undefined ? base === undefined || text === base.text : text === kept.desired) return;
+    if (kept === undefined) this.unseen.shows(text);
+    else text = this.unseen.over(kept.desired, base?.text, text);
     const baseEtag = kept?.baseEtag ?? base?.etag ?? null;
     if (documentIdOf(baseEtag) === null) return;
     this.record.documentId ??= documentIdOf(baseEtag);
@@ -557,6 +567,7 @@ export class DurableCollaborationController {
       ready: this.readyState,
       drafting: this.drafting(),
       text: this.shownText(),
+      ...this.unsynced(),
       ...(legacyAdopted === undefined ? {} : { legacyAdopted }),
       ...(this.record.recovery === undefined ? {} : { recovery: this.record.recovery }),
     });
@@ -590,6 +601,11 @@ export class DurableCollaborationController {
     const recovery = this.record.recovery;
     const documentId = this.record.documentId;
     if (recovery === undefined) return;
+    if (this.options.canWrite?.() === false) {
+      // Kept, and not sent for somebody who may no longer write here; asked again by the repair.
+      this.emit("local");
+      return;
+    }
     if (this.options.online?.() === false) {
       this.emit("offline");
       return;
@@ -601,10 +617,17 @@ export class DurableCollaborationController {
       return;
     }
     const expectedBaseEtag = recovery.baseEtag;
+    const text = recovery.sent ?? recovery.desired;
     try {
+      if (recovery.sent === undefined) {
+        // On the device before it goes: a reload must send the same text again.
+        this.record.recovery = { ...recovery, sent: text };
+        await this.persist();
+        if (this.stopped || this.isRevokedState()) return;
+      }
       const response = await this.send({
         path: this.options.path,
-        replacement: { expectedEtag: expectedBaseEtag, text: recovery.desired },
+        replacement: { expectedEtag: expectedBaseEtag, text },
       });
       if (this.stopped || this.statusState === "revoked") return;
       if (response.documentId !== documentId) {
@@ -617,17 +640,21 @@ export class DurableCollaborationController {
         this.emit("error");
         return;
       }
-      // Clear recovery only after an authorized response for the exact same
-      // generation. A response from a recreated note must never consume an
-      // old offline draft.
+      // Clear recovery only after an authorized response for the exact same generation. A response from a recreated
+      // note must never consume an old offline draft.
       const adopted = recovery;
-      const typedSince = this.record.recovery === recovery ? undefined : this.record.recovery;
+      const now = this.record.recovery;
+      // Two sends of one text can be out at once (`start` and a repair): the first answer settled it.
+      if (now === undefined || now.sent !== text || now.baseEtag !== expectedBaseEtag) return;
+      // The answer can hold somebody else's words, which no editor here has drawn yet.
+      const { all, missing } = this.unseen.answered({ baseline: now.baseline, sent: text, answer: response.text, now: now.desired, shared: this.doc.text, again: now.again });
       this.record.documentId = response.documentId;
       this.record.etag = response.etag;
-      if (typedSince !== undefined) {
-        // Typed while this draft was on its way: sent next, against the
-        // version that just answered, before the editor binds.
-        this.record.recovery = { ...typedSince, baseline: response.text, baseEtag: response.etag };
+      if (now.desired !== text || missing) {
+        // Typed while this was on its way, or not put in by the server: sent next, before the editor binds, merged into the
+        // version that just answered. Sent as typed, it would read as deleting what that version gained (SUPA-368).
+        this.record.recovery = { ...now, baseline: response.text, desired: all, baseEtag: response.etag, sent: undefined, again: missing || undefined };
+        this.options.onText(all);
         if (!(await this.persist())) return;
         this.emit("syncing");
         void this.readRemote();
@@ -640,15 +667,17 @@ export class DurableCollaborationController {
       // An offline draft was never in the legacy queue, unless it began as the editor's own (`adopt`).
       this.emit(this.record.pending.length > 0 ? "syncing" : "saved", adopted.adopt !== undefined
         ? { path: this.options.path, ...adopted.adopt }
-        : adopted.offline === true ? undefined : { path: this.options.path, text: adopted.desired, baseEtag: expectedBaseEtag });
+        : adopted.offline === true ? undefined : { path: this.options.path, text, baseEtag: expectedBaseEtag });
       this.scheduleFlush();
     } catch (error) {
+      // Turned down, so the server does not hold it: the newest words go next.
+      if (isTurnedDown(error) && this.record.recovery !== undefined) this.record.recovery = { ...this.record.recovery, sent: undefined };
       // A draft kept for an earlier note at this path names that note's
       // document, and the gateway refuses it; see whether the note was replaced.
       if (error instanceof Error && error.message === "409" && (await this.adoptIfReplaced())) return;
-      if (this.isRevoked(error)) this.emit("revoked");
-      else if (this.isUnavailable(error)) this.emit("unavailable");
-      else if (this.isRetryable(error)) this.emit("offline");
+      if (isRevoked(error)) this.emit("revoked");
+      else if (isUnavailable(error)) this.emit("unavailable");
+      else if (isRetryable(error) || this.refused) this.emit("offline");
       else this.emit("error");
     }
   }
@@ -659,8 +688,8 @@ export class DurableCollaborationController {
       this.draft(text);
       return;
     }
-    if (text === this.doc.markdown()) return;
-    this.applyText(text);
+    const shared = this.doc.markdown();
+    if (text !== shared) applyTextDiff(this.doc.text, shared, this.unseen.overShared(shared, text));
   }
 
   /** Derive an update from the exact rendered Yjs snapshot, then apply it to now. */
@@ -709,11 +738,6 @@ export class DurableCollaborationController {
     });
     this.options.onText(this.doc.markdown());
     this.scheduleFlush();
-  }
-
-  private applyText(text: string): void {
-    if (this.stopped || text === this.doc.markdown()) return;
-    applyTextDiff(this.doc.text, this.doc.markdown(), text);
   }
 
   private scheduleFlush(delay = 120): void {
@@ -798,9 +822,9 @@ export class DurableCollaborationController {
       this.scheduleFlush();
     } catch (error) {
       this.armDraft(true);
-      if (this.isRevoked(error)) this.emit("revoked");
-      else if (this.isUnavailable(error)) this.emit("unavailable");
-      else this.emit(this.record.pending.length > 0 || this.isRetryable(error) ? "offline" : "error");
+      if (isRevoked(error)) this.emit("revoked");
+      else if (isUnavailable(error)) this.emit("unavailable");
+      else this.emit(this.record.pending.length > 0 || isRetryable(error) || this.refused ? "offline" : "error");
     }
   }
 
@@ -827,7 +851,7 @@ export class DurableCollaborationController {
           break;
         } catch (error) {
           last = error;
-          if (!this.isRetryable(error) || attempt >= RETRIES.length) throw error;
+          if (!isRetryable(error) || attempt >= RETRIES.length) throw error;
           await new Promise((resolve) => setTimeout(resolve, RETRIES[attempt]));
         }
       }
@@ -864,8 +888,8 @@ export class DurableCollaborationController {
       this.emit(this.record.pending.length > 0 ? "syncing" : "saved");
       if (this.record.pending.length > 0) this.scheduleFlush();
     } catch (error) {
-      this.emit(this.isRevoked(error) ? "revoked" : this.isUnavailable(error) ? "unavailable" : this.isRetryable(error) ? "offline" : "error");
-      if (this.isRetryable(error)) this.scheduleFlush(1500);
+      this.emit(isRevoked(error) ? "revoked" : isUnavailable(error) ? "unavailable" : isRetryable(error) || this.refused ? "offline" : "error");
+      if (isRetryable(error)) this.scheduleFlush(1500);
     } finally {
       this.flushing = false;
     }
@@ -883,36 +907,17 @@ export class DurableCollaborationController {
    * title it was created with (reported 2026-09-26).
    *
    * So the bucket's document wins, and nothing is thrown away. The old record
-   * is kept on the device under its own key. If it held typing the bucket
-   * never confirmed, and that text still contains everything the bucket's
-   * note says below its title, it is carried onto the new document through
-   * the exact-base replacement, which is how an older offline draft already
-   * reaches the bucket. The title is left out of that test on purpose: a new
-   * note is created holding nothing but a placeholder heading, and retitling
-   * it is the first thing anybody does — a guard that counted the heading set
-   * a retitled 162-word draft aside and opened the note empty (2026-09-26).
-   * A draft that would erase the new note's words is an earlier note's, and
-   * stays behind in the kept record rather than overwriting somebody's note.
-   * Otherwise the note opens
+   * is kept on the device under its own key, and unsent words that are the
+   * new note's too are carried onto it (`recordAfter`). Otherwise the note opens
    * as the bucket has it. Either way the controller is rebuilt with a fresh
    * Yjs document, because the old one's items cannot be merged into a
    * document they never belonged to.
    */
-  private async adoptGeneration(response: CollaborationResponse): Promise<void> {
+  private async adoptGeneration(response: NoteNow, typeOn = false): Promise<void> {
     const previous = this.record;
-    const unsent = previous.pending.length > 0 || previous.recovery !== undefined;
-    const desired = previous.recovery?.desired ?? this.doc.markdown();
-    const carry = unsent && desired !== response.text && keepsEveryWord(desired, response.text);
-    const next: Persisted = {
-      ...emptyRecord(),
-      documentId: response.documentId,
-      etag: response.etag,
-      ...(carry
-        ? { recovery: { baseline: response.text, desired, baseEtag: response.etag } }
-        : {}),
-    };
+    const next = recordAfter(previous, previous.recovery?.desired ?? this.doc.markdown(), response, typeOn);
     try {
-      await this.store.set(`${this.key}::superseded::${previous.documentId}`, JSON.stringify(previous));
+      await this.store.set(supersededKey(this.key, previous), JSON.stringify(previous));
       await this.store.set(this.key, JSON.stringify(next));
     } catch {
       this.persistFailed = true;
@@ -929,6 +934,17 @@ export class DurableCollaborationController {
     this.options.onRestart?.();
   }
 
+  /**
+   * The app read the note while sync could not (`replacedNote.ts`): another note at this path is taken up at once.
+   * Not on a read made as another account: the lease is kept by path, and this record is not that account's.
+   */
+  private readonly answered = async (note: NoteNow): Promise<void> => {
+    await this.whenLoaded;
+    if (!maySend(this.store)) return;
+    // Synced, it hears of another note itself, and a read out since before then may be the older of the two.
+    if (!this.stopped && this.statusState !== "saved" && isOfAnother(this.record, note.documentId)) await this.adoptGeneration(note, true);
+  };
+
   /** Read the note once; adopt it and report true when it is another document. */
   private async adoptIfReplaced(): Promise<boolean> {
     try {
@@ -942,45 +958,20 @@ export class DurableCollaborationController {
     }
   }
 
-  /**
-   * One authorized request, with at most one credential refresh.
-   *
-   * The console's grant is shared by the editor, presence and the agent, and
-   * minting for this instance revokes the token minted before it. So a 401 is
-   * usually a token another consumer rotated — or one that expired on the
-   * server first — not a revocation. Treating it as terminal is what stranded
-   * a note on "access revoked" when presence refreshed its credential. A 401
-   * with the replacement, or a 403, is the gateway's real answer.
-   */
+  /** One request to the note, noting whether sync itself was refused. */
   private async send(body: Parameters<CollaborationTransport["request"]>[1]): Promise<CollaborationResponse> {
-    const token = await mintFor(this.store, this.options.transport);
     try {
-      return await this.options.transport.request(token, body);
+      const response = await authorized(this.store, this.options.transport, body, () => this.stopped);
+      this.refused = false;
+      return response;
     } catch (error) {
-      if (!(error instanceof Error && error.message === "401") || this.stopped) throw error;
-      return await this.options.transport.request(await mintFor(this.store, this.options.transport, token), body);
+      this.refused = isSyncRefused(error);
+      throw error;
     }
-  }
-
-  private isRetryable(error: unknown): boolean {
-    return error instanceof TypeError || (error instanceof Error && (
-      /^5\d\d$/.test(error.message) || error.message === "404" ||
-      // A mint that never answered was bounded by the grant cache; nothing
-      // refused this note, so the queued edits wait for the next attempt.
-      error.name === "GrantTimeoutError"
-    ));
   }
 
   private isRevokedState(): boolean {
     return this.statusState === "revoked";
-  }
-
-  private isRevoked(error: unknown): boolean {
-    return error instanceof Error && (error.message === "401" || error.message === "403");
-  }
-
-  private isUnavailable(error: unknown): boolean {
-    return error instanceof Error && error.message === "404";
   }
 
   private scheduleRepair(): void {

@@ -31,14 +31,13 @@ at `bots/<owner>/<bot>/sessions/<timestamp>.md`, and the grant ends with the run
   anything else in the assignment, so nothing upstream can turn a bot's run into a job or point it at a folder.
 - **One run per bot, and the next only after the last is settled.** Items that arrive during a run ask for one more
   after it; the transcript is written and the grant ended before that one starts.
-- **Each run's end names its own grant** ([bot-run-grants](./bot-run-grants.md)). With `bots.grant-per-run` on, the row
+- **Each run's end names its own grant** ([bot-run-grants](./bot-run-grants.md)). The row
   keeps the hash of the run's grant (`grant_hash`: it names the grant and opens nothing), and the end, a refusal and a
   stuck finish end that one alone, so a cloud run of the same bot goes on and the transcript is still written.
 - **A computer start still waits for a live cloud run**, so a bot is never working in two places. It asks the cloud
   runner first and mints nothing while that says `running` or `waiting` (`cloudRun`), or can't be asked
-  (`cloudUnread`). With the flag off this also protects the grant: a bot then has one, which a mint would replace and
-  a refused start would end, and a computer run that ends beside a live cloud run ends nothing and loses its
-  transcript (`botOnMachine.test.mjs`, `botOnMachineStart.test.mjs`).
+  (`cloudUnread`). A computer run whose own grant isn't known, and that ends beside a live cloud run, ends nothing and
+  loses its transcript (`botOnMachine.test.mjs`, `botOnMachineStart.test.mjs`).
 - **A run whose computer goes away is done again** (Closer's QA of context#1766, 2026-12-24). While the computer is
   not connected, or has not reported for three minutes, `status` keeps `computer` and adds `waiting: {since, reason:
   "wentAway"}`: nobody knows whether the run goes on, so the app says "Waiting for <computer>", never "Running on". If

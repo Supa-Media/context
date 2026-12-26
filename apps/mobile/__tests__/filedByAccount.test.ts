@@ -20,7 +20,6 @@ import {
   forgetDepartedContexts,
   forgetLocalCopies,
   forgetSavedCopies,
-  unsentMeetingAudio,
   unsentOnDevice,
 } from "../features/offline/forget";
 import { keyFor, scopedKeyFor } from "../features/offline/keys";
@@ -279,7 +278,6 @@ describe("group 2", () => {
     expect(bo.meetings.getSnapshot().records).toEqual([]);
     expect(bo.meetings.getSnapshot().live).toBeNull();
     expect(spooledAudioCounts()).toEqual({});
-    expect(unsentMeetingAudio()).toBe(0);
     await drainSpooledAudio({ owns: () => true, deliver: async () => {}, mine: () => true });
     expect(heard).toEqual([]);
     as("ana");

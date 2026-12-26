@@ -46,7 +46,8 @@ export async function pagesView(ledger, chat, home) {
   const pages = [];
   let before = Number.MAX_SAFE_INTEGER;
   for (let read = 0; read < READ_PAGES && pages.length < MAX_PAGES; read += 1) {
-    const answer = await ledger.read(chat, { before, kinds: ["tool"], limit: READ_PAGE });
+    // Only what a write was asked: 500 tool results at once can be more than the chat's object may hold.
+    const answer = await ledger.read(chat, { before, kinds: ["tool"], limit: READ_PAGE, slim: true, keepArgs: [...WRITES] });
     for (const entry of Array.isArray(answer?.entries) ? answer.entries : []) {
       const page = pageWritten(entry, home);
       if (page === null) continue;

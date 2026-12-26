@@ -31,6 +31,7 @@ mobile:
   # `node scripts/check-mobile-outside-reads.mjs --filter` prints what
   # is missing; Fast repository guards fails until it is here.
   - '.github/workflows/**'
+  - 'packages/collaboration/src/**'
   - '.github/workflows/deploy-mobile-native.yml'
   - 'apps/convex/functions/agentGrant.ts'
   - 'apps/convex/functions/files.ts'
@@ -58,6 +59,7 @@ mobile:
   - 'apps/convex/functions/textLinks.ts'
   - 'apps/machine-runner/README.md'
   - 'apps/machine-runner/install.sh'
+  - 'apps/machine-runner/src/guard.rs'
   - 'apps/machine-runner/src/pair.rs'
   - 'apps/machine-runner/src/service.rs'
   - 'apps/mcp/src/agentActivity.js'
@@ -119,6 +121,7 @@ convex:
   - 'apps/mcp/src/activity/**'
   - 'apps/mcp/src/asks/**'
   - 'apps/mcp/src/botRunner/onTex.js'
+  - 'apps/mcp/src/botRunner/runClient.js'
   - 'apps/mcp/src/chaos/**'
   - 'apps/mcp/src/communications/**'
   - 'apps/mcp/src/context/**'

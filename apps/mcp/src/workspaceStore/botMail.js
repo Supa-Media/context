@@ -33,6 +33,7 @@
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
+import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 import projectMail from "../../../../packages/shared/src/projectMail.cjs";
 import { projectIdNumber } from "../projects/projectPaths.js";
 import { namesIn } from "./ownedProjects.js";
@@ -48,6 +49,7 @@ import { isArchivedPath } from "../mail/archive.js";
 import { newJoins, owedTo } from "./mailRedeliver.js";
 
 const { parseMail, SILENT_KINDS } = mail;
+const { isSettledNote } = mailThreads;
 const { mailJoinName } = areaBots;
 const { isNotePath } = fileKinds;
 const { holderOfArea } = mailRoles;
@@ -270,7 +272,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
       const previous = told.get(key);
       if (!previous || message.urgent) told.set(key, message);
     };
-    for (const line of fresh) noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake, members });
+    for (const line of fresh) noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake, members });
     for (const message of told.values()) {
       // Its webhook's answer decides delivered (seen) or a retry with backoff (`askStates.js`, change 4).
       const reply = tell(message);
@@ -283,7 +285,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     for (const { event, index } of newJoins(sql, noteId, events, now())) {
       const name = event.from;
       if (bots.cardOfMail(name) === null) continue;
-      for (const line of owedTo(events, name, index)) {
+      for (const line of owedTo(events, name, index, row.path)) {
         routines?.inbox?.add({ bot: name, noteId, note: row.path, kind: "mail", area, from: line.from, at: now(), ask: true, addressed: "one", thread: line.thread, text: line.text });
         try {
           Promise.resolve(tell({ bot: name, area, note: row.path, from: line.from, thread: line.thread })).catch(() => null);
@@ -301,12 +303,15 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
   }
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
-  function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake, members = null }) {
+  function noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake, members = null }) {
     // The bots its positions reach: one per position it is owed by (`[also: …]` names more than its `to`).
     const at = Date.parse(line.at);
     const person = takePersonLine(sql, noteId, line);
     const due = answerBy(facts, line, at, person);
-    const recipients = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person, due });
+    // "Merged" on an answered thread: kept in the note, owed by nobody and waking nobody (SUPA-459).
+    // A person's line signed with a mail name is a person's all the same (`personLines.js`): delivered as ever.
+    const settled = person === null && isSettledNote(events, line, row.path);
+    const recipients = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person, due, settled });
     const writer = line.from.toLowerCase();
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
     const ask = deliveredKind(line.mailKind) === "ask";
@@ -355,6 +360,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     const pair = isBotPair(row.path);
     const group = members !== null;
     if (!pair && !group && (folderBot === null || writer !== bot)) route.record(noteId, writer, route.seatOf(writer, folderBot === null ? area : null, bot));
+    if (settled) return;
     // An ask from one bot to the other is owed by that bot until it answers in the thread, or the thread is closed
     // (`obligations.js`: every line's receipt is written in `indexPositionLine` above), so it shows in the Owed view.
     if ((pair || (group && members.includes(line.to))) && ask && typeof line.to === "string" && line.to !== writer && !line.to.startsWith("role:") && line.to !== mail.EVERYONE && bots.cardOfMail(line.to) !== null && Number.isSafeInteger(at)) {

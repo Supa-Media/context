@@ -29,7 +29,7 @@ function sandbox(t) {
   const fix = local(base, dir);
   writeFileSync(join(dir, "context-work.mjs"), fix(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
-  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
+  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperPool.mjs"), fix(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));
@@ -59,6 +59,16 @@ const emit = value => console.log(JSON.stringify(value));
   emit({type:"assistant",message:{content:[{type:"text",text:"working on "+group}]}});
   process.stderr.write("Error: upstream refused, Authorization: Bearer @@TOKEN@@\n");
   if (mode === "hang") { await sleep(60000); return; }
+  const background = (tasks) => emit({type:"system",subtype:"background_tasks_changed",tasks});
+  const answer = () => emit({type:"result",subtype:"success",result:"final answer "+group});
+  // Finished, but its process stays alive.
+  if (mode === "lingers") { background([{task_id:"a",task_type:"local_bash"}]); background([]); answer(); await sleep(60000); return; }
+  // Answered "I'm waiting" with a command of its own still running.
+  if (mode === "waits") { background([{task_id:"a",task_type:"local_bash"}]); answer(); await sleep(60000); return; }
+  // Said something, answered with nothing, and stayed alive.
+  if (mode === "empty") { emit({type:"result",subtype:"success",result:""}); await sleep(60000); return; }
+  // Said more after its answer, then hung.
+  if (mode === "goes-on") { answer(); emit({type:"assistant",message:{content:[{type:"text",text:"one more step"}]}}); await sleep(60000); return; }
   if (mode === "busy") { for (let i = 0; i < 12; i++) { await sleep(500); emit({type:"assistant",message:{content:[{type:"text",text:"still working "+i}]}}); } emit({type:"result",result:"busy done "+group}); return; }
   if (mode === "silent-tool") { await sleep(3000); emit({type:"result",result:"slow tool done "+group}); return; }
   process.exitCode = 3;
@@ -131,3 +141,67 @@ test("HELPER_IDLE_TIMEOUT_SECONDS=0 leaves a silent helper to the run's deadline
     const { helper } = await runPool(t, "silent-tool", 30, { HELPER_IDLE_TIMEOUT_SECONDS: "0" });
     for (const group of [1, 2]) assert.equal(helper(group).status, "done");
   });
+
+test("a helper that answered and then only stays alive is ended and counted done",
+  { skip: process.platform !== "linux", timeout: 60000 }, async (t) => {
+    const env = { HELPER_DONE_GRACE_SECONDS: "1", HELPER_IDLE_TIMEOUT_SECONDS: "4" };
+    const { stats, helper } = await runPool(t, "lingers", 40, env, { 2: "waits" });
+    assert.deepEqual(helper(1), { status: "done", report: "final answer 1" });
+    // Still waiting on its own command: not ended early, and not finished.
+    const waiting = helper(2);
+    assert.equal(waiting.status, "failed");
+    assert.equal(waiting.reason, "killed-idle");
+    assert.equal(waiting.waiting, 1);
+    assert.equal(waiting.report, "final answer 2");
+    assert.equal(stats.failed, 1);
+    assert.equal(stats.lingered, 1);
+    // Both reach the run's log, which is where the change is checked in production.
+    const counts = helperCounts({ ...stats, limit: 2 });
+    assert.equal(counts.lingered, 1);
+    assert.equal(counts.failures[0].waiting, 1);
+  });
+
+test("output after the answer, or a run out of time, is judged by what was last said",
+  { skip: process.platform !== "linux", timeout: 60000 }, async (t) => {
+    // The grace is off, so the run's own deadline ends both.
+    const { helper } = await runPool(t, "lingers", 20, { HELPER_DONE_GRACE_SECONDS: "0", HELPER_IDLE_TIMEOUT_SECONDS: "0" }, { 2: "goes-on" });
+    assert.equal(helper(1).status, "done");
+    assert.equal(helper(2).status, "failed");
+    assert.equal(helper(2).reason, "killed-deadline");
+  });
+
+test("only a success with text, left quiet, counts as done when ended",
+  async (t) => {
+    const { dir } = sandbox(t);
+    const { helperOutcome, helperDoneGraceMs, HELPER_DONE_GRACE_SECONDS } = await import(pathToFileURL(join(dir, "helperPool.mjs")).href);
+    const ended = { sawResult: true, report: "done it", settled: true, signal: "SIGKILL" };
+    for (const killed of ["idle", "deadline", "done-grace"]) assert.equal(helperOutcome({ ...ended, killed }).status, "done", killed);
+    for (const killed of ["memory", "stopped", "shutdown"]) assert.equal(helperOutcome({ ...ended, killed }).status, "failed", killed);
+    assert.equal(helperOutcome({ ...ended, killed: "idle", isError: true }).status, "failed");
+    assert.equal(helperOutcome({ ...ended, killed: "idle", report: " " }).status, "failed");
+    assert.equal(helperOutcome({ ...ended, killed: "idle", settled: false }).status, "failed");
+    assert.equal(HELPER_DONE_GRACE_SECONDS, 120);
+    assert.equal(helperDoneGraceMs({}), 120000);
+    assert.equal(helperDoneGraceMs({ HELPER_DONE_GRACE_SECONDS: "0" }), 0);
+  });
+
+test("an empty answer that lingers is not done, though something was said before it",
+  { skip: process.platform !== "linux", timeout: 60000 }, async (t) => {
+    const { stats, helper } = await runPool(t, "empty", 40, { HELPER_DONE_GRACE_SECONDS: "1", HELPER_IDLE_TIMEOUT_SECONDS: "3" });
+    for (const group of [1, 2]) {
+      assert.equal(helper(group).status, "failed");
+      assert.equal(helper(group).reason, "killed-idle");
+    }
+    assert.equal(stats.lingered, undefined);
+  });
+
+test("the run's log keeps a helper stopped after its answer", () => {
+  const stats = { limit: 2, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "killed-done-grace", killed: "done-grace" }] };
+  assert.deepEqual(helperCounts(stats).failures, [{ reason: "killed-done-grace", killed: "done-grace" }]);
+});
+
+test("a helper is given no way to schedule a later turn it will not get", () => {
+  const command = harnesses["claude-code"].command(40);
+  const denied = /node \/usr\/local\/lib\/helperPool\.mjs[^\n]*--disallowedTools ([A-Za-z ]+)/.exec(command)?.[1].split(" ");
+  for (const tool of ["ScheduleWakeup", "CronCreate"]) assert.ok(denied?.includes(tool), tool);
+});
