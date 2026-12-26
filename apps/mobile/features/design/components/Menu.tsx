@@ -140,6 +140,7 @@ export function Menu<Id extends string = MenuActionId>({
           // Gesture containers must not group their action rows into one
           // iOS accessibility element.
           accessible={false}
+          onAccessibilityEscape={onDismiss}
           onPress={() => {}}
           accessibilityLabel={title ?? "Actions"}
           testID="menu-root"

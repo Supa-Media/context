@@ -6,10 +6,12 @@
  * dialog as "Close" and nothing else (SUPA-344, heard in an iOS 27 simulator).
  *
  * A card that swallows presses (`onPress={() => {}}`) sits inside such a backdrop. Both must say they are not
- * elements themselves. This reads the source because the suite draws through react-native-web, where nothing is
+ * elements themselves. The card also takes VoiceOver's close gesture (a two-finger Z), because a backdrop that is not
+ * an element is no longer something VoiceOver can press, and some sheets have no close button. This reads the source because the suite draws through react-native-web, where nothing is
  * hidden.
  *
- * Sabotage: take `accessible={HOLDS}` off `Dialog`'s card, or its backdrop, and this fails.
+ * Sabotage: take `accessible={HOLDS}` off `Dialog`'s card or its backdrop, or its `onAccessibilityEscape`, and this
+ * fails.
  */
 const fs = require("fs");
 const path = require("path");
@@ -33,6 +35,7 @@ test("a backdrop and its card are not elements of their own on a phone", () => {
     tags.forEach((tag, i) => {
       if (!/onPress=\{\(\) => \{\}\}/.test(tag)) return;
       cards += 1;
+      if (!/\bonAccessibilityEscape=/.test(tag)) hiding.push(`${path.relative(FEATURES, file)}: no way out for VoiceOver`);
       for (const each of [tags[i - 1], tag]) {
         if (!/\baccessible=\{(HOLDS|false)\}/.test(each ?? "")) hiding.push(`${path.relative(FEATURES, file)}: ${each?.split("\n")[0].trim()}`);
       }

@@ -35,6 +35,7 @@ export function ChaosSheet() {
           style={wide ? styles.sheetWide : [styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessible={HOLDS}
+          onAccessibilityEscape={view.closePanel}
           accessibilityLabel="Chaos score"
           testID="chaos-panel"
         >

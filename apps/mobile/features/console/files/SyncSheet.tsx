@@ -141,6 +141,7 @@ export function SyncSheet({
           style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessible={HOLDS}
+          onAccessibilityEscape={onDismiss}
           accessibilityLabel="Sync"
           testID="sync-sheet"
         >

@@ -93,6 +93,7 @@ export function LinkSheet({
             style={[styles.sheet, { marginBottom: Math.max(insets.bottom, 8) }]}
             onPress={() => {}}
             accessible={HOLDS}
+            onAccessibilityEscape={onCancel}
             accessibilityLabel="Link"
             testID="link-sheet"
           >

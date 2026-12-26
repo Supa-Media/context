@@ -92,6 +92,7 @@ export function Popover({
           tabIndex={-1}
           onPress={() => {}}
           accessible={HOLDS}
+          onAccessibilityEscape={dismiss}
           style={[styles.popover, box === null ? [styles.card, { width: size.width, maxHeight }] : {
                   left: box.left,
                   width: box.width,

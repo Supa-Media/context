@@ -86,6 +86,7 @@ export function RedoSummary({ summary }: { summary: MeetingSummary }) {
           <Pressable
             onPress={() => {}}
             accessible={HOLDS}
+            onAccessibilityEscape={close}
             role="dialog"
             accessibilityLabel="Redo summary"
             testID={PANEL_TESTID}

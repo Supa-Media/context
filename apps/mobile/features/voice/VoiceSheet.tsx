@@ -106,6 +106,7 @@ export function VoiceSheet({
           style={[styles.card, compact ? styles.cardCompact : styles.cardPointer]}
           onPress={() => {}}
           accessible={HOLDS}
+          onAccessibilityEscape={onCancel}
           accessibilityLabel={SHEET_TITLE}
           testID="voice-sheet"
         >

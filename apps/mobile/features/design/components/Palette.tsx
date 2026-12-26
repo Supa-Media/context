@@ -640,6 +640,7 @@ export function Palette({
           style={[styles.panel, wide && styles.panelWide]}
           onPress={() => {}}
           accessible={HOLDS}
+          onAccessibilityEscape={onDismiss}
           accessibilityLabel={placeholder}
           testID="palette-panel"
         >
