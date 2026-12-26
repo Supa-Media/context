@@ -46,7 +46,11 @@ export function OrgOffice() {
   if (page !== null && (!replay.on || tall.current.width !== page.width)) tall.current = page;
   const height = tall.current.height;
   const edge = compact ? PHONE_EDGE : EDGE;
-  const rooms = useMemo(() => (team === null ? [] : roomsOf(model, team, everyone, load, ui.load)), [model, team, everyone, load, ui.load]);
+  // Who sits where is held from when Replay was pressed, whatever the live office does meanwhile.
+  const held = useRef(ui.load);
+  if (!replay.on) held.current = ui.load;
+  const seating = held.current;
+  const rooms = useMemo(() => (team === null ? [] : roomsOf(model, team, everyone, load, seating)), [model, team, everyone, load, seating]);
   const plan = useMemo(() => {
     if (page === null) return null;
     const width = page.width - edge * 2;

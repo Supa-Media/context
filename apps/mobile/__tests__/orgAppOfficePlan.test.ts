@@ -5,7 +5,7 @@ import { flight, pile, wallPaths } from "../features/console/orgApp/office/floor
 import { planColumn, planFloor, type FloorPlan } from "../features/console/orgApp/office/floorPlan";
 import { flightsIn } from "../features/console/orgApp/office/officeTime";
 import { deskOf, roomsOf } from "../features/console/orgApp/office/rooms";
-import { COMPANY, COMPANY_LIVE, COMPANY_NOW } from "../features/e2e/orgAppCompany";
+import { COMPANY, COMPANY_LIVE } from "../features/e2e/orgAppCompany";
 
 const seat = (id: string, parent: string | null, holder: string | null = `h-${id}`): OrgSeat => ({
   id, title: `Title ${id}`, parent, holder: holder === null ? null : { id: holder, name: holder, kind: "bot" }, order: null, path: null, etag: null, writable: false,

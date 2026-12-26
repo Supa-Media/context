@@ -102,7 +102,7 @@ const hourWords = (at: number): string => new Date(at).toLocaleTimeString("en-US
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     hours: { flexDirection: "row" },
-    track: { height: TALL + space.x2, alignItems: "flex-end", cursor: "pointer" } as object,
+    track: { height: TALL + space.x2, alignItems: "flex-end", cursor: "pointer", outlineStyle: "none" } as object,
     touch: { height: layout.minTouchTarget },
     hour: { flex: 1, minWidth: 0, justifyContent: "flex-end", paddingHorizontal: 1 },
     /** The track takes every press. */

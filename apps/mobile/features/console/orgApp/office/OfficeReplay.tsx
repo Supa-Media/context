@@ -24,7 +24,7 @@ export function OfficeReplay({ replay, phone, wide, flying }: { replay: Replay; 
   const touch = phone ? { minOptionHeight: layout.minTouchTarget, labelSize: touchType.ui } : {};
   const words = [styles.words, phone && styles.touchWords];
   const play = (
-    <View key="play" style={[styles.group, styles.play]}>
+    <View key="play" style={[styles.group, !narrow && styles.play]}>
       {state === "failed" ? (
         <Button label="Try again" size={size} onPress={replay.again} testID="org-replay-again" />
       ) : (
