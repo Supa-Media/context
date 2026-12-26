@@ -260,3 +260,12 @@ describe("signing in with a phone from page a", () => {
     view.unmount();
   });
 });
+
+// The waitlist step's words sit beside the tick. Without a width of their own
+// the column shrinks to the longest line and cuts the optional question's hint.
+test("the column beside the waitlist tick takes the remaining width", () => {
+  const { SIGN_UP_CSS } = jest.requireActual<typeof import("../features/landing/signUpCss")>(
+    "../features/landing/signUpCss",
+  );
+  expect(SIGN_UP_CSS).toContain(".tp-done>div:last-child{flex:1;min-width:0}");
+});
