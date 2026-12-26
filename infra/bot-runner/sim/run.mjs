@@ -15,6 +15,7 @@
  *   pnpm sim --starts 0.2          bots that start helpers for only a fifth of their work by themselves
  *   pnpm sim --projects 12         each builder also holds 12 projects, one change after another
  *   pnpm sim --related 30          each builder also gets 30 small asks about 6 projects, and a new helper reads in first
+ *   pnpm sim --loose 30            each builder also gets 30 asks of a minute or two about no project
  *   pnpm sim --orchestrator <file> an orchestrator outside the box, beside the box coordinator
  *   pnpm sim --seed 7 --trace      what the runner and its work command did, minute by minute
  */
@@ -38,7 +39,7 @@ const { values: options } = parseArgs({
   options: {
     seed: { type: "string" }, days: { type: "string", default: "7" }, backlog: { type: "string" }, rule: { type: "string" }, hours: { type: "string", default: "24" }, scenario: { type: "string" },
     repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true }, card: { type: "string", multiple: true },
-    starts: { type: "string" }, projects: { type: "string", default: "0" }, related: { type: "string", default: "0" }, "read-in": { type: "string", default: "3" },
+    starts: { type: "string" }, projects: { type: "string", default: "0" }, related: { type: "string", default: "0" }, loose: { type: "string", default: "0" }, "read-in": { type: "string", default: "3" },
     calm: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
     // `alone` is this command's own, for the processes it shares its days out to: no other side to compare with.
     orchestrator: { type: "string" }, alone: { type: "boolean" },
@@ -48,8 +49,10 @@ const { values: options } = parseArgs({
 /** Runner settings to try, as `--var HUMAN_REPLY_SLOT=0`; the box and gateway have none of their own. */
 const pairs = (list = []) => Object.fromEntries(list.map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
 const [switches, cardFields] = [pairs(options.var), pairs(options.card)];
+/** Whether the days hold many small asks, which only coordinators bundle. */
+const many = Number(options.related) > 0 || Number(options.loose) > 0;
 // Only a coordinator's turn chooses what to start.
-if (options.starts !== undefined || Number(options.related) > 0) cardFields.coordinator ??= "on";
+if (options.starts !== undefined || many) cardFields.coordinator ??= "on";
 
 const mean = (list) => list.reduce((sum, each) => sum + each, 0) / Math.max(1, list.length);
 const clockOf = (minute) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`;
@@ -74,14 +77,14 @@ const backlog = options.backlog ? JSON.parse(readFileSync(resolvePath(options.ba
 
 async function play(code, { name, seed }) {
   const shared = { seed, switches, cardFields, orchestrator, ...(options.starts === undefined ? {} : { starts: Number(options.starts) }) };
-  const day = { ...shared, hours: Number(options.hours), projects: Number(options.projects), related: Number(options.related), readIn: Number(options.related) > 0 ? Number(options["read-in"]) : 0, trouble: options.calm !== true };
+  const day = { ...shared, hours: Number(options.hours), projects: Number(options.projects), related: Number(options.related), loose: Number(options.loose), readIn: Number(options.related) > 0 ? Number(options["read-in"]) : 0, trouble: options.calm !== true };
   const { world, minutes } = name ? namedDay(code, name, shared) : backlog ? listDay(code, backlog, { ...day, rule: options.rule }) : randomDay(code, day);
   await traced(world).run(minutes);
   return scoreOf(world);
 }
 
 /** This command again in a process of its own, for its JSON. */
-const passed = ["hours", "backlog", "rule", "starts", "projects", "related", "read-in", "calm"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
+const passed = ["hours", "backlog", "rule", "starts", "projects", "related", "loose", "read-in", "calm"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
 const another = (args) => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, ["--no-warnings", fileURLToPath(import.meta.url), "--json", ...passed, ...args], { stdio: ["ignore", "pipe", "inherit"] });
   const parts = [];
@@ -139,8 +142,8 @@ function batchesIn(days) {
   return { ...Object.fromEntries(["helpers", "asks", "one", "together", "related"].map((key) => [key, sum(key)])), minutes: all.flatMap((each) => each.minutes), waits: all.flatMap((each) => each.waits) };
 }
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
-const batchWords = (each) => `${each.helpers} helpers did ${each.asks} related asks, ${one(each.asks / Math.max(1, each.helpers))} each, and ${one((each.one / Math.max(1, each.helpers)) * 100)}% did one. Half worked ${middle(each.minutes)} minutes or more, ${one(mean(each.minutes))} on average. `
-  + `${each.waits.length} of ${each.related} related asks closed, half within ${middle(each.waits)} minutes, ${one(mean(each.waits))} on average. Two helpers were on one project for ${one(each.together / 60)} hours`;
+const batchWords = (each) => `${each.helpers} helpers did ${each.asks} of them, ${one(each.asks / Math.max(1, each.helpers))} each, and ${one((each.one / Math.max(1, each.helpers)) * 100)}% did one. Half worked ${middle(each.minutes)} minutes or more, ${one(mean(each.minutes))} on average. `
+  + `${each.waits.length} of ${each.related} closed, half within ${middle(each.waits)} minutes, ${one(mean(each.waits))} on average. Two helpers were on one project for ${one(each.together / 60)} hours`;
 
 const one = (value) => value.toFixed(1);
 const change = (now, before) => (before === undefined ? "" : `  (was ${one(before)}, ${now - before >= 0 ? "+" : ""}${one(now - before)})`);
@@ -159,7 +162,7 @@ function report(result, before) {
   lines.push("", `Helpers used: ${one(share(used.working, used.slots))}% of all the fleet may run, over every minute${change(share(used.working, used.slots), was)}`,
     `  By hour: ${used.hours.map((hour) => `${Math.round(share(hour.working, hour.slots))}%`).join(", ")}`,
     `  The rest: ${one(share(used.waited, used.slots))}% had work open that nobody had started, ${one(share(used.stopped, used.slots))}% were a stopped bot's, ${one(share(used.empty, used.slots))}% had no work to do`);
-  if (Number(options.related) > 0) lines.push("", `Related asks: ${batchWords(result.batches)}.`, ...(before ? [`  Was: ${batchWords(before.batches)}.`] : []));
+  if (many) lines.push("", `Many small asks: ${batchWords(result.batches)}.`, ...(before ? [`  Was: ${batchWords(before.batches)}.`] : []));
   if (result.days.length > 1) {
     const worst = [...result.days].sort((a, b) => a.score - b.score).slice(0, 3);
     lines.push("", `${result.days.length} days of ${options.hours} hours. Lowest: ${worst.map((day) => `seed ${day.seed} (${one(day.score)})`).join(", ")}`);
