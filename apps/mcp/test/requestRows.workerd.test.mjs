@@ -36,11 +36,11 @@ const MOST_ROWS = {
   "the file tree": 50,
   "the project list": 3_000,
   "one note's facts": 50,
-  "the lifecycle check": 30_000,
+  "the lifecycle check": 50,
   "a search": 1_000,
   "the bots page": 3_500,
   "the bots' work log": 2_500,
-  "the list of asks": 45_000,
+  "the list of asks": 12_500,
   "the live office": 11_000,
 };
 
