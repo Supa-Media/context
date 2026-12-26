@@ -1,6 +1,8 @@
+import { linkedSending } from "../linkedCreate";
 import {
   clearDraft,
   clearNote,
+  putOutbox,
   getDraft,
   getListing,
   getNote,
@@ -348,6 +350,31 @@ export function buildOfflineNotesApi({
         }),
         false,
       ),
+    holdLinked: async (save) => {
+      const path = serverPathOf(outboxRef.current, save.path);
+      const pressedAt = find(outboxRef.current, path)?.pressedAt ?? Date.now();
+      linkedSending.add(pressedAt);
+      // With no queue loaded there is nowhere to keep it; the send still carries its press.
+      if (!ready || workspaceId === null || !typing()) return pressedAt;
+      const next = enqueue(outboxRef.current, { path, text: save.text, baseEtag: null, pressedAt, now: Date.now() });
+      commit(next, true);
+      // On the device before it is sent. A store that refuses keeps the queue in memory, as for any save.
+      await putOutbox(store, next).catch(() => {});
+      return pressedAt;
+    },
+    releaseLinked: (pressedAt, how) => {
+      linkedSending.delete(pressedAt);
+      // Another workspace is open now: its queue is on the device, and the next pass there settles it as a repeat.
+      if (outboxRef.current.workspaceId !== workspaceId) return;
+      const held = outboxRef.current.writes.find((write) => write.pressedAt === pressedAt);
+      if (held === undefined) return;
+      if (how === "keep") return commit({ ...outboxRef.current }, true);
+      if (how === "discard") return commit(discard(outboxRef.current, held.path), true);
+      // Landed. Anything asked of the note while it was on the way follows it onto the version it was made at.
+      const behind = opsOf(outboxRef.current).find((op) => op.path === held.path && op.baseEtag === null);
+      const settled = settle(outboxRef.current, held.path);
+      commit(behind === undefined ? settled : rebaseOpIn(settled, behind.id, how.etag), true);
+    },
     // The three below all take work *out* of the queue or change what it will
     // do, so they are written through rather than debounced.
     dropQueued: (path) =>

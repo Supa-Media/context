@@ -145,6 +145,13 @@ export interface OfflineNotes {
   routesThroughQueue: (path: string, folder?: boolean) => boolean;
   /** Whether the queue is holding this name — see `claimedPaths`. */
   claims: (path: string) => boolean;
+  /**
+   * A link's press, written to the queue before it is sent (`linkedCreate.ts`), and left alone by every drain until
+   * `releaseLinked`. Answers the press to send: an earlier one still waiting for this name keeps its own.
+   */
+  holdLinked: (save: { path: string; text: string }) => Promise<number>;
+  /** The send of a held press is over: `landed` and `discard` leave nothing waiting, `keep` sends it again later. */
+  releaseLinked: (pressedAt: number, how: "keep" | "discard" | { etag: string }) => void;
   /** The create waiting for this path, if the note exists only on this device. */
   pendingCreate: (path: string) => PendingWrite | undefined;
   /**

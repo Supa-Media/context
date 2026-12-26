@@ -50,6 +50,7 @@ export function gatewayFirstWriter(deps: {
         path: args.path,
         text: args.text,
         ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
+        ...(args.pressedAt === undefined ? {} : { pressedAt: args.pressedAt }),
         ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),
       });
       if (written !== null) return written as Awaited<ReturnType<WriteNoteAction>>;

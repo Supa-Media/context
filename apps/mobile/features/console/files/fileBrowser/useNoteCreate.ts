@@ -37,6 +37,9 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { RunOperationValues } from "./useRunOperation";
 import type { SavingValues } from "./useSaving";
+import { useFlag } from "../../../flags/useFlag";
+import { LINKED_CREATE_FLAG } from "../../../offline/linkedCreate";
+import { classifyWriteFailure } from "../../../offline/sync";
 
 type NoteCreateDeps =
   & { options: FileBrowserOptions }
@@ -82,6 +85,9 @@ export function useNoteCreate(deps: NoteCreateDeps) {
     options, beginOnlineCreate, drawLocally, openRun, listings, listingsRef, offlineRef, refresh, reportRefreshFailure, run, select,
     setExpanded, setNotice, unsentCreates, workspaceId, workspaceGenerationRef, writeNote, performSave, editor, editorRef,
   } = deps;
+
+  /** A link's new note is kept on the device until it is stored (`offline/linkedCreate.ts`). */
+  const keepLinked = useFlag(LINKED_CREATE_FLAG);
 
   /**
    * The notes made without a name that have not taken one yet.
@@ -139,6 +145,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       const problem = describeNameProblem(name) ?? collision(listings, folder, name);
       if (problem !== null) return setNotice(problem);
       const path = joinPath(folder, name);
+      const linked = keepLinked && opened !== undefined && !isDrawingPath(name) && !isSheetPath(name);
       /*
         Offline, the note is made on the device and opened at once — the core
         of taking notes offline. It is a queued create (`baseEtag: null`), so
@@ -155,7 +162,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
         // action works offline"; `DrawingEditor` draws in it once the editor
         // can load), and an untitled note with an empty title.
         const text = seedFor(name);
-        offlineRef.current.queueSave({ path, text, baseEtag: null });
+        offlineRef.current.queueSave({ path, text, baseEtag: null, ...(linked ? { pressedAt: Date.now() } : {}) });
         setExpanded((current) => (folder === "" ? current : new Set([...current, folder])));
         select(path);
         return;
@@ -193,8 +200,11 @@ export function useNoteCreate(deps: NoteCreateDeps) {
         async () => {
           for (;;) {
             const text = seedFor(current);
+            // A link's press is on the device before it is sent, so leaving now loses nothing.
+            const pressedAt = linked ? await offlineRef.current.holdLinked({ path: at, text }) : undefined;
             try {
-              const result = await writeNote({ workspaceId: workspaceId!, path: at, text });
+              const result = await writeNote({ workspaceId: workspaceId!, path: at, text, ...(pressedAt === undefined ? {} : { pressedAt }) });
+              if (pressedAt !== undefined) offlineRef.current.releaseLinked(pressedAt, { etag: result.etag });
               const accepted = pending.commit();
               announceDid(workspaceId ?? null, { kind: "create", path: at });
               const visibility = listingsRef.current[folder]?.folderDefault ?? "private";
@@ -214,6 +224,11 @@ export function useNoteCreate(deps: NoteCreateDeps) {
               }
               return { touched: [at] };
             } catch (error) {
+              if (pressedAt !== undefined) {
+                // Not answered, or to be sent again: the queue keeps it. Anything the server settled leaves the queue.
+                const { kind } = classifyWriteFailure(toFileError(error));
+                offlineRef.current.releaseLinked(pressedAt, kind === "failed" || kind === "later" ? "keep" : "discard");
+              }
               pending.reject();
               // A refusal from a context we left cannot undo rows or retry
               // names against the next context's listings.
@@ -236,6 +251,11 @@ export function useNoteCreate(deps: NoteCreateDeps) {
                 had not named yet (the owner's team, 2026-10-02).
               */
               if (toFileError(error).code === "FILE_NOT_FOUND") throw cannotAddTo(folder);
+              // This press already made the note: the link means it.
+              if (opened !== undefined && toFileError(error).code === "LINKED_REPEAT") {
+                opened(gone);
+                return { touched: [gone] };
+              }
               // A link's name, taken since the server was asked: that is the note the link means.
               if (opened !== undefined && toFileError(error).code === "CONFLICT") {
                 opened(gone);
@@ -263,7 +283,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
         },
       );
     },
-    [listings, options.canEdit, run, select, workspaceId, writeNote],
+    [keepLinked, listings, options.canEdit, run, select, workspaceId, writeNote],
   );
 
   /** Returns at once: nobody who names a note waits for its write. */

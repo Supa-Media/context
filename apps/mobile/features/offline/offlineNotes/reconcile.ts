@@ -65,6 +65,13 @@ export function reconcile(
       continue;
     }
 
+    const left = report.dropped?.writes.find((one) => one.path === entry.path);
+    // Typed since it was looked at: kept, and the next pass judges the new words.
+    if (left !== undefined && entry.updatedAt <= left.sentUpdatedAt) {
+      result = settle(result, entry.path);
+      continue;
+    }
+
     const after = find(drained, entry.path);
     if (after === undefined) continue;
     result = patch(result, entry.path, {
@@ -108,7 +115,7 @@ function reconcileOps(
   const done = new Map(report.ops.done.map((one) => [one.id, one]));
   const ops: PendingOp[] = [];
   for (const op of opsOf(live)) {
-    if (done.has(op.id)) continue;
+    if (done.has(op.id) || report.dropped?.ops.includes(op.id)) continue;
     const after = findOp(drained, op.id);
     if (after !== undefined) {
       ops.push({

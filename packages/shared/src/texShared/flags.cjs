@@ -205,6 +205,13 @@ const FLAGS = Object.freeze({
     expires: "2027-01-15",
     defaultOn: true,
   },
+  "notes.linked-create": {
+    label: "Keep a link's new note",
+    description: "Pressing a link to a missing note keeps the save on the device until it is stored, so leaving or reloading still makes the note, once. Off by default: a workspace not yet on its object waits instead of saving.",
+    added: "2026-12-26",
+    expires: "2027-01-02",
+    defaultOn: false,
+  },
   "urls.clean-urls": {
     label: "Clean URLs",
     description: "Published sites use /<workspace>/<path> and console notes use /console/<workspace>/<path> with zero percent-encoding and 301 redirects from legacy URLs.",
