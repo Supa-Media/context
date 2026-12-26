@@ -396,3 +396,35 @@ treats everything as private (fail closed) until the object's own rules serve th
 With the flag off, or a workspace not on its object, `authority` without that argument is unchanged. The pushes to the object
 (`rowWatch/drain.ts`, `workspaceObjects.ts`) keep calling `authority`. Rollback: turn the flag off. Before the flag goes
 on for staff, a staff read must compare the binding's rules with the object's for the same session (parity check).
+
+## New managed workspaces start on their object, with backup replay (SUPA-280, 2026-12-26)
+
+The approved SUPA-280 design changes the bucket-first rule for new managed
+workspaces only. It is a design for implementation behind an off-by-default
+flag, not a statement that the behavior has shipped. Existing, custom-bucket
+and shared-layout paths retain their current rules.
+
+A new workspace can open on its one workspace object before its managed R2
+bucket exists. Each accepted mutation is committed to an ordered, per-workspace
+journal before acknowledgement. Provisioning runs in the background and
+retries adopt the existing bucket and key. A leased, idempotent replay advances a
+persisted cursor; after a short pause of new mutations it captures the final
+high-water mark, replays through it and checks parity, including file references,
+before atomically marking the backup current. Failed parity leaves backup pending.
+
+The 24-hour backup clock starts when creation commits on the object. If backup
+is still pending at the deadline, operations is alerted and new mutations that
+have not committed a journal entry receive a retryable unavailable response.
+Already accepted writes can finish, the object remains readable, and saving
+resumes only after replay and parity succeed. The UI retains unsaved edits in
+the current session and explains retry; agent callers get equivalent guidance.
+Files that cannot be durably held before R2 exists remain explicitly pending,
+never falsely saved or silently omitted from export. Bucket-only history is
+explicitly not ready until available. Deletion during provisioning must not
+leave an orphaned bucket or key.
+
+The implementation must prove delayed and failed provisioning, replay ordering,
+concurrent completion, final handoff, recovery, export, encryption and existing
+workspace regressions. Rollout remains off by default and requires its own gate.
+Removing the journal or final parity check risks acknowledging data that never
+reaches the backup; removing the deadline permits indefinite unbacked writes.
