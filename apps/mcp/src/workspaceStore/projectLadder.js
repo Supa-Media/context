@@ -110,12 +110,12 @@ export function projectLadderHere(store) {
     const cards = cardsIn(store);
     // One reader a person for the whole list: making one reads their grants and groups, too much to do for every project.
     const readers = new Map();
+    const people = new Map();
     const readerOf = (bot) => {
-      if (!readers.has(bot)) {
-        const person = principalOf(store.areaRoutines?.bots, bot);
-        readers.set(bot, person === null || !store.commentPings ? () => true : handleReader(store, store.commentPings, person));
-      }
-      return readers.get(bot);
+      if (!people.has(bot)) people.set(bot, principalOf(store.areaRoutines?.bots, bot));
+      const person = people.get(bot);
+      if (!readers.has(person)) readers.set(person, person === null || !store.commentPings ? () => true : handleReader(store, store.commentPings, person));
+      return readers.get(person);
     };
     return projectLadder({
       seats: seatsFromNotes(store.sql),
