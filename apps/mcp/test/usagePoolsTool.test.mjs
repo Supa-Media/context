@@ -1,0 +1,247 @@
+/**
+ * `usage_pools` (`src/tools/usagePools.js`, SUPA-240) through the gateway's own door (`manage`), and what an applied plan
+ * does to a bot's run through the real gate (`usagePools/runnerPlan.js`). Synthetic pools and logins only.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  CONTROL_PLANE_ORIGIN, DESCRIPTOR, GATEWAY_SECRET, PRIVACY_MANIFEST, S3_ENDPOINT,
+  createControlPlaneStub, createD1Backend, createS3Backend, createWorkerCtx, s3Binding, worker,
+} from "./searchProjection/fixtures.mjs";
+import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { saveEnvironmentClaude, saveEnvironmentCodex, restEnvironmentAccount } from "../src/botRunner/environmentSignIns.js";
+import { serveRunnerGate } from "../src/botRunner/gate.js";
+import { applyPlan, USAGE_CHANGES } from "../src/usagePools/actions.js";
+import { USAGE_FLAG } from "../src/usagePools/runnerPlan.js";
+import { USAGE_SHEET_PATH, emptyUsage, readUsageSheet, writeUsageSheet } from "../src/usagePools/sheet.js";
+import { createMemoryStore } from "./gmailSync/fixtures.mjs";
+
+const WS = "workspace1";
+const RESET = new Date(Date.now() + 3 * 86_400_000).toISOString();
+const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
+const TOKENS = { owner: `cat_usage_${"0".repeat(28)}`, member: `cat_usage_m_${"0".repeat(26)}`, unflagged: `cat_usage_u_${"0".repeat(26)}` };
+const textOf = (result) => (result?.content ?? []).map((part) => part.text ?? "").join("\n");
+
+async function setUp() {
+  const s3 = createS3Backend(S3_ENDPOINT);
+  const d1 = createD1Backend();
+  const controlPlane = createControlPlaneStub();
+  const restores = [s3.install(), d1.install(), controlPlane.install()];
+  controlPlane.serveTreesFrom(null, { s3 });
+  controlPlane.addWorkspace("ws_usage", "usage", s3Binding("usage-bucket", { ...DESCRIPTOR, state: "ready" }));
+  const grant = (accessToken, more) => controlPlane.addGrant({
+    accessToken, workspaceId: "ws_usage", role: "owner", scopes: ["context:read", "context:write", "context:private"], clientId: "mcp_client_usage", userId: "user_nora", flags: [USAGE_FLAG], ...more,
+  });
+  await grant(TOKENS.owner);
+  await grant(TOKENS.member, { role: "editor", userId: "user_lin", clientId: "mcp_client_lin" });
+  await grant(TOKENS.unflagged, { flags: [], clientId: "mcp_client_off" });
+  const bucket = s3.bucketFor("usage-bucket");
+  bucket.set("privacy.md", { body: PRIVACY_MANIFEST, etag: "p0" });
+  return {
+    bucket,
+    restore: () => {
+      for (const restore of restores.reverse()) restore();
+      d1.close();
+    },
+  };
+}
+
+const ENV = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+
+async function pools(args, token = TOKENS.owner) {
+  const harness = createWorkerCtx();
+  const response = await worker.fetch(
+    new Request("https://gateway.test/mcp", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "manage", arguments: { action: "usage_pools", args } } }),
+    }),
+    ENV,
+    harness.ctx,
+  );
+  const body = await response.json();
+  await harness.settle();
+  return body.result;
+}
+
+async function ok(args) {
+  const result = await pools(args);
+  assert.ok(!result.isError, textOf(result));
+  return textOf(result);
+}
+
+const sheetIn = (bucket) => bucket.get(USAGE_SHEET_PATH);
+
+test("with the flag off, or from someone who is not an owner, nothing is written", async () => {
+  const { bucket, restore } = await setUp();
+  try {
+    const off = await pools({ op: "kill", on: true }, TOKENS.unflagged);
+    assert.equal(off.isError, true);
+    assert.match(textOf(off), /finance\.usage-pools/);
+    const editor = await pools({ op: "kill", on: true }, TOKENS.member);
+    assert.equal(editor.isError, true);
+    assert.match(textOf(editor), /Finance's/);
+    assert.equal(sheetIn(bucket), undefined);
+  } finally {
+    restore();
+  }
+});
+
+test("pools, ratings and readings are saved, planned and listed through manage", async () => {
+  const { bucket, restore } = await setUp();
+  try {
+    await ok({ op: "set", pool: { id: "claude-main", harness: "claude-code", account: "account-1", models: ["opus"], allowed_bots: ["ledger"] } });
+    await ok({ op: "set", pool: { id: "codex-pro", harness: "codex", account: "account-1", models: ["astra"], allowed_bots: ["ledger"] } });
+    await ok({ op: "rate", bot: "ledger", model: "opus" });
+    await ok({ op: "rate", bot: "ledger", model: "astra" });
+    await ok({ op: "read", pool: "claude-main", window: "week", left_percent: 2, reset_at: RESET, points_per_hour: 1 });
+    await ok({ op: "read", pool: "codex-pro", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 });
+    const { plan, alerts } = JSON.parse((await ok({ op: "plan" })).split("\n")[0]);
+    assert.equal(plan.recommendations[0].choice.poolId, "codex-pro");
+    assert.ok(alerts.some((line) => line.startsWith("claude-main: runs out")));
+    const whatIf = JSON.parse((await ok({ op: "what_if", changes: [{ pool: "codex-pro", window: "week", points_per_hour: 50 }] })).split("\n")[0]);
+    assert.equal(whatIf.scenario.pools.find((each) => each.id === "codex-pro").pace[0].runsOutEarly, true);
+    assert.equal(JSON.parse((await ok({ op: "list" })).split("\n")[0]).pools.length, 2);
+    const { state } = readUsageSheet(sheetIn(bucket).body);
+    assert.deepEqual([state.pools.length, state.ratings.length, state.pools[0].windows[0].pointsPerHour], [2, 2, 1]);
+    // No card ranks a harness for this bot here, so the probe fails and nothing is assigned.
+    const applied = JSON.parse((await ok({ op: "apply" })).split("\n")[0]);
+    assert.deepEqual([applied.applied, applied.skipped[0].bot], [[], "ledger"]);
+  } finally {
+    restore();
+  }
+});
+
+test("a broken sheet is told and never written over", async () => {
+  const { bucket, restore } = await setUp();
+  try {
+    bucket.set(USAGE_SHEET_PATH, { body: "type,id\npool,a,extra\n", etag: "broken" });
+    const result = await pools({ op: "kill", on: true });
+    assert.equal(result.isError, true);
+    assert.equal(sheetIn(bucket).body, "type,id\npool,a,extra\n");
+  } finally {
+    restore();
+  }
+});
+
+/** The pure changes, applied in order to empty state. */
+function changed(steps, state = emptyUsage(), now = Date.now()) {
+  for (const [op, args] of steps) {
+    const next = USAGE_CHANGES[op](state, args, { now });
+    assert.equal(next.error, undefined, next.error);
+    state = next.state;
+  }
+  return state;
+}
+
+test("a rate is measured only from two readings an hour apart before one reset", () => {
+  const first = changed([["set", { pool: { id: "a", harness: "codex", models: ["astra"] } }], ["read", { pool: "a", window: "week", left_percent: 80, reset_at: RESET }]]);
+  assert.equal(first.pools[0].windows[0].pointsPerHour, null);
+  const [window] = changed([["read", { pool: "a", window: "week", left_percent: 76, metered_usd: 92 }]], first, Date.now() + 2 * 3_600_000).pools[0].windows;
+  assert.ok(Math.abs(window.pointsPerHour - 2) < 0.01);
+  assert.equal(window.rateSource, "measured");
+  assert.equal(window.dollarsPerPoint, 23);
+});
+
+test("a failed probe or the kill switch assigns nothing", async () => {
+  const state = changed([
+    ["set", { pool: { id: "a", harness: "codex", models: ["astra"], allowed_bots: ["ledger"] } }],
+    ["rate", { bot: "ledger", model: "astra" }],
+    ["read", { pool: "a", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 }],
+  ]);
+  const at = { now: Date.now(), by: "user_nora" };
+  assert.deepEqual((await applyPlan(state, {}, { ...at, probe: async () => false })).state.assignments, []);
+  assert.deepEqual((await applyPlan({ ...state, kill: true }, {}, { ...at, probe: async () => true })).state.assignments, []);
+  assert.equal((await applyPlan(state, {}, { ...at, probe: async () => true })).state.assignments.length, 1);
+});
+
+/* ------------------------------ through the gate ------------------------------ */
+
+function world() {
+  const store = createMemoryStore();
+  store.encryptionKey = KEYS;
+  store.actor = { userId: "user_nora", workspaceId: WS, name: "@nora" };
+  return store;
+}
+
+const claudeToken = (label) => `sk-ant-oat01-${label}-` + "c".repeat(40);
+const EXP = Math.floor(Date.now() / 1000) + 86400;
+const jwt = (label) => `${[{ alg: "none" }, { exp: EXP, label }].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".")}.synthetic-signature`;
+const chat = (label) => ({ access_token: jwt(label), refresh_token: `rt-${label}-` + "f".repeat(30), account_id: `acct-${label}` });
+const PROPS = { runs_on: "cloudflare", harness: "claude-code", billing: "subscription", model: "claude-sonnet-5-5", environment: "web", fallbacks: ["claude", "codex"] };
+
+async function house() {
+  const store = world();
+  await saveEnvironmentClaude(store, "web", claudeToken("one"));
+  await saveEnvironmentClaude(store, "web", claudeToken("two"));
+  await saveEnvironmentCodex(store, "web", chat("shared"));
+  return store;
+}
+
+async function start(store, { flags = [USAGE_FLAG], body = {} } = {}) {
+  const original = console.log;
+  console.log = () => {};
+  try {
+    const response = await serveRunnerGate(
+      new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", spentUsd: 0, raisedUsd: 0, inject: true, codex: true, ...body }) }),
+      { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid", BOT_RUNNER: { fetch: async (_url, init) => Response.json({ accounts: [{ id: init.headers["ChatGPT-Account-Id"], workspace_backend_origin: "NO_CONSTRAINT", account_routing_override: "NO_CONSTRAINT" }] }) } },
+      {
+        controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_" + "a".repeat(64) } }), botRunEnd: async () => ({ status: "ended" }) },
+        resolve: async () => ({ workspaceId: WS, workspaceSlug: "team", actorUserId: "user_nora", flags, scope: "private" }),
+        openStore: async () => store,
+        attach: () => {},
+        findCard: async () => ({ path: "bots/nora/ledger/about.md", props: PROPS, name: "Ledger", owner: "@nora", mine: true }),
+        bind: async () => ({ ok: true }),
+        callTool: async () => ({ content: [] }),
+        readNote: async (_store, _scope, path) => {
+          const sheet = path === USAGE_SHEET_PATH ? await store.get(path) : null;
+          const body = path === USAGE_SHEET_PATH ? await sheet?.text() : "---\nnetwork: allowlist\nhosts: [registry.npmjs.org]\n---\n";
+          return body === undefined ? { isError: true, content: [] } : { content: [{ type: "text", text: `path: ${path}\n\n${body}` }] };
+        },
+        openSecrets: async () => [],
+        extraSecrets: async () => [],
+        fetcher: async () => new Response("{}", { status: 500 }),
+      },
+    );
+    return (await response.json()).run;
+  } finally {
+    console.log = original;
+  }
+}
+
+async function assigned(store, { harness, account, model }) {
+  const state = changed([
+    ["set", { pool: { id: "chosen", harness, account, models: [model], allowed_bots: ["ledger"] } }],
+    ["rate", { bot: "ledger", model }],
+    ["read", { pool: "chosen", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 }],
+  ]);
+  const applied = await applyPlan(state, {}, { now: Date.now(), by: "user_nora", probe: async () => true });
+  assert.equal(applied.state.assignments.length, 1);
+  await store.put(USAGE_SHEET_PATH, writeUsageSheet(applied.state));
+}
+
+test("an applied plan starts the bot on its harness, model and account; flag off or kill leaves the card's", async () => {
+  const store = await house();
+  const carded = await start(store);
+  await assigned(store, { harness: "codex", account: "account-1", model: "gpt-planned" });
+  const planned = await start(store);
+  assert.deepEqual([planned.step, planned.model, planned.fallback], ["codex/account-1", "gpt-planned", true]);
+  const off = await start(store, { flags: [] });
+  assert.deepEqual([off.step, off.model], [carded.step, "claude-sonnet-5-5"]);
+  const { state } = readUsageSheet(await (await store.get(USAGE_SHEET_PATH)).text());
+  await store.put(USAGE_SHEET_PATH, writeUsageSheet({ ...state, kill: true }));
+  const killed = await start(store);
+  assert.deepEqual([killed.step, killed.model], [carded.step, "claude-sonnet-5-5"]);
+});
+
+test("a resting or capped assignment fails over down the card's own chain", async () => {
+  const store = await house();
+  await assigned(store, { harness: "claude-code", account: "account-2", model: "claude-planned" });
+  const first = await start(store);
+  assert.deepEqual([first.step, first.model, first.fallback], ["claude-code/account-2", "claude-planned", undefined]);
+  assert.equal((await start(store, { body: { resting: ["claude-code/account-2"] } })).step, "claude-code/account-1");
+  await restEnvironmentAccount(store, "web", "claude-code", "account-2");
+  assert.equal((await start(store)).step, "claude-code/account-1");
+  // A refresh keeps the sign-in the run started on, whatever the plan now says.
+  assert.equal((await start(store, { body: { step: "codex/account-1" } })).step, "codex/account-1");
+});

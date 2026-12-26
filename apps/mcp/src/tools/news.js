@@ -232,6 +232,13 @@ export const TOOL_NEWS = Object.freeze([
       "less when they are large) and names how many are left: call it again until none are.",
   },
   {
+    date: "2026-12-26",
+    newTool: true,
+    text:
+      "manage action usage_pools (behind the finance.usage-pools flag; args { op: \"list\" | \"plan\" | \"what_if\" | \"set\" | \"read\" | \"rate\" | \"apply\" | \"kill\" }) keeps the company's AI plans, " +
+      "suggests which plan each bot should run on and applies it to the bot's next run. Changes are Finance's.",
+  },
+  {
     date: "2026-12-05",
     newTool: true,
     text:
