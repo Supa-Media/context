@@ -9,8 +9,9 @@ import { useReachability } from "../offline/reachability";
 import { formatActivity, recentActivity } from "../observability/activity";
 import { FeedbackForm, type ShotState } from "./FeedbackForm";
 import { bytesToBase64, newClientReportId, type FeedbackDraft } from "./model";
-import { discard, enqueue, submit, type SubmitOutcome } from "./queue";
+import { discard, submit, type SubmitOutcome } from "./queue";
 import { captureScreen } from "./screenshot";
+import { feedbackAccount } from "./transport";
 import type { OpenReport } from "./request";
 
 /**
@@ -40,6 +41,8 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
   const online = useReachability() !== "offline";
 
   const [clientReportId] = useState(newClientReportId);
+  // The account the report was opened in, kept with it wherever it waits.
+  const [account, setAccount] = useState(feedbackAccount);
   // The log as it stood when the report opened: what "See it" shows is what goes.
   const [activity] = useState(() => formatActivity(recentActivity()));
   const [message, setMessage] = useState("");
@@ -70,10 +73,11 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
     });
   };
 
-  const draft = (): FeedbackDraft => {
+  const draft = (writtenIn: string | null): FeedbackDraft => {
     const picture = shot.kind === "ready" && includeShot ? (shot.showingText && shot.shown ? shot.shown : shot.masked) : null;
     return {
       clientReportId,
+      account: writtenIn ?? undefined,
       writerId: currentAccount() ?? undefined,
       message: message.trim(),
       source: report.source,
@@ -87,12 +91,17 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
 
   const send = () => {
     setPhase({ kind: "sending" });
-    void submit(draft(), { online }).then(setPhase, () => setPhase({ kind: "failed" }));
+    // Not known yet as it opened: the first send settles it, and Try again keeps it.
+    const writtenIn = account ?? feedbackAccount();
+    setAccount(writtenIn);
+    void submit(draft(writtenIn), { online }).then(setPhase, () => setPhase({ kind: "failed", saved: false }));
   };
 
   const editing = phase.kind === "editing" || phase.kind === "sending";
-  // A tap outside never throws away words somebody typed.
-  const dismissable = !editing || (message.trim() === "" && phase.kind === "editing");
+  // A tap outside never throws away words somebody typed, nor a report this device could not keep.
+  const dismissable = editing
+    ? message.trim() === "" && phase.kind === "editing"
+    : phase.kind !== "failed" || phase.saved;
 
   return (
     <Dialog
@@ -101,7 +110,7 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
           ? report.errorEventId === undefined
             ? "Send feedback"
             : "Report this problem"
-          : OUTCOME_COPY[phase.kind].title
+          : outcomeCopy(phase).title
       }
       onClose={onClose}
       dismissable={dismissable}
@@ -131,11 +140,8 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
             phase={phase}
             onDone={onClose}
             onRetry={send}
-            onLater={() => {
-              void enqueue(draft()).then(onClose);
-            }}
             onDelete={() => {
-              void discard(clientReportId).then(onClose);
+              void discard(clientReportId).then(onClose, onClose);
             }}
           />
         )}
@@ -148,38 +154,41 @@ function Outcome({
   phase,
   onDone,
   onRetry,
-  onLater,
   onDelete,
 }: {
   phase: SubmitOutcome;
   onDone: () => void;
   onRetry: () => void;
-  onLater: () => void;
   onDelete: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const copy = OUTCOME_COPY[phase.kind];
+  const copy = outcomeCopy(phase);
+  const failed = phase.kind === "failed";
+  const kept = phase.kind === "offline" || (phase.kind === "failed" && phase.saved);
   return (
     <View style={styles.outcome} testID={`feedback-${phase.kind}`}>
-      <Text variant="paneSub" style={phase.kind === "failed" || phase.kind === "rejected" ? styles.problem : null}>
+      <Text variant="paneSub" style={failed || phase.kind === "rejected" ? styles.problem : null}>
         {phase.kind === "sent"
           ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`
           : copy.body}
       </Text>
       <DialogActions>
-        {phase.kind === "failed" ? (
-          <>
-            <Button label="Send later" variant="dialog" onPress={onLater} testID="feedback-later" />
-            <Button label="Try again" variant="dialogPrimary" onPress={onRetry} testID="feedback-retry" />
-          </>
-        ) : phase.kind === "offline" ? (
-          <>
-            <Button label="Delete report" variant="dialog" onPress={onDelete} testID="feedback-delete" />
-            <Button label="Keep and close" variant="dialogPrimary" onPress={onDone} testID="feedback-keep" />
-          </>
-        ) : (
+        {/* Direct children, not a fragment: DialogActions counts them to stack three on a phone. */}
+        {failed || kept ? (
+          <Button label="Delete report" variant="dialog" onPress={onDelete} testID="feedback-delete" />
+        ) : null}
+        {kept ? (
+          <Button
+            label="Keep and close"
+            variant={failed ? "dialog" : "dialogPrimary"}
+            onPress={onDone}
+            testID="feedback-keep"
+          />
+        ) : null}
+        {failed ? <Button label="Try again" variant="dialogPrimary" onPress={onRetry} testID="feedback-retry" /> : null}
+        {!failed && !kept ? (
           <Button label="Done" variant="dialogPrimary" onPress={onDone} testID="feedback-done" />
-        )}
+        ) : null}
       </DialogActions>
     </View>
   );
@@ -199,8 +208,21 @@ export const OUTCOME_COPY: Record<SubmitOutcome["kind"], { title: string; body: 
     title: "Couldn't send this report",
     body: "Something in it wasn't in a shape Context accepts, so nothing was sent.",
   },
-  failed: { title: "Couldn't send", body: "Context didn't answer. Your report is still here." },
+  failed: {
+    title: "Couldn't send yet",
+    body: "Your report is saved on this device. We'll keep trying to send it.",
+  },
 };
+
+/** A failed report this device had no room for: only this dialog still holds it. */
+const NOT_SAVED = {
+  title: "Couldn't send",
+  body: "This device couldn't save your report either. Keep this open and try again.",
+};
+
+function outcomeCopy(phase: SubmitOutcome): { title: string; body: string } {
+  return phase.kind === "failed" && !phase.saved ? NOT_SAVED : OUTCOME_COPY[phase.kind];
+}
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({

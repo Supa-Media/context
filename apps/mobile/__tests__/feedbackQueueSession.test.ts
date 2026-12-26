@@ -161,7 +161,7 @@ describe("signing out with reports waiting", () => {
   test("offline, the clear made when the session ends covers what came in between", async () => {
     const { queue, signOut } = openTab();
     await signOut.forgetReports();
-    await queue.submit(report("a"), { online: false });
+    await queue.submit(report("a", { account: "account-a" }), { online: false });
     expect(await queue.queuedCount()).toBe(1);
     await signOut.forgetReports();
     await queue.drainQueue();
