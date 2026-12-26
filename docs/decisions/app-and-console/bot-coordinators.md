@@ -122,6 +122,10 @@ project had to wait for its end or go to somebody new, who read the project from
   other files, or something that can't wait. A person's message, an urgent row and a QA, UX or
   live check are never moved: the first two can't wait, and who did the work can't check it.
 - **Something new in a row a thread has is shown at once** (`news`), where it used to stay hidden until the thread ended.
+- **Small asks started one by one share a thread.** In the first four hours of the rules above, 3 in 5 helpers still did a
+  single ask, and 1 in 4 did one and was over within 2 minutes. A bot that starts a small thread on mail or a comment about no
+  project now has it given, with its brief, to a small one that started less than 5 minutes ago, up to 5 asks. The same
+  list of reasons keeps one apart.
 - **What a bot leaves is batched as well**: a project's rows go to its thread, and mail about no project three to a
   thread. Three, because nobody has read how big each is; at five, bots with free helpers finished later in the simulator.
 
