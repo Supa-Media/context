@@ -669,6 +669,7 @@ test/orgLive.test.mjs
 test/owedInbox.test.mjs
 test/obligationFollowUps.test.mjs
 test/botHandover.test.mjs
+test/handoverToldAfter.test.mjs
 test/siteOn.test.mjs
 test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
@@ -855,3 +856,4 @@ test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
 test/loginCodex.test.mjs
 test/loginGithub.test.mjs
+test/searchSplitFoundation.test.mjs

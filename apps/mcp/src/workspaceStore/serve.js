@@ -43,6 +43,7 @@ import { withOpen } from "./sessionOpen.js";
 import { treeRows } from "./treeRows.js";
 import { absentHere, plainUnderHomes, texHomeOwner } from "./lookupMiss.js";
 import { namesTaken } from "./namesTaken.js";
+import { isSearchSplitOp, serveSearchSplit } from "./serveSearchSplit.js";
 import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
@@ -50,7 +51,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { pathLookup } from "./metricsLookup.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { serveBotCheck, withArrival } from "./serveBotCheck.js";
+import { serveBotCheck, withArrival, serveBotsTold } from "./serveBotCheck.js";
 import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 import { positionHistory } from "./positionMail.js";
@@ -381,6 +382,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
     }
+    if (op === "ws.bots.told") return Response.json(serveBotsTold(store, rows.home() === HOMES.OBJECT, fields));
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
       if (store.areaRoutines?.bots === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -471,6 +473,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const bugs = store.bugRoutes;
       return Response.json(op === "ws.bugs.route" ? bugs.plan(fields) : op === "ws.bugs.failed" ? bugs.failed(fields) : bugs.holder(fields));
     }
+    // The search split's outbox, resync listing, read-back and access judge (SUPA-461, `serveSearchSplit.js`).
+    if (isSearchSplitOp(op)) return await serveSearchSplit(store, op, fields, rows, { settledAnswer, judge: () => judgeFor(rows, fields, store.members ?? null, store.access ?? null) });
     switch (op) {
       case "ws.read": {
         const behind = await waitForMarks(store.marks ?? null);

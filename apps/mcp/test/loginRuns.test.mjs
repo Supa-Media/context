@@ -136,6 +136,23 @@ test("the person takes their yes back: nothing starts, and a run that has logins
   assert.equal(askOfBody({ op: "logins-withdraw", bot: "ledger", version: status.version }), null);
 });
 
+test("the yes is taken back while the workspace's cards can't be read, and nothing else runs on an unread card", async () => {
+  const sent = [];
+  const stub = { fetch: async (...args) => (sent.push(args), Response.json({ ok: true })) };
+  const env = { WORKSPACE_STORE: { idFromName: (name) => name, get: () => stub } };
+  const down = async () => { throw new Error("the listing failed"); };
+  const store = { actor: { userId: "user_nora", workspaceId: "ws_team", name: "@nora" }, treeEntries: down, list: down };
+  const session = { actorUserId: "user_nora", actorClientId: "context_console", workspaceId: "ws_team", scopes: ["context:read", "context:write"], scope: "team", flags: FLAGS };
+  const ask = (op, over = {}) => runAct({ op, bot: "ledger" }, store, { ...session, ...over }, env, { consoleDoor: true });
+  assert.deepEqual(await ask("logins-withdraw"), [{ ok: true }, 200]);
+  assert.equal(sent.length, 1);
+  assert.equal((await ask("logins-withdraw", { actorClientId: "some_app" }))[1], 409);
+  // Nor does a sign-in that may only read.
+  assert.equal((await ask("logins-withdraw", { scopes: ["context:read"] }))[1], 403);
+  for (const op of ["logins-status", "logins-approve"]) assert.equal((await ask(op))[1], 409, op);
+  assert.equal(sent.length, 1);
+});
+
 test("the approval says when it was given and which note changed since, and never names a colleague's login", async () => {
   const w = await loginWorld();
   const status = async () => (await w.app({ op: "logins-status" }))[0];

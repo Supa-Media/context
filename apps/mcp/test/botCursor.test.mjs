@@ -178,7 +178,7 @@ test("the answer ends with the cursor, adds what it missed, and passes the hold 
   const asked = [];
   const store = orientStore(async (bot, options) => (asked.push({ bot, ...options }), { items: [], previousAt: T0, cursor: 9, missed: { lines: [{ note: KIM, kind: "mail", from: "kim", at: T0, state: "dropped" }], more: 2 } }));
   const out = text(await botCheckAnswer(store, "Finance", null, T0 + MIN, bound, { wait: "30", cursor: "4" }));
-  assert.deepEqual(asked, [{ bot: "finance", after: 4, waitMs: 30000, fullAfterMs: FULL_AFTER_MS }]);
+  assert.deepEqual(asked, [{ bot: "finance", after: 4, waitMs: 30000, fullAfterMs: FULL_AFTER_MS, keepNotices: true }]);
   assert.match(out, /^Nothing waiting for Finance now\./);
   assert.match(out, /Since your cursor, no longer waiting \(the newest 1; 2 more before them\):/);
   assert.match(out, /- ask from kim, 2026-12-06T05:00:00Z, dropped from your queue unanswered \(open it\): areas\/ops\/mail\/kim\.md/);

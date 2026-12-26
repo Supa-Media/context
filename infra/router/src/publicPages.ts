@@ -186,7 +186,7 @@ export const MCP_PAGE_MARKDOWN = `# ${MCP_PAGE_TITLE}
 - Transport: Streamable HTTP
 - Auth: OAuth (no API key)
 
-Guides: [Set up Context in Claude](${ORIGIN}/claude), [Set up Context in Grok Bot](${ORIGIN}/agents), [Shared AI memory](${ORIGIN}${SHARED_MEMORY_PATH}), [Connect every AI tool you use](${ORIGIN}/guides/mcp-configuration), and [Stop re-explaining your project](${ORIGIN}/guides/zero-curation).
+Guides: [Set up Context in Claude](${ORIGIN}/claude), [Set up Context in Grok Bot](${ORIGIN}/agents), [Shared AI memory](${ORIGIN}${SHARED_MEMORY_PATH}), [Share notes between Claude Code and other AI tools](${ORIGIN}/guides/claude-code), [Connect every AI tool you use](${ORIGIN}/guides/mcp-configuration), and [Stop re-explaining your project](${ORIGIN}/guides/zero-curation).
 
 ## What this is
 

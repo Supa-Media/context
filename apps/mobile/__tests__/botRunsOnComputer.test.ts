@@ -90,7 +90,7 @@ describe("which computers are offered", () => {
     expect(computerRefusal(COMPUTERS[0]!, true)).toBeNull();
     expect(computerRefusal(COMPUTERS[0]!, false)).toBe("Not lent to bots");
     expect(computerRefusal({ ...COMPUTERS[0]!, mine: false }, true)).toBe("Not lent to bots");
-    expect(computerRefusal({ ...COMPUTERS[1]!, canBots: false }, true)).toBe("Needs an update");
+    expect(computerRefusal({ ...COMPUTERS[1]!, canBots: false }, true)).toBe("Not set up for bots");
   });
 
   test("Add a bot offers a computer only to someone with one that takes their bots", () => {

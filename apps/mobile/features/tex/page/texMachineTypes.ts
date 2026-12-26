@@ -129,6 +129,8 @@ export interface Machine {
   canAway: boolean;
   /** Its runner can run a bot. */
   canBots: boolean;
+  /** Only for its owner's bots, so they may bring their repositories and logins (computers.md, "A server only for your bots"). */
+  dedicated?: boolean;
   /** The reader's own computer, not one they run as the workspace's owner. Absent reads as theirs. */
   mine?: boolean;
 }
@@ -198,6 +200,7 @@ export interface MachineValues {
   name?: string;
   when?: MachineWhen;
   bots?: MachineBots;
+  dedicated?: boolean;
 }
 
 export interface MachineChatValues {

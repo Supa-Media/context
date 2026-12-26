@@ -281,10 +281,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
   let card = await runnerCard(store, ask.bot).catch(() => undefined);
   if (card === null && ask.bot === "tex" && isEnvironmentSignInAsk(ask)) card = await personPlace(store, session).catch(() => undefined);
-  if (card === undefined) {
+  // Taking a bot's logins back needs no card: it ends only the asking person's own yes, so an unread one never keeps it.
+  if (card === undefined && ask.op !== "logins-withdraw") {
     log({ op: ask.op, workspaceId, bot: ask.bot, refused: "card_unread" });
     return refused(BUSY);
   }
+  card ??= null;
   if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;

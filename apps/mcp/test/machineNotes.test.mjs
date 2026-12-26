@@ -337,6 +337,11 @@ test("Tex sets when bots may use their computer and whose, as its own owner", as
   assert.equal(w.machines.get("mch_1").bots, "mine");
   // The note follows an agent's change as it does the panel's.
   assert.match(notes.files.get("computers/studio-mac.md"), /^bots: mine$/m);
+  // Told what to do only on a computer that isn't set up for bots.
+  assert.doesNotMatch(set.said, /set up for bots/);
+  await w.connect(machine, { hello: { facts: { ...FACTS, whenRule: true } } });
+  const notYet = await run(ownTexts(), "let my bots use my computer", { do: "bots", bots: "mine" });
+  assert.match(notYet.said, /isn't set up for bots yet: the command under Add a computer, in the Computers panel, does that\.$/);
   // One of the two alone, and a word that is not one of them.
   assert.equal((await run(ownTexts(), "every bot here can use my computer", { do: "bots", bots: "workspace" })).error, false);
   assert.equal(w.machines.get("mch_1").bots, "workspace");
