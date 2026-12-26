@@ -65,12 +65,15 @@ function readerOf(store, raw, path, now = Date.now()) {
     lastCheck,
     // This object hands it each message (`botRunner/deliver.js` `texFirst`), so it keeps no check-in to be late for.
     runtime,
-    ...((runtime === "tex" || runtime === "context") && cardIsPrivate(store, card.path) ? { cardPrivate: true } : {}),
+    ...((runtime === "tex" || runtime === "context") && cardIsPrivate(store, card.path) ? { cardPrivate: true, ...(inItsOwnFolder(card.path, owner, mail) ? { ownFolder: true } : {}) } : {}),
     checksEvery: minutes,
     presence: presence.state,
     ...(typeof owner === "string" ? { owner } : {}),
   };
 }
+
+/** Whether a card is where its bot's own runs read it though it is private (`session.js` `ownFolderNames`), in a personal workspace. */
+const inItsOwnFolder = (path, owner, mail) => path === `bots/${String(owner ?? "").replace(/^@/, "").toLowerCase()}/${mail}/about.md`;
 
 /** `ws.mail.readers` for a note the asking reader may see (`note`, from `mailOps.js` `visibleNote`), or `found: false`. */
 export function readersOf(store, note, names, now = Date.now()) {
