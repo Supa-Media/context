@@ -29,7 +29,7 @@ function answer(text: string, etag = "c2.doc-1.r2"): CollaborationResponse {
   return { documentId: "doc-1", update: server.snapshot(), text, etag };
 }
 
-type Body = { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string } };
+type Body = { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } };
 
 function setup(request: (body: Body) => Promise<CollaborationResponse>, more: { store?: KeyValueStore; online?: () => boolean; initialEtag?: string | null; legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null }; canWrite?: () => boolean } = {}) {
   const store = more.store ?? memoryStore();
@@ -111,7 +111,7 @@ describe("offline drafts of a shared note", () => {
     online = true;
     draft.controller.repairForHook();
     await tick();
-    expect(bodies).toEqual([{ path: "notes/a.md", replacement: { expectedEtag: BASE, text: "hello world" } }]);
+    expect(bodies).toEqual([{ path: "notes/a.md", replacement: { expectedEtag: BASE, text: "hello world", unseen: true } }]);
     expect(draft.controller.state.ready).toBe(true);
     expect(draft.controller.state.drafting).toBe(false);
     expect(draft.controller.state.recovery).toBeUndefined();
@@ -143,8 +143,8 @@ describe("offline drafts of a shared note", () => {
     release!();
     await tick();
     expect(bodies.map((body) => body.replacement)).toEqual([
-      { expectedEtag: BASE, text: "hello world" },
-      { expectedEtag: "c2.doc-1.r2", text: "hello world, again" },
+      { expectedEtag: BASE, text: "hello world", unseen: true },
+      { expectedEtag: "c2.doc-1.r2", text: "hello world, again", unseen: true },
     ]);
     expect(draft.controller.state.ready).toBe(true);
     expect(draft.controller.state.text).toBe("hello world, again");
@@ -166,7 +166,7 @@ describe("offline drafts of a shared note", () => {
     online = true;
     draft.controller.repairForHook();
     await tick();
-    expect(bodies[0]?.replacement).toEqual({ expectedEtag: "c2.doc-1.r5", text: "hello again!" });
+    expect(bodies[0]?.replacement).toEqual({ expectedEtag: "c2.doc-1.r5", text: "hello again!", unseen: true });
     draft.controller.stop();
   });
 
@@ -199,7 +199,7 @@ describe("offline drafts of a shared note", () => {
     slow.controller.changeForHook("hello there");
     release!();
     await tick();
-    expect(bodies[1]).toEqual({ path: "notes/a.md", replacement: { expectedEtag: BASE, text: "hello there" } });
+    expect(bodies[1]).toEqual({ path: "notes/a.md", replacement: { expectedEtag: BASE, text: "hello there", unseen: true } });
     expect(slow.controller.state.ready).toBe(true);
     expect(slow.controller.state.text).toBe("hello there");
     slow.controller.stop();
