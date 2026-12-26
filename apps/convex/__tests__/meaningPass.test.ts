@@ -17,6 +17,7 @@
  *   the listing's sizes not handed to the pass              → "re-embeds the notes the listing says are big…" fails
  *   the census keyed by path instead of note id             → "a renamed note is re-pathed from its stored vectors…" fails
  *   one pass to a listing, or the first pass's counts alone → "until nothing is left…" fails
+ *   the rules read once for a whole run                    → "rules changed during a run…" fails
  *   no end to a run but its last note                      → "until its time is up…" fails
  */
 
@@ -26,7 +27,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET } from "../functions/lib/d1";
 import { MEANING_CENSUS_MS, projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
 import { effectiveVisibility, PRIVACY_KEY } from "../functions/lib/privacy";
-import { loadPrivacyState } from "../functions/lib/fileOps/privacyState";
+import { loadPrivacyState, type PrivacyState } from "../functions/lib/fileOps/privacyState";
 import type { FileStore } from "../functions/lib/fileOps";
 import { meaningTierFor } from "../../mcp/src/search/meaning/project.js";
 import { MEANING_STATE_KEY } from "../../mcp/src/search/meaning/catchup.js";
@@ -288,7 +289,8 @@ describe("the census is a listing, not the bucket's search index", () => {
 
 describe("one listing serves a run of passes", () => {
   // After a big move on 2026-12-26 a chain of passes listed one workspace's every file once for each 100 notes.
-  async function run(clock: () => number, embed = async (texts: string[]) => texts.map(() => new Array(DIMENSIONS).fill(0.5))) {
+  const plain = async (texts: string[]) => texts.map(() => new Array(DIMENSIONS).fill(0.5));
+  async function run(clock: () => number, embed = plain, rules?: () => Promise<PrivacyState>) {
     const store = memoryStore() as MemoryStore & FileStore;
     seedNotes((key, body) => store.seed(key, body), 20);
     const { treeListing } = store as unknown as { treeListing: FileStore };
@@ -301,9 +303,18 @@ describe("one listing serves a run of passes", () => {
         return await treeListing.list(options);
       } },
     });
-    const client = { upsert: async (vectors: unknown[]) => vectors.length, deleteByIds: async (ids: string[]) => ids.length, existingIds: async () => new Set<string>(), getByIds: async () => [] };
-    const pass = await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock });
-    return { pass, listings };
+    const tiers: string[] = [];
+    const client = {
+      upsert: async (vectors: unknown[]) => {
+        tiers.push(...(vectors as { metadata: { tier: string } }[]).map((vector) => vector.metadata.tier));
+        return vectors.length;
+      },
+      deleteByIds: async (ids: string[]) => ids.length,
+      existingIds: async () => new Set<string>(),
+      getByIds: async () => [],
+    };
+    const pass = await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock, ...(rules ? { rules } : {}) });
+    return { pass, listings, tiers };
   }
 
   test("until nothing is left, counting what every pass did", async () => {
@@ -312,10 +323,27 @@ describe("one listing serves a run of passes", () => {
     expect(listings).toBe(1);
   });
 
-  test("until its time is up, and the next link of the chain lists again", async () => {
+  test("until its time is up, leaving the rest to the next link of the chain", async () => {
     let at = 0;
     const { pass } = await run(() => (at += MEANING_CENSUS_MS / 2));
     expect(pass).toMatchObject({ embedded: 10, ready: false, moved: true, notesPending: 12 });
+  });
+
+  const projects = (vis: "team" | "private"): PrivacyState => ({ rules: [{ prefix: "1-projects", vis }], overrides: new Map(), text: null, etag: "r", invalid: false });
+
+  test("rules changed during a run are the ones its next pass writes by", async () => {
+    let reads = 0;
+    const { tiers } = await run(() => 0, plain, async () => projects((reads += 1) === 1 ? "team" : "private"));
+    expect(tiers).toEqual([...new Array(5).fill("team"), ...new Array(17).fill("private")]);
+  });
+
+  test("rules that cannot be read again end the run with what it did", async () => {
+    let reads = 0;
+    const { pass } = await run(() => 0, plain, async () => {
+      if ((reads += 1) > 1) throw new Error("away");
+      return projects("team");
+    });
+    expect(pass).toMatchObject({ embedded: 5, moved: true, ready: false, failure: null, notesPending: 17 });
   });
 
   test("a failure ends the run with what the passes before it did", async () => {
