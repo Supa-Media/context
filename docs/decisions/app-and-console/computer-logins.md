@@ -32,6 +32,8 @@ It stays off until Bug Basher has passed it in writing.
   ones too, while the environment note is word for word what they approved. A laptop, and a colleague's server, still ask
   for each bot. What it gives up was said on the card: their bots and connected AIs save as them, so a card one of those
   changes runs there without being seen.
+- **Environments approved this way are one circle.** A bot of theirs may change its card from one to another, as it may add a
+  bot to either, so approve only environments whose bots may reach each other's logins. One not approved this way still asks.
 - **It stops at a card anybody else had a hand in.** The workspace object keeps, for every note, who saved it
   (`workspaceStore/noteSavers.js`), as each write lands. A save counts as the person's own only from an AI client or a bot
   they connected (`store/ownSave.js`). A save from the app doesn't count, even theirs: two people typing in one open note

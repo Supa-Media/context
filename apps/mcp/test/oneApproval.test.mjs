@@ -122,6 +122,21 @@ test("a changed environment covers nobody until it is approved again", async () 
   assert.equal(await w.starts(w.scout), "loginApproval");
 });
 
+test("environments approved for all of a person's bots are one circle: a card may go from one to another, and to no other", async () => {
+  const w = await office();
+  const toDev = () => {
+    w.notes[SCOUT] = w.notes[SCOUT].replace("environment: prod", "environment: dev");
+    w.save(SCOUT, NORA);
+  };
+  w.notes[PROD.replace("prod.md", "dev.md")] = w.notes[PROD];
+  toDev();
+  assert.equal(await w.starts(w.scout), "loginApproval", "nobody approved dev");
+  // Pressed for dev on another bot's page: what that press said is "all your bots that use dev, and any you add later".
+  w.notes[CARD] = w.notes[CARD].replace("environment: prod", "environment: dev");
+  assert.deepEqual(await w.press(), [{ ok: true }, 200]);
+  assert.equal(await w.starts(w.scout), "starts");
+});
+
 test("words saved after the person was shown the card are not settled by the press", async () => {
   const w = await office({ approved: false });
   w.edit(CARD, ADE);
