@@ -18,10 +18,9 @@ import { restEnvironmentAccount, saveEnvironmentClaude, saveEnvironmentCodex } f
 import { texBotAction } from "../src/tools/texBot.js";
 import { machinesForBot } from "../src/workspaceStore/machines.js";
 import { FACTS, machineWorld } from "./machineWorld.mjs";
-import { card, FLAGS, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
+import { ANYONE, card, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
 
 const NODE_FACTS = { ...FACTS, whenRule: true, botRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true };
-const ON = FLAGS;
 const TOKEN = `synthetic-${"x".repeat(40)}`;
 function jwt(label) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -44,7 +43,7 @@ async function setup({ lines = {}, environment = null, computers = {}, signedIn 
   }
   const asked = [];
   const deps = { listVault: async () => [], callWorkspace: async (_env, workspaceId, op, fields) => (asked.push([workspaceId, op, fields]), await m.call(op, fields)) };
-  const ask = async (session = runOf("ledger", { flags: ON }), more = {}, name = "@nora") => await texBotAction(w.as(session, name), session, { op: "runners", bot: "ledger" }, { env: ENV, controlPlane: {}, ...more.door }, { ...deps, ...more.deps });
+  const ask = async (session = runOf("ledger"), more = {}, name = "@nora") => await texBotAction(w.as(session, name), session, { op: "runners", bot: "ledger" }, { env: ENV, controlPlane: {}, ...more.door }, { ...deps, ...more.deps });
   if (signedIn) assert.equal((await saveEnvironmentClaude(w.as(sessionOf()), "web", TOKEN)).ok, true);
   return { w, m, asked, deps, ask, runners: async (...args) => (await ask(...args)).structuredContent.runners };
 }
@@ -79,11 +78,11 @@ test("an environment with no sign-in has no tool, one resting is closed for now,
 });
 
 test("a bot's box is closed to Tex for any card but one on Tex with our own models, and names only the tools its card gives it", async () => {
-  const box = async (lines, flags = ON) => byId(await (await setup({ lines, environment: environmentNote(), signedIn: true })).runners(runOf("ledger", { flags }))).environment;
+  const box = async (lines, over = {}) => byId(await (await setup({ lines, environment: environmentNote(), signedIn: true })).runners(runOf("ledger", over))).environment;
   assert.equal((await box({})).closed, null);
   for (const lines of [{ harness: "claude-code" }, { harness: "codex", billing: "subscription" }, COMPUTER, { only_my_computers: "on" }]) assert.equal((await box(lines)).closed, "off", JSON.stringify(lines));
   // Our cloud's box is for our own bots: anyone else's helpers run on a computer of their own.
-  assert.equal((await box({}, ON.filter((flag) => flag !== "bots.helpers-box"))).closed, "off");
+  assert.equal((await box({}, { workspaces: ANYONE })).closed, "off");
   // Codex signed in beside Claude Code: named only where the card falls back to it.
   const both = async (lines) => {
     const s = await setup({ lines, environment: environmentNote(), signedIn: true });
@@ -180,12 +179,12 @@ test("a computer nobody lent to the bot is not there, and a colleague's only whe
 
 test("only the bot's person and its own run may ask", async () => {
   const s = await setup({ lines: COMPUTER, computers: { mac_a: {} } });
-  assert.equal((await s.runners(sessionOf({ flags: ON }))).length, 2);
-  for (const session of [runOf("money", { flags: ON }), runOf("ledger", { flags: ON, helper: { name: "Helper" } }), sessionOf({ flags: ON, texChatId: "chat1" }), sessionOf({ flags: ON, actorClientId: "context_console" })]) {
+  assert.equal((await s.runners(sessionOf())).length, 2);
+  for (const session of [runOf("money"), runOf("ledger", { helper: { name: "Helper" } }), sessionOf({ texChatId: "chat1" }), sessionOf({ actorClientId: "context_console" })]) {
     const refused = await s.ask(session);
     assert.deepEqual([refused.isError, refused.structuredContent], [true, undefined]);
   }
-  const kim = sessionOf({ flags: ON, actorUserId: KIM });
+  const kim = sessionOf({ actorUserId: KIM });
   assert.equal((await s.ask(kim, {}, "@kim")).structuredContent.why, "no such bot");
 });
 

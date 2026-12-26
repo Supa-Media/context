@@ -50,6 +50,33 @@ describe("the chat homes census", () => {
     expect(JSON.stringify(answer)).not.toMatch(/eeee|tex\/groups|@/);
   });
 
+  test("counts the chats that borrow a computer, and those where lending still works for somebody", async () => {
+    const w = await pinnedWorld();
+    const people = await Promise.all(["ada", "bo", "gone"].map((name) => createUser(w.t, `${name}@example.invalid`)));
+    const [ada, bo, gone] = people as [(typeof people)[number], (typeof people)[number], (typeof people)[number]];
+    const home = await createWorkspace(w.t, ada, "ada", { kind: "personal" });
+    const lend = async (letter: string, homeUsers: typeof people, ownerId: typeof ada, status: "active" | "revoked" = "active") =>
+      await w.t.run(async (ctx) => {
+        const groupKey = letter.repeat(64);
+        await ctx.db.insert("textGroups", { groupKey, homeUsers, lastSeenAt: 1 });
+        const machineId = await ctx.db.insert("texMachines", { workspaceId: home, ownerId, name: "a-laptop", os: "macos", publicKey: "A".repeat(43), hashedGrant: letter.repeat(64), status, createdAt: 1 });
+        await ctx.db.insert("texMachineChats", { groupKey, machineId, workspaceId: home, ownerId, createdAt: 1 });
+      });
+    await lend("a", [ada, bo], ada);
+    await lend("b", [ada, bo], bo);
+    // Lent by somebody who left the chat, and one that was disconnected: neither is borrowed.
+    await lend("c", [ada, bo], gone);
+    await lend("d", [ada, bo], ada, "revoked");
+    const said = async () => (await w.t.query(internal.functions.texChatHomeCensus.census, {})).lending;
+    expect(await said()).toEqual({ lent: 2, works: 2 });
+    // Ended for Bo alone: Ada can still use her own in the first chat, and nobody can use Bo's in the second.
+    await w.t.run(async (ctx) => {
+      await ctx.db.insert("featureFlags", { flagId: "tex.no-group-lending", mode: "people", updatedAt: 1, updatedBy: ada });
+      await ctx.db.insert("featureFlagPeople", { flagId: "tex.no-group-lending", userId: bo, addedAt: 1, addedBy: ada });
+    });
+    expect(await said()).toEqual({ lent: 2, works: 1 });
+  });
+
   test("the newest chats say whether their payer can pay, and why the pin resolves, by codes only", async () => {
     const w = await pinnedWorld();
     await migrate(w);

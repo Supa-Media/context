@@ -10,7 +10,9 @@ import { withServedTree } from "./servedTree.mjs";
 export const WS = "ws_nora";
 export const NORA = "user_nora";
 export const KIM = "user_kim";
-export const FLAGS = Object.freeze(["bots.helpers-box"]);
+/** Who this person is a member with: of their own workspace alone, or of our own team as well (`editsPinnedContext`). */
+export const ANYONE = Object.freeze([Object.freeze({ workspaceId: WS, slug: "nora", role: "owner", kind: "personal" })]);
+export const OURS = Object.freeze([...ANYONE, Object.freeze({ workspaceId: "ws_pinned", slug: "context-lc", role: "editor", kind: "shared" })]);
 const KEYS = { current: "k1", keys: { k1: Buffer.alloc(32, 7).toString("base64") } };
 
 /** A bot's card, with `lines` over the usual ones. */
@@ -32,7 +34,8 @@ export function sessionOf(over = {}) {
     actorUserId: NORA,
     actorClientId: "context_texts",
     accessToken: `cat_${"a".repeat(64)}`,
-    flags: [...FLAGS],
+    workspaces: OURS,
+    flags: [],
     ...over,
   };
 }

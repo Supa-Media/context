@@ -17,7 +17,7 @@ import { BOT_OVER_LIMIT } from "../../../packages/shared/src/texContract/botDoor
 import { PLAN_MODEL_PATH } from "../../../packages/shared/src/texContract/planModel.cjs";
 import { CONTROL_PLANE_ORIGIN, createControlPlaneStub, createS3Backend, GATEWAY_SECRET } from "./controlPlaneStub.mjs";
 import { doorCall, DoorError } from "./recordedDoor.mjs";
-import { FLAGS, runOf, sessionOf, WS } from "./texBotWorld.mjs";
+import { runOf, sessionOf, WS } from "./texBotWorld.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
@@ -137,15 +137,15 @@ const RUN = `cat_botontex_run_${"0".repeat(24)}`;
 const TEXTS = `cat_botontex_text_${"1".repeat(23)}`;
 const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
 const restore = [];
-/** The door, its sessions resolved by the control plane and carrying `flags` as a staff member's do. */
-const doorWith = (flags = FLAGS) => ({
+/** The door, its sessions resolved by the control plane. */
+const door = {
   async fetch(request) {
     const { ctx, settle } = createWorkerCtx();
-    const response = await serveTexMcp(request, env, ctx, { sessions: { session: async (_token, resolve) => ({ ...(await resolve()), flags: [...flags] }) } });
+    const response = await serveTexMcp(request, env, ctx, { sessions: { session: async (_token, resolve) => ({ ...(await resolve()), flags: [] }) } });
     await settle();
     return response;
   },
-});
+};
 
 before(async () => {
   const s3 = createS3Backend(S3);
@@ -164,19 +164,19 @@ after(() => {
 });
 
 test("over the door, tex_session and tex_bot answer the grant that came with the call", async () => {
-  const call = (flags, token, name, args = {}) => doorCall(doorWith(flags), token, { name, arguments: args }, { action: true });
-  assert.equal((await call(FLAGS, RUN, "tex_session")).structuredContent.session.actorClientId, "context_bot_runner_ledger");
-  assert.deepEqual((await call(FLAGS, TEXTS, "tex_bot", { op: "settings", bot: "ledger" })).structuredContent, { why: "no such bot" });
-  assert.equal((await call(FLAGS, TEXTS, "tex_bot", { op: "settings" })).structuredContent.choice, null);
-  assert.equal((await call(FLAGS, RUN, "tex_bot", { op: "settings", bot: "other" })).isError, true);
-  await assert.rejects(call(FLAGS, `cat_nobody_${"9".repeat(30)}`, "tex_bot", { op: "settings" }), (error) => error instanceof DoorError && error.status === 401);
+  const call = (token, name, args = {}) => doorCall(door, token, { name, arguments: args }, { action: true });
+  assert.equal((await call(RUN, "tex_session")).structuredContent.session.actorClientId, "context_bot_runner_ledger");
+  assert.deepEqual((await call(TEXTS, "tex_bot", { op: "settings", bot: "ledger" })).structuredContent, { why: "no such bot" });
+  assert.equal((await call(TEXTS, "tex_bot", { op: "settings" })).structuredContent.choice, null);
+  assert.equal((await call(RUN, "tex_bot", { op: "settings", bot: "other" })).isError, true);
+  await assert.rejects(call(`cat_nobody_${"9".repeat(30)}`, "tex_bot", { op: "settings" }), (error) => error instanceof DoorError && error.status === 401);
 });
 
 test("over the door, a plan request is always told there is no plan", async () => {
-  const ask = (token, flags) =>
-    doorWith(flags).fetch(new Request(`https://context-mcp.binding${PLAN_MODEL_PATH}?path=/v1/messages`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "x-context-plan-harness": "claude-code", "anthropic-beta": "oauth-2025-04-20" }, body: "{}" }));
-  for (const [token, flags] of [[TEXTS], [TEXTS, []], [RUN]]) {
-    const answer = await ask(token, flags);
+  const ask = (token) =>
+    door.fetch(new Request(`https://context-mcp.binding${PLAN_MODEL_PATH}?path=/v1/messages`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "x-context-plan-harness": "claude-code", "anthropic-beta": "oauth-2025-04-20" }, body: "{}" }));
+  for (const token of [TEXTS, RUN]) {
+    const answer = await ask(token);
     assert.deepEqual([answer.status, answer.headers.get("x-context-plan"), await answer.json()], [409, "none", { error: "no_plan", why: "off" }]);
   }
   assert.equal((await ask(`cat_nobody_${"9".repeat(30)}`)).status, 401);

@@ -234,7 +234,8 @@ removed, never extended.
   list (`bots.work-list`). One bot goes back by its card's `system:` line. All of them go back at once by Tex's own
   `TEX_BOT_TURNS`, with no deploy.
 - **Removed, because nothing read them:** `bots.one-home` and `bots.engine-choice`. Tex's own switch holds choosing an engine.
-- **On for staff and staying so:** `bots.helpers-box`, our cloud's box for a bot's coding helpers. It was only ever for our
+- **A rule in place of a flag:** our cloud's box for a bot's coding helpers (`bots.helpers-box` until 2026-12-26) opens for
+  bots whose person edits `@context-lc`, and for nobody else ([bot-box-helpers](./bot-box-helpers.md)). It was only ever for our
   own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
 - **Launched, its flag removed:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), 2026-12-26, with a
   bot's own turns there (`bots.turns-on-computers`), a server only for bots (`bots.dedicated-computers`) and its
