@@ -7,6 +7,8 @@
 //     `areas/ticket.md` and fails.
 //  3. `numberUnnumbered` not called → "a workspace never numbered…" fails; `SCOPE_WRITE` check dropped → its read-only
 //     half fails; gating on `SCOPE_WRITE` alone, without `scope === "private"`, fails its team-tier half.
+//  5. The pass awaited whatever `numbered` says → "once every project is numbered…" never answers; `numbered` dropped from
+//     `projectList` → the same test counts a second look; the props asked one at a time → "facts are asked together" fails.
 //  4. The backfill's floor without `top` → "a workspace never numbered…" hands out CARA-1 a second time.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +27,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
 import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
-import { PROJECT_LIST_PATH, forgetProjectListFills, handleProjectList } from "../src/live/projectListRoute.js";
+import { PROJECT_LIST_PATH, NUMBERED_MS, forgetProjectListFills, handleProjectList } from "../src/live/projectListRoute.js";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
@@ -371,4 +373,82 @@ test("the route says the index's line on an open the index took part in", async 
     console.log = was;
   }
   assert.ok(lines.some((line) => line.includes('"event":"project_index_list"') && line.includes('"same":1')), lines.join("\n"));
+});
+
+const lookFor = (over) => {
+  const asked = [];
+  const deferred = [];
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  const client = {
+    facts: async (ask) => {
+      asked.push(ask.ask);
+      if (ask.ask === "projectList") return { served: true, projects: [{ path: "projects/a/about.md", id: "W-1" }], ...over };
+      if (ask.ask === "projectIds") return await held.then(() => ({ served: true, projects: [], top: 1 }));
+      return propsAnswer(ask);
+    },
+  };
+  const store = {
+    objectReading: { client, home: "object", behind: false, scope: "private", names: [], workspaceId: "w1" },
+    objectFacts: (ask) => client.facts(ask),
+    actor: { workspaceId: "w1", workspaceSlug: "w" },
+    defer: (work) => deferred.push(work),
+    get: RULES_STORE(() => null),
+  };
+  const session = { scope: "private", scopes: ["context:read", "context:write", "context:private"], grantedGroups: [], workspaceSlug: "w" };
+  const open = (now) => handleProjectList(new Request("https://gateway.test/files/projects", { method: "POST", body: "{}" }), store, session, now);
+  return { asked, deferred, release, open };
+};
+
+test("once every project is numbered, the List never waits for the look at them all, and one runs at most once an hour", async () => {
+  forgetProjectListFills();
+  const now = 10 * NUMBERED_MS;
+  const recent = lookFor({ numbered: now - NUMBERED_MS + 1 });
+  assert.equal((await recent.open(now)).status, 200);
+  assert.equal(recent.asked.includes("projectIds"), false, "a look an hour has not passed since");
+  forgetProjectListFills();
+  // The look never ends here: an answer that waited for it would hang.
+  const old = lookFor({ numbered: now - NUMBERED_MS });
+  const answer = await Promise.race([old.open(now), new Promise((resolve) => setTimeout(() => resolve(null), 2_000))]);
+  assert.equal(answer?.status, 200, "the List waited for the look");
+  assert.equal(old.deferred.length, 1);
+  old.release();
+  await old.deferred[0];
+  assert.equal(old.asked.filter((each) => each === "projectIds").length, 1);
+});
+
+test("the object says when every project was last found numbered, and says nothing while one is not", { skip }, async () => {
+  const w = await world();
+  const facts = w.alice.object.store.facts;
+  const list = () => facts.projectList({ label: "ALICE" }, () => true).numbered;
+  assert.equal(list(), null);
+  facts.projectIds({ roots: ["areas"], label: "ALICE" }, () => true);
+  assert.equal(list(), null, "a project has no number");
+  facts.projectIds({ roots: ["projects"], label: "ALICE" }, () => true);
+  // Whichever way the list is answered.
+  for (const index of ["off", "shadow", "serve"]) assert.ok(Number.isFinite(facts.projectList({ label: "ALICE", index }, () => true).numbered), index);
+});
+
+test("the projects' facts are asked together, not one hundred after another", async () => {
+  forgetProjectListFills();
+  let inFlight = 0;
+  let most = 0;
+  const projects = Array.from({ length: 450 }, (_, n) => ({ path: `projects/p${String(n).padStart(3, "0")}/about.md`, id: `W-${n + 1}` }));
+  const client = {
+    facts: async (ask) => {
+      if (ask.ask === "projectList") return { served: true, numbered: 1, projects };
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return propsAnswer(ask);
+    },
+  };
+  const store = { objectReading: { client, home: "object", behind: false, scope: "private", names: [], workspaceId: "w1" }, get: RULES_STORE(() => null) };
+  const session = { scope: "private", scopes: ["context:read"], grantedGroups: [] };
+  const answer = await handleProjectList(new Request("https://gateway.test/files/projects", { method: "POST", body: "{}" }), store, session, 2);
+  assert.equal((await answer.json()).notes.length, 450);
+  assert.equal(most, 5);
 });
