@@ -22,9 +22,10 @@
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
-import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
+import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects } from "./ownedProjects.js";
 import { roomNow } from "./projectRoom.js";
+import { projectRowsCheck } from "./projectRowsCheck.js";
 import { isReadingOnce } from "./readOnce.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
@@ -34,7 +35,7 @@ const { mailJoinName } = areaBots;
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_project_stalls (path TEXT NOT NULL, due INTEGER NOT NULL, note_id TEXT, owner_bot TEXT, alerted_at INTEGER, dead_bot TEXT, dead_at INTEGER, cleared_at INTEGER, PRIMARY KEY (path, due))",
-  "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
+  PROJECT_SAVES,
   "CREATE TABLE IF NOT EXISTS ws_project_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
 ];
 /** After the owner's alert, how long a project may stay stalled before its principal's dead-letter owner is told. */
@@ -179,6 +180,8 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       return null;
     }
   }
+
+  const checkRows = projectRowsCheck({ facts, textOf, updatedAt, lifecycleDue });
 
   /** One alert, as an inbox item on the project note and a wake. */
   function alert(bot, row, area, at) {
@@ -336,6 +339,9 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
         at,
       );
       console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
+      // The projects table set beside what was just read of the notes, now and then (`projectRowsCheck.js`, SUPA-474).
+      const most = listed.slice(0, MAX_PROJECTS);
+      checkRows(most, () => propsTogether(most.map((row) => row.path)), at);
       // What waits on an overloaded bot, for this one to hand to a free one (`shareWork.js`).
       return [...owned, ...shared(mail, sees, roomFor, at)];
     },
