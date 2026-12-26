@@ -59,12 +59,13 @@ export function raisedAsk({ holder, why }) {
  *
  * @param {any} sql
  * @param {{held: () => {noteId: string, holder: string, path: string, triage?: boolean, waiting?: boolean}[], passedAt?: (noteId: string) => number, savedAt: (noteId: string) => number, touchedAt?: (path: string) => number, isBot: (name: string) => boolean, lastCheck: (bot: string) => number | null,
- *   ladder: (noteId: string) => string[], soon?: (bot: string) => void, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
+ *   ladder: (noteId: string) => string[], soon?: (bot: string) => void, manned?: () => boolean, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
  *   `held`: every project that is somebody's turn (`projectStalls.js`). `passedAt`: when its holder got it.
  *   `savedAt`: when the project's note last changed, `touchedAt` when anything in its folder did.
+ *   `manned`: whether any bot ever checked in here. With none there is nobody to hand a project to, so no alarm is set.
  *   `ladder`: the bots above the project's assignee, lowest first (`projectLadder.js`)
  */
-export function projectLimits(sql, { held, passedAt = () => 0, savedAt, touchedAt = () => 0, isBot, lastCheck, ladder, soon = () => {}, enabled = () => true, arm = () => {}, now = Date.now }) {
+export function projectLimits(sql, { held, passedAt = () => 0, savedAt, touchedAt = () => 0, isBot, lastCheck, ladder, soon = () => {}, manned = () => true, enabled = () => true, arm = () => {}, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   let lookAt = null;
   // Nothing was held at the last look, so none is due until a project is saved.
@@ -139,7 +140,7 @@ export function projectLimits(sql, { held, passedAt = () => 0, savedAt, touchedA
     },
     /** When the held projects are next looked over, or null when there were none at the last look. */
     wake(at = now()) {
-      return enabled() && !idle ? lookAt ?? at : null;
+      return enabled() && manned() && !idle ? lookAt ?? at : null;
     },
     /** Raises what an offline or away holder has, and moves on a raised one whose manager went offline as well. */
     run(at = now()) {
@@ -167,8 +168,8 @@ export function projectLimitsHere(store, { arm }) {
   const { sql } = store;
   const bot = (name) => botNamed(name, { bots: store.areaRoutines?.bots });
   return projectLimits(sql, {
-    // A workspace no bot ever checked in to has nobody to hand a project to, so its alarm is never set for this.
-    held: () => (store.areaRoutines?.inbox?.checks().length > 0 ? store.projectStalls?.held() ?? [] : []),
+    held: () => store.projectStalls?.held() ?? [],
+    manned: () => (store.areaRoutines?.inbox?.checks().length ?? 0) > 0,
     passedAt: (noteId) => store.projectHolders.since(noteId),
     savedAt: (noteId) => Number(store.rows.byNoteId(noteId)?.at ?? 0),
     touchedAt: (path) => store.projectStalls?.touchedAt(path) ?? 0,

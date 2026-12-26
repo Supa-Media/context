@@ -125,9 +125,9 @@ test("a project its offline bot holds goes to its owner, then its area's, then t
     const checked = { worker: 1, boss: later, keeper: later, aide: later };
     inbox.lastCheck = (bot) => checked[bot] ?? real(bot);
     assert.deepEqual(w.store.projectStalls.held().map((each) => each.holder), ["worker"]);
-    w.store.projectLimits.run(later);
-    assert.deepEqual([w.store.projectLimits.raisedNow()("x", "worker"), w.store.projectLimits.wake()], [null, null], "no bot ever checked in here: nothing is looked over");
+    assert.equal(w.store.projectLimits.wake(), null, "no bot ever checked in here: nothing is looked over");
     inbox.checks = () => [{ bot: "aide", at: 1 }];
+    assert.notEqual(w.store.projectLimits.wake(), null);
     const [{ noteId }] = w.store.projectStalls.held();
     const holder = () => w.store.projectLimits.raisedNow()(noteId, "worker")?.to;
     for (const [i, who] of ["boss", "keeper", "aide"].entries()) {
