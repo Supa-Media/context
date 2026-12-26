@@ -54,7 +54,7 @@ test("a blocker on a mail ask makes the next work list show it waiting on its ow
   assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "Release lead", until: NOW + 2 * HOUR }, NOW), true);
   const [after] = work(w);
   assert.equal(after.state, "blocked");
-  assert.deepEqual(after.blocker, { owner: "Release lead", doneWhen: null, due: NOW + 2 * HOUR });
+  assert.deepEqual(after.blocker, { owner: "Release lead", doneWhen: null, due: NOW + 2 * HOUR, until: NOW + 2 * HOUR });
   const [blocked] = await tasks([after]);
   assert.equal(blocked.disposition, "waiting");
   assert.equal(blocked.blocker.owner, "Release lead");
