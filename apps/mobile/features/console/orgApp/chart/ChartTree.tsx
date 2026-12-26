@@ -12,6 +12,7 @@ import { holderWords, useOrg } from "../orgUi";
 import { ChartKey } from "./ChartKey";
 import { AreaButton, MetricLine, ringed, waitSaid, WaitLine } from "./cardParts";
 import { forestOf, type Branch } from "./forest";
+import { StillCard, useStill } from "./still";
 
 /** A level further in, and how many of those a narrow screen has room for. */
 const IN = space.x5;
@@ -21,6 +22,7 @@ const NONE: ReadonlySet<string> = new Set();
 /** The chart on a phone: the same positions, each under the one it reports to, read by scrolling down. */
 export function ChartTree() {
   const ui = useOrg();
+  const still = useStill(ui);
   const styles = useThemedStyles(makeStyles);
   const { model, team, everyone, folded, show } = ui;
   // Everybody is listed here: there is no width to save by folding anyone together.
@@ -46,16 +48,18 @@ export function ChartTree() {
       </Fragment>
     );
   return (
-    <ScrollView ref={scroller} style={styles.page} contentContainerStyle={styles.list} testID="org-tree">
-      {show.areas ? <View style={styles.key}><ChartKey touch /></View> : null}
-      {forest.map((branch) => draw(branch, 0))}
-      {loose.length === 0 ? null : (
-        <View testID="org-loose">
-          <Text style={[styles.title, styles.loose]}>Areas nobody runs</Text>
-          <Areas areas={loose} left={space.x2} />
-        </View>
-      )}
-    </ScrollView>
+    <StillCard still={still} open={ui.open} naming={null}>
+      <ScrollView ref={scroller} style={styles.page} contentContainerStyle={styles.list} testID="org-tree">
+        {show.areas ? <View style={styles.key}><ChartKey touch /></View> : null}
+        {forest.map((branch) => draw(branch, 0))}
+        {loose.length === 0 ? null : (
+          <View testID="org-loose">
+            <Text style={[styles.title, styles.loose]}>Areas nobody runs</Text>
+            <Areas areas={loose} left={space.x2} />
+          </View>
+        )}
+      </ScrollView>
+    </StillCard>
   );
 }
 

@@ -12,6 +12,9 @@ const SETTLES_MS = 240;
 /** What follows a press on the chart within this long is its doing. */
 const PRESS_MS = 600;
 
+/** Moved no more for this long, the paper is at rest. */
+const RESTS_MS = 300;
+
 const homeOf = (ui: OrgUi, open: OrgOpen): string | null => (open.kind === "seat" ? open.id : open.kind === "area" ? (areaIn(ui.model, open.id)?.seat ?? null) : (metricIn(ui.model, open.id)?.area.seat ?? null));
 const sameShape = (a: Plan, b: Plan) => a.w === b.w && a.h === b.h && a.nodes.length === b.nodes.length && a.nodes.every((node, i) => { const was = b.nodes[i]!; return node.key === was.key && node.x === was.x && node.y === was.y && node.h === was.h; });
 
@@ -44,11 +47,17 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
   const now = useRef({ ui, plan, reduced });
   now.current = { ui, plan, reduced };
 
+  const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(resting.current), []);
   const box = () => ({ width: paper.current?.clientWidth ?? 0, height: paper.current?.clientHeight ?? 0 });
   const place = useCallback((to: View, glide: boolean) => {
     if (world.current === null) return;
     at.current = to;
     world.current.style.transition = glide && !now.current.reduced ? `transform ${motion.crossMs}ms ${motion.ease}` : "none";
+    world.current.style.willChange = "transform";
+    clearTimeout(resting.current);
+    // On a layer of its own only while it moves: kept there, its words would be drawn at the size they had when it began.
+    resting.current = setTimeout(() => world.current?.style.removeProperty("will-change"), RESTS_MS);
     world.current.style.transform = `translate(${to.x}px, ${to.y}px) scale(${to.k})`;
   }, []);
 

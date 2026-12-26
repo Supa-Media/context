@@ -41,6 +41,11 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   clicking on roles and thats jarring"). It used to glide sideways to bring the pressed card out from behind the panel.
   Only a position asked for from the list or a search, or one being renamed, is brought into sight. Folding a team keeps
   its card where it was pressed and at the same size while the chart still fits, and in its own place in the row.
+- **A press draws one card, not the chart** (Seyi, 2026-12-25: "this page is super slow now, slow to move around and
+  click through"). The app shares one context, which changes with every press, so all the cards and the list on the left
+  were drawn again each time, and each worked its numbers out again. They now read a context of their own that changes
+  only with what they show (`chart/still.tsx`), and a reading is worked out once for what was read. While the paper
+  moves it is a layer of its own. `orgAppChartView.test.ts` counts what a press draws.
 - **Numbers are drawn from the last readings while new ones are asked for**, and asked for again every five minutes while
   the page is looked at (Seyi, 2026-12-25; `areas/keptReadings.ts`, `useReadAgain.ts`, which the Areas page shares). They
   are kept in memory only, for each workspace, and signing out forgets them. Most sheets are synced once an hour, so a
