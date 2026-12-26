@@ -55,6 +55,8 @@ export const MAX_WIDTH = 340;
  * Placement stays exact even when the guess is generous.
  */
 export const CHAR_WIDTH = 7;
+/** The same for a compact menu, whose words are set at a phone's size. */
+export const TOUCH_CHAR_WIDTH = 8;
 export const ROW_CHROME = PADDING_X * 2;
 /** The drawing in front of a row, and that plus the gap after it. */
 export const ICON_SIZE = 16;
@@ -89,7 +91,7 @@ export const hasIcons = (items: readonly MenuItem<string>[]): boolean => items.s
 
 /** Where a compact menu's box is drawn wide: its widest row, at least `COMPACT_MIN_WIDTH`, inside the window. */
 export function compactWidthFor(items: readonly MenuItem<string>[], viewWidth: number): number {
-  return Math.max(0, Math.min(viewWidth - MARGIN * 2, Math.max(COMPACT_MIN_WIDTH, widthFor(items))));
+  return Math.max(0, Math.min(viewWidth - MARGIN * 2, Math.max(COMPACT_MIN_WIDTH, widthFor(items, TOUCH_CHAR_WIDTH))));
 }
 
 /** The heading a menu draws above its rows, or none when it has no title. */
@@ -98,22 +100,24 @@ export function headingFor(title: string | undefined, titleDetail: string | unde
   return HEADING_BLOCK + (titleDetail === undefined ? 0 : HEADING_DETAIL_BLOCK);
 }
 
-export function widthFor(items: readonly MenuItem<string>[]): number {
+export function widthFor(items: readonly MenuItem<string>[], charWidth = CHAR_WIDTH): number {
   let widest = MIN_WIDTH;
   const gutter = hasIcons(items) ? ICON_BLOCK : 0;
   for (const item of items) {
     const chord = item.shortcut === undefined ? 0 : item.shortcut.length + 3;
     const chevron = item.items === undefined ? 0 : 2;
+    // What the row is set to, at its right: measured with the label, or a long name and its count are both cut.
+    const value = item.value === undefined ? 0 : item.value.length + 3;
     widest = Math.max(
       widest,
-      (item.label.length + chord + chevron) * CHAR_WIDTH + ROW_CHROME + gutter,
+      (item.label.length + chord + chevron + value) * charWidth + ROW_CHROME + gutter,
     );
     // A detail sits under the label with none of the row's trailing furniture
     // beside it, so it is measured on its own. Wrapping is still allowed —
     // `MAX_WIDTH` wins, and the text is capped at two lines — but a sentence
     // that fits should not be broken to keep the box narrow.
     if (item.detail !== undefined) {
-      widest = Math.max(widest, item.detail.length * CHAR_WIDTH + ROW_CHROME + gutter);
+      widest = Math.max(widest, item.detail.length * charWidth + ROW_CHROME + gutter);
     }
   }
   return Math.min(MAX_WIDTH, Math.round(widest));

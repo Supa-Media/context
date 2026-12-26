@@ -34,6 +34,7 @@ import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } fr
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
+import type { LeadChartRead } from "./projects/useLeadChart";
 import type { ProjectLifecycleHost } from "./projects/LifecycleStatus";
 
 /** What a folder page is handed to read and change properties with. */
@@ -80,6 +81,8 @@ export interface FolderPageHost {
   readonly comments?: ProjectCommentsHost;
   /** Each project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
   readonly lifecycle?: ProjectLifecycleHost;
+  /** The workspace's org chart, for the Projects List's Lead menu (`projects/useLeadChart.ts`); absent, there is none. */
+  readonly leadChart?: LeadChartRead;
 }
 
 export interface FolderNotes {

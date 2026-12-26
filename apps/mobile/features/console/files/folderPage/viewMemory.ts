@@ -82,7 +82,8 @@ export function rememberedProjectsLook(workspaceId: string, folder: string): Pro
     const parsed = JSON.parse(stored) as { by?: unknown; filter?: Partial<Record<keyof ProjectFilter, unknown>> };
     const by = GROUPS.find((each) => each === parsed.by) ?? DEFAULT_PROJECTS_LOOK.by;
     const filter = { owner: words(parsed.filter?.owner), status: words(parsed.filter?.status), area: words(parsed.filter?.area) };
-    return { by, filter };
+    const lead = parsed.filter?.lead;
+    return { by, filter: typeof lead === "string" && lead !== "" ? { ...filter, lead } : filter };
   } catch {
     return DEFAULT_PROJECTS_LOOK;
   }
