@@ -7,11 +7,13 @@
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 
-function holderSaved(store, path, noteId) {
+function holderSaved(store, path, noteId, { written }) {
   try {
     const change = store.projectHolders?.saved(path, noteId);
     // The one it was passed to starts now, not at its next hourly look (`projectHandoff.js`, SUPA-473).
     if (change?.to && change.to !== change.from && store.projectHandoff === true) store.workWake?.soon(change.to);
+    // A save ends its time with the manager (`projectLimits.js`). A row alone landing after its bytes is no second save.
+    if (written || change) store.projectLimits?.saved(noteId, change);
   } catch {
     console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
   }
@@ -23,7 +25,7 @@ export function aboutSaved(store, key) {
   const path = noteId && store?.rows.byNoteId(noteId)?.path;
   if (!path?.endsWith("/about.md")) return;
   store.lifecycleAsks.treeChanged({ paths: [path] });
-  holderSaved(store, path, noteId);
+  holderSaved(store, path, noteId, { written: true });
   store.botStates?.cardSaved(path);
 }
 
@@ -32,6 +34,6 @@ export function aboutRowsChanged(store, change) {
   for (const path of Array.isArray(change?.paths) ? change.paths : []) {
     if (typeof path !== "string" || !path.endsWith("/about.md")) continue;
     const noteId = store.rows.byPath?.(path)?.noteId;
-    if (noteId) holderSaved(store, path, noteId);
+    if (noteId) holderSaved(store, path, noteId, { written: false });
   }
 }

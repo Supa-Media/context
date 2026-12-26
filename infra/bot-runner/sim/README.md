@@ -162,7 +162,7 @@ its limit or failing, or there was no work. It is not part of the score out of 1
 tasks an hour, so a low share there is mostly a lack of work.
 
 `--backlog <file>` gives the days a list of open projects instead, with the bots that hold them (`backlog.mjs` has the
-file's shape; a real list is never committed here). `--rule today` moves only what a bot has started, with the measured
+file's shape; a real list is never committed here). `--rule today` moves only what a bot has started, with the estimated
 wait between a project's pull requests. `--rule pull` has a bot go straight on, and take the next project nobody holds
 when it has a free helper. Both take it that a bot starts a helper for every piece it can, which real bots don't yet
 always do. One such day takes a few minutes: `--hours 4` is the quick look.
@@ -186,6 +186,17 @@ bot to the next (asked for by Dev, 2026-12-25). It takes about 2 seconds. `--fit
 | No merge turns | 20 hours | 12 hours |
 | Hand-offs, no merge turns | 13 hours | 8 hours |
 | Hand-offs, merge turns kept | 15 hours | 9 hours |
+
+A hand-off can also be sat on. With 1 in 10 sat on (assumed) and found by a person a day later, the last lines of the
+report compare time limits after which the project goes to the manager:
+
+| Limit | Average project | Handed to the manager too early |
+| --- | --- | --- |
+| 1 hour | 10.8 hours | 14.3% of hand-offs |
+| 2 hours, in use | 11.6 hours | 7.3% |
+| 4 hours | 12.8 hours | 3.5% |
+| 8 hours | 14.9 hours | 1.6% |
+| None | 22.5 hours | none |
 
 ## Adding to it
 
