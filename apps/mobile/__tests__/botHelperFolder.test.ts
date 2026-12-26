@@ -106,7 +106,7 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
     expect(all("bot-run-environment-web-app")).toHaveLength(1);
   });
 
-  // Environments are the whole workspace's (Seyi, Dec 26, 2026), so the row offers other people's beside one's own.
+  // Environments are the whole workspace's (workspace-environments.md), so the row offers other people's beside one's own.
   test("its Environment row offers the ones other people here keep, and saves one with whose it is", async () => {
     if (folder !== "bots/nora/steve-jobs") return;
     const { container, saved } = await open(folder, "bots", undefined, LINS);
