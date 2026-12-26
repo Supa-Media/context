@@ -74,8 +74,12 @@ export const KEPT_CHOICES: readonly { value: boolean; label: string }[] = [
 
 /** What a runner too old for an answer is told. */
 export const UPDATE_LINE = "Needs an update first.";
-/** How to update it, once under the questions: a runner on its own has the command, the Mac app carries its own. */
-export const UPDATE_HOW = "To update it, run context-machine update there. If it uses the Mac app, update the app.";
+/** The same for bots: only the runner's system service makes a computer one of these, and no update does. */
+export const NOT_FOR_BOTS_LINE = "Not set up for bots yet.";
+/** How to update it, for When I'm away: the Mac app carries its own runner, one on its own has the command. */
+export const updateHow = (name: string): string => `To update it, update the Context app on ${name}. Without the app, run context-machine update on it.`;
+/** How to set it up for bots. The command replaces an older runner; the Mac app's own never takes bots. */
+export const botsHow = (name: string): string => `To set it up, press Add and run the command on ${name}. A Mac with the Context app needs this too.`;
 
 /** The one sentence under the answer in force. */
 export function whenLine(when: MachineWhen): string {
@@ -100,11 +104,14 @@ export function keptLine(kept: boolean): string {
 /**
  * What is said once a computer is let in, against the list just read: only its name when it is already listed and
  * connected, and the longer sentence only when it is not there yet (or the list couldn't be read). The line never
- * says "once it is online" beside a row that says Online.
+ * says "once it is online" beside a row that says Online. A computer just set up for bots takes none yet, so it says
+ * what is left to choose.
  */
-export function addedLine(name: string, listed: readonly Pick<Machine, "name" | "state">[] | null): string {
-  const here = listed?.some((m) => m.name === name && m.state !== "pending") === true;
-  return here ? `Added ${name}.` : `Added ${name}. It shows here once it is online.`;
+export function addedLine(name: string, listed: readonly (Pick<Machine, "name" | "state"> & Partial<Pick<Machine, "bots" | "canBots" | "mine">>)[] | null): string {
+  const here = listed?.filter((m) => m.name === name && m.state !== "pending") ?? [];
+  if (here.length === 0) return `Added ${name}. It shows here once it is online.`;
+  const toChoose = here.some((m) => m.canBots === true && m.bots === "none" && m.mine !== false);
+  return toChoose ? `Added ${name}. Choose whose bots can use it.` : `Added ${name}.`;
 }
 
 /** What a waiting computer's own row asks, and its two answers (the approved mock's words). */

@@ -287,15 +287,15 @@ describe("one question per computer", () => {
     const { actions, acts } = fakes([machine({ canAway: false, canBots: false })]);
     await draw(actions, { startAt: { open: "m1" } });
     expect(find("computer-when-m1-away")?.hasAttribute("disabled") || find("computer-when-m1-away")?.getAttribute("aria-disabled") === "true").toBe(true);
-    expect(text("computer-when-update-m1")).toBe("When I'm away: Needs an update first.");
-    expect(text("computer-bots-line-m1")).toBe("Needs an update first.");
-    // How, said once for both.
-    expect(text("computer-update-how-m1")).toBe("To update it, run context-machine update there. If it uses the Mac app, update the app.");
+    expect(text("computer-when-update-m1")).toBe("When I'm away: Needs an update first. To update it, update the Context app on Ada's MacBook Pro. Without the app, run context-machine update on it.");
+    expect(text("computer-bots-line-m1")).toBe("Not set up for bots yet. To set it up, press Add and run the command on Ada's MacBook Pro. A Mac with the Context app needs this too.");
     press("computer-when-m1-away");
     press("computer-bots-m1-mine");
     press("computer-bots-m1-workspace");
     await flush();
     expect(acts).toEqual([]);
+    // Each says how for its own case only.
+    expect(find("computer-detail-m1")?.textContent?.match(/To set it up|To update it/g)).toHaveLength(2);
     // Never and Always, and no bots at all, need nothing new from the runner.
     press("computer-when-m1-never");
     await flush();
@@ -380,7 +380,7 @@ describe("a computer waiting for its yes", () => {
     await flush();
     expect(acts).toEqual([{ type: "machine.pair", code: "KQ7-4MP", approve: true }]);
     expect(text("computer-status-m9")).toBe("Online");
-    expect(text("computers-notice")).toBe("Added build-box.");
+    expect(text("computers-notice")).toBe("Added build-box. Choose whose bots can use it.");
     expect(find("computer-detail-m9")).toBeNull();
   });
 
@@ -420,10 +420,12 @@ describe("adding a computer", () => {
     // Outside the Mac app there is no switch that could do anything.
     expect(find("computers-add-this-mac")).toBeNull();
     expect(find("computers-add-other")?.textContent).toContain("A server, or any other computer");
-    expect(find("computers-add-command")?.textContent).toContain("context-machine pair");
+    expect(find("computers-add-command")?.textContent).toContain("--service=system");
     // The whole command, never cut to one line: a person reads what they are about to run.
     const command = find("computers-add-command-value")!;
-    expect(command.textContent).toMatch(/^curl -fsSL https:\/\/\S+\/install\.sh \| sh && ~\/\.context-machine\/bin\/context-machine pair$/);
+    expect(command.textContent).toMatch(/^curl -fsSL https:\/\/\S+\/install\.sh \| sudo sh -s -- --service=system$/);
+    // Why it wants the password, before anybody types it.
+    expect(find("computers-add-other")?.textContent).toContain("asks for the administrator password once");
     expect(getComputedStyle(command).whiteSpace).not.toBe("nowrap");
     expect(find("computers-add-command-copy")).not.toBeNull();
     press("computers-add-back");
@@ -437,6 +439,17 @@ describe("adding a computer", () => {
     await draw(actions, { thisMac, startAt: { add: true } });
     press("computers-add-this-mac");
     expect(setEnabled).toHaveBeenCalledWith(true);
+    expect(find("computers-add-this-mac-line")).toBeNull();
+    expect(text("computers-add-mac-how")).toContain("Nothing to install.");
+  });
+
+  test("inside the Mac app, a switch that can't work says why beside it", async () => {
+    const { actions } = fakes([]);
+    const message = "This Mac is already set up for Tex and bots, so you can leave this off.";
+    const thisMac = { status: { enabled: true, state: "error", message }, setEnabled: jest.fn(), folders: null } as unknown as NonNullable<Parameters<typeof ComputersList>[0]["thisMac"]>;
+    await draw(actions, { thisMac, startAt: { add: true } });
+    expect(text("computers-add-this-mac-line")).toBe(message);
+    expect(find("computers-add-mac-how")).toBeNull();
   });
 
   test("the code is looked up once, on the press, then approved by name", async () => {
@@ -459,7 +472,7 @@ describe("adding a computer", () => {
     expect(acts).toEqual([{ type: "machine.pair", code: "KQ7-4MP", approve: true }]);
     expect(looks).toHaveLength(1);
     // It is already listed and online, so the notice says only that: never "once it is online" beside "Online".
-    expect(text("computers-notice")).toBe("Added build-box.");
+    expect(text("computers-notice")).toBe("Added build-box. Choose whose bots can use it.");
     expect(text("computer-status-m-new")).toBe("Online");
     expect(text("computers-count")).toBe("2 computers");
   });
@@ -479,6 +492,9 @@ describe("adding a computer", () => {
     expect(addedLine("build-box", null)).toBe("Added build-box. It shows here once it is online.");
     expect(addedLine("build-box", [{ name: "build-box", state: "pending" }])).toBe("Added build-box. It shows here once it is online.");
     expect(addedLine("build-box", [{ name: "build-box", state: "offline" }])).toBe("Added build-box.");
+    // Set up for bots, and lent to none yet: what is left to choose. Not for one that can't take them.
+    expect(addedLine("build-box", [{ name: "build-box", state: "online", bots: "none", canBots: true }])).toBe("Added build-box. Choose whose bots can use it.");
+    expect(addedLine("build-box", [{ name: "build-box", state: "online", bots: "none", canBots: false }])).toBe("Added build-box.");
   });
 
   test("declining answers no, and a code that is not found or not a code says how to fix it", async () => {
