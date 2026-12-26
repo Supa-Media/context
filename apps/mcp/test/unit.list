@@ -425,6 +425,7 @@ test/dateStamp.test.mjs
 test/objectProjectIds.test.mjs
 test/projectIndex.test.mjs
 test/projectRows.test.mjs
+test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
 test/planningClose.test.mjs
