@@ -104,7 +104,9 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
     };
   }, [io, round]);
 
-  const root = areasFolderNow();
+  // Where the gateway says the Areas folder is. The listings know it only once its parent has been opened, so one inside
+  // `organization/` was taken for `areas`, and every position was drawn with none (Seyi, 2026-12-25).
+  const root = seats?.data?.areasRoot ?? areasFolderNow();
   const areaNotes = useAreaNotes(host?.source, root, round);
   const notes = areaNotes.kind === "ready" ? areaNotes.notes : NO_NOTES;
   const chart = seats?.data?.chart ?? null;
