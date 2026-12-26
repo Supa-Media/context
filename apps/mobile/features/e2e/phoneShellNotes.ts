@@ -24,6 +24,18 @@ Replace the four beams, service the winch and repaint the hull of the workboat w
 
 Beams $1,840, crane $650, paint $612, winch service $300. That is $3,402 against a budget of $3,800, so there is <!--c:sam7-->about $400 of room<!--/c:sam7--> for surprises.
 
+## Who does what
+
+| Job | Owner |
+| --- | --- |
+| Beams | Sam |
+| Paint | Lin |
+
+> [!warning] Tide
+> Haul out only on the morning high tide.
+
+The full [tide table](https://example.com/tides) is online.
+
 ## Next steps
 
 Sam leads the beam work on the weekend of January 10. Everyone else paints. If the weather turns, we move one week and tell the harbor office by Thursday.

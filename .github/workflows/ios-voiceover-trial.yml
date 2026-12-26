@@ -1,0 +1,97 @@
+# Throwaway branch, never merged: writes down what VoiceOver says (SUPA-344), in an iOS 27 simulator on the made-up
+# notes of the e2e fixture. No sign-in, no secret.
+name: iPhone VoiceOver trial
+on:
+  push:
+    branches: [closer/supa-344-voiceover]
+permissions:
+  contents: read
+concurrency:
+  group: ios-voiceover-trial
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_E2E_FIXTURE: "1"
+      EXPO_PUBLIC_CONVEX_URL: https://e2e-fixture.invalid
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v5
+      - id: app
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/Context.app.tar
+          key: ios-voiceover-app-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/**', 'packages/**') }}
+          restore-keys: ios-voiceover-app-
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Build the app for the simulator
+        if: steps.app.outputs.cache-matched-key == ''
+        run: |
+          set -eo pipefail
+          pnpm install --frozen-lockfile
+          cd apps/mobile
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+          scheme=$(ls -d *.xcworkspace | head -1 | sed 's/.xcworkspace//')
+          xcodebuild -workspace "$scheme.xcworkspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- > /tmp/xcodebuild.log 2>&1 || { grep -E "error:|error " /tmp/xcodebuild.log | head -40; tail -60 /tmp/xcodebuild.log; exit 1; }
+          mv "$(ls -d /tmp/dd/Build/Products/Release-iphonesimulator/*.app | head -1)" /tmp/Context.app
+          tar -cf /tmp/Context.app.tar -C /tmp Context.app
+      - if: steps.app.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/Context.app.tar
+          key: ios-voiceover-app-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/**', 'packages/**') }}
+      # The native code is unchanged, so only this commit's JavaScript goes into the cached app.
+      - name: Put this commit's JavaScript in the cached app
+        if: steps.app.outputs.cache-matched-key != ''
+        run: |
+          pnpm install --frozen-lockfile
+          tar -xf /tmp/Context.app.tar -C /tmp
+          cd apps/mobile && npx expo export:embed --platform ios --dev false --reset-cache --entry-file node_modules/expo-router/entry.js --bundle-output /tmp/Context.app/main.jsbundle --assets-dest /tmp/Context.app
+      - run: tar -cf /tmp/Context.app.tar -C /tmp Context.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: /tmp/Context.app.tar
+  voiceover:
+    needs: build
+    # Apple's VoiceOver automation needs Xcode 27 and an iOS 27 simulator.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: /tmp
+      - name: Select Xcode 27
+        run: |
+          newest=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select --switch "$newest"
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -q "iOS 27" || xcodebuild -downloadPlatform iOS
+          tar -xf /tmp/Context.app.tar -C /tmp
+      - name: Get VOFocus
+        run: |
+          brew install xcodegen
+          git clone https://github.com/marybm-dev/vofocus /tmp/vofocus
+          git -C /tmp/vofocus checkout 8c9b69d1f1e099e5c1593e7476cf594f10e52635
+      - name: Record the speech
+        timeout-minutes: 75
+        run: bash vocheck/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voiceover
+          path: /tmp/out
