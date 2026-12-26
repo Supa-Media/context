@@ -97,13 +97,12 @@ export function mirrorOutbox(sql) {
       outbox.drop(seqs);
     },
 
-    /** The mirror answered `stopped` to these: what the access changes among them said is kept (`refusedAccess.js`). */
+    /** The mirror answered `stopped` to these: what the access changes among them said is kept (`refusedAccess.js`). Called before they are dropped. */
     stopped(seqs, now = Date.now()) {
       for (const seq of [...seqs].sort((a, b) => a - b)) {
         const change = accessChange(seq);
         if (change !== null) refused.keep(seq, change, now);
       }
-      outbox.drop(seqs);
     },
 
     /** End the kept words that `set`, read at `readAt`, says for itself. */
