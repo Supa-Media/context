@@ -31,7 +31,11 @@ jest.mock("../features/offline/store", () => {
   };
 });
 
-type MockResult = { kind: "mockSent"; eventId: string } | { kind: "limited"; retryAfterMs: number } | { kind: "failed" };
+type MockResult =
+  | { kind: "mockSent"; eventId: string }
+  | { kind: "limited"; retryAfterMs: number }
+  | { kind: "failed" }
+  | { kind: "rejected" };
 
 const mockSent: { clientReportId: string; as: string | null }[] = [];
 let mockAnswer: (id: string) => Promise<MockResult> = async () => SENT;
@@ -135,6 +139,35 @@ describe("deleting a waiting report reaches its writer's queue", () => {
     expect(await queue.queuedCount()).toBe(1);
     account.setCurrentAccount("acct-a");
     expect(await queue.queuedCount()).toBe(1);
+  });
+});
+
+describe("a background refusal is shown only to its writer", () => {
+  test("a waiting report the server refuses is deleted, and its writer is told once", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    mockAnswer = async () => ({ kind: "rejected" });
+    await queue.drainQueue(NOON);
+    expect(await queue.queuedCount()).toBe(0);
+    expect(await queue.refusedNotice()).toBe(1);
+    account.setCurrentAccount("acct-b");
+    expect(await queue.refusedNotice()).toBe(0);
+    account.setCurrentAccount("acct-a");
+    await queue.clearRefusedNotice();
+    expect(await queue.refusedNotice()).toBe(0);
+  });
+
+  test("a refusal the writer has not seen counts up, and never shows another person's", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    await queue.submit(draft("a2", "acct-a"), OFFLINE);
+    mockAnswer = async () => ({ kind: "rejected" });
+    await queue.drainQueue(NOON);
+    expect(await queue.refusedNotice()).toBe(2);
+  });
+
+  test("a refusal in the foreground is not counted as a background one", async () => {
+    mockAnswer = async () => ({ kind: "rejected" });
+    await queue.submit(draft("a3", "acct-a"), { online: true, now: NOON });
+    expect(await queue.refusedNotice()).toBe(0);
   });
 });
 

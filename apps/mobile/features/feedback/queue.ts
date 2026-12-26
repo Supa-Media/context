@@ -30,6 +30,13 @@ import { sendFeedbackReport, type SendResult } from "./transport";
 const QUEUE_KEY = "context.feedback.queue.v1";
 /** The old per-device count, before the server kept the limit. Removed on sight. */
 const LEGACY_SENT_KEY = "context.feedback.sent.v1";
+/**
+ * How many of this account's waiting reports the server refused in the
+ * background, kept under that account only until it is seen. Holds a count,
+ * never the words or the picture.
+ */
+// Under the queue's key, so the device files it per account like the queue (`filed.ts`).
+const REFUSED_KEY = `${QUEUE_KEY}.refused`;
 
 export type SubmitOutcome =
   | { kind: "sent"; code: string }
@@ -370,7 +377,31 @@ async function sendWaiting(now: number): Promise<Stopped> {
       await holdUntil(item, account, now + result.retryAfterMs, session);
       return (await over()) ? "ended" : "done";
     }
+    if (result.kind === "rejected") await noteRefused(account);
     await discardUnder(item.clientReportId, account, session);
   }
   return "done";
+}
+
+/** Counts one background refusal under its writer's account. */
+async function noteRefused(account: string): Promise<void> {
+  const store = openStoreAs(account);
+  const raw = await (store.getOrThrow ?? store.get)(REFUSED_KEY);
+  const count = raw === null ? 0 : Number((JSON.parse(raw) as { count?: unknown }).count) || 0;
+  await store.set(REFUSED_KEY, JSON.stringify({ count: count + 1 }));
+}
+
+/** How many background refusals the signed-in account has not yet seen. */
+export async function refusedNotice(): Promise<number> {
+  const account = signedIn();
+  if (account === null) return 0;
+  const raw = await (openStoreAs(account).getOrThrow ?? openStoreAs(account).get)(REFUSED_KEY);
+  return raw === null ? 0 : Number((JSON.parse(raw) as { count?: unknown }).count) || 0;
+}
+
+/** The signed-in account has seen its refusals; the count goes. */
+export async function clearRefusedNotice(): Promise<void> {
+  const account = signedIn();
+  if (account === null) return;
+  await openStoreAs(account).remove(REFUSED_KEY);
 }
