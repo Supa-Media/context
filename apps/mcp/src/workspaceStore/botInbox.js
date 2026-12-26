@@ -526,11 +526,18 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
      * (`botPresence.cjs`): mail a run was already woken for doesn't count, read or not. Read state is the bot's own, never a person's, and counted only where
      * the reader may read the note (reviewed by Sayo and Billy before it showed, Grok Bot's condition, 2026-12-01).
      */
-    counts(sees = () => true) {
+    counts(sees = () => true, only = undefined) {
       const counted = new Map();
-      const checkedAt = new Map(all(sql.exec("SELECT bot, at FROM ws_bot_checks")).map((row) => [row.bot, Number(row.at)]));
-      for (const row of [...all(sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot")), ...positionAsks(sql,directory(),sees,undefined,{orgCore:orgCore()})]) {
-        const path = pathOf(row);
+      const paths = new Map();
+      // One bot's count reads its own rows, never every bot's (`ws.mail.waiting`, asked beside most of a bot's calls).
+      const checks = only === undefined ? sql.exec("SELECT bot, at FROM ws_bot_checks") : sql.exec("SELECT bot, at FROM ws_bot_checks WHERE bot = ?", only);
+      const asks = only === undefined ? sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot") : sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ?", only);
+      const checkedAt = new Map(all(checks).map((row) => [row.bot, Number(row.at)]));
+      for (const row of [...all(asks), ...positionAsks(sql,directory(),sees,only,{orgCore:orgCore()})]) {
+        // Many asks are of one mail note: where it is now is looked up once.
+        const key = row.note_id || row.note;
+        if (!paths.has(key)) paths.set(key, pathOf(row));
+        const path = paths.get(key);
         if (path === null || !sees(path) || !isOwedAsk({ ...row, note: path })) continue;
         const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0, unreadSince: null };
         const isUnread = unread(row);

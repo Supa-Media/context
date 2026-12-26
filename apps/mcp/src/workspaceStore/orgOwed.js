@@ -13,7 +13,7 @@
 
 import { blockerOf } from "./askBlockers.js";
 import { hasTable } from "./hasTable.js";
-import { MAX_SUMMARY_ROWS } from "./obligationLog.js";
+import { MAX_SUMMARY_ROWS, obligationLog } from "./obligationLog.js";
 import * as obligationRows from "./obligations.js";
 import { seatOf } from "./positionMail.js";
 
@@ -103,8 +103,7 @@ export function orgOwed(sql, { seats, sees, pathOf, now }) {
     for (const row of rows) close(row.id, row, row.owed_by);
   }
   if (logged) {
-    const rows = all(sql.exec("SELECT obligation_id, bot, position, note_id, source_path FROM ws_obligation_events WHERE at >= ? AND event IN ('fulfilled', 'cleared') ORDER BY at DESC LIMIT ?", since, MAX_SUMMARY_ROWS));
-    for (const row of rows) close(row.obligation_id, row, row.bot);
+    for (const row of obligationLog(sql).closedInWeek(now)) close(row.obligation_id, row, row.bot);
   }
   return { owed, handledOpen };
 }

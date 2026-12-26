@@ -5,7 +5,7 @@
 // what a whole request reads, so either fails here. Fake values only.
 //
 // The sizes matter: 172 projects of which 40 have nobody, 30 bots of 4 people, 1,200 asks in mail, 24,000 notes and
-// 16,000 access rows. Each request is measured right after a note is saved, as it would be in a busy workspace.
+// 16,000 access rows, with 60,000 bot events and 40,000 obligation events. Each request is measured right after a note is saved, as it would be in a busy workspace.
 //
 // Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, alarms and open sockets.
 // `context_calls` counts those in production.
@@ -28,7 +28,7 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  */
 const MOST_ROWS = {
   "a bot checks in": 90_000,
-  "what waits for a bot": 3_500,
+  "what waits for a bot": 1_200,
   "opening the workspace": 50,
   "opening a note": 50,
   "opening a folder": 500,
@@ -38,10 +38,10 @@ const MOST_ROWS = {
   "one note's facts": 50,
   "the lifecycle check": 50,
   "a search": 1_000,
-  "the bots page": 3_500,
-  "the bots' work log": 2_500,
+  "the bots page": 1_200,
+  "the bots' work log": 1_700,
   "the list of asks": 12_500,
-  "the live office": 11_000,
+  "the live office": 8_000,
 };
 
 const WORKER = `
@@ -51,7 +51,7 @@ import mail from "../../packages/shared/src/mail.cjs";
 import { indexPositionLine } from "./src/workspaceStore/positionMail.js";
 import { commentPings } from "./src/workspaceStore/commentPings.js";
 
-const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
+const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000, BOT_EVENTS = 60_000, OBLIGATION_EVENTS = 40_000;
 let seen = null;
 const over = (target, own) => new Proxy(target, {
   get(of, key) {
@@ -88,7 +88,7 @@ export class WorkspaceStore extends Real {
       "the lifecycle check": () => client.lifecycle.stale({ ...who }),
       "a search": () => client.search([{ table: "notes_team_fts", match: '"note"', prefix: "", limit: 20 }]),
       "the bots page": () => client.botsState({ ...who, scorecards: true }),
-      "the bots' work log": () => client.obligationLog({ ...who }),
+      "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
       "the list of asks": () => client.asks.list({ ...who, handles: ["p0"] }),
       "the live office": () => client.orgLive({ ...who }),
     };
@@ -178,6 +178,10 @@ export class WorkspaceStore extends Real {
     notes("notes/n", NOTES);
     // What each bot read and answered over the last year, none of it recent.
     sql.exec(many + "INSERT INTO ws_bot_events (bot, event, note_key, note, at) SELECT 'bot' || (x % ?), CASE x % 2 WHEN 0 THEN 'read' ELSE 'answered' END, 'notes/n' || x || '.md', 'notes/n' || x || '.md', ? + x FROM n", OLD_EVENTS, BOTS, Date.now() - 200 * 86_400_000);
+    // A month of the bots' mail events and a week of their obligations, more than @supa wrote (2026-12-26).
+    const day = 86_400_000;
+    sql.exec(many + "INSERT INTO ws_bot_events (bot, event, note_key, note, mail_kind, addressed, at) SELECT 'bot' || (x % " + BOTS + "), CASE x % 2 WHEN 0 THEN 'asked' ELSE 'answered' END, 'ev' || (x / 2), 'projects/p1/about.md', 'ask', 'one', ? + x * 40000 FROM n", BOT_EVENTS, Date.now() - 29 * day);
+    sql.exec(many + "INSERT INTO ws_obligation_events (event, obligation_id, obligation_kind, bot, source_path, at) SELECT CASE x % 2 WHEN 0 THEN 'opened' ELSE 'fulfilled' END, 'ob' || (x / 2), 'mail', 'bot' || (x % " + BOTS + "), 'projects/p1/about.md', ? + x * 14000 FROM n", OBLIGATION_EVENTS, Date.now() - 6.9 * day);
     sql.exec(many + "INSERT INTO ws_access (token, kind, path, base, grantees) SELECT 'notes/n' || x, 'file', 'notes/n' || x || '.md', 'team', '[]' FROM n", ACCESS_ROWS);
   }
 }

@@ -55,3 +55,11 @@ that change with table statistics. The daily report covers both.
 Reversing it (deleting the guard, or raising the baseline) lets a full scan
 merge unseen again. `node scripts/check-do-sqlite-scans.mjs --self-test` replays
 the three scans #1008 fixed and fails if any of them would pass.
+
+## Event logs an open page counts are held between asks
+
+The bots page asks every minute while it is open. Each ask read a month of `ws_bot_events` and a week of
+`ws_obligation_events`, about 44,000 rows in production (2026-12-26). The scorecards stopped at 20,000 and kept
+the oldest, so the newest asks and answers were missing. `recentEvents.js` reads the window once after the object
+starts, then only the rows written since. It holds at most 75,000 events a log, and what a reader may see is still
+judged on every ask. It fits only a log whose rows are added and pruned, never changed.
