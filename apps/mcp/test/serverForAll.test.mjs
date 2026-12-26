@@ -39,6 +39,26 @@ test("a colleague's bot runs there once that colleague approved it, with the rea
   assert.equal(w.machines.powers("mch_nora", { bot: ade }).computerUse, false);
 });
 
+test("a kept server never starts a bot whose approval wasn't asked, as with the logins switch off", async () => {
+  const w = await server();
+  const unasked = { version: undefined, environment: undefined, logins: undefined };
+  for (const kept of [KEPT, ALL]) {
+    w.set(kept);
+    for (const bot of [{ ownerId: "user_nora", name: "scout" }, ...(kept === ALL ? [ade] : [])]) {
+      assert.equal(w.ask(bot, unasked), "loginApproval");
+      assert.equal(w.ask(bot, { ...unasked, dedicated: undefined }), "loginApproval", "nor one that needs nothing kept");
+      // A yes to one version says nothing of a run that names none.
+      w.machines.logins.approve(bot.ownerId, bot.name, VERSION);
+      assert.equal(w.ask(bot, unasked), "loginApproval");
+      assert.equal(w.ask(bot), null);
+    }
+  }
+  // Somebody's own kept laptop is signed in itself, and goes on as before.
+  const laptop = await server({});
+  laptop.set(KEPT);
+  assert.equal(laptop.ask({ ownerId: "user_nora", name: "scout" }, unasked), null);
+});
+
 test("two people's bots, and two environments, run there at once", async () => {
   const w = await server();
   w.set(ALL);

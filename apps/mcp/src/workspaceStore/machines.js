@@ -550,8 +550,8 @@ export function workspaceMachines(sql, deps = {}) {
         // Logins are used on a computer kept for this person's bots and nowhere else, whatever was asked.
         if (ask.logins === true && (!dedicatedTo(machine, bot.ownerId) || !LOGIN_VERSION.test(ask.version ?? "") || typeof ask.environment !== "string")) return { code: "needsSecrets" };
         // On a kept computer a bot runs only as its owner approved it, card and environment both, logins or none:
-        // somebody else's edit of either starts nothing there. `version` is said wherever that is asked (`machineRunGate.js`).
-        if (ask.version !== undefined && machine.dedicated === true && logins.approved(bot.ownerId, bot.name) !== ask.version) return { code: "loginApproval" };
+        // somebody else's edit of either starts nothing there. A server that boxes each run asks even where no `version` was said.
+        if ((ask.version !== undefined || boxesRuns(machine)) && machine.dedicated === true && logins.approved(bot.ownerId, bot.name) !== ask.version) return { code: "loginApproval" };
         // One environment to a computer, but where each run has its own box: a bot of another is not beside one whose logins are in use.
         if (!keptForAll(machine) && ask.environment !== undefined && machine.loginEnvironment !== undefined && machine.loginEnvironment !== ask.environment) return { code: "otherEnvironment" };
       } else if (!own) {

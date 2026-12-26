@@ -23,7 +23,8 @@ It is off for everyone (`bots.computer-logins`), and is nothing without `bots.de
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
   again. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
-  the approval is taken from the app's own session alone. The run is built from the words that were hashed, never from a
+  the approval is taken from the app's own session alone. A server that boxes each run asks for it whatever the switches
+  say: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
 - **The approval says what it lets a bot do, and can be taken back.** The bot's panel has a Logins row, for its own person
   alone and only while this is on. It names every website a run may use a login for, says a run may do there whatever the
