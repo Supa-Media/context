@@ -131,3 +131,22 @@ Dev2, on the List's five columns: "would love if the view showed an asignee colu
 
 This replaces every line above that lists Updated among the List's columns. `projectsRankedList.test.ts` ("Assignee names
 who has it, not when it changed") fails if it is reversed.
+
+## Lead shows one part of the org's projects (Seyi, 2026-12-26)
+
+Seyi: "the project page will be filtered into teams (based on their areas)", and then "teams are just reporting chains,
+there is no native team". So the filter is a person or bot on the org chart, never a team somebody has to keep up.
+
+- **"Lead: Everyone" stands before Filter and Group.** Its menu is everyone on the chart with an open project, in the
+  chart's order, each with how many. Picking one leaves the projects in the areas their position holds and in the areas
+  of everyone under them. The counts over the list are then that lead's.
+- **A project belongs to the nearest area up its `area:` path that a position holds** (`projects/projectLeads.ts`), so
+  a sub-area with no `position:` of its own is its parent's. One with no area, or an area nobody holds, shows only
+  under Everyone: that is how a missing or misspelt `area:` is noticed.
+- **The one position at the top of the chart is not offered**, since it is Everyone. Somebody holding two positions is
+  one row.
+- **The list never waits for the chart**, except where a lead was picked last time: then it waits, rather than show every
+  project and take most of them away. A chart that cannot be read leaves the list whole, with no Lead menu. Personal
+  workspaces, visitors and the demo have none.
+
+`projectLeads.test.ts` fails if any of these is reversed.
