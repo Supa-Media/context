@@ -55,6 +55,7 @@ import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../
 import { lifecycleOwnerProblem } from "../../projects/lifecycleOwners.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
+import { ownFolderSave } from "./ownFolderWrite.js";
 import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
 
 export async function toolWriteNote(writer, scope, rules, overrides, args, options = {}) {
@@ -247,13 +248,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
    * "this note was singled out". The lookup now runs for every reason, and the
    * body is the same in each.
    */
-  if (scope === "team" && requestedVisibility && requestedVisibility !== "team") {
-    return toolError(
-      "permission denied: a team connection cannot create or change private content; use a personal connection"
-    );
-  }
-  if (
-    scope === "team" &&
+  const { ownPrivate, refusal } = ownFolderSave(scope, rules, overrides, path, { requested: requestedVisibility, share: args.share });
+  if (refusal) return refusal;
+  if (scope === "team" && !ownPrivate &&
     ((pathOverride !== undefined && pathOverride !== "team") ||
       (!exists && inheritedVisibility !== "team") ||
       (exists && existingVisibility !== "team"))
@@ -302,12 +299,12 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     store.actor?.workspaceKind === "shared" && inheritedVisibility === "team";
   const desiredVisibility = publishedForLink || folderDefault
     ? "team"
-    : requestedVisibility || existingVisibility || scope;
+    : requestedVisibility || existingVisibility || (ownPrivate ? "private" : scope);
   // An existing note saved with no visibility asked for keeps the tier it has: `desiredVisibility` is then the
   // note's own effective visibility, so writing it would change nothing but cost a control-plane round trip on every
   // save (a median 2.1 s in production, 2026-11-02). Re-pinning it from this request's rules could also undo another
   // person's change made since they were read.
-  const tierKept = exists && !requestedVisibility && !publishedForLink;
+  const tierKept = exists && (!requestedVisibility || ownPrivate) && !publishedForLink;
   /*
    * `create_form` NEVER OVERWRITES, AND SAYS SO HERE RATHER THAN LOOKING FIRST.
    *
