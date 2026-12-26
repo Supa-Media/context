@@ -22,10 +22,10 @@ import { MetricRows } from "./MetricRows";
 import { PageHead } from "./PageHead";
 import { DataButton, SectionHead, SectionLink } from "./Parts";
 import { Code, CodeBlock, CodeCommand, CodeString, FileRows, MiniTable, PropsGrid, SettingsGrid, Words, type FileLine } from "./SourceParts";
-import { MAIL_SHEETS, textOf, USAGE_SHEETS, type DataSource } from "./sources";
+import { hasAbout, MAIL_SHEETS, textOf, USAGE_SHEETS, type DataSource } from "./sources";
 import type { MetricView } from "./views";
 import type { Sheet } from "./workOut";
-import { ago, columnsWords, lastRowAt, lastRowWords, monthDay, rowsWords, settingsOf, sourceStatus, type SyncState } from "./words";
+import { ago, columnsWords, lastRowAt, lastRowWords, monthDay, rowsWords, settingsOf, sourceStatus, CHECKING_SYNC, UNCHECKED_SYNC, type SyncState } from "./words";
 
 const ABOUT_LINE: Readonly<Record<string, string>> = {
   push: "Settings: the sheet's columns and who can make keys",
@@ -105,6 +105,7 @@ export function SourcePage({
   compact,
   now,
   sync,
+  settings = true,
   actions,
   keys,
   endpoint,
@@ -117,6 +118,8 @@ export function SourcePage({
   compact: boolean;
   now: number;
   sync?: SyncState;
+  /** False where there is no about.md to read, or it can't be: what kind it is, and so how it syncs, is not known. */
+  settings?: boolean;
   actions: SourcePageActions;
   /** A push source's keys, drawn by the caller (they come from the control plane). */
   keys?: ReactNode;
@@ -125,10 +128,11 @@ export function SourcePage({
   onOpen: (path: string) => void;
 }) {
   const colors = useColors();
-  const status = sourceStatus(source, sheets, now, sync);
+  const status = sourceStatus(source, sheets, now, sync, settings ? "ready" : "unreadable");
   const every = textOf(source.about?.properties.every);
-  const statusText =
-    source.kind === "context"
+  const statusText = !settings
+    ? status.text
+    : source.kind === "context"
       ? "Built in · counted as you read · nothing to connect"
       : source.kind === "push"
         ? `${status.text} · send from your code`
@@ -138,13 +142,18 @@ export function SourcePage({
             ? `${status.text} · every hour · owners only`
           : [status.text, every === "" ? (source.kind === "cloudflare" || source.kind === "stripe" || source.kind === "shopify" || source.kind === "posthog" || source.kind === "github" ? "every hour" : "") : `every ${every}`, "read-only"].filter((part) => part !== "").join(" · ");
   const files: FileLine[] = [
-    {
-      name: "about.md",
-      path: source.about === null ? null : source.aboutPath,
-      sheet: false,
-      kind: ABOUT_LINE[source.kind] ?? "Settings for this source, shown below",
-      last: source.about?.updatedAt === undefined ? "" : `Edited ${ago(source.about.updatedAt, now)}`,
-    },
+    // Listed only where there is one. One that can't be read here still opens: the note itself says why, or unlocks.
+    ...(hasAbout(source)
+      ? [
+          {
+            name: "about.md",
+            path: source.aboutPath,
+            sheet: false,
+            kind: settings ? (ABOUT_LINE[source.kind] ?? "Settings for this source, shown below") : "Can't be read here. Open the note to check it.",
+            last: source.about?.updatedAt === undefined ? "" : `Edited ${ago(source.about.updatedAt, now)}`,
+          },
+        ]
+      : []),
     ...source.datasets.map((dataset) => {
       const sheet = sheets.get(dataset.path) ?? null;
       return {
@@ -189,7 +198,7 @@ export function SourcePage({
         compact={compact}
       />
       {/* Said of a synced source's sheets (07); a push or built-in source's lede already says what its sheets are (09, 10). */}
-      <SectionHead title="Files" right={compact || source.kind === "push" || source.kind === "context" ? null : `${files.length} files · ordinary files you can open, copy or download`} compact={compact} />
+      <SectionHead title="Files" right={compact || files.length === 0 || source.kind === "push" || source.kind === "context" ? null : files.length === 1 ? "1 file · an ordinary file you can open, copy or download" : `${files.length} files · ordinary files you can open, copy or download`} compact={compact} />
       <FileRows files={files} compact={compact} onOpen={onOpen} />
       {source.kind === "push" ? (
         <>
@@ -216,7 +225,7 @@ export function SourcePage({
           )}
         </>
       )}
-      {source.kind === "push" || source.kind === "context" || source.kind === "fetch" || source.kind === "usage" || source.kind === "mail" ? null : (
+      {!settings || source.kind === "push" || source.kind === "context" || source.kind === "fetch" || source.kind === "usage" || source.kind === "mail" ? null : (
         <>
           <SectionHead title="Settings" right={openAbout} compact={compact} />
           <SettingsGrid settings={settingsOf(source, sync === undefined ? undefined : urlSyncLine(status.text, sync, now).replace("Press Sync now to run it.", "An owner connects it from Connect a source."))} compact={compact} />
@@ -238,7 +247,9 @@ export function urlSyncLine(status: string, sync: SyncState | undefined, now: nu
     return [sync.said, `last synced ${ago(sync.syncedAt, now)}`, ...(sync.rows === undefined ? [] : [rowsWords(sync.rows)])].join(" · ");
   }
   if (sync?.syncedAt !== undefined) return [`Synced ${ago(sync.syncedAt, now)}`, sync.rows === undefined ? "" : rowsWords(sync.rows)].filter((part) => part !== "").join(" · ");
-  return sync?.known === true ? "Not synced yet. Press Sync now to run it." : status;
+  if (sync?.known === true) return "Not synced yet. Press Sync now to run it.";
+  // Not answered: a sheet's own last row (an app's `status`) is not when it last synced.
+  return sync === undefined ? status : sync.unchecked === true ? UNCHECKED_SYNC : CHECKING_SYNC;
 }
 
 function UrlSync({ source, status, sync, now, compact, openAbout }: { source: DataSource; status: string; sync: SyncState | undefined; now: number; compact: boolean; openAbout: ReactNode }) {

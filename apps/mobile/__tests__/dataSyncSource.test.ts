@@ -151,7 +151,7 @@ describe("the call that arms the sync", () => {
 
 describe("a url source's status line", () => {
   test("says only what the sync object said, never a row's own date", () => {
-    expect(sourceStatus(SOURCE, SHEETS, NOW).text).toBe("Not synced yet");
+    expect(sourceStatus(SOURCE, SHEETS, NOW).text).toBe("Checking the last sync");
     const synced = syncStateOf({ about: ABOUT.path, armed: true, last: { at: NOW - 5 * 60_000, outcome: "ok", rows: 182 } });
     expect(sourceStatus(SOURCE, SHEETS, NOW, synced)).toEqual({ tone: "ok", text: "Synced 5 min ago", short: "5 min ago" });
     const failed = syncStateOf({ about: ABOUT.path, armed: true, last: { at: NOW - 25 * 60_000, outcome: "failed", said: "Nothing was written: status.example.com answered 500." } });

@@ -23,6 +23,7 @@ import { DataButton, SectionHead } from "./Parts";
 import { SourceCards, type SourceCard } from "./SourceCards";
 import type { DataWorkspace } from "./useDataWorkspace";
 import { metricView, type MetricView } from "./views";
+import { sourceNotes } from "./sourceNotes";
 import { sourceStatus, type SyncState } from "./words";
 import { radii } from "../../../design/tokens/radii";
 
@@ -42,7 +43,7 @@ export function metricViews(ws: DataWorkspace): MetricView[] {
 export function sourceCards(ws: DataWorkspace, now: number, sync?: (folder: string) => SyncState | undefined): SourceCard[] {
   return ws.sources.map((source) => ({
     source,
-    status: sourceStatus(source, ws.sheets, now, sync?.(source.folder)),
+    status: sourceStatus(source, ws.sheets, now, sync?.(source.folder), sourceNotes(ws.notesRead, source.aboutPath)),
     datasets: source.datasets.map((dataset) => ({ ...dataset, sheet: ws.sheets.get(dataset.path) ?? null })),
   }));
 }

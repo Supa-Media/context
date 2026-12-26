@@ -3,8 +3,10 @@
  * (`dataSync.ts`), and the arm that Connect a source and Sync now call. An arm's answer is the run it made, so the
  * page says "Synced just now" or why the address was refused as soon as the person presses it.
  *
- * Absent where it can't be asked: no workspace or slug, a demo, or no gateway address. Then a url source says
- * "Not synced yet" and offers no Sync now.
+ * Until the gateway answers, a source says "Checking the last sync", never "Not synced yet". After three failed tries
+ * in a row, or `CHECK_WAIT_MS` with no answer at all, it says "Couldn't check the last sync" while the rest of the
+ * tries go on. Where it can't be asked (no workspace or slug, a demo, or no gateway address) it says so at once and
+ * offers no Sync now; a self-hosted gateway without the sync binding refuses every ask (501), so it ends there too.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,10 +20,10 @@ import { callDataSync, dataSyncUrl, syncStateOf, type DataSyncAnswer, type DataS
 import { githubCalls, type GithubCalls } from "./githubSync";
 import { shopifyCalls, type ShopifyCalls } from "./shopifySync";
 import type { DataSource } from "./sources";
-import type { SyncState } from "./words";
+import { SYNCED, type SyncState } from "./words";
 
 export interface SourceSyncs {
-  /** The state of the source in `folder`, when it is a url source the sync was asked about. */
+  /** The state of the source in `folder`, when it is one the sync keeps: `known: false` until the sync has answered. */
   readonly syncOf: (folder: string) => SyncState | undefined;
   /** Arm a url source by its about.md and run it now: null once armed, or the sentence saying why not. Absent for who may not. */
   readonly arm?: (aboutPath: string) => Promise<string | null>;
@@ -37,15 +39,18 @@ export interface SourceSyncs {
   readonly refresh: () => void;
 }
 
-/** The sources whose runs the sync object keeps: a url source's, the usage source's, and an app's an owner connected. */
-const SYNCED = new Set(["fetch", "usage", "mail", "stripe", "cloudflare", "github", "shopify", "posthog"]);
-
 /**
  * How long to wait before asking the status again, one entry per retry: a status ask that failed, or a first run
  * the gateway has started in the background and not finished. At most this many retries; then the page says what
  * it last knew, and a refresh starts the schedule again.
  */
 export const STATUS_RETRY_MS = [5_000, 15_000, 30_000, 60_000, 120_000] as const;
+
+/** Failed status asks in a row before the page says it couldn't check: about 20 seconds in, when each fails at once. */
+export const FAILED_TRIES = 3;
+
+/** How long the page says it is checking when no ask has come back at all: one held up offline never fails. */
+export const CHECK_WAIT_MS = 30_000;
 
 /** The delay before the next status ask after `answer`, the `tries`th retry so far; null when none is due. */
 export function nextStatusRetry(answer: DataSyncAnswer, tries: number): number | null {
@@ -81,6 +86,9 @@ export function useSourceSyncs(sources: readonly DataSource[]): SourceSyncs {
   // Retries of the status ask since the last refresh, or since the paths or the address changed; and the timer for the next.
   const retries = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Failed asks in a row, and whether that (or the wait) is long enough to say so. Asking goes on either way.
+  const failures = useRef(0);
+  const [gaveUp, setGaveUp] = useState(false);
   const github = useMemo(
     () =>
       url === null || workspaceId === null || current?.role !== "owner" || Platform.OS !== "web"
@@ -98,15 +106,23 @@ export function useSourceSyncs(sources: readonly DataSource[]): SourceSyncs {
 
   const fetched = useMemo(() => sources.filter((source) => SYNCED.has(source.kind) && source.about !== null).map((source) => source.aboutPath), [sources]);
   const key = fetched.join("\n");
-  // A new list of paths or address starts the retries again.
+  const [round, setRound] = useState(0);
+  // A new list of paths or address, or a refresh, starts the retries again, and the wait for an answer.
   useEffect(() => {
     retries.current = 0;
-  }, [key, url]);
+    failures.current = 0;
+    setGaveUp(false);
+    if (key === "" || url === null) return;
+    const timer = setTimeout(() => setGaveUp(true), CHECK_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [key, url, round]);
   useEffect(() => {
     if (fetched.length === 0 || url === null) return;
     let live = true;
     void ask({ op: "status", about: fetched }).then((answer) => {
       if (!live) return;
+      failures.current = answer.ok ? 0 : failures.current + 1;
+      if (failures.current >= FAILED_TRIES) setGaveUp(true);
       if (answer.ok) {
         setStates((held) => {
           const next = new Map(held);
@@ -145,7 +161,7 @@ export function useSourceSyncs(sources: readonly DataSource[]): SourceSyncs {
   );
 
   const refresh = useCallback(() => {
-    retries.current = 0;
+    setRound((n) => n + 1);
     setAsked((n) => n + 1);
   }, []);
 
@@ -154,10 +170,10 @@ export function useSourceSyncs(sources: readonly DataSource[]): SourceSyncs {
     for (const source of sources) {
       if (!SYNCED.has(source.kind)) continue;
       const held = states.get(source.aboutPath);
-      if (held !== undefined) out.set(source.folder, syncStateOf(held));
+      out.set(source.folder, held !== undefined ? syncStateOf(held) : url === null || workspaceId === null || gaveUp ? { known: false, unchecked: true } : { known: false });
     }
     return out;
-  }, [sources, states]);
+  }, [sources, states, url, workspaceId, gaveUp]);
 
   const connect = useCallback(
     async (aboutPath: string, key: string, account?: string, client?: string): Promise<string | null> => {
