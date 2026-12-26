@@ -215,7 +215,7 @@ class Bot {
       case "settle_work":
         if (args.outcome === "blocked") {
           const [id, version] = args.key.split(":");
-          await this.env.CONTEXT.orient({ block: { id, version, on: args.waits_on, until: Date.parse(args.deadline) } });
+          await this.env.CONTEXT.orient({ block: { id, version, on: args.which, until: Date.parse(args.deadline) } });
         }
         await settle([args.key]);
         return said("Settled.");
