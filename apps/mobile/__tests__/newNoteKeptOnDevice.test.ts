@@ -433,7 +433,7 @@ describe("words stay on the device through a move", () => {
     await settle(3000);
     expect(holding("Other words").length).toBeGreaterThan(0);
     expect(files.get(SECOND)).toBeUndefined();
-    expect(holding("Milk").length).toBeGreaterThan(0);
+    expect(files.get(SECOND.replace("-2.md", "-3.md"))).toContain("Milk");
   });
 
   test("a new note in an unlisted folder skips a stored note's unsaved draft", async () => {
@@ -528,6 +528,103 @@ describe("another tab holding a new note with nothing typed yet", () => {
     await act(async () => { listening.forEach((channel) => channel.onmessage?.({})); });
     act(() => { browser.createUntitled(FOLDER, "note"); });
     expect(browser.editor.path).toBe(`${FOLDER}/untitled-2026-12-30-2.md`);
+  });
+});
+
+describe("a name-taken retry never writes over another note's words", () => {
+  const scope = globalThis as unknown as { navigator: { locks?: unknown } };
+  const theirs: string[] = [];
+  beforeEach(() => {
+    theirs.length = 0;
+    Object.defineProperty(scope.navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, _options: unknown, run: () => Promise<void>) => run(),
+        query: async () => ({ held: theirs.map((name) => ({ name })) }),
+      },
+    });
+  });
+  afterEach(() => { delete scope.navigator.locks; });
+
+  // Days no other test made a note on: what this tab has held stays its own.
+  const day = (date: number) => {
+    jest.setSystemTime(new Date(2026, 11, date, 12, 0, 0));
+    const first = `${FOLDER}/untitled-2026-12-${date}.md`;
+    return { first, second: first.replace(".md", "-2.md"), third: first.replace(".md", "-3.md") };
+  };
+  const at = (path: string) =>
+    Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((key) => key.endsWith(path));
+  /** What another tab's typing leaves in storage: a draft under its own name, with no event sent here. */
+  function anotherTabTyped(from: string, to: string) {
+    const key = at(from)[0]!;
+    const draft = JSON.parse(localStorage.getItem(key)!) as object;
+    localStorage.setItem(key.replace(from, to), JSON.stringify({ ...draft, path: to, text: "# \n\nTheirs, typed.\n" }));
+    return key.replace(from, to);
+  }
+
+  test("a kept note reopened: a name another tab took after it was opened", async () => {
+    const { first, second, third } = day(27);
+    await typeAndClose("# \n\nMilk.\n");
+    await open(first);
+    expect(browser.editor.draft).toContain("Milk");
+    const other = anotherTabTyped(first, second);
+    theirs.push(`context:new-note:w1:${second}`);
+    files.set(first, "# \n\nStored elsewhere.\n");
+    await act(async () => browser.save());
+    await settle(3000);
+    expect(localStorage.getItem(other)).toContain("Theirs, typed.");
+    expect(files.get(third)).toContain("Milk");
+    expect(browser.editor.path).toBe(third);
+    expect(at(first)).toEqual([]);
+  });
+
+  test("a kept note reopened: a name another tab holds with nothing typed", async () => {
+    const { first, second, third } = day(28);
+    await typeAndClose("# \n\nMilk.\n");
+    await open(first);
+    theirs.push(`context:new-note:w1:${second}`);
+    files.set(first, "# \n\nStored elsewhere.\n");
+    await act(async () => browser.save());
+    await settle(3000);
+    expect(files.has(second)).toBe(false);
+    expect(files.get(third)).toContain("Milk");
+  });
+
+  test("leaving while the move is under way keeps the words and saves nothing elsewhere", async () => {
+    const { first, second } = day(26);
+    await typeAndClose("# \n\nMilk.\n");
+    await open(first);
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => { answer = resolve; });
+    (scope.navigator.locks as { query: () => Promise<unknown> }).query = async () => { await gate; return { held: [] }; };
+    files.set(first, "# \n\nStored elsewhere.\n");
+    await act(async () => browser.save());
+    await settle(10);
+    await act(async () => { browser.select("index.md"); });
+    await settle(10);
+    await act(async () => answer());
+    await settle(3000);
+    expect(browser.editor.path).toBe("index.md");
+    expect(files.has(second)).toBe(false);
+    expect(at(second)).toEqual([]);
+    expect(localStorage.getItem(at(first)[0]!)).toContain("Milk");
+  });
+
+  test("a new note's first save: a name whose words this tab had not heard of", async () => {
+    const { first, second, third } = day(29);
+    await openFolder();
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle(10);
+    await act(async () => browser.setDraft("# \n\nMilk.\n"));
+    await settle(1100);
+    const other = anotherTabTyped(first, second);
+    files.set(first, "# \n\nStored elsewhere.\n");
+    held = false;
+    release.forEach((resolve) => resolve());
+    await settle(3000);
+    expect(localStorage.getItem(other)).toContain("Theirs, typed.");
+    expect(files.get(third)).toContain("Milk");
+    expect(browser.editor.path).toBe(third);
   });
 });
 

@@ -50,7 +50,7 @@ import {
   type OutboxCounts,
 } from "../outbox";
 import { beforeFolderMoves } from "../outboxPaths";
-import { draftsWithWords, holdsWords, neverStoredDrafts } from "../keptNew";
+import { draftsWithWords, holdsWords, neverStoredDrafts, NameTaken } from "../keptNew";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
 import { keptTypingIn } from "../../console/collaboration/record";
 import { noteAnswered } from "../../console/collaboration/replacedNote";
@@ -317,12 +317,15 @@ export function buildOfflineNotesApi({
     },
     storeDraft: async (draft) => {
       // Refused rather than skipped: the caller removes the other copy once this answers.
-      if (workspaceId === null || !typing()) throw new Error("This device can't keep a draft right now.");
+      const cannot = "This device can't keep a draft right now.";
+      if (workspaceId === null) throw new Error(cannot);
+      // Looked at first: a name with other words is taken whether or not this device may write.
       const there = await getDraft(store, workspace, draft.path);
       const queued = find(outboxRef.current, draft.path);
       if (queued !== undefined || (there !== null && there.text !== draft.text && holdsWords(there))) {
-        throw new Error("Other words are kept under that name.");
+        throw new NameTaken("Other words are kept under that name.");
       }
+      if (!typing()) throw new Error(cannot);
       await putDraft(store, workspace, draft);
     },
     forgetDraft: (path) => {

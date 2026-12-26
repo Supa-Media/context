@@ -41,7 +41,11 @@ export function holdNewNote(workspaceId: string, path: string): () => void {
     channel?.close();
     return held;
   }).catch(() => {});
+  let released = false;
   return () => {
+    // Once: a name that moved is let go, and a later discard must not count it again.
+    if (released) return;
+    released = true;
     mine.set(name, (mine.get(name) ?? 1) - 1);
     release();
   };
