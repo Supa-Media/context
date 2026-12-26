@@ -121,6 +121,23 @@ function soonestStep(text, updated, open) {
 }
 
 /**
+ * What a project is to `bot`, or null when it neither owns, builds nor holds it: `{owns, builds, holder, raised, assignee, holds}`.
+ * Reads `status`, `assignee`, `owner`, `builder` and `area` alone, which every row of the projects table keeps, so a
+ * check-in asks it of a row before reading the rest (`projectRows.js` `mine`).
+ */
+export function partIn(props, { path, noteId }, bot, { isBot, isKnown = () => false, raisedFor = () => null, ladder = () => [] }) {
+  if (props === null || isFinished(props.status)) return null;
+  const owns = namesIn(props.owner).some((name) => isBot(name, bot));
+  const builds = namesIn(props.builder).some((name) => isBot(name, bot));
+  const holder = holderOf(props, path, { isKnown, ladder });
+  // One nobody moved is held by the next one up until its note is saved (`projectLimits.js`).
+  const raised = holder === null ? null : raisedFor(noteId, holder.name);
+  const assignee = raised?.to ?? holder?.name ?? null;
+  const holds = assignee !== null && isBot(assignee, bot);
+  return owns || builds || holds ? { owns, builds, holder, raised, assignee, holds } : null;
+}
+
+/**
  * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
  *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
  *   isKnown?: (name: string) => boolean, raisedFor?: (noteId: string | undefined, holder: string) => {to: string, ask: string} | null,
@@ -140,15 +157,9 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
   for (const row of projects()) {
     if (!sees(row.path)) continue;
     const props = propsAt(row.path);
-    if (props === null || isFinished(props.status)) continue;
-    const owns = namesIn(props.owner).some((name) => isBot(name, bot));
-    const builds = namesIn(props.builder).some((name) => isBot(name, bot));
-    const holder = holderOf(props, row.path, { isKnown, ladder });
-    // One nobody moved is held by the next one up until its note is saved (`projectLimits.js`).
-    const raised = holder === null ? null : raisedFor(row.noteId, holder.name);
-    const assignee = raised?.to ?? holder?.name ?? null;
-    const holds = assignee !== null && isBot(assignee, bot);
-    if (!owns && !builds && !holds) continue;
+    const part = partIn(props, row, bot, { isBot, isKnown, raisedFor, ladder });
+    if (part === null) continue;
+    const { owns, builds, holder, raised, assignee, holds } = part;
     const role = owns && builds ? "owner and builder" : owns ? "owner" : builds ? "builder" : "assignee";
     const projectDue = parseDue(said(props.due), PROJECT_ZONE);
     let due = projectDue;

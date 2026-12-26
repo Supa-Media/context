@@ -36,8 +36,8 @@ import { runnerCard } from "./cards.js";
 import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
 import { noticeToPerson } from "./notices.js";
 import { call as callMachines } from "../machines/jobCalls.js";
-import { computerLoginsOn } from "../machines/ownComputers.js";
 import { readForLogins } from "./computerLogins.js";
+import { keyOf } from "./workspaceEnvironments.js";
 import { callComputers } from "./machineRun.js";
 import { cardOnOurModels, cardOnTex, onlyComputerOf, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
@@ -267,9 +267,8 @@ async function computerFree(ask, env, workspaceId, want) {
  * the version of both. Null when they can't be read. A computer that needs no approval says the same as before.
  */
 async function approvedNow({ card, store, session }, env, free, { readNote = readNoteForGateway } = {}) {
-  if (!computerLoginsOn(session)) return true;
   const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
-  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: read.environment?.name ?? null });
+  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: keyOf(read.environment) });
 }
 
 /**

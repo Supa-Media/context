@@ -100,12 +100,11 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   );
   const reading = { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: "acct-ada" };
   /** One request from Ada's connection, as `botCheckAnswer` answers it; `full` stands for the full orient. */
-  const checkIn = async ({ asked = "Forge", lost = null, hold = {}, timer = null, toldOnRead = false, failFull = false, session = null } = {}) => {
+  const checkIn = async ({ asked = "Forge", lost = null, hold = {}, timer = null, failFull = false, session = null } = {}) => {
     ops.length = 0;
     lose = lost;
     const store = {
       get: async () => ({ etag: "m.1", [PRE_PARSED_RULES]: { rules: [], overrides: new Map() } }),
-      ...(toldOnRead ? { orientToldOnRead: true } : {}),
       phase: Object.assign((_name, run) => run(), { took: timer ?? (() => {}) }),
       actor: { name: "@ada", workspaceId: WS, grantId: "g1", clientId: "claude" },
       objectReading: reading,

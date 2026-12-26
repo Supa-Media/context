@@ -10,7 +10,7 @@ import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
 import { OrgOffice } from "../features/console/orgApp/office/OrgOffice";
 import type { OrgReplay } from "../features/console/office/officeReplay";
-import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -34,7 +34,7 @@ const replay = jest.fn(async (from: number, to: number): Promise<OrgReplay | nul
 
 function Office({ address, compact }: { address: OrgAddress; compact: boolean }) {
   ui = useOrgUi({
-    model: COMPANY, live, replay, holders: COMPANY_HOLDERS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
+    model: COMPANY, live, replay, holders: COMPANY_HOLDERS, projects: COMPANY_PROJECTS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
     address, go, canEdit: true, compact, now: COMPANY_NOW,
   });
   return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgOffice));

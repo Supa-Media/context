@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from 'node:assert/strict';
 import { botCheckAnswer } from '../src/orient/botCheck.js';
-import { bindBot } from '../src/mail/boundBot.js';
+import { bindBot, boundBotsHeld } from '../src/mail/boundBot.js';
 import { cardRead, noCard } from './cardRead.mjs';
 
 test('unbound caller never reads the inbox', async () => {
@@ -27,7 +27,7 @@ test('the card read waits for binding', async () => {
 });
 
 /** One bot's check-ins as separate requests on one grant: each has its own actor, and `world.bots` is what the object holds. */
-function requests({ held, grantId }) {
+function requests(grantId) {
   const world = { bots: [{ bot: 'forge', name: 'Forge' }], fail: false, boundCalls: 0, inbox: 0 };
   const bound = async () => {
     world.boundCalls += 1;
@@ -35,7 +35,6 @@ function requests({ held, grantId }) {
     return { served: true, bots: world.bots };
   };
   const store = () => ({
-    ...(held ? { orientHeldBinding: true } : {}),
     actor: { name: '@nora', workspaceId: 'ws-held', grantId },
     treeFacts: noCard,
     objectBots: { check: async () => { world.inbox += 1; return { items: [] }; } },
@@ -44,34 +43,27 @@ function requests({ held, grantId }) {
   return { world, store, checkIn: () => botCheckAnswer(store(), 'Forge', null, Date.now()) };
 }
 
-test('with the flag a second check-in on the same grant reuses the binding; without it each one asks', async () => {
-  const on = requests({ held: true, grantId: 'held-reuse' });
-  await on.checkIn();
-  await on.checkIn();
-  assert.equal(on.world.boundCalls, 1);
-  assert.equal(on.world.inbox, 2, 'both check-ins still read the inbox');
-  const off = requests({ held: false, grantId: 'held-off' });
-  await off.checkIn();
-  await off.checkIn();
-  assert.equal(off.world.boundCalls, 2);
-});
-
-test('with the flag an unbound bot stops reading the inbox once the minute is over', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
-  const { world, checkIn } = requests({ held: true, grantId: 'held-expiry' });
+test('each check-in reads the binding afresh, so a removed one stops at the next', async () => {
+  const { world, checkIn } = requests('afresh');
   await checkIn();
+  await checkIn();
+  assert.deepEqual([world.boundCalls, world.inbox], [2, 2]);
   world.bots = [];
-  t.mock.timers.tick(59_999);
   await checkIn();
-  assert.equal(world.inbox, 2, 'the kept binding is used inside the minute');
-  t.mock.timers.tick(1);
-  await checkIn();
-  assert.equal(world.inbox, 2, 'the change shows after 60 seconds');
-  assert.equal(world.boundCalls, 2);
+  assert.deepEqual([world.boundCalls, world.inbox], [3, 2]);
 });
 
-test('with the flag a failed binding read is not kept against the next check-in', async () => {
-  const { world, checkIn } = requests({ held: true, grantId: 'held-failure' });
+test('that holds while fetch still keeps the binding for its minute', async () => {
+  const { world, store, checkIn } = requests('fetch-keeps');
+  assert.equal((await boundBotsHeld(store())).length, 1);
+  world.bots = [];
+  await checkIn();
+  assert.equal(world.inbox, 0);
+  assert.equal((await boundBotsHeld(store())).length, 1);
+});
+
+test('a failed binding read is not kept against the next check-in', async () => {
+  const { world, checkIn } = requests('failure');
   world.fail = true;
   await checkIn();
   assert.equal(world.inbox, 0);
@@ -80,13 +72,11 @@ test('with the flag a failed binding read is not kept against the next check-in'
   assert.equal(world.inbox, 1);
 });
 
-test('binding a bot drops what was kept for its login', async () => {
-  const { world, store, checkIn } = requests({ held: true, grantId: 'held-bind' });
+test('binding a bot drops what fetch kept for its login', async () => {
+  const { world, store } = requests('bind');
   world.bots = [{ bot: 'other', name: 'Other' }];
-  await checkIn();
-  assert.equal(world.inbox, 0);
+  assert.equal((await boundBotsHeld(store())).length, 1);
   world.bots = [{ bot: 'other', name: 'Other' }, { bot: 'forge', name: 'Forge' }];
   assert.equal((await bindBot(store(), { bot: 'forge', name: 'Forge' })).ok, true);
-  await checkIn();
-  assert.equal(world.inbox, 1);
+  assert.equal((await boundBotsHeld(store())).length, 2);
 });

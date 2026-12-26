@@ -39,14 +39,14 @@
  *     its tools that admits, the `@work` folder). The machines that would
  *     admit the bot now, by id; empty when none would. Any means any the
  *     bot's owner owns: a colleague's is picked only when it is named,
- *     and never with `onlyOwn` (the card's `only_my_computers`). Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
+ *     and with `onlyOwn` (the card's `only_my_computers`) never, but for a server kept for every bot here. Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
  *
  *   botMachineOrder(rows, botOwnerId, busy?) → rows, the bot owner's own first, then the least busy (pure).
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
-import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, takesLogins, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, pausesWhole, takesLogins, worksAsOwn } from "./machineRoom.js";
 
 export { dedicatedTo };
 
@@ -216,7 +216,7 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
   const picked = [];
   for (const machine of botMachineOrder(machines.list(), bot.ownerId, (id) => machines.liveRuns(id).length)) {
     if (named !== null && machine.id !== named) continue;
-    if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
+    if (named === null ? machine.ownerId !== bot.ownerId : want.onlyOwn === true && !worksAsOwn(machine, bot.ownerId)) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
     const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true, kind: want.kind, weight: want.weight, ...loginAsk(want) }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });
@@ -230,7 +230,7 @@ export function rulesOf(machine, at = Date.now()) {
     folders: machine.folders,
     tools: machine.tools,
     // Today's raise rides on the day's limit: the runner's copy is a ceiling, and the next rules it gets drop it.
-    limits: { ...machine.limits, dayMs: dayLimitOf(machine, at) },
+    limits: { ...machine.limits, dayMs: dayLimitOf(machine, at), pauseNearPlanLimit: pausesWhole(machine) },
     computerUse: machine.computerUse,
     ...(machine.trustedRepos.length > 0 ? { trustedRepos: machine.trustedRepos } : {}),
     // Only to a runner that says it enforces it: an older one refuses a field it does not know, and with it the whole frame.
@@ -358,7 +358,7 @@ export const MAIL_ONLY_OFFLINE_MS = 15 * 60 * 1000;
 export function workspaceMachines(sql, deps = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   const now = deps.now ?? (() => Date.now());
-  const logins = loginApprovals(sql, now, deps.savers);
+  const logins = loginApprovals(sql, now, deps.savers, deps.isMember);
 
   const get = (id) => {
     if (typeof id !== "string" || !ID.test(id)) return null;
@@ -566,7 +566,7 @@ export function workspaceMachines(sql, deps = {}) {
       if (!online) return { code: "offline" };
       if (isBot && (!pairedByService(machine) || machine.facts?.botRuns !== true || (ask.logins === true && machine.facts?.loginForwarder !== true))) return { code: "runnerTooOld" };
       if (machine.status && machine.status.ready === false) return { code: "not_ready" };
-      if (machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
+      if (pausesWhole(machine) && machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
       if (!machine.tools.includes(ask.tool)) return { code: "tool" };
       // Somebody else's bot is held to a folder of its own, which only Claude Code can be (`machine-runner/src/confine.rs`).
       if (isBot && !own && ask.tool !== "claude") return { code: "tool" };
