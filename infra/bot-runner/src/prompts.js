@@ -38,6 +38,9 @@ const LIFECYCLE_INSTRUCTIONS = [
 export const GITHUB_ACCESS =
   "GitHub: this run pushes, opens pull requests and turns on auto-merge as the bots' GitHub App, through a token the runner adds to git and gh. `gh api repos/OWNER/REPO` shows permissions all false for an App token; that is not a refusal. Check access by pushing your branch (or git push --dry-run). Workflow files (.github/workflows) can be pushed too. Never record a build as blocked on access without a refused push.";
 
+export const GITHUB_ALLOWANCE =
+  "For GitHub allowance, use `organization/positions/context-builder-2/playbooks/github-allowance.md` to read `x-ratelimit-remaining` from an actual response; check a run no more than once every 60 seconds.";
+
 /**
  * Do the step, don't log it (coordinator, 2026-12-16: Bug Basher re-checked one QA step eight times, each time filing
  * "blocked" on a preview, a person's yes or credentials; the same check passed on production in two minutes).
@@ -167,6 +170,7 @@ export function promptOf({ botName, cardPath, bot, unified = false, helperLimit 
     INBOX_POLICY,
     LATE_ASK,
     GITHUB_ACCESS,
+    GITHUB_ALLOWANCE,
     TRY_FIRST,
     NODE_22,
     BUILDS,
@@ -199,6 +203,7 @@ export function promptOf({ botName, cardPath, bot, unified = false, helperLimit 
     `You are ${botName}, a bot in a Context workspace, running on Cloudflare. Your card is ${cardPath}.`,
     "You are the orchestrator. You own your memory and your mail; helpers do the work.",
     GITHUB_ACCESS,
+    GITHUB_ALLOWANCE,
     TRY_FIRST,
     NODE_22,
     BUILDS,
@@ -237,6 +242,7 @@ export function helperAgentsOf(botName, unified = false, cardPath = "", personFi
         ...LIFECYCLE_INSTRUCTIONS,
         "Do not take other asks and do not write MEMORY.md; the orchestrator owns both.",
         GITHUB_ACCESS,
+        GITHUB_ALLOWANCE,
         TRY_FIRST,
         NODE_22,
         BUILDS,

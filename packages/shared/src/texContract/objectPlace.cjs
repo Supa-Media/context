@@ -24,9 +24,14 @@ function objectByName(namespace, name) {
   return namespace.get(namespace.idFromName(name), { locationHint: OBJECT_LOCATION });
 }
 
+/** The stub for an existing object id, placed in eastern North America if it is new. */
+function objectById(namespace, id) {
+  return namespace.get(namespace.idFromString(id), { locationHint: OBJECT_LOCATION });
+}
+
 /** The id the object named `name` has, as Cloudflare's analytics show it: for logs that tie a name to its object. Makes no stub. */
 function objectIdOf(namespace, name) {
   return String(namespace.idFromName(name));
 }
 
-module.exports = { OBJECT_LOCATION, objectByName, objectIdOf };
+module.exports = { OBJECT_LOCATION, objectByName, objectById, objectIdOf };

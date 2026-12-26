@@ -39,6 +39,7 @@ import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcri
 import { ALERT_TRIES, SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { createGithubState, githubFetch } from "./githubCalls.js";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
 import { STEP_MS, within, whyFailed } from "./within.js";
@@ -80,6 +81,25 @@ export class BotRunner extends DurableObject {
 
   get storage() {
     return this.ctx.storage;
+  }
+
+  /** The stateless outbound entrypoint calls back here so GitHub answers stay in this bot's runner object. */
+  githubCall(request, props) {
+    const url = new URL(request.url);
+    if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "api.github.com") return new Response("Refused.", { status: 403 });
+    this.githubState ??= createGithubState();
+    return githubFetch(request, { ...props, state: this.githubState });
+  }
+
+  invalidateGithub() {
+    this.githubState ??= createGithubState();
+    this.githubState.cache.clear();
+    this.githubState.runs.clear();
+    this.githubState.deployWorkflows.clear();
+    this.githubState.commits.clear();
+    this.githubState.checks.clear();
+    this.githubState.budgets.clear();
+    return true;
   }
 
   async read(key, fallback = null) {
@@ -478,7 +498,12 @@ export class BotRunner extends DurableObject {
       const container = boxOf(this.ctx);
       // A parked box takes the run when it may (`warm.js`); otherwise a leftover box goes first, as intercepts are
       // registered before a start.
-      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
+      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES), Date.now(), {
+        runnerKey: this.ctx.id?.toString() ?? "",
+        runKey: String(generation ?? ""),
+        cacheEnabled: this.env.GITHUB_READ_CACHE === "1",
+        reserveMode: this.env.GITHUB_CALL_RESERVE === "on" ? "on" : this.env.GITHUB_CALL_RESERVE === "log" ? "log" : "off",
+      });
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
