@@ -410,6 +410,32 @@ describe("words stay on the device through a move", () => {
     }
   });
 
+  test("a name-taken retry whose words cannot be stored under the new name leaves the other note's words", async () => {
+    await openFolder();
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle(10);
+    await act(async () => browser.setDraft(WORDS));
+    // The first save is refused as taken; meanwhile another new note keeps its words under the name the retry moves to.
+    let writes = 0;
+    actions[fn("writeNote")] = async (args: never) => {
+      const { path, text } = args as { path: string; text: string };
+      writes += 1;
+      if (writes === 1) {
+        const [key, value] = holding("Milk")[0]!;
+        localStorage.setItem(key.replace(NAME, SECOND), JSON.stringify({ ...(JSON.parse(value) as object), path: SECOND, text: "# \n\nOther words.\n" }));
+        throw new ConvexError({ code: "CONFLICT", message: "taken" });
+      }
+      files.set(path, text);
+      return { path, etag: `c2.${path}.${text.length}`, conflictCheck: "conditional" };
+    };
+    files.set(NAME, "# \n\nTheirs.\n");
+    await settle(1100);
+    await settle(3000);
+    expect(holding("Other words").length).toBeGreaterThan(0);
+    expect(files.get(SECOND)).toBeUndefined();
+    expect(holding("Milk").length).toBeGreaterThan(0);
+  });
+
   test("a new note in an unlisted folder skips a stored note's unsaved draft", async () => {
     const key = await withStoredNoteDraft(NAME);
     files.set(NAME, "# \n\nStored.\n");

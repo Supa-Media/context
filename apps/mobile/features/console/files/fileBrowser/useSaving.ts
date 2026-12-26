@@ -452,21 +452,33 @@ export function useSaving(deps: SavingDeps) {
           if (unsent !== undefined && failure.code === "CONFLICT" && editorRef.current.path === path) {
             const to = unsent.retarget();
             if (to !== null) {
-              unsentCreates.current.delete(path);
-              // Only the file's name moves. The made-up name is not in the
-              // note's text (`seedFor`), so nothing typed there is rewritten.
               const shown = editorRef.current;
-              editorRef.current = { ...shown, path: to };
-              dispatch({ type: "renamed", from: path, to });
-              setSelectedPath(to);
               // The device's copy moves with the name, so none is left under the taken one.
-              // Written there before this one goes, so the words are on the device throughout.
+              // It is written under the new name first, and the name only moves once that
+              // is on the device. A refusal means other words are kept under that name:
+              // nothing moves, nothing is saved there, and nothing of theirs is touched.
               const device = offlineRef.current;
               void device
                 .storeDraft({ path: to, text: shown.draft, baseEtag: null, savedAt: Date.now() })
-                .then(() => device.forgetDraft(path))
-                .catch(() => {});
-              performSaveRef.current(to, shown.draft, null);
+                .then(
+                  () => {
+                    unsentCreates.current.delete(path);
+                    device.forgetDraft(path);
+                    // Only the file's name moves. The made-up name is not in the
+                    // note's text (`seedFor`), so nothing typed there is rewritten.
+                    if (editorRef.current.path === path) {
+                      editorRef.current = { ...editorRef.current, path: to };
+                      dispatch({ type: "renamed", from: path, to });
+                      setSelectedPath(to);
+                    }
+                    performSaveRef.current(to, shown.draft, null);
+                  },
+                  () => {
+                    const refusal = toFileError(new Error("That name is taken and other words are kept under it."));
+                    if (editorRef.current.path === path) dispatch({ type: "saveFailed", error: refusal });
+                    else setNotice(`${path} could not be saved: ${refusal.message} ${draftIsKept(device.durable)}`);
+                  },
+                );
               return;
             }
           }
