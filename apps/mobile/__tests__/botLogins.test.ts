@@ -29,6 +29,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { loginsGithub, loginsGiven, loginsLets, loginsLetsAll, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
+import { theEnvironment, titleOf } from "../features/console/files/folderPage/areas/environments";
 import { COMPUTER_NOTE, placeStatus, waitingReason } from "../features/console/files/folderPage/areas/botComputers";
 import type { RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, type BotLogins, type BotRunIO, type Refused } from "../features/console/files/folderPage/areas/useBotRunIO";
@@ -324,4 +325,12 @@ describe("one approval for all of a person's bots, on their own server", () => {
     expect(await over({ on: true, version: "v", approved: false, changed: "others", all: true, byAll: true, backAll: true })).toMatchObject({ changed: "others", all: true, byAll: true, backAll: true });
     expect(await over({ on: true, version: "v", all: "yes", byAll: 1 })).not.toHaveProperty("all");
   });
+});
+
+test("on another person's environment the logins are said to be theirs", () => {
+  const lins = { environment: "lin/web-app", environmentOwner: "@lin" };
+  expect(loginsGiven({ hosts: ["api.anthropic.com"], ...lins })).toContain("It can use @lin's saved logins for Claude, and any they save for this environment later");
+  expect(loginsGiven({ hosts: [], ...lins })).toContain("It can use any @lin saves later");
+  expect(titleOf("lin/web-app")).toBe("@lin's Web app");
+  expect([theEnvironment("web-app"), theEnvironment("lin/web-app")]).toEqual(["the Web app environment", "@lin's Web app environment"]);
 });

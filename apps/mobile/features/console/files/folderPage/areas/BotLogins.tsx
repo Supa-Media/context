@@ -14,7 +14,7 @@ import type { StatusTone } from "../../../../design/components/StatusWords";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { titleOf } from "./environments";
+import { theEnvironment } from "./environments";
 import { RowText, useRowLink } from "./RowText";
 import type { BotLogins, BotRunIO } from "./useBotRunIO";
 
@@ -103,13 +103,13 @@ export const loginsLets = (bot: string, environment: string | null, theirServer 
   const lets =
     environment === null
       ? `Lets ${bot} run on ${where} with its card as it is now.`
-      : `Lets ${bot} run on ${where} with its card and the ${titleOf(environment)} environment as they are now, setup script included.`;
+      : `Lets ${bot} run on ${where} with its card and ${theEnvironment(environment)} as they are now, setup script included.`;
   return theirServer ? `${lets} That server is somebody else's. Whoever runs it could read what ${bot} writes there and its conversation, kept for up to a week, and use its logins while it works.` : lets;
 };
 
 /** What one approval for all of a person's bots lets them do, where it is asked on their own server. */
 export const loginsLetsAll = (environment: string): string =>
-  `Lets all your bots that use the ${titleOf(environment)} environment run on your server, this one and any you add later, with that environment as it is now, setup script included. Your bots and connected AIs save changes as you, so a bot one of them adds or changes runs there without asking you again.`;
+  `Lets all your bots that use ${theEnvironment(environment)} run on your server, this one and any you add later, with that environment as it is now, setup script included. Your bots and connected AIs save changes as you, so a bot one of them adds or changes runs there without asking you again.`;
 
 const onGithub = (host: string) => /(^|\.)github\.com$/.test(host);
 
@@ -129,11 +129,11 @@ export function loginsGithub(status: Pick<BotLogins, "hosts" | "repos">, every =
 }
 
 /** Which logins its runs may use, every website by name. One saved later counts too: the approval is of the two notes. */
-export function loginsGiven({ hosts: all, environment }: Pick<BotLogins, "hosts" | "environment">, every = false): string {
+export function loginsGiven({ hosts: all, environment, environmentOwner }: Pick<BotLogins, "hosts" | "environment" | "environmentOwner">, every = false): string {
   const who = every ? "They" : "It";
   const hosts = all.filter((host) => !onGithub(host));
-  if (hosts.length > 0) return `${who} can use your saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and any you save for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.`;
-  return environment === null ? "No logins are saved for it yet." : `No logins are saved for this environment yet. ${who} can use any you save later, without asking you again.`;
+  if (hosts.length > 0) return `${who} can use ${environmentOwner === undefined ? "your" : `${environmentOwner}'s`} saved logins for ${listed(hosts.map((host) => NAMES[host] ?? host))}, and any ${environmentOwner === undefined ? "you save" : "they save"} for this environment later, and do anything there that those logins allow. The logins stay in Context and are never sent to the computer.`;
+  return environment === null ? "No logins are saved for it yet." : `No logins are saved for this environment yet. ${who} can use any ${environmentOwner === undefined ? "you save" : `${environmentOwner} saves`} later, without asking you again.`;
 }
 
 /** What isn't approved: other people write there too. */
@@ -214,7 +214,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
           <RowText style={styles.words} testID="bot-run-logins-stand">{loginsStand(status)}</RowText>
           <View style={styles.links}>
             {onCard === undefined ? null : <TextLink style={link} label="Read its card" onPress={reading(onCard)} testID="bot-run-logins-card" />}
-            {onEnvironment === undefined || status.environment === null ? null : <TextLink style={link} label={`Read the ${titleOf(status.environment)} environment`} onPress={reading(onEnvironment)} testID="bot-run-logins-environment" />}
+            {onEnvironment === undefined || status.environment === null ? null : <TextLink style={link} label={`Read ${theEnvironment(status.environment)}`} onPress={reading(onEnvironment)} testID="bot-run-logins-environment" />}
           </View>
         </>
       )}
