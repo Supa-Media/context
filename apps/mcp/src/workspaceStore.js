@@ -613,7 +613,7 @@ export class WorkspaceStore {
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
     store.phoneSender = phoneSender(sql, { person: store.person, env: this.env, holder: async (address) => (await store.phoneIndex?.get(address)) ?? null });
     store.armPhones = () => this.armFor("phonesgone");
-    store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, { store, enabled: () => phoneAlertsOn(this.env), arm: () => this.armFor("phonealerts") });
+    store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, { store, enabled: () => phoneAlertsOn(this.env), arm: () => this.armFor("phonealerts"), profilesFor: async (people) => await createControlPlane(this.env).profilesFor(people) });
     mailRows?.changes.listen((change) => store.phoneAlerts.mailChanged(change));
     store.erasedBotStores = erasedBotStores(sql, this.env, rows);
     this.store = store;

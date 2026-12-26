@@ -119,9 +119,10 @@ export function peopleFor(store, row, now = Date.now()) {
 
 /**
  * @param {any} sql the workspace object's SQL
- * @param {{store: any, enabled: () => boolean, arm: () => void, now?: () => number}} deps
+ * @param {{store: any, enabled: () => boolean, arm: () => void, now?: () => number, profilesFor?: (people: {userId: string, personalWorkspaceId: string}[]) => Promise<Map<string, {name?: string}>>}} deps
+ *   `profilesFor` is the control plane's names for this workspace's members (`controlPlane/accessProfiles.js`).
  */
-export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
+export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now, profilesFor }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const { rows, members } = store;
 
@@ -160,6 +161,32 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
     if (opens(path) !== true) return [];
     const reader = mailReader(store, { userId, handles: [entry.who] }, { sees: (each) => typeof each?.path === "string" && opens(each.path) === true });
     return [{ userId, from: typeof item.from === "string" ? reader.describe(reader.idOf(item.from) ?? item.from).name : null }];
+  }
+
+  /**
+   * A person who sent is known here by their `@handle`; their own name is on their account. One ask for all of a run's
+   * senders, members only. No name kept, or no answer, leaves the handle: a name never holds an alert back.
+   */
+  async function namesOfSenders(senders) {
+    const asked = new Map();
+    for (const from of new Set(senders)) {
+      if (typeof from !== "string" || !from.startsWith("@")) continue;
+      const userId = userOfHandle(store, store.commentPings, from, now());
+      const member = userId === null ? null : members.member(userId);
+      if (member !== null) asked.set(from, { userId, personalWorkspaceId: member.personalWorkspaceId });
+    }
+    const names = new Map();
+    if (asked.size === 0 || profilesFor === undefined) return names;
+    try {
+      const found = await profilesFor([...asked.values()]);
+      for (const [from, { userId }] of asked) {
+        const name = found.get(userId)?.name?.trim();
+        if (name) names.set(from, name);
+      }
+    } catch (error) {
+      console.log(JSON.stringify({ event: "phone_alert_unnamed", reason: String(error?.name ?? "Error") }));
+    }
+    return names;
   }
 
   async function tell({ entry, person: { userId, from, ask }, count }) {
@@ -242,7 +269,11 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
           alerts.set(key, held === undefined || held.entry.at <= entry.at ? { entry, person, count } : { ...held, count });
         }
       }
-      const again = await Promise.all([...alerts.values()].map(async (each) => ((await tell(each)) ? each : null)));
+      const names = await namesOfSenders([...alerts.values()].map((each) => each.person.from));
+      const again = await Promise.all([...alerts.values()].map(async (each) => {
+        const person = { ...each.person, from: names.get(each.person.from) ?? each.person.from };
+        return (await tell({ ...each, person })) ? each : null;
+      }));
       for (const entry of due) sql.exec(`UPDATE ws_phone_alerts SET due = NULL WHERE ref = ? AND who = ?`, entry.ref, entry.who);
       for (const entry of unjudged) {
         const tries = entry.tries + 1;

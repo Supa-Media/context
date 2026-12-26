@@ -13,7 +13,7 @@ export const phone = (name) => `ExponentPushToken[${name.padEnd(12, "0")}]`;
 export const noteOf = (lines, above = "Words.") => `# Mail\n\n${above}\n\n\`\`\`mail\n${lines.map((each) => `${each}\n`).join("")}\`\`\`\n`;
 export const DIRECT = "0199c000-0000-7000-8000-0000000000a1";
 
-export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) {
+export async function world(t, { on = true, flags = ["ada", "bo", "cy"], names = null } = {}) {
   const real = { now: Date.now, fetch: globalThis.fetch, log: console.log };
   const clock = { now: NOW };
   const logs = [];
@@ -24,6 +24,10 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
     // As a Worker does, whose fetch has no such mode: every alert would fail.
     if (init.redirect === "error") throw new TypeError("Invalid redirect value");
     const body = JSON.parse(init.body);
+    // The control plane's names for members; with none given it is down, as for every other call.
+    if (names !== null && String(url).endsWith("/gateway/access/profiles")) {
+      return Response.json({ profiles: body.people.flatMap(({ userId }) => (names[userId] === undefined ? [] : [{ userId, name: names[userId] }])) });
+    }
     if (String(url).endsWith("/getReceipts")) return Response.json({ data: Object.fromEntries(body.ids.filter((id) => expo.receipts[id]).map((id) => [id, expo.receipts[id]])) });
     if (!String(url).startsWith("https://exp.host/")) return Response.json({}, { status: 503 });
     if (expo.answer !== null) return expo.answer(body);
