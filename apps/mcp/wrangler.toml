@@ -883,7 +883,8 @@ CONTEXT_COMMENT_ROLES = "on"
 # A whole-note save keeps the comments it left out (SUPA-420, `src/tools/notes/writeComments.js`): "off" rolls it back.
 CONTEXT_KEEP_COMMENTS = "on"
 # Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). On in previews so it can be tried.
-CONTEXT_TEX_INBOX = "on"
+# THROWAWAY (SUPA-254 seat-path test, never merge): off, so an ask to a Tex-held seat takes the seat run.
+CONTEXT_TEX_INBOX = "off"
 # Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
 # Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
 CONTEXT_PROJECT_INDEX = "serve"
