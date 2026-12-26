@@ -23,7 +23,7 @@ import { ConsoleDataProvider } from "./ConsoleDataContext";
 import { CustomEmojiProvider } from "./emoji/CustomEmojiProvider";
 import { ChatHomeTitlesProvider } from "./files/chatHomeTitles";
 import { ConsoleNavProvider } from "./ConsoleNavContext";
-import { PluginSuggestDialog } from "./plugins/PluginSuggestDialog";
+import { PluginSuggestDialog } from "./plugins/PluginSuggestDialogEntry";
 import { PluginTextDialog } from "./plugins/PluginTextDialog";
 import { PluginSettingsPane } from "./plugins/PluginSettingsPaneEntry";
 import { EditorRegion } from "./EditorRegion";
@@ -506,7 +506,7 @@ export function ConsoleFrame({
       {sharedShown && (sharedHere || accountMenuOpen) ? <QuietBoundary><SharedInboxHost onEntry={setSharedEntry} /></QuietBoundary> : null}
       {/* The time zone routines fall back to, kept in step with this device (`routines/TimeZoneSync.tsx`). */}
       {data.routines === true && visitor === undefined && !data.demo ? <QuietBoundary><TimeZoneSync /></QuietBoundary> : null}
-      <PluginSuggestDialog runtime={data.pluginRuntime} />
+      {(data.pluginRuntime?.modal != null || data.pluginRuntime?.pickFailure != null) && <PluginSuggestDialog runtime={data.pluginRuntime} />}
       <PluginTextDialog runtime={data.pluginRuntime} />
       {data.pluginRuntime?.settingsPane != null && <PluginSettingsPane runtime={data.pluginRuntime} />}
       <PhoneShell
