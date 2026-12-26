@@ -329,7 +329,8 @@ export function useNoteCreate(deps: NoteCreateDeps) {
             release();
             takeBack();
             awaitingTitle.current.delete(path);
-            const nextName = untitledName(listingsRef.current, folder, kind, new Date(), [...kept, ...refused]);
+            const onDevice = keptNew.names(folder) ?? [];
+            const nextName = untitledName(listingsRef.current, folder, kind, new Date(), [...onDevice, ...kept, ...refused]);
             const next = joinPath(folder, nextName);
             // A sheet is never renamed to a heading in its text (`createUntitled`).
             if (kind === "note") awaitingTitle.current.add(next);

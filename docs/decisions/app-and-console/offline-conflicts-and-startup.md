@@ -579,6 +579,10 @@ A new note opens on the press: the held names are kept in memory, refreshed on
 another tab's typing and as it takes a note. Where storage holds only the start
 of the kept words, that was this note's earlier save, so it is marked as needing
 a choice rather than rebased: the rest may have been deleted elsewhere.
+Words that move to another name are written there before the old copy goes,
+never over words already under that name, and every draft on the device keeps
+its name from a new note, a stored note's included. The delayed draft writer
+holds one note: typing in another writes the waiting one at once.
 Only untitled Markdown notes are covered: a note is not renamed before its
 first save. `apps/mobile/__tests__/newNoteKeptOnDevice.test.ts` fails without
 this.

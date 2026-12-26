@@ -60,10 +60,11 @@ export function useKeptNewNotes(deps: {
   const readKept = useCallback(async () => {
     const read = ++reads.current;
     if (workspaceId === null) return { drafts: [], held: new Set<string>() };
-    const [drafts, held] = await Promise.all([offlineRef.current.keptNewNotes(), heldElsewhere(workspaceId)]);
+    const device = offlineRef.current;
+    const [drafts, paths, held] = await Promise.all([device.keptNewNotes(), device.draftPaths(), heldElsewhere(workspaceId)]);
     // A slower, older read never replaces a newer one.
     if (taken.current?.workspaceId !== workspaceId || taken.current.read < read) {
-      taken.current = { workspaceId, paths: new Set([...drafts.map((draft) => draft.path), ...held]), read };
+      taken.current = { workspaceId, paths: new Set([...paths, ...held]), read };
     }
     return { drafts, held };
   }, [workspaceId]);
@@ -97,12 +98,14 @@ export function useKeptNewNotes(deps: {
       const before = asked.current.get(key);
       if (before !== undefined) return before;
       if (offlineRef.current.reachability === "offline") return Promise.resolve<Verdict>("unsaved");
+      // The workspace asked about, however long storage takes to answer.
+      const device = offlineRef.current;
       const ask = async (): Promise<Verdict> => {
         const stored = await readNote({ workspaceId: workspaceId as never, path }).catch(() => null);
         if (stored !== null) occupied.current.add(path);
         if (stored === null || stored.encrypted === true) return "unsaved";
         if (stored.text === text) {
-          offlineRef.current.forgetDraft(path);
+          device.forgetDraft(path);
           return "settled";
         }
         if (text.startsWith(stored.text.trimEnd())) return "differs";
@@ -111,12 +114,14 @@ export function useKeptNewNotes(deps: {
         const next = joinPath(folder, untitledName(listingsRef.current, folder, "note", new Date(), others));
         // On the device before the old copy goes; if it can't be written, the old one stays.
         try {
-          await offlineRef.current.storeDraft({ path: next, text, baseEtag: null, savedAt: Date.now() });
+          await device.storeDraft({ path: next, text, baseEtag: null, savedAt: Date.now() });
         } catch {
+          // Asked again at the next read, which may find another name.
+          asked.current.delete(key);
           return "unsaved";
         }
         taken.current?.paths.add(next);
-        offlineRef.current.forgetDraft(path);
+        device.forgetDraft(path);
         // An answer about that name was about another copy, so it is asked again.
         asked.current.delete(`${workspaceId}/${next}`);
         moved.current = true;
