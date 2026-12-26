@@ -126,3 +126,10 @@ stdin. Claude Code keeps a resumed session's first system prompt, so anything th
 Nothing. Each field is sent only to a runner whose facts say it takes it (`turnRuns`, `helperRuns`, `messageAcks`,
 `runChecks`); any other is refused `runnerTooOld` before a frame is sent. The tools `antigravity` and `pi` have names in
 the protocol and no driver, so the gateway, the workspace object and the runner all refuse them.
+
+## A run missing from a full list is asked after
+
+A runner that reconnects names the runs it still holds, 64 at most, and one it doesn't name ends as lost. It keeps finished
+runs until a welcome clears them, so a busy server's list fills with old ones, and a run that finished while the connection
+was down could be left out though its result was there. When the list is full, the run is kept and the runner asked about it
+(`checkRun`): it sends the result again, or says `unknown`, which ends the run as lost. `machineSockets.test.mjs` holds this.
