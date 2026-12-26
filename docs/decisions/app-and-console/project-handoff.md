@@ -16,15 +16,21 @@ its next hourly look.
 - **The bot it is passed to is looked at now** (`workWake.js` `soon`), if it is idle and under its limit.
 - **Lifecycle steps are unchanged:** a step still reads its project's written `assignee:` only, because a step has an
   owner of its own.
-- **One nobody moves goes to its holder's manager** (`projectLimits.js`), the bot in the seat above, or the next one up
-  when that bot is offline too. It goes up when its holder has not checked in for 2 hours, when the holder was started
-  for it twice and left it (`workWake.js` comes to rest), or when it went back and forth between the same two bots three
-  times in a day. The note is not written: the manager holds the project in the work lists, with why as its `ask:`, until
-  the note is next saved, with the same holder or another.
+- **A project goes up one ladder** (`projectLadder.js`; Seyi, 2026-12-25: "Project Area Owner (Person in the seat)
+  (Defaults to Org Lead if no Area) -> Project Owners -> Assignee", and "we should triage it up into the inbox of the
+  lowest owner"). Above the assignee: the project's owners, then whoever holds the seat of its area and of each area
+  above that, then the org lead. It is read from the project, the areas and the org chart, with no rule for one role. A
+  person's step is the bot acting for them there, or their executive assistant, so a person is never given a project.
+- **One nobody moves goes up it** (`projectLimits.js`), to the first bot that is online. It goes up when its holder has
+  not checked in for 2 hours, when the holder was started for it twice and left it (`workWake.js` comes to rest), or when
+  it went back and forth between the same two bots three times in a day; then neither of the two gets it. The note is not
+  written: the bot it went to holds the project in the work lists, with why as its `ask:`, until the note is next saved,
+  with the same holder or another.
 - **Two hours** came from `pnpm sim:handoffs`. If the next bot sits on 1 hand-off in 10 (assumed), a project takes 22.5
   hours with no limit, 11.6 with 2 hours and 10.8 with 1, and at 1 hour the manager gets twice as many too early.
 - **What it can't do:** a project held by a name that is no bot in Agent Mail (a person, a Claude project's thread) is in
   no bot's inbox.
 
-On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look and the move to a manager.
-`apps/mcp/test/projectHandoff.test.mjs`, `apps/mcp/test/projectLimits.test.mjs` and `infra/bot-runner/test/workReconcile.test.mjs` fail if any of it is reversed.
+On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look and the move up.
+`projectHandoff.test.mjs`, `projectLadder.test.mjs` and `projectLimits.test.mjs` in `apps/mcp/test/`, and
+`infra/bot-runner/test/workReconcile.test.mjs`, fail if any of it is reversed.

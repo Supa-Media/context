@@ -1,9 +1,9 @@
-// A project nobody moves goes up to its holder's manager until its note is saved (`src/workspaceStore/projectLimits.js`,
+// A project nobody moves goes up its ladder until its note is saved (`src/workspaceStore/projectLimits.js`,
 // SUPA-473). Made-up bots and projects.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `still` made always true, or `offline` dropped from `run` → "nothing goes up" fails.
-//  2. the climb stopped at the first manager → "a manager who is offline too" fails.
+//  2. `offline` dropped from `raise` → "a manager who is offline too" fails; its `not` → "it never goes back".
 //  3. the delete dropped from `saved` → "a save gives it back" fails; `written ||` dropped in `aboutSaved.js` → the same.
 //  4. `paths.includes` dropped from `left` → "left twice" fails; the `atRest` call dropped from `workWake.js` → the same.
 //  5. `BOUNCES` ignored → "there and back" fails.
@@ -20,19 +20,18 @@ import { REST_MS, workWake } from "../src/workspaceStore/workWake.js";
 const T0 = Date.parse("2026-12-25T18:00:00Z");
 const MIN = 60_000;
 const PATH = "projects/p/about.md";
-const seat = (actor, parent) => ({ id: `seat-${actor}`, kind: "bot", actor, parent: parent && `seat-${parent}` });
-const SEATS = [seat("worker", "lead"), seat("checker", "lead"), seat("lead", "chief"), seat("chief", null)];
+const BOTS = ["worker", "checker", "lead", "chief"];
 
 function world({ assignee = "worker", status = "in progress" } = {}) {
   const { sql } = durableSqlite();
-  const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0 };
+  const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0, ladder: ["lead", "chief"] };
   const now = () => w.clock;
-  const isBot = (name) => SEATS.some((each) => each.actor === name);
+  const isBot = (name) => BOTS.includes(name);
   const rows = { byNoteId: () => ({ noteId: "n1", path: PATH, at: w.at }), byPath: () => ({ noteId: "n1" }) };
   const holders = projectHolders(sql, { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", now });
   const limits = projectLimits(sql, {
     held: holders.held, savedAt: () => w.at, active: () => w.props.status === "in progress", isBot, lastCheck: (bot) => w.checks[bot] ?? null,
-    seats: () => SEATS, managerBot: (each) => each.actor, soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
+    ladder: () => w.ladder, soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
   });
   const store = { projectHandoff: true, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
   return Object.assign(w, {
@@ -47,7 +46,7 @@ function world({ assignee = "worker", status = "in progress" } = {}) {
     tick: (ms) => (w.clock += ms),
     /** Who holds it in the work lists, and what they are asked. */
     held() {
-      const found = SEATS.map(({ actor }) => [actor, ownedProjects({ projects: () => [{ path: PATH, noteId: "n1" }], propsAt: () => w.props, textOf: () => null, isBot: (name, bot) => name === bot, raisedFor: limits.raisedNow(), updatedAt: () => 0 }, actor, () => true, w.clock)[0]]);
+      const found = BOTS.map((actor) => [actor, ownedProjects({ projects: () => [{ path: PATH, noteId: "n1" }], propsAt: () => w.props, textOf: () => null, isBot: (name, bot) => name === bot, raisedFor: limits.raisedNow(), updatedAt: () => 0 }, actor, () => true, w.clock)[0]]);
       const mine = found.filter(([, project]) => project?.holds === true);
       assert.equal(mine.length, 1, "one holder, always");
       return { by: mine[0][0], ask: mine[0][1].ask ?? null };
@@ -111,6 +110,24 @@ test("a manager who is offline too is passed over, and one who goes offline late
   later.tick(3 * LIMIT_MS);
   later.limits.run();
   assert.equal(later.held().by, "chief", "nobody above: it stays");
+});
+
+test("it never goes back to the bot that left it, nor to either of two that bounced it, though they are up its ladder", () => {
+  const left = world({ assignee: "lead" });
+  left.save();
+  left.tick(2 * LIMIT_MS + MIN);
+  left.limits.left("lead", [PATH]);
+  assert.equal(left.held().by, "chief");
+  const alone = world({ assignee: "lead" });
+  alone.ladder = ["lead"];
+  alone.save();
+  alone.tick(2 * LIMIT_MS + MIN);
+  alone.limits.left("lead", [PATH]);
+  assert.deepEqual([alone.held().by, alone.soon], ["lead", []], "nobody else above: it stays");
+  const bounced = world();
+  bounced.save();
+  for (let i = 1; i <= BOUNCES; i += 1) bounced.save({ assignee: i % 2 ? "lead" : "worker" });
+  assert.equal(bounced.held().by, "chief", "lead owns it, and is one of the two");
 });
 
 test("a save gives it back, or to whoever the manager names", () => {
