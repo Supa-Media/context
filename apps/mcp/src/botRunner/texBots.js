@@ -290,7 +290,7 @@ function limitsOf(tools, env, workspaceId, bot, opened) {
       if (said?.first !== true) return;
       const owner = mine.owner.replace(/^@/, "");
       const mailed = await (limit === "bot_limit"
-        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner, env) }, tools)
+        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner) }, tools)
         : noticeToPerson({ store, session, callTool: tools.callTool }, card, owner, CAP_NOTICE).then((refused) => refused === null)
       ).catch(() => false);
       if (!mailed) await ask({ act: "untold", who: said.who });

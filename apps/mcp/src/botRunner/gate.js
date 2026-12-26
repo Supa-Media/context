@@ -268,7 +268,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const exempt = spent >= limitUsd && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
   if (spent >= limitUsd && !exempt) {
-    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
+    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
     return end("limit", { paused: true, limitUsd, mailed });
   }
 
@@ -491,11 +491,9 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
 }
 
 /**
- * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`, on by default. `CONTEXT_PAUSE_NOTICE_MANAGER=off` is
- * the rollback switch only (remove it by 2026-12-30). Never the owner twice. Null when there is none to tell.
+ * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`. Never the owner twice. Null when there is none to tell.
  */
-export function pauseManager(card, owner, env = {}) {
-  if (String(env?.CONTEXT_PAUSE_NOTICE_MANAGER ?? "").trim().toLowerCase() === "off") return null;
+export function pauseManager(card, owner) {
   const raw = card?.props?.reports_to;
   const name = typeof raw === "string" ? raw.trim().replace(/^@/, "").toLowerCase() : "";
   return HANDLE.test(name) && name !== owner ? name : null;
