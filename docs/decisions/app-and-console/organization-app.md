@@ -44,8 +44,8 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
 - **Nothing that arrives moves the chart** (Seyi, 2026-12-26: "the page regressed to the weird animations that move the
   org chart around"). A card's lines were settled by its numbers, which come seconds after the chart and again every
   five minutes, so up to 21 cards slid as they came. A card now keeps the room a number is likely to need, from its
-  target (`likelyNumber`), and a number that is longer drops the metric's short name instead. Cards slide only for what
-  the reader does here: fold, filter or edit. A change somebody else makes is drawn at once, in its place.
+  target (`likelyNumber`), and a longer one drops the metric's short name, then shortens the area's. The phone's
+  list settles its lines the same way. Cards slide only for what the reader does here: fold, filter, edit or resize. A change somebody else makes is drawn at once, in its place.
 - **A press draws one card, not the chart** (Seyi, 2026-12-25: "this page is super slow now, slow to move around and
   click through"). The app shares one context, which changes with every press, so all the cards and the list on the left
   were drawn again each time, and each worked its numbers out again. They now read a context of their own that changes

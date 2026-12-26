@@ -82,7 +82,18 @@ describe("the arrangement", () => {
         const still = planned({ box, show }).plan;
         expect(planned({ box, show, reading: () => null }).plan).toEqual(still);
         expect(planned({ box, show, reading: long }).plan).toEqual(still);
+        // What a metric is called for short is read after the chart as well.
+        const unnamed = { ...COMPANY, areas: COMPANY.areas.map((area) => ({ ...area, metrics: area.metrics.map((metric) => ({ ...metric, short: "" })) })) };
+        expect(planned({ box, show, model: unnamed }).plan).toEqual(still);
       }
+  });
+
+  test("two areas that share a line still share it when their metrics' short names come", () => {
+    const [from] = COMPANY.areas.filter((area) => area.metrics.length > 0);
+    const pair = (short: string) => ["QA", "Web"].map((name) => ({ ...from!, id: name, name, metrics: [{ ...from!.metrics[0]!, short, target: "at least 9" }] }));
+    const lines = (short: string) => areaRows(pair(short), 238, { show: SHOW_FIRST, look: "rings", nameOf: (area) => area.name, reading: () => null, textWidth }).length;
+    expect(lines("Open bugs in the app")).toBe(lines(""));
+    expect(lines("Up")).toBe(lines(""));
   });
 
   test("shows the whole company at once in a laptop's window", () => {

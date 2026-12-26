@@ -37,11 +37,13 @@ export function areaRows(areas: readonly OrgArea[], width: number, input: RowsIn
   const { show, reading } = input;
   const room = width - INSET * 2 - 2;
   const lines: { areas: OrgArea[]; rest: readonly OrgMetric[] }[] = [];
+  // What the number is called comes late too, so its room is a short word's.
+  const word = input.textWidth(" Readings", 400) + 2;
   let left = 0;
   for (const area of areas) {
     const metric = area.metrics[0];
-    const { bare, word } = widthOf(area, show.numbers && metric !== undefined ? likelyNumber(metric) : null, input);
-    const wide = Math.min(room, bare + word <= room ? bare + word : bare);
+    const { bare } = widthOf(area, show.numbers && metric !== undefined ? likelyNumber(metric) : null, input);
+    const wide = Math.min(room, bare + (metric === undefined || !show.numbers ? 0 : word));
     if (wide > left || show.every) {
       lines.push({ areas: [], rest: show.every ? area.metrics.slice(1) : [] });
       left = room;
