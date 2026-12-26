@@ -29,35 +29,20 @@ function textOf(bytes) {
   }
 }
 
-/** The largest sheet `withSheets` carries, and the most text it carries in one answer. */
-export const LOOKUP_SHEET_MAX = 128 * 1024;
-export const LOOKUP_SHEETS_MAX = 1024 * 1024;
-
 /**
  * The lookup's answer for the Areas page's metrics (`withSheets`, `live/metricsRoute.js`), which read some twenty
- * sheets at once: each found row says its sheet's stored version and size (`stored`), and a small one's text rides
- * along as `body`. A busy object takes 0.5 to 5 seconds a call (production, 2026-12-24), so a sheet of 200 characters
- * cost as long as one of 3 million. Only on a row the lookup found for this reader, as `withLookupBody`.
+ * sheets at once and take room for all of them first: each found row says its sheet's `size`. It is the row's own, since
+ * a sheet's bytes are in the files bucket and not in this object. Only on a row the lookup found for this reader.
  */
-export function withLookupSheets(store, answer, fields) {
+export function withLookupSheets({ rows }, answer, fields) {
   if (fields?.withSheets !== true) return answer;
-  const { rows, objects } = store;
-  if (!objects || typeof objects.head !== "function" || rows.home() !== HOMES.OBJECT) return answer;
-  let carried = 0;
-  const withStored = answer.rows.map((row) => {
-    if (row?.found !== true || row.kind === "folder" || typeof row.key !== "string" || !NOTE_KEY.test(row.key)) return row;
-    const head = objects.head(row.key);
-    if (!head || typeof head.etag !== "string" || !Number.isFinite(head.size)) return row;
-    const stored = { etag: head.etag, size: head.size };
-    if (head.size > LOOKUP_SHEET_MAX || carried + head.size > LOOKUP_SHEETS_MAX) return { ...row, stored };
-    const whole = objects.get(row.key);
-    const text = whole?.body === undefined ? null : textOf(whole.body);
-    if (text === null) return { ...row, stored };
-    carried += head.size;
-    const { body: _bytes, ...meta } = whole;
-    return { ...row, stored, body: { meta, text } };
-  });
-  return { ...answer, rows: withStored };
+  return {
+    ...answer,
+    rows: answer.rows.map((row) => {
+      const size = row?.found === true && row.kind !== "folder" ? rows.byPath(row.path)?.size : null;
+      return Number.isFinite(size) ? { ...row, size } : row;
+    }),
+  };
 }
 
 /**

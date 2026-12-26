@@ -47,8 +47,7 @@
  *   are about has none left. Each does only what a record in that workspace's own object allows (`botRunner/texBots.js`):
  *   a fresh run grant for a helper that bot's own run started, and a message Tex lost, delivered once more. Production's
  *   binding alone: staging's is refused.
- * - `PLAN_MODEL_PATH`: not a call but one of Claude Code's own model requests, which the gateway sends on the sign-in of
- *   the environment the token's person, or bot, names (`planModelDoor.js`): Tex never holds one.
+ * - `PLAN_MODEL_PATH`: Tex's cloud asking to run on a person's own plan. Always answered "none" (`planModelDoor.js`).
  *
  * A refusal (no token, a token that resolves to nobody, no read scope) is an HTTP status with a fixed code, before
  * any store opens or any body is read past its call. Ids only are timed (`mcp/mcpEntryPoint.js`, surface "tex").
@@ -57,7 +56,7 @@
 import { hasScope, SCOPE_READ, SessionRefusal } from "../session.js";
 import { armDoorMailChecker } from "../tools/doorMailChecker.js";
 import { createControlPlane } from "../controlPlane.js";
-import { resolvePresentedSession } from "./presentedToken.js";
+import { resolveAgentSession } from "./agentSession.js";
 import { armSharingJudge, equip, openOtherContext, storeOrRefusal } from "./mcpRoute.js";
 import { namedContextsIn, onceEach, prefetchNamedContexts } from "./contextOpener.js";
 import { publicOrigin } from "../oauth/discovery.js";
@@ -132,9 +131,11 @@ async function readCall(request, path) {
 }
 
 /** The session the request's own bearer token resolves to, or the refusal. Never a token in the URL. */
-async function sessionOrRefusal(request, controlPlane) {
+async function sessionOrRefusal(request, controlPlane, env) {
   try {
-    return await resolvePresentedSession(request, { pathToken: null, path: "/mcp", slug: null, controlPlane });
+    // A seat run's bounded token is honoured here, its every call gated by `tools/seatRun.js`. A bot's own private
+    // folder opens here too, confirmed against the folder its run started from (`agentSession.js`, SUPA-367).
+    return await resolveAgentSession(request, { slug: null, controlPlane, env, seatRun: true });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) throw error;
     return refusal(error.status === 403 ? 403 : 401, error.status === 403 ? "forbidden" : "unauthorized");
@@ -160,7 +161,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   // A Tex client's session, kept a minute per token for the door's next call; its binding opened per request as
   // before (`texDoorSessions.js`).
   const controlPlane = doorControlPlane(createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") }), env, sessions);
-  const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane));
+  const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane, env));
   if (session instanceof Response) return mcp.done(session);
   // Staging's door answers its one persona alone (`stagingPersona.js`), before anything is opened for the call.
   // Or a named developer, off until an admin names one (`stagingDevelopers.js`): marked, so their writes are narrowed.
@@ -190,13 +191,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   if (path === TEX_MCP_BATCH_PATH) return serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools, deployment });
   if (path === PLAN_MODEL_PATH) {
     mcp.call = "plan-model";
-    const openStore = async () => {
-      const opened = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
-      if (opened instanceof Response) return opened;
-      equip(mcp.watch(opened), { session, env, controlPlane, ctx, request, origin: publicOrigin(request, env), openOnce: onceEach((target) => openOtherContext(mcp, target, env, controlPlane)), mcp });
-      return Object.assign(opened, { actor: stampedActor(actorFor(session), deployment) });
-    };
-    return mcp.done(await mcp.step("answer", () => servePlanModel(request, { session, env, staging: deployment === TEX_STAGING_DEPLOYMENT, openStore })));
+    return mcp.done(servePlanModel(session));
   }
   const call = await mcp.step("read_body", () => readCall(request, path));
   if (call === null) return mcp.done(refusal(400, "invalid_request"));

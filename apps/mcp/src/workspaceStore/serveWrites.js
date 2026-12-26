@@ -33,6 +33,8 @@ export function runWriteOp(store, handler, fields, now = Date.now(), mintId = ob
         access: store.access ?? null,
         handles: store.handles ?? null,
         mirrorPending: () => store.mirror.pending(1).length > 0,
+        lastList: (token, kind) => store.mirror.lastList?.(token, kind) ?? new Map(),
+        lastPut: (kind, id) => store.mirror.lastPut?.(kind, id) === true,
         now,
         lookupLive: (path) => liveRowByPath(store.sql, path),
         mintId,
@@ -110,7 +112,9 @@ export function movesOfChange(changes) {
 function treeChanged(store, result) {
   if (typeof store.onTreeChange !== "function") return;
   // New rules re-judge everything a socket shows (`ws.write.access`), as after a push's rules.
-  const change = result.rules === true ? { paths: null, rules: true } : { paths: [...new Set(changesOf(result).flatMap(pathsOfChange))], rules: false, moves: movesOfChange(changesOf(result)) };
+  // `renamed` either way: a move that carried rules with it may still have taken other notes out of reach (`treeHead.js`).
+  const renamed = changesOf(result).flatMap((landed) => (Array.isArray(landed?.record?.moves) ? landed.record.moves : []));
+  const change = result.rules === true ? { paths: null, rules: true, renamed } : { paths: [...new Set(changesOf(result).flatMap(pathsOfChange))], rules: false, moves: movesOfChange(changesOf(result)), renamed };
   if (change.paths !== null && change.paths.length === 0) return;
   try {
     store.onTreeChange(change);

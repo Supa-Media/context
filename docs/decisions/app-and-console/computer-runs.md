@@ -19,7 +19,9 @@ at `bots/<owner>/<bot>/sessions/<timestamp>.md`, and the grant ends with the run
   vault that can't be listed refuses too (`vaultUnread`), so "couldn't check" never reads as "none". A bot with no
   environment, or one with only a network rule, hosts, a setup script and variables, runs. The bot's own saved model
   sign-in is not a reason to refuse: it is never opened for a computer run. The environment's network rule, setup
-  script and variables are **not applied** on a computer; the environment is read only to decide this.
+  script and variables are **not applied** on a computer; the environment is read only to decide this. The one place
+  such a bot may run is [a server only for its person's bots](./computers.md#a-server-only-for-your-bots), and nothing
+  is sent there either.
 - **The queue is the workspace object's**, not a Durable Object per bot: one row per bot in `ws_bot_computer`
   (`apps/mcp/src/botRunner/machineRun.js`), tried when it is due, when a machine connects, reports or finishes a run,
   and on the object's alarm (the `botcomputers` kind in `dueTimes`). Before any grant is minted the object asks its own
@@ -29,14 +31,13 @@ at `bots/<owner>/<bot>/sessions/<timestamp>.md`, and the grant ends with the run
   anything else in the assignment, so nothing upstream can turn a bot's run into a job or point it at a folder.
 - **One run per bot, and the next only after the last is settled.** Items that arrive during a run ask for one more
   after it; the transcript is written and the grant ended before that one starts.
-- **Each run's end names its own grant** ([bot-run-grants](./bot-run-grants.md)). With `bots.grant-per-run` on, the row
+- **Each run's end names its own grant** ([bot-run-grants](./bot-run-grants.md)). The row
   keeps the hash of the run's grant (`grant_hash`: it names the grant and opens nothing), and the end, a refusal and a
   stuck finish end that one alone, so a cloud run of the same bot goes on and the transcript is still written.
 - **A computer start still waits for a live cloud run**, so a bot is never working in two places. It asks the cloud
   runner first and mints nothing while that says `running` or `waiting` (`cloudRun`), or can't be asked
-  (`cloudUnread`). With the flag off this also protects the grant: a bot then has one, which a mint would replace and
-  a refused start would end, and a computer run that ends beside a live cloud run ends nothing and loses its
-  transcript (`botOnMachine.test.mjs`, `botOnMachineStart.test.mjs`).
+  (`cloudUnread`). A computer run whose own grant isn't known, and that ends beside a live cloud run, ends nothing and
+  loses its transcript (`botOnMachine.test.mjs`, `botOnMachineStart.test.mjs`).
 - **A run whose computer goes away is done again** (Closer's QA of context#1766, 2026-12-24). While the computer is
   not connected, or has not reported for three minutes, `status` keeps `computer` and adds `waiting: {since, reason:
   "wentAway"}`: nobody knows whether the run goes on, so the app says "Waiting for <computer>", never "Running on". If

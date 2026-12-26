@@ -79,6 +79,8 @@
                 "grant": {"token": "run-grant-0000000000000001", "expiresAt": 1793772000000, "mcpUrl": "https://mcp.example.test/mcp"},
                 "deadline": 1793772000000,
                 "fromOwner": true,
+                "logins": {"url": "https://mcp.example.test/machines/out", "hosts": ["api.anthropic.com", "registry.example.test"], "claude": "sign-in"},
+                "environment": {"network": "allowlist", "hosts": ["registry.npmjs.org", "*.example.test"], "repos": ["acme/site"], "setup": "npm ci", "variables": [{"name": "NODE_ENV", "value": "test"}]},
                 "network": true,
                 "helpers": false,
                 "computerUse": false
@@ -133,6 +135,7 @@
                 "part": 1,
                 "kind": "helper",
                 "forBot": true,
+                "memoryMb": 6144,
                 "tool": "codex",
                 "folder": "@work",
                 "permission": "full",
@@ -175,9 +178,12 @@
                           "whenRule": true,
                           "botRuns": true,
                           "turnRuns": true,
+                          "loginForwarder": true,
                           "helperRuns": true,
                           "messageAcks": true,
-                          "runChecks": true
+                          "runChecks": true,
+                          "sizedRuns": true,
+                          "keepsMb": 2048
                         },
                 "slots": {"recommended": 2, "most": 4},
                 "runs": [{"runId": "run_1", "alive": false, "session": "8f0c0d7e-claude-session", "lastStep": 12}]

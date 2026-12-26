@@ -120,6 +120,7 @@ import { PresenceRoom as PresenceRoomDurableObject } from "./presenceRoom.js";
 import { BotStore as BotStoreDurableObject } from "./botStore.js";
 import { TexStore as TexStoreDurableObject } from "./texStore.js";
 import { WorkspaceStore as WorkspaceStoreDurableObject } from "./workspaceStore.js";
+import { SearchStore as SearchStoreObject } from "./searchStore.js";
 import { BenchStore as BenchStoreObject } from "./searchBench/store.js";
 import { SearchTestSetObject } from "./search/testSet/store.js";
 import { DataSyncObject } from "./data/sync/object.js";
@@ -202,6 +203,8 @@ export const SearchQualityKey = SearchQualityKeyObject;
 export const CreditRest = CreditRestObject;
 /** Each workspace's notes, tree rows and access rules, one Durable Object per workspace (`workspaceStore.js`). */
 export const WorkspaceStore = WorkspaceStoreDurableObject;
+/** Each workspace's search copy and search indexes, one Durable Object per workspace (`searchStore.js`, SUPA-461). Shadow only, off by default. */
+export const SearchStore = SearchStoreObject;
 // The search bench's first class (`BenchStore`) was retired by wrangler.toml's `v14-bench-retired` when the bench was
 // to leave with Tex; search is Context's, so the bench stayed, as `SearchBench` (`v16-search-bench`).
 /** One copy of one bench workspace, public benchmark notes only (`searchBench/store.js`). */

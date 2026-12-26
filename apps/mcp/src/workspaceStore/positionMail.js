@@ -8,6 +8,7 @@ import { isWorking, obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obliga
 import { leftForPerson } from "./asks/looks.js";
 import { orgCoreOn } from "../projects/orgCore.js";
 import { TEX, TEX_MAIL_DUE_MS, texInboxIn, wakeTexInbox } from "./texInbox.js";
+import { awaitOpening } from "./unopenedApprovals.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
 const { cardOwner } = folders;
 const { approvalOf } = mail;
@@ -101,8 +102,13 @@ export function owner(bots, seat) {
   const card = bots?.cardOfMail(seat.actor);
   return (card && cardOwner(card)) || null;
 }
+/**
+ * A thread begun with somebody's bot in the position is that person's: their next bot there works it, and so do they, or
+ * their Tex, once they hold it themselves. Anybody else who takes the position starts with their own threads.
+ */
 export function visible(row, seat, bots) {
-  return seat && (!row.principal || owner(bots, seat) === row.principal);
+  if (!seat || !row.principal) return Boolean(seat);
+  return (seat.kind === "human" ? (seat.handle?.toLowerCase() ?? null) : owner(bots, seat)) === row.principal;
 }
 
 // Only explicit addresses create an entry. Subsequent replies stay in that
@@ -116,7 +122,7 @@ export function visible(row, seat, bots) {
 // before the save (`personLines.js`), or null. A mail name proves nobody; only that id lets a person-held position's
 // own holder answer its role mail. `path`: the note's path, so a position conversation's FYI lines owe nothing.
 // `due`: when a bot owes its answer to this line (`asks/answerBy.js`), or null.
-export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null, due = null } = {}) {
+export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null, due = null, settled = false } = {}) {
   const at = Date.parse(line.at);
   let personCleared = [];
   // Every line may be the receipt for an obligation in its thread, whether or not the flag is still on: signed by its
@@ -177,7 +183,8 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
           store.settle(owed.id, { by: line.from, kind: line.mailKind === "close" ? "close" : "reply", at });
     }
   }
-  if (!position || silent) return [];
+  // A settled note still counts as its writer's answer above; it opens nothing and wakes nobody.
+  if (!position || silent || settled) return [];
   // In a position conversation (SUPA-234) only an ask is owed: a note or a reply with no ask is an FYI, and opens nothing.
   const conversation = isConversation(path);
   // A conversation is between its two positions: a line there is owed by the one it is to, never by others it names.
@@ -211,6 +218,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
   const existing = entries.find((r) => namesOf(addressed).includes(r.position));
   if (existing && (existing.at >= at || !visible(existing, addressed, bots)))
     return null;
+  if (addressed.kind === "human" && person !== addressed.actor && approvalOf(line.text)) awaitOpening(sql, { account: addressed.actor, thread: `${noteId}:${line.thread}`, at, seats: current.seats });
   // Under the flag a person-held or vacant position is routed; a bot-held one is as before.
   const reached = orgCore && routedSeat(addressed) ? deliveryOf(current, position, now, orgCore) : null;
   // What the person writes to their own Tex's position is not an ask on themselves.

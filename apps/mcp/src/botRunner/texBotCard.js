@@ -8,6 +8,7 @@
  */
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { engineLinesOf } from "../../../../packages/shared/src/texContract/engineChoice.cjs";
 import { noteProperties } from "../lists/properties.js";
@@ -115,16 +116,22 @@ export async function ownBotCard(store, session, bot, { readNote = readNoteForGa
 }
 
 /**
- * `ownBotCard`, for acting on a bot that runs on Tex: also its card says `system: tex`, it is not paused, and `on`, which
- * is `bots.on-tex` read for its person by the caller. `{card}`, or `{why: "off" | "unread" | "no such bot" | "not on tex" | "paused"}`.
+ * `ownBotCard`, for acting on a bot that runs on Tex: also its card says `system: tex` and it is not paused. `on: false`
+ * is a caller's own switch, off for its person. `{card}`, or `{why: "off" | "unread" | "no such bot" | "not on tex" | "paused"}`.
  */
-export async function texBotCard(store, session, bot, { on, ...options }) {
+export async function texBotCard(store, session, bot, { on = true, ...options }) {
   if (on !== true) return { why: "off" };
   const found = await ownBotCard(store, session, bot, options);
   if (found.card === undefined) return found;
   if (engineLinesOf(found.card.props, "bot").system !== "tex") return { why: "not on tex" };
   return found.card.props.paused === "true" ? { why: "paused" } : found;
 }
+
+/**
+ * The computer a card lets its bot's helpers run on: `any`, one computer's id, or null. A bot that itself runs on a
+ * computer has its helpers there too. One on Tex with our own models has them where its card's `computer:` line says.
+ */
+export const helperComputerOf = (props) => (botRunner.runsOnComputer(props) ? botRunner.runSettings(props).computer : engineLinesOf(props, "bot").helperComputer);
 
 /**
  * The card's lines as its box reads them (`gate.js`, for a helper): `harness: pi` names no tool a box runs, so the box

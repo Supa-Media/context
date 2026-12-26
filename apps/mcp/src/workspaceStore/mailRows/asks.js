@@ -14,9 +14,11 @@
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { leftAmong, looksFor } from "../asks/looks.js";
+import { propsOf } from "../commentReach.js";
 import { authorKey } from "../commentRecipients.js";
 import { roleThreadOf } from "../commentRoleKeys.js";
 import { docAskKey } from "../docAskLines.js";
+import { shortWords } from "../lifecycleAsks.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
 import { TEX } from "../texInbox.js";
@@ -25,6 +27,7 @@ import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T, PAGE } from "./schema.js";
 import { threadKeyOf } from "./seen.js";
 import { isLater, putOff, setLater } from "./later.js";
+import { progressOf } from "./progress.js";
 import { openWaits } from "./waits.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
 
@@ -206,10 +209,18 @@ export function askerOf(ctx, row, thread) {
   return row.source === "comment" ? commenterOf(ctx, row) : null;
 }
 
+/** A project given to a person says what they are asked, its `ask:` line, after its title (SUPA-473). */
+function projectAsk(ctx, noteId, path) {
+  const title = noteTitle(ctx, noteId);
+  const ask = propsOf(ctx.store.facts, path)?.ask;
+  if (typeof ask !== "string" || ask.trim() === "") return title;
+  return title === null ? shortWords(ask, 300) : `${title}: ${shortWords(ask, 300)}`;
+}
+
 /** What an ask is about: its mail thread's topic, a review's own, or the title of the page a comment ask is on. */
 function aboutOf(ctx, row, found, thread, now) {
   if (thread !== null) return thread.topic;
-  if (row.source === "comment") return noteTitle(ctx, row.note_id);
+  if (row.source === "comment") return row.thread === "assignee" ? projectAsk(ctx, row.note_id, found.path) : noteTitle(ctx, row.note_id);
   return row.source === "review" && found.path === row.note_id ? topicOf(() => positionReviews(ctx.sql), found.path, ctx.reader.actors, now) : null;
 }
 
@@ -233,6 +244,7 @@ export function askOf(ctx, found, row, now) {
   const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
   const asker = askerOf(ctx, row, thread);
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
+  const debtor = waitingOn(ctx, row, found.seat);
   return {
     ask: askId(row.ref),
     source: row.source,
@@ -247,7 +259,8 @@ export function askOf(ctx, found, row, now) {
     from: ctx.id(asker),
     // What it says, for the page: only while the last message is still the one who asked.
     ...(ctx.page === true && thread !== null && thread.last_from === asker ? { excerpt: thread.excerpt } : {}),
-    waiting_on: ctx.id(waitingOn(ctx, row, found.seat)),
+    waiting_on: ctx.id(debtor),
+    ...(ctx.page === true && thread !== null ? progressOf(ctx, thread.id, debtor) : {}),
     since: row.opened_at,
     // A formal review is one with no marking.
     ...(found.tex ? { with_tex: true } : {}),

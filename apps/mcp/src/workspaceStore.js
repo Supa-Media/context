@@ -33,19 +33,21 @@ import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
+import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
 import { workspaceAccess } from "./workspaceStore/accessRows.js";
-import { texObjects } from "./texStore/objects.js";
+import { allOrNone, texObjects } from "./texStore/objects.js";
 import { TexObjectRefused } from "./texStore/objects.js";
 import { callTexStore } from "./texStore/wire.js";
 import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
+import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { orgChartFacts, seatsFromNotes } from "./workspaceStore/orgChart.js";
+import { orgChartFacts, orgSaved, seatsFromNotes } from "./workspaceStore/orgChart.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
@@ -74,6 +76,7 @@ import { isTexCall, texHost } from "./workspaceStore/texHost.js";
 import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
+import { dropSearchOutbox, searchOutbox, searchOutboxMode } from "./workspaceStore/searchOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { dropGrepIndex, grepBuildSql, grepIndexBuilder, grepIndexMode, indexBuilder } from "./workspaceStore/indexBuild.js";
 import { workspaceGrepIndex } from "./workspaceStore/grepIndex.js";
@@ -83,11 +86,12 @@ import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { workWakeHere } from "./workspaceStore/workWake.js";
 import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
-import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
+import { askLine, botReads, cardIsPrivate, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
 import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
+import { personNamed } from "./workspaceStore/personNamed.js";
 import { texAssists } from "./workspaceStore/principals.js";
 import { assigneeRoutesWatch, assigneeRoutingOn } from "./workspaceStore/assigneeRoutes.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
@@ -102,7 +106,17 @@ import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceStore/texInbox.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
+import { unopenedApprovals } from "./workspaceStore/unopenedApprovals.js";
+import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
+import { projectLadderHere } from "./workspaceStore/projectLadder.js";
+import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
+import { shareWorkHere } from "./workspaceStore/shareWork.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
+import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
+import { forgetSeatNote, recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
+import seatMail from "../../../packages/shared/src/mail.cjs";
+import { ownerName, texStoreStub, texTimers } from "./texStore/wire.js";
+import { TEX_MAIL_ALARM } from "./mail/deliver.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
 const CALL = "x-tex-call";
@@ -171,7 +185,7 @@ export class WorkspaceStore {
       const store = this.ready();
       // Every other job's next time, from the one list (`workspaceStore/dueTimes.js`): the earliest of them.
       const otherWake = () => store.due.next();
-      this.texSide = texHost(this.state, this.env, { otherWake });
+      this.texSide = texHost(this.state, this.env, { otherWake, sql: this.sql(), onTablesReady: () => store.searchOutbox?.ensure() });
     }
     return this.texSide;
   }
@@ -204,12 +218,25 @@ export class WorkspaceStore {
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
     const objects = texObjects(sql, {
+      together: allOrNone(this.state.storage),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
-      onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key), this.store?.grepBuild?.saved([key])),
+      onDelete: (key) => {
+        mailRows?.removed(key);
+        this.store?.facts?.projectIndexNoted?.(key);
+        this.store?.grepBuild?.saved([key]);
+        orgSaved(sql);
+        try {
+          forgetSeatNote(sql, key);
+        } catch {
+          // Forgetting a deleted note's saver rows never fails the delete.
+        }
+      },
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
+        // First, so who holds a position is already right for everything told of this save (`workspaceStore/orgTables.js`).
+        orgSaved(sql);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);
@@ -223,6 +250,16 @@ export class WorkspaceStore {
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
         this.store?.personWake?.noted();
+        try {
+          if (typeof key === "string" && key.startsWith("notes/") && change?.changed === true && change.bytes) {
+            const text = new TextDecoder().decode(change.bytes);
+            const events = seatMail.parseMail(text).events.filter((event) => event.kind === "mail");
+            recordSeatSave(sql, key, change, events.map((line) => seatLineKey(text, line)), change.saver);
+          }
+        } catch {
+          // Recording who saved never fails a write.
+        }
+        this.store?.texSeatWake?.noted(key, change);
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
         if (change?.changed === true && this.store) aboutSaved(this.store, key);
       },
@@ -231,10 +268,12 @@ export class WorkspaceStore {
     // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
     rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
+    const facts = grantFacts(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
       grepConcurrencyEnabled: this.env?.CONTEXT_GREP_CONCURRENCY !== "off",
+      grepBounded: this.env?.CONTEXT_GREP_BOUNDED !== "off",
       objects,
       rows,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
@@ -245,9 +284,9 @@ export class WorkspaceStore {
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
       treeFiles: treeFilesCache({ env: this.env }),
       // A word index over that text, so a search is one call here (`workspaceStore/searchIndex.js`).
-      search: workspaceSearch(sql, { rows, objects }),
+      search: workspaceSearch(sql, { rows, objects, together: allOrNone(this.state.storage) }),
       // Its own meaning index (`workspaceStore/meaningIndex.js`), built with the model this Worker is bound to.
-      meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI) }),
+      meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI), together: allOrNone(this.state.storage) }),
       // How often each note is opened, by people and by AI clients, for search to rank by (`workspaceStore/opens.js`).
       opens: workspaceOpens(sql),
       // "A change is coming" (`workspaceStore/marks.js`): left by a writer before it changes the tree in Convex.
@@ -270,7 +309,8 @@ export class WorkspaceStore {
       orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
-      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) }),
+      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts) }),
+      grantFacts: facts,
       // A person's own object (`workspace:<personalWorkspaceId>`), told of a member change (`serveMembers.js`).
       reach: (personalWorkspaceId) => {
         const stub = workspaceStub(this.env, personalWorkspaceId);
@@ -333,6 +373,19 @@ export class WorkspaceStore {
       store.grepIndex = open();
       store.grepBuild = grepIndexBuilder(store, { sql, meter, open, owed: () => store.mirror.count() + store.members.pending().length });
     }
+    // Ordered SQLite trigger outbox for SearchStore (SUPA-461, `CONTEXT_SEARCH_OUTBOX`, default off).
+    const outboxMode = searchOutboxMode(this.env);
+    store.searchOutbox = null;
+    if (outboxMode === "off") {
+      try {
+        if (dropSearchOutbox(sql)) log("search_outbox_dropped", {});
+      } catch (error) {
+        log("search_outbox_drop_failed", { reason: String(error?.name ?? "Error") });
+      }
+    } else {
+      store.searchOutbox = searchOutbox(sql);
+      store.searchOutbox.ensure();
+    }
     const retry = sendBackoff();
     store.retry = retry;
     // Every job's next time, in one list the alarm is armed from (`workspaceStore/dueTimes.js`). A job's own wake is
@@ -350,7 +403,13 @@ export class WorkspaceStore {
         // Messages waiting to go to a bot on Tex's system together (`workspaceStore/texBatch.js`).
         texbatch: { wake: () => store.texBatch?.wake() ?? null },
         personwake: { gap: PERSON_WAKE_GAP_MS, wake: () => store.personWake?.wake() ?? null },
+        texseatwake: { wake: () => store.texSeatWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
+        unopened: { wake: () => store.unopenedApprovals?.wake() ?? null },
+        // Projects an offline bot holds, moved up (`workspaceStore/projectLimits.js`).
+        projectlimits: { wake: () => store.projectLimits?.wake() ?? null },
+        // Projects waiting on an overloaded bot, shown to their manager with who is free (`workspaceStore/shareWork.js`).
+        sharework: { wake: () => store.shareWork?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
         forms: { wake: () => store.formRows?.wake() ?? null },
         // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
@@ -365,6 +424,8 @@ export class WorkspaceStore {
         botstores: { wake: () => store.erasedBotStores?.wake() ?? null },
         // Bots waiting for a lent computer, or running on one (`botRunner/machineRun.js`).
         botcomputers: { wake: () => store.botComputers?.wake() ?? null },
+        // Work sent to a computer that has not said it took it (`workspaceStore/acceptWait.js`).
+        acceptwait: { wake: () => store.machineSockets?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -454,10 +515,22 @@ export class WorkspaceStore {
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
     store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
+    // An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254, asks/texSeatWake.js).
+    store.texSeatWake = texSeatWake(store, {
+      ask: (workspaceId, path, owner, since, asks) => createControlPlane(this.env).askTexSeatMail(workspaceId, path, owner, since, asks),
+      wake: async (owner, mailboxId) => {
+        const stub = texStoreStub(this.env, { person: owner });
+        if (stub !== null) await texTimers(stub).schedule({ id: TEX_MAIL_ALARM + mailboxId, at: Date.now(), payload: { owner: ownerName({ person: owner }), mail: mailboxId } });
+      },
+      workspaceId: () => rows.workspaceId(),
+      enabled: () => texSeatWakeOn(this.env),
+      arm: () => this.armFor("texseatwake"),
+    });
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
     store.obligationsDue = obligationsDue(sql, { handedBack: (handed) => tellHandedBack(store, handed) });
+    store.unopenedApprovals = unopenedApprovals(sql, { arm: () => this.armFor("unopened") });
     setTexInbox(sql, () => texInboxOn(this.env, rows.runnerWorkspace()), texWake(this.env, (work) => this.state.waitUntil?.(work)));
     botMail = botMailWatch(sql, {
       unified,
@@ -536,6 +609,10 @@ export class WorkspaceStore {
       tell: (message) => void tellBot(message),
       projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? (rows.byPath("projects")?.kind === "folder" ? "projects" : null),
       areasRoot: areasRootNow,
+      ladderNow: () => (store.projectHandoff === true ? store.projectLadderNow?.() : null) ?? (() => []),
+      seats: () => seatsFromNotes(sql),
+      raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
+      shared: (bot, sees, roomFor, at) => store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [],
       arm: () => this.armFor("stalls"),
     });
     store.projectStalls = stalls;
@@ -547,6 +624,7 @@ export class WorkspaceStore {
       inbox: () => routines.inbox,
       isBot: (name) => (routines.bots?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
       delegateOf: (handle) => (texAssists({ bots: routines.bots, facts: store.facts, areasRoot: areasRootNow }, handle) ? "tex" : delegateOf(routines.bots, store.facts, areasRootNow, handle)),
+      personOf: (name) => personNamed({ facts: store.facts, rows, areasRoot: areasRootNow }, name),
       enabled: () => assigneeRoutingOn(this.env),
       orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()),
     });
@@ -572,9 +650,12 @@ export class WorkspaceStore {
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
+      // The project's row reads its open steps (`workspaceStore/projectIndex.js`).
+      changed: (path) => store.facts.projectStepsNoted?.(path),
       // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
       dark: { seats: () => seatsFromNotes(sql), lastCheck: (bot) => routines.inbox?.lastCheck?.(bot) ?? null, enabled: () => this.env?.LIFECYCLE_DARK_RELAY !== "off" },
     });
+    store.projectHandoff = projectHandoffOn(this.env);
     store.projectHolders = projectHolders(sql, {
       facts: store.facts,
       projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,
@@ -583,6 +664,9 @@ export class WorkspaceStore {
         return card === null ? null : botFolders.cardMailName(card) ?? null;
       },
     });
+    Object.assign(store, projectLadderHere(store));
+    store.projectLimits = projectLimitsHere(store, { arm: () => this.armFor("projectlimits") });
+    store.shareWork = shareWorkHere(store, { env: this.env, managed: unified, cardOf: runnerCards });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
@@ -600,6 +684,7 @@ export class WorkspaceStore {
     this.store.onTreeChange = (change) => {
       // First, so a watcher below that throws cannot leave a change out of it.
       rows.treeLog.noticed(change);
+      orgSaved(sql);
       tree.changed(change);
       store.grepBuild?.saved(change?.paths ?? (change?.rules ? [] : null));
       if (change?.rules) store.grepBuild?.rulesChanged();
@@ -611,6 +696,7 @@ export class WorkspaceStore {
       store.due.touch("stalls");
       // A new mail note's row lands after its bytes: its first line is told then (`botMail.js`).
       botMail.treeChanged(change);
+      this.store?.texSeatWake?.treeChanged(change);
       commentTags.treeChanged(change);
       board.treeChanged(change);
       stalls.treeChanged(change);
@@ -627,9 +713,12 @@ export class WorkspaceStore {
     this.store.machines = workspaceMachines(sql);
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
-      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, tex: (forTex) => machineEvent(this.env, forTex) }),
+      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),
+      arm: () => this.armFor("acceptwait"),
     });
     this.store.machineSockets = this.machines;
+    // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
+    this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
     // The gate's half is loaded when a run first starts: it reads the card as the bot's person, through this object's own calls.
     const computerGate = () => import("./botRunner/machineRunGate.js");
@@ -637,18 +726,21 @@ export class WorkspaceStore {
       machines: this.store.machines,
       sockets: this.machines,
       cardOf: runnerCards,
+      cardPrivate: (card) => cardIsPrivate(this.store, card?.path),
       workspaceId: () => rows.workspaceId(),
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
       endGrant: async (where) => (await computerGate()).endComputerGrant(this.env, where),
       retell: (message) => tellBot(message),
+      approved: (card) => this.store.texBatch?.release(card),
+      sign: (said) => this.store.botStates.atComputer(said),
       arm: () => this.armFor("botcomputers"),
       later: (work) => this.state.waitUntil?.(work),
     });
     // Convex written behind each take-away access write, before the object reports it done (`controlPlane/accessMirror.js`).
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
-    watchMembers(this.store, this.access, this.env, { mirror });
-    watchPerson(this.store, this.access, { mirror });
+    watchMembers(this.store, this.access, this.env, { mirror, judgedAgain: () => tree.notice({ all: true }) });
+    watchPerson(this.store, this.access, { mirror, macs: this.macs });
     keepBotLogins(this.store, { later: (work) => this.state.waitUntil?.(work) });
     return this.store;
   }
@@ -682,8 +774,15 @@ export class WorkspaceStore {
     // A call naming its person is their Tex's, sockets included, and nothing of the workspace's.
     if (tex) {
       const call = callOf(request);
-      const answer = await this.tex().fetch(request);
-      if (answer.ok && TEX_SAVES.has(call?.op)) this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
+      const texSide = this.tex();
+      // Ensure Tex table triggers exist before the first Tex write lands.
+      this.store?.searchOutbox?.ensure();
+      const answer = await texSide.fetch(request);
+      if (answer.ok && TEX_SAVES.has(call?.op)) {
+        this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
+        this.store?.searchOutbox?.ensure();
+        if (call.op === "wipe") this.store?.searchOutbox?.recordWipe();
+      }
       return answer;
     }
     // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
@@ -699,6 +798,7 @@ export class WorkspaceStore {
     if ((request.headers.get("Upgrade") || "").toLowerCase() === "websocket") {
       const path = new URL(request.url).pathname;
       if (path === "/machine") return this.machines.accept(request);
+      if (path === MAC_OBJECT_PATH) return this.macs.accept(request);
       if (path === MAIL_SOCKET_PATH) return this.mailLive.accept(request);
       return path === "/access" ? this.access.accept(request) : this.tree.accept(request);
     }
@@ -784,10 +884,15 @@ export class WorkspaceStore {
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
     await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
+    await runIfDue("texseatwake", "tex_seat_wake_failed", () => store.texSeatWake.run());
     await runIfDue("texbatch", "tex_batch_failed", () => store.texBatch.run());
     await runIfDue("workwake", "work_wake_failed", () => store.workWake.run());
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
+    // Approvals a person has not opened, told to their Tex (`workspaceStore/unopenedApprovals.js`).
+    await runIfDue("unopened", "unopened_approvals_failed", () => store.unopenedApprovals.run());
+    await runIfDue("projectlimits", "project_limits_failed", () => store.projectLimits.run());
+    await runIfDue("sharework", "share_work_failed", () => store.shareWork.run());
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`).
     await runIfDue("stalls", "project_stalls_failed", () => store.projectStalls.run());
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
@@ -797,6 +902,8 @@ export class WorkspaceStore {
     await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
     await runIfDue("phonesgone", "phones_gone_failed", () => store.person.phones.clear());
     await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
+    // First, so what a computer never took waits again before what waits is tried.
+    await runIfDue("acceptwait", "accept_wait_failed", () => store.machineSockets.giveUp());
     // Bots waiting for a lent computer are tried again, and a run whose result never came is settled.
     await runIfDue("botcomputers", "bot_computers_failed", () => store.botComputers.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
@@ -828,6 +935,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return (countObjectCall(this.env, id, "frame.tex", "socket"), this.tex().message(ws, raw));
     if (this.access.owns(ws)) return (countObjectCall(this.env, id, "frame.access", "socket"), await this.access.message(ws, raw));
     if (this.machines.owns(ws)) return (countObjectCall(this.env, id, "frame.machine", "socket"), await this.machines.message(ws, raw));
+    if (this.macs.owns(ws)) return (countObjectCall(this.env, id, "frame.mac", "socket"), this.macs.message(ws, raw));
     if (this.mailLive.owns(ws)) return (countObjectCall(this.env, id, "frame.mail", "socket"), await this.mailLive.message(ws, raw));
     countObjectCall(this.env, id, "frame.tree", "socket");
     await this.tree.message(ws, raw);
@@ -838,6 +946,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
@@ -847,6 +956,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }

@@ -25,7 +25,7 @@ const positions = [
 ];
 const cards = ["bots/alice/pip/about.md", "bots/alice/echo/about.md", "bots/bob/echo/about.md", "bots/alice/pip/mail/bob.md", "bots/alice/other/about.md"];
 
-function run(args, { env = {}, as = {}, bots = [] } = {}) {
+function run(args, { env = {}, as = {}, bots = [], treeFacts } = {}) {
   const notes = authorityPositionNotes(positions);
   const text = "---\nholder: x\n---\n";
   const extra = new Map(cards.map((key) => [key, { etag: "card", size: text.length, text: async () => text }]));
@@ -50,6 +50,7 @@ function run(args, { env = {}, as = {}, bots = [] } = {}) {
         const more = [...extra.keys()].filter((path) => folder === "" || path.startsWith(folder + "/")).map((path) => ({ path }));
         return { ...own, entries: [...own.entries, ...more] };
       },
+      ...(treeFacts ? { treeFacts } : {}),
       head: async (key) => get(key),
       get: async (key) => get(key),
     },
@@ -79,4 +80,14 @@ test("chart without seats, or with org core off, says nothing extra", async () =
 test("a read-only observer gets no card paths", async () => {
   const view = await run({ action: "chart", seats: true }, { as: { scopes: ["context:read"], actorClientId: "claude" } });
   assert.equal(view.cards, undefined);
+});
+
+test("chart with seats says where the Areas folder is, a read-only one included", async () => {
+  const treeFacts = async (ask) => (ask.ask === "jobs" ? { served: true, jobs: { areas: "organization/areas" }, roots: [] } : null);
+  assert.equal((await run({ action: "chart", seats: true }, { treeFacts })).areasRoot, "organization/areas");
+  assert.equal((await run({ action: "chart" }, { treeFacts })).areasRoot, undefined);
+  assert.equal((await run({ action: "chart", seats: true }, { treeFacts, as: { scopes: ["context:read"], actorClientId: "claude" } })).areasRoot, "organization/areas");
+  // An Areas folder this reader can't see, or facts that can't answer, name nothing.
+  assert.equal((await run({ action: "chart", seats: true }, { treeFacts: async () => ({ served: true, jobs: { areas: null }, roots: [] }) })).areasRoot, undefined);
+  assert.equal((await run({ action: "chart", seats: true })).areasRoot, undefined);
 });

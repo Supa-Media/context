@@ -200,7 +200,7 @@ jobs:
           node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
           node --test packages/sandbox/src/cleanup.test.mjs packages/sandbox/src/teardown.test.mjs packages/sandbox/src/config.test.mjs packages/sandbox/src/bootstrap.test.mjs packages/sandbox/src/tex-home.test.mjs packages/sandbox/src/convex-env.test.mjs packages/sandbox/src/guards.test.mjs packages/sandbox/src/sign-in-code.test.mjs packages/sandbox/src/mail-shape.test.mjs packages/sandbox/src/mail-speed.test.mjs
-          node --test scripts/mcp-speed-budgets.test.mjs scripts/mcp-step-trace.test.mjs
+          node --test scripts/mcp-speed-budgets.test.mjs scripts/mcp-step-trace.test.mjs scripts/row-read-alarm.test.mjs
           node --test scripts/release-communication-evidence.test.mjs
           # The sandbox picture upload helper bots run instead of curl (apps/mcp/src/orient/botGuide.js, Pictures).
           node --test scripts/context-image-upload.test.mjs

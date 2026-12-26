@@ -70,6 +70,17 @@ function disposition(kind, item, blocker) {
 /** Role mail its bot acked and still owes (`workspaceStore/positionMail.js` `positionAccepted`). */
 const ackedRoleMail = (task) => task.kind === "mail" && task.position != null && task.state === "accepted";
 
+/**
+ * Mail its bot settled as blocked (`askBlockers.js`), as it reads with no blocker, or null for any other row. Its version
+ * is made from this, as a project's is (`withTaskBlock`): with the blocker's owner and due time in it, settling the row
+ * gave it a new key, so it came straight back and woke the bot again (Growth Lead, SUPA-325, 2026-12-24).
+ */
+function unblockedMail(item, kind) {
+  if (kind !== "mail" || item.lifecycle || item.state !== "blocked" || !item.blocker) return null;
+  const { blocker: _blocker, state: _state, askState, ...mail } = item;
+  return askState == null ? mail : { ...mail, state: askState };
+}
+
 async function taskOf(bot, item, kind = item.kind) {
   const note = item.note ?? item.path;
   const step = item.lifecycle;
@@ -107,17 +118,29 @@ async function taskOf(bot, item, kind = item.kind) {
     "reason",
     "assignee",
     "holds",
+    "unassigned",
+    "overloaded",
     "group",
   ]) {
     if (item[field] != null) task[field] = item[field];
   }
+  if (kind === "project" && item.ask) task.ask = item.ask;
   if (kind === "for_person") Object.assign(task, { ask: item.ask, person: item.person, topic: item.topic ?? undefined });
   if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
   // An ack on role mail is told beside the version too: the ask is the same, so a helper's claim on it stays good.
   const { state, ...unacked } = task;
-  const version = await fingerprint([ackedRoleMail(task) ? unacked : task, step?.unblock]);
-  // Told beside the version, not in it: `seen` moves on every check, and the ask has not.
-  return { ...task, version, ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}) };
+  const unblocked = unblockedMail(item, kind);
+  const version = unblocked !== null ? (await taskOf(bot, unblocked, kind)).version : await fingerprint([ackedRoleMail(task) ? unacked : task, step?.unblock]);
+  // Told beside the version, not in it: `seen` moves on every check, and the ask has not. A project's `since` moves on
+  // every save, and `until` is the end of the bot's own block (`askBlockers.js`), which `blocker.due` is not always.
+  return {
+    ...task,
+    version,
+    ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}),
+    ...(kind === "project" && item.since != null ? { since: item.since } : {}),
+    ...(kind === "project" && item.room?.length > 0 ? { room: item.room } : {}),
+    ...(item.blocker?.until != null ? { until: item.blocker.until } : {}),
+  };
 }
 
 async function decisionTask(bot, review) {
@@ -206,10 +229,10 @@ export function withTaskBlock(task, blocks) {
   const owner = typeof hold.owner === "string" ? shortWords(hold.owner, 80) || null : null;
   const blocker = { owner, doneWhen: null, due: Number.isFinite(hold.due) ? hold.due : null };
   blocker.needsTriage = Object.keys(blocker).filter((key) => blocker[key] === null);
-  return { ...task, disposition: "waiting", state: "blocked", blocker };
+  return { ...task, disposition: "waiting", state: "blocked", blocker, until: blocker.due };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined }) {
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined, onLastPage = undefined }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
@@ -249,5 +272,6 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
     page.length = Math.floor(page.length / 2);
     result = render();
   }
+  if (start + page.length >= tasks.length) await onLastPage?.();
   return toolText(result);
 }

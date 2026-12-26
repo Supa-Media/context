@@ -1,6 +1,6 @@
 /** A group chat's panel: its name, who is in it, and, for whoever is in it, changing either. */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
@@ -19,6 +19,7 @@ import { useMailLook } from "./look";
 import { PartyWords } from "./PartyRow";
 import { PickPeople } from "./PickPeople";
 import { Section } from "./Section";
+import { LoneMore } from "./usePhoneChat";
 
 interface Props {
   title: string;
@@ -35,6 +36,8 @@ interface Props {
   least?: number;
   /** Answers why it did not change, or null. `added` are those `add` names. */
   onChange: (change: GroupChange, added: readonly MailParty[]) => Promise<string | null>;
+  /** The chat's own ••• in the phone's tabs. */
+  more?: ReactNode;
   onClose: () => void;
 }
 
@@ -42,7 +45,7 @@ export function GroupDetails(props: Props) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
-  const { title, parties, self, inIt, fixed = false, least = 2, onChange, onClose } = props;
+  const { title, parties, self, inIt, fixed = false, least = 2, more = null, onChange, onClose } = props;
   const [doing, setDoing] = useState<"add" | "rename" | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -65,6 +68,7 @@ export function GroupDetails(props: Props) {
       <Bar>
         {look.compact ? <BackKey to="the chat" onPress={onClose} testID="agent-mail-details-close" /> : null}
         <View style={styles.grow} />
+        <LoneMore>{more}</LoneMore>
         {look.compact ? null : <CloseKey label="Close details" onPress={onClose} testID="agent-mail-details-close" />}
       </Bar>
       <ScrollView style={styles.grow} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">

@@ -10,8 +10,10 @@
  * dropping the repository check, the read-only permissions or the workspace from the kept key fails its own test.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { before, beforeEach, test } from "node:test";
 
+import featureFlags from "../../../packages/shared/src/texShared/flags.cjs";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { forgetPulls, pullState } from "../src/botRunner/pullState.js";
 import { forgetPlaces } from "../src/botRunner/texBotCard.js";
@@ -24,6 +26,7 @@ const RUN = `bx_${"a".repeat(32)}`;
 const ASSIGN = { op: "assign", jobId: "job1", part: 1, brief: "Fix the page.", title: "Fix" };
 const CARD = "bots/nora/ledger/about.md";
 const onTex = (lines = {}) => ({ notes: { [CARD]: card({ harness: "pi", ...lines }) } });
+const ANYONE = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
 beforeEach(() => (forgetPlaces(), forgetPulls()));
 
 /** The runner, answering `answer` and keeping what it was sent. */
@@ -88,7 +91,8 @@ test("another bot's or workspace's grant reaches only its own box, whatever the 
 
 test("a flag off, a bot not on Tex, one with its own engine and a paused one start nothing; what runs can still be stopped", async () => {
   for (const [lines, flags, error] of [
-    [{}, FLAGS.filter((each) => each !== "bots.on-tex"), "off"], [{}, FLAGS.filter((each) => each !== "bots.grant-per-run"), "off"],
+    // What a person who isn't staff holds with nothing set in the console: our cloud's box is not theirs.
+    [{}, ANYONE, "off"], [{}, FLAGS.filter((each) => each !== "bots.helpers-box"), "off"],
     [{ system: null }, FLAGS, "not_on_tex"], [{ harness: "claude-code" }, FLAGS, "not_on_tex"], [{ paused: "true" }, FLAGS, "paused"],
   ]) {
     forgetPlaces();
@@ -134,7 +138,7 @@ before(async () => {
 const HEAD = "d".repeat(40);
 const TOKEN = `ghs_${"T".repeat(36)}`;
 /** GitHub, with one open pull request whose checks are `runs`, and what it was asked. */
-function github({ pull = { state: "open", merged: false, head: { sha: HEAD } }, runs = [], status = { total_count: 0, state: "pending" }, code = 200 } = {}) {
+function github({ pull = { state: "open", merged: false, head: { sha: HEAD } }, runs = [], status = { total_count: 0, state: "pending" }, code = 200, named = [WS, "ws_kim"].map((id) => createHash("sha256").update(id).digest("hex")).join(",") } = {}) {
   const calls = [];
   const fetcher = async (url, init) => {
     const path = new URL(url).pathname;
@@ -143,7 +147,7 @@ function github({ pull = { state: "open", merged: false, head: { sha: HEAD } }, 
     if (code !== 200) return Response.json({}, { status: code });
     return Response.json(path.endsWith("/check-runs") ? { check_runs: runs } : path.endsWith("/status") ? status : pull);
   };
-  return { calls, read: (over = {}) => pullState({ BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: pem }, { workspaceId: WS, pull: "acme/app#12", repos: ["acme/app"], fetcher, ...over }) };
+  return { calls, read: (over = {}) => pullState({ BOT_GITHUB_APP_ID: "1", BOT_GITHUB_INSTALLATION_ID: "2", BOT_GITHUB_APP_KEY: pem, BOT_GITHUB_WORKSPACES: named }, { workspaceId: WS, pull: "acme/app#12", repos: ["acme/app"], fetcher, ...over }) };
 }
 const did = (conclusion) => ({ status: "completed", conclusion });
 
@@ -187,6 +191,16 @@ test("a repository the environment does not list, or a name that is no pull requ
     const hub = github();
     assert.deepEqual([await hub.read(over), hub.calls], [null, []], JSON.stringify(over));
   }
+});
+
+test("a pull request is read for the workspaces the App is set up for", async () => {
+  for (const workspaceId of ["ws_other", "", undefined]) {
+    const hub = github();
+    assert.deepEqual([await hub.read({ workspaceId }), hub.calls], [null, []], String(workspaceId));
+  }
+  // One already read is not answered from what was kept once its workspace is off the list.
+  assert.notEqual(await github().read(), null);
+  assert.equal(await github({ named: "" }).read(), null);
 });
 
 test("status carries it, from the repositories of the bot's own environment, paused or not", async () => {
@@ -235,7 +249,7 @@ test("a box for helpers opens on Claude Code for a bot on Tex, and for no other 
   const only = (...off) => ["bots.runner", ...FLAGS].filter((each) => !off.includes(each));
   for (const [lines, options] of [
     [{ harness: "claude-code" }], [{ harness: "pi" }], [{ system: "tex", harness: "claude-code" }],
-    [{ system: "tex", harness: "pi" }, { flags: only("bots.on-tex") }], [{ system: "tex", harness: "pi" }, { flags: only("bots.grant-per-run") }],
+    [{ system: "tex", harness: "pi" }, { flags: only("bots.helpers-box") }], [{ system: "tex", harness: "pi" }, { flags: ANYONE }],
   ]) {
     const said = await gate(lines, options);
     assert.deepEqual([said.skip, said.run, said.tried, said.ends.length, said.ends[0]?.length], ["not on tex", undefined, 0, 1, 1], JSON.stringify(lines));

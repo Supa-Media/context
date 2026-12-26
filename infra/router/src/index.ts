@@ -13,7 +13,7 @@ import { isSitePictureRequest, sitePictureResponse } from "./sitePictures"; // a
 import { isSitePageRequest, sitePageResponse } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost, SITE_MISSING_HTML } from "./site";
-import { checkPublishedCleanSite } from "./cleanUrls";
+import { checkPublishedCleanSite, shortLinkSlugIn } from "./cleanUrls";
 import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
 import { homePagePreviewResponse, siteCardResponse, sitePreviewResponse } from "./siteCards";
@@ -299,7 +299,10 @@ async function respond(
         );
         // Only a definite "no" is a 404; a check that could not be answered
         // serves the app, which decides for itself (`checkPublishedCleanSite`).
-        if (published === "missing") {
+        // So does a path that may be a short link's name: `/@seyi/intake` is
+        // redirected here, is no page of the site, and 404'd every short link
+        // from 2026-12-19. The app opens the link, or says "Nothing here".
+        if (published === "missing" && shortLinkSlugIn(decision.routePath) === null) {
           return new Response(SITE_MISSING_HTML, {
             status: 404,
             headers: {

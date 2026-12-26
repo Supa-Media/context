@@ -1,7 +1,7 @@
 /**
  * A bot's own run on Tex, over Context's door (SUPA-367): it learns its own session (`tex_session`), spends model rounds
  * counted on its person (`tex_model` purpose `bot-run`), and reaches `tex_bot` and the plan door by the paths Tex's
- * Worker sends. The attacks: a bot's grant with the flags off, another purpose, another client under the new purpose, a
+ * Worker sends. The attacks: another purpose, another client under the new purpose, a
  * helper or a group chat behind the same client, and a call that names whose spend it is.
  *
  * Sabotage record (2026-12-24, temporary local edits, reverted): letting a helper or a group chat pass as a bot's run
@@ -94,11 +94,8 @@ test("over the day's allowance, a bot's start and round say so in one shape, and
   assert.deepEqual(texted.structuredContent, { allowed: false, reason: "daily_cap" }, "every other purpose answers as before");
 });
 
-test("nobody but a bot's own run, with both flags on, uses the purpose; and a bot's run uses no other", async () => {
+test("nobody but a bot's own run uses the purpose; and a bot's run uses no other", async () => {
   const refused = [
-    runOf("ledger", { flags: [] }),
-    runOf("ledger", { flags: FLAGS.filter((flag) => flag !== "bots.on-tex") }),
-    runOf("ledger", { flags: FLAGS.filter((flag) => flag !== "bots.grant-per-run") }),
     runOf("ledger", { helper: { name: "Helper" } }),
     runOf("ledger", { texChatId: "chat1" }),
     runOf("ledger", { scopes: ["context:read"] }),
@@ -122,12 +119,12 @@ test("nobody but a bot's own run, with both flags on, uses the purpose; and a bo
   assert.deepEqual([asked.result.isError, asked.sent.length, asked.calls.length], [true, 0, 0]);
 });
 
-test("a bot's run learns its own session once bots run on Tex, with no seals and no texts", async () => {
+test("a bot's run learns its own session, with no seals and no texts", async () => {
   const session = runOf("ledger", { workspaces: [{ workspaceId: WS, slug: "nora", kind: "personal", role: "owner" }] });
   const { structuredContent: facts } = await texSessionAction({}, session, {}, { env: { GATEWAY_SECRET: "x".repeat(32) } });
   assert.deepEqual([facts.session.workspaceId, facts.session.actorClientId, facts.seals, facts.textsCleared], [WS, "context_bot_runner_ledger", null, false]);
   assert.ok(!JSON.stringify(facts).includes(session.accessToken));
-  for (const other of [runOf("ledger", { flags: [] }), runOf("ledger", { helper: { name: "Helper" } }), runOf("ledger", { texChatId: "c" })]) {
+  for (const other of [runOf("ledger", { helper: { name: "Helper" } }), runOf("ledger", { texChatId: "c" })]) {
     const result = await texSessionAction({}, other, {}, {});
     assert.deepEqual([result.isError, result.structuredContent], [true, undefined]);
   }
@@ -169,18 +166,18 @@ after(() => {
 test("over the door, tex_session and tex_bot answer the grant that came with the call", async () => {
   const call = (flags, token, name, args = {}) => doorCall(doorWith(flags), token, { name, arguments: args }, { action: true });
   assert.equal((await call(FLAGS, RUN, "tex_session")).structuredContent.session.actorClientId, "context_bot_runner_ledger");
-  assert.equal((await call([], RUN, "tex_session")).isError, true, "off, a bot's run is refused as before");
   assert.deepEqual((await call(FLAGS, TEXTS, "tex_bot", { op: "settings", bot: "ledger" })).structuredContent, { why: "no such bot" });
   assert.equal((await call(FLAGS, TEXTS, "tex_bot", { op: "settings" })).structuredContent.choice, null);
   assert.equal((await call(FLAGS, RUN, "tex_bot", { op: "settings", bot: "other" })).isError, true);
   await assert.rejects(call(FLAGS, `cat_nobody_${"9".repeat(30)}`, "tex_bot", { op: "settings" }), (error) => error instanceof DoorError && error.status === 401);
 });
 
-test("over the door, a plan request opens the person's own store and says there is no plan", async () => {
+test("over the door, a plan request is always told there is no plan", async () => {
   const ask = (token, flags) =>
     doorWith(flags).fetch(new Request(`https://context-mcp.binding${PLAN_MODEL_PATH}?path=/v1/messages`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "x-context-plan-harness": "claude-code", "anthropic-beta": "oauth-2025-04-20" }, body: "{}" }));
-  const on = await ask(TEXTS);
-  assert.deepEqual([on.status, on.headers.get("x-context-plan"), await on.json()], [409, "none", { error: "no_plan", why: "no environment" }]);
-  assert.equal((await (await ask(TEXTS, [])).json()).why, "off");
+  for (const [token, flags] of [[TEXTS], [TEXTS, []], [RUN]]) {
+    const answer = await ask(token, flags);
+    assert.deepEqual([answer.status, answer.headers.get("x-context-plan"), await answer.json()], [409, "none", { error: "no_plan", why: "off" }]);
+  }
   assert.equal((await ask(`cat_nobody_${"9".repeat(30)}`)).status, 401);
 });

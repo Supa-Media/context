@@ -44,6 +44,11 @@ simply the person's: every bot stood twice in their Mail, once for each position
   row. A thread handed over once stays theirs. What Tex finished stays in the position's mail note and in search.
 - **Tex never answers an approval as the person.** An ask marked `[approval]` goes to the person at once, and Tex's line in
   a thread that is theirs clears nothing.
+- **An approval they have not opened in an hour is raised by Tex, if it matters** (the person Tex assists, 2026-12-25:
+  "Why cant it do both. my asisstant can raise up to me if i havent seen in and its genuinely important? ... but yes ask can
+  go directly to me as well"). It still goes to them first. The workspace object keeps its thread and a time
+  (`unopenedApprovals.js`) and wakes Tex once an hour later if it is still open and unread; their list says `opened` on each
+  approval, and Tex's check-in decides whether it is worth a text. Only the person's own list says it.
 - **Tex is told when one arrives** (`wakeTexInbox`, over the binding to its Worker), by the person's account id and nothing
   of the ask, which it reads from their list as them. A lost call costs time only: their next check-in finds the ask, or the
   two hours pass. Tex answers from a check-in, whose client `mail.js` signs `tex`; any other name would not settle the ask.
@@ -51,8 +56,11 @@ simply the person's: every bot stood twice in their Mail, once for each position
   answers a colleague only from what the whole workspace can read, and takes a read that does not say so as private.
 - **What stays as it was.** Asks from before the switch, comments that ask the position, and what the person writes there
   themselves.
-- **`CONTEXT_TEX_INBOX`**, "on" or a list of workspaces, off in production until Tex's own half is on: alone, it would only
-  make mail wait two hours. Turned off, everything open is on the person's page again at once.
+- **A thread their own bot began in that position is Tex's when it is asked again** (`visible` in `positionMail.js`,
+  2026-12-25). The first day live, a second ask in a thread from when the person's bot held the position woke nobody and
+  waited on the person. A thread somebody else's bot began there still does not pass to them.
+- **`CONTEXT_TEX_INBOX`**, "on" or a list of workspaces: @supa in production, as the pilot. Without Tex's own half it would
+  only make mail wait two hours. Turned off, everything open is on the person's page again at once.
 
 **What replacing it costs.** Making the position the person's again brings back the second row for every bot. Dropping the
 hand-back loses mail whenever Tex is down.

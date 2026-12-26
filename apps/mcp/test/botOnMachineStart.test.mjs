@@ -88,3 +88,26 @@ test("the cloud runner is asked for the bot's own state, and one that does not a
   assert.equal(await cloudStateOf(bound(() => new Response("busy", { status: 503 })), { workspaceId: WS, bot: "ledger" }), "unread");
   assert.equal(await cloudStateOf(bound(() => { throw new Error("down"); }), { workspaceId: WS, bot: "ledger" }), "unread");
 });
+
+test("a bot whose turns Tex starts on computers is never started there the old way too", async () => {
+  const on = ["bots.own-computers", "bots.turns-on-computers"];
+  const start = async ({ flags = on, wired = async () => ({ on: true }), lines = { system: "tex" } } = {}) => {
+    const placed = [];
+    const ended = [];
+    const deps = {
+      controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_x", grantId: "g", expiresAt: 1e15 } }), botRunEnd: async () => (ended.push(1), { status: "ended" }) },
+      resolve: async () => ({ workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger", scopes: ["context:read", "context:write"], flags }),
+      openStore: async () => ({}),
+      attach: () => {},
+      findCard: async () => ({ path: "bots/nora/ledger/about.md", name: "Ledger", owner: "@nora", mine: true, props: { runs_on: "computer", harness: "claude-code", billing: "subscription", ...lines } }),
+      bind: async () => ({ ok: true }),
+      listVault: async () => [],
+    };
+    const said = await startComputerRun({ TEXTING: { runWired: wired } }, { workspaceId: "ws_team", bot: "ledger", owner: "@nora", kind: "mail" }, (fields) => (placed.push(fields), { ok: true, runId: "run_1" }), deps);
+    return [said.reason ?? "started", placed.length, ended.length > 0];
+  };
+  assert.deepEqual(await start(), ["onTex", 0, true]);
+  assert.deepEqual(await start({ wired: async () => { throw new Error("lost"); } }), ["busy", 0, true]);
+  // Off, moved back, or with Tex's own switch off, it starts as before.
+  for (const as of [{ flags: ["bots.own-computers"] }, { lines: {} }, { wired: async () => ({ on: false }) }]) assert.deepEqual((await start(as)).slice(0, 2), ["started", 1], JSON.stringify(as));
+});

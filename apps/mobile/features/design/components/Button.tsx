@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { leading as lineHeightOf, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
+import { hoverName } from "../hoverNames";
 import { useQuickEase } from "../useEased";
 import { FocusRing } from "./FocusRing";
 import { TouchSlop } from "./TouchSlop";
@@ -130,6 +131,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /** The words' size where a row of settings sets its own; the button's size decides otherwise. */
   labelSize?: number;
+  /** Words too long for one line wrap, centred, and the button grows with them. Otherwise they are cut short. */
+  wrap?: boolean;
   /** The words in the quiet colour, for a button that says which one is chosen now. */
   labelMuted?: boolean;
   /** Rendered after the label — e.g. the ghost link's `↗`. */
@@ -139,6 +142,8 @@ export interface ButtonProps {
   style?: ViewStyle;
   /** Defaults to `label`; set it when the label alone is not self-describing. */
   accessibilityLabel?: string;
+  /** For `kind="icon"`: what it says on hover, where the label also names a subject. The label otherwise. */
+  tip?: string;
   /** "menu" when the button opens a menu, so a screen reader says so. */
   hasPopup?: "menu" | "dialog";
   /** Whether the menu or dialog this button opens is open right now. */
@@ -163,11 +168,13 @@ function SizedButton({
   icon,
   disabled = false,
   labelSize,
+  wrap = false,
   labelMuted = false,
   trailing,
   leading,
   style,
   accessibilityLabel,
+  tip,
   hasPopup,
   expanded,
   testID,
@@ -191,6 +198,7 @@ function SizedButton({
       {...(hasPopup === undefined
         ? {}
         : ({ "aria-haspopup": hasPopup } as unknown as { "aria-haspopup": string }))}
+      {...hoverName(tip)}
       {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
       disabled={disabled}
       onPress={onPress}
@@ -206,6 +214,7 @@ function SizedButton({
         styles.base,
         eased,
         styles[drawn],
+        wrap && [styles.wrapping, { minHeight: HEIGHT[drawn] }],
         kind === "icon" && { width: HEIGHT[drawn], paddingHorizontal: 0 },
         styles[kind],
         hovered && kind === "quiet" && styles.quietHover,
@@ -231,9 +240,10 @@ function SizedButton({
           })}
           <Text
             variant="mini"
-            numberOfLines={1}
+            numberOfLines={wrap ? undefined : 1}
             style={[
               styles[`${drawn}Label`],
+              wrap && styles.wrappingLabel,
               labelSize !== undefined && { fontSize: labelSize, lineHeight: lineHeightOf(labelSize, 1.4) },
               labelMuted && styles.mutedLabel,
               kind === "primary" && styles.primaryLabel,
@@ -279,6 +289,10 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   smLabel: { fontSize: t.meta, lineHeight: lineHeightOf(t.meta, 1.4) },
   mdLabel: { fontSize: t.ui, lineHeight: lineHeightOf(t.ui, 1.4) },
   lgLabel: { fontSize: t.lede, lineHeight: lineHeightOf(t.lede, 1.4) },
+
+  /** Seven above and below keeps one line inside the usual height. */
+  wrapping: { height: "auto", paddingVertical: 7 },
+  wrappingLabel: { flexShrink: 1, textAlign: "center" },
 
   mutedLabel: { color: colors.muted },
 

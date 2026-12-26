@@ -31,7 +31,6 @@ import { type Dialog } from "./files/Explorer";
 import { useSignOutFlow } from "./useSignOutFlow";
 import { useTabs } from "./files/useTabs";
 import { TabStrip } from "./files/TabStrip";
-import { hasSomewhereToGo } from "./files/history";
 import { NO_PICK, type TreePick } from "./files/selection";
 import { useUnsavedGuard } from "./files/useUnsavedGuard";
 import { atName } from "./format";
@@ -80,8 +79,6 @@ import {
 import { consoleNavBandNodes } from "./layout/navBand";
 import {
   consoleCloseTabConfirm,
-  consoleRecentSheet,
-  consoleTreeSheet,
   consoleAgentSetup,
   consoleSettings,
   consoleSyncSheet,
@@ -92,9 +89,11 @@ import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
+import { drawsArrivedViewsAtOnce } from "./files/workspaceViewsNow";
 import { useMailFillsWindow } from "./agentMail/fillsWindow";
 import type { MailAddress } from "./mailPage/mailAddress";
-import { MailRouteProvider, mailRouteFacts, mailTabLabel, useConsoleMailRoute } from "./mailPage/MailRouteContext";
+import type { OrgAddress } from "./orgApp/orgAddress";
+import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./mailPage/MailRouteContext";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";
@@ -149,7 +148,8 @@ export function ConsoleFrame({
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Org chart page; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
+    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Organization app's address before it had its own; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
+    orgAt?: OrgAddress | null; // `/org/<workspace>`: the Organization app, and what it shows
     mailAt?: MailAddress | null; // `/mail/<workspace>/<note path>`: the Mail page, and what it shows
   };
   /** The pane: the route's `<Slot/>`, or the homepage's `BrowsePane`. */
@@ -175,20 +175,6 @@ export function ConsoleFrame({
   useEffect(() => {
     if (!paletteOpen) setSearchScope(null);
   }, [paletteOpen]);
-  /*
-    The phone's answer to the tab strip: a Recent sheet over `history`, where
-    the tab count and its switcher used to be. `RecentSheet.tsx` carries the
-    whole argument — the short version is that nothing on a phone could open a
-    second tab, so the count could only ever read `1` and its × was a no-op you
-    could watch.
-
-    Held here beside `history` for the reason the tab state is: the sheet acts
-    on that model, and a piece of state living one level down from the thing it
-    opens is a ref waiting to be written.
-  */
-  const [recentOpen, setRecentOpen] = useState(false);
-  // The folder key's tree sheet (`TreeSheet`), beside Recent for the same reason.
-  const [treeSheetOpen, setTreeSheetOpen] = useState(false);
   /*
     The phone's sync sheet, behind the pill in its header. A phone has no
     status strip, so this is where "which notes?" is answered there — see
@@ -281,32 +267,6 @@ export function ConsoleFrame({
   const { search, paletteItems, recent, places } = usePaletteSearch({
     data, insideContext, current, paletteOpen, history, scope: searchScope, phone,
   });
-  /*
-    A panel is not a preference — `frame.ts` states the rule for its own two,
-    and this is a third one living outside it. The sheet can only be raised on
-    a phone, on Browse; rotating a tablet out of compact, or walking to Map,
-    leaves nothing on screen that could put it away. Without this it comes back
-    the moment you rotate home, over a note you never asked about.
-
-    Cleared rather than merely not rendered, because "not rendered" is what
-    makes it come back: the flag would still be true.
-  */
-  useEffect(() => {
-    if (!phone || !browsing) {
-      setRecentOpen(false);
-      setTreeSheetOpen(false);
-    }
-  }, [phone, browsing]);
-
-  /**
-   * Whether the Recent sheet has anywhere to send you.
-   *
-   * The list itself is built where it is drawn, below: this runs on every
-   * render of the whole console and the sheet is closed for nearly all of them,
-   * so the cheap `.some()` is the one that belongs up here.
-   */
-  const somewhereToGo = hasSomewhereToGo(history, data.files.selectedPath);
-
   const { nav: layoutNav, closeTab } = useConsoleCommands({ tabs, step, history, data, setClosingTab });
   const nav = useNavWithTags(layoutNav, data, phone, router);
 
@@ -334,9 +294,10 @@ export function ConsoleFrame({
     selectedPath: data.files.selectedPath,
   });
   const mailFacts = mailRouteFacts(data, visitor);
-  const mailRoute = useConsoleMailRoute(router, params.mailAt ?? (params.mailOpen === true ? true : null), mailFacts); // `/mail/<workspace>`, same slot
+  const mailRoute = useConsoleMailRoute(router, params.mailAt ?? (params.mailOpen === true ? true : null), mailFacts, openBeside(params)); // `/mail/<workspace>`, same slot
   const mailWhole = useMailFillsWindow(mailRoute); // Agent Mail leaves only the right rail and the bottom bar, and on a phone nothing.
-  const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
+  const orgRoute = useConsoleOrgRoute(router, params.orgAt ?? (params.orgOpen === true ? true : null), { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `/org/<workspace>`, same slot
+  const whole = mailWhole || orgRoute?.open === true; // The Organization app fills the window as Agent Mail does.
 
   const { selectedEntry } = noteTargetsFor({ data });
   const reading = useReadMode();
@@ -496,7 +457,7 @@ export function ConsoleFrame({
     shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onMenu: setAccountMenuOpen, onOpen: () => router.push(SHARED_HREF) } : undefined,
   };
 
-  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, warmTex: !mailWhole, onNewMeeting: startMeeting, resume: resumeRow });
+  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, warmTex: !whole, onNewMeeting: startMeeting, resume: resumeRow });
   // An account's own surface, and a visitor has no account.
   const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere }) : null;
   const openSettings = switcherProps.onOpenSettings ?? (() => {});
@@ -589,7 +550,7 @@ export function ConsoleFrame({
           slot rather than an empty one.
         */
         tabs={
-          browsing && !phone && !mailWhole && tabs.state.tabs.length > 0 ? (
+          browsing && !phone && !whole && tabs.state.tabs.length > 0 ? (
             <TabStrip
               state={tabs.state}
               onActivate={tabs.activate}
@@ -597,12 +558,13 @@ export function ConsoleFrame({
               onCloseOthers={tabs.closeOthers}
               onCloseToRight={tabs.closeToRight}
               onReopen={tabs.reopen}
-              relabel={orgRoute?.open === true && tabs.state.activePath !== null ? { path: tabs.state.activePath, label: "Org chart" } : mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
+              relabel={mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
             />
           ) : undefined
         }
-        wholePage={mailWhole}
-        topTrailing={mailWhole ? undefined : shellBar ? (
+        wholePage={whole}
+        explorerWithPage={drawsArrivedViewsAtOnce()}
+        topTrailing={whole ? undefined : shellBar ? (
           phonePage === "list" ? <PhoneNotesKeys data={data} makes={makes} onSearch={() => setPaletteOpen(true)} /> : phoneNote === null ? <PhoneTopSearch onSearch={() => setPaletteOpen(true)} /> : (
             <PhoneNoteKeys data={data} onActions={actionsEntry === null ? undefined : openActions} actionsRef={actionsButton.ref} />
           )
@@ -639,8 +601,8 @@ export function ConsoleFrame({
         */
         aside={aside}
         {...(sharedHere ? sharedFrameSlots(sharedEntry, router, <SwitcherMenu {...switcherProps} />) : {
-          explorer: mailWhole ? undefined : consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
-          status: <Status data={data} aboutNote={!mailWhole} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
+          explorer: whole ? undefined : consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
+          status: <Status data={data} aboutNote={!whole} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
         })}
         bottomBar={shellBar ? undefined : consoleBottomBar({
           browsing, data, setPaletteOpen, setSearchScope, canCreate, setBarDialog, mapOpen: mapRoute?.open === true,
@@ -659,8 +621,6 @@ export function ConsoleFrame({
           paletteOpen={
             paletteOpen ||
             treeOverlay ||
-            recentOpen ||
-            treeSheetOpen ||
             syncOpen ||
             actionsOpen ||
             openSettingsSection !== null ||
@@ -689,14 +649,6 @@ export function ConsoleFrame({
             {children}
           </EditorRegion>
         </NavBandProvider>
-
-        {consoleRecentSheet({
-          recentOpen, phone, somewhereToGo, history, data, setRecentOpen,
-        })}
-
-        {consoleTreeSheet({
-          treeSheetOpen, phone, browsing, data, contextLabel, setTreeSheetOpen,
-        })}
 
         {consoleSyncSheet({
           syncOpen, browsing, data, setSyncOpen, closeSync,

@@ -119,7 +119,7 @@ describe("on a preview", () => {
     const t = setupTest();
     await t.mutation(internal.functions.seed.preview, {});
     expect(await t.action(internal.functions.seed.previewStorageToken, { token: OPERATOR_TOKEN })).toEqual({
-      outcome: "refused", stage: "mint-token", errorCode: "INSUFFICIENT_PERMISSIONS", status: 403, codes: [9109],
+      outcome: "refused", stage: "mint-token", errorCode: "INSUFFICIENT_PERMISSIONS", status: 403, codes: [9109], said: "HTTP 403: 9109 Unauthorized",
     });
   });
 

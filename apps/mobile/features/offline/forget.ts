@@ -13,7 +13,7 @@ import { forgetSetupProgress, forgetSetupProgressFor } from "../agentSetup/useSe
 import { setupKeys, setupKeysForWorkspace } from "../agentSetup/progress";
 import { forgetPlace, placeKeys } from "../console/lastPlace";
 import { forgetAllMeetings } from "../meetings/local";
-import { forgetSpooledAudio, spooledAudioCounts } from "../meetings/capture";
+import { forgetSpooledAudio } from "../meetings/capture";
 import { meetingKeys } from "../meetings/keys";
 import type { OutboxCounts } from "./outbox";
 import { openMailStore } from "./mailStore";
@@ -24,30 +24,15 @@ import { forgetDownloadChoices } from "./downloadChoice";
 import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
 import { forgetNoteLedes } from "../console/home/noteLedes";
+import { forgetOrgDrafts } from "../console/orgApp/draft";
+import { forgetReadings } from "../console/files/folderPage/areas/keptReadings";
 import { forgetTexPages } from "../tex/page/texPageMemory";
 import { forgetMirrorSearch } from "./mirrorSearch";
-import type { MirrorStore } from "./mirrorStoreCore";
-
-/**
- * The mirror's half of each clear, and its own verification.
- *
- * The mirror is note text on the device like the cache is — more of it, since
- * it is every note rather than the ones somebody opened — so every ending that
- * clears the cache clears the mirror too, by the same rule and verified the
- * same way: re-listed afterwards, never trusted. `roots()` rejects when it
- * cannot list, for the reason `keys()` does, and a rejection lands in the
- * caller's `catch` as `unmeasured`. `null` — no mirror on this device — has
- * nothing to clear and nothing to verify.
- */
-async function mirrorLeft(
-  mirror: MirrorStore | null,
-  clear: (mirror: MirrorStore) => Promise<void>,
-  remaining: (roots: Awaited<ReturnType<MirrorStore["roots"]>>) => number,
-): Promise<number> {
-  if (mirror === null) return 0;
-  await clear(mirror);
-  return remaining(await mirror.roots());
-}
+import { accountLeaving, currentAccount } from "./account";
+import { clearSavedRecords, deviceOf, everyCopy, parseFiled } from "./filed";
+import { rememberNobody } from "./lastAccount";
+import { clearCopies, rootsOf } from "./mirrorFiled";
+import { isSavedCopy } from "./savedCopies";
 
 /**
  * The hygiene layer, wired to the platform's store.
@@ -220,7 +205,7 @@ function warnStoreSilent(what: string): void {
 */
 const NOTHING_WAITING: OutboxCounts = Object.freeze({ pending: 0, conflicted: 0, rejected: 0 });
 
-async function withDeadline<T>(
+export async function withDeadline<T>(
   work: Promise<T>,
   what: string,
   whenSilent: () => T,
@@ -253,14 +238,61 @@ async function withDeadline<T>(
  * — so that everything after this line is about keys that already exist.
  */
 export async function forgetLocalCopies(): Promise<ForgetResult> {
+  accountLeaving({ keep: false });
   endSession();
+  forgetInMemory();
+  const result = await withDeadline(clearEverything(), "sign-out", () => ({ verdict: "unmeasured" }) as ForgetResult);
+  if (result.verdict === "cleared") await rememberNobody();
+  return result;
+}
+
+/** File waiting edits by account. */
+export async function forgetSavedCopies(): Promise<ForgetResult> {
+  accountLeaving({ keep: true });
+  endSession({ keepTyping: true });
+  forgetInMemory();
+  const result = await withDeadline(clearSavedCopies(), "switching account", () => ({ verdict: "unmeasured" }) as ForgetResult);
+  if (result.verdict === "cleared") await rememberNobody();
+  return result;
+}
+
+function forgetInMemory(): void {
   // The tokens this page reads with, in memory only.
   forgetConsoleGrants();
   // A browser tab's tree: names of notes, in memory and this tab's session.
   forgetServerTrees();
   // And Agent Mail's first drawing, kept the same way (`savedMail.ts`).
   forgetSavedMail();
-  return withDeadline(clearEverything(), "sign-out", () => ({ verdict: "unmeasured" }));
+  forgetMirrorStatus();
+  forgetDownloadChoices();
+  // The device search's in-memory copy of the same bodies (`mirrorSearch.ts`).
+  forgetMirrorSearch();
+  forgetMirrorLists();
+  // And what folder pages were drawn from, held in memory (`pageCache.ts`).
+  forgetPageCache();
+  forgetNoteLedes();
+  forgetTexPages();
+  forgetOrgDrafts();
+  forgetReadings();
+}
+
+async function clearSavedCopies(): Promise<ForgetResult> {
+  try {
+    const store = openStore();
+    await clearSavedRecords(store, isSavedCopy);
+    const mirror = await openMirrorStore();
+    const mirrorRoots = mirror === null ? 0 : await clearCopies(mirror, store, () => true);
+    if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
+    const left = (await deviceOf(store).keys()).filter((key) => parseFiled(key) === null && isSavedCopy(key)).length + mirrorRoots;
+    if (left > 0) {
+      warnLeftBehind("switching account", left);
+      return { verdict: "left-behind" };
+    }
+    return { verdict: "cleared" };
+  } catch {
+    warnStoreUnusable("switching account");
+    return { verdict: "unmeasured" };
+  }
 }
 
 async function clearEverything(): Promise<ForgetResult> {
@@ -277,8 +309,10 @@ async function clearEverything(): Promise<ForgetResult> {
   */
   const audio = forgetSpooledAudio();
   try {
-    const store = openStore();
+    // Through the mail store, which also holds what the device had no room for.
+    const store = everyCopy(openMailStore());
     await forgetEverything(store);
+    await clearSavedRecords(store, () => false);
     /*
       The last file page this device was on goes with the copies.
 
@@ -326,20 +360,9 @@ async function clearEverything(): Promise<ForgetResult> {
       guards: a sync write still in flight is either before the clear in that
       queue (and removed by it) or after it (and refused), never in between.
     */
-    forgetMirrorStatus();
-    forgetDownloadChoices();
-    // The device search's in-memory copy of the same bodies (`mirrorSearch.ts`).
-    forgetMirrorSearch();
-    forgetMirrorLists();
-    // And what folder pages were drawn from, held in memory (`pageCache.ts`).
-    forgetPageCache();
-    forgetNoteLedes();
-    forgetTexPages();
-    const mirrorRoots = await mirrorLeft(
-      await openMirrorStore(),
-      (mirror) => mirror.clearAll(),
-      (roots) => roots.length,
-    );
+    const mirror = await openMirrorStore();
+    const mirrorRoots =
+      mirror === null ? 0 : await clearCopies(mirror, store, () => true, rootsOf(currentAccount()));
     // What cannot be re-counted without a durable store is the key-value half;
     // the audio spool and the mirror are measured on their own either way.
     if (!store.durable && mirrorRoots === 0 && audio.left === 0) return { verdict: "unmeasured" };
@@ -402,7 +425,7 @@ export async function forgetContextCopies(workspaceId: string): Promise<ForgetRe
 
 async function clearContext(workspaceId: string): Promise<ForgetResult> {
   try {
-    const store = openMailStore();
+    const store = everyCopy(openMailStore());
     await forgetWorkspace(store, workspaceId);
     // A context somebody left takes its guide record with it, for the reason
     // sign-out takes all of them: `written` names notes in a context they can
@@ -414,13 +437,15 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetPageCache();
     forgetNoteLedes();
     forgetTexPages();
+    forgetOrgDrafts(workspaceId);
+    forgetReadings(workspaceId);
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
-    const mirrorRoots = await mirrorLeft(
-      await openMirrorStore(),
-      (mirror) => mirror.forgetWorkspace(workspaceId),
-      (roots) => roots.filter((root) => root.workspaceId === workspaceId).length,
-    );
+    const mirror = await openMirrorStore();
+    const mirrorRoots =
+      mirror === null
+        ? 0
+        : await clearCopies(mirror, store, (id) => id === workspaceId, rootsOf(currentAccount(), workspaceId));
     if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
     // The same set the clear took, through the same function. A verification
     // with its own idea of which keys belong to this context is a verification
@@ -503,23 +528,20 @@ export async function forgetDepartedContexts(
 
 async function clearDeparted(known: readonly string[]): Promise<ForgetResult> {
   try {
-    const store = openStore();
+    const store = everyCopy(openStore());
     await forgetDeparted(store, known);
     const live = new Set(known);
-    const departed = (roots: Awaited<ReturnType<MirrorStore["roots"]>>) =>
-      roots.filter((root) => !live.has(root.workspaceId));
-    const mirrorRoots = await mirrorLeft(
-      await openMirrorStore(),
-      async (mirror) => {
-        for (const root of departed(await mirror.roots())) {
-          forgetMirrorStatus(root.workspaceId);
-          forgetMirrorSearch(root.workspaceId);
-          forgetMirrorLists(root.workspaceId);
-          await mirror.forgetWorkspace(root.workspaceId);
-        }
-      },
-      (roots) => departed(roots).length,
-    );
+    const mirror = await openMirrorStore();
+    let mirrorRoots = 0;
+    if (mirror !== null) {
+      for (const { workspaceId } of await mirror.roots()) {
+        if (live.has(workspaceId)) continue;
+        forgetMirrorStatus(workspaceId);
+        forgetMirrorSearch(workspaceId);
+        forgetMirrorLists(workspaceId);
+      }
+      mirrorRoots = await clearCopies(mirror, store, (id) => !live.has(id));
+    }
     if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
     // Re-listed through the same selector that took them, for the reason
     // `clearContext` gives: a verification with its own idea of which keys were
@@ -535,24 +557,6 @@ async function clearDeparted(known: readonly string[]): Promise<ForgetResult> {
   } catch {
     warnStoreUnusable("departed contexts");
     return { verdict: "unmeasured" };
-  }
-}
-
-/**
- * How many meetings have audio on this phone that has not been transcribed.
- *
- * Counted for the sign-out question, because `forgetLocalCopies` wipes the
- * spool and nothing else would ever say so. Every meeting in every context —
- * the spool is device-wide and so is the wipe — and every kept chunk,
- * including ones the drain has set aside: they are the person's audio and they
- * go with the rest. A spool that cannot be read answers zero, the same floor
- * `unsentOnDevice` takes; it is synchronous, so there is no deadline to add.
- */
-export function unsentMeetingAudio(): number {
-  try {
-    return Object.values(spooledAudioCounts()).filter((counts) => counts.kept > 0).length;
-  } catch {
-    return 0;
   }
 }
 

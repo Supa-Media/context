@@ -2,7 +2,7 @@ import { deviceFirst } from "./deviceFirst";
 import { devicePicture, keepPicture } from "./devicePictures";
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
-import { openMirrorStore } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 
 /**
  * Bots' logos kept on this device (the phone and desktop apps, which keep a copy of the notes), so a logo is drawn at
@@ -13,7 +13,7 @@ import { openMirrorStore } from "./mirrorStore";
 export async function keptLogo(scope: CacheScope, workspaceId: string, leaf: string): Promise<string | null> {
   if (!deviceFirst()) return null;
   try {
-    const mirror = await openMirrorStore();
+    const mirror = await openSavedCopies();
     return mirror === null ? null : await devicePicture(mirror, scope, workspaceId, leaf);
   } catch {
     return null;
@@ -25,7 +25,7 @@ export function keepLogo(scope: CacheScope, workspaceId: string, leaf: string, s
   if (!deviceFirst()) return;
   const epoch = currentEpoch();
   void (async () => {
-    const mirror = await openMirrorStore();
+    const mirror = await openSavedCopies();
     if (mirror !== null) await keepPicture(mirror, epoch, scope, workspaceId, { leaf, src }, Date.now());
   })().catch(() => undefined);
 }

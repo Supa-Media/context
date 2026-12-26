@@ -252,7 +252,7 @@ export function personRows(sql, options = {}) {
     const rotated = checks.connections({ ...row, scopes, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
     sql.exec(`INSERT INTO access_spent (refresh_hash, grant_id) VALUES (?, ?) ON CONFLICT(refresh_hash) DO NOTHING`, refreshHash, row.grantId);
     keep("connections", rotated);
-    return { connection: withoutHashes(rotated) };
+    return { connection: { ...withoutHashes(rotated), userId: meta("person.userId") } };
   }
 
   /**

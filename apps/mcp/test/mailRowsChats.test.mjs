@@ -31,6 +31,7 @@
 // 28. `UNREAD_MOST` rows not limited, or `ctx.sees` dropped from the count → "more threads than" and "a chat is unread" fail.
 // 30. the `OPEN` range dropped from the count → "closed threads are never counted" fails.
 // 29. `seatOfBot` answering null for a bot with two seats → "a bot that takes a second position" fails.
+// 31. `isWith` answering true → "a bot with two of the positions" fails; the holders left out of `otherPeople` → the same case fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -381,6 +382,20 @@ test("everyone who reports to the reader is listed once, with old mail or none, 
   assert.deepEqual(first.chats.filter((chat) => chat.section === "directs").map((chat) => chat.chat).sort(), ["pos-1--pos-2", "pos-1--pos-4"]);
 });
 
+test("a bot with two of the positions that report to the reader is one row, and never someone else's chat again", async () => {
+  // The bug hunter works a second position nobody has written to, and has signed lines in the reader's chat with the planner.
+  const seats = [SEATS[0], SEATS[1], seat("pos-3", "bot", "bug-basher", "pos-1", "Bugs"), seat("pos-8", "bot", "bug-basher", "pos-1", "Tests")];
+  const listed = async (more) => {
+    const w = await office({ [PAIR_NOTE]: note([line(at(4), "planner", "role:pos-1", "[topic: Week] Ready?", { kind: "ask" }), line(at(5), "bug-basher", "role:pos-1", "[topic: Bugs] Two left.")]), ...more }, seats);
+    return w.ask({ ask: "chats", view: "inbox" }).chats.map((chat) => [chat.chat, ids(chat), chat.last_at]);
+  };
+  const planner = ["pos-1--pos-2", ["pos-2"], Date.parse(at(5))];
+  const theirs = (pos, minute) => ({ [`inbox/mail/direct/pos-1--${pos}.md`]: note([line(at(minute), "bug-basher", "role:pos-1", "[topic: Own] Hello.")]) });
+  assert.deepEqual(await listed({}), [planner, ["pos-1--pos-3", ["pos-3"], null]], "no mail with either position: the first");
+  assert.deepEqual(await listed(theirs("pos-3", 3)), [planner, ["pos-1--pos-3", ["pos-3"], Date.parse(at(3))]]);
+  assert.deepEqual(await listed(theirs("pos-8", 3)), [planner, ["pos-1--pos-8", ["pos-8"], Date.parse(at(3))]]);
+});
+
 /** Threads waiting on the reader, a direct and someone below, by position, by name and by slug; and two that wait on nobody now. */
 const waitsWorld = () =>
   office({
@@ -521,4 +536,23 @@ test("rows still being filled, or behind for a note, drop no ask", async () => {
   assert.equal(w.ask({ ask: "asks" }).counts.you, 2);
   const behind = { ...w.store, mailRows: { ...w.store.mailRows, whole: () => false } };
   assert.equal(serveMailRowAsk(behind, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now }).counts.you, 3);
+});
+
+test("a bot's update leaves the thread waiting on it and says so, until it answers or is asked again", async () => {
+  const pair = "inbox/mail/direct/pos-1--pos-2.md";
+  const asked = line(at(1), "@ada", "role:pos-2", "[topic: Slip] How is it going?", { kind: "ask" });
+  const update = line(at(2), "planner", "everyone", "Under way.", { re: at(1), kind: "ack" });
+  const read = async (...lines) => {
+    const w = await office({ [pair]: note(lines) });
+    const [thread] = w.ask({ ask: "threads", chat: "pos-1--pos-2" }).threads;
+    const opened = w.ask({ ask: "thread", thread: thread.thread }).thread;
+    const ask = serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now, leftFirst: true }).directs[0];
+    return [thread.waiting_on, thread.progress, opened.progress, ask?.progress];
+  };
+  assert.deepEqual(await read(asked), ["pos-2", undefined, undefined, undefined]);
+  assert.deepEqual(await read(asked, update), ["pos-2", true, true, true], "signed by its name, asked by its position");
+  assert.deepEqual(await read(asked, update, line(at(3), "@ada", "role:pos-2", "And now?", { re: at(1) })), ["pos-2", undefined, undefined, undefined], "asked again");
+  assert.deepEqual(await read(asked, line(at(2), "@ada", "everyone", "Thanks.", { re: at(1), kind: "ack" })), ["pos-2", undefined, undefined, undefined], "the asker's own is no reply");
+  assert.deepEqual(await read(asked, line(at(2), "scribe", "everyone", "Noted.", { re: at(1), kind: "ack" })), ["pos-2", undefined, undefined, undefined], "nor is somebody else's");
+  assert.deepEqual(await read(asked, update, line(at(3), "planner", "everyone", "Done.", { re: at(1) })), [null, undefined, undefined, undefined], "answered");
 });

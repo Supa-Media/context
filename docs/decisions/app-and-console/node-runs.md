@@ -27,12 +27,11 @@ the kind, the person, the bot and the caller's id. A thread called `bot_b` never
 ## A bot's own helpers
 
 A bot that runs on Tex starts helpers itself, on the same five routes, with its own run grant as the bearer. Until now
-they took a person's texting grant alone. `bots.own-computers`, `bots.on-tex` and `bots.grant-per-run` must all be on
-for the bot's person; otherwise `notOn` (the last because, without a grant for each run, making the helper's would end
-the run that asks).
+they took a person's texting grant alone. `bots.own-computers` must be on for the bot's person;
+otherwise `notOn`.
 
-- **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`
-  and `runs_on: computer`, not be paused, and pick no environment that needs a secret.
+- **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`,
+  and either `runs_on: computer` or, for a bot on our own models, a `computer:` line; not be paused; and pick no environment that needs a secret.
 - **Which computer:** one in the bot's own workspace whose owner lent it, to their own bots or to every bot there. On
   somebody else's, the locked folder of [computer-runs](./computer-runs.md) holds it as it holds any bot. Every other
   computer answers `unknown_machine`, the same as one that isn't there. With none named, or `any`, the card's
@@ -49,8 +48,31 @@ the run that asks).
 - A cancel asks no flag and reads no card, so a bot paused, renamed or switched off mid-run never leaves a grant live.
 - A bot speaks to its helper as itself and can't interrupt a step. It can end the run.
 
-The grant can live up to an hour, and the helper at most 30 minutes. If whatever started a helper dies without ever
+The grant can live up to an hour, and the helper at most 30 minutes. On [a server only for your
+bots](./computers.md#a-server-only-for-your-bots) both have two hours, as in the cloud, and never more than the owner's longest
+run; the environment's logins last as long as the run. Such a computer may delete a run's files as it ends, so Tex tells the
+helper shortly before to push its work. If whatever started a helper dies without ever
 reading or cancelling it, that grant runs out by itself.
+
+## A bot's own turn
+
+A bot on Tex whose card says `runs_on: computer` has its messages read by the coding tool there, and our own models are
+its backup (Dev2, 2026-12-25). Tex starts it on the same route with the bot's run grant and `kind: "turn"`, behind
+`bots.turns-on-computers` (staff). The tool answers on that computer's own sign-in, as a run the bot runner starts there
+does, and a card moves only by asking for a computer itself. It is a bot's helper in
+every way above, its marked grant included, so it starts, messages and ends nothing itself. It is held closer in three:
+
+- the card itself must say `runs_on: computer`, and the tool is the card's `harness:`;
+- the computer is one the bot's own person owns, never a lent one, since the turn carries the bot's chat; the body can't
+  name another than the card does;
+- the bot's thread tools come with the start (`workTools`) and are kept on that run. Its MCP connection is shown them
+  beside Context's own, and a call to one goes to Tex by the turn's id. Whose turn it is comes from the grant, asked of
+  the workspace object on every list and call: a helper, an ended run and any other client have none
+  (`machines/turnTools.js`). A tool with the name of one of Context's is refused at the start.
+
+To the runner it is a helper, so no new runner is needed. `onTex.js` `onTexFor` is the one place that says whose bot it
+is: with the switch on, the old start on a computer refuses it (`onTex`); with any switch off, the gate answers "today"
+and the runner starts it as before. A message that comes while an old run of the bot is still going waits for its end.
 
 ## One attempt is one run
 
@@ -79,7 +101,7 @@ that can't come. A runner that does not answer in five seconds is reported as no
 A tool inside one long command says nothing for minutes. The runner reads its processes' processor time every 30
 seconds and on each `checkRun`, and while they are at work it says so (`usage.busy`). That moves `lastProgressAt` and
 starts `idleMs` again, so a long test run is not stopped as stuck. A command that spins forever looks at work too; the
-30 minute limit ends it.
+run's own time limit ends it.
 
 A read says every different step taken (`ran`) and `stepsMissed` when the runner's numbering shows one that never
 arrived. Whoever retries the work elsewhere decides from these whether it may be done twice.

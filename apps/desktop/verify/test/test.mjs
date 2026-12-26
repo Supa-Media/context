@@ -50,7 +50,7 @@ const bridge = () => ({
     calendar: ok(null),
     pauseIdle: ok(null),
     resumeIdle: ok(null),
-    stopIdle: ok({ segments: 0 }),
+    stopIdle: ok({ segments: 0, audioWaiting: 0 }),
   },
   bad: Object.fromEntries(
     ["captureNoId", "captureTraversal", "writeTraversal", "writeUnknownKind", "writeArrayBody"].map((name) => [name, refused("This machine could not take that meeting.")]),
@@ -62,6 +62,7 @@ sabotage("a version one behind", bridge, packaged, (b) => (b.version = 11), "ver
 sabotage("a shell that calls itself something else", bridge, packaged, (b) => (b.shell.app = "context-desktop"), "names the app");
 sabotage("a capability left out", bridge, packaged, (b) => delete b.reads.capabilities.value.tray, "six booleans");
 sabotage("a capability that is a word", bridge, packaged, (b) => (b.reads.capabilities.value.mic = "yes"), "six booleans");
+sabotage("audio waiting left out", bridge, packaged, (b) => delete b.reads.stopIdle.value.audioWaiting, "no audio is waiting");
 sabotage("a verb that never answers", bridge, packaged, (b) => (b.reads.stopIdle = refused("no answer")), "stop with nothing recording");
 sabotage("a traversal that is queued", bridge, packaged, (b) => (b.bad.writeTraversal = ok({ queued: true })), "writeTraversal");
 sabotage("a refusal written for a developer", bridge, packaged, (b) => (b.bad.captureNoId = refused("invalid args `payload` for command `bridge`")), "captureNoId");
@@ -143,6 +144,23 @@ const connected = () => ({
     end: { pending: 3, parked: 0 },
   },
 });
+/** An app that has nobody to send the first meeting as. */
+const keeping = () => {
+  const run = connected();
+  run.gateway.received = sentWhole("mtg_c");
+  const bodies = { session: {}, segments: { segments: [{ text: "hello" }] }, finalize: {} };
+  run.queue = { version: 1, entries: Object.entries(bodies).map(([kind, body]) => ({ sessionId: "mtg_a", kind, body, state: "pending" })) };
+  run.files.push({ name: "outbox.json", get text() { return JSON.stringify(run.queue); } });
+  Object.assign(run.connected, { outbox: { pending: 3 }, held: { pending: 6 }, end: { pending: 6, parked: 0 } });
+  return run;
+};
+sabotage("a kept meeting lost", keeping, judge.judgeConnect, (c) => (c.connected.outbox.pending = 0), "or kept whole");
+sabotage("a kept meeting sent in part", keeping, judge.judgeConnect, (c) => c.gateway.received.unshift(sentWhole("mtg_a")[0]), "or kept whole");
+sabotage("a kept meeting gone from the disk", keeping, judge.judgeConnect, (c) => c.queue.entries.pop(), "or kept whole");
+sabotage("a kept meeting without its words", keeping, judge.judgeConnect, (c) => (c.queue.entries[1].body.segments = []), "or kept whole");
+sabotage("a kept meeting given up on", keeping, judge.judgeConnect, (c) => (c.queue.entries[2].state = "parked"), "or kept whole");
+sabotage("a kept meeting sent on the new connection and still in the queue", keeping, judge.judgeConnect, (c) => c.gateway.received.unshift(...sentWhole("mtg_a").slice(0, 2)), "or kept whole");
+sabotage("a hotel page believed beside a kept meeting", keeping, judge.judgeConnect, (c) => (c.connected.held.pending = 3), "hotel Wi-Fi");
 sabotage("a token in the page", connected, judge.judgeConnect, (c) => (c.connected.seen = '{"t":"at_secret"}'), "never reaches the page");
 sabotage("a token in a log file", connected, judge.judgeConnect, (c) => c.files.push({ name: "app.log", text: "Bearer at_secret" }), "plain text");
 sabotage("asking to read", connected, judge.judgeConnect, (c) => (c.gateway.authorize.scope += " context:read"), "never to read");
@@ -150,6 +168,44 @@ sabotage("a session row sent late", connected, judge.judgeConnect, (c) => c.gate
 sabotage("a request with no grant", connected, judge.judgeConnect, (c) => (c.gateway.received[2].authorized = false), "machine's grant");
 sabotage("a hotel page believed", connected, judge.judgeConnect, (c) => (c.connected.end.pending = 0), "never dropped");
 sabotage("a meeting parked", connected, judge.judgeConnect, (c) => (c.connected.end.parked = 1), "given up on");
+
+const offlineMeeting = () => ({
+  ended: { started: ok(null), stopped: ok({ audioWaiting: 2 }), ended: ok({ queued: true, notePath: null, audioWaiting: 2 }) },
+  early: ["session"],
+  sent: ["session", "transcribe", "segments", "finalize"],
+  heard: ["mic", "system"],
+});
+sabotage("half a call", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.heard.pop(), "both sides");
+sabotage("a bridge that drops the count", offlineMeeting, judge.judgeOfflineMeeting, (m) => delete m.ended.stopped.value.audioWaiting, "stopping tells the page");
+sabotage("an answer that drops it", offlineMeeting, judge.judgeOfflineMeeting, (m) => delete m.ended.ended.value.audioWaiting, "so does ending it");
+sabotage("a note closed early", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.early.push("finalize"), "waits for the words");
+sabotage("words after the ending", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.sent.reverse(), "before the ending");
+
+const bundleOf = "/Applications/Context.app";
+const openedBy = (path, program = `${bundleOf}/Contents/MacOS/Context`) =>
+  JSON.stringify({ time: "2026-12-25T18:31:25.222851Z", process: { executable: { path: program } }, event: { open: { file: { path } } } });
+const texts = "/Users/a/Library/Messages";
+const count = (lines, ...when) => judge.filesOpened(lines, bundleOf, ...when);
+check("files: its look at Messages is seen", count([openedBy(texts), openedBy(`${texts}/chat.db`), openedBy("/etc/hosts")]).messages === 2);
+check("files: so is one by a program inside it", count([openedBy(texts, `${bundleOf}/Contents/MacOS/context-machine`)]).messages === 1);
+check("files: another app's is not ours", count([openedBy(texts, "/Applications/Context Preview.app/Contents/MacOS/Context"), openedBy(texts, "/bin/ls")]).all === 0);
+check("files: a folder with a longer name is another", count([openedBy(`${texts}Old/a`)]).messages === 0);
+check("files: the two starts are counted apart", count([openedBy(texts)], 0, Date.parse("2026-12-25T18:31:20Z")).all === 0 && count([openedBy(texts)], Date.parse("2026-12-25T18:31:20Z")).all === 1);
+check("files: a line cut short is passed over", count(["{", openedBy(texts)]).all === 1);
+const messages = () => ({ stayed: true, body: { gateway: "http://g", status: ok({ enabled: false, permission: "unknown", lastSyncedAt: null, lastError: null }) }, gateway: "http://g", paths: ["/register", "/token"], installed: { all: 90, messages: 0 }, connected: { all: 90, messages: 0 } });
+sabotage("a released app that reads them", messages, judge.judgeMessages, (m) => (m.body.status.value.live = { phase: "off" }), "says it is off");
+sabotage("one that says it backs them up", messages, judge.judgeMessages, (m) => (m.body.status.value.enabled = true), "says it is off");
+sabotage("one that opens the line", messages, judge.judgeMessages, (m) => m.paths.push("/messages/mac/socket"), "it opens no line");
+sabotage("one that looks at them", messages, judge.judgeMessages, (m) => (m.installed.messages = 1), "as installed it never opens");
+sabotage("one that looks once connected", messages, judge.judgeMessages, (m) => (m.connected.messages = 1), "a folder of its own it never opens");
+const preview = () => ({ ...messages(), installed: { all: 90, messages: 3 }, reads: true });
+sabotage("a look that misses a preview reading them", preview, judge.judgeMessages, (m) => (m.installed.messages = 0), "as installed it looks");
+sabotage("a preview that looks with a folder of its own", preview, judge.judgeMessages, (m) => (m.connected.messages = 1), "a folder of its own it never opens");
+sabotage("a preview that reads them for a page of its own", preview, judge.judgeMessages, (m) => (m.body.status.value.enabled = true), "says it is off");
+sabotage("an app that ends at once", messages, judge.judgeMessages, (m) => (m.stayed = false), "ran as installed");
+sabotage("a first start nobody watched", messages, judge.judgeMessages, (m) => (m.installed.all = 0), "each start opened were seen");
+sabotage("a second start nobody watched", messages, judge.judgeMessages, (m) => (m.connected.all = 0), "each start opened were seen");
+sabotage("a page that never connected", messages, judge.judgeMessages, (m) => (m.body = null), "connected to the stand-in");
 
 const offline = () => ({ online: {}, offline: {}, running: true, fresh: { mirrorServed: false }, freshCode: 1 });
 sabotage("a copy that never runs", offline, judge.judgeOffline, (o) => (o.offline = null), "runs with no network");

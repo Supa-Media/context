@@ -3,11 +3,13 @@
  * the note an ask lives in may close it (`closeAsks.js`), so the page's own offer to close is judged by this too.
  */
 
-import { effectiveVisibility } from "../privacy/engine.js";
+import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 
 export function mayEditNote(store, session, { rules, overrides }, path) {
   if (!hasScope(session, SCOPE_WRITE)) return false;
   if (typeof store?.readOnlyAt === "function" && store.readOnlyAt(path)) return false;
-  return session.scope === "private" || effectiveVisibility(path, rules, overrides) === "team";
+  const tier = effectiveVisibility(path, rules, overrides);
+  // `private` and seen at the team tier is a bot's own folder, which its run may write (`tools/notes/write.js` `ownPrivate`).
+  return session.scope === "private" || tier === "team" || (tier === "private" && canSee(path, session.scope, rules, overrides, session.grantedGroups));
 }

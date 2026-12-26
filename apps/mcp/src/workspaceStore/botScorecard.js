@@ -22,15 +22,26 @@
 
 import { isOwedAsk } from "./botInbox.js";
 import { percentile } from "./obligationLog.js";
+import { recentEvents } from "./recentEvents.js";
 
 /** The windows each card reports, in days. */
 export const SCORECARD_WINDOWS = Object.freeze([1, 7, 30]);
-/** The most events one card reads: enough for 30 days of a busy bot. */
-export const MAX_SCORECARD_EVENTS = 20000;
 export const SCORECARD_ZONE = "America/New_York";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+/** A day further back than the longest window, so a request answered inside it that arrived just before still pairs. */
+const SPAN_MS = (Math.max(...SCORECARD_WINDOWS) + 1) * DAY_MS;
+const logs = new WeakMap();
+/** The bots' events the cards count, held between asks (`recentEvents.js`). A bot reading its mail is not one. */
+function eventsOf(sql, at) {
+  if (!logs.has(sql)) {
+    logs.set(sql, recentEvents(sql, { table: "ws_bot_events", columns: ["bot", "event", "note_key", "note", "mail_kind", "addressed"], span: SPAN_MS, keep: (row) => row.event !== "read" }));
+  }
+  const { events, since } = logs.get(sql).read(at);
+  return events.filter((event) => event.at >= since);
+}
 
 /** `at`'s calendar day in `zone`, `YYYY-MM-DD`. */
 export function dayIn(at, zone = SCORECARD_ZONE) {
@@ -121,18 +132,16 @@ function windowOf(days, requests, others, at) {
  */
 export function botScorecards(sql, { sees = () => true, at = Date.now(), zone = SCORECARD_ZONE } = {}) {
   const longest = Math.max(...SCORECARD_WINDOWS);
-  // Read a day further back, so a request answered inside the window that arrived just before it still pairs.
-  const since = at - (longest + 1) * DAY_MS;
   const seen = new Map();
   const visible = (path) => {
     if (!seen.has(path)) seen.set(path, sees(path) === true);
     return seen.get(path);
   };
   const byBot = new Map();
-  for (const row of all(sql.exec("SELECT bot, event, note_key, note, mail_kind, addressed, at FROM ws_bot_events WHERE at >= ? ORDER BY seq LIMIT ?", since, MAX_SCORECARD_EVENTS))) {
+  for (const row of eventsOf(sql, at)) {
     if (!visible(row.note)) continue;
     const events = byBot.get(row.bot) ?? [];
-    events.push({ event: row.event, noteKey: row.note_key, mailKind: row.mail_kind ?? null, addressed: row.addressed ?? null, at: Number(row.at) });
+    events.push({ event: row.event, noteKey: row.note_key, mailKind: row.mail_kind ?? null, addressed: row.addressed ?? null, at: row.at });
     byBot.set(row.bot, events);
   }
   // What still waits in each queue: a request with no answer is open only while its item is still owed (`isOwedAsk`).

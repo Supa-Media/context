@@ -6,7 +6,11 @@
  *
  * Treating a webhook bot as unwakeable when offline failed "a webhook bot is always woken". Dropping the paused case
  * failed "a paused, offline or never-checked loop bot can't be woken". Reading the card's cadence as 5 always failed
- * "the object reads runtime, cadence and presence from the card".
+ * "the object reads runtime, cadence and presence from the card". Reading a bot Context runs as a loop bot, or its private
+ * card as readable, failed "a bot Context runs is woken by its mail, unless its card is private".
+ *
+ * Ignoring `texStarted` failed "a line to tex that started no run says so, and names the position as the way to reach
+ * it"; not passing it in `tools/notes/mail.js` failed "Tex sends without joining and keeps a mailbox" in `noteMail.test.mjs`.
  */
 
 import assert from "node:assert/strict";
@@ -41,6 +45,26 @@ test("a bot on Tex's system is handed its messages, so only a pause stops it", a
   assert.equal(await told(), "told: ledger (Context wakes it)");
   assert.match(await told({ paused: "true" }), /NOTHING WILL WAKE IT: it is paused/);
   for (const props of [{ system: "runner" }, { harness: "claude-code" }]) assert.match(await told(props), /NOTHING WILL WAKE IT: it has never checked in/, "not Tex's to wake");
+});
+
+test("a bot Context runs is woken by its mail, unless its card is private", async () => {
+  const path = "bots/nora/ledger/about.md";
+  const told = async (props, visibility) => {
+    const rules = () => ({ folders: [], notes: visibility === null ? [] : [{ path, visibility }] });
+    const card = { slug: "ledger", path, props: { holder: "Ledger", mail_name: "ledger", belongs_to: "@nora", ...props } };
+    const store = { areaRoutines: { bots: { cardOfMail: () => card }, inbox: { lastCheck: () => null } }, rows: { home: () => "object", rules }, commentPings: { userOf: () => null }, handles: { get: () => null }, members: { getMeta: () => null } };
+    const [reader] = readersOf(store, { row: { path: "areas/x/mail/nora.md" } }, ["ledger"], NOW).readers;
+    return await readersLine({ to: "ledger", root: null, events: [], from: "nora-bot", readersOf: async () => [{ ...reader, sees: true }], now: NOW });
+  };
+  const computer = { runs_on: "computer", computer: "any", harness: "claude-code" };
+  for (const props of [computer, { runs_on: "cloudflare", harness: "claude-code" }, { system: "tex", harness: "pi" }]) {
+    assert.match(await told(props, "team"), /^told: ledger \(Context wakes it/);
+    assert.match(await told(props, "group-ops"), /^told: ledger \(Context wakes it/, "shared with a group its person may be in: not guessed at");
+    assert.match(await told(props, "private"), /NOTHING WILL WAKE IT: its card is private/);
+    assert.match(await told(props, null), /NOTHING WILL WAKE IT: its card is private/, "no rule is private");
+    assert.match(await told({ ...props, paused: "true" }, "private"), /NOTHING WILL WAKE IT: it is paused/);
+  }
+  assert.doesNotMatch(await told({}, "private"), /card is private/, "a bot that runs itself reads with its own connection");
 });
 
 test("the sender is told how each reader wakes, and when nobody told can be", async () => {
@@ -78,4 +102,13 @@ test("the object reads runtime, cadence and presence from the card", () => {
   assert.deepEqual([tally.runtime, tally.checksEvery, tally.presence], ["loop", 15, "offline"], "50 min is three missed 15-minute checks");
   assert.deepEqual([pager.runtime, pager.checksEvery, pager.presence], ["webhook", 15, "online"], "no checks_every: the 15-minute default");
   assert.equal(sleepy.presence, "paused");
+});
+
+test("a line to tex that started no run says so, and names the position as the way to reach it", async () => {
+  const told = (fields) => readersLine({ to: "tex", root: null, events: [], from: "tally", readersOf: async () => null, now: NOW, ...fields });
+  const missed = await told({ texStarted: false });
+  assert.match(missed, /^told: nobody\. NOTHING STARTED TEX/);
+  assert.match(missed, /role:<pos-N>/);
+  assert.equal(await told({ texStarted: true }), "told: tex");
+  assert.equal(await told({ to: "tally", from: "nora-bot", texStarted: false }), "told: tally", "only a line to tex");
 });

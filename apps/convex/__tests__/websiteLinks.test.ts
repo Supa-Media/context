@@ -1,4 +1,6 @@
 import { describe, expect, test } from "vitest";
+import { rewriteLinks } from "@context/shared/src/linkRewrite";
+import { indexByName } from "@context/shared/src/links";
 import {
   rewriteWebsiteLinks,
   websiteReferencedSharePaths,
@@ -37,6 +39,23 @@ const options = {
 };
 
 describe("website link publication", () => {
+  // The two shapes a repair writes for a note moved to the top level that shares its name with another
+  // (`topLevelPath`, `packages/shared/src/links.ts`). Written `/x.md`, the inline one would be a page's address.
+  test("a link a repair wrote to a shared note at the top level still reaches it", () => {
+    const top: WebsiteLinkCatalogEntry = { kind: "share", objectKey: "x.md", href: "/s/top-token", audience: "public", sourceEtag: null };
+    const nearer: WebsiteLinkCatalogEntry = { kind: "route", objectKey: "website/x.md", href: "/x", audience: "public", sourceEtag: "x-etag" };
+    const page = { ...options, fromPath: "website/index.md", catalog: [...catalog, top, nearer] };
+    const written = rewriteLinks("[[a/x]] and [y](a/x.md)", {
+      fromPath: page.fromPath, toPath: page.fromPath, renames: new Map([["a/x.md", "x.md"]]),
+      byName: indexByName(["a/x.md", "website/x.md"]), names: indexByName(["x.md", "website/x.md"]),
+    });
+    expect(written?.text).toBe("[[/x]] and [y](../x.md)");
+    expect(websiteReferencedSharePaths("[[/x]]", page)).toEqual(["x.md"]);
+    expect(websiteReferencedSharePaths("[y](../x.md)", page)).toEqual(["x.md"]);
+    const published = rewriteWebsiteLinks(written!.text, page, new Set(["x.md"]));
+    expect(published.match(/\/s\/top-token/g)).toHaveLength(2);
+  });
+
   test("rewrites routes for the current host and live shares through their capability", () => {
     const markdown = [
       "[[about|About us]]",

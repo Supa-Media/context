@@ -7,6 +7,10 @@
  * Pure: the stall watch (`projectStalls.js`) hands it a note's text and the time of its last update.
  */
 
+/** When each project's page was last saved here (`projectStalls.js` writes it; its row in `projectIndex.js` reads it). */
+export const PROJECT_SAVES = "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)";
+/** Open lifecycle steps by their sheet's path (`lifecycleAsks.js`), as a project's row and a check-in look them up. */
+export const ASKS_BY_SHEET = "CREATE INDEX IF NOT EXISTS ws_lifecycle_asks_path ON ws_lifecycle_asks (path)";
 /** Where a due time that names no zone is read: the workspace's people write project times in Eastern Time. */
 export const PROJECT_ZONE = "America/New_York";
 /** Steps one timeline is read for at most. */
@@ -16,10 +20,17 @@ const DUE = /^\s*(\d{4})-(\d{2})-(\d{2})(?:([ T]+)(\d{1,2})(?::(\d{2})(?::\d{2}(
 /** A zone named right after the time: `Z`, `UTC`, `GMT`, or an offset written against it (`+00:00`, `-0500`). */
 const ZONE_AFTER = /^(?:\s*(?:Z|UTC|GMT)\b|([+-])(\d{2}):?(\d{2})(?!\d))/i;
 
+/** One formatter a zone: making one costs far more than using it, and a check-in reads a due time for each project. */
+const clocks = new Map();
+function clockOf(zone) {
+  if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }));
+  return clocks.get(zone);
+}
+
 /** Minutes `zone` is ahead of UTC at `ms` (negative west of Greenwich). */
 function zoneOffsetMinutes(ms, zone) {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    clockOf(zone)
       .formatToParts(new Date(ms))
       .filter((part) => part.type !== "literal")
       .map((part) => [part.type, Number(part.value)]),

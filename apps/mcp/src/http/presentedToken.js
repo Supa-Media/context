@@ -14,6 +14,7 @@
  * never a note: what is recorded is "this grant used a URL token for /mcp,
  * around this hour".
  */
+import { SEAT_RUN_PATH } from "../tools/seatRun.js";
 import { bearerToken, resolveSession } from "../session.js";
 import { offeredTicket, redeemTicket } from "../live/ticket.js";
 import { TREE_PROTOCOL, TREE_SOCKET_PATH } from "../../../../packages/shared/src/treeFrames.cjs";
@@ -117,12 +118,15 @@ export function presentedToken(request, pathToken, path) {
  * `resolveSession` for the token this request presented, telling the control
  * plane how it came. Same refusals, same session.
  */
-export async function resolvePresentedSession(request, { pathToken, path, slug, controlPlane, env }) {
+export async function resolvePresentedSession(request, { pathToken, path, slug, controlPlane, env, seatRun = false, ownFolder = false }) {
   // A socket that offered a ticket (`live/ticket.js`) is answered by the ticket alone: a ticket that does not
   // open is refused, never read as "no ticket" and passed on to a token offered beside it.
   const protocol = !pathToken && env ? socketProtocolFor(path) : null;
   const ticket = protocol === null ? null : offeredTicket(request, protocol);
   if (ticket !== null) return await redeemTicket(env, ticket, { socket: path, slug, controlPlane });
   const { token, transport } = presentedToken(request, pathToken, path);
-  return await resolveSession(token, slug, controlPlane, transport);
+  // A seat run's bounded token is honoured on `/tex/mail-run` and where a caller says so (Tex's door), and refused on
+  // every other route (`tools/seatRun.js`).
+  // A bot's own private folder opens at the agents' door alone (`agentSession.js`).
+  return await resolveSession(token, slug, controlPlane, transport, { seatRun: seatRun === true || (path === SEAT_RUN_PATH && !pathToken), ownFolder });
 }

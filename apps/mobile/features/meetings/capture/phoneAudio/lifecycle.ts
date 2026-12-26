@@ -1,6 +1,7 @@
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
-import { currentEpoch } from "../../../offline/epoch";
+import { currentAccount } from "../../../offline/account";
+import { currentTypingEpoch } from "../../../offline/epoch";
 import { blockedByConsent } from "../transcriber";
 import type { CaptureOptions, MeetingRecorder, RecorderError } from "../index";
 import type { RecorderInternals } from "./internals";
@@ -66,7 +67,8 @@ export function createLifecycle(
       // No yes to cloud transcription: the microphone is not even asked for.
       if (blockedByConsent()) throw new Error(NO_TRANSCRIPTION_CONSENT);
       rec.owner = meetingId;
-      rec.epoch = currentEpoch();
+      rec.epoch = currentTypingEpoch();
+      rec.account = currentAccount();
       if (!(await ensurePermission())) throw new Error(MIC_DENIED);
       rec.sessionWarning = null;
       const backgroundEnabled = await configureAudioSession(platform);

@@ -20,7 +20,8 @@ import { texBotBoxAction } from "../src/tools/texBotBox.js";
 import { texLedgerAction } from "../src/tools/texLedger.js";
 import { texModelAction } from "../src/tools/texModel.js";
 import { texSessionAction } from "../src/tools/texSession.js";
-import { card, helperOf, logged, runOf, world } from "./texBotWorld.mjs";
+import { bindBot } from "../src/mail/boundBot.js";
+import { card, helperOf, logged, runOf, sessionOf, world } from "./texBotWorld.mjs";
 
 const HASH = "c".repeat(64);
 const RUN = `bx_${"a".repeat(32)}`;
@@ -105,10 +106,7 @@ test("each of the bot's own doors refuses a helper by itself too, and answers th
 
 test("a helper can't spend its person's plan", async () => {
   const session = helperOf("ledger");
-  let opened = 0;
-  const request = new Request("https://tex-mcp/tex-mcp/plan-model/v1/messages", { method: "POST", body: "{}" });
-  const { answer } = await logged(() => servePlanModel(request, { session, env: {}, openStore: async () => (opened += 1) }));
-  assert.deepEqual([answer.status, opened], [403, 0]);
+  assert.equal(servePlanModel(session).status, 403);
 });
 
 test("a helper still reads and writes notes as its bot does", async () => {
@@ -118,4 +116,32 @@ test("a helper still reads and writes notes as its bot does", async () => {
     const read = await callToolForSession({ name: "fetch", arguments: { id: "bots/nora/ledger/about.md" } }, w.as(session), session);
     assert.match(read.content.map((part) => part.text ?? "").join("\n"), /Keeps the books/, session.actorClientId);
   }
+});
+
+test("a bot's own turn on a computer reads its mail and answers it as the bot, on its marked grant alone", async () => {
+  const note = "bots/nora/ledger/mail/nora.md";
+  const w = await world({ notes: { "bots/nora/ledger/about.md": card({ harness: "claude-code", runs_on: "computer" }) } });
+  // The bindings a workspace keeps, by grant: what `helperGrant` writes as the turn starts, and what signs a line.
+  const bound = new Map();
+  w.store.objectReading.client.mail = {
+    bound: async ({ grantId }) => ({ served: true, bots: bound.get(grantId) ?? [] }),
+    bind: async ({ grantId, bot, name }) => (bound.set(grantId, [{ bot, name }]), { served: true, ok: true }),
+  };
+  const tool = (session, name, args) => callToolForSession({ name, arguments: args }, w.as(session), session);
+  const said = (result) => result.content.map((part) => part.text ?? "").join("\n");
+  const nora = sessionOf({ grantId: "grant_app", actorClientId: "claude", scope: "team", scopes: ["context:read", "context:write"] });
+  const asked = await tool(nora, "write", { action: "mail", path: note, args: { text: "What is the total?", topic: "Total", to: "ledger", used: 0 } });
+  assert.notEqual(asked.isError, true, said(asked));
+
+  const opened = /^- (\S+) agent .*What is the total/m.exec(await w.read(note))[1];
+  const reply = { action: "mail", path: note, args: { as: "ledger", text: "It is 42.", reply_to: opened, used: 0 } };
+  const turn = helperOf("ledger");
+  // The mark alone signs nothing as the bot: that is the binding's work.
+  await tool(helperOf("ledger", { grantId: "grant_unbound" }), "write", reply);
+  assert.equal((await bindBot(w.as(turn), { bot: "ledger", name: "Ledger" })).ok, true);
+  assert.match(said(await tool(turn, "fetch", { id: note })), /What is the total\?/);
+  const answered = await tool(turn, "write", reply);
+  assert.notEqual(answered.isError, true, said(answered));
+  const signed = [...(await w.read(note)).matchAll(/^- \S+ (.+?) to everyone .*It is 42\.$/gm)].map((line) => line[1]);
+  assert.deepEqual(signed, ["agent (agent)", "ledger (Ledger · @nora)"]);
 });

@@ -1,5 +1,5 @@
 import { chatgptTools } from "./tools.js";
-import { answerInChatgptNames } from "./names.js";
+import { answerInChatgptNames, fetchedInChatgptNames } from "./names.js";
 import { chatgptOperations } from "./operations.js";
 import { callToolForSession } from "../../tools/session.js";
 import { contextsFor, personalNameFor } from "../../context/identity.js";
@@ -24,13 +24,13 @@ const OFFERED = new Set(chatgptOperations().map(op => op.name));
 /** One fixed, advertised operation, its answer in the names this endpoint offers (`names.js`). */
 export async function chatgptCall(params, store, session) {
   const op = chatgptOperations().find(t => t.name === params?.name);
-  const answer = await runOperation(params, store, session);
-  return op ? answerInChatgptNames(op, answer, OFFERED) : answer;
+  const tools = await chatgptTools(session, store);
+  const answer = await runOperation(params, store, session, tools);
+  return op ? answerInChatgptNames(op, answer, OFFERED, new Set(tools.map(t => t.name))) : answer;
 }
 
 /** The operation itself, through the existing routing/permission/approval gates. */
-async function runOperation(params, store, session) {
-  const tools = await chatgptTools(session, store);
+async function runOperation(params, store, session, tools) {
   const tool = tools.find(t => t.name === params?.name);
   if (!tool) return toolError("Tool unavailable on this endpoint or connection. orient describes the exposed operations.");
   const args = params.arguments ?? {};
@@ -67,9 +67,15 @@ async function runOperation(params, store, session) {
     const named = args.id.match(/^(@[a-z0-9-]+)\/(.*)$/);
     const id = named ? named[2] : args.id;
     if (id.trim().startsWith("apps:")) return toolError("Dynamic connected-app calls are excluded from this endpoint. Use a separately exposed read tool or the ordinary MCP endpoint.");
+    // These two ids read with more than an id, so `fetch` here would only ask for an argument it does not have.
+    if (id.trim() === "notes:") return toolError("fetch takes only an id. To read several notes at once, use read_notes with paths.");
+    if (id.trim() === "calendar:") {
+      const read = tools.some(t => t.name === "read_calendar") ? ", or use read_calendar with date" : "";
+      return toolError(`fetch takes only an id. To read a day of their calendar, fetch calendar:YYYY-MM-DD${read}.`);
+    }
     const answer = await callToolForSession({ name: "fetch", arguments: { id, args: {}, ...address, ...(named ? { context: named[1] } : {}) } }, store, session);
     if (answer.isError) return answer;
-    const text = textOf(answer);
+    const text = fetchedInChatgptNames(id.trim(), textOf(answer));
     const etag = text.match(/^etag: (.+)$/m)?.[1];
     return { ...structured({ id: args.id, title: id.split("/").at(-1), text, url: urlFor(named?.[1] ?? args.context ?? session.workspaceSlug, id, flagOn(session, CLEAN_URLS_FLAG)), metadata: { ...(etag ? { etag } : {}) } }), ...(answer.held ? { held: true } : {}) };
   }

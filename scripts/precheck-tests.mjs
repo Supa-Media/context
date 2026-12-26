@@ -12,10 +12,15 @@
  *  - gateway (apps/mcp): one import graph built from `test/unit.list`, read
  *    with the same import rules as scripts/import-reach.mjs. A test is reached
  *    when a changed file is in its import closure; the distance is the number
- *    of import hops, and the nearest tests run first.
+ *    of import hops, and the nearest tests run first. Any change under
+ *    `test/` also runs the source guards (`GATEWAY_GUARD`), and any change the
+ *    workspace object is built from, the row counts (`GATEWAY_ROWS`).
  *  - mobile (apps/mobile): the change must touch a path in the mobile change
  *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
- *    source files.
+ *    source files. A change to a file a committed bundle is built from also
+ *    runs that bundle's own test, which reads its sources by path
+ *    (`BUNDLE_TESTS`), whatever the filter or the cap says, and a change to
+ *    the app's own source runs every test that scans it by path (`scanTests`).
  *  - convex (apps/convex): the same for the convex list, then
  *    `vitest list --changed` for the tests that import a changed module,
  *    plus the structure tests that read function modules by path
@@ -38,7 +43,7 @@
  *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run]
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHANGE_FILTERS, changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
@@ -47,6 +52,18 @@ import { appPackages, importsOf } from "./import-reach.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
 const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
+/**
+ * Fails when a `node:test` file is missing from `test/unit.list`. It finds the files by reading the folder, so no
+ * import links it to a new one, and the new one, being unlisted, isn't selected either: context#2021 passed its check
+ * that way, and main was red, with every deploy held, until the line was added.
+ */
+const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
+/**
+ * Counts the rows each common request reads in a workspace the size of a busy real one. It bundles the workspace object
+ * from a string, so no import links it to a change either: any change the object is built from runs it (about 4 seconds).
+ */
+const GATEWAY_ROWS = "apps/mcp/test/requestRows.workerd.test.mjs";
+const WORKSPACE_OBJECT = "apps/mcp/src/workspaceStore.js";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
@@ -125,7 +142,8 @@ export function gatewayGraph(root) {
 /**
  * Walks the graph backwards from every changed file (and every package a
  * changed file sits in) and reports the unit tests that reach one. A changed
- * test is at distance 0; an importer one hop further, and so on.
+ * test is at distance 0; an importer one hop further, and so on. A change under
+ * `apps/mcp/test/` puts the source guards at distance 0 too, so no cap drops them.
  */
 export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   const distance = new Map();
@@ -148,7 +166,11 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
       queue.push(importer);
     }
   }
-  const tests = graph.tests
+  const guarded = changed.some((file) => file.startsWith(`${GATEWAY}/test/`));
+  if (guarded) distance.set(GATEWAY_GUARD, 0);
+  if (distance.has(WORKSPACE_OBJECT)) distance.set(GATEWAY_ROWS, 0);
+  // Added whether or not unit.list names it: if it is ever dropped from the list, the runner refuses it by name.
+  const tests = [...new Set([...graph.tests, ...(guarded ? [GATEWAY_GUARD] : [])])]
     .filter((file) => distance.has(file) && existsSync(join(root, file)))
     .map((file) => ({ file, distance: distance.get(file) }))
     .sort((a, b) => a.distance - b.distance || byPath(a.file, b.file));
@@ -167,7 +189,7 @@ export function reachesGatewaySuite(root, changed) {
 }
 
 /** Does any changed file fall under this suite's list in .github/change-filters.yml? */
-function reachesSuite(root, suite, changed) {
+export function reachesSuite(root, suite, changed) {
   const yamlPath = join(root, CHANGE_FILTERS);
   if (!existsSync(yamlPath)) throw new Error(`${CHANGE_FILTERS} is missing, so the ${suite} change filter cannot be read`);
   const filter = changeFilter(readFileSync(yamlPath, "utf8"), suite);
@@ -180,15 +202,77 @@ const isFile = (path) => existsSync(path) && statSync(path).isFile();
 const toRepo = (root, cwd, printed) => relative(root, isAbsolute(printed) ? printed : join(cwd, printed)).replaceAll("\\", "/");
 
 /**
+ * The committed bundles and the test that says when one is stale. Each test hashes the files its bundle was built
+ * from, by path, so jest never links it to them: context#1986 changed `paths.ts`, its checks passed, and main was red,
+ * with every deploy held, until the editor's bundle was rebuilt (context#2018).
+ */
+export const BUNDLE_TESTS = [
+  { bundle: `${MOBILE}/features/console/files/webview/bundle.generated.ts`, test: `${MOBILE}/__tests__/editorBundle.test.ts` },
+  { bundle: `${MOBILE}/features/console/map/live/webview/bundle.generated.ts`, test: `${MOBILE}/__tests__/mapBundle.test.ts` },
+];
+
+/** The files a generated bundle says it was built from: the keys of its `BUNDLE_SOURCES`. */
+export function bundleSources(text) {
+  const block = /export const BUNDLE_SOURCES[^=]*= \{\n([\s\S]*?)\n\};/.exec(text);
+  const files = block === null ? [] : [...block[1].matchAll(/^\s*"([^"]+)":/gm)].map((match) => match[1]);
+  // An empty list would pick no test and say nothing, which is the fault this exists to stop.
+  if (files.length === 0) throw new Error("a generated bundle has no readable BUNDLE_SOURCES list");
+  return files;
+}
+
+/** The bundle tests a change to one of their sources reaches. */
+export function bundleTests(root, changed) {
+  const touched = new Set(changed);
+  return BUNDLE_TESTS.filter(({ bundle, test }) => {
+    if (!isFile(join(root, bundle)) || !isFile(join(root, test))) return false;
+    return bundleSources(readFileSync(join(root, bundle), "utf8")).some((file) => touched.has(file));
+  }).map(({ test }) => test);
+}
+
+/**
+ * Does this test file list the app's folders itself? Such a test (the palette's, say) reads every file it finds by
+ * path, so jest never links it to a change: context#2007 named a colour in a new page, its checks passed, and main was
+ * red until context#2031. Told by what the file does, so a new one is covered the day it is written.
+ */
+export const listsFolders = (text) =>
+  /\breaddir(Sync)?\b|\bopendir(Sync)?\b|\bglob(Sync)?\(|\bls-files\b/.test(text) ||
+  // The framework's guardrails list the app's folders inside the package (supa-framework.test.js).
+  /(\brequire\(|\bfrom\s)\s*["'`]@supa-media\/testing["'`/]/.test(text);
+export const scansApp = (text) => listsFolders(text) && /["'`/](features|app)["'`/]/.test(text);
+
+/** The app's own source: what its screens and routes are made of. A deleted file counts. */
+const APP_SOURCE = new RegExp(`^${MOBILE}/(features|app)/.*\\.(ts|tsx|js|jsx|mjs|cjs)$`);
+
+/** Every file under the mobile tests' folder, as repository paths. */
+export function mobileTestFiles(root) {
+  const folder = join(root, MOBILE, "__tests__");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .map((file) => `${MOBILE}/__tests__/${file.replaceAll("\\", "/")}`)
+    .filter((file) => SOURCE.test(file) && isFile(join(root, file)));
+}
+
+/** The tests that scan the whole app, when the app's source changed; none otherwise. */
+export function scanTests(root, changed) {
+  if (!changed.some((file) => APP_SOURCE.test(file))) return [];
+  return mobileTestFiles(root)
+    .filter((file) => /\.test\.[a-z]+$/.test(file) && scansApp(readFileSync(join(root, file), "utf8")))
+    .sort(byPath);
+}
+
+/**
  * The mobile tests related to the branch's changed source files, through jest's
  * own dependency walk. Only a change that touches the mobile filter's paths
  * asks jest at all; the answer is repository-relative test paths.
  */
 export function selectMobile({ root, changed }) {
   if (!existsSync(join(root, MOBILE))) return { tests: [], skipped: `${MOBILE} is not in this checkout` };
-  if (reachesSuite(root, "mobile", changed).length === 0) return { tests: [], skipped: "no changed file reaches it" };
+  // Asked first: a bundle has sources outside the mobile filter's paths, and a deleted file is a change too.
+  const always = [...new Set([...bundleTests(root, changed), ...scanTests(root, changed)])].sort(byPath);
+  const only = (skipped) => (always.length > 0 ? { tests: always, always } : { tests: [], skipped });
+  if (reachesSuite(root, "mobile", changed).length === 0) return only("no changed file reaches it");
   const sources = changed.filter((file) => SOURCE.test(file) && isFile(join(root, file)));
-  if (sources.length === 0) return { tests: [], skipped: "only non-source files it reads changed" };
+  if (sources.length === 0) return only("only non-source files it reads changed");
   const result = spawnSync("pnpm", ["exec", "jest", "--listTests", "--findRelatedTests", ...sources.map((file) => join(root, file))], {
     cwd: join(root, MOBILE),
     encoding: "utf8",
@@ -201,7 +285,7 @@ export function selectMobile({ root, changed }) {
     .filter((line) => SOURCE.test(line))
     .map((line) => toRepo(root, join(root, MOBILE), line))
     .filter((file) => isFile(join(root, file)));
-  return { tests: [...new Set(tests)].sort(byPath) };
+  return { tests: [...new Set([...tests, ...always])].sort(byPath), always };
 }
 
 /**
@@ -285,14 +369,14 @@ function similarity(file, changed) {
  * `tests` are repository paths or `{ file, distance }`; `left` counts the
  * reached tests not run.
  */
-export function rankAndCap(tests, changed, cap) {
+export function rankAndCap(tests, changed, cap, always = []) {
   const best = new Map();
   for (const test of tests) {
     const { file, distance } = typeof test === "string" ? { file: test, distance: undefined } : test;
     const known = distance ?? Infinity;
     if (!best.has(file) || known < best.get(file)) best.set(file, known);
   }
-  const changedSet = new Set(changed);
+  const changedSet = new Set([...changed, ...always]);
   const own = [...best.keys()].filter((file) => changedSet.has(file));
   const rest = [...best.keys()]
     .filter((file) => !changedSet.has(file))
@@ -384,8 +468,8 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       name: "mobile",
       cap: CAPS.mobile,
       select() {
-        const { tests, skipped } = selectMobile({ root, changed });
-        return skipped ? { skipped } : { reached: tests };
+        const { tests, always, skipped } = selectMobile({ root, changed });
+        return skipped ? { skipped } : { reached: tests, always };
       },
       runner: (files) => runInherit("pnpm", ["exec", "jest", "--runTestsByPath", ...mobileTestArgs(files)], join(root, MOBILE)),
     },
@@ -429,7 +513,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       continue;
     }
     // The reached list is what the reach rules returned; the cap decides what runs here.
-    const { run, left } = rankAndCap(picked.reached, changed, suite.cap);
+    const { run, left } = rankAndCap(picked.reached, changed, suite.cap, picked.always);
     const distances = new Map(picked.reached.filter((test) => typeof test !== "string").map((test) => [test.file, test.distance]));
     const shown = report(suite.name, { reached: picked.reached, total: picked.total, run, left, distances });
     if (!shown || dryRun) continue;
@@ -460,7 +544,7 @@ function parseArgs(argv) {
 }
 
 // Node realpaths `argv[1]` for a symlinked launch, so compare realpaths, not strings.
-function isDirectRun(moduleUrl, argvPath) {
+export function isDirectRun(moduleUrl, argvPath) {
   if (!argvPath) return false;
   try {
     return fileURLToPath(moduleUrl) === realpathSync(argvPath);

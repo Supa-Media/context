@@ -12,6 +12,7 @@ import { botCursor, MAX_CHECK_WAIT_MS, parseCursor, WAIT_LOOK_MS } from "../src/
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
 import { botCheckAnswer, FULL_AFTER_MS, MAX_CHECK_WAIT_S } from "../src/orient/botCheck.js";
+import { noCard } from "./cardRead.mjs";
 
 let durableSqlite = null;
 try {
@@ -171,13 +172,13 @@ test("the object client passes the wait and cursor, and keeps only a whole-numbe
 
 const bound = async () => [{ bot: "finance", name: "Finance" }];
 const text = (result) => result.content.map((part) => part.text).join("\n");
-const orientStore = (check) => ({ objectBots: { check }, actor: { workspaceId: "ws-test" } });
+const orientStore = (check) => ({ treeFacts: noCard, objectBots: { check }, actor: { workspaceId: "ws-test" } });
 
 test("the answer ends with the cursor, adds what it missed, and passes the hold on", async () => {
   const asked = [];
   const store = orientStore(async (bot, options) => (asked.push({ bot, ...options }), { items: [], previousAt: T0, cursor: 9, missed: { lines: [{ note: KIM, kind: "mail", from: "kim", at: T0, state: "dropped" }], more: 2 } }));
   const out = text(await botCheckAnswer(store, "Finance", null, T0 + MIN, bound, { wait: "30", cursor: "4" }));
-  assert.deepEqual(asked, [{ bot: "finance", after: 4, waitMs: 30000, fullAfterMs: FULL_AFTER_MS }]);
+  assert.deepEqual(asked, [{ bot: "finance", after: 4, waitMs: 30000, fullAfterMs: FULL_AFTER_MS, keepNotices: true }]);
   assert.match(out, /^Nothing waiting for Finance now\./);
   assert.match(out, /Since your cursor, no longer waiting \(the newest 1; 2 more before them\):/);
   assert.match(out, /- ask from kim, 2026-12-06T05:00:00Z, dropped from your queue unanswered \(open it\): areas\/ops\/mail\/kim\.md/);

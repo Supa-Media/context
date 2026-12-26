@@ -16,6 +16,7 @@ import { computersReader } from "./botComputersIO";
 import { OWN_COMPUTERS_FLAG } from "../../../computers/ownComputersFlag";
 import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { workItemsOf, type WorkAct, type WorkItem } from "./botWork";
+import { runOrderOf, type ProviderId, type RunOrder } from "./runOrder";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
 export type Refused = { readonly error: string };
@@ -79,11 +80,38 @@ export interface BotRunIO {
   /** Starts a Claude sign-in: the page to open, and the id the code is finished with. */
   loginStart(bot: string): Promise<{ loginId: string; url: string } | Refused>;
   loginFinish(bot: string, loginId: string, code: string): Promise<{ ends: string | null } | Refused>;
+  /** Whether a bot's logins on its person's computer are approved (`BotLogins.tsx`); null while that is off. */
+  logins?: (bot: string) => Promise<BotLogins | null | Refused>;
+  /** Approves the version that was shown, or takes the approval back. */
+  loginsApprove?: (bot: string, version: string) => Promise<{ ok: true } | Refused>;
+  loginsWithdraw?: (bot: string) => Promise<{ ok: true } | Refused>;
   /** An environment's network secrets: hosts and headers, never a value. */
   secrets(bot: string, environment: string): Promise<{ secrets: NetworkSecret[] } | Refused>;
   /** Seals a network secret for one host of the environment (`header` Authorization and `scheme` Bearer when left out). */
   saveSecret(bot: string, secret: NewNetworkSecret): Promise<{ host: string } | Refused>;
   removeSecret(bot: string, environment: string, host: string): Promise<{ removed: boolean } | Refused>;
+  /** The model providers its runs try, in the gateway's order; on `environment` (null for none) instead of its card's when given. */
+  order?(bot: string, environment?: string | null): Promise<RunOrder | Refused>;
+  /** Saves its backups in order; `stale` when the card changed since `revision`. */
+  saveOrder?(bot: string, backups: readonly ProviderId[], revision: string): Promise<{ order: RunOrder | null } | (Refused & { stale?: boolean })>;
+}
+
+/** The person's yes to a bot's card and environment, on their own computer. */
+export interface BotLogins {
+  /** The hash of the card and environment as they are now: what Approve approves. */
+  readonly version: string;
+  readonly approved: boolean;
+  /** What changed since the person's last yes, `github` being Context's access to it; null when nothing did, or there was none. */
+  readonly changed: "card" | "environment" | "both" | "github" | null;
+  /** When that yes was, in milliseconds. */
+  readonly approvedAt: number | null;
+  readonly environment: string | null;
+  /** The websites the person saved a login for there. */
+  readonly hosts: readonly string[];
+  /** The environment's GitHub repositories, as `owner/name`. */
+  readonly repos: readonly string[];
+  /** Its card names a server that somebody else keeps for every bot here. */
+  readonly theirServer?: boolean;
 }
 
 /** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
@@ -114,6 +142,7 @@ export function botRunUrl(mcpEndpoint: string): string | null {
 
 const STATES: readonly RunState[] = ["idle", "waiting", "running", "paused", "off"];
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((each): each is string => typeof each === "string") : []);
 const textOr = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
 
@@ -239,6 +268,22 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const body = ok(answer);
       return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That code didn't work. Start again and paste the new one.");
     },
+    logins: async (bot) => {
+      const answer = await call({ op: "logins-status", bot });
+      const body = ok(answer);
+      // Off, or a gateway that doesn't know the ask: there is no row to draw.
+      if (body?.on === false || answer?.status === 400) return null;
+      if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
+      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}) };
+    },
+    loginsApprove: async (bot, version) => {
+      const answer = await call({ op: "logins-approve", bot, version });
+      return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That wasn't approved. Try again.");
+    },
+    loginsWithdraw: async (bot) => {
+      const answer = await call({ op: "logins-withdraw", bot });
+      return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That wasn't taken back. Try again.");
+    },
     secrets: async (bot, environment) => {
       const answer = await call({ op: "secrets", bot, environment });
       const list = ok(answer)?.secrets;
@@ -258,6 +303,16 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "secret-remove", bot, environment, host });
       const body = ok(answer);
       return body?.ok === true ? { removed: body.removed === true } : refusalOf(answer, "That secret wasn't removed. Try again.");
+    },
+    order: async (bot, environment) => {
+      const answer = await call({ op: "order", bot, ...(environment === undefined ? {} : { environment }) });
+      return runOrderOf(ok(answer)) ?? refusalOf(answer, "Couldn’t load logins. Try again.");
+    },
+    saveOrder: async (bot, backups, revision) => {
+      const answer = await call({ op: "order-save", bot, backups, revision });
+      const body = ok(answer);
+      if (body?.ok === true) return { order: runOrderOf(record(body.order)) };
+      return { ...refusalOf(answer, "Couldn’t save."), ...(record(answer?.body)?.stale === true ? { stale: true } : {}) };
     },
   };
 }

@@ -77,7 +77,7 @@ async function grant(t: TestConvex, workspaceId: Id<"workspaces">, userId: Id<"u
 
 describe("which object a write lands in", () => {
   test("a membership changes its workspace's members and its person's reach; a group chat's grant reaches nobody", () => {
-    expect(targetsOf({ id: "x", op: "insert", table: "workspaceMembers", doc: { workspaceId: "w", userId: "u" } }).map((target) => target.table)).toEqual(["members", "reach"]);
+    expect(targetsOf({ id: "x", op: "insert", table: "workspaceMembers", doc: { workspaceId: "w", userId: "u" } }).map((target) => "table" in target && target.table)).toEqual(["members", "reach"]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude" } })).toEqual([{ kind: "person", userId: "u", table: "connections" }]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude", texGroup: {} } })).toEqual([]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "context_texts" } })).toEqual([]);
@@ -90,11 +90,15 @@ describe("which object a write lands in", () => {
       { kind: "person", userId: "u", table: "reach" },
     ]);
     expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "group", granteeGroupId: "g", workspaceId: "w" } })).toEqual([
+      { kind: "workspace", workspaceId: "w", table: "grantFacts" },
       { kind: "holders", workspaceId: "w", groupId: "g", table: "reach" },
     ]);
     expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "email", granteeEmail: "a@example.invalid", workspaceId: "w" } })).toEqual([
+      { kind: "workspace", workspaceId: "w", table: "grantFacts" },
       { kind: "recipient", recipientKind: "email", recipient: "a@example.invalid", table: "reach" },
     ]);
+    const group = (op: "insert" | "before" | "after") => targetsOf({ id: "g", op, table: "workspaceGroups", doc: { workspaceId: "w" } }).map((target) => "table" in target && target.table);
+    expect([group("insert"), group("before"), group("after")]).toEqual([["members"], ["members", "grantFacts"], ["members", "grantFacts"]]);
   });
 });
 

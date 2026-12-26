@@ -10,12 +10,16 @@
  */
 
 import { forgetCardsLeft } from "./actorLinks.js";
+import { orgRowsReplaced } from "./orgTables.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
+import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
 import { rowsWithin } from "./levelRows.js";
 import { once } from "./readOnce.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
 export const IS_ABOUT = "substr(path, -9) = '/about.md'";
+/** The rows at a lifecycle sheet, a folder's `lifecycle.csv` or a note's `<name>.lifecycle.csv`: its readers (`lifecycleAsks.js`, `projectSheets.js`) write the same words. */
+export const SHEETS_INDEX = "CREATE INDEX IF NOT EXISTS ws_rows_sheets ON ws_rows (path) WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv'";
 
 /**
  * What a walk of the files under a folder needs of each row (`filesUnder`), so a listing of tens of thousands of notes
@@ -70,7 +74,13 @@ const SCHEMA = [
   // `gone` and `kind` are in them so a walk of the paths alone never opens a row.
   `CREATE INDEX IF NOT EXISTS ws_rows_live_files ON ws_rows (path, gone, kind) WHERE gone = 0 AND kind = 'file'`,
   `CREATE INDEX IF NOT EXISTS ws_rows_abouts ON ws_rows (path, gone, kind) WHERE gone = 0 AND kind = 'file' AND ${IS_ABOUT}`,
+  // The lifecycle sheets among them, which every check-in's sweep looks for (`lifecycleAsks.js`, `projectSheets.js`):
+  // finding them read every file's path, about 24,000 rows a sweep (SUPA-474).
+  SHEETS_INDEX,
   `CREATE INDEX IF NOT EXISTS ws_rows_live_files_at ON ws_rows (at) WHERE gone = 0 AND kind = 'file'`,
+  // The live files in id order, so the search split's resync listing (`searchAuthorize.js` `readSearchRows`) walks
+  // only live files and stops at its page limit, instead of walking every row by id (SUPA-461).
+  `CREATE INDEX IF NOT EXISTS ws_rows_live_files_id ON ws_rows (id) WHERE gone = 0 AND kind = 'file'`,
   `CREATE TABLE IF NOT EXISTS ws_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ws_stage (epoch TEXT NOT NULL, id TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (epoch, id))`,
 ];
@@ -254,6 +264,8 @@ function addOwnershipColumns(sql) {
 export function workspaceRows(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
   addOwnershipColumns(sql);
+  for (const statement of HELD_FILES_SCHEMA) sql.exec(statement);
+  const files = heldFiles(sql);
   const meta = (name) => all(sql.exec("SELECT value FROM ws_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
   /**
@@ -449,6 +461,7 @@ export function workspaceRows(sql) {
       sql.exec("DELETE FROM ws_stage");
       // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
       forgetCardsLeft(sql);
+      orgRowsReplaced(sql);
       return { staged: page.length, swapped: true, rows: staged.length };
     },
     /** Live rows counted, and a SHA-256 over them in id order, so a copy can be compared without pulling every row. */
@@ -567,6 +580,12 @@ export function workspaceRows(sql) {
       const end = prefix === "" ? null : `${prefix.slice(0, -1)}0`;
       // With `limit`: one page in path order, so a caller can read a big tree a page at a time (`grepHere.js`).
       const page = Number.isInteger(limit) && limit > 0 ? limit : null;
+      // A walk of the whole index is answered from memory once it is held (`heldFiles.js`); the `about.md` notes have
+      // a small index of their own.
+      if (shape === FILE_SHAPES.LISTED || shape === FILE_SHAPES.PATHS) {
+        const kept = files.under(prefix, from, inclusive, page);
+        if (kept !== null) return kept;
+      }
       const query = `SELECT ${shape.columns} FROM ws_rows INDEXED BY ${shape.index ?? "ws_rows_live_files"} WHERE gone = 0 AND kind = 'file'${shape.only ?? ""} AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}${page === null ? "" : " ORDER BY path LIMIT ?"}`;
       const binds = [from, ...(end === null ? [] : [end]), ...(page === null ? [] : [page])];
       return all(sql.exec(query, ...binds)).map(shape.out);

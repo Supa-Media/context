@@ -17,6 +17,7 @@
  * COORDINATOR_SIGNALS variable: on unless it is "0" or "off".
  */
 
+import { boxOf } from "./box.js";
 import { BOT_USER, HOME, PATH, RUN_DIR } from "./container.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
 import { charge, coversSignal, enqueue, ledgerFor, runCost } from "./ledger.js";
@@ -80,42 +81,67 @@ export function readCommand(dir = RUN_DIR) {
   return ["node", "-e", script, dir];
 }
 
-/** Runs in the box: what GitHub says of each pull request in PULLS. A pull request it can't read is left out. */
+/**
+ * Runs in the box: what GitHub says of each pull request in PULLS, all asked in one GraphQL question (SUPA-432: three
+ * REST calls each, every `PULLS_MS`, was a large share of the bots' allowance). Missing is unknown, never "not red":
+ * a pull request GitHub refused, errored on, or listed only part of the check suites of (none red) is left out of this
+ * round. It reads the head's check suites, not its rollup: the rollup leaves out manual runs (`Full checks`).
+ * `limit` is what the question cost and what is left, for the log.
+ */
 export async function readPulls(pulls, api, request) {
-  const get = async (path) => {
-    const response = await request(api + path, {
-      signal: AbortSignal.timeout(12_000),
-      headers: { Authorization: "Bearer placeholder-injected", Accept: "application/vnd.github+json", "User-Agent": "context-bot-runner" },
+  const nothing = { rows: [], limit: null };
+  const asked = pulls.map((pull, i) => {
+    const [repo, number] = pull.split("#");
+    const [owner, name] = repo.split("/");
+    return `p${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${Number(number)}) { merged state headRefOid ` +
+      // 20 suites (16 was the most on 120 recent heads): the question's cost grows with this number.
+      "commits(last: 1) { nodes { commit { oid status { state } checkSuites(first: 20) { pageInfo { hasNextPage } nodes { " +
+      "checkRuns(first: 1, filterBy: { checkType: LATEST, conclusions: [FAILURE, TIMED_OUT] }) { nodes { conclusion } } } } } } } } }";
+  });
+  let body;
+  try {
+    const response = await request(api + "/graphql", {
+      method: "POST",
+      signal: AbortSignal.timeout(18_000),
+      headers: { Authorization: "Bearer placeholder-injected", "Content-Type": "application/json", "User-Agent": "context-bot-runner" },
+      body: JSON.stringify({ query: `query { rateLimit { cost remaining } ${asked.join(" ")} }` }),
     });
-    if (!response.ok) throw Error("unreadable");
-    return response.json();
-  };
-  const rows = await Promise.all(pulls.map(async (pull) => {
-    try {
-      const [repo, number] = pull.split("#");
-      const { merged, state, head } = await get(`/repos/${repo}/pulls/${number}`);
-      if (merged || state !== "open") return { pull, merged: merged === true };
-      const at = `/repos/${repo}/commits/${head.sha}`;
-      const [checks, status] = await Promise.all([
-        get(at + "/check-runs?per_page=100").catch(() => ({})),
-        get(at + "/status").catch(() => ({})),
-      ]);
-      const red = (checks.check_runs ?? []).some((run) => ["failure", "timed_out"].includes(run.conclusion)) || ["failure", "error"].includes(status.state);
-      return { pull, merged: false, red: red ? head.sha : null };
-    } catch {
-      return null;
-    }
-  }));
-  return rows.filter(Boolean);
+    if (!response.ok) return nothing;
+    body = await response.json();
+  } catch {
+    return nothing;
+  }
+  const data = body?.data ?? {};
+  const limit = data.rateLimit ?? null;
+  // An error names the part of the answer it spoiled; one that names none spoils all of it.
+  const spoiled = new Set((Array.isArray(body?.errors) ? body.errors : []).map((error) => error?.path?.[0]));
+  if (spoiled.has(undefined)) return { rows: [], limit };
+  const rows = pulls.map((pull, i) => {
+    const found = spoiled.has(`p${i}`) ? null : data[`p${i}`]?.pullRequest;
+    if (!found) return null;
+    if (found.merged === true || found.state !== "OPEN") return { pull, merged: found.merged === true };
+    const commit = found.commits?.nodes?.[0]?.commit;
+    // The last listed commit can lag a push; its checks say nothing about the new head.
+    if (!commit || commit.oid !== found.headRefOid) return null;
+    const suites = commit.checkSuites;
+    const red = ["FAILURE", "ERROR"].includes(commit.status?.state) ||
+      (suites?.nodes ?? []).some((suite) => (suite?.checkRuns?.nodes ?? []).some((run) => ["FAILURE", "TIMED_OUT"].includes(run?.conclusion)));
+    if (!red && (!suites || suites.pageInfo?.hasNextPage)) return null;
+    return { pull, merged: false, red: red ? found.headRefOid : null };
+  });
+  return { rows: rows.filter(Boolean), limit };
 }
 
 export function pullsCommand() {
-  return ["node", "-e", `const __name=(t)=>t;(${readPulls.toString()})(process.env.PULLS.split("\\n"),"https://api.github.com",fetch).then((rows)=>console.log(JSON.stringify(rows)))`];
+  return ["node", "-e", `const __name=(t)=>t;(${readPulls.toString()})(process.env.PULLS.split("\\n"),"https://api.github.com",fetch).then((answer)=>console.log(JSON.stringify(answer)))`];
 }
 
-/** `pullsCommand`'s answer by pull request, checked. */
+/** `pullsCommand`'s answer by pull request, checked. What the question cost goes to the log. */
 export function parsePulls(text) {
-  const rows = parse(text);
+  const answer = parse(text);
+  const { cost, remaining } = answer?.limit ?? {};
+  if (Number.isFinite(cost) && Number.isFinite(remaining)) console.log(JSON.stringify({ worker: "bot-runner", event: "pulls_read", cost, remaining }));
+  const rows = answer?.rows;
   return new Map((Array.isArray(rows) ? rows : []).filter((row) => pullOf(row?.pull) === row?.pull && row?.pull)
     .map((row) => [row.pull, { merged: row.merged === true, red: typeof row.red === "string" && SHA.test(row.red) ? row.red : null }]));
 }
@@ -191,7 +217,7 @@ export function signalsFrom({ threads, seen, pulls = new Map(), over = false, en
 }
 
 const print = (runner, command, env, ms) =>
-  within(runner.ctx.container.exec(command, { user: BOT_USER, env: { PATH, HOME, ...env }, stderr: "ignore" }).then((p) => p.output()), ms, "signals")
+  within(boxOf(runner.ctx).exec(command, { user: BOT_USER, env: { PATH, HOME, ...env }, stderr: "ignore" }).then((p) => p.output()), ms, "signals")
     .then((out) => new TextDecoder().decode(out.stdout));
 
 async function pullsFor(runner, threads, seen) {
@@ -218,7 +244,7 @@ export async function sendSignals(runner, run, { checkPulls = false, now = Date.
   const { signals: all, seen } = signalsFrom({ threads, seen: run.signals, pulls, over: await overLimit(runner, run, usage), now });
   const signals = all.filter((item) => !seenInBox(item));
   if (signals.length) {
-    const burst = await within(runner.ctx.container.exec(burstCommand(), {
+    const burst = await within(boxOf(runner.ctx).exec(burstCommand(), {
       user: BOT_USER, env: { PATH, HOME, ITEMS: signals.map((item) => JSON.stringify(item)).join("\n") }, stdout: "ignore", stderr: "ignore",
     }).then((p) => p.exitCode), READ_MS, "signals");
     if (burst !== 0) throw Error("The box took no signals");
@@ -232,7 +258,7 @@ export async function sendSignals(runner, run, { checkPulls = false, now = Date.
  * `clean`: the coordinator's loop ended on its own, so it saw every thread that finished or failed.
  */
 export async function lastSignals(runner, run, { clean, now = Date.now() }) {
-  const text = runner.ctx.container.running ? await print(runner, readCommand(), {}, READ_MS).catch(() => "") : "";
+  const text = boxOf(runner.ctx).running ? await print(runner, readCommand(), {}, READ_MS).catch(() => "") : "";
   const { signals } = signalsFrom({ threads: parseRead(text).threads, seen: run.signals, ending: true, now });
   return clean ? signals.filter((item) => !seenInBox(item)) : signals;
 }
