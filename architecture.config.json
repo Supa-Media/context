@@ -78,6 +78,8 @@
     }
   ],
   "reviewed": {
+    "apps/mcp/src/workspaceStore/serve.js": "The workspace object's one op dispatch table, at 701 lines before this change; a link's once-only create (SUPA-416) adds an import and one case, and its logic is in linkedCreate.js.",
+    "apps/mobile/features/offline/outbox.ts": "The offline queue's one pure reducer; a link's press (SUPA-416) is a field on its entries that its enqueue, rename, delete and keep-mine rules must each read.",
     "apps/mcp/src/search/visible.js": "The search's index half, at 809 lines on main before this change; it grew by nineteen lines (the refresh outcome, its work counts and the listing helper on each return of searchIndexedNotes) so the search trace can tell a miss that listed the bucket and changed the index from one that did not, and count what the listing did. Splitting it is a separate change.",
     "apps/convex/functions/noteMail.ts": "Note mail's control-plane half: joining a mailbox, reading it, and waking a person's own Tex for mail sent to it. It passed the 700-line review threshold when an ask to a Tex-held assistant seat gained its own bounded wake (SUPA-254, #1796): the seat mailbox, the seat run and its live membership check, kept beside the by-name wake they mirror so the two paths and their caps read together.",
     "docs/decisions/note-mail.md": "The note mail decision record, one file of dated decisions; it passed the 700-line review threshold with the SUPA-254 decision that an ask to a Tex-held assistant seat wakes its person's Tex, bounded (2026-12-24).",
