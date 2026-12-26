@@ -17,6 +17,7 @@ import { fonts, leading, motion, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
 import { Button, ButtonGroupContext, DialogButtonSizeContext } from "./Button";
 import { FocusReturn } from "./FocusReturn";
+import { HOLDS } from "./holds";
 import { Icon } from "./Icon";
 import { useSharedReducedMotion } from "./Reveal";
 import { Text } from "./Text";
@@ -143,6 +144,7 @@ export function Dialog({
       <Pressable
         tabIndex={-1}
         ref={scrim}
+        accessible={HOLDS}
         style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim, !dimmed && moving?.scrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
         onPress={dismissable ? onClose : undefined}
@@ -159,6 +161,8 @@ export function Dialog({
             moving?.card,
           ]}
           onPress={() => {}}
+          accessible={HOLDS}
+          onAccessibilityEscape={dismissable ? onClose : undefined}
           accessibilityLabel={accessibleName ?? title}
           role={alert ? "alertdialog" : "dialog"}
           aria-modal

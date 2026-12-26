@@ -14,6 +14,7 @@ import { MARGIN, placeFrom } from "./popoverPlacement";
 import { radii, space } from "../tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
 import { densityFor } from "../../app/frame";
+import { HOLDS } from "./holds";
 
 export interface Anchor {
   x: number;
@@ -84,12 +85,13 @@ export function Popover({
   };
   return (
     <Modal aria-label={name} transparent visible animationType={card ? "fade" : "none"} onRequestClose={dismiss}>
-      <Pressable tabIndex={-1} style={[styles.scrim, card && styles.scrimCard]} accessibilityLabel="Close" onPress={dismiss}>
+      <Pressable tabIndex={-1} accessible={HOLDS} style={[styles.scrim, card && styles.scrimCard]} accessibilityLabel="Close" onPress={dismiss}>
         {/* A phone's page steps back behind an open menu, as it does behind the shared one. */}
         {phone && !card ? <View aria-hidden style={styles.fade} /> : null}
         <Pressable
           tabIndex={-1}
           onPress={() => {}}
+          accessible={HOLDS}
           style={[styles.popover, box === null ? [styles.card, { width: size.width, maxHeight }] : {
                   left: box.left,
                   width: box.width,
