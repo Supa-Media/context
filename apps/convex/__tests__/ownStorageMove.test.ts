@@ -39,7 +39,10 @@ import {
 import { decryptSecret, encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { managedBucketName } from "../functions/lib/managedStorage";
 
-afterEach(() => {
+/** The backends this test opened. A job one left behind would write its probe into the next test's bucket. */
+const opened: T[] = [];
+afterEach(async () => {
+  for (const t of opened.splice(0)) await cancelQueued(t);
   vi.unstubAllGlobals();
 });
 
@@ -51,6 +54,7 @@ type T = ReturnType<typeof setupTest>;
 
 async function ownBucketContext(options: { plan?: boolean } = {}) {
   const t = setupTest();
+  opened.push(t);
   const owner = await createUser(t, "own-move-owner@example.invalid");
   const workspaceId = await createWorkspace(t, owner, "ownmove");
   const sourceBindingId = await t.run(async (ctx) =>
@@ -95,12 +99,14 @@ function move(t: T, owner: Id<"users">, workspaceId: Id<"workspaces">, overrides
   });
 }
 
+/** Cancel what hasn't started, and let a job that already has finish. */
 async function cancelQueued(t: T) {
   await t.run(async (ctx) => {
     for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
       if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
     }
   });
+  await t.finishInProgressScheduledFunctions();
 }
 
 /** Run the move's scheduled steps by hand until it switches over or stops. */

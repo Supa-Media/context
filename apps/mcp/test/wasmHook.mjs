@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export async function load(url, context, next) {
+export function load(url, context, next) {
   if (!url.endsWith(".wasm")) return next(url, context);
   const bytes = readFileSync(fileURLToPath(url)).toString("base64");
   return {
