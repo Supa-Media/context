@@ -47,7 +47,7 @@
     "apps/mcp/src/workspaceStore/obligationLog.js": 2,
     "apps/mcp/src/workspaceStore/orgLive.js": 4,
     "apps/mcp/src/workspaceStore/projectIdFacts.js": 2,
-    "apps/mcp/src/workspaceStore/projectStalls.js": 4,
+    "apps/mcp/src/workspaceStore/projectStalls.js": 3,
     "apps/mcp/src/workspaceStore/rows.js": 4,
     "apps/mcp/src/workspaceStore/searchIndex.js": 2,
     "apps/mcp/src/workspaceStore/shareTokens.js": 1,

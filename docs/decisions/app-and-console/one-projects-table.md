@@ -1,0 +1,29 @@
+# Every project is one row, copied from its notes (2026-12-26)
+
+SUPA-474. Dev2, 2026-12-26: "dont we have a table for our projects? why isnt it just a table query?" Project facts were
+spread over eight small tables, none with status, owner and assignee, so each list of projects opened the notes and
+worked them out again: 273 of the 365 queries of a bot's check-in.
+
+The project index (`ws_project_index`, SUPA-310) grew into that table. Dev2 approved sixteen columns: id, note, title,
+status, priority, due, look_again, progress, owner, assignee, builder, area, ask, next step, step due and waiting on.
+
+- **The notes and `lifecycle.csv` stay the source of truth.** A row is a copy (`apps/mcp/src/workspaceStore/projectColumns.js`).
+  Dropping the table loses nothing. No field of a page changed, and there is nothing to run: each workspace adds the
+  columns itself and fills them.
+- **A save marks its row in the same write, and a row that is behind is read again before it is used** (`projectRows.js`).
+  Three columns no reader is shown make that certain: the note's version the row was filled at, the last update its
+  Timeline was read against, and the version of its lifecycle sheet.
+- **Who may read a project is never in the row.** Every call judges every row for its reader, so an old row cannot show
+  a project to the wrong person. A sheet the reader may not see says nothing of its progress or whom it waits on.
+- **What can be worked out is not stored:** the path and last save are the tree's, joined by note; who holds a project is
+  assignee, then builder, then owner ([project-handoff](./project-handoff.md)); who it goes up to depends on the org chart.
+- **A sheet whose newest save has not been handed over is unknown,** never what the one before it said.
+- **A sub-project has its own row.** Its parent is the folder its path is in.
+- **The fill is spread out,** 40 rows a call and at most one share of a sweep every 10 minutes, because the workspace this
+  is for had just been overloaded by row reads. Until every row is filled a reader is told nothing (`null`) and reads the
+  notes as before.
+- **Compared before it is used** (`projectRowsCheck.js`): on a check-in, at most every 10 minutes, the rows are set beside
+  the notes. Each comparison logs `project_table_check`, and a difference `project_index_table_parity` with the columns
+  and note ids, never a word of a note. Readers move over in later pull requests, once production shows none.
+
+`apps/mcp/test/projectRows.test.mjs` holds each of these, with what was broken to prove it.
