@@ -278,7 +278,9 @@ export function readAsks(ctx, { next }) {
   if (from === null || (pinned && !((Number.isSafeInteger(from.ref) || typeof from.ref === "string") && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late) && [0, 1].includes(from.left)))) return { served: true, error: "invalid_request" };
   // What is late is judged at the first page's time, so an ask that falls due between two pages does not change places.
   const now = pinned ? from.now : ctx.now;
-  const { found, later } = apart(ctx, openAsks(ctx, now), now);
+  // One caller reading page after page in the same step hands them one `walk`, so every open ask is found once for them all.
+  if (ctx.walk !== null && ctx.walk.now !== now) Object.assign(ctx.walk, { now, open: openAsks(ctx, now) });
+  const { found, later } = apart(ctx, ctx.walk?.open ?? openAsks(ctx, now), now);
   const rest = found.sort(ordered).filter((each) => !pinned || ordered(from, each) < 0);
   const { items, last, more } = pageOf(rest, (each) => each);
   // What was put off comes whole, with the first page: it is a short list, and it is not part of the pages.
