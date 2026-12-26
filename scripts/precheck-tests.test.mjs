@@ -475,3 +475,10 @@ test("the native compiler's errors in our files count, and a package's do not", 
   const ours = "features/a.ts(1,2): error TS2322: no";
   assert.deepEqual(ownErrors(`${ours}\n../../node_modules/x/src/b.ts(1,2): error TS2345: no\n  detail\n`), [ours]);
 });
+
+test("the root's tsc is the root's own TypeScript, which the production deploy runs", () => {
+  // context#2327 put TypeScript 7 beside it at the root; `.bin/tsc` became version 7 and the next deploy failed (2026-12-26).
+  const { devDependencies } = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
+  const version = execFileSync(join(REPO, "node_modules/.bin/tsc"), ["--version"], { encoding: "utf8" });
+  assert.equal(version.match(/\d+/)[0], devDependencies.typescript.match(/\d+/)[0]);
+});

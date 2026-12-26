@@ -536,6 +536,7 @@ the nearest tests, which stop at the limit. A test that failed before the limit 
 - **The typecheck uses TypeScript 7**, the native compiler (`typescript-native`), with its own build info. On four cores
   the app took 9 to 20 seconds, against 83 with TypeScript 5. It reports errors in our files only, because one package
   ships source that TypeScript 7 refuses. TypeScript 5 stays the compiler that decides, on GitHub.
+  It lives in `packages/native-typescript`: at the root it replaced the `tsc` that the deploy runs, and one deploy failed.
 - **Nothing it leaves out is lost.** GitHub isn't a box, so `Merge check` still runs the whole `pnpm check`, and
   `Full checks` every suite before a deploy. The cost is that some failures show a few minutes later.
 - **A whole suite doesn't start in a box** (`refuseWholeSuite` in `scripts/test-workers.cjs`): two boxes running whole
