@@ -422,6 +422,7 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   const ci = read(".github/workflows/ci.yml");
   const mergeCheck = read(".github/workflows/merge-check.yml");
   assert.ok(ci.includes(`run: pnpm ${CONVEX_TYPECHECK.join(" ")}\n`), "ci.yml runs another command");
+  assert.ok(read(".github/workflows/deploy-convex.yml").includes(`run: pnpm ${CONVEX_TYPECHECK.join(" ")}\n`), "the deploy runs another command");
   assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
   const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");

@@ -66,7 +66,7 @@ jobs:
       # picks from that map (docs/decisions/testing/convex-test-impact.md).
       # Main still runs the whole suite, and production requires it green.
       convex-test-map: "apps/convex/.test-map"
-      # `convex typecheck` runs in convex-deploy-typecheck below, in parallel;
+      # The Convex typecheck runs in convex-deploy-typecheck below, in parallel;
       # upstream's copy sat in front of shard 1's tests and made it the
       # slowest check (173s against 94-106s for the other shards).
       convex-typecheck: false
