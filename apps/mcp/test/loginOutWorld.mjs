@@ -9,6 +9,7 @@ import { loginsAct } from "../src/botRunner/loginApproval.js";
 import { removeNetworkSecret, saveNetworkSecret } from "../src/botRunner/networkSecrets.js";
 import { saveEnvironmentClaude, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
 import { handleLoginOut } from "../src/http/loginOut.js";
+import { etagHex } from "../src/texStore/sha256.js";
 import { listMeta } from "../src/vault/entries.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -27,6 +28,8 @@ export const CARD = "bots/nora/ledger/about.md";
 export const PROD = "bots/nora/environments/prod.md";
 const users = { nora: "user_nora", ade: "user_ade" };
 const cardText = (more = "") => `---\n${Object.entries({ ...COMPUTER, belongs_to: '"@nora"', environment: "prod" }).map(([key, value]) => `${key}: ${value}`).join("\n")}\n${more}---\nKeeps the books.\n`;
+/** The id a note at `path` has here. */
+export const noteIdOf = (path) => path.replace(/[^a-z0-9]/gi, "-");
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 export const b64url = (value) => Buffer.from(value).toString("base64url");
 
@@ -37,7 +40,7 @@ export const chatgptOf = (label, days = 5) => ({ access_token: `e30.${b64url(JSO
 export async function loginWorld({ signIn = true, site = true, flags = FLAGS, facts = {}, approved = true, settings = KEPT, chatgpt = [], runner = undefined, more = {}, object = null, repos = [] } = {}) {
   const env = runner === undefined ? { ...ENV, ...more } : { ...ENV, ...more, BOT_RUNNER: { fetch: async (url, init) => (new URL(url).hostname === "bot-runner" ? Response.json({ state: "idle" }) : await runner(url, init)) } };
   const notes = { [CARD]: cardText(), [PROD]: `---\nnetwork: allowlist\nhosts: [api.example.org]\n${repos.length > 0 ? `repos: [${repos.join(", ")}]\n` : ""}---\n\n## Setup\n\n\`\`\`sh\necho hello\n\`\`\`\n` };
-  const m = machineSide({ env: object === null ? env : { ...ENV, ...object }, flags, cards: { ledger: { path: CARD, slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod" } } } });
+  const m = machineSide({ env: object === null ? env : { ...ENV, ...object }, flags, etagNow: (key) => { const path = Object.keys(notes).find((each) => key === `notes/${noteIdOf(each)}.md`); return path === undefined ? null : etagHex(new TextEncoder().encode(notes[path])); }, cards: { ledger: { path: CARD, slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod" } } } });
   const b = await noteSide();
   const session = (handle, client = "context_bot_runner_ledger", more = {}) => sessionOf({ workspaceId: WS, actorUserId: users[handle], actorClientId: client, flags, ...more });
   const as = (handle) => b.as(session(handle), `@${handle}`);
@@ -46,7 +49,7 @@ export async function loginWorld({ signIn = true, site = true, flags = FLAGS, fa
   if (site) assert.equal((await saveNetworkSecret(as("nora"), { environment: "prod", host: "api.example.org", header: "x-site-key", scheme: "", value: SITE })).ok, true);
   assert.equal((await saveNetworkSecret(as("ade"), { environment: "prod", host: "api.ades.example", header: "Authorization", scheme: "Bearer", value: ADES })).ok, true);
   as("nora");
-  m.gate.readNote = async (_store, _scope, path) => (notes[path] === undefined ? { isError: true, content: [{ type: "text", text: "Note not found" }] } : { opened: { text: notes[path], noteId: `id:${path}` }, content: [] });
+  m.gate.readNote = async (_store, _scope, path) => (notes[path] === undefined ? { isError: true, content: [{ type: "text", text: "Note not found" }] } : { opened: { text: notes[path], noteId: noteIdOf(path) }, content: [] });
   m.gate.listVault = () => listMeta(b.store, b.store.encryptionKey, WS);
   const objects = { machines: m.machines, machineSockets: m.sockets };
   const callWorkspace = async (_env, _workspace, op, fields) => await (await serveMachineCall(objects, op, fields)).json();
