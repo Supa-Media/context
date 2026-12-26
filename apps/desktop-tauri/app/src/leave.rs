@@ -11,16 +11,16 @@ pub fn now(code: i32) -> ! {
     use std::io::Write;
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     // SAFETY: `_exit` takes a number, touches no memory of ours and never returns.
     unsafe {
         libc::_exit(code)
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     std::process::exit(code)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     const CHILD: &str = "CONTEXT_TEST_LEAVES";
 
