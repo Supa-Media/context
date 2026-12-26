@@ -141,7 +141,7 @@ async function taskOf(bot, item, kind = item.kind) {
 }
 
 /**
- * The CTO's one row of idle bots and unstarted projects (`workspaceStore/assignWork.js`). Its version is which bots and
+ * A manager's one row of its idle bots and unstarted projects (`workspaceStore/assignWork.js`). Its version is which bots and
  * which projects, so nothing else about them (a count, a word of a next step) brings back a row already left or blocked.
  */
 async function assignTask(bot, { note, priority, bots, projects, more, how }) {

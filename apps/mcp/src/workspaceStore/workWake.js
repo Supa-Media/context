@@ -287,7 +287,7 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
           try {
             idle(row.bot, seen.idle === true, at);
           } catch (error) {
-            // Who is idle is for the CTO's row alone: it never costs this look its own answer.
+            // Who is idle is for their manager's row alone: it never costs this look its own answer.
             console.log(JSON.stringify({ event: "idle_note_failed", reason: String(error?.name ?? "Error") }));
           }
         }

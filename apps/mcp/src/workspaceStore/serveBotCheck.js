@@ -108,7 +108,7 @@ function checkNow(store, fields, sees, { bot, name, cursors, after, attempt, pre
     // A project list never fails a check-in; the failure is a code, never a path.
     console.log(JSON.stringify({ event: "owned_projects_failed", reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
   }
-  // Idle bots and unstarted projects, for the CTO alone to assign (`assignWork.js`, SUPA-473); never fails a check.
+  // Idle bots and unstarted projects, for the bots' own manager to assign (`assignWork.js`, SUPA-473); never fails a check.
   let assign = null;
   try {
     if (fields.work === true) assign = store.assignWork?.rowFor(name, sees, now()) ?? null;

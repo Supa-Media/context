@@ -313,7 +313,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
       return owned;
     },
-    /** Every project note `sees` may open, with its front matter: `[{path, props}]`, for the CTO's row (`assignWork.js`). */
+    /** Every project note `sees` may open, with its front matter: `[{path, props}]`, for a manager's row (`assignWork.js`). */
     projects(sees) {
       const root = projectsRoot();
       if (root === null || typeof rows?.filesUnder !== "function") return [];
