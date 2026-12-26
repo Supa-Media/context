@@ -201,7 +201,7 @@ export function botMachineOrder(rows, botOwnerId, busy = () => 0) {
 }
 
 /** What `admit` is told of a bot's environment, card and logins; one not said is not asked about. */
-export const loginAsk = ({ environment, version, logins }) => ({ ...(environment !== undefined ? { environment } : {}), ...(version !== undefined ? { version } : {}), logins: logins === true });
+export const loginAsk = ({ environment, version, wide, logins }) => ({ ...(environment !== undefined ? { environment } : {}), ...(version !== undefined ? { version } : {}), ...(wide !== undefined ? { wide } : {}), logins: logins === true });
 
 /**
  * The machines that would admit a bot's run now (signature at the top of this file). With none named, only the bot
@@ -358,7 +358,7 @@ export const MAIL_ONLY_OFFLINE_MS = 15 * 60 * 1000;
 export function workspaceMachines(sql, deps = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   const now = deps.now ?? (() => Date.now());
-  const logins = loginApprovals(sql, now);
+  const logins = loginApprovals(sql, now, deps.savers);
 
   const get = (id) => {
     if (typeof id !== "string" || !ID.test(id)) return null;
@@ -550,8 +550,8 @@ export function workspaceMachines(sql, deps = {}) {
         // Logins are used on a computer kept for this person's bots and nowhere else, whatever was asked.
         if (ask.logins === true && (!dedicatedTo(machine, bot.ownerId) || !LOGIN_VERSION.test(ask.version ?? "") || typeof ask.environment !== "string")) return { code: "needsSecrets" };
         // On a kept computer a bot runs only as its owner approved it, card and environment both, logins or none:
-        // somebody else's edit of either starts nothing there. A server that boxes each run starts nothing where no `version` was said; a look may come before it is known.
-        if ((ask.version !== undefined || (ask.starting === true && boxesRuns(machine))) && machine.dedicated === true && logins.approved(bot.ownerId, bot.name) !== ask.version) return { code: "loginApproval" };
+        // somebody else's edit of either starts nothing there (one approval for all of their bots stops at such an edit too). A server that boxes each run starts nothing where no `version` was said; a look may come before it is known.
+        if ((ask.version !== undefined || (ask.starting === true && boxesRuns(machine))) && machine.dedicated === true && !logins.covers(machine, bot, ask)) return { code: "loginApproval" };
         // One environment to a computer, but where each run has its own box: a bot of another is not beside one whose logins are in use.
         if (!keptForAll(machine) && ask.environment !== undefined && machine.loginEnvironment !== undefined && machine.loginEnvironment !== ask.environment) return { code: "otherEnvironment" };
       } else if (!own) {

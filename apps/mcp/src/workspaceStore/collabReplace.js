@@ -63,7 +63,7 @@ function passes(meta, onlyIf) {
  * object's own clock on the work read 0 — the wait is the commits after the handler). Held here, the same writes
  * commit once. A row that moved meanwhile fails the whole flush, and the save is computed again.
  */
-function heldObjects(objects, saver = null) {
+function heldObjects(objects, saver = null, own = false) {
   const ops = [];
   // The open put of each key: the one a later put to it (with no delete of it between) folds into.
   const openPut = new Map();
@@ -141,7 +141,7 @@ function heldObjects(objects, saver = null) {
             objects.delete(op.keys);
             continue;
           }
-          const written = objects.putPrepared(op.key, op.bytes, op.etag, { ...(op.onlyIf ? { onlyIf: op.onlyIf } : {}), ...(typeof saver === "string" && saver !== "" ? { saver } : {}) });
+          const written = objects.putPrepared(op.key, op.bytes, op.etag, { ...(op.onlyIf ? { onlyIf: op.onlyIf } : {}), ...(typeof saver === "string" && saver !== "" ? { saver, ...(own ? { own } : {}) } : {}) });
           if (written === null) throw new FlushConflict();
           puts.push(op);
         }
@@ -350,7 +350,7 @@ async function serveInObject(store, fields, run) {
   // A save that loses a race against another writer is computed again. Three is the engine's own bound for one attempt
   // (`MAX_RETRIES` there covers a retry inside the attempt); past that the caller is told it was a conflict.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const held = heldObjects(objects, typeof fields.writer?.userId === "string" ? fields.writer.userId : null);
+    const held = heldObjects(objects, typeof fields.writer?.userId === "string" ? fields.writer.userId : null, fields.writer?.own === true);
     const engine = engineStore(held.api, { path, key, noteId, legacyEtag: typeof fields.legacyEtag === "string" ? fields.legacyEtag : null, rowEtag: typeof fields.rowEtag === "string" ? fields.rowEtag : null });
     // Only where each key ended goes back: the bucket keeps the last write of each key the engine made.
     // Nothing is handed back until the flush commits: a refused save wrote nothing.

@@ -126,10 +126,11 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   const approving = computerLoginsOn(session);
   let picked = null;
   let version;
+  let wide;
   if (approving) {
     const read = await readForLogins(card, { store: as, session, env, readNote }).catch(() => ({ skip: "unread" }));
     if (read.skip) return refused("environment");
-    ({ version } = read);
+    ({ version, wide } = read);
     picked = { environment: read.environment };
     card = { ...card, props: read.props };
   }
@@ -151,7 +152,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     logins = await loginsFor(as, picked.environment, env, { list: deps.listVault ?? listMeta }).catch(() => undefined);
     if (logins === undefined) return refused("vaultUnread");
   }
-  const whole = approving ? { version, environment: picked.environment?.name ?? null, logins: logins !== null } : {};
+  const whole = approving ? { version, wide, environment: picked.environment?.name ?? null, logins: logins !== null } : {};
   // One that needs secrets goes only to a computer kept for its person's bots, which `admit` asks again as it starts.
   if (needs && !dedicatedOn(session)) return refused("needsSecrets");
 
