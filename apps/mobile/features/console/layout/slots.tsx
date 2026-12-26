@@ -1,5 +1,6 @@
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { AsidePanel } from "../aside/AsidePanel";
+import type { ComputersTarget } from "../computers/ComputersTab";
 import { ownPersonalContext } from "../identity";
 import { ConsoleBottomBar } from "../ConsoleBottomBar";
 import { Explorer, type Dialog } from "../files/Explorer";
@@ -99,7 +100,7 @@ export function consoleAccountSlot({
   const account = <SwitcherMenu {...switcherProps} trigger="phone" />;
   const named = <SwitcherMenu {...switcherProps} trigger="phone" phoneNamed={data.visitor === undefined} />;
   const mapOpen = map?.open === true;
-  const levels = phone && browsing ? phoneBackLevels(data.files.selectedPath, mapOpen, view, data.visitor !== undefined, previous) : [];
+  const levels = phone && browsing && data.visitor?.oneNote !== true ? phoneBackLevels(data.files.selectedPath, mapOpen, view, data.visitor !== undefined, previous) : [];
   // Inbox and Folders: the mark with its @name and ⌄ (board 1).
   // The phone's Vault page puts "‹ Notes" here instead (`vault/VaultPage.tsx`).
   if (levels.length === 0) return <VaultTopLeft>{phone && browsing && (data.files.selectedPath ?? "") === "" ? named : account}</VaultTopLeft>;
@@ -391,16 +392,18 @@ export function texBeside({
 }
 
 /**
- * The person's own personal workspace, for the rail's Computers panel: offered exactly where their Tex chat is
- * (`texChatTarget`), with the handle its computers' full pages are addressed by.
+ * Whose computers the rail's Computers panel lists and adds to, offered exactly where the person's Tex chat is
+ * (`texChatTarget`): the shared workspace that is open, where its role may add one (`mayOwnTexMachine` in the control
+ * plane), because a computer works only for the workspace it was added to; anywhere else, their own personal one.
+ * `handle` is always their own, which their computers' full pages are addressed by.
  */
-export function computersTarget(
-  data: Pick<ConsoleData, "demo" | "contexts" | "endpoint">,
-  open: (href: string) => void,
-): { workspaceId: string; handle: string; endpoint: string; open: (href: string) => void } | null {
+export function computersTarget(data: Pick<ConsoleData, "demo" | "contexts" | "endpoint" | "selectedContextId">, open: (href: string) => void): ComputersTarget | null {
   const tex = texChatTarget(data);
   const own = ownPersonalContext(data.contexts);
-  return tex !== null && own !== null ? { ...tex, handle: own.slug, open } : null;
+  if (tex === null || own === null) return null;
+  const here = data.contexts.find((c) => c.id === data.selectedContextId);
+  if (here?.kind !== "shared" || (here.role !== "owner" && here.role !== "editor")) return { ...tex, handle: own.slug, open };
+  return { ...tex, workspaceId: here.id, handle: own.slug, sharedName: here.displayName, open };
 }
 
 /** The person's own Tex chat, whichever workspace is open; null on the demo or with no personal workspace. */

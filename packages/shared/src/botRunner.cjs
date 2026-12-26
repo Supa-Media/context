@@ -57,7 +57,7 @@ const CHATGPT_SIGN_IN = BILLINGS[0];
 const ANTIGRAVITY_SIGN_IN = BILLINGS[0];
 const PLANS = Object.freeze(["pro", "max-5x", "max-20x"]);
 const DEFAULT_DAILY_LIMIT = 10;
-const MAX_DAILY_LIMIT = 1000;
+const MAX_DAILY_LIMIT = 5000;
 /** A mail batch window, in whole minutes, and the one a card with none gets. */
 const MIN_BATCH_MINUTES = 1;
 const MAX_BATCH_MINUTES = 30;
@@ -352,9 +352,13 @@ function money(amount) {
   return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
 }
 
+/** Made once: making one costs far more than using it, and `dayEnd` (`botState.js`) asks for about 27 days in a row. */
+let easternDay = null;
+
 /** The day a spend counts toward, as `YYYY-MM-DD` in Eastern time, so a limit resets at midnight where its people are. */
 function spendDay(at = Date.now()) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(at));
+  easternDay ??= new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+  const parts = easternDay.formatToParts(new Date(at));
   const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }

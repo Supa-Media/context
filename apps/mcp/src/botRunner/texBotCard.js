@@ -116,10 +116,10 @@ export async function ownBotCard(store, session, bot, { readNote = readNoteForGa
 }
 
 /**
- * `ownBotCard`, for acting on a bot that runs on Tex: also its card says `system: tex`, it is not paused, and `on`, which
- * is `bots.on-tex` read for its person by the caller. `{card}`, or `{why: "off" | "unread" | "no such bot" | "not on tex" | "paused"}`.
+ * `ownBotCard`, for acting on a bot that runs on Tex: also its card says `system: tex` and it is not paused. `on: false`
+ * is a caller's own switch, off for its person. `{card}`, or `{why: "off" | "unread" | "no such bot" | "not on tex" | "paused"}`.
  */
-export async function texBotCard(store, session, bot, { on, ...options }) {
+export async function texBotCard(store, session, bot, { on = true, ...options }) {
   if (on !== true) return { why: "off" };
   const found = await ownBotCard(store, session, bot, options);
   if (found.card === undefined) return found;

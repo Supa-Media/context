@@ -30,7 +30,7 @@ export function scopeLine(
   if (scope === "anyone") {
     return options.kind === "folder"
       ? "Anyone with the link can open what is inside, without signing in"
-      : "Anyone can read it, and the notes it links to, without signing in";
+      : "Anyone can read this note, without signing in";
   }
   if (scope === "team" && context.offersAllUsers === true) {
     // The pinned workspace's All Context users: every signed-in account. Contrasts with the link's
@@ -65,7 +65,7 @@ export function pickedLine(kind: "person" | "group" | "invite"): string {
 export function goingPublicLine(name: string, kind: "file" | "folder"): string {
   return kind === "folder"
     ? `Anyone with the link will be able to open ${name} and what your workspace can read inside it, without signing in. You can turn it off anytime.`
-    : `Anyone with the link will be able to read ${name} and the notes it links to, without signing in. You can turn it off anytime.`;
+    : `Anyone with the link will be able to read ${name}, without signing in. You can turn it off anytime.`;
 }
 
 

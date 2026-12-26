@@ -27,7 +27,7 @@
 
 import { CollaborationError, commitUpdate, replaceText } from "@context/collaboration";
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
-import { HOMES, isRevisionKey } from "./api.js";
+import { HOMES, isRevisionKey, documentStateId } from "./api.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { objectRowId } from "./treeOps.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
@@ -63,7 +63,7 @@ function passes(meta, onlyIf) {
  * object's own clock on the work read 0 — the wait is the commits after the handler). Held here, the same writes
  * commit once. A row that moved meanwhile fails the whole flush, and the save is computed again.
  */
-function heldObjects(objects) {
+function heldObjects(objects, saver = null, own = () => false) {
   const ops = [];
   // The open put of each key: the one a later put to it (with no delete of it between) folds into.
   const openPut = new Map();
@@ -141,7 +141,7 @@ function heldObjects(objects) {
             objects.delete(op.keys);
             continue;
           }
-          const written = objects.putPrepared(op.key, op.bytes, op.etag, op.onlyIf ? { onlyIf: op.onlyIf } : {});
+          const written = objects.putPrepared(op.key, op.bytes, op.etag, { ...(op.onlyIf ? { onlyIf: op.onlyIf } : {}), ...(typeof saver === "string" && saver !== "" ? { saver, ...(own() ? { own: true } : {}) } : {}) });
           if (written === null) throw new FlushConflict();
           puts.push(op);
         }
@@ -200,6 +200,9 @@ function liveNoteAt(sql, path) {
 export function engineStore(objects, { path, key, noteId, legacyEtag = null, rowEtag = null, markdown = null }) {
   const writes = [];
   const deletes = [];
+  // An earlier save that stopped between its two writes is finished by whoever saves next (`finalizePending`), so its
+  // words land under the wrong name. `"pending":{` stands in the state itself and never in a note's text, whose quotes are escaped.
+  let leftover = false;
   const keyOf = (asked) => {
     if (asked === path) return key;
     if (typeof asked === "string" && asked.startsWith(COLLABORATION_ROOT)) return asked;
@@ -227,7 +230,9 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
         return null;
       }
       const body = stored.body ?? new Uint8Array(0);
-      return { key: asked, etag: stored.etag, size: stored.size, text: async () => decoder.decode(body), arrayBuffer: async () => body.slice().buffer };
+      const text = documentStateId(asked) === null ? null : decoder.decode(body);
+      if (text?.includes('"pending":{')) leftover = true;
+      return { key: asked, etag: stored.etag, size: stored.size, text: async () => text ?? decoder.decode(body), arrayBuffer: async () => body.slice().buffer };
     },
     async head(asked) {
       const meta = objects.head(keyOf(asked));
@@ -260,7 +265,7 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
       throw new NotHeldHere("a listing, which the bucket answers", "listing");
     },
   };
-  return { store, writes, deletes };
+  return { store, writes, deletes, leftover: () => leftover };
 }
 
 /** Record the save's new Markdown version on its row, as `ws.write.wrote` does: whether it was. Never fails the save. */
@@ -350,7 +355,7 @@ async function serveInObject(store, fields, run) {
   // A save that loses a race against another writer is computed again. Three is the engine's own bound for one attempt
   // (`MAX_RETRIES` there covers a retry inside the attempt); past that the caller is told it was a conflict.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const held = heldObjects(objects);
+    const held = heldObjects(objects, typeof fields.writer?.userId === "string" ? fields.writer.userId : null, () => fields.writer?.own === true && !engine.leftover());
     const engine = engineStore(held.api, { path, key, noteId, legacyEtag: typeof fields.legacyEtag === "string" ? fields.legacyEtag : null, rowEtag: typeof fields.rowEtag === "string" ? fields.rowEtag : null });
     // Only where each key ended goes back: the bucket keeps the last write of each key the engine made.
     // Nothing is handed back until the flush commits: a refused save wrote nothing.

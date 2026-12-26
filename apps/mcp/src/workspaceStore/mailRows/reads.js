@@ -32,7 +32,7 @@ import { chatNamed, chatNotes, headOf, readNotes, readSides } from "./chatSides.
 import { countAsks, putAsksOff, readAsks } from "./asks.js";
 import { readTimes } from "./botReads.js";
 import { newCloses, readClosed } from "./closedAsks.js";
-import { readSearch } from "./search.js";
+import { readSearch, searchable, threadsWith } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { pin, sectionName, unpin } from "./pins.js";
 import { progressOf } from "./progress.js";
@@ -222,16 +222,23 @@ function readChatsThreads(ctx, { chat, chats, closed, next }) {
   return { chats: answers.map(([each, answer]) => (answer === NOT_FOUND ? { chat: each, found: false } : { chat: each, ...answer })) };
 }
 
-function readThreads(ctx, { chat, chats, closed, next }) {
-  if (chats !== undefined) return readChatsThreads(ctx, { chat, chats, closed, next });
+/** One note's threads among these, newest first, open and closed alike. */
+const threadsNamed = (ctx, ids, from) => walk((cursor, limit) => all(ctx.sql.exec(`SELECT ${THREAD}, last_at AS at FROM ${T.threads} WHERE id IN (SELECT value FROM json_each(?)) AND (last_at, id) < (?, ?) ORDER BY last_at DESC, id DESC LIMIT ?`, ids, cursor.at, cursor.id, limit)), from);
+
+/** `q`: only the threads whose topic or messages hold those words, as search finds them. */
+function readThreads(ctx, { chat, chats, closed, q, next }) {
+  if (chats !== undefined) return q !== undefined ? BAD_ASK : readChatsThreads(ctx, { chat, chats, closed, next });
   const from = cursorOf(next);
-  if ((ctx.note === null && !text(chat)) || from === null || (closed !== undefined && typeof closed !== "boolean")) return BAD_ASK;
+  if ((ctx.note === null && !text(chat)) || from === null || (closed !== undefined && typeof closed !== "boolean") || (q !== undefined && !searchable(q))) return BAD_ASK;
   const notes = ctx.note === null ? chatNotes(ctx, chatNamed(ctx, chat)) : [ctx.note];
   if (notes.length === 0) return NOT_FOUND;
   const batch = shareOf(notes.length * (closed ? 4 : 3));
-  const rows = merged(notes.flatMap((note) => threadWalks(ctx, note.note_id, closed === true, from, batch)));
+  const rows = q !== undefined
+    ? merged(notes.map((note) => threadsNamed(ctx, JSON.stringify(threadsWith(ctx, note.note_id, q)), from)))
+    : merged(notes.flatMap((note) => threadWalks(ctx, note.note_id, closed === true, from, batch)));
+  const meant = (row) => q === undefined || (standing(row, ctx.now).state === "closed") === (closed === true);
   const only = new Map(notes.filter((note) => note.only !== undefined).map((note) => [note.note_id, note.only]));
-  const { items, last, more } = pageOf(rows, (row) => (ctx.sees(row) && only.get(row.note_id)?.has(row.id) !== false ? row : null));
+  const { items, last, more } = pageOf(rows, (row) => (meant(row) && ctx.sees(row) && only.get(row.note_id)?.has(row.id) !== false ? row : null));
   for (const note of notes) ctx.uses(note.note_id);
   return {
     threads: items.map((row) => threadOf(ctx, row)),
@@ -293,13 +300,17 @@ function readChat(ctx, { at }) {
 
 const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsksCounted, closed: readClosed, search: readSearch, chat: readChat, new: readNew };
 
-/** One ask, for the reader `judge` was made for. `fields` carries who they are from the session (`reader.js`). */
-export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFirst = false, withTex = false } = {}) {
+/**
+ * One ask, for the reader `judge` was made for. `fields` carries who they are from the session (`reader.js`). `walk`: an
+ * empty object handed with every page of one list, by a caller that reads them all for one reader without waiting between.
+ */
+export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFirst = false, withTex = false, walk = null } = {}) {
   if (!store?.mailRows || !store.sql || !judge || !MAIL_ROW_ASKS.includes(fields?.ask)) return { served: false };
   const ctx = contextOf(store, fields, judge, now);
   ctx.leftFirst = leftFirst;
   ctx.page = leftFirst;
   ctx.withTex = withTex;
+  ctx.walk = walk;
   // A read of one note by its path is a bot's, and has the note itself to fall back on: it is answered only from rows
   // made from the note as it is now. A note that is not there and one held back both fall back, and are refused there.
   if (fields.path !== undefined) {

@@ -4,6 +4,7 @@
 // Sabotage, confirmed (applied, run, named case failing, reverted): the time, a person's line or the approval not asked in
 // `finishedWork.js`, or whose ask it is in `finishedAsks.js` → "never" fails; the reopens → "opened again" fails; `quiet`
 // not read in `closeAsks.js` → the first case fails; the sheets asked for in `finishedWork.js` → "without its lifecycle sheet" fails.
+// `MAX_FINISHED` put back to 10 → "more than ten" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -102,4 +103,10 @@ test("attack: a reader who may not write closes nothing, and the switch stops it
   const off = await office([ask("ORG-1 notes")], { settings: { CONTEXT_ASK_RULES: "off" } });
   await off.checkIn("kim", "birch");
   assert.equal(off.states()["ORG-1 notes"], "waiting");
+});
+
+test("more than ten close on one check-in, so the rest are not listed to the bot again", async () => {
+  const w = await office(Array.from({ length: 14 }, (_, i) => ask(`ORG-1 note ${i}`, { hours: 4 + i })));
+  await w.checkIn("kim", "birch", { work: true });
+  assert.deepEqual(Object.values(w.states()), Array(14).fill("closed"));
 });

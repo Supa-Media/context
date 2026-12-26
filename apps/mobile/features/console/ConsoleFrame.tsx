@@ -84,7 +84,7 @@ import {
   consoleSyncSheet,
 } from "./layout/sheets";
 import { consoleBarDialogs } from "./layout/barDialogs";
-import { consolePalette } from "./layout/palette";
+import { ConsolePalette } from "./layout/ConsolePaletteEntry";
 import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
@@ -92,6 +92,7 @@ import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteCont
 import { drawsArrivedViewsAtOnce } from "./files/workspaceViewsNow";
 import { useMailFillsWindow } from "./agentMail/fillsWindow";
 import type { MailAddress } from "./mailPage/mailAddress";
+import type { OrgAddress } from "./orgApp/orgAddress";
 import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./mailPage/MailRouteContext";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
@@ -147,7 +148,8 @@ export function ConsoleFrame({
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Org chart page; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
+    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Organization app's address before it had its own; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
+    orgAt?: OrgAddress | null; // `/org/<workspace>`: the Organization app, and what it shows
     mailAt?: MailAddress | null; // `/mail/<workspace>/<note path>`: the Mail page, and what it shows
   };
   /** The pane: the route's `<Slot/>`, or the homepage's `BrowsePane`. */
@@ -294,7 +296,10 @@ export function ConsoleFrame({
   const mailFacts = mailRouteFacts(data, visitor);
   const mailRoute = useConsoleMailRoute(router, params.mailAt ?? (params.mailOpen === true ? true : null), mailFacts, openBeside(params)); // `/mail/<workspace>`, same slot
   const mailWhole = useMailFillsWindow(mailRoute); // Agent Mail leaves only the right rail and the bottom bar, and on a phone nothing.
-  const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
+  const orgRoute = useConsoleOrgRoute(router, params.orgAt ?? (params.orgOpen === true ? true : null), { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `/org/<workspace>`, same slot
+  const whole = mailWhole || orgRoute?.open === true; // The Organization app fills the window as Agent Mail does.
+  const oneNote = visitor?.oneNote === true; // A public link: this note, and nothing to move between.
+  const openSearch = oneNote ? undefined : () => setPaletteOpen(true);
 
   const { selectedEntry } = noteTargetsFor({ data });
   const reading = useReadMode();
@@ -314,7 +319,7 @@ export function ConsoleFrame({
     menu on the same screen (owner's retest, 2026-10-01).
   */
   const actionsEntry =
-    phone && browsing && selectedEntry !== null && selectedEntry.kind === "file" &&
+    phone && browsing && !oneNote && selectedEntry !== null && selectedEntry.kind === "file" &&
     noteActionItems({
       entry: selectedEntry,
       canEdit: data.files.canEdit,
@@ -454,7 +459,7 @@ export function ConsoleFrame({
     shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onMenu: setAccountMenuOpen, onOpen: () => router.push(SHARED_HREF) } : undefined,
   };
 
-  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, warmTex: !mailWhole, onNewMeeting: startMeeting, resume: resumeRow });
+  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, warmTex: !whole, onNewMeeting: startMeeting, resume: resumeRow });
   // An account's own surface, and a visitor has no account.
   const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere }) : null;
   const openSettings = switcherProps.onOpenSettings ?? (() => {});
@@ -475,7 +480,7 @@ export function ConsoleFrame({
       <ChaosProvider value={chaos}>
       <MapRouteAndSideProvider value={mapRoute}>
       <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><OrgRouteProvider value={orgRoute}><VaultRouteProvider value={vaultRoute}>
-      <ConsoleNavProvider value={nav}>
+      <ConsoleNavProvider value={oneNote ? null : nav}>
       <VoiceHostProvider value={voiceHost}>
       {/*
         The open workspace's own emoji, at console scope because the editor's
@@ -536,7 +541,7 @@ export function ConsoleFrame({
           claim, a new workspace and Meetings all leave the console, so Back
           has to be the way home.
         */
-        account={<SwitcherMenu {...switcherProps} trigger="avatar" />}
+        account={oneNote && visitor?.signIn !== undefined ? undefined : <SwitcherMenu {...switcherProps} trigger="avatar" />} // A public link says Sign in on the note's bar instead.
         /*
           The open notes, in the title bar — see `AppFrame`'s `tabs` prop.
 
@@ -547,7 +552,7 @@ export function ConsoleFrame({
           slot rather than an empty one.
         */
         tabs={
-          browsing && !phone && !mailWhole && tabs.state.tabs.length > 0 ? (
+          browsing && !phone && !whole && !oneNote && tabs.state.tabs.length > 0 ? (
             <TabStrip
               state={tabs.state}
               onActivate={tabs.activate}
@@ -555,13 +560,13 @@ export function ConsoleFrame({
               onCloseOthers={tabs.closeOthers}
               onCloseToRight={tabs.closeToRight}
               onReopen={tabs.reopen}
-              relabel={orgRoute?.open === true && tabs.state.activePath !== null ? { path: tabs.state.activePath, label: "Org chart" } : mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
+              relabel={mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
             />
           ) : undefined
         }
-        wholePage={mailWhole}
+        wholePage={whole || (oneNote && !phone)}
         explorerWithPage={drawsArrivedViewsAtOnce()}
-        topTrailing={mailWhole ? undefined : shellBar ? (
+        topTrailing={whole ? undefined : shellBar ? (
           phonePage === "list" ? <PhoneNotesKeys data={data} makes={makes} onSearch={() => setPaletteOpen(true)} /> : phoneNote === null ? <PhoneTopSearch onSearch={() => setPaletteOpen(true)} /> : (
             <PhoneNoteKeys data={data} onActions={actionsEntry === null ? undefined : openActions} actionsRef={actionsButton.ref} />
           )
@@ -572,7 +577,7 @@ export function ConsoleFrame({
           note: paperNote === null ? null : { entry: paperNote, contextLabel, setBarDialog },
         })}
         // Search is on the right rail where there is one (Dev2, 2026-11-20).
-        onSearch={insideContext && aside === undefined ? () => setPaletteOpen(true) : undefined}
+        onSearch={insideContext && aside === undefined ? openSearch : undefined}
         syncSlot={consoleSyncSlot({ phone, browsing, data, setSyncOpen, note: paperNote })}
         paperBar={phone && browsing && !overCover && !shellBar}
         homeBar={phone && browsing && !shellBar ? homeBars({ data, switcherProps, setSyncOpen, setPaletteOpen, setSearchScope, canCreate, setBarDialog }) : undefined}
@@ -598,8 +603,8 @@ export function ConsoleFrame({
         */
         aside={aside}
         {...(sharedHere ? sharedFrameSlots(sharedEntry, router, <SwitcherMenu {...switcherProps} />) : {
-          explorer: mailWhole ? undefined : consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
-          status: <Status data={data} aboutNote={!mailWhole} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
+          explorer: whole || oneNote ? undefined : consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
+          status: <Status data={data} aboutNote={!whole} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
         })}
         bottomBar={shellBar ? undefined : consoleBottomBar({
           browsing, data, setPaletteOpen, setSearchScope, canCreate, setBarDialog, mapOpen: mapRoute?.open === true,
@@ -614,7 +619,7 @@ export function ConsoleFrame({
           onDialog={setBarDialog}
           picked={treePick}
           onPickSpent={() => setTreePick(NO_PICK)}
-          onSearch={() => setPaletteOpen(true)}
+          onSearch={openSearch ?? (() => {})}
           paletteOpen={
             paletteOpen ||
             treeOverlay ||
@@ -682,7 +687,7 @@ export function ConsoleFrame({
             contextLabel={contextLabel}
             setBarDialog={setBarDialog}
             onNewNote={() => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" }))}
-            {...(insideContext ? { onSearch: () => setPaletteOpen(true) } : {})}
+            {...(insideContext && openSearch !== undefined ? { onSearch: openSearch } : {})}
             onDismiss={() => setActionsOpen(false)}
           />
         ) : null}
@@ -711,12 +716,13 @@ export function ConsoleFrame({
         */}
         <OpenAsideOn at={openAsideAt} />
 
-        {consolePalette({
-          paletteOpen, paletteItems, recent, search, setPaletteOpen, router, data,
-          scope: searchScope, setScope: setSearchScope,
-          places: phone ? { ...places, rootLabel: current?.displayName ?? "Your workspace" } : undefined,
-          findOrCreate: shell.on ? { onCreate: data.files.canEdit ? createNamed : undefined } : undefined,
-        })}
+        <ConsolePalette
+          paletteOpen={paletteOpen} paletteItems={paletteItems} recent={recent} search={search}
+          setPaletteOpen={setPaletteOpen} router={router} data={data}
+          scope={searchScope} setScope={setSearchScope}
+          places={phone ? { ...places, rootLabel: current?.displayName ?? "Your workspace" } : undefined}
+          findOrCreate={shell.on ? { onCreate: data.files.canEdit ? createNamed : undefined } : undefined}
+        />
         {/*
           The meeting sheet, rendered once and inside the frame so it sits over
           the console the way every other overlay here does. It is `null` until

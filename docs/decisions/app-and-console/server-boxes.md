@@ -16,17 +16,36 @@ bots; what differs is `service install --system --server`, which root writes in 
 - **The kernel holds the size.** 2 GB for a quick turn, 6 GB for a long thread or a helper. From 590 real runs: nine in
   ten quick turns stayed under 1.8 GB, and nine in ten of the largest helpers under 4.9. A run that grows ends itself.
 - **A server is filled by memory, not by a count of slots** (`boxes/room.rs`). Some room is kept for quick turns, 2 GB
-  for each 16 GB of the server up to eight, so long work never makes a person wait for an answer. A computer's usual
+  for each 16 GB of the server up to eight, so long work never makes a person wait for an answer. Each run counts as 2 GB
+  whatever its size, because over a day of ten bots 41 tasks at once used 45 GB between them, and 67 used 61. A long run
+  starts only while its whole 6 GB is free and the system's 8 GB too. A computer's usual
   limits of 4 hours a day and 20 a week don't count here, because many runs at once would use them up in minutes. A limit
-  the owner chose does.
+  the owner chose does. The computer's page is told the same (`used.dayCounts`), so it doesn't call such a server paused.
+- **If the server itself runs out, a long run goes first,** then a quick turn, and the runner last (`oom-score-adj`). That
+  can happen, because the sizes together are more than the server has: many builds would have to grow at the same moment.
 - **The disk is watched, not walled.** Podman without root can't hold a folder to a size. So no run starts when less than
   40 GB is free, and a run is ended when its own files pass its share (10 GB for a quick turn, 60 GB for a long one), or
   when the disk is nearly full and it has more than a little (`boxes/disk.rs`). A run can pass its share for a moment,
   which is what the free room is for.
 - **Codex may not run "read only" here.** It keeps such a run to reading with walls of its own that no box has room for.
   With its environment's logins it could still change something elsewhere, so the server refuses it.
-- **Only what its owner's environment can log in runs here.** A run without that tool's login, a run for somebody else,
-  and one that wants the screen are refused.
+- **Only what an environment can log in runs here.** A run without that tool's login and one that wants the screen are
+  refused. So is a run for somebody else, unless the server is kept for every bot of its workspace (below).
+- **The bot's environment is put in the box, each time** (`boxes/environment.rs`): its variables, its repositories in
+  `~/work`, then its setup script, from the words its owner approved and Context sent. All of it happens inside the box,
+  never on the server. The tool starts at once and the rest goes on beside it, so an answer never waits for a setup
+  script: `/tmp/prepared` says how it went once it is over. A variable never replaces one the run already has.
+- **The environment's network rule is a wall here.** `none`, a list or everything, held by the forwarder, which is the only
+  way out. One address can answer for many websites, so under a rule the forwarder opens each connection and passes on
+  only requests for the website it was made for (`src/forwarder/inside.rs`). It checks the website's certificate itself.
+  It reads the `Host` of a request, not other headers or bodies, which reach the allowed website as they were sent.
+  The price: no WebSockets, no HTTP/2, and a browser there has to be told to trust it. Context and the websites of the
+  environment's logins are reached under any rule. A server refuses a run without an environment. A computer without
+  boxes is sent no environment and refuses one: there the rule would only be a request.
+- **GitHub.** Where Context adds GitHub's access (computer-logins.md), a box reads and changes the environment's
+  repositories under any rule, `none` included. With no login it can also read what anybody can on `github.com`, public
+  repositories too, and change nothing there. Where it doesn't, naming a repository under a list lets the box reach all of `github.com`,
+  and only public repositories can be cloned.
 - **Only the conversation stays, for a week**, for the box that carries it on, one at a time. Everything else a run
   wrote is deleted as it ends. Work is kept where other people can see it: in Context or on a branch.
   When the server leaves Context, every box is ended and then every conversation deleted, in the bots' account
@@ -35,8 +54,36 @@ bots; what differs is `service install --system --server`, which root writes in 
   back to running outside a box.
 - **The image is built on the server** from `box/Containerfile`, again every week, so the tools and the system in it are
   never old. The one in use stays until the new one is whole and each tool in it has started once. A run never waits for it or fetches anything.
-- **One owner's trusted bots.** Boxes share the server's kernel. That is enough between one owner's own bots and not
-  between strangers, so a server is never lent.
+- **Trusted bots of one workspace.** Boxes share the server's kernel. That is enough between bots its owner trusts and not
+  between strangers, so a server is never lent to a chat or outside its workspace.
+
+## A server for every bot of its workspace
+
+Seyi (as Dev2), 2026-12-25: "I want everyones bots running on this, not just mine".
+
+Its owner may choose "Every bot here" and still keep the server just for bots. Then each bot of the workspace runs there as
+the owner's own do: its own environment, its own logins, no share of the owner's limits. What holds it:
+
+- **Only where each run has its own box** (`keptForAll`, `apps/mcp/src/workspaceStore/machineRoom.js`): a runner paired by its
+  system service, that says it runs in boxes and takes environments. A laptop can't be kept for everyone.
+- **The owner says it for everyone.** A yes given for "Only mine" ends when "Every bot here" is chosen, and is asked again.
+  It goes back to "Only mine" once other people's runs there are over. "None" always works at once.
+- **Each person's logins stay theirs.** A run gets only the logins of its own bot's person, from the card and environment that
+  person approved in the app. The server's owner can't approve for them.
+- **A bot comes there by name.** "Any" still means its person's own computers, so its card names the server. Naming it changes
+  the card, so its person approves it for that server, and is told what whoever runs it could do.
+- **Several environments at once,** because no two runs share a box. A computer without boxes still keeps to one.
+
+What it costs: whoever runs the server controls it. They could read what every bot there writes while it runs, and its
+conversation for the week it is kept, and use a run's logins, through Context, until that run ends. So could a bot that broke
+out of its box. A login itself never reaches the server, so none outlives its run there.
+
+What a runner says of its boxes is its own word: a server's owner could change their runner to say it. That gives them no
+more than running the server does. It takes their own yes, the bot's person naming that server and approving it, and a
+live run there, each checked by Context.
+
+To its runner such a run is the owner's own (`fromOwner`), because the owner said so in the app. Reversing any of this fails
+`apps/mcp/test/serverForAll.test.mjs`.
 
 What it costs: a run's code is fetched again every time, because nothing is shared between boxes.
 

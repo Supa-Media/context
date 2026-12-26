@@ -302,6 +302,23 @@ test("a Codex bot's session goes on across runs, in a home of its own, and each 
   assert.equal(loadSession(l.home, "claude-code").recaps.length, 2, "but knows what was said");
 });
 
+test("a Codex run that fails says on its last row how its last turn ended", linux, async (t) => {
+  const lastRow = async (then, times) => {
+    const l = loop(t, { snapshots: [{}], claude: "" });
+    const bin = join(l.dir, "codex"), codexHome = join(l.dir, "helpers-codex"), out = [];
+    writeFileSync(bin, `#!/usr/bin/env node\nconst say = (row) => require("node:fs").writeSync(1, JSON.stringify(row) + "\\n");\nsay({ type: "turn.started" });\n${then}`, { mode: 0o755 });
+    mkdirSync(codexHome);
+    writeFileSync(join(codexHome, "auth.json"), "{}");
+    const { failed } = await coordinate({ dir: l.dir, env: { ...l.env, HELPER_HARNESS: "codex", CODEX_HOME: codexHome, MODEL: "gpt-large" }, times: { ...FAST, backoff: [1], ...times }, claude: bin, emit: (text) => out.push(text) });
+    assert.equal(failed, true);
+    return JSON.parse(out.join("").trim().split("\n").at(-1));
+  };
+  const refused = await lastRow(`say({ type: "turn.failed", error: { message: "unexpected status 429" } }); process.exit(1);`);
+  assert.deepEqual([refused.codexTurn, refused.error.message], ["failed", "unexpected status 429"]);
+  const cut = await lastRow("setTimeout(() => {}, 60_000);", { turn: 700, kill: 100 });
+  assert.deepEqual([cut.codexTurn, cut.error.message], ["cut", ""]);
+});
+
 test("Codex's own tools are off, its sandbox read-only, and no call waits for an approval nobody can give", () => {
   const config = codexConfig({ prompt: 'Say "hi"\nthen stop', servers: { context: { url: "https://context.invalid/mcp" }, threads: { command: "node", args: ["/x.mjs"], env: { A: "b\"c" } } } });
   // GPT-6 models reach Context and the threads only through it: off, Anvil's first run had no tools and did nothing.
@@ -414,13 +431,14 @@ test("a row the coordinator looked at twice and left doesn't wake it again until
   assert.deepEqual([...leftOf({ left: new Set(), before: state("b", ["r:1"]), snapshot: state("b", ["r:1", "n:1"]), idle: 1 })], ["r:1"], "a row that came during the turn was not looked at");
 });
 
+// With KEEP_BUSY on, what it leaves is started for it instead (`keepBusy.test.mjs`).
 test("work left alone is looked at twice, then no longer wakes it", linux, async (t) => {
   const b = await box(t, [mail("a", "bot-x"), mail("b", "bot-y")], `
     const first = !fs.existsSync(base + "/first");
     fs.writeFileSync(base + "/first", "");
     if (first) await tool("start_thread", { name: "Look", brief: "Look at it.", size: "small", keys: ["a:1"] });
     if (input.includes("Ended: settle it now")) { await context({ answer: "a" }); await tool("finish_thread", { thread: "t-1", evidence: "the reply is there" }); }`);
-  b.shell(runCommand());
+  b.shell(runCommand(), { KEEP_BUSY: "0" });
   await until(() => b.wakes().length === 3, "the two looks after the first turn");
   await sleep(600);
   assert.equal(b.wakes().length, 3);

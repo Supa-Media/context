@@ -5,14 +5,13 @@
  * The org page opens the seat settings panel (Supa HQ, Dev2 2026-12-16): pressing a seat on the chart opens it
  * beside the page, for that seat; Close shuts it. Fake names only.
  *
- * SABOTAGE: drop the chart's `onSeat` in `OrgSlot.tsx` and "a seat press opens the panel" fails; wrap the page in a
+ * SABOTAGE: drop the chart's `onSeat` in `OrgViews.tsx` and "a seat press opens the panel" fails; wrap the page in a
  * new parent only when the panel opens and "the page is not redrawn" fails (Dev2, Dec 16: every press reloaded it).
  */
 import { expect, jest, test } from "@jest/globals";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { OrgRouteProvider, routeOrg } from "../features/console/orgPage/OrgRouteContext";
-import { useOrgSlot } from "../features/console/orgPage/OrgSlot";
+import { OrgViews } from "../features/console/orgPage/OrgSlot";
 
 jest.mock("../features/agent/useConsoleGrant", () => {
   const mint = async () => ({ accessToken: "token" });
@@ -28,7 +27,8 @@ const positions = [
 ];
 
 function Slot() {
-  return useOrgSlot(false);
+  const [view, setView] = useState("office");
+  return createElement(OrgViews, { workspaceId: "ws", slug: "team", role: "owner", compact: false, view, onView: setView });
 }
 
 test("a seat press opens the panel beside the chart, and Close shuts it", async () => {
@@ -41,10 +41,9 @@ test("a seat press opens the panel beside the chart, and Close shuts it", async 
   }) as typeof fetch;
   const host = document.createElement("div");
   const root = createRoot(host);
-  const route = { ...routeOrg({ setParams: jest.fn() }, true, "ws", "team", "owner") };
   const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   try {
-    await act(async () => root.render(createElement(OrgRouteProvider, { value: route }, createElement(Slot))));
+    await act(async () => root.render(createElement(Slot)));
     // The office is the first view; the chart is one press away.
     await act(async () => find("org-view-chart")?.click());
     expect(find("seat-settings-panel")).toBeNull();

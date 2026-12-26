@@ -54,7 +54,7 @@ test("a blocker on a mail ask makes the next work list show it waiting on its ow
   assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "Release lead", until: NOW + 2 * HOUR }, NOW), true);
   const [after] = work(w);
   assert.equal(after.state, "blocked");
-  assert.deepEqual(after.blocker, { owner: "Release lead", doneWhen: null, due: NOW + 2 * HOUR });
+  assert.deepEqual(after.blocker, { owner: "Release lead", doneWhen: null, due: NOW + 2 * HOUR, until: NOW + 2 * HOUR });
   const [blocked] = await tasks([after]);
   assert.equal(blocked.disposition, "waiting");
   assert.equal(blocked.blocker.owner, "Release lead");
@@ -139,7 +139,7 @@ test("a run woken for a mail row and settling it as blocked is not offered it ag
     await runnerWork(dir, call, ["start"]);
     const [row] = await runnerWork(dir, call, ["list"]);
     await runnerWork(dir, call, ["claim", row.claim]);
-    assert.equal(await runnerWork(dir, call, ["blocked", row.claim, "Release lead", "The release is out", "2099-01-01", "asked in the thread"]), "blocked");
+    assert.equal(await runnerWork(dir, call, ["blocked", row.claim, "bot", "Release lead", "2099-01-01", "asked in the thread"]), "blocked");
     assert.deepEqual(await runnerWork(dir, call, ["refresh"]), []);
   } finally {
     if (woken === undefined) delete process.env.RUN_WOKEN;

@@ -363,22 +363,25 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   // `check` as the word "true" too: some apps send a flag as text.
   const checking = options.check === true || options.check === "true";
   if (checking && typeof options.for === "string" && options.for.trim() !== "") {
-    const full = async (since = null) => await holderAnswer(store, scope, rules, overrides, options.for, { since });
-    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block, onAsks: options.onAsks });
+    const say = await contractWords(store);
+    const full = async (since = null) => said(await holderAnswer(store, scope, rules, overrides, options.for, { since }), say);
+    // The policy folders alone, to name a rule changed since; never the whole tree on a check-in. Not for a bot runner's
+    // bot: it reads `about: "org"` first on every run, which names them, so its check-ins stay as cheap as they were.
+    const runner = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    const policies = !runner && typeof store.treeEntriesUnder === "function" ? () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS) : null;
+    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block, onAsks: options.onAsks, say, policies });
   }
   if (typeof options.for === "string" && options.for.trim() !== "") {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the
     // argument existed keeps its old list of arguments; Dev, 2026-11-27: Muse ran its 5-minute job and still read
     // "Not checking yet").
-    const { previousAt, handovers, refused = null } = await recordCheckInSince(store, options.for);
-    return withLine(withHandovers(await holderAnswer(store, scope, rules, overrides, options.for, { since: previousAt }), handovers), refused);
+    return await holderAfterCheck(store, scope, rules, overrides, options.for);
   }
   const about = aboutOf(options);
   const asked = about === null ? null : /^(area|for)\s+(.+)$/i.exec(about);
   if (asked && asked[1].toLowerCase() === "area") return await areaAnswer(store, scope, rules, overrides, asked[2].trim());
   if (asked) {
-    const { previousAt, handovers, refused = null } = await recordCheckInSince(store, asked[2].trim());
-    return withLine(withHandovers(await holderAnswer(store, scope, rules, overrides, asked[2].trim(), { since: previousAt }), handovers), refused);
+    return await holderAfterCheck(store, scope, rules, overrides, asked[2].trim());
   }
   if (about === null && options.since !== undefined) return await sinceAnswer(store, scope, rules, overrides, options.since);
   if (about === null) return await overview(store, scope, rules, overrides);
@@ -437,4 +440,20 @@ export async function toolScopeInfo(store, scope, rules, overrides, pathArg, lis
     }
   }
   return toolText(text);
+}
+
+/** Context's own words in the names of the endpoint that names each operation (ChatGPT), or undefined for the others. */
+const contractWords = async (store) => (store.explicitToolContract ? await store.explicitToolContract.words() : undefined);
+
+/** A holder answer in those names. */
+const said = (result, say) =>
+  say === undefined || !Array.isArray(result?.content) ? result : { ...result, content: result.content.map((part) => (part?.type === "text" ? { ...part, text: say(part.text) } : part)) };
+
+/** The full holder answer for a bot that orients without `check`, its check-in's notices marked told once it shows them. */
+async function holderAfterCheck(store, scope, rules, overrides, bot) {
+  const { previousAt, handovers, refused = null, told } = await recordCheckInSince(store, bot);
+  const answer = said(await holderAnswer(store, scope, rules, overrides, bot, { since: previousAt }), await contractWords(store));
+  const result = withLine(withHandovers(answer, handovers), refused);
+  if (result?.isError !== true) await told();
+  return result;
 }

@@ -88,11 +88,11 @@ fn is_local(url: &Url) -> bool {
 }
 
 /// Never sent in the clear, and never to a path the endpoint chose.
-fn register_url(endpoint: &Url) -> Option<Url> {
+fn gateway_url(endpoint: &Url, path: &str) -> Option<Url> {
     let private =
         endpoint.scheme() == "https" || (endpoint.scheme() == "http" && is_local(endpoint));
     let origin = Url::parse(&endpoint.origin().ascii_serialization()).ok()?;
-    private.then(|| origin.join("/machines/register").ok())?
+    private.then(|| origin.join(path).ok())?
 }
 
 pub enum Answer {
@@ -102,6 +102,31 @@ pub enum Answer {
     /// This sign-in may not do that. Asking again gives the same answer.
     NotAllowed,
     NotNow,
+}
+
+/// Gives a computer's grant back to the gateway it came from. True once Context says it is dead: ended now, or not
+/// known there any more.
+pub fn leave(registration: &Registration) -> bool {
+    let sent = leave_url(&registration.socket_url).and_then(|url| {
+        let http = client(Duration::from_secs(10))?;
+        http.post(url).bearer_auth(&registration.grant).send().ok()
+    });
+    sent.is_some_and(|answer| answer.status().is_success() || answer.status().as_u16() == 401)
+}
+
+fn leave_url(socket: &str) -> Option<Url> {
+    let origin = socket
+        .strip_prefix("ws")
+        .map(|rest| format!("http{rest}"))?;
+    gateway_url(&Url::parse(&origin).ok()?, "/machines/leave")
+}
+
+fn client(limit: Duration) -> Option<reqwest::blocking::Client> {
+    reqwest::blocking::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(limit)
+        .build()
+        .ok()
 }
 
 /// The machine's name as Tex shows it.
@@ -121,15 +146,11 @@ pub fn register(connection: &Connection, key: &Key, computer: &str) -> Answer {
 
 fn try_register(connection: &Connection, key: &Key, computer: &str) -> Option<Answer> {
     let endpoint = Url::parse(&connection.endpoint).ok()?;
-    let http = reqwest::blocking::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(20))
-        .build()
-        .ok()?;
+    let http = client(Duration::from_secs(20))?;
     // Exactly these three: the gateway refuses any other field.
     let body = json!({ "publicKey": key.public_key, "name": name(computer), "facts": key.facts });
     let response = http
-        .post(register_url(&endpoint)?)
+        .post(gateway_url(&endpoint, "/machines/register")?)
         .bearer_auth(&connection.token)
         .header("content-type", "application/json")
         .body(body.to_string())
@@ -183,13 +204,21 @@ mod tests {
 
     #[test]
     fn registering_goes_to_the_gateways_origin_and_never_in_the_clear() {
-        let url = |endpoint: &str| register_url(&Url::parse(endpoint).unwrap()).map(String::from);
+        let url = |endpoint: &str| {
+            gateway_url(&Url::parse(endpoint).unwrap(), "/machines/register").map(String::from)
+        };
         assert_eq!(
             url("https://gateway.example/mcp?x=1").unwrap(),
             "https://gateway.example/machines/register"
         );
         assert_eq!(url("http://gateway.example/mcp"), None);
         assert!(url("http://localhost:8787/mcp").is_some());
+        // The grant goes back the same way.
+        assert_eq!(
+            leave_url("wss://gateway.example/s?x=1").unwrap().as_str(),
+            "https://gateway.example/machines/leave"
+        );
+        assert_eq!(leave_url("ws://gateway.example/s"), None);
     }
 
     #[test]

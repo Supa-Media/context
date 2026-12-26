@@ -13,13 +13,16 @@ import { isSitePictureRequest, sitePictureResponse } from "./sitePictures"; // a
 import { isSitePageRequest, sitePageResponse } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost, SITE_MISSING_HTML } from "./site";
-import { checkPublishedCleanSite } from "./cleanUrls";
+import { checkPublishedCleanSite, shortLinkSlugIn } from "./cleanUrls";
 import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
 import { homePagePreviewResponse, siteCardResponse, sitePreviewResponse } from "./siteCards";
 import { noteCardResponse, signedNotePreviewResponse } from "./noteLinkCards";
 import { homeSiteHandle, isHomeDocument, retiredHomePageRedirect, withHomeSite } from "./homeSite";
 import { notFoundResponse, publicPageResponse } from "./publicPages";
+import { writingResponse } from "./writing";
+import { indexNowKeyResponse } from "./indexNow";
+import { firstTouchScriptResponse, withPublicFirstTouch } from "./publicFirstTouch";
 import { labRedirectResponse } from "./labRedirect";
 import { textsSimulatorResponse } from "./textsSimulator";
 import { devSignInResponse } from "./devSignIn";
@@ -262,11 +265,27 @@ async function respond(
       case "robots":
         return robotsResponse(new URL(request.url).hostname);
 
-      case "agent-doc":
-        return agentDocResponse(decision.doc, request.method);
+      case "agent-doc": {
+        const response = agentDocResponse(decision.doc, request.method);
+        return ["agents", "claude", "grokbot"].includes(decision.doc)
+          ? await withPublicFirstTouch(response, request.method)
+          : response;
+      }
 
-      case "public-page":
-        return publicPageResponse(decision.page, request.method);
+      case "public-page": {
+        const response = publicPageResponse(decision.page, request.method);
+        const isGuide = decision.page === "guides" || decision.page === "shared-ai-memory" || decision.page === "mcp" || (typeof decision.page === "object" && !decision.page.markdown);
+        return isGuide ? await withPublicFirstTouch(response, request.method) : response;
+      }
+
+      case "writing":
+        return writingResponse(request.method);
+
+      case "first-touch-script":
+        return firstTouchScriptResponse(request.method);
+
+      case "indexnow-key":
+        return indexNowKeyResponse(request.method);
 
       case "not-found":
         return notFoundResponse();
@@ -299,7 +318,10 @@ async function respond(
         );
         // Only a definite "no" is a 404; a check that could not be answered
         // serves the app, which decides for itself (`checkPublishedCleanSite`).
-        if (published === "missing") {
+        // So does a path that may be a short link's name: `/@seyi/intake` is
+        // redirected here, is no page of the site, and 404'd every short link
+        // from 2026-12-19. The app opens the link, or says "Nothing here".
+        if (published === "missing" && shortLinkSlugIn(decision.routePath) === null) {
           return new Response(SITE_MISSING_HTML, {
             status: 404,
             headers: {

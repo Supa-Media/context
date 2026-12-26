@@ -32,9 +32,16 @@ import { isLoaded, sharedTree } from "./sharedTree";
  * That keeps `shareReadOnly.test.ts`'s rule (a share page reaches no write)
  * true of this page as it was of the old one.
  *
+ * ## A public link is one note
+ *
+ * No file tree, tabs, search or path around it, and a link to another note is
+ * plain text (`VisitorActions.oneNote`): the server hands a public link's
+ * reader that note and no other (Dev, 2026-12-26). A folder link, and a share
+ * with a person or the members, keep the tree of what they reach.
+ *
  * ## What the reader learns about the workspace
  *
- * Its paths, which the server already returns, and nothing else. The
+ * The paths the server returned, and nothing else. The
  * workspace's name is not in what `readSharedNote` answers, deliberately, so
  * the workspace here is called "Shared with you" rather than named.
  *
@@ -122,6 +129,7 @@ export function SharedConsole({
       openApp: () => router.push("/console"),
       linkFor,
       copy: writeClipboard,
+      oneNote: note.openToAnyone && note.kind === "note",
     },
     null,
     undefined,

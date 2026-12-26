@@ -94,9 +94,23 @@ function whoMatches(ctx, words) {
   return [...found.values()];
 }
 
+/** Words as a search takes them: a short plain line, or null for what no search here is asked with. */
+export const searchable = (q) => typeof q === "string" && q.length <= MAX_QUERY && !q.includes("\0");
+
+/**
+ * The threads of one note with a message, or a topic, that holds every word: their ids. A message the reader may not
+ * see, its words moved to an archive copy held back from them, finds nothing.
+ */
+export function threadsWith(ctx, noteId, q) {
+  const expression = wordsMatch(q.toLowerCase());
+  if (expression === null) return [];
+  const rows = all(ctx.sql.exec(`SELECT DISTINCT m.thread, m.archived FROM ${T.words} w CROSS JOIN ${T.messages} m ON m.seq = w.rowid WHERE ${T.words} MATCH ? AND m.note_id = ?`, expression, noteId));
+  return [...new Set(rows.filter((row) => ctx.sees({ note_id: noteId, archived: row.archived })).map((row) => row.thread))];
+}
+
 export function readSearch(ctx, { q, next }) {
   const cursor = cursorOf(next);
-  if (typeof q !== "string" || q.length > MAX_QUERY || q.includes("\0") || cursor === null) return { served: true, error: "invalid_request" };
+  if (!searchable(q) || cursor === null) return { served: true, error: "invalid_request" };
   const asked = mailQueryOf(q);
   const first = cursor === START;
   const who = first && asked.from === null && asked.to === null ? whoMatches(ctx, asked.words) : [];

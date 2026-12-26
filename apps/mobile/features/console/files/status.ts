@@ -201,6 +201,16 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
   const message = editor.message;
   if (facts.trashed === true) return null;
 
+  /*
+    Kept on this device and not on its way (SUPA-368). The note's foot says
+    why, and this may not say "Saved" or "Saving soon" beside it.
+  */
+  if (editor.unsynced !== undefined && (editor.status === "clean" || editor.status === "dirty" || editor.status === "saved")) {
+    return editor.unsynced === "refused"
+      ? { id: "save", text: "Queued", tone: "warn", detail: "Sync isn't available right now. Your words are saved on this device." }
+      : { id: "save", text: "Not saved", tone: "crit", detail: "You can no longer change this note. Your words are kept on this device." };
+  }
+
   switch (editor.status) {
     case "empty":
       // Nothing open, so there is nothing to say about saving. An idle "Saved"

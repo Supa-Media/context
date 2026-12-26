@@ -260,7 +260,7 @@ describe("what an allowed connection can do", () => {
   test("the real flags that change who can reach something are guarded", async () => {
     const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
-    for (const id of ["bots.dedicated-computers", "bots.own-computers", "bots.on-tex", "bots.grant-per-run", "tex.no-group-lending", "tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.grants-from-object", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "tex.group-roster", "bots.turns-on-computers", "app.browser-copy", "bots.helpers-box", "tex.group-chat-cards", "tex.mail-arrived", "bots.computer-logins"]) {
+    for (const id of ["bots.dedicated-computers", "bots.own-computers", "tex.no-group-lending", "tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.grants-from-object", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "tex.group-roster", "app.browser-copy", "bots.helpers-box", "tex.group-chat-cards", "tex.mail-arrived", "bots.computer-logins"]) {
       if (FLAGS[id] !== undefined) expect(FLAGS[id]!.guarded, id).toBe(true);
     }
   });
@@ -277,7 +277,7 @@ describe("what an allowed connection can do", () => {
       "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
       "mcp.orient-narrow-listing", "mcp.waiting-prefetch", "notes.editor-ux", "notes.editor-ux-web",
-      "app.instant-pages", "app.no-empty-frame", "bots.engine-choice", "bots.one-home", "bots.work-list",
+      "app.instant-pages", "app.no-empty-frame", "notes.dictionary-after-note",
     ];
     expect(Object.keys(FLAGS).filter((id) => !FLAGS[id]!.guarded && !safe.includes(id))).toEqual([]);
   });

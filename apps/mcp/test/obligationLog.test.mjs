@@ -9,6 +9,8 @@
 // "handed back" fails.
 // Sabotage, one bot's summary (each applied, run, "reads its rows alone" failing, reverted): `bot = ?` made `bot <> ?`;
 // `at >= ?` made `at > ?`; `own` made always false; `own` made `bot !== null`; `paths.has(noteId)` made always false.
+// Sabotage, where a note is now (each applied, run, "by where it is now" failing, reverted): every note given the first
+// remembered path; `row.source_path` used ahead of `pathNow`.
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -253,8 +255,31 @@ test("one bot's summary reads its rows alone, looks each note up once, and says 
   // A review waiting on a position is its holder's only where the holder is known, so that read still takes every row.
   asked.length = 0;
   const held = log.summary({ window: "7d", bot: "ada-bot", at: NOW, sees, pathOf, holderOf }).bots[0];
+  assert.ok(!asked.some(([query]) => /FROM ws_obligation_events WHERE bot = \?/.test(query)), "counted over everyone's rows, held between asks (`recentEvents.js`)");
   assert.ok(held.opened > log.summary({ window: "7d", bot: "ada-bot", at: NOW, sees, pathOf }).bots[0].opened);
-  assert.ok(asked.some(([query]) => query.startsWith("SELECT * FROM ws_obligation_events WHERE at >= ?")));
+});
+
+test("one bot's summary counts each note by where it is now, matching a hand count", { skip }, () => {
+  const { sql } = durableSqlite();
+  const log = obligationLog(sql, { now: () => NOW });
+  // Where each note is now. `moved-in` and `moved-out` changed sides since their rows were kept; `gone` has no path now.
+  const notes = new Map([["open", "areas/open.md"], ["hidden", "private/hidden.md"], ["moved-in", "areas/in.md"], ["moved-out", "private/out.md"]]);
+  const add = (id, noteId, path, done = false) => {
+    log.opened({ id, kind: "mail", bot: "ada-bot", noteId, path, at: NOW - 3 * HOUR });
+    if (done) log.fulfilled({ id, at: NOW - HOUR });
+  };
+  add("a", "open", "areas/open.md", true); // counted
+  add("b", "open", "areas/open.md"); // counted, still open
+  add("c", "hidden", "private/hidden.md", true); // hidden
+  add("d", "hidden", "private/hidden.md"); // hidden
+  add("e", "moved-in", "private/in.md"); // counted, still open: readable now
+  add("f", "moved-out", "areas/out.md", true); // hidden now
+  add("g", "gone", "areas/gone.md", true); // counted, by the path kept
+  const { bots } = log.summary({ bot: "ada-bot", at: NOW, sees: (path) => !path.startsWith("private/"), pathOf: (noteId) => notes.get(noteId) ?? null });
+  assert.equal(bots.length, 1);
+  // a, b, e and g opened; a and g answered; b and e still open.
+  const { opened, fulfilled, open_backlog } = bots[0];
+  assert.deepEqual({ opened, fulfilled, open_backlog }, { opened: 4, fulfilled: 2, open_backlog: 2 });
 });
 
 test("overloaded by time needs a median over an hour, so seconds never read as overload", { skip }, () => {

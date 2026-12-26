@@ -46,7 +46,6 @@ test("a message is handed to Tex on that run's own grant, bound as the bot, and 
   assert.equal(call.session.actorClientId, "context_bot_runner_ledger");
   assert.equal(JSON.stringify(call.session).includes(call.grantToken), false);
   assert.deepEqual(w.seen.bound, [{ bot: "ledger", name: "Ledger" }]);
-  assert.equal(w.seen.asked.at(-1).onTex, true);
   assert.deepEqual([...w.live.keys()], [earlier.hash, call.grants[0]], "an earlier run goes on");
   const logged = said.mock.calls.map((each) => each.arguments[0]).join("\n");
   for (const secret of [call.grantToken, call.grants[0], "hello", PATH]) assert.equal(logged.includes(secret), false);
@@ -86,18 +85,11 @@ test("any answer but a plain yes to both ends that one grant, by its hash", asyn
   }
 });
 
-test("off for the bot's person, or in Tex, is today's path, with nothing minted and nothing told", async (t) => {
+test("off in Tex is today's path, with nothing minted and nothing told", async (t) => {
   quiet(t);
-  const person = gateway({ off: true });
-  assert.equal((await person.message()).answer, "today");
-  assert.equal(person.live.size + person.seen.told.length + person.seen.ended.length, 0);
   const tex = gateway({ wired: async () => ({ on: false }) });
   assert.equal((await tex.message()).answer, "today");
   assert.equal(tex.seen.asked.length, 0);
-  // A control plane from before this knows no `onTex`: the session's own flags still decide, and the grant ends.
-  const older = gateway({ flags: [] });
-  assert.equal((await older.message()).answer, "today");
-  assert.equal(older.live.size + older.seen.told.length, 0);
   const unreachable = gateway({ wired: async () => { throw new Error("lost"); } });
   assert.equal((await unreachable.message()).answer, "not_taken");
 });
@@ -130,7 +122,7 @@ test("the card is read again as the bot's person: another's bot, a moved-back on
 test("a bot that thinks on its person's computer is Tex's only while every switch for it is on, and never beside a run there", async (t) => {
   quiet(t);
   const card = { props: { system: "tex", harness: "claude-code", runs_on: "computer" } };
-  const on = ["bots.on-tex", "bots.own-computers", "bots.grant-per-run", "bots.turns-on-computers"];
+  const on = ["bots.own-computers"];
   const at = async (flags, computers, one = card) => {
     const w = gateway({ card: one, flags });
     w.deps.computers = computers;
@@ -221,7 +213,6 @@ test("ATTACK: only a bot's own live run says it started a helper, and never for 
     { ...run.session, actorClientId: "context_texts" },
     { ...run.session, actorClientId: "x_context_bot_runner_ledger" },
     { ...run.session, scopes: ["context:read"] },
-    { ...run.session, flags: [] },
     { ...run.session, actorUserId: undefined },
   ];
   for (const as of refusedAs) assert.equal((await run.says(started, as)).isError, true, JSON.stringify(as));
@@ -496,8 +487,7 @@ test("the box starts nothing for a bot Tex runs, waits when Tex can't be asked, 
   assert.equal(held.w.live.size, 0);
   assert.deepEqual(held.w.seen.wired, [{ run: "bot", staff: false }]);
   assert.equal((await start({ wired: async () => { throw new Error("lost"); } })).body.skip, "workspace busy");
-  // Off either way, a card on our own models reads as it did: the box has never run those.
-  assert.equal((await start({ flags: [] })).body.skip, "self-hosted");
+  // Off, a card on our own models reads as it did: the box has never run those.
   assert.equal((await start({ wired: async () => ({ on: false }) })).body.skip, "self-hosted");
   const box = await start({ harness: "claude-code" });
   assert.equal(box.body.run.model, "claude-sonnet-5-5", "Tex runs no other engine yet, so this one is still the box's");

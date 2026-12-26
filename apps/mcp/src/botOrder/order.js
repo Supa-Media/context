@@ -31,7 +31,7 @@ import { openNote } from "../tools/notes/setArea.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { PROVIDERS, providerSteps, savedLogins } from "./chain.js";
 
-const { validName } = botEnvironment;
+const { cardEnvironment, validName } = botEnvironment;
 const { fallbacksOf, runSettings, runsOnCloudflare, sharesAccounts } = botRunner;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -64,7 +64,10 @@ export function usesWords(uses) {
 }
 
 /** The card's environment, as a run reads it: its name, or null for none, a bad one, or shared logins switched off. */
-const environmentIn = (props, env) => (environmentSignInsOn(env) && typeof props.environment === "string" && validName(props.environment.trim()) ? props.environment.trim() : null);
+function environmentIn(props, env) {
+  const name = environmentSignInsOn(env) ? cardEnvironment(props) : null;
+  return typeof name === "string" ? name : null;
+}
 
 /** What on a card its order is read from, and whose bot it is. */
 const READ_FROM = ["runs_on", "harness", "billing", "environment", "fallbacks", "fallback", "coordinator", "belongs_to", "mail_name"];

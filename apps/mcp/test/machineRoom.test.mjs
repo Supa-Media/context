@@ -34,6 +34,37 @@ test("a server takes the long work the design says, and still has room for its q
   }
 });
 
+const byUse = (gb, more = {}) => server(gb, { facts: { memoryMb: gb * GB - 700, sizedRuns: true, keepsMb: 2048 }, ...more });
+
+test("where the runner keeps less than a run's most, a server holds what its runner says it does", () => {
+  // The same numbers as `apps/machine-runner/src/boxes/room.rs`.
+  for (const [gb, long, turns] of [[64, 24, 4], [128, 52, 8], [192, 84, 8], [256, 116, 8]]) {
+    for (const weight of ["heavy", "light"]) {
+      const live = fill(byUse(gb), { kind: "helper", weight });
+      assert.equal(live.length, long, `${weight} on ${gb} GB`);
+      for (let n = 0; n < turns; n += 1) {
+        assert.equal(fitsMemory(byUse(gb), live, turn), true, `turn ${n + 1} on ${gb} GB`);
+        live.push(turn);
+      }
+      assert.equal(fitsMemory(byUse(gb), live, turn), false);
+    }
+  }
+  // Only a runner that keeps runs to a size may keep less for them, and a number that is none is not counted with.
+  for (const facts of [{ keepsMb: 2048 }, { sizedRuns: true, keepsMb: 0 }, { sizedRuns: true, keepsMb: "2048" }]) {
+    assert.equal(fill(server(128, { facts: { memoryMb: 128 * GB, ...facts } }), { kind: "helper" }).length, 17);
+  }
+});
+
+test("there, heavy work starts only where its whole size is free beside the system's share", () => {
+  const at = (freeMemoryMb) => byUse(128, { status: { freeMemoryMb } });
+  const fits = (free, ask) => fitsMemory(at(free), [heavy], ask);
+  assert.deepEqual([fits(14 * GB, {}), fits(14 * GB - 1, {})], [true, false]);
+  assert.deepEqual([fits(2048, { weight: "light" }), fits(2047, { weight: "light" })], [true, false]);
+  assert.deepEqual([fits(2048, turn), fits(2047, turn)], [true, false]);
+  assert.equal(fitsMemory(byUse(8), [], {}), true);
+  assert.equal(fitsMemory(byUse(8, { status: { freeMemoryMb: 5000 } }), [heavy], {}), false);
+});
+
 test("work that says nothing is heavy, a turn is light whatever it says, and what is really free holds when it is less", () => {
   assert.deepEqual([memoryOf(), memoryOf({ kind: "helper", weight: "tiny" }), memoryOf({ weight: "light" }), memoryOf({ kind: "turn", weight: "heavy" })], [6144, 6144, 2048, 2048]);
   // A run kept before sizes were is heavy too.
@@ -94,6 +125,14 @@ test("only a runner that keeps runs to a size is told one, and memory alone hold
   for (let n = 0; n < 17; n += 1) assert.equal((await sized.start()).ok, true, `heavy ${n + 1}`);
   assert.equal((await sized.start()).code, "busy");
   assert.equal(sized.runner.last().memoryMb, 6144);
+  // One that keeps less for each run takes as many as it says, and says it has room until then.
+  const more = await paired({ sizedRuns: true, keepsMb: 2048, memoryMb: 128 * GB });
+  for (let n = 0; n < 52; n += 1) {
+    assert.equal(more.listed().freeMb >= 6144, true, `listed before ${n + 1}`);
+    assert.equal((await more.start()).ok, true, `heavy ${n + 1}`);
+  }
+  assert.deepEqual([(await more.start()).code, more.listed().freeMb], ["busy", 0]);
+  assert.equal(more.runner.last().memoryMb, 6144);
   // A computer that isn't kept for bots keeps its slots, whatever its runner says.
   const own = await paired({ sizedRuns: true, memoryMb: 128 * GB }, { bots: "mine", limits: { slots: 2 } });
   assert.deepEqual([own.listed().room, own.listed().freeMb], [2, null]);
@@ -105,6 +144,8 @@ test("the usual day of run time doesn't stop a server held by memory, and one it
     const { w, start } = await paired({ memoryMb: 64 * GB, ...facts }, { bots: "mine", dedicated: true, limits: { slots: 8, ...limits } });
     const { runId } = await start();
     w.machines.end(runId, { outcome: "finished", wallMs: 21 * 3_600_000 });
+    // What the computer's own page is told agrees with what starts.
+    assert.equal(w.machines.used("mch_1").dayCounts, facts.sizedRuns !== true || limits.dayMs !== undefined);
     return (await start()).code ?? "started";
   };
   assert.deepEqual([await worked({ sizedRuns: true }), await worked({})], ["started", "limit_day"]);

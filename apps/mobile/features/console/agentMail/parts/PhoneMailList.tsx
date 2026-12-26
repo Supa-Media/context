@@ -7,20 +7,24 @@ import { Icon } from "../../../design/components/Icon";
 import { Loading } from "../../../design/components/Loading";
 import { layout, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { barRoomFor } from "../../phoneShell/barRoom";
+import { barGapFor, barRoomFor } from "../../phoneShell/barRoom";
 import { HeadFade } from "../../phoneShell/PageFades";
 import { PhoneKey } from "../../phoneShell/PhoneKeys";
 import { PhoneRow, PhoneSection, PhoneTitle } from "../../phoneShell/PhoneRow";
 import { useBotStates } from "../data/botState";
 import { namesOf, seatLine, shownSides, useBotCards } from "../data/names";
-import { unpinned } from "../data/pins";
+import { sectionsOf, unpinned } from "../data/pins";
+import type { QuietActs } from "../data/quiet";
 import { rowSays } from "../data/rowSays";
 import type { Listed } from "../data/store";
 import type { AskRow, ChatRow, MailParty, PeopleMap } from "../data/types";
 import { nameOf, rowTime } from "../data/words";
 import { DidNotLoad } from "./Bits";
+import { ChatActs, NOT_HELD, type Holds } from "./ChatActs";
 import { ChatFace, TexFace } from "./Faces";
 import type { TexTile } from "./MailList";
+import { rowFor } from "./usePhoneChat";
+import { useListActs } from "./useListActs";
 
 /** How many asks the list leads with; the rest are behind one row. */
 const ASKS_SHOWN = 4;
@@ -33,15 +37,20 @@ export function phoneMailLines({ asks, waiting, tex, pins, rows }: { asks: reado
   const led = asks.slice(0, ASKS_SHOWN);
   const said = new Set(led.map((ask) => ask.chat));
   const latest = (a: ChatRow, b: ChatRow) => (a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : 0);
-  // Somebody there is no mail with yet is found with the New key, not listed.
-  const chats = [...pins, ...unpinned(rows, pins).sort(latest)].filter((row) => row.last_at !== "" && !said.has(row.chat));
+  const unsaid = (row: ChatRow) => !said.has(row.chat);
+  // Somebody there is no mail with yet is found with the New key, not listed, unless the reader put them here.
+  const chats = unpinned(rows, pins).sort(latest).filter((row) => row.last_at !== "" && unsaid(row));
+  const { pinned, sections } = sectionsOf(pins.filter(unsaid));
+  const line = (row: ChatRow) => ({ key: `c:${row.chat}`, draw: "chat" as const, row });
   return [
     ...(waiting === 0 ? [] : [{ key: "h:wait", draw: "head" as const, words: "Waiting on you" }]),
     ...led.map((ask) => ({ key: `a:${ask.ask}`, draw: "ask" as const, ask })),
     ...(waiting > led.length ? [{ key: "all", draw: "all" as const }] : []),
+    ...(pinned.length === 0 ? [] : [{ key: "h:pinned", draw: "head" as const, words: "Pinned" }, ...pinned.map(line)]),
+    ...sections.flatMap((each) => [{ key: `h:in:${each.name}`, draw: "head" as const, words: each.name }, ...each.rows.map(line)]),
     { key: "h:chats", draw: "head", words: "Chats" },
     ...(tex ? [{ key: "tex", draw: "tex" as const }] : []),
-    ...chats.map((row) => ({ key: `c:${row.chat}`, draw: "chat" as const, row })),
+    ...chats.map(line),
   ];
 }
 
@@ -63,6 +72,8 @@ export function PhoneMailList({
   onMore,
   onRetry,
   onFind,
+  onPin,
+  quiet,
 }: {
   list: Listed<ChatRow>;
   pins: readonly ChatRow[];
@@ -86,6 +97,9 @@ export function PhoneMailList({
   onMore: () => void;
   onRetry: () => void;
   onFind: () => void;
+  /** What holding a chat does to it. */
+  onPin: (row: ChatRow, on: boolean, section?: string) => Promise<string | null>;
+  quiet: QuietActs;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -95,16 +109,24 @@ export function PhoneMailList({
   const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex: tex !== null, pins, rows: list.rows ?? [] }), [asks, waiting, tex, pins, list.rows]);
   const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.ground} />;
 
+  const { menuOf, foot } = useListActs({ pins, people, onPin, quiet, touch: true });
+  /** Held, it offers what the three dots do on a computer. */
+  const held = (row: ChatRow, says: string, children: (holds: Holds) => ReactNode) => <ChatActs chat={row.chat} name={says} {...menuOf(row)} dots={null}>{children}</ChatActs>;
+
   const draw = (line: Line) => {
     if (line.draw === "head") return <PhoneSection>{line.words}</PhoneSection>;
     if (line.draw === "all") return <PhoneRow mark={<View style={styles.mark}><Icon name="clock" size={20} color={colors.muted} /></View>} title={`See all ${waiting}`} end={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={onAsks} testID="phone-mail-asks" />;
     if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
     if (line.draw === "ask") {
       const from: MailParty = people[line.ask.from] ?? { id: line.ask.from, name: nameOf(line.ask.from, people), seat: "", kind: "person" };
-      return <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} onPress={() => onAsk(line.ask)} testID={`phone-mail-ask-${line.ask.ask}`} />;
+      const { chat } = line.ask;
+      const row = chat === null ? null : rowFor(chat, line.ask.with ?? [from], [...pins, ...(list.rows ?? [])], line.ask.since);
+      const asks = (holds: Holds) => <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} said={row?.muted === true ? "Muted" : undefined} endMark={row?.muted === true ? <Icon name="bellOff" size={16} color={colors.muted} /> : undefined} onPress={() => onAsk(line.ask)} busy={holds.over} onLongPress={holds.onLongPress} delayLongPress={holds.delayLongPress} testID={`phone-mail-ask-${line.ask.ask}`} />;
+      // One asked on a page has no chat to do anything to.
+      return row === null ? asks(NOT_HELD) : held(row, namesOf([from]), asks);
     }
     const says = rowSays(line.row, people, shownSides(line.row.with).length === 1);
-    return (
+    return held(line.row, says.name, (holds) => (
       <PhoneRow
         mark={face(line.row.with)}
         title={says.name}
@@ -112,12 +134,16 @@ export function PhoneMailList({
         waits={says.waits !== null}
         strong={line.row.unread || says.unread !== null}
         end={rowTime(line.row.last_at, now)}
+        endMark={line.row.muted === true ? <Icon name="bellOff" size={16} color={colors.muted} /> : undefined}
+        busy={holds.over}
+        onLongPress={holds.onLongPress}
+        delayLongPress={holds.delayLongPress}
         label={says.label}
         onPress={() => onChat(line.row)}
         onIntent={() => onExpect(line.row)}
         testID={`agent-mail-chat-${line.row.chat}`}
       />
-    );
+    ));
   };
 
   return (
@@ -137,6 +163,7 @@ export function PhoneMailList({
         }
         testID="agent-mail-rows"
       />
+      <View style={[styles.foot, { bottom: barGapFor(insets.bottom) + layout.phoneTabBar + space.x1 }]} pointerEvents="box-none">{foot({ style: styles.said })}</View>
       <HeadFade padded />
       <View style={styles.top} pointerEvents="box-none">
         <View style={styles.grow} pointerEvents="none" />
@@ -151,6 +178,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     root: { flex: 1, minHeight: 0, backgroundColor: colors.ground },
     ways: { paddingTop: space.x4 },
+    foot: { position: "absolute", left: 0, right: 0 },
+    said: { paddingHorizontal: space.x4, paddingVertical: space.x2, backgroundColor: colors.ground },
     mark: { width: FACE, alignItems: "center" },
     // The right end where the search key over Notes is.
     top: { position: "absolute", top: 0, left: 0, right: 0, height: layout.phoneTopBar, flexDirection: "row", alignItems: "center", paddingLeft: space.x3, paddingRight: space.x4 },

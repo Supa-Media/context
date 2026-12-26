@@ -4,6 +4,7 @@ import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { MailApp } from "../console/agentMail/MailApp";
 import { fakeMail } from "../console/agentMail/fake/api";
+import { FILED, peopleMail } from "../console/agentMail/fake/pinned";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { fakePorts } from "../console/agentMail/fake/ports";
 import { ConsoleGrantSessionContext } from "../agent/useConsoleGrant";
@@ -46,7 +47,7 @@ export function PhoneShellFixture() {
   return (
     <ConvexProvider client={client}>
       <ConsoleGrantSessionContext.Provider value="made-up">
-        <PhoneShellForced.Provider value>{at === "mail" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : <InNotes />}</PhoneShellForced.Provider>
+        <PhoneShellForced.Provider value>{at === "mail" || at === "sections" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : <InNotes />}</PhoneShellForced.Provider>
       </ConsoleGrantSessionContext.Provider>
     </ConvexProvider>
   );
@@ -101,7 +102,7 @@ function InNotes() {
   );
 }
 
-/** `nobody` is somebody new with no mail, and `nobody-member` one who may not add a bot or invite. */
+/** `sections` has a chat pinned and two sections, `nobody` is somebody new with no mail, and `nobody-member` one who may not add a bot or invite. */
 function InMail({ at }: { at: string }) {
   const data = useHarbor(null);
   const shell = usePhoneShellState({ phone: true, signedIn: true, page: "mail" });
@@ -109,6 +110,7 @@ function InMail({ at }: { at: string }) {
   const mail: MailRoute = { open, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: () => setOpen(true), openThread: () => {}, closeMail: () => setOpen(false), toggle: () => {} };
   const ports = useMemo(() => {
     learnFakeBots(fakeBots());
+    if (at === "sections") return fakePorts(peopleMail(1, FILED), { Tex: FakeTex });
     if (at === "mail") return fakePorts(fakeMail(), { Tex: FakeTex });
     return fakePorts(fakeMail({ threads: [], directs: [], bosses: [], peers: [], closed: [] }), { Tex: FakeTex, ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}) });
   }, [at]);

@@ -19,6 +19,8 @@ export { ConflictResolver } from "./ConflictResolver";
 export { LiveAgentMail } from "../agentMail/live/LiveAgentMail";
 // The org's Office and Chart (`../orgPage/OrgSlot.tsx`).
 export { OrgViews } from "../orgPage/OrgViews";
+// The Organization app (`../orgApp/OrgAppSlot.tsx`).
+export { OrgApp } from "../orgApp/OrgApp";
 // The Tex chat, for the right panel and Agent Mail's Tex tile alike (`TexChatTabEntry`).
 export { TexChatTab } from "../../tex/chat/TexChatTab";
 // Not a view: what sends mail that waited, over the page's own calls, loaded only when some is waiting.

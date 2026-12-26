@@ -16,7 +16,7 @@ import { act, createElement, Fragment, useMemo, useState, type FunctionComponent
 import { createRoot } from "react-dom/client";
 import { drawnSheet } from "../../mcp/src/workspaceStore/projectSheets.js";
 import type { FolderItem } from "../features/console/files/folderPage/model";
-import { forgetPageCache, rememberBody } from "../features/console/files/folderPage/pageCache";
+import { forgetPageCache, readFolder, rememberBody } from "../features/console/files/folderPage/pageCache";
 import { useCardLifecycle } from "../features/console/files/folderPage/projects/CardSteps";
 import { parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
 import { projectListItems } from "../features/console/files/folderPage/projects/projectIds";
@@ -286,6 +286,28 @@ test("an answer on its way when a change came is drawn for its projects and neve
   act(signal);
   await settle(60);
   expect(page.cards).toEqual({ "areas/ops": "own done" });
+});
+
+/**
+ * Bug Basher's review of context#2268: the List is read, a sheet is saved, and the folder listing only names it.
+ * Sabotage, confirmed: `readBehindIndex` not called after either answer, or the row not drawing what the page came to hold.
+ */
+test.each([["the list", 0, 20], ["the listing", 20, 0]])("a sheet saved between the list and the listing is read by name once, with %s first", async (_name, listAfter, listingAfter) => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const { source: base, readBody } = sourceWith({ state: "done", loadProjects: async () => (await wait(listAfter), [note(told("active"))]) });
+  let etag = "done";
+  const source: FolderListSource = { ...base, load: async () => (await wait(listingAfter), { notes: [], complete: true, sheets: [{ path: SHEET, text: null, indexed: true, etag }] }) };
+  const page = openPage(source);
+  await act(async () => void (await readFolder(source, "projects", true)));
+  await settle(50);
+  expect(page.cards).toEqual({ "areas/ops": "own done" });
+  expect(page.statuses.at(-1)).toBe("verifying");
+  expect(readBody).toHaveBeenCalledTimes(1);
+  // The same save as the list tells: nothing is read.
+  etag = "active";
+  await act(async () => void (await readFolder(source, "projects", true)));
+  await settle(20);
+  expect(readBody).toHaveBeenCalledTimes(1);
 });
 
 test("signing out forgets every answer", () => {

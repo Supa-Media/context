@@ -21,6 +21,7 @@ import {
   SHARED_MEMORY_H1,
   SHARED_MEMORY_TITLE,
   SITEMAP_PATHS,
+  renderGuidesIndexHtml,
 } from "./publicPages";
 
 const ENV = { EXPO_ORIGIN: "https://context.expo.app", CONVEX_ORIGIN: "https://example-deployment.convex.site" };
@@ -86,6 +87,9 @@ describe("/sitemap.xml", () => {
         "https://context.lc/shared-ai-memory",
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",
+        "https://context.lc/guides",
+        "https://context.lc/guides/claude-code",
+        "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration",
         "https://context.lc/guides/mcp-configuration.md",
         "https://context.lc/guides/zero-curation",
@@ -146,7 +150,7 @@ describe("/llms.txt", () => {
       "Shared Markdown notes for people, groups, and the AI tools they use.",
       "An agent connects at https://mcp.context.lc/mcp and signs in with OAuth.",
       "The same plain Markdown files give every connected tool shared memory, instead of a separate memory inside each assistant.",
-      "Claude, Claude Code, ChatGPT, Codex, Cursor, and other MCP clients can read and write the same notes.",
+      "Claude, Claude Code, ChatGPT (on plans that allow custom servers), Codex, Grok Build (formerly Cursor), and other MCP clients can read and write the same notes.",
       "Context does not charge for an account.",
       "Anyone can sign up.",
       "One connection reaches every workspace that account belongs to, addressed as @name.",
@@ -166,6 +170,7 @@ describe("/llms.txt", () => {
         "https://context.lc/claude.md",
         "https://context.lc/grokbot",
         "https://context.lc/grokbot.md",
+        "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration.md",
         "https://context.lc/guides/zero-curation.md",
         "https://context.lc/llms-full.txt",
@@ -310,14 +315,14 @@ describe("/shared-ai-memory", () => {
     expect(response.headers.get("X-Robots-Tag")).toBeNull();
     const html = await response.text();
     expect(html).toContain(
-      "<title>Shared AI memory across ChatGPT, Claude, and Cursor, backed by notes you own | Context.LC</title>",
+      "<title>Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC</title>",
     );
     expect(SHARED_MEMORY_TITLE).toBe(
-      "Shared AI memory across ChatGPT, Claude, and Cursor, backed by notes you own | Context.LC",
+      "Shared AI memory across ChatGPT, Claude, and Grok Build, backed by notes you own | Context.LC",
     );
     expect(html).toContain(`<meta name="description" content="${SHARED_MEMORY_DESCRIPTION}">`);
     expect(SHARED_MEMORY_DESCRIPTION).toBe(
-      "Share memory between ChatGPT, Claude, Cursor, and other MCP-compatible clients with Context.LC. " +
+      "Share memory between ChatGPT, Claude, Grok Build (formerly Cursor), and other MCP-compatible clients with Context.LC. " +
         "The same plain Markdown notes stay in files you own.",
     );
     expect(html).toContain('<link rel="canonical" href="https://context.lc/shared-ai-memory">');
@@ -330,7 +335,7 @@ describe("/shared-ai-memory", () => {
       "How Context gives AI tools shared memory",
       "Share memory between ChatGPT and Claude",
       "An MCP memory server in files you own",
-      "Persistent context across Claude Code and Cursor",
+      "Persistent context across Claude Code and Grok Build (formerly Cursor)",
       "What stays true",
     ]) {
       expect(html).toContain(`<h2>${heading}</h2>`);
@@ -361,6 +366,14 @@ describe("/shared-ai-memory", () => {
 
   it("refuses writes", async () => {
     expect((await get("https://context.lc/shared-ai-memory", BROWSER, "POST")).status).toBe(405);
+  });
+});
+
+describe("guide link spacing on narrow screens", () => {
+  it("keeps paragraph links in normal text flow", () => {
+    const html = renderGuidesIndexHtml();
+    expect(html).toContain("main a{padding:9px 0}");
+    expect(html).not.toContain("main a{display:inline-block");
   });
 });
 
@@ -523,5 +536,21 @@ describe("the app shell's head on /", () => {
     const { readFileSync } = await import("node:fs");
     const shell = readFileSync(new URL("../../../apps/mobile/public/index.html", import.meta.url), "utf8");
     expect(shell).toContain(`content="${HOME_DESCRIPTION}"`);
+  });
+});
+
+describe("public landing attribution and writing indexing", () => {
+  it("adds first-touch capture to every HTML landing but not markdown", async () => {
+    for (const path of ["/shared-ai-memory", "/mcp", "/agents", "/claude", "/grokbot", "/guides", "/writing"]) {
+      const response = await get("https://context.lc" + path);
+      expect(response.status, path).toBe(200);
+      expect(await response.text(), path).toContain('<script src="/first-touch.js" defer></script>');
+    }
+    expect(await (await get("https://context.lc/agents.md")).text()).not.toContain("first-touch.js");
+  });
+  it("keeps the empty writing page out of search", async () => {
+    const html = await (await get("https://context.lc/writing")).text();
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(SITEMAP_PATHS).not.toContain("/writing");
   });
 });

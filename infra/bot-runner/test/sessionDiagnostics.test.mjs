@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { helperCounts } from "../../../packages/shared/src/botRunErrors.cjs";
+import { MAX_HELPER_LIMIT } from "../../../packages/shared/src/botRunner.cjs";
 import { transcriptMarkdown } from "../../../packages/shared/src/botTranscript.cjs";
 
 const token = "sk-ant-" + "Ab3".repeat(20);
@@ -34,4 +35,11 @@ test("serialized reader scrubs failed tool fields before sending them out", asyn
   assert.match(event.path, /\[redacted\]/);
   assert.match(event.errorMessage, /\[redacted\]/);
   assert.ok(!output.includes(token));
+});
+
+// Sabotage, confirmed: the cap put back to 12 → this fails. Until 2026-12-26 a bot with more helpers never had one counted.
+test("helpers are counted for every limit a card may set, and for none past it", () => {
+  const counts = (limit) => helperCounts({ limit, started: 3, running: 2, peak: 2, failed: 0 });
+  assert.deepEqual([2, 12, 13, MAX_HELPER_LIMIT].map((limit) => counts(limit)?.limit), [2, 12, 13, 20]);
+  assert.equal(counts(MAX_HELPER_LIMIT + 1), undefined);
 });

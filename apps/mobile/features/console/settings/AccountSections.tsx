@@ -203,7 +203,7 @@ export function ConnectedAppsCard({
       <SettingsRow
         icon="plus"
         title={groups.length === 0 ? "Connect an app" : "Another app"}
-        value="Claude, ChatGPT, Cursor"
+        value="Claude, ChatGPT, Grok Build"
         control={
           <RowButton
             label={picking ? "Done" : "Connect"}

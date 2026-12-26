@@ -69,7 +69,11 @@ already came from that branch (open, closed or merged), an open one already
 reverts the same pull request, the merge is itself a revert, or the revert does
 not apply cleanly. It holds `GH_ADMIN_TOKEN`, because a pull request opened with
 `GITHUB_TOKEN` starts no checks; it runs main's copy and checks out main, so the
-token never meets branch code (`trust.mjs`).
+token never meets branch code (`trust.mjs`). That token's hourly API limit is
+shared with everything else on its account and can be spent, so a rate-limited
+call waits for the reset, up to 62 minutes in all, instead of ending the run with
+nothing opened. The same workflow mails the bots that must act
+([red-main-mail](./red-main-mail.md)).
 A change that wants the full set first can run it on its branch:
 `gh workflow run full-checks.yml --ref <branch>`.
 

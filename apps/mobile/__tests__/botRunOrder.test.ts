@@ -298,6 +298,12 @@ describe("the other states", () => {
     expect(page.asks.at(-1)).toMatchObject({ op: "order-save", backups: ["codex"] });
   });
 
+  test("moving to the shared logins says which backup it takes off, before the button is pressed", async () => {
+    const page = await opened({ order: gateway([], { main: row("claude", 1, "this bot's own sign-in"), available: [], drops: [{ id: "codex", name: "Codex" }], sharing: false }) });
+    expect(page.text("bot-run-order-drops")).toBe("Saving removes Codex: it has no login in bot-dev.");
+    expect(page.find("bot-run-order-share")).not.toBeNull();
+  });
+
   test("only shared logins: no word about Harness, which can't change it yet", async () => {
     const page = await opened({ order: gateway(["codex"], { harnessChanges: false }) });
     expect(page.text("bot-run-order-claude")).toBe("1ClaudeMain · 2 shared logins");
@@ -366,7 +372,7 @@ describe("the other states", () => {
   });
 
   test("a bot on Tex's system: only one whose card is on Cloudflare asks what an environment would lose", async () => {
-    flags = ["bots.run-order", "bots.on-tex"];
+    flags = ["bots.run-order"];
     for (const [runsOn, asked] of [["computer", 0], ["cloudflare", 2]] as const) {
       const asks: unknown[] = [];
       // The gateway refuses a bot that isn't on Cloudflare (`botOrder/order.js`).
