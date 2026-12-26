@@ -8,6 +8,9 @@
  * moment, because work that has just started has not used its share yet. What is really free holds too: heavy work starts
  * only where its whole size is.
  *
+ * Long work, which is everything but a turn, also has a most by the computer's threads: three for every four. A server ran
+ * out of processor long before memory (2026-12-26: 90% busy with 12 long tasks on 16 threads and 15 of 125 GB used).
+ *
  * Quick turns have room of their own, one for every 16 GB up to eight, that other work never takes. So a server that is
  * full of long work still answers. A person's other computers keep their slots.
  */
@@ -20,6 +23,7 @@ const GB = 1024;
 const SYSTEM_MB = 8 * GB;
 const TURN_EVERY_MB = 16 * GB;
 const MOST_TURNS = 8;
+const LONG_FOR_EACH_THREAD = 3 / 4;
 
 /**
  * Whether the runner there was paired by its own system service. Written once, as it is paired, and never by a
@@ -75,16 +79,22 @@ export const memoryOf = ({ kind, weight } = {}) => (kind === "turn" || weight ==
 /** What its runner keeps for each run, or null when that is the most the run may use. */
 const keepsOf = ({ facts }) => (facts.sizedRuns === true && Number.isSafeInteger(facts.keepsMb) && facts.keepsMb > 0 ? facts.keepsMb : null);
 
+/** How much more long work its processor has room for beside `live`; never held back where its threads aren't known. */
+function longLeft({ facts }, live) {
+  if (!Number.isSafeInteger(facts.cores) || facts.cores < 1) return Infinity;
+  return Math.max(1, Math.floor(facts.cores * LONG_FOR_EACH_THREAD)) - live.filter(({ kind }) => kind !== "turn").length;
+}
+
 /**
  * The same answer where the runner keeps less than a run's most, by its own rule (`apps/machine-runner/src/boxes/room.rs`):
  * so many runs, and for heavy work its whole size really free beside the system's share. `threads` is still what a run's
  * most is held against, so a thread that fits by that count is shown its 6 GB.
  */
-function roomByUse({ total, system, live, measured, keeps }) {
+function roomByUse({ total, system, live, measured, keeps, long }) {
   const free = Number.isSafeInteger(measured) ? measured : Infinity;
   const kept = Math.min(MOST_TURNS, Math.floor(total / TURN_EVERY_MB)) * keeps;
   const any = Math.floor((total - system) / keeps) - live.length;
-  const others = Math.min(any, Math.floor((total - system - kept) / keeps) - live.filter(({ kind }) => kind !== "turn").length);
+  const others = Math.min(any, long, Math.floor((total - system - kept) / keeps) - live.filter(({ kind }) => kind !== "turn").length);
   // Room for `runs` more, as a sum a run's most fits in while there is one left.
   const sum = (runs, most) => (runs > 0 ? runs * keeps + Math.max(0, most - keeps) : 0);
   const turns = Math.min(sum(any, WEIGHT_MB.light), free);
@@ -99,12 +109,13 @@ export function memoryRoom(machine, live) {
   const total = Math.ceil(machine.facts.memoryMb / (4 * GB)) * 4 * GB;
   const system = Math.min(SYSTEM_MB, total / 4);
   const measured = machine.status?.freeMemoryMb;
-  if (keepsOf(machine) !== null) return roomByUse({ total, system, live, measured, keeps: keepsOf(machine) });
+  const long = longLeft(machine, live);
+  if (keepsOf(machine) !== null) return roomByUse({ total, system, live, measured, keeps: keepsOf(machine), long });
   const used = (runs) => runs.reduce((sum, run) => sum + (run.memoryMb ?? memoryOf(run)), 0);
   const counted = total - system - used(live);
   const free = Math.max(0, Number.isSafeInteger(measured) ? Math.min(counted, measured) : counted);
   const forTurns = Math.min(MOST_TURNS, Math.floor(total / TURN_EVERY_MB)) * WEIGHT_MB.light;
-  const threads = Math.max(0, free - Math.max(0, forTurns - used(live.filter(({ kind }) => kind === "turn"))));
+  const threads = long > 0 ? Math.max(0, free - Math.max(0, forTurns - used(live.filter(({ kind }) => kind === "turn")))) : 0;
   // One too small for heavy work beside anything else still takes one while it does nothing.
   return live.length > 0 ? { turns: free, threads } : { turns: Math.max(free, WEIGHT_MB.light), threads: Math.max(threads, WEIGHT_MB.heavy) };
 }
