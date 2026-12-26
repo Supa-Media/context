@@ -346,7 +346,7 @@ test("a coordinator's turn and a light helper run on the card's small model, and
   const [SONNET, HAIKU] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
   const ranOn = async (lines, body) => {
     const s = await setup({ facts: { ...NODE_FACTS, runSettings: true }, notes: { "bots/nora/ledger/about.md": onComputer({ harness: "claude-code", model: SONNET, ...lines }) } });
-    const as = bot("ledger", { flags: [...ON, "bots.turns-on-computers"] });
+    const as = bot("ledger", { flags: ON });
     const said = await s.ask("assign", body.kind === "turn" ? turnOf() : s.helper(body), as);
     assert.equal(said.ok, true, JSON.stringify(said));
     return s.sent().at(-1).settings?.claudeModel;
@@ -362,9 +362,8 @@ test("a coordinator's turn and a light helper run on the card's small model, and
 
 test("only a helper, and nothing in the body says whose", async () => {
   const s = await setup();
-  // A turn has a switch of its own, off here (below).
-  assert.equal((await s.ask("assign", s.helper({ kind: "turn", turnId: "t", attempt: 1 }))).code, "notOn");
-  for (const body of [s.helper({ kind: "job", folder: "/srv/code" }), s.helper({ kind: undefined }), s.helper({ kind: "bot" }), s.helper({ bot: { ownerId: KIM, name: "money" } })]) assert.equal((await s.ask("assign", body)).error, "invalid_request");
+  // A helper's body called a turn is no turn (below): it lacks what a turn brings.
+  for (const body of [s.helper({ kind: "turn", turnId: "t", attempt: 1 }), s.helper({ kind: "job", folder: "/srv/code" }), s.helper({ kind: undefined }), s.helper({ kind: "bot" }), s.helper({ bot: { ownerId: KIM, name: "money" } })]) assert.equal((await s.ask("assign", body)).error, "invalid_request");
   assert.equal((await s.ask("assign", s.helper({ tool: "antigravity" }))).code, "tool");
   assert.deepEqual([s.sent(), s.calls], [[], []]);
 });
@@ -460,14 +459,13 @@ test("an end is said only once the helper's grant is gone, flags off or the card
   assert.equal(s.calls.some(([kind]) => kind.startsWith("person")), false);
 });
 
-// A bot's own turn (`kind: "turn"`, `bots.turns-on-computers`).
-const TURNS = [...ON, "bots.turns-on-computers"];
-const turnBot = (name = "ledger", over = {}) => bot(name, { flags: TURNS, ...over });
+// A bot's own turn (`kind: "turn"`).
+const turnBot = (name = "ledger", over = {}) => bot(name, { flags: ON, ...over });
 const START = { name: "start_thread", description: "Start a thread.", inputSchema: { type: "object", properties: {}, additionalProperties: false } };
 const turnOf = (fields = {}) => ({ workspaceId: WS, machineId: "any", kind: "turn", turnId: "bot_0123456789abcdef", attempt: 1, tool: "claude", permission: "full", system: "Who you are.", brief: "Ana asks for the total.", workTools: [START], ...fields });
 
 /** The run's own connection, on the grant its computer was sent. */
-function connectionOf(w, said, { tex = async () => ({ ok: true, text: "Started t-1." }), flags = TURNS, client = "context_bot_runner_ledger.helper", token = w.live.get(said.grant)?.accessToken } = {}) {
+function connectionOf(w, said, { tex = async () => ({ ok: true, text: "Started t-1." }), flags = ON, client = "context_bot_runner_ledger.helper", token = w.live.get(said.grant)?.accessToken } = {}) {
   const asked = [];
   const session = { ...bot("ledger", { accessToken: token, flags }), actorClientId: client };
   const store = {};
@@ -505,7 +503,7 @@ test("nobody else is shown a turn's thread tools or has a call taken", async () 
   const others = [
     connectionOf(w, helper),
     connectionOf(w, said, { token: "cat_somebody_else_000000000" }),
-    connectionOf(w, said, { flags: ON }),
+    connectionOf(w, said, { flags: [] }),
   ];
   for (const { asked, tools } of others) assert.deepEqual([await tools.list(), await tools.call("start_thread", {}), asked.length], [[], null, 0]);
   for (const client of ["context_bot_runner_ledger", "context_texts", "context_console"]) assert.equal(connectionOf(w, said, { client }).tools, undefined, client);
@@ -523,7 +521,7 @@ test("a thread tool that got no answer says it may have been done, and a refusal
 
 test("a turn is refused with its switch off, off the card's own lines, and on anybody else's computer", async () => {
   const off = await setup();
-  assert.equal((await off.ask("assign", turnOf())).code, "notOn");
+  assert.equal((await off.ask("assign", turnOf(), turnBot("ledger", { flags: [] }))).code, "notOn");
   const cases = [
     [{ harness: "pi", runs_on: "worker", computer: "mac_nora" }, {}, "notComputer"],
     [{}, { tool: "codex" }, "tool"],
@@ -545,7 +543,7 @@ test("a turn is refused with its switch off, off the card's own lines, and on an
   const said = await w.ask("assign", turnOf(), turnBot());
   const itself = turnBot("ledger", { accessToken: w.live.get(said.grant).accessToken });
   assert.equal((await w.ask("assign", turnOf({ turnId: "bot_next" }), itself)).error, "forbidden");
-  for (const who of [turnBot("scout"), texts({ flags: TURNS })]) assert.equal((await w.ask("run", { workspaceId: WS, runId: said.runId }, who)).code, "unknown_run");
+  for (const who of [turnBot("scout"), texts({ flags: ON })]) assert.equal((await w.ask("run", { workspaceId: WS, runId: said.runId }, who)).code, "unknown_run");
 });
 
 test("a turn's thread tools are checked before anything starts", async () => {
@@ -569,7 +567,7 @@ test("a turn's thread tools are checked before anything starts", async () => {
 
 test("a helper lasts two hours only on a computer kept for its person's bots, its grant and logins as long", async () => {
   const HOUR = 60 * 60_000;
-  const flags = [...TURNS, "bots.dedicated-computers"];
+  const flags = [...ON, "bots.dedicated-computers"];
   const kept = { bots: "mine", dedicated: true };
   const start = async (mac, make, on = flags, ttl = 2 * HOUR) => {
     forgetPlaces();
@@ -588,7 +586,7 @@ test("a helper lasts two hours only on a computer kept for its person's bots, it
   for (const machineId of ["mac_nora", "any"]) {
     assert.deepEqual(await start(kept, helper({ machineId })), { minutes: 120, long: true });
     assert.deepEqual(await start({ bots: "mine" }, helper({ machineId })), { minutes: 30, long: false }, "a computer she also uses");
-    assert.deepEqual(await start(kept, helper({ machineId }), TURNS), { minutes: 30, long: false }, "with the switch off");
+    assert.deepEqual(await start(kept, helper({ machineId }), ON), { minutes: 30, long: false }, "with the switch off");
   }
   assert.deepEqual(await start(kept, (s) => s.helper({ deadline: s.w.clock.at + 5 * 60_000 })), { minutes: 5, long: true });
   assert.deepEqual(await start({ ...kept, limits: { longestRunMs: 45 * 60_000 } }, helper()), { minutes: 45, long: true }, "never past its owner's longest run");
@@ -598,7 +596,7 @@ test("a helper lasts two hours only on a computer kept for its person's bots, it
 
 for (const kind of ["helper", "turn"]) for (const boxed of [false, true]) test(`a ${kind} ${boxed ? "in a box" : "on a kept computer"} has its own run's logins, by the bot's approved version and its own grant`, async () => {
   const notes = { "bots/nora/ledger/about.md": onComputer({ environment: "web" }), "bots/nora/environments/web.md": "---\nnetwork: full\nrepos: [acme/app]\n---\n" };
-  const flags = [...TURNS, "bots.dedicated-computers", "bots.computer-logins"];
+  const flags = [...ON, "bots.dedicated-computers", "bots.computer-logins"];
   const saved = (createdBy, host) => ({ meta: { createdBy, runnerNetwork: { environment: "web", host, header: "Authorization", scheme: "Bearer" } } });
   const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, environments: boxed, memoryMb: 65_536 } });
   s.deps.listVault = async () => [saved(NORA, "api.example.org"), saved(KIM, "api.kims.example")];
@@ -610,7 +608,7 @@ for (const kind of ["helper", "turn"]) for (const boxed of [false, true]) test(`
   const readNow = async () => await readForLogins({ path: "bots/nora/ledger/about.md" }, { store: s.notesWorld.as(bot("ledger")), session: bot("ledger"), env: s.env, readNote: s.deps.readNote ?? (await import("../src/tools/dispatch.js")).readNoteForGateway });
   const read = await readNow();
   // With logins off, the same card is refused for what it needs, on a computer that isn't kept for its bots.
-  assert.equal((await start({}, [...TURNS])).code, "needsSecrets");
+  assert.equal((await start({}, ON)).code, "needsSecrets");
   s.w.machines.logins.approve(NORA, "ledger", "a".repeat(64));
   // A turn goes where its card says, here any computer of its person's, and none would take it.
   assert.equal((await start({ machineId: "mac_nora" })).code, kind === "turn" ? "noComputer" : "loginApproval");
