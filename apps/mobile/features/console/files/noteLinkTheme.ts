@@ -41,6 +41,13 @@ export const linkTheme = EditorView.theme({
     textDecorationLine: "none",
     cursor: "text",
   },
+  // A link this page can't open (`NoteLinkContext.closed`): the words it sits in, and nothing that asks for a press.
+  ".cm-note-link-closed .cm-lp-link, .cm-note-link-closed .cm-lp-link:hover": {
+    color: "inherit",
+    fontWeight: "inherit",
+    textDecoration: "none",
+  },
+  "&.cm-notes-closed .cm-lp-tag": { cursor: "inherit" },
   ".cm-note-link-makes, .cm-note-link-makes .cm-lp-link": { cursor: "pointer" },
   // On the outer span alone: opacity multiplies, and faded twice the words fell under what can be read.
   ".cm-note-link-unresolved": { opacity: "var(--lp-missing)" },

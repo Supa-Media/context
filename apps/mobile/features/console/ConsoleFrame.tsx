@@ -298,6 +298,8 @@ export function ConsoleFrame({
   const mailWhole = useMailFillsWindow(mailRoute); // Agent Mail leaves only the right rail and the bottom bar, and on a phone nothing.
   const orgRoute = useConsoleOrgRoute(router, params.orgAt ?? (params.orgOpen === true ? true : null), { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `/org/<workspace>`, same slot
   const whole = mailWhole || orgRoute?.open === true; // The Organization app fills the window as Agent Mail does.
+  const oneNote = visitor?.oneNote === true; // A public link: this note, and nothing to move between.
+  const openSearch = oneNote ? undefined : () => setPaletteOpen(true);
 
   const { selectedEntry } = noteTargetsFor({ data });
   const reading = useReadMode();
@@ -478,7 +480,7 @@ export function ConsoleFrame({
       <ChaosProvider value={chaos}>
       <MapRouteAndSideProvider value={mapRoute}>
       <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><OrgRouteProvider value={orgRoute}><VaultRouteProvider value={vaultRoute}>
-      <ConsoleNavProvider value={nav}>
+      <ConsoleNavProvider value={oneNote ? null : nav}>
       <VoiceHostProvider value={voiceHost}>
       {/*
         The open workspace's own emoji, at console scope because the editor's
@@ -539,7 +541,7 @@ export function ConsoleFrame({
           claim, a new workspace and Meetings all leave the console, so Back
           has to be the way home.
         */
-        account={<SwitcherMenu {...switcherProps} trigger="avatar" />}
+        account={oneNote && visitor?.signIn !== undefined ? undefined : <SwitcherMenu {...switcherProps} trigger="avatar" />} // A public link says Sign in on the note's bar instead.
         /*
           The open notes, in the title bar — see `AppFrame`'s `tabs` prop.
 
@@ -550,7 +552,7 @@ export function ConsoleFrame({
           slot rather than an empty one.
         */
         tabs={
-          browsing && !phone && !whole && tabs.state.tabs.length > 0 ? (
+          browsing && !phone && !whole && !oneNote && tabs.state.tabs.length > 0 ? (
             <TabStrip
               state={tabs.state}
               onActivate={tabs.activate}
@@ -562,7 +564,7 @@ export function ConsoleFrame({
             />
           ) : undefined
         }
-        wholePage={whole}
+        wholePage={whole || (oneNote && !phone)}
         explorerWithPage={drawsArrivedViewsAtOnce()}
         topTrailing={whole ? undefined : shellBar ? (
           phonePage === "list" ? <PhoneNotesKeys data={data} makes={makes} onSearch={() => setPaletteOpen(true)} /> : phoneNote === null ? <PhoneTopSearch onSearch={() => setPaletteOpen(true)} /> : (
@@ -575,7 +577,7 @@ export function ConsoleFrame({
           note: paperNote === null ? null : { entry: paperNote, contextLabel, setBarDialog },
         })}
         // Search is on the right rail where there is one (Dev2, 2026-11-20).
-        onSearch={insideContext && aside === undefined ? () => setPaletteOpen(true) : undefined}
+        onSearch={insideContext && aside === undefined ? openSearch : undefined}
         syncSlot={consoleSyncSlot({ phone, browsing, data, setSyncOpen, note: paperNote })}
         paperBar={phone && browsing && !overCover && !shellBar}
         homeBar={phone && browsing && !shellBar ? homeBars({ data, switcherProps, setSyncOpen, setPaletteOpen, setSearchScope, canCreate, setBarDialog }) : undefined}
@@ -601,7 +603,7 @@ export function ConsoleFrame({
         */
         aside={aside}
         {...(sharedHere ? sharedFrameSlots(sharedEntry, router, <SwitcherMenu {...switcherProps} />) : {
-          explorer: whole ? undefined : consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
+          explorer: whole || oneNote ? undefined : consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
           status: <Status data={data} aboutNote={!whole} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
         })}
         bottomBar={shellBar ? undefined : consoleBottomBar({
@@ -617,7 +619,7 @@ export function ConsoleFrame({
           onDialog={setBarDialog}
           picked={treePick}
           onPickSpent={() => setTreePick(NO_PICK)}
-          onSearch={() => setPaletteOpen(true)}
+          onSearch={openSearch ?? (() => {})}
           paletteOpen={
             paletteOpen ||
             treeOverlay ||
@@ -685,7 +687,7 @@ export function ConsoleFrame({
             contextLabel={contextLabel}
             setBarDialog={setBarDialog}
             onNewNote={() => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" }))}
-            {...(insideContext ? { onSearch: () => setPaletteOpen(true) } : {})}
+            {...(insideContext && openSearch !== undefined ? { onSearch: openSearch } : {})}
             onDismiss={() => setActionsOpen(false)}
           />
         ) : null}

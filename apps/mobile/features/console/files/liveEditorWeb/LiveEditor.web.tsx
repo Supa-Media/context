@@ -191,6 +191,7 @@ export function LiveEditor({
     path: notePath ?? null,
     paths: notePaths,
     whole: notePathsWhole,
+    closed: onOpenNote === undefined,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
     onOpenUrl,
     onOpenTag,

@@ -95,6 +95,9 @@ export function NoteBar({
       ) : null}
       {extra}
       {presence === undefined ? null : <PresencePile presence={presence} compact={false} you={you} />}
+      {data.visitor?.oneNote === true && data.visitor.signIn !== undefined ? (
+        <Button kind="quiet" size="sm" label="Sign in" onPress={data.visitor.signIn} style={styles.share} testID="note-sign-in" />
+      ) : null}
       {trashed !== undefined ? (
         <RestoreButton trashed={trashed} />
       ) : onShare === undefined || entry.readOnly ? null : (

@@ -151,6 +151,11 @@ export interface NoteLinkContext {
    */
   whole?: boolean;
   /**
+   * This page opens no other note (a public link's): a link to one is drawn as
+   * the plain words around it and answers no press. Web links still do.
+   */
+  closed?: boolean;
+  /**
    * A click, a ⌘-click, a middle-click, or a tap. `anchor` is the place inside
    * the note the link names (`[[day#msg-…]]`), for the note to scroll to.
    */
@@ -269,6 +274,13 @@ export function unresolvedNoteLinksIn(
   return out;
 }
 
+/** Every link in `text` that is not to the web, found or not: what a `closed` page draws as plain words. */
+function notesLinkedIn(text: string): { from: number; to: number }[] {
+  return parseLinks(text)
+    .filter((link) => webUrl(link.target) === null)
+    .map((link) => widen(text, link));
+}
+
 /**
  * Grow a target's span to the whole link.
  *
@@ -303,6 +315,7 @@ export const refreshNoteLinks = StateEffect.define<null>();
 
 const linkMark = Decoration.mark({ class: "cm-note-link" });
 const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
+const closedMark = Decoration.mark({ class: "cm-note-link-closed" });
 const makesNoteMark = Decoration.mark({ class: "cm-note-link-unresolved cm-note-link-makes" });
 
 /** What a press landed on: a note, a web address, a tag, or a name with no note (`missing`). */
@@ -340,7 +353,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   const missingAt = (view: EditorView, pos: number) =>
     linksOf(view.state.doc.toString()).missing.find((span) => pos >= span.from && pos <= span.to);
 
-  const spansOf = (view: EditorView): NoteLinkSpan[] => linksOf(view.state.doc.toString()).open;
+  const spansOf = (view: EditorView): NoteLinkSpan[] =>
+    ref.current.closed === true ? [] : linksOf(view.state.doc.toString()).open;
 
   const decorations = ViewPlugin.fromClass(
     class {
@@ -357,7 +371,9 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   );
 
   function build(view: EditorView): DecorationSet {
-    const { open, missing } = linksOf(view.state.doc.toString());
+    const text = view.state.doc.toString();
+    if (ref.current.closed === true) return Decoration.set(notesLinkedIn(text).map((span) => closedMark.range(span.from, span.to)), true);
+    const { open, missing } = linksOf(text);
     const marks = [
       ...open.map((span) => linkMark.range(span.from, span.to)),
       ...missing.map((span) =>
@@ -369,7 +385,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
 
   const tooltip = hoverTooltip((view, pos): Tooltip | null => {
     const span = noteLinkAt(spansOf(view), pos);
-    if (span === null) return unresolvedTooltip(view, pos) ?? webTooltip(view, pos);
+    if (span === null) return (ref.current.closed === true ? null : unresolvedTooltip(view, pos)) ?? webTooltip(view, pos);
     return {
       pos: span.from,
       end: span.to,
@@ -638,7 +654,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   });
 
   // A hold on a link's words opens the host's link menu (`linkHold.ts`).
-  return [decorations, tooltip, events, linkTheme, linkHoldGesture(targetUnder, () => ref.current.onHold)];
+  const closedAttributes = EditorView.editorAttributes.of(() => (ref.current.closed === true ? { class: "cm-notes-closed" } : null));
+  return [closedAttributes, decorations, tooltip, events, linkTheme, linkHoldGesture(targetUnder, () => ref.current.onHold)];
 }
 
 /**

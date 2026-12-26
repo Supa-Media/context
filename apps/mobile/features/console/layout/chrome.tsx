@@ -154,7 +154,7 @@ export function Status({
     // The workspace's name, on the right of the bar (the mock). The provider
     // and bucket are no longer drawn here: the bucket's name is in the
     // segment's tooltip and in Settings → Storage.
-    storageLabel: workspaceWords(selectedContext(data)),
+    storageLabel: data.visitor?.oneNote === true ? null : workspaceWords(selectedContext(data)),
     // How much of this context is in the hosted index, on every console route
     // rather than only in settings — which is the whole of what made a stuck
     // backfill and a working one look the same. `null` for a member, for a
