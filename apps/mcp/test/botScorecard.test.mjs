@@ -164,3 +164,46 @@ test("a reader sees a card only over notes it may read", { skip }, () => {
   assert.equal(card.open, 1);
   assert.deepEqual(botScorecards(w.sql, { at: w.now(), sees: () => false }), []);
 });
+
+// Sabotage: make a formatter in every `dayIn` → fails; ask `dayIn` for every line → fails.
+test("a month of mail makes one day formatter and works each quarter hour out once, on the right New York day", { skip }, () => {
+  const w = world();
+  for (let n = 0; n < 300; n += 1) {
+    w.ask(NOTE, "n1");
+    w.later(20 * 1000);
+    w.answer(NOTE, "n1");
+    w.later(20 * 1000);
+  }
+  // Two lines a minute apart, either side of midnight in New York.
+  w.later(Date.parse("2026-12-03T04:59:30.000Z") - w.now());
+  w.ask(NOTE, "n2");
+  w.later(MIN);
+  w.ask(OTHER, "n3");
+  const real = Intl.DateTimeFormat;
+  let made = 0;
+  let worked = 0;
+  Intl.DateTimeFormat = class extends real {
+    constructor(...args) {
+      super(...args);
+      made += 1;
+    }
+    get format() {
+      const format = super.format;
+      return (at) => {
+        worked += 1;
+        return format(at);
+      };
+    }
+  };
+  let card;
+  try {
+    // A zone nothing else here asks for, so its formatter is made now.
+    botScorecards(w.sql, { at: w.now(), zone: "America/Toronto" });
+    [card] = w.cards();
+  } finally {
+    Intl.DateTimeFormat = real;
+  }
+  assert.ok(made <= 2, `${made} formatters made`);
+  assert.ok(worked < 100, `${worked} days worked out for 600 lines`);
+  assert.deepEqual(card.days.slice(-2).map(({ day, requests }) => [day, requests]), [["2026-12-02", 1], ["2026-12-03", 1]]);
+});
