@@ -40,9 +40,23 @@ export function RefusedNotice() {
   };
 
   return (
+    <RefusedDialog
+      count={count}
+      onDone={done}
+      onSend={() => {
+        done();
+        openFeedback("menu");
+      }}
+    />
+  );
+}
+
+/** The dialog alone, so the screen fixture can draw it without a stored count. */
+export function RefusedDialog({ count, onDone, onSend }: { count: number; onDone: () => void; onSend: () => void }) {
+  return (
     <Dialog
       title={count === 1 ? "Couldn't send your feedback report" : `Couldn't send ${count} feedback reports`}
-      onClose={done}
+      onClose={onDone}
       testID="feedback-refused"
     >
       <Text variant="paneSub">
@@ -51,16 +65,8 @@ export function RefusedNotice() {
           : "Context couldn't accept them, so they were deleted from this device. You can write a new one."}
       </Text>
       <DialogActions>
-        <Button label="Done" variant="dialog" onPress={done} testID="feedback-refused-done" />
-        <Button
-          label="Send feedback"
-          variant="dialogPrimary"
-          onPress={() => {
-            done();
-            openFeedback("menu");
-          }}
-          testID="feedback-refused-new"
-        />
+        <Button label="Done" variant="dialog" onPress={onDone} testID="feedback-refused-done" />
+        <Button label="Send feedback" variant="dialogPrimary" onPress={onSend} testID="feedback-refused-send" />
       </DialogActions>
     </Dialog>
   );

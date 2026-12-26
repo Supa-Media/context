@@ -25,13 +25,14 @@ import { PluginSettingsPane } from "../console/plugins/PluginSettingsPane";
 import { InviteFriendsView } from "../referrals/InviteFriendsDialog";
 import type { MyInvites } from "../referrals/invites";
 import { FeedbackDialog } from "../feedback/FeedbackDialog";
+import { RefusedDialog } from "../feedback/RefusedNotice";
 
 /**
  * The shared Dialog's callers, one at a time over a page, for before/after
  * review of Standardized UI step 3 (Urkel checks each batch in light, dark and
  * at 390). Props-only dialogs: nothing here reads the control plane.
  *
- * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof|call-audio|about|secret-set|secret-replace|secret-delete|encryption-start|share|plugin-suggest|plugin-suggest-failed|plugin-settings|plugin-settings-error|invite-friends|invite-friends-blocked|feedback`
+ * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof|call-audio|about|secret-set|secret-replace|secret-delete|encryption-start|share|plugin-suggest|plugin-suggest-failed|plugin-settings|plugin-settings-error|invite-friends|invite-friends-blocked|feedback|feedback-offline|feedback-limited|feedback-failed|feedback-save-failed|feedback-refused|feedback-refused-many`
  * (the last six from Urkel's whole-app sweep, Dec 6, 2026; Allow for meeting
  * notes is on its own fixture, `screen=transcription-consent&at=dialog`).
  * The share, plugin and invite cases (Dec 10, 2026) use fake data only: the
@@ -47,6 +48,13 @@ const BACKDROP: [string, string][] = [
   ["Rollback", "Each change sits behind its own flag. Turning one off takes a minute and needs no deploy; the release notes name the flag beside each line."],
   ["After the release", "A short write-up on Tuesday: what people opened first, which dialogs they closed without acting, and the three slowest screens."],
 ];
+
+const FEEDBACK_RESULTS: Record<string, { kind: "offline" | "limited" | "failed"; saveFailed?: boolean }> = {
+  "feedback-offline": { kind: "offline" },
+  "feedback-limited": { kind: "limited" },
+  "feedback-failed": { kind: "failed" },
+  "feedback-save-failed": { kind: "failed", saveFailed: true },
+};
 
 export function DialogsFixture({ at }: { at?: string }) {
   const colors = useColors();
@@ -185,6 +193,16 @@ export function DialogsFixture({ at }: { at?: string }) {
           report={{ source: "menu", screen: "/projects/launch-plan", screenshot: Promise.resolve(null), openedAt: 0 }}
           onClose={none}
         />
+      ) : null}
+      {at !== undefined && at in FEEDBACK_RESULTS ? (
+        <FeedbackDialog
+          report={{ source: "menu", screen: "/projects/launch-plan", screenshot: Promise.resolve(null), openedAt: 0 }}
+          onClose={none}
+          startAt={FEEDBACK_RESULTS[at]}
+        />
+      ) : null}
+      {at === "feedback-refused" || at === "feedback-refused-many" ? (
+        <RefusedDialog count={at === "feedback-refused" ? 1 : 3} onDone={none} onSend={none} />
       ) : null}
     </View>
   );

@@ -32,7 +32,16 @@ const SHEET_BELOW = 600;
 
 type Phase = { kind: "editing" } | { kind: "sending" } | SubmitOutcome;
 
-export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClose: () => void }) {
+export function FeedbackDialog({
+  report,
+  onClose,
+  startAt,
+}: {
+  report: OpenReport;
+  onClose: () => void;
+  /** Opens on a result, for the screen fixture (`features/e2e/DialogsFixture.tsx`). */
+  startAt?: { kind: "offline" | "limited" | "failed"; saveFailed?: boolean };
+}) {
   const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
   const sheet = width < SHEET_BELOW;
@@ -45,8 +54,8 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
   const [includeActivity, setIncludeActivity] = useState(true);
   const [includeShot, setIncludeShot] = useState(true);
   const [shot, setShot] = useState<ShotState>({ kind: "taking" });
-  const [phase, setPhase] = useState<Phase>({ kind: "editing" });
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [phase, setPhase] = useState<Phase>(startAt ? { kind: startAt.kind } : { kind: "editing" });
+  const [saveFailed, setSaveFailed] = useState(startAt?.saveFailed === true);
 
   useEffect(() => {
     let live = true;
