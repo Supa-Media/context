@@ -29,6 +29,12 @@ export const RUNNER_BIN = "$HOME/.context-machine/bin";
 /** One paste for the app's Connect screen: install, then pair by full path, since PATH may not have it yet. */
 export const INSTALL_AND_PAIR_COMMAND = `${INSTALL_COMMAND} && ~/.context-machine/bin/${PAIR_COMMAND}`;
 
+/**
+ * One paste for a computer that runs bots: the system service, which pairs too. The one command here with sudo: the
+ * password makes the account that keeps the computer's key where no bot can read it (`apps/machine-runner/README.md`).
+ */
+export const SYSTEM_INSTALL_COMMAND = `${INSTALL_COMMAND.replace(/ sh$/, " sudo sh")} -s -- --service=system`;
+
 export interface InstallLink {
   label: string;
   href: string;

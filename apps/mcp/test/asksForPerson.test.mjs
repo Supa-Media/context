@@ -35,6 +35,7 @@ import { indexPositionLine } from "../src/workspaceStore/positionMail.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { serveAsksList } from "../src/workspaceStore/asks/list.js";
 import { texSitsFor } from "../src/workspaceStore/texAssistant.js";
+import { noCard } from "./cardRead.mjs";
 
 const MAIL = "inbox/mail/direct/pos-1--pos-2.md";
 const NOTE = "0199a000-0000-7000-8000-000000000001";
@@ -75,7 +76,7 @@ async function office({ asks = [[1, "Stall colours"], [2, "Tent"]], power = fals
   const leave = (ask) => serveAsksLeave(store, { helper: "helper", asks: [ask], seen: now(), why: "Yours" }, SEES, { now: now() });
   const check = async (options = {}, hold = {}) => {
     const client = { botsState: async () => null, botsCheck: async (fields) => await serveBotCheck(store, fields, () => true, { now, judge: SEES, ...options }) };
-    const session = { env: {}, objectBots: objectFirstBots({ client, home: "object", scope: "private", names: new Set(), workspaceId: "ws_fake", userId: "acct-ada" }) };
+    const session = { env: {}, treeFacts: noCard, objectBots: objectFirstBots({ client, home: "object", scope: "private", names: new Set(), workspaceId: "ws_fake", userId: "acct-ada" }) };
     return (await botCheckAnswer(session, "helper", null, now(), async () => [{ bot: "helper", name: "Helper" }], hold)).content[0].text;
   };
   return { space, store, body, shown, topics, leave, check, props, owed, file };

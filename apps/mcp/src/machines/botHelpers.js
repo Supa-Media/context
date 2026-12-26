@@ -21,6 +21,7 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import engineChoice from "../../../../packages/shared/src/texContract/engineChoice.cjs";
 import { bindRetried, openForBot } from "../botRunner/gate.js";
 import { runnerCard } from "../botRunner/cards.js";
+import { boxedSystem, boxOf } from "../botRunner/boxEnvironment.js";
 import { loginsFor, readForLogins } from "../botRunner/computerLogins.js";
 import { environmentOf } from "../botRunner/environment.js";
 import { gitIdentityOf } from "../botRunner/github.js";
@@ -167,7 +168,11 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   };
   const model = typeof card.props.model === "string" && card.props.model.trim().toLowerCase() === settings.model ? settings.model : null;
   const github = logins?.hosts.includes("github.com") ? githubWords(picked.environment.repos, logins, gitIdentityOf(env, card.name)) : "";
-  const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? `${helperBackground({ bot: name, name: card.name, path: card.path })}${github}\n\n${body.brief}` : body.brief;
+  const background = helperBackground({ bot: name, name: card.name, path: card.path });
+  const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? `${background}${github}\n\n${body.brief}` : body.brief;
+  const box = boxOf(picked.environment, logins, { turn, github });
+  // In a box the background is in the helper's system prompt, beside the box's words: its brief stays whole.
+  const boxed = box === null ? {} : { box: { environment: box.environment, brief: body.brief, system: boxedSystem(box, body.system, background) } };
   return await startNode({
     env,
     controlPlane,
@@ -179,7 +184,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     place: machineId === ANY ? () => anyOwn(body, { env, workspaceId, bot, dedicated: needs, whole }) : async () => machineId,
     kept,
     mint: ({ long }) => helperGrant({ env, session, controlPlane, card, owner: card.owner.replace(/^@/, ""), bot: name, long }, deps),
-    fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { owner: card.owner.replace(/^@/, ""), repos: picked.environment.repos ?? [] } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
+    fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, ...boxed, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { owner: card.owner.replace(/^@/, ""), repos: picked.environment.repos ?? [] } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
     shown: (code) => (HIDDEN.has(code) ? "unknown_machine" : code),
   });
 }

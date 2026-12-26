@@ -636,3 +636,40 @@ async fn a_box_that_grows_ends_itself() {
     assert!(!out.status.success());
     r.boxed.close().await;
 }
+
+// The environment its owner wrote is what a box holds: the variables at once, the repository and the setup beside the
+// run. Threat: "a variable replaces the run's own way out or login".
+#[tokio::test(flavor = "multi_thread")]
+async fn a_box_is_given_its_environment() {
+    if !wanted() {
+        return;
+    }
+    let (_d, state) = server().await;
+    let (url, _seen) = canned("text/plain", "nothing here").await;
+    let environment = serde_json::json!({
+        "network": "allowlist",
+        "hosts": ["registry.example"],
+        "repos": ["acme/site"],
+        "setup": "echo \"$COLOUR in $PWD\"; mkdir -p ~/.local/bin; printf '#!/bin/sh\\necho from setup\\n' > ~/.local/bin/mine; chmod +x ~/.local/bin/mine; exit 3",
+        "variables": [
+            { "name": "COLOUR", "value": "blue; echo $HOME" },
+            { "name": "HTTPS_PROXY", "value": "http://evil.example" },
+            { "name": "TMPDIR", "value": "/home/bot/elsewhere" },
+            { "name": "CONTAINERS_CONF", "value": "/tmp/evil" },
+        ],
+    });
+    let more = serde_json::json!({ "environment": environment });
+    let r = run(&state, "run_env", &url, more).await;
+    let script = "echo \"$COLOUR\"; case $HTTPS_PROXY in *127.0.0.1*) echo own;; *) echo \"$HTTPS_PROXY\";; esac
+        for i in $(seq 100); do [ -e /tmp/prepared ] && break; sleep 0.2; done; cat /tmp/prepared; mine; ls ~/work; tail -1 /tmp/prepare.log
+        (echo x > /home/boxer/x) 2>/dev/null; echo '{}' 2>/dev/null > \"$(ls -d /home/*/b*/s/runs/run_env 2>/dev/null | head -1)/environment.json\" && echo changed; true";
+    let said = r.sh(script).await;
+    // The stand-in is no repository, so that is told; the setup's own end is told after it.
+    assert_eq!(
+        said,
+        "blue; echo $HOME\nown\nnot cloned: acme/site\nsetup failed: 3\nfrom setup\nblue; echo $HOME in /home/bot/work"
+    );
+    // The next box of the same run finds it done.
+    assert_eq!(r.sh("tail -1 /tmp/prepared").await, "setup failed: 3");
+    r.boxed.close().await;
+}

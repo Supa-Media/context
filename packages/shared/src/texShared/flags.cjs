@@ -66,9 +66,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  */
 const FLAGS = Object.freeze({
   "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. On for staff first; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false, staff: true },
+  "mcp.orient-card-answer": { guarded: true, label: "Check-in reads the bot's card", description: "A bot's check-in is settled by the bot's card, read once in the workspace. On for everyone; set its console row to off to go back to the earlier card lookup.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  "mcp.handover-told-after": { guarded: true, label: "Handover notice kept until shown", description: "A bot is told its ask moved only once an answer has shown it, so a failed or lost check-in shows it next time. On for everyone; set its console row to off to mark it told as soon as it is read.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
   "mcp.orient-check-once": { label: "Check-in looks each thing up once", description: "A bot's check-in looks up each note, the org chart and its projects once in the workspace, instead of again for every ask it lists. Off by default.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "mcp.orient-one-trip-check": { label: "Bot check-in in one trip", description: "A bot's check-in asks the workspace object once: it finds the binding, looks for unread lifecycle sheets and answers, where there were three trips. Off: the three trips.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
-  "mcp.tree-changes": { label: "App asks only for changed files", description: "An open app asks the workspace for the files that changed since it last asked, instead of the whole file list. Off: whole lists, for apps already holding a marker too.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
+  "mcp.tree-changes": { label: "App asks only for changed files", description: "An open app asks the workspace for the files that changed since it last asked, instead of the whole file list. Off: whole lists, for apps already holding a marker too.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mobile.message-alerts": { label: "Phone alerts for new messages", description: "A new message to a person shows on their iPhone, with who wrote it and never what it says. Off by default; the gateway also needs CONTEXT_PHONE_ALERTS on.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "bots.grant-per-run": { guarded: true, label: "A sign-in for each bot run", description: "Each run of a cloud bot gets its own short sign-in to Context, and ending a run ends only its own. Judged for the bot's owner. Off: a bot has one, which its next run replaces and any run's end ends.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
@@ -349,6 +351,31 @@ const FLAGS = Object.freeze({
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
   "tex.group-roster": { guarded: true, label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  // Thin WorkspaceStore search split (SUPA-461): both default off for staged rollout and safe rollback.
+  "search.split-shadow": {
+    guarded: true,
+    label: "SearchStore shadow mode",
+    description: "Runs SearchStore beside WorkspaceStore (trigger outbox, text copy, pull, and authorize parity checks) without answering searches (SUPA-461). Off by default.",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+    defaultOn: false,
+  },
+  "search.split-serve": {
+    guarded: true,
+    label: "SearchStore serves agent and Tex search",
+    description: "Routes agent and Tex exact-text, word and meaning searches through SearchStore with WorkspaceStore as the only access judge (SUPA-461). Off by default until shadow parity holds.",
+    added: "2026-12-25",
+    expires: "2027-01-01",
+    defaultOn: false,
+  },
+  "bots.run-order": {
+    guarded: true,
+    label: "Bot run order",
+    description: "A bot's Setup has a Run order row, where its person picks which model providers back up its main one and in what order, and bot_run has order and order-save (SUPA-359). Off for everyone until its design and QA checks pass.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: false,
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

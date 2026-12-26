@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { canSee, inOwnFolder, ownFolderName, PrivacyOverrides, rulesForMoves, withoutOwnFolder } from "../src/privacy/engine.js";
-import { sha256Hex } from "../src/controlPlane/client.js";
+import { ControlPlaneError, sha256Hex } from "../src/controlPlane/client.js";
 import { openForBot, saveTranscript } from "../src/botRunner/gate.js";
 import { sessionForContext, sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -204,7 +204,7 @@ test("a sender is told a private card stops a bot only where it does", async () 
  * Starts a run of `ledger` from the card at `path`, over a store of its own: `cards` are the notes there, `vis` the
  * tier of the bot's own folder, `kept` what the workspace object answers when the folder is recorded.
  */
-async function startOf(path, { cards = [path], vis = "private", kept = { ok: true }, busy = false } = {}) {
+async function startOf(path, { cards = [path], vis = "private", kept = { ok: true }, busy = false, again = null } = {}) {
   const base = createMemoryStore();
   for (const card of cards) await base.put(card, "---\nholder: Ledger\n---\n\nKeeps the books.\n");
   const seen = { ended: 0, rows: [], opened: [] };
@@ -214,8 +214,13 @@ async function startOf(path, { cards = [path], vis = "private", kept = { ok: tru
   if (busy) store.head = async () => { throw new Error("busy"); };
   store.objectReading = { client: { runFolder: { keep: async (row) => (seen.rows.push(row), kept) } } };
   const run = await openForBot({ workspaceId: "ws_nora", bot: "ledger" }, "nora", { owner: "@nora", bot: "ledger" }, {}, {
-    controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_fake", workspaceId: "ws_nora", expiresAt: 99 } }), botRunEnd: async () => void seen.ended++ },
-    resolve: async (_token, _slug, _cp, _transport, { ownFolder }) => (seen.opened.push(ownFolder), sessionFromPayload(payload(), null, "cat_fake", { ownFolder })),
+    controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_fake", workspaceId: "ws_nora", expiresAt: 99 } }), botRunEnd: async () => void seen.ended++, resolveSession: async () => { throw again; } },
+    resolve: async (_token, _slug, cp, _transport, { ownFolder }) => {
+      seen.opened.push(ownFolder);
+      // As the real one: whatever the control plane fails with, a 401 of its own.
+      if (again !== null && !ownFolder) await cp.resolveSession().catch(() => { throw new Error("401"); });
+      return sessionFromPayload(payload(), null, "cat_fake", { ownFolder });
+    },
     openStore: async () => store,
     attach: () => {},
     findCard: async () => ({ path, mine: true, owner: "@nora", name: "Ledger", props: {} }),
@@ -241,6 +246,10 @@ test("a run started from any other card reads no private folder, and none starts
     const run = await startOf(elsewhere, { cards });
     assert.deepEqual([run.card, run.names, run.rows], [elsewhere, [], []], cards.join());
     assert.deepEqual(run.opened, [true, false], "opened again without the name");
+  }
+  for (const [status, skip] of [[503, "workspace busy"], [401, "no session"]]) {
+    const run = await startOf(elsewhere, { cards: [elsewhere], again: new ControlPlaneError(`status ${status}`, status) });
+    assert.deepEqual([run.skip, run.ended, run.opened], [skip, 1, [true, false]], `opened again, answered ${status}`);
   }
 });
 

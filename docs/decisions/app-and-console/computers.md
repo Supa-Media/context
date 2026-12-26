@@ -22,7 +22,7 @@ computer, and the gateway starts no bot on one (`notOn`), so a card written by h
 **A side panel of its own, on the right rail** (Seyi, 2026-12-24: "do option A", after
 rejecting a page in the notes and a tile in mail). Below the rule, so it opens beside the
 page ([rail-pages-and-panels](./rail-pages-and-panels.md)). It lists the computers of the
-person's own workspace, says what each is doing in a sentence, and asks **one question**
+workspace that is open, or of the person's own where they can't add one, says what each is doing in a sentence, and asks **one question**
 per computer, never a page of settings (Seyi: "super simple, easy to use and not
 intimidating"):
 
@@ -55,6 +55,12 @@ differently, each on purpose:
 - **The phone has no Computers panel.** The side panel does not exist under 880 wide, so
   there is nothing to open it in. A bot's card on a phone still says where it runs, and
   its Computer list leaves out "Open Computers" there.
+
+**The panel follows the open workspace** (SUPA-316, 2026-12-25). It always used the personal one, so a code typed with a
+shared workspace open still added the computer to the personal one, where the shared workspace's bots can't use it. An
+owner or editor of an open shared workspace now sees and adds that workspace's computers, and the panel says so before
+the yes. The Mac app's switch and "All settings" are left out there: both are the personal workspace's. Put it back and
+`texChatTab.test.ts` fails.
 
 ## Settings on a machine
 
@@ -209,7 +215,8 @@ nowhere else:
 
 What holds it:
 
-- **Only that computer's own owner may say so, in the app.** No bot, no Tex action, no pairing, and nothing a runner
+- **Only that computer's own owner may say so, in the app** (the Computers panel, "Kept just for bots?", asked once
+  "Whose bots?" is "Only mine"). No bot, no Tex action, no pairing, and nothing a runner
   reports about itself. The workspace's owner can't either.
 - **Only for that owner's own bots, matched by user id.** `dedicated` stands only while `bots` is `mine` and no chat lets
   anybody else in. Lending the computer turns it off, and it does not come on again by itself.

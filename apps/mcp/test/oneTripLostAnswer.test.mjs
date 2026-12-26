@@ -2,145 +2,9 @@
 // and what the one trip passes on: Bug Basher's review of context#1610 (2026-12-24), conditions A and B. Fake values only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import mail from "../../../packages/shared/src/mail.cjs";
-import { botCheckAnswer } from "../src/orient/botCheck.js";
-import { objectFirstBots } from "../src/store/objectBots.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
-import { WorkspaceStore } from "../src/workspaceStore.js";
 import { TRY_KEPT_MS, checkTry } from "../src/workspaceStore/checkTries.js";
-import { commentPings } from "../src/workspaceStore/commentPings.js";
-import { indexPositionLine } from "../src/workspaceStore/positionMail.js";
-
-let durableSqlite = null;
-try {
-  await import("node:sqlite");
-  ({ durableSqlite } = await import("./durableSqlite.mjs"));
-} catch {
-  durableSqlite = null;
-}
-const skip = durableSqlite === null ? "node:sqlite is not in this Node" : false;
-
-const ENV = { CONTEXT_MAIL_ROWS: "on", CONTEXT_UNIFIED_INBOX: "on", CONTEXT_ORG_CORE: "on", CONTEXT_POSITION_ACTOR_LINKS: "on", CONTEXT_POSITION_NUMBERS: "on" };
-const card = (bot, lines = "", owner = "@ada") => `---\nholder: ${bot}\nkind: agent\nbot: ${bot}\nbelongs_to: "${owner}"\n${lines}\n---\n# ${bot}`;
-const FORGE = "bots/ada/forge/about.md";
-const CHAT = "inbox/mail/direct/pos-3--pos-2.md";
-let worlds = 0;
-
-/** Ada's workspace: her assistant Forge (pos-2) and Anvil (pos-3), with `cards` in place of or beside Forge's card. */
-async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
-  const WS = `ws_lost_answer_${(worlds += 1)}`;
-  const { sql: plain, transact } = durableSqlite();
-  let statements = 0;
-  const sql = { exec: (query, ...binds) => ((statements += 1), plain.exec(query, ...binds)) };
-  const state = {
-    id: { toString: () => WS },
-    storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
-    waitUntil: (promise) => promise?.catch?.(() => {}),
-    getWebSockets: () => [],
-    acceptWebSocket() {},
-    setWebSocketAutoResponse() {},
-  };
-  const object = new WorkspaceStore(state, ENV);
-  const raw = object.ready();
-  raw.rows.pinWorkspace(WS);
-  raw.rows.setHome("object");
-  raw.rows.setEncryption("none");
-  raw.rows.markBackfilled(1);
-  raw.rows.putRules({ etag: "m.1", accessVersion: 1, folders: ["areas", "organization", "inbox", "bots"].map((prefix) => ({ prefix, visibility: "team" })), notes: [] }, "member");
-  const folders = new Set();
-  const ids = new Map();
-  let at = 1;
-  const put = async (path, body) => {
-    path.split("/").slice(0, -1).forEach((_, index, parts) => {
-      const folder = parts.slice(0, index + 1).join("/");
-      if (!folders.has(folder)) raw.rows.put([{ id: `folder-${folders.add(folder).size}`, path: folder, kind: "folder", at: 1 }]);
-    });
-    if (!ids.has(path)) ids.set(path, `0199a000-0000-7000-8000-${String(ids.size + 1).padStart(12, "0")}`);
-    const noteId = ids.get(path);
-    const storageKey = `notes/${noteId}.md`;
-    const row = { id: `row-${noteId}`, path, noteId, storageKey, size: body.length, kind: "file" };
-    raw.rows.put([{ ...row, etag: "x", at: ++at }]);
-    const { etag } = await raw.objects.put(storageKey, body);
-    raw.rows.put([{ ...row, etag, at: ++at }]);
-    return noteId;
-  };
-  await put("areas/people/ada.md", '---\nkind: person\nhandle: "@ada"\ndelegate: forge\n---\n# Ada');
-  await put("organization/positions/lead/about.md", "---\nkind: human\nactor: acct-ada\npos: pos-1\ntitle: Lead\n---\n# Lead");
-  for (const [bot, pos] of [["forge", 2], ["anvil", 3]]) await put(`organization/positions/seat-of-${bot}/about.md`, `---\nkind: bot\nactor: ${bot}\npos: pos-${pos}\nreports_to: pos-1\ntitle: Seat of ${bot}\n---\n# Seat`);
-  for (const [path, body] of Object.entries({ "bots/ada/anvil/about.md": card("Anvil"), ...cards })) await put(path, body);
-  commentPings(raw.sql).learn("@ada", "acct-ada");
-  let clock = Date.now() - 3_600_000;
-  /** Anvil's ask of the holder of `to`. */
-  const ask = async (to, path) => {
-    const made = mail.appendMail("# Mail\n", { from: "anvil", to: `role:${to}`, at: new Date((clock += 60_000)).toISOString(), mailKind: "ask", text: "[topic: Paint] Which blue?" });
-    let text = "# Mail\n";
-    for (const change of made.changes) text = text.slice(0, change.from) + change.insert + text.slice(change.to);
-    const noteId = await put(path, text);
-    for (const line of mail.parseMail(text).events) indexPositionLine(raw.sql, raw.areaRoutines.bots, noteId, line, { orgCore: { hold: [] }, path });
-  };
-  const ops = [];
-  const bodies = [];
-  /** What the wire does to the one trip: "answer" loses it once the object has recorded it, "call" before it gets there. */
-  let lose = null;
-  const client = workspaceClient(
-    {
-      WORKSPACE_STORE: {
-        idFromName: (name) => name,
-        get: () => ({
-          async fetch(request) {
-            const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call")));
-            ops.push(op);
-            if (op.startsWith("ws.bots.check")) bodies.push(await request.clone().json());
-            if (op === "ws.bots.checkin" && lose === "call") throw new Error("Network connection lost.");
-            const answer = await object.fetch(request);
-            if (op === "ws.bots.checkin" && lose === "answer") throw new Error("Network connection lost.");
-            return answer;
-          },
-        }),
-      },
-    },
-    WS,
-  );
-  const reading = { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: "acct-ada" };
-  /** One request from Ada's connection, as `botCheckAnswer` answers it; `full` stands for the full orient. */
-  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null } = {}) => {
-    const took = [];
-    ops.length = 0;
-    statements = 0;
-    bodies.length = 0;
-    lose = lost;
-    const store = {
-      ...(oneTrip ? { orientOneTripCheck: true } : {}),
-      ...(held ? { orientHeldBinding: true } : {}),
-      ...(cut ? { orientCheckOnce: true } : {}),
-      phase: Object.assign((_name, run) => run(), { took: timer ?? ((name, ms) => Number.isFinite(ms) && took.push(name)) }),
-      actor: { name: "@ada", formerNames, workspaceId: WS, grantId: "g1", clientId },
-      objectReading: reading,
-      objectBots: objectFirstBots({ ...reading, log: () => {} }),
-      treeFacts: async (request) => await client.facts({ ...request, scope: "team", groups: [], audience: "member" }),
-    };
-    const result = await botCheckAnswer(store, asked, async (since) => ({ content: [{ type: "text", text: `FULL ORIENT since ${since === null ? "never" : "before"}` }] }), Date.now(), undefined, hold);
-    lose = null;
-    return { text: result.content[0].text.replace(/cursor: "\d+"/, "cursor"), isError: result.isError === true, ops: [...ops], bodies: [...bodies], took, statements };
-  };
-  const handOver = (note = CHAT, thread = "t_paint") =>
-    raw.sql.exec("INSERT INTO ws_bot_handovers (sender, from_bot, to_bot, note, note_key, thread, why, at) VALUES ('forge', 'anvil', 'quill', ?, ?, ?, 'offline', ?)", note, note, thread, Date.now());
-  const bind = (bot, name) => client.mail.bind({ grantId: "g1", bot, name });
-  const checks = () => raw.areaRoutines.inbox.checks().map((each) => each.bot);
-  return { raw, client, checkIn, handOver, bind, ask, checks };
-}
-
-/** Forge, bound, past its first check-in and past the one that tells it its seat is new. */
-async function settled(options) {
-  const w = await world(options);
-  await w.bind("forge", "Forge");
-  assert.match((await w.checkIn()).text, /^FULL ORIENT since never/);
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  await w.checkIn();
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.match((await w.checkIn()).text, /^Nothing new/);
-  return w;
-}
+import { CHAT, FORGE, card, durableSqlite, settled, skip, world } from "./checkInWorld.mjs";
 
 test("a handover notice is told on the second try when the first answer is lost, and only then", { skip }, async () => {
   const w = await settled();
@@ -239,15 +103,16 @@ test("a card kept under a former username refuses the bot in one trip too", { sk
   }
 });
 
-test("where two bots on the connection share a name the object does not guess", { skip }, async () => {
+test("where two bots on the connection share a name the object gives the gateway's answer", { skip }, async () => {
   // Neither card is Ada's own, so only every card read together says which one "Forge" is.
   const w = await world({ cards: { "bots/ben/forge/about.md": card("Forge", "mail_name: forge-ben", "@ben") } });
   await w.bind("forge", "Forge");
   await w.bind("forge-ben", "Forge");
-  assert.deepEqual(await w.client.botsCheckIn({ asked: "Forge", grantId: "g1", names: ["@ada"], scope: "team" }), { served: true });
-  assert.deepEqual(w.checks(), []);
-  const fallen = await w.checkIn();
-  assert.ok(fallen.ops.includes("ws.mail.bound") && fallen.ops.includes("ws.bots.check"), "the gateway settles it, by its own rule");
+  await w.checkIn({ oneTrip: false });
+  assert.deepEqual(w.checks(), ["forge-ben"]);
+  const answer = await w.client.botsCheckIn({ asked: "Forge", grantId: "g1", names: ["@ada"], scope: "team" });
+  assert.equal(answer.bot, "forge-ben");
+  assert.deepEqual(w.checks(), ["forge-ben"]);
 });
 
 test("the cursor, the work list and the reader's clearance reach the check", { skip }, async () => {

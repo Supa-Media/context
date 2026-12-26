@@ -7,7 +7,8 @@
  *   withLooks(store, reader, asks) puts `looked: null | { by, name, at, why }` on each ask
  *
  * - Only this act leaves an ask. Listing or reading asks marks nothing, so a look always means somebody said so.
- * - A look stands until something newer is said in the ask's thread, or the ask is asked again; then `looked` is null
+ * - A look stands until something newer is said in the ask's thread, or the ask is asked again; an acknowledgement
+ *   (`ack`), such as Tex telling the asker it passed the ask on, says nothing new. Then `looked` is null
  *   and the ask reads as not looked at. `seen` is when the list was read: a line that came after it answers `newer`, so
  *   words the assistant never saw are never called looked at.
  * - Whoever can open an ask's note may leave it, as they may edit the note. Missing and hidden asks answer alike. A bot
@@ -57,15 +58,19 @@ function lastComment(store, row) {
   }
 }
 
-/** An open ask as it stands: its note, when it was asked, when something was last said, and who asked; or null. */
+/**
+ * An open ask as it stands: its note, when it was asked, when something was last said (`saidAt`), and who asked; or null.
+ * `lastAt` is a mail thread's newest line of any kind, an acknowledgement too.
+ */
 function askNow(store, ask, now) {
   const { sql } = store;
   const thread = (id) => all(sql.exec(`SELECT note_id, state, waiting_on, since, closes_at, last_at, last_from, closed_by, reason, archived FROM ${T.threads} WHERE id = ?`, id))[0] ?? null;
+  const said = (id, row) => all(sql.exec(`SELECT MAX(at) AS at FROM ${T.messages} WHERE thread = ? AND kind <> 'ack'`, id))[0]?.at ?? row?.last_at ?? null;
   const waiting = WAITING.exec(ask);
   if (waiting) {
     const row = thread(waiting[1]);
     if (row === null || row.archived !== null || standing(row, now).state !== "waiting") return null;
-    return { noteId: row.note_id, askedAt: row.since, saidAt: row.last_at, asker: row.last_from };
+    return { noteId: row.note_id, askedAt: row.since, saidAt: said(waiting[1], row), lastAt: row.last_at, asker: row.last_from };
   }
   const ref = OBLIGATION.exec(ask);
   const row = ref && all(sql.exec("SELECT * FROM ws_obligations WHERE rowid = ? AND receipt IS NULL", Number(ref[1])))[0];
@@ -73,13 +78,14 @@ function askNow(store, ask, now) {
   // Reopened is asked again: a look from before the close no longer stands (`reopened_at`, set by the reopen).
   const askedAt = Math.max(row.opened_at, Number(row.reopened_at ?? 0));
   if (row.source !== "mail") return { noteId: row.note_id, askedAt, saidAt: lastComment(store, row), asker: null };
-  const said = thread(`${row.note_id}:${row.thread}`);
-  const asker = all(sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? said?.last_from ?? null;
-  return { noteId: row.note_id, askedAt, saidAt: said?.last_at ?? null, asker };
+  const id = `${row.note_id}:${row.thread}`;
+  const held = thread(id);
+  const asker = all(sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? held?.last_from ?? null;
+  return { noteId: row.note_id, askedAt, saidAt: said(id, held), lastAt: held?.last_at ?? null, asker };
 }
 
 /** Whether a look is of the ask as it stands now: a new message, or asking again, ends it. */
-const standsAs = (look, now) => now !== null && now.askedAt === look.asked_at && now.saidAt === look.said_at;
+const standsAs = (look, now) => now !== null && now.askedAt === look.asked_at && (now.saidAt ?? 0) <= (look.said_at ?? 0);
 
 /**
  * `looked` on each of a page's asks but its reviews. `reader` is whoever the answer is for (`mailReader`), who names the
@@ -164,7 +170,7 @@ export function serveAsksLeave(store, fields, judge, { now = Date.now() } = {}) 
     const row = stands === null ? null : store.rows.byNoteId(stands.noteId);
     if (row === null || row === undefined || !judge.sees(row)) return "not_found";
     if (reader.person === null && reader.isMe(stands.asker)) return "own";
-    if (Math.max(stands.askedAt ?? 0, stands.saidAt ?? 0) > seen) return "newer";
+    if (Math.max(stands.askedAt ?? 0, stands.saidAt ?? 0, stands.lastAt ?? 0) > seen) return "newer";
     store.sql.exec(
       "INSERT INTO ws_ask_looks (ask, asked_at, said_at, by, app, at, why) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ask) DO UPDATE SET asked_at = excluded.asked_at, said_at = excluded.said_at, by = excluded.by, app = excluded.app, at = excluded.at, why = excluded.why",
       ask, stands.askedAt, stands.saidAt, by, reader.person !== null && text(fields.app) ? fields.app : null, now, why,

@@ -46,7 +46,11 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ slug: "nora", note: mockHere().split("/").slice(3).map(decodeURIComponent) }),
   usePathname: () => mockHere(),
   useRouter: () => mockRouter,
-  useNavigation: () => ({ setParams: () => {} }),
+  useNavigation: () => ({
+    setParams: () => {},
+    // The same screen at a corrected address (SUPA-439).
+    replaceParams: ({ slug, note }: { slug: string; note: string[] }) => mockRouter.replace(`/console/${[slug, ...note].join("/")}`),
+  }),
 }));
 jest.mock("../features/flags/useFlag", () => ({
   ...(jest.requireActual("../features/flags/useFlag") as object),

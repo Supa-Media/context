@@ -40,6 +40,8 @@ const LOOKED_UP = 500;
 /** Paths walked at a time. */
 const WALK_FIRST = 256;
 const WALK_MAX = 2_048;
+/** Judged paths a grep keeps before it starts again: each is asked about once, or a few times where notes change. */
+const JUDGED_KEPT = 1_000;
 /** Work done before other requests are let in, each kind as a share of one turn: `grepHere.js` `GREP_SLICE_NOTES`, `GREP_SLICE_BYTES` and `GREP_JUDGE_ROWS`, and rows of the index. */
 const TURN = { notes: 25, bytes: 256 * 1024, judged: 250, walked: 4_096, offered: 16_384 };
 
@@ -81,7 +83,7 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
      * One page of the matches one reader may see, in path order, or `null` where the index cannot answer: too far
      * behind, or the rules changed. `cursor` is the path to go on after.
      *
-     * @param {{plan: {match: string, crosses: boolean}, matcher: object, judge: object, folder: string, exact?: string|null, glob?: ((path: string) => boolean)|null, archive?: boolean, cursor?: string|null, limit: number, maxBytes: number, maxLines: number, yieldTo?: () => Promise<void>}} ask
+     * @param {{plan: {match: string, crosses: boolean}, matcher: object, judge: object, folder: string, exact?: string|null, glob?: ((path: string) => boolean)|null, archive?: boolean, cursor?: string|null, limit: number, maxBytes: number, maxLines: number, bounded?: boolean, yieldTo?: () => Promise<void>}} ask
      */
     async grep(ask) {
       const run = { changed: new Map(), numbers: new Set() };
@@ -94,7 +96,7 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
     },
   };
 
-  async function onePage({ plan, matcher, judge, folder, exact = null, glob = null, archive = isArchived(`${folder}/x`), cursor = null, limit, maxBytes, maxLines, yieldTo = async () => {} }, run) {
+  async function onePage({ plan, matcher, judge, folder, exact = null, glob = null, archive = isArchived(`${folder}/x`), cursor = null, limit, maxBytes, maxLines, bounded = true, yieldTo = async () => {} }, run) {
     const held = rows.rules("member");
     const guest = rows.rules("guest");
     if (held === null || judge.clearance === null) return null;
@@ -118,6 +120,7 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
       let sees = judged.get(path);
       if (sees === undefined) {
         spent += 1 / TURN.judged;
+        if (bounded && judged.size >= JUDGED_KEPT) judged.clear();
         judged.set(path, (sees = judge.sees({ path })));
       }
       return sees;
@@ -134,8 +137,15 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
       tally.lines -= taken.get(rowId)?.lines.length ?? 0;
       taken.delete(rowId);
     };
-    /** Read one note and keep its matches: whole, or only the parts in `slots`. */
-    const read = (rowId, note, slots = null) => {
+    /**
+     * Read one note and keep its matches: whole, or only the parts in `slots`. One with none is forgotten, or a grep of a
+     * large folder would keep every note in it: `sync` reads it again if it changes, and then keeps it (`changed`).
+     */
+    const read = (rowId, note, slots = null, changed = false) => {
+      readOne(rowId, note, slots);
+      if (bounded && !changed && taken.get(rowId).lines.length === 0 && !taken.get(rowId).encrypted) taken.delete(rowId);
+    };
+    const readOne = (rowId, note, slots) => {
       const bytes = bytesAt(note.key, note.tex);
       tally.read += 1;
       tally.bytes += bytes?.byteLength ?? 0;
@@ -184,7 +194,7 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
       }
       started = true;
       waiting.sort(byPath);
-      for (const note of now) read(note.rowId, note);
+      for (const note of now) read(note.rowId, note, null, true);
       return true;
     };
     const turn = async () => {
@@ -202,7 +212,7 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
     const start = cursor !== null && compareKeys(cursor, bounds.from) >= 0 ? [cursor, Number.MAX_SAFE_INTEGER] : [bounds.from, -1];
     const listed = (tbl, most) => all(sql.exec(`SELECT id, path, size FROM ws_grep_notes INDEXED BY ws_grep_notes_walk WHERE tbl = ? AND (path, id) > (?, ?)${bounds.end} ORDER BY path, id LIMIT ?`, tbl, ...start, ...bounds.to, most));
 
-    /** The notes offered, by number, with the slots of their parts; `null` for every note there is. */
+    /** The notes offered, by number, with the slots of their parts (a lone one as itself); `null` for every note there is. */
     const offered = plan.match === "" ? null : new Map();
     const few = [];
     const asked = [];
@@ -227,7 +237,8 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
             from = Math.max(from, part + 1);
             if (only !== null && !only.has(id)) continue;
             const slots = offered.get(id);
-            if (slots === undefined) offered.set(id, [part % PARTS_PER_NOTE]);
+            if (slots === undefined) offered.set(id, bounded ? part % PARTS_PER_NOTE : [part % PARTS_PER_NOTE]);
+            else if (typeof slots === "number") offered.set(id, [slots, part % PARTS_PER_NOTE]);
             else slots.push(part % PARTS_PER_NOTE);
           }
           if (parts.length < most) break;
@@ -299,13 +310,16 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
         more = true;
         break;
       }
-      if (fresh !== null) read(fresh.rowId, fresh);
+      if (fresh !== null) read(fresh.rowId, fresh, null, true);
       else {
         const note = all(sql.exec("SELECT row_id, path, key, tex, etag, form, parts FROM ws_grep_notes WHERE id = ?", id))[0];
         // A note with no parts is taken where those are walked: an encrypted one counted and never read, any other read.
         const form = Number(note.form);
         if (next.partless) form === ENCRYPTED ? take(note.row_id, note, [], true) : read(note.row_id, note);
-        else if (form < ENCRYPTED) read(note.row_id, note, offered?.get(Number(id)) ?? null);
+        else if (form < ENCRYPTED) {
+          const slots = offered?.get(Number(id)) ?? null;
+          read(note.row_id, note, typeof slots === "number" ? [slots] : slots);
+        }
       }
       last = path;
     }
