@@ -10,7 +10,9 @@ including how a lost answer was asked for again.
 
 ## The bot's card settles a check-in
 
-Built 2026-12-24 (SUPA-365), behind the flag `mcp.orient-card-answer`, on for everyone and kept only to turn it off.
+Built 2026-12-24 (SUPA-365). It shipped behind `mcp.orient-card-answer`; that switch and the lookup it went back to
+were removed (SUPA-483), so the way back is a revert. `orient` over MCP is handed no flags (SUPA-468), so until the
+switch was removed, MCP connections were still answered by the older lookup.
 
 Which bot a check-in is for is one ask of the workspace object (`botCard`, `workspaceStore/botCardFacts.js`), because the
 object holds every card. A check-in and `orient { for }` use its answer, and it makes no more calls.

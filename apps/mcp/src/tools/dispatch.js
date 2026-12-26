@@ -201,12 +201,7 @@ export async function callTool(name, args, store, scope, options = {}) {
       oriented = Object.create(oriented);
       oriented.orientHeldBinding = true;
     }
-    // On for everyone; only its rollback is marked, so a store nobody marked is judged the new way (`orient/boundAs.js`).
-    if (name === "orient" && !flagOn(options.session, "mcp.orient-card-answer")) {
-      oriented = Object.create(oriented);
-      oriented.orientCardAnswerOff = true;
-    }
-    // On for everyone too: off, a check-in marks a handover notice told as it reads it, shown or not (SUPA-380).
+    // On for everyone: off, a check-in marks a handover notice told as it reads it, shown or not (SUPA-380).
     // `noticeFlags` is the caller's session (`session.js`). `orient` is handed no `options.session` from there, so
     // the other flags read here are off over MCP; passing this one alone leaves them as they are.
     if (name === "orient" && !flagOn(options.noticeFlags ?? options.session, "mcp.handover-told-after")) {

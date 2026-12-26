@@ -228,24 +228,13 @@ test("orient's overview and a bot's check-in never list the whole tree with mcp.
   }
 });
 
-// SUPA-365: the bot's card is settled in one call, and a check-in makes no more calls than it did. Sabotage: have
-// `tools/dispatch.js` mark `orientCardAnswerOff` always → fails; ask the object twice in `orient/boundAs.js` → fails.
-test("a check-in with mcp.orient-card-answer on makes no more object calls, and says the same", async (t) => {
+// SUPA-365: the bot's card is settled in one call. Sabotage: ask the object twice in `orient/boundAs.js` → fails.
+test("a check-in asks the workspace object about the bot's card once", async (t) => {
   t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Unexpected external fetch");
   });
-  const total = ({ byOp }) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
-  const plain = (text) => text.replace(/cursor: "\d+"/, "cursor").replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "");
-  for (const others of [[], ["mcp.orient-parallel-binding"]]) {
-    const off = await fixture(0, others);
-    const on = await fixture(0, [...others, "mcp.orient-card-answer"]);
-    for (const args of [{ for: "Grok Bot", check: true }, { for: "Grok Bot", check: true }, { for: "Grok Bot", check: true, work: true }, { for: "Grok Bot" }]) {
-      const before = await off("orient", args);
-      const after = await on("orient", args);
-      assert.ok(total(after) <= total(before), `${total(before)} → ${total(after)}: ${JSON.stringify(after.byOp)}`);
-      assert.equal(before.byOp["ws.facts:botCard"], undefined);
-      assert.equal(after.byOp["ws.facts:botCard"], 1);
-      if (!args.work) assert.equal(plain(after.text), plain(before.text));
-    }
+  const orient = await fixture(0);
+  for (const args of [{ for: "Grok Bot", check: true }, { for: "Grok Bot", check: true, work: true }, { for: "Grok Bot" }]) {
+    assert.equal((await orient("orient", args)).byOp["ws.facts:botCard"], 1);
   }
 });
