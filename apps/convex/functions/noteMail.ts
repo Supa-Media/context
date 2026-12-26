@@ -38,6 +38,8 @@ const ROSTER_NAMES: ReadonlySet<string> = new Set(MAIL_ROSTER_NAMES);
 const TEX_NAME = "tex";
 /** The most Tex-in-mail runs one mailbox may ask for in an hour: two agents answering each other stop here. */
 export const MAX_TEX_MAIL_RUNS_PER_HOUR = 100;
+/** How many of its person's lines a Tex mailbox remembers; a run reads at most ten. */
+const MAX_OWNER_LINES = 50;
 const HOUR_MS = 60 * 60 * 1000;
 /** The name a group chat's Tex has in mail, as its mailbox row is kept under (`chatSeatMailbox`). */
 const CHAT_MAIL_NAME = "tex-group-chats";
@@ -70,6 +72,7 @@ const mailboxView = v.object({
   readThrough: v.union(v.string(), v.null()),
   /** A seat's mailbox (`seatAsk`): only a seat run's bounded token answers on it (`/tex/mail-run`). */
   seat: v.optional(v.literal(true)),
+  ownerLines: v.optional(v.array(v.string())),
 });
 
 function view(row: Doc<"noteMailboxes">) {
@@ -80,6 +83,7 @@ function view(row: Doc<"noteMailboxes">) {
     name: row.name,
     readThrough: row.readThrough ?? null,
     ...(row.seat === true ? { seat: true as const } : {}),
+    ...(row.ownerLines === undefined ? {} : { ownerLines: row.ownerLines }),
   };
 }
 
@@ -602,6 +606,8 @@ export const askTexMail = internalMutation({
         asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.string(), attempt: v.optional(v.number()) })),
       }),
     ),
+    /** A digest of the line just sent, so the run can tell its person's lines from anyone else's. */
+    line: v.optional(v.string()),
   },
   returns: v.union(v.null(), v.object({ owner: v.id("workspaces"), mailboxId: v.optional(v.string()) })),
   handler: async (ctx, args) => {
@@ -624,6 +630,11 @@ export const askTexMail = internalMutation({
     // started it, never more). Reaching the note is not enough: a run woken here acts on its owner's whole connection,
     // so any other member who could write the note could otherwise read the owner's private notes through it.
     if (live.grant.userId !== grant.userId) return null;
+    // Noted before the run limits: a line that waits for a later run is still its person's.
+    if (args.line !== undefined && /^[0-9a-f]{64}$/.test(args.line)) {
+      const earlier = (row.ownerLines ?? []).filter((line) => line !== args.line);
+      await ctx.db.patch(row._id, { ownerLines: [...earlier, args.line].slice(-MAX_OWNER_LINES) });
+    }
     const now = Date.now();
     const runs = await ctx.db
       .query("texMailRuns")

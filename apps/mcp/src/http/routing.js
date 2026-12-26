@@ -82,7 +82,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
       deliver: (line) =>
         deliverMail(env, {
           jobMailboxes,
-          askTex: (path, mailboxId) => controlPlane.askTexMail(session.accessToken, session.workspaceId, path, mailboxId),
+          askTex: (path, mailboxId, line) => controlPlane.askTexMail(session.accessToken, session.workspaceId, path, mailboxId, line),
           askChat: (path, mailboxId) => controlPlane.askChatMail(session.accessToken, session.workspaceId, path, mailboxId),
         }, line),
       // The person's own Tex as the seat for an agent of theirs that holds none (`docs/decisions/note-mail.md`).

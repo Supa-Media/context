@@ -25,6 +25,12 @@ export const noteMailTables = {
     /** The time (ISO) of the newest message this mailbox has read. */
     readThrough: v.optional(v.string()),
     /**
+     * On a person's own Tex's mailbox: a digest of each line its person sent it (`apps/mcp/src/mail/lineKey.js`), noted
+     * by `askTexMail` from their own token, newest last. A mail run takes its request from these lines only. Never a
+     * word of them.
+     */
+    ownerLines: v.optional(v.array(v.string())),
+    /**
      * The Tex background job whose turn joined this mailbox, when it joined from one. The gateway looks mailboxes up
      * by this to deliver new mail to that job at once. An id the job presents, `[A-Za-z0-9_-]{8,64}`, never a credential.
      */
