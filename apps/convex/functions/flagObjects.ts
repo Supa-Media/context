@@ -117,14 +117,16 @@ export const switchedPeople = internalQuery({
 
 /**
  * Walk every switched person and push where the set moved (`onlyIfMoved`), or push everyone (`all`, when a flag
- * goes to or from everyone). Pages schedule the next; safe to repeat.
+ * goes to or from everyone). Pages schedule the next; safe to repeat. `chain: false` leaves the next page to the
+ * caller, so the check-in off switch (`scripts/check-in-flags-off.mjs`) can walk every page and count what is left.
+ * `skipped` is a person with no personal workspace, who has no set to write.
  */
 export const reconcile = internalAction({
-  args: { after: v.optional(v.union(v.string(), v.null())), all: v.optional(v.boolean()) },
-  returns: v.object({ pushed: v.number(), same: v.number(), failed: v.number(), next: v.union(v.string(), v.null()) }),
-  handler: async (ctx, { after = null, all = false }): Promise<{ pushed: number; same: number; failed: number; next: string | null }> => {
+  args: { after: v.optional(v.union(v.string(), v.null())), all: v.optional(v.boolean()), chain: v.optional(v.boolean()) },
+  returns: v.object({ pushed: v.number(), same: v.number(), failed: v.number(), skipped: v.number(), next: v.union(v.string(), v.null()) }),
+  handler: async (ctx, { after = null, all = false, chain = true }): Promise<{ pushed: number; same: number; failed: number; skipped: number; next: string | null }> => {
     const { userIds, next }: { userIds: Id<"users">[]; next: string | null } = await ctx.runQuery(internal.functions.flagObjects.switchedPeople, { after, limit: PUSH_BATCH });
-    let pushed = 0, same = 0, failed = 0;
+    let pushed = 0, same = 0, failed = 0, skipped = 0;
     for (const userId of userIds) {
       try {
         const result = await pushPersonFlags(ctx, userId, !all);
@@ -132,11 +134,12 @@ export const reconcile = internalAction({
         else if (result === "same") same += 1;
         // No gateway address, or a later write kept: this set isn't in their object, which is not "nothing to write".
         else if (result === "unwritten") failed += 1;
+        else skipped += 1;
       } catch {
         failed += 1;
       }
     }
-    if (next !== null) await ctx.scheduler.runAfter(0, internal.functions.flagObjects.reconcile, { after: next, all });
-    return { pushed, same, failed, next };
+    if (next !== null && chain) await ctx.scheduler.runAfter(0, internal.functions.flagObjects.reconcile, { after: next, all });
+    return { pushed, same, failed, skipped, next };
   },
 });

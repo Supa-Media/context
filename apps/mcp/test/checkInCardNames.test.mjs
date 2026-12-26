@@ -37,7 +37,7 @@ test("a folder that names no owner follows the same order as a name", { skip }, 
   // The one call that fixes it names the bot, not its folder.
   for (const asked of ["bots/forge", "bots/ada/forge", "bots/ada/forge/about.md"]) {
     const w = await world({ cards: { [HOME]: card("Forge", NEW_NAME) } });
-    assert.match((await w.checkIn("check", { asked })).text, /setup_bot: "forge" }/, asked);
+    assert.match((await w.checkIn("trips", { asked })).text, /setup_bot: "forge" }/, asked);
   }
 });
 
