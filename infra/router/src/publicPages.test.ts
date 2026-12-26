@@ -13,6 +13,7 @@ import { injectHomeHead, homeDocumentResponse } from "./homeSite";
 import { HOME_DESCRIPTION, HOME_TITLE } from "./preview/meta";
 import { MCP_ENDPOINT } from "./agentFront";
 import {
+  FAQ_ENTRIES,
   MCP_PAGE_DESCRIPTION,
   MCP_PAGE_MARKDOWN,
   MCP_PAGE_TITLE,
@@ -88,6 +89,7 @@ describe("/sitemap.xml", () => {
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",
         "https://context.lc/guides",
+        "https://context.lc/faq",
         "https://context.lc/writing",
         "https://context.lc/guides/claude-code",
         "https://context.lc/guides/claude-code.md",
@@ -167,6 +169,7 @@ describe("/llms.txt", () => {
       [
         "https://context.lc/agents",
         "https://context.lc/agents.md",
+        "https://context.lc/faq",
         "https://context.lc/claude",
         "https://context.lc/claude.md",
         "https://context.lc/grokbot",
@@ -537,5 +540,26 @@ describe("the app shell's head on /", () => {
     const { readFileSync } = await import("node:fs");
     const shell = readFileSync(new URL("../../../apps/mobile/public/index.html", import.meta.url), "utf8");
     expect(shell).toContain(`content="${HOME_DESCRIPTION}"`);
+  });
+});
+
+
+describe("/faq", () => {
+  it("serves the approved answers and matching FAQ structured data", async () => {
+    const response = await get("https://context.lc/faq", BROWSER);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    const data = jsonLd(html);
+    expect(data["@context"]).toBe("https://schema.org");
+    expect(data["@type"]).toBe("FAQPage");
+    const questions = data.mainEntity as { name: string; acceptedAnswer: { text: string } }[];
+    expect(questions).toHaveLength(12);
+    for (const [index, entry] of FAQ_ENTRIES.entries()) {
+      expect(questions[index]).toMatchObject({ name: entry.question, acceptedAnswer: { text: entry.answer } });
+      expect(html).toContain(entry.question);
+      expect(html).toContain(entry.answer.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;"));
+    }
+    expect(renderGuidesIndexHtml()).toContain('href="https://context.lc/faq"');
+    expect(LLMS_TEXT).toContain("https://context.lc/faq");
   });
 });
