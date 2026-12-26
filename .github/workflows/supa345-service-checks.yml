@@ -105,7 +105,7 @@ jobs:
             local dir="$OUT/profile-$name"
             rm -rf "$dir"; mkdir -p "$dir/machine"
             printf '{"version":1,"machineEnabled":true,"gatewayEndpoint":"http://127.0.0.1:%s/mcp"}\n' "$PORT" > "$dir/settings.json"
-            echo "planted-key" > "$dir/machine/key"
+            # no planted key: the runner makes its own key on first start
             local acct; acct="$(account_for "$dir")"
             local stored; stored="$(printf 'ws://127.0.0.1:%s/socket\nsupa345-%s\nstand-in-grant-%s-0123456789' "$PORT" "$name" "$name")"
             security add-generic-password -U -A -s lc.context.desktop -a "$acct" -w "$stored" "$KC" && echo "[$name] planted pairing in keychain account $acct" || echo "[$name] could not plant pairing"
