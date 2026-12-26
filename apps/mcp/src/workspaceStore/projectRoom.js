@@ -21,10 +21,10 @@ export const limitOf = (cardProps) => Math.floor(runSettings(cardProps).helperLi
 /**
  * `[{bot, positions, room}]` for each bot on the org chart that a runner starts and that has room, most room first.
  *
- * @param {{projects: any[], seats: any[], cardOf: (name: string) => any, mailOf: (name: string) => string | null}} from
- *   `projects`: the front matter of every project the reader may open
+ * @param {{projects: any[], seats: any[], cardOf: (name: string) => any, mailOf: (name: string) => string | null, only?: string[] | null}} from
+ *   `projects`: the front matter of every project the reader may open. `only`: the bots to name, or null for all
  */
-export function roomNow({ projects, seats, cardOf, mailOf }) {
+export function roomNow({ projects, seats, cardOf, mailOf, only = null }) {
   const held = new Map();
   for (const props of projects) {
     if (props === null || isPutOff(props?.status)) continue;
@@ -40,5 +40,5 @@ export function roomNow({ projects, seats, cardOf, mailOf }) {
     if (!found.has(bot)) found.set(bot, { bot, positions: [], room: limitOf(card) - (held.get(bot) ?? 0) });
     found.get(bot).positions.push(seat.title ?? seat.id);
   }
-  return [...found.values()].filter(({ room }) => room > 0).sort((a, b) => b.room - a.room || (a.bot < b.bot ? -1 : 1)).slice(0, MAX_ROOM_SHOWN);
+  return [...found.values()].filter(({ bot, room }) => room > 0 && (only === null || only.includes(bot))).sort((a, b) => b.room - a.room || (a.bot < b.bot ? -1 : 1)).slice(0, MAX_ROOM_SHOWN);
 }

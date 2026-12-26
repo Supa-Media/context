@@ -13,7 +13,7 @@ its next hourly look.
   assignee, we tell the owner to assign it based on the lifecycle steps, if it doesnt have an owner, it goes in the inbox
   of the area owner, if no area , to org owner". So the backlog and projects with no status are held too, by the first
   bot of the project's ladder (`projectLadder.js`), asked to name whoever does its open lifecycle step (`ownedProjects.js`
-  `triageAsk`). This replaced two plans: idle bots taking projects, and managers handing them to idle bots. One put off
+  `triageAsk`). Idle bots do not take projects themselves. One put off
   (paused, parked, on hold, deferred, an idea) is asked about by nobody, and `look_again:` still quiets a backlog one.
 - **A bot holds at most 1.5 projects per helper** (Seyi, 2026-12-25: "lets limit to 1.5x helper count"). Whoever assigns
   is shown each bot's room, most first (`projectRoom.js`), beside the row and not in its version, so it changing wakes
@@ -45,11 +45,23 @@ its next hourly look.
   it was left: a full list is no reason to hand it to the next owner. One put off, or with a later `look_again:`, stays.
 - **Two hours** came from `pnpm sim:handoffs`. If the next bot sits on 1 hand-off in 10 (assumed), a project takes 22.5
   hours with no limit, 11.6 with 2 hours and 10.8 with 1, and at 1 hour the manager gets twice as many too early.
+- **A project waiting on an overloaded bot is shown to its manager, with who is free** (`shareWork.js`; Seyi, 2026-12-25,
+  to "Build proactive mode by letting managers move work to free bots?": "Yes, managers move it"). Every 10 minutes the
+  runner is asked how many helpers each bot has running. A bot with all of them busy is overloaded, and a project it could
+  move that no thread is on waits. After 30 minutes, if a bot is free, the project is one more row in the list of the
+  first bot up its ladder that can take it up, never the overloaded one. Free means two helpers idle for 30 minutes, able
+  to start, under its daily limit, with room, and with no work of its own it can move. The manager names the free bot in
+  `assignee:` and writes `ask:`, or leaves it. The bot that had it finishes any pull request it has open.
+- **It is quiet.** The row starts its manager once, who is free is told beside it and not in its version, and nothing is
+  mailed. Rejected: free bots writing to busy ones, which in the simulator cost about 200 messages a day for the same
+  work done as managers moving it with 57; and free bots taking projects, because who does what is the manager's call.
+- **It helps only when free bots run out of projects.** In the simulator that gave 7% more pull requests a day; with
+  unstarted projects ready for the free bots it changed nothing.
 - **What it can't do:** a project a person or a Claude project's thread holds is in no bot's inbox for its first quiet
   day, and when every bot above a stalled project is offline it stays where it is until one is back.
 
 On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look, the move up and the
-asking of a lowest owner.
-`projectHandoff.test.mjs`, `projectLadder.test.mjs`, `projectLimits.test.mjs` and
-`projectTriage.test.mjs` in `apps/mcp/test/`, and
+asking of a lowest owner, and the sharing too; `CONTEXT_SHARE_WORK=off` stops the sharing alone.
+`projectHandoff.test.mjs`, `projectLadder.test.mjs`, `projectLimits.test.mjs`,
+`projectTriage.test.mjs` and `shareWork.test.mjs` in `apps/mcp/test/`, and
 `infra/bot-runner/test/workReconcile.test.mjs`, fail if any of it is reversed.
