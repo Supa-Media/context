@@ -132,6 +132,12 @@ export interface LiveEditorProps {
    * happened to be.
    */
   onDictate?: (at: number) => void;
+  /**
+   * Open the Link sheet over the selected words, for the link key and its menu
+   * row (`noteShortcuts.ts`). The editor holds the selection until `applyLink`
+   * or `cancelLink`. Web only: the phone's bar asks through `controls`.
+   */
+  onAskLink?: (words: string) => void;
   /** The authoritative text. Written into the editor only when it differs. */
   value: string;
   editable: boolean;
@@ -365,6 +371,7 @@ export interface EditorHandlers {
   onLineState?: LiveEditorProps["onLineState"];
   onTitleCaret: LiveEditorProps["onTitleCaret"];
   onDictate: LiveEditorProps["onDictate"];
+  onAskLink?: LiveEditorProps["onAskLink"];
   commenter?: LiveEditorProps["commenter"];
   commentModerator?: LiveEditorProps["commentModerator"];
   onSignInToComment?: LiveEditorProps["onSignInToComment"];
