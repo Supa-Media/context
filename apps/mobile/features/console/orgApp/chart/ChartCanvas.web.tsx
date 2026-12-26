@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Mous
 import { View } from "react-native";
 import { useColors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
+import { seatIn } from "../model";
 import { useOrg } from "../orgUi";
 import { ChartCardView, type Hauled } from "./ChartCards";
 import { ChartKey } from "./ChartKey";
@@ -19,8 +20,10 @@ import type { Size } from "./view";
 const RESTS_MS = 60;
 /** With less room than this beside the zoom buttons, what the drawings mean is left out. */
 const KEY_NEEDS = 620;
-/** Two presses further apart than this are two presses. */
+/** Two presses further apart than this, in time or on the screen, are two presses. */
 const DOUBLE_MS = 600;
+const DOUBLE_PX = 8;
+const PRESSES = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"] as const;
 
 /**
  * The chart on a computer: paper that is dragged, scrolled and zoomed, with the cards on it. Cards, areas and metrics are
@@ -35,7 +38,7 @@ export function ChartCanvas() {
   const made = usePlan(box);
   const plan = made?.plan ?? null;
   const held = useRef(false);
-  const { paper, world, view, move, zoom, fit, settle, onFocus } = usePaper(plan, box, held);
+  const { paper, world, view, move, zoom, fit, settle, press: pressOn, onFocus } = usePaper(plan, box, held);
   const name = ui.workspace.name;
   const hauled = usePointer({
     paper,
@@ -53,11 +56,17 @@ export function ChartCanvas() {
   const carrying = hauled !== null;
   held.current = carrying;
   useEffect(() => {
-    if (carrying) return settle;
-  }, [carrying, settle]);
+    if (!carrying) return;
+    pressOn(null);
+    return settle;
+  }, [carrying, settle, pressOn]);
 
-  /* The panel can slide in under the second press of a double press, so the first says which card it was on. */
+  /*
+    Two presses rename it there. The panel can slide in under the second, so the first says which card it was on, and the
+    second is kept from whatever the panel put there: a double press on a card at the right pressed "Only this team".
+  */
   const pressed = useRef({ id: "", at: 0 });
+  const spot = useRef({ x: 0, y: 0, at: 0 });
   const press = useCallback((id: string) => {
     pressed.current = { id, at: Date.now() };
     now.current.openPanel({ kind: "seat", id });
@@ -65,12 +74,24 @@ export function ChartCanvas() {
   useEffect(() => {
     const twice = () => {
       const { id, at } = pressed.current;
-      if (Date.now() - at < DOUBLE_MS && now.current.team?.id !== id && now.current.model.seats.some((seat) => seat.parent === id)) now.current.setTeam(id);
+      if (Date.now() - at < DOUBLE_MS && now.current.canEdit && seatIn(now.current.model, id)?.writable === true) now.current.setNaming(id);
       pressed.current = { id: "", at: 0 };
     };
+    const second = (e: globalThis.MouseEvent) => {
+      const { x, y, at } = spot.current;
+      if (Date.now() - at >= DOUBLE_MS || Math.hypot(e.clientX - x, e.clientY - y) > DOUBLE_PX) return;
+      if (paper.current === null || paper.current.contains(e.target as Node)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.type === "click") twice();
+    };
+    for (const type of PRESSES) window.addEventListener(type, second, true);
     window.addEventListener("dblclick", twice);
-    return () => window.removeEventListener("dblclick", twice);
-  }, []);
+    return () => {
+      for (const type of PRESSES) window.removeEventListener(type, second, true);
+      window.removeEventListener("dblclick", twice);
+    };
+  }, [paper]);
 
   const hold = useCallback(
     (node: HTMLDivElement | null) => {
@@ -99,6 +120,10 @@ export function ChartCanvas() {
       style={sheet}
       onContextMenu={menu}
       onFocus={onFocus}
+      onPointerDownCapture={(e) => {
+        spot.current = { x: e.clientX, y: e.clientY, at: Date.now() };
+        pressOn(e.target);
+      }}
       data-testid="org-chart"
     >
       <div ref={world} style={{ ...paperStyle, width: plan?.w ?? 0, height: plan?.h ?? 0 }} data-testid="org-world">

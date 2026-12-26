@@ -115,7 +115,8 @@ function tree(sheet: Sheet, root: Group, left: number, most: number, stack: bool
   // Beside the top card rather than under it, where one closed line costs nothing.
   const aside = root.kids.find((kid) => kid.branch.card.kind === "rest" && !kid.branch.card.open);
   const teams = root.kids.filter((kid) => kid !== aside);
-  const small = teams.filter((kid) => kid.branch.card.kind === "rest" || (stack && kid.rows.length <= 2));
+  // A folded team counts as large as it was, so folding it doesn't send its card across the chart.
+  const small = teams.filter(({ branch: { card }, rows }) => card.kind === "rest" || (stack && (card.kind === "seat" && card.folded ? card.team + 1 : rows.length) <= 2));
   const [top, bus] = [rootTall + DROP, rootTall + DROP / 2];
   const ends: Point[] = [];
   let x = left;

@@ -47,5 +47,5 @@ export function useOrgAreas(positions: readonly Position[], root: string, notes:
     (seat: Seat, metric: Metric) => headlineOf({ ...seat, metrics: [metric] }, areaReading(metric, workspace, readings.get(seat.folder))),
     [workspace, readings],
   );
-  return useMemo(() => (notes === null ? null : { ...placed, headline }), [notes, placed, headline, metrics]);
+  return useMemo(() => (notes === null ? null : { ...placed, headline, metrics }), [notes, placed, headline, metrics]);
 }

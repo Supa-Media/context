@@ -74,6 +74,8 @@ export function useOrgUi(input: OrgUiInput) {
   /** The position the chart should bring into sight, and a count so asking twice does it twice. */
   const [sight, setSight] = useState<{ id: string; n: number } | null>(null);
   const made = useRef(0);
+  /** The position whose name is being written on its card. */
+  const [naming, setNaming] = useState<string | null>(null);
 
   const model = useMemo(() => settling ?? applyEdits(base, edits), [base, edits, settling]);
   const load = useMemo(() => loads(input.live), [input.live]);
@@ -205,6 +207,8 @@ export function useOrgUi(input: OrgUiInput) {
     /** The Add a position / Add an area dialog. */
     asking,
     setAsking,
+    naming,
+    setNaming,
     toasts,
     say,
     dropToast: (id: string) => setToasts((was) => was.filter((toast) => toast.id !== id)),
