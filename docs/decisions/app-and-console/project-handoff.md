@@ -14,7 +14,9 @@ its next hourly look.
   of the area owner, if no area , to org owner". So the backlog and projects with no status are held too, by the first
   bot of the project's ladder (`projectLadder.js`), asked to name whoever does its open lifecycle step (`ownedProjects.js`
   `triageAsk`). Idle bots do not take projects themselves. One put off
-  (paused, parked, on hold, deferred, an idea) is asked about by nobody, and `look_again:` still quiets a backlog one.
+  (paused, parked, on hold, deferred, an idea) is asked about by nobody. One that can't
+  start yet is kept by its owner, whose `ask:` says what it waits on, with no date: Seyi, 2026-12-25, ruled out snoozing
+  a backlog item. A `look_again:` already on a page still quiets it.
 - **A bot holds at most 1.5 projects per helper** (Seyi, 2026-12-25: "lets limit to 1.5x helper count"). Whoever assigns
   is shown each bot's room, most first (`projectRoom.js`), beside the row and not in its version, so it changing wakes
   nobody. It is shown, not enforced: a save past the limit lands, because a full bot is better than no holder.

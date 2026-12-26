@@ -61,6 +61,10 @@ test("the owner is started for it, though the project is in the backlog", async 
   const task = await taskFor({ status: "backlog", priority: "P1" }, "lead");
   assert.deepEqual([task.disposition, movable(task, T0), kindOf(task), planOf([task]).yours.count], ["actionable", true, "yours", 1]);
   assert.match(task.ask, /set assignee/);
+  assert.match(task.ask, /name yourself and say in ask what it waits on/);
+  assert.doesNotMatch(task.ask, /look_again|YYYY/, "a backlog project is not snoozed to a date (Seyi, 2026-12-25)");
+  const kept = await taskFor({ status: "backlog", assignee: "Lead", ask: "Waits on the new door" }, "lead");
+  assert.deepEqual([kept.unassigned, kept.ask, kindOf(kept)], [undefined, "Waits on the new door", null], "one its owner keeps is not asked about again");
 });
 
 test("who has room is told beside the row, and a change of it brings nothing back", async () => {
