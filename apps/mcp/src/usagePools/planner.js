@@ -16,7 +16,8 @@ export function planUsage({ pools, bots, now = Date.now() }) {
     const candidates = choices.flatMap((rating) => {
       const found = assessments.find(({ pool, usable }) => usable && pool.id === rating.poolId);
       if (!found || typeof rating.model !== "string" || !Number.isFinite(rating.rank) || rating.rank < 0 || rating.allowed !== true) return [];
-      if (Array.isArray(found.pool.allowedBots) && !found.pool.allowedBots.includes(bot.id)) return [];
+      // Access must be established by the account resolver; absence is not permission.
+      if (!Array.isArray(found.pool.allowedBots) || !found.pool.allowedBots.includes(bot.id)) return [];
       return [{ poolId: found.pool.id, model: rating.model, rank: rating.rank, unsure: rating.unsure === true, runsOutEarly: found.pace.some((p) => p.runsOutEarly), free: found.pool.free === true }];
     });
     candidates.sort((a, b) => Number(a.runsOutEarly) - Number(b.runsOutEarly) || Number(b.free) - Number(a.free) || a.rank - b.rank || a.poolId.localeCompare(b.poolId));

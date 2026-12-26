@@ -4,7 +4,7 @@ import { planUsage } from '../src/usagePools/planner.js';
 
 const now = Date.parse('2026-12-26T08:00:00Z');
 const window = (leftPercent, pointsPerHour = 1) => ({ reading: { leftPercent, at: '2026-12-26T08:00:00Z', source: 'measured', resetAt: '2026-12-26T18:00:00Z' }, pointsPerHour, rateSource: 'measured', rateAt: '2026-12-26T08:00:00Z', resetAt: '2026-12-26T18:00:00Z' });
-const pool = (id, extra = {}) => ({ id, companyOwned: true, enabled: true, windows: [window(50)], ...extra });
+const pool = (id, extra = {}) => ({ id, companyOwned: true, enabled: true, allowedBots: ['builder', 'b'], windows: [window(50)], ...extra });
 const rating = (poolId, rank = 1) => ({ poolId, rank, model: 'model', allowed: true });
 
 test('excludes personal, stale and explicitly disallowed pools', () => {
@@ -33,4 +33,9 @@ test('prefers viable free pools and rejects ambiguous or absent identities', () 
   assert.equal(planUsage({ now, pools, bots }).recommendations[0].choice.poolId, 'free');
   assert.throws(() => planUsage({ now, pools: [pool('same'), pool('same')], bots }), /duplicate pool id/);
   assert.equal(planUsage({ now, pools, bots: [{ ratings: [rating('free')] }] }).recommendations[0].choice, null);
+});
+
+test('does not recommend a pool without explicit bot access', () => {
+  const result = planUsage({ now, pools: [pool('unknown-access', { allowedBots: undefined })], bots: [{ id: 'b', ratings: [rating('unknown-access')] }] });
+  assert.equal(result.recommendations[0].choice, null);
 });
