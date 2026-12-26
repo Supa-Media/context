@@ -365,7 +365,11 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   if (checking && typeof options.for === "string" && options.for.trim() !== "") {
     const say = await contractWords(store);
     const full = async (since = null) => said(await holderAnswer(store, scope, rules, overrides, options.for, { since }), say);
-    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block, onAsks: options.onAsks, say });
+    // The policy folders alone, to name a rule changed since; never the whole tree on a check-in. Not for a bot runner's
+    // bot: it reads `about: "org"` first on every run, which names them, so its check-ins stay as cheap as they were.
+    const runner = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    const policies = !runner && typeof store.treeEntriesUnder === "function" ? () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS) : null;
+    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block, onAsks: options.onAsks, say, policies });
   }
   if (typeof options.for === "string" && options.for.trim() !== "") {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the

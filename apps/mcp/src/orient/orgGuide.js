@@ -36,6 +36,11 @@ export { POLICIES_ROOT };
 const POLICIES_SHOWN = 12;
 /** Policy notes whose front matter is read, at most: a check-in-sized cost in a big policies folder. */
 const POLICIES_READ = 80;
+/** A caller with no last check-in to measure from (`orient { about: "org" }`) is told what changed in this long. */
+export const RULE_NEWS_MS = 24 * 60 * 60 * 1000;
+/** Changed policies named at once, newest first; the rest are counted. */
+const RULE_NEWS_SHOWN = 8;
+const RULE_WINS = "A policy wins over an older line in a project note, brief, step sheet or routine, and over your memory. A hold, a failed check or an open objection still stands.";
 /** Positions said in full; the rest are counted. */
 const POSITIONS_SHOWN = 12;
 /** Held seats whose MEMORY.md and about.md mandate are included directly in orient. */
@@ -111,9 +116,10 @@ export function powersHeld(seats, links, mine, now) {
  * @param {{seats: object[], links: object[], version: number|null, publishedAt: number|null}} chart
  * @param {object[]} mine the seats the caller holds
  * @param {object} options `who` (how to name the caller), `policies` ([{path, mail, enforced, uploaded}]),
- *   `since` (ms of the caller's previous check-in, or null), `now`, `sees(path)` for folder paths
+ *   `since` (ms of the caller's previous check-in, or null), `now`, `sees(path)` for folder paths; `ruleNews`: with no
+ *   `since`, name the policies changed in the last day
  */
-export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true, seatNotes = null } = {}) {
+export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true, seatNotes = null, ruleNews = false } = {}) {
   const seats = chart.seats;
   const byId = new Map(seats.map((seat) => [seat.id, seat]));
   const parts = [
@@ -131,6 +137,13 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
       changed.push(`- The owner changed the chart's decision grants at ${when(chart.publishedAt)}: read your positions and powers below again; any you no longer see are no longer yours.`);
     for (const policy of policies) if (policy.uploaded instanceof Date && policy.uploaded.getTime() > since) changed.push(`- \`${policy.path}\` changed at ${when(policy.uploaded.getTime())}: read it again.`);
     if (changed.length) parts.push(`### Changed since your last check-in (${when(since)})\n${changed.join("\n")}`);
+  } else if (ruleNews) {
+    const changed = changedPolicies(policies, now - RULE_NEWS_MS);
+    if (changed.length) {
+      const lines = changed.slice(0, RULE_NEWS_SHOWN).map((policy) => `- \`${policy.path}\` changed at ${when(policy.uploaded.getTime())}`);
+      if (changed.length > RULE_NEWS_SHOWN) lines.push(`- (+${changed.length - RULE_NEWS_SHOWN} more)`);
+      parts.push(`### Rules changed in the last day\nRead each one before you act on what it covers, and tell the helpers it affects. ${RULE_WINS}\n${lines.join("\n")}`);
+    }
   }
 
   // The positions held, each with its manager, its reports, its areas and its folder.
@@ -193,7 +206,7 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
   if (others.length) {
     const lines = others.slice(0, POLICIES_SHOWN).map((policy) => `- \`${policy.path}\``);
     if (others.length > POLICIES_SHOWN) lines.push(`- (+${others.length - POLICIES_SHOWN} more under \`${POLICIES_ROOT}/\`)`);
-    parts.push(`### Other policies\nThe rules this organization wrote down. Read the one that covers a call before you make it.\n${lines.join("\n")}`);
+    parts.push(`### Other policies\nThe rules this organization wrote down. Read the one that covers a call before you make it. ${RULE_WINS} In a project, link to the policy instead of copying what it says.\n${lines.join("\n")}`);
   }
 
   // Every workstream is tracked as a project, so the whole org sees it (Seyi, 2026-12-17; projects/project-tracking-gate).
@@ -211,6 +224,11 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
       "- What is yours and not the job's (how you run, your own setup) stays beside your card.",
   );
   return parts.join("\n\n");
+}
+
+/** The policies (`{path, uploaded}`) changed after `after` (ms), newest first. */
+function changedPolicies(policies, after) {
+  return policies.filter(({ uploaded }) => uploaded instanceof Date && uploaded.getTime() > after).sort((a, b) => b.uploaded.getTime() - a.uploaded.getTime());
 }
 
 /** The visible notes under `organization/policies/` (or the old `policies/`), each `{path, uploaded, mail, enforced}`, mail policy first. */
@@ -282,7 +300,7 @@ async function seatNotesOf(store, mine, sees) {
   return map;
 }
 
-export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now(), chart: knownChart = null } = {}) {
+export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now(), chart: knownChart = null, ruleNews = false } = {}) {
   try {
     if (scope === "public") return "";
     const chart = knownChart ?? await readPublishedChart(store);
@@ -292,7 +310,7 @@ export async function orgGuideSection(store, { bots = [], userId = null, who = "
       Promise.resolve().then(async () => policiesOf(store, typeof entries === "function" ? await entries() : entries)),
       seatNotesOf(store, mine, sees),
     ]);
-    return orgGuideText(chart, mine, { who, policies, since, now, sees, seatNotes });
+    return orgGuideText(chart, mine, { who, policies, since, now, sees, seatNotes, ruleNews });
   } catch {
     return "";
   }
@@ -341,9 +359,10 @@ export const ORG_GUIDE_REVISION = Date.parse("2026-12-18T00:20:00Z");
 /**
  * What a cheap check-in needs from the chart, read once: `refresh` when `bot` holds a seat and took a seat, the
  * chart's decision grants or the guide's rules changed since `since` (its previous check-in, ms), so it gets the full orient; else `line`, the one
- * line `orgChangedLine` would give. Never throws; a bot with no seat, or no chart, is never refreshed.
+ * line `orgChangedLine` would give, and one naming the policies changed since. `policies` reads the policy folders' visible
+ * entries, or is null where they can't be listed alone. Never throws; a bot with no seat, or no chart, is never refreshed.
  */
-export async function orgCheckIn(store, bot, since, everything, revision = ORG_GUIDE_REVISION) {
+export async function orgCheckIn(store, bot, since, everything, revision = ORG_GUIDE_REVISION, policies = null) {
   const none = { refresh: false, line: null };
   if (typeof since !== "number" || !Number.isFinite(since)) return none;
   try {
@@ -354,10 +373,21 @@ export async function orgCheckIn(store, bot, since, everything, revision = ORG_G
     // `publishedAt`, so without this a new holder got one line instead of its mandate and memory (`org-chart-is-the-notes.md`).
     const took = mine.some((seat) => Number(seat.since) > since);
     if (mine.length > 0 && (took || revision > since || (chart.publishedAt !== null && chart.publishedAt > since))) return { refresh: true, line: null };
-    return { refresh: false, line: changedLine(chart, mine, since, everything) };
+    const lines = [changedLine(chart, mine, since, everything), mine.length > 0 ? await rulesLine(policies, since) : null].filter(Boolean);
+    return { refresh: false, line: lines.join("\n") || null };
   } catch {
     return none;
   }
+}
+
+/** One line naming the policies changed since `since`, else null. A listing that fails says nothing. */
+async function rulesLine(policies, since) {
+  const entries = typeof policies === "function" ? await Promise.resolve().then(policies).catch(() => null) : null;
+  const found = preferNewPolicies((entries ?? []).filter(({ key }) => isNotePath(key)), ({ key }) => key).map(({ key, uploaded }) => ({ path: key, uploaded }));
+  const changed = changedPolicies(found, since);
+  if (!changed.length) return null;
+  const more = changed.length > RULE_NEWS_SHOWN ? ` and ${changed.length - RULE_NEWS_SHOWN} more` : "";
+  return `Rules changed since your last check-in: ${changed.slice(0, RULE_NEWS_SHOWN).map(({ path }) => `\`${path}\``).join(", ")}${more}. Read each before you act on what it covers. ${RULE_WINS}`;
 }
 
 /** True when `orgCheckIn` would refresh. */
@@ -367,7 +397,7 @@ export async function orgRefreshDue(store, bot, since, revision = ORG_GUIDE_REVI
 
 /** `orient { about: "org" }`: the org section alone for this connection's bots, or a line saying why there is none. */
 export async function orgAboutAnswer(store, { scope, entries, sees, tex = "" }) {
-  const section = await orgGuideForConnection(store, { scope, entries, sees }).catch(() => "");
+  const section = await orgGuideForConnection(store, { scope, entries, sees, ruleNews: true }).catch(() => "");
   // Tex is bound to no connection, so its position is said by its person's (`texSeat.js`).
   return [tex, section].filter(Boolean).join("\n\n") || "No position note seats this connection's bots, so there is no org section for it. A person reads the chart on the app's org page.";
 }
@@ -376,11 +406,11 @@ export async function orgAboutAnswer(store, { scope, entries, sees, tex = "" }) 
  * The overview's section for a connection bound as bots: "" where the chart seats none of them, and for a person's
  * own connection.
  */
-export async function orgGuideForConnection(store, { scope, entries, sees }) {
+export async function orgGuideForConnection(store, { scope, entries, sees, ruleNews = false }) {
   // Bots only: a person reads the chart in the app's org page, and their overview stays one object call cheaper.
   const bots = (await boundBotsOf(store).catch(() => [])).map((each) => each.bot).filter((bot) => typeof bot === "string" && bot !== "");
   if (!bots.length) return "";
   const chart = await readPublishedChart(store);
   if (!Array.isArray(chart.seats) || seatsHeldBy(chart.seats, { bots }).length === 0) return "";
-  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees, chart });
+  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees, chart, ruleNews });
 }
