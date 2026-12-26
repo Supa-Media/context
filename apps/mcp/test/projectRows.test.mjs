@@ -85,9 +85,9 @@ const KITCHEN = "projects/kitchen/about.md";
 
 test("a row says what the page says, as written", { skip }, async () => {
   const w = world();
-  const note = await w.write(KITCHEN, about('id: SUPA-7\ntitle: The kitchen\nstatus: in progress\npriority: P1\ndue: 2026-12-30\nlook_again: 2026-12-28\nowner: "@seyi"\nassignee: Forge\nbuilder: [Forge, Anvil]\narea: devops\nask: Build the first step\npercent: 40', [["brief", "2026-12-19 9:00 AM ET"], ["code", "2026-12-22 9:00 AM ET"]]));
+  const note = await w.write(KITCHEN, about('id: SUPA-7\ntitle: The kitchen\nstatus: in progress\npriority: P1\ndue: 2026-12-30\nlook_again: 2026-12-28\nowner: "@ada"\nassignee: Forge\nbuilder: [Forge, Anvil]\narea: devops\nask: Build the first step\npercent: 40', [["brief", "2026-12-19 9:00 AM ET"], ["code", "2026-12-22 9:00 AM ET"]]));
   assert.deepEqual(listed(w.facts), [
-    { note, path: KITCHEN, id: "SUPA-7", title: "The kitchen", status: "in progress", priority: "P1", due: "2026-12-30", look_again: "2026-12-28", owner: "@seyi", assignee: "Forge", builder: "Forge, Anvil", area: "devops", ask: "Build the first step", progress: "40%", next_step: "code", step_due: due("2026-12-22 9:00 AM ET"), waiting_on: null, updated_at: T0, steps_known: true },
+    { note, path: KITCHEN, id: "SUPA-7", title: "The kitchen", status: "in progress", priority: "P1", due: "2026-12-30", look_again: "2026-12-28", owner: "@ada", assignee: "Forge", builder: "Forge, Anvil", area: "devops", ask: "Build the first step", progress: "40%", next_step: "code", step_due: due("2026-12-22 9:00 AM ET"), waiting_on: null, updated_at: T0, steps_known: true },
   ]);
 });
 
