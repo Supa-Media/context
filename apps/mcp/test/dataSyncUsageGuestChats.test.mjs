@@ -47,11 +47,22 @@ test("the run writes a row a week, settles it later, and keeps the weeks no long
 });
 
 test("a cut guest count alone leaves the run partial and the sheet as it was, in its own words", { skip }, async () => {
-  const w = await usageWorld({ exported: { ...structuredClone(EXPORT), guestChats: structuredClone(WEEKS), cut: true, guestChatsCut: true, listsCut: false } });
+  const exported = { ...structuredClone(EXPORT), guestChats: structuredClone(WEEKS) };
+  const w = await usageWorld({ exported });
   const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "partial");
-  assert.match(armed.body.last.said, /weeks in guest-chats\.csv weren't updated/);
-  assert.doesNotMatch(armed.body.last.said, /reads the rest/);
+  assert.equal(armed.body.last.outcome, "ok");
+  const before = (await w.usage.sheet("guestChats")).rows;
+  assert.equal(before.length, 2);
+  // A count cut by the chat or row limit answers no week, and the rows written before stay exactly as they were.
+  Object.assign(exported, { guestChats: [], cut: true, guestChatsCut: true, listsCut: false });
+  w.clock.now = NOW + DAY;
+  await dataObject(w, "pAlice").instance.alarm();
+  assert.equal(w.guestReads.length, 2);
+  const { last } = (await arm(w, w.alice, "data/usage/about.md")).body;
+  assert.equal(last.outcome, "partial");
+  assert.match(last.said, /weeks in guest-chats\.csv weren't updated/);
+  assert.doesNotMatch(last.said, /reads the rest/);
+  assert.deepEqual((await w.usage.sheet("guestChats")).rows, before);
   assert.match(cutSaid({ cut: true, guestChatsCut: true, listsCut: true }), /reads the rest\..*guest-chats\.csv weren't updated/);
   for (const others of [{ cut: true }, { cut: true, guestChatsCut: false, listsCut: true }]) assert.doesNotMatch(cutSaid(others), /guest-chats/);
 });
