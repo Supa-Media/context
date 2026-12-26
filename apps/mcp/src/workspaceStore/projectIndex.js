@@ -115,9 +115,10 @@ export function projectIndexMode(value) {
 /**
  * @param {{sql: object, objects: object, read: (note: {key: string, path: string}) => void, sheets?: any, isProject?: (path: string) => boolean, now?: () => number}} options
  *   `sheets` (`projectSheets.js`) and `isProject(path)` (a note that is a project with no id) fill the project columns.
+ *   `unread` (`moveLinks.js`) keeps the notes looked at while no live row named them, whose facts are not read here.
  *   `objects` is the object's key store (`texStore/objects.js`); `read` is `facts.js`'s own: it reads a live note's text again and keeps its facts, which the index then copies.
  */
-export function projectIndex({ sql, objects, read, sheets = null, isProject = () => false, now = Date.now }) {
+export function projectIndex({ sql, objects, read, unread = null, sheets = null, isProject = () => false, now = Date.now }) {
   const names = COLUMN_TYPES.map(([name]) => name);
   /** A row's upsert: its id and etag, then every project column, null in a note that is no project. */
   const KEEP = `INSERT INTO ws_project_index (key, id, etag, ${names.join(", ")}) VALUES (?, ?, ?, ${names.map(() => "?").join(", ")})
@@ -214,6 +215,7 @@ export function projectIndex({ sql, objects, read, sheets = null, isProject = ()
     const object = indexed(key) ? all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0] : undefined;
     if (object === undefined) {
       sql.exec("DELETE FROM ws_project_index WHERE key = ?", key);
+      unread?.drop(key);
       return false;
     }
     const note = liveNote(key);
@@ -244,6 +246,8 @@ export function projectIndex({ sql, objects, read, sheets = null, isProject = ()
       if (json !== null && json.length <= PROPS_BYTES) id = idOf(json);
     }
     sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
+    if (note === null) unread?.add(key);
+    else unread?.drop(key);
     return readText;
   }
 
@@ -429,5 +433,5 @@ export function projectIndex({ sql, objects, read, sheets = null, isProject = ()
     sql.exec("DELETE FROM ws_project_index_state");
   }
 
-  return { noted, sheetNoted, holders, settled, apply, health, parity, turn, forget };
+  return { noted, sheetNoted, holders, settled, liveNote, apply, health, parity, turn, forget };
 }

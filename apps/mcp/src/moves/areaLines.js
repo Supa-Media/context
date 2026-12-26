@@ -37,6 +37,16 @@ export function areaLineCandidates(keys, renames) {
   return keys.filter((key) => FRONT_NOTES.includes(baseName(key)));
 }
 
+/** The folders an `area:` line or a `works_in` entry is followed for (`folderMovedTo`): their front note moved and kept its name. */
+export function movedAreaFolders(renames) {
+  const folders = new Set();
+  for (const from of renames.keys()) {
+    const folder = from.slice(0, Math.max(0, from.lastIndexOf("/")));
+    if (folder !== "" && FRONT_NOTES.includes(baseName(from)) && folderMovedTo(folder, renames) !== null) folders.add(folder);
+  }
+  return [...folders];
+}
+
 /** Where the folder `folder` went, if its front note moved with its name; otherwise null. */
 function folderMovedTo(folder, renames) {
   for (const name of FRONT_NOTES) {
