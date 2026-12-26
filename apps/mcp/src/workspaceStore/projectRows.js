@@ -39,7 +39,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 const KEY = "COALESCE(r.storage_key, 'notes/' || r.note_id || '.md')";
 const LIVE = "r.gone = 0 AND r.kind = 'file'";
 
-const KEPT = "SELECT i.key, i.id, i.etag, i.filled, i.status, o.etag AS stored FROM ws_project_index i LEFT JOIN objects o ON o.key = i.key";
+const KEPT = "SELECT i.key, i.id, i.etag, i.filled, i.status, i.area, o.etag AS stored FROM ws_project_index i LEFT JOIN objects o ON o.key = i.key";
 /** The rows at the named keys with their live note, the one that wins its path (`projectIndex.js` `HELD`). */
 const READ = `SELECT i.*, o.etag AS stored, note.path AS path, note.at AS at, note.uploaded AS uploaded, s.at AS saved,
     (SELECT ${KEY} FROM ws_rows r WHERE r.path = note.path AND ${LIVE} ORDER BY r.at DESC LIMIT 1) AS top
@@ -142,12 +142,12 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
   /** Whether a row is a project here: one of the workspace's own ids, or a page under the projects folder. */
   const isProject = (row, own, isPage) => (row.id !== null && own(row.id)) || isPage(row.path);
 
-  function answer(keys, { open = false, ...reader }) {
+  function answer(keys, { open = false, area = null, ...reader }) {
     const rows = current(keys);
     if (rows === null) return null;
     const isPage = pagesUnder(root());
     return rows
-      .filter(({ row }) => isProject(row, reader.own, isPage) && !(open && isFinished(row.status)) && reader.sees(row.path))
+      .filter(({ row }) => isProject(row, reader.own, isPage) && !(open && isFinished(row.status)) && (area === null || area(row.area)) && reader.sees(row.path))
       .map((each) => out(each, reader))
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
@@ -156,9 +156,9 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
     /**
      * Every project `sees` lets the reader open, by path, or null when the table cannot answer for certain. With `page`,
      * only the pages under the projects folder whose path it takes, and no other row is read: a caller that wants the
-     * top-level projects does not pay for every sub-project.
+     * top-level projects does not pay for every sub-project. With `area`, only the rows whose `area` it takes.
      */
-    rows({ open, page = null, own, sees }) {
+    rows({ open, page = null, area = null, own, sees }) {
       if (!settled()) return null;
       const pages = abouts(page);
       const held = page !== null ? [] : all(sql.exec(`${KEPT} WHERE i.id > ''`)).filter((row) => own(row.id));
@@ -171,8 +171,8 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
         if (stored.length > 0) return null;
       }
       // One that is behind is read before its status is believed, and judged again after (`answer`).
-      const wanted = [...found.values()].filter((row) => !filled(row) || !(open && isFinished(row.status)));
-      return answer(wanted.map((row) => row.key), { open, own, sees });
+      const wanted = [...found.values()].filter((row) => !filled(row) || (!(open && isFinished(row.status)) && (area === null || area(row.area))));
+      return answer(wanted.map((row) => row.key), { open, area, own, sees });
     },
 
     /** The projects these ids or note paths name, finished ones too, or null as `rows` answers it. An id is matched by its number, under any name this workspace has had. */

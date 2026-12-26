@@ -375,7 +375,7 @@ test("orient { area, all: true } through the tool call lists closed threads too"
   const withMail = {
     ...store(),
     // The dispatcher lists the tree through the control plane's manifest (`servedListing.cjs`).
-    treeManifest: async () => ({ served: true, entries: ENTRIES.map(({ key, uploaded }) => ({ path: key, size: 10, uploaded: uploaded.toISOString() })), cursor: null }),
+    treeManifest: async () => ({ served: true, entries: ENTRIES.map(({ key, uploaded }) => ({ path: key, size: 10, updatedAt: uploaded.getTime() })), cursor: null }),
     get: async (key) => (key === PRIVACY_KEY ? { etag: "p1", [PRE_PARSED_RULES]: { rules: RULES, overrides: OVERRIDES } } : null),
     objectMail: { threads: async (prefixes, { all }) => (asked.push(all), { notes: all ? [{ path: "areas/finance/mail/nora.md", folder: prefixes[0], threads: [closed] }] : [], truncated: false }) },
   };
@@ -479,4 +479,69 @@ test("where the workspace's object lists, the seats ask it for the area notes an
   assert.doesNotMatch(await areaSeatsSection(narrowed(), "team", RULES, OVERRIDES), /areas\/secret/);
   const down = { ...narrowed(), treeManifest: async () => ({ served: false }) };
   assert.equal(await areaSeatsSection(down, "team", RULES, OVERRIDES), "");
+});
+
+/** The same workspace in its own object: it narrows a listing as asked, and names an area's projects from its table. */
+function inObject({ table = true } = {}) {
+  const asked = { folders: [], props: [] };
+  const answers = {
+    ...store(),
+    treeEntries: async () => {
+      throw new Error("the whole tree is not read");
+    },
+    treeEntriesUnder: async (folders) => {
+      asked.folders.push(...folders);
+      return ENTRIES.filter(({ key }) => folders.some((folder) => key.startsWith(`${folder}/`)));
+    },
+    treeChildren: async () => null,
+    treeManifest: async ({ folder, depth = Infinity, only }) => {
+      asked.folders.push(folder);
+      const kept = ENTRIES.filter(({ key }) => key.startsWith(`${folder}/`) && ((only === "abouts" && key.endsWith("/about.md")) || key.slice(folder.length + 1).split("/").length <= depth));
+      return { served: true, entries: kept.map(({ key, uploaded }) => ({ path: key, updatedAt: uploaded.getTime() })), cursor: null };
+    },
+    // Every project of the area, as an object that judged nothing would answer: the gateway judges each again.
+    objectFacts: async ({ ask, area }) => {
+      if (ask !== "areaProjects" || !table) return null;
+      const serves = (said) => new RegExp(`^${area}(/|$)`, "i").test(String(said ?? "").replace(/\/+$/, ""));
+      const projects = Object.entries(PROPS).filter(([path, { properties }]) => path.startsWith("projects/") && serves(properties.area));
+      return { served: true, projects: projects.map(([path, { properties }]) => ({ path, status: properties.status ?? null, owner: properties.owner ?? null, area: properties.area })) };
+    },
+  };
+  const treeFacts = answers.treeFacts;
+  answers.treeFacts = async (request) => {
+    if (request.ask === "props") asked.props.push(...request.paths);
+    return await treeFacts(request);
+  };
+  return { answers, asked };
+}
+
+test("in the workspace's object, orient area says the same from the area's own folder and the projects table", async () => {
+  for (const scope of ["team", "private"]) {
+    for (const area of ["areas/finance", "areas/finance/payroll", "areas/engineering", "areas/secret", "areas/nothing"]) {
+      const { answers, asked } = inObject();
+      const said = text(await toolOrient(answers, scope, RULES, OVERRIDES, { area }));
+      assert.equal(said, text(await toolOrient(store(), scope, RULES, OVERRIDES, { area })), `${scope} ${area}`);
+      assert.ok(!asked.folders.some((folder) => folder.startsWith("projects")), "the projects folder is not listed");
+      assert.ok(!asked.props.some((path) => /^projects\/[^/]+\/about\.md$/.test(path)), "no project is opened");
+      const old = inObject({ table: false });
+      assert.equal(text(await toolOrient(old.answers, scope, RULES, OVERRIDES, { area })), said, `${scope} ${area}, no table`);
+    }
+    assert.equal(text(await toolOrient(inObject().answers, scope, RULES, OVERRIDES, { about: "roster" })), text(await toolOrient(store(), scope, RULES, OVERRIDES, { about: "roster" })), `${scope} roster`);
+  }
+});
+
+test("a project's status is read by the list of the folder above it, whichever way the projects are found", async () => {
+  const own = { "projects/index.md": { properties: { "statuses-done": ["shelved"], "statuses-in-progress": ["cooking"] } }, "projects/stew/about.md": { properties: { area: "areas/finance", status: "cooking" } } };
+  Object.assign(PROPS, own);
+  const added = Object.keys(own).map((key) => ({ key, uploaded: at(1) }));
+  ENTRIES.push(...added);
+  try {
+    const said = text(await toolOrient(inObject().answers, "team", RULES, OVERRIDES, { area: "areas/finance" }));
+    assert.equal(said, text(await toolOrient(store(), "team", RULES, OVERRIDES, { area: "areas/finance" })));
+    assert.match(said, /projects\/stew\/ — cooking/);
+    assert.match(said, /2 in progress/);
+  } finally {
+    ENTRIES.splice(-added.length);
+    for (const key of Object.keys(own)) delete PROPS[key];
+  }
 });
