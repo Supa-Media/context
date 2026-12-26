@@ -145,6 +145,15 @@ test("a save hands back and copies each key once, where it ended: the document s
   assert.equal(await text(bucket, state.key), state.body);
 });
 
+test("an unseen save says so to the engine in the object", async () => {
+  const { routed, saved } = await started();
+  const save = (text, extra) => routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: saved.etag, text, onlyCurrent: false, ...extra });
+  await save("# Plan\n\nSecond words.\nBring chairs\n");
+  const answer = await save("# Plan\n\nSecond words.\nBring chairs\n\n", { unseen: true });
+  assert.equal(answer?.served, true);
+  assert.equal(answer.result.text.split("Bring chairs").length, 3, JSON.stringify(answer.result.text));
+});
+
 test("a save from a version that has moved is a CONFLICT, and the note is unchanged", async () => {
   const { routed, client, saved } = await started();
   await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: saved.etag, text: "# Plan\n\nThird words.\n" });

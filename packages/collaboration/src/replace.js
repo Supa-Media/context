@@ -121,6 +121,11 @@ async function cachedReplacementUpdate(store, key, documentId, generation, expec
  * the Markdown etag of a document nothing has changed since it started), and
  * any other base is a `CONFLICT`: a whole-note write from an agent is refused,
  * not merged, once the note has moved past what it read.
+ *
+ * With `unseen`, the sender states that none of what the document gained since
+ * the base is its own, other than earlier sends of this exact base and text.
+ * A sender that cannot promise that must leave it off, or its own words are
+ * inserted twice.
  */
 export async function replaceText(store, path, input) {
   requireSupported(store);
@@ -165,7 +170,10 @@ export async function replaceText(store, path, input) {
     // The writer's own typing, replayed against a base from before it landed,
     // must not be inserted a second time. See `replay.js`.
     const base = docFromSnapshot(baseRevision.value.snapshot);
-    const replay = replayResolution(base, current, input.text, diff);
+    // A sender that has seen nothing since the base says so (`unseen`): then
+    // what reads like its own late typing is a peer's, and both are kept. Its
+    // own resends are recognised above.
+    const replay = input.unseen === true ? null : replayResolution(base, current, input.text, diff);
     if (replay === "unchanged") {
       // Text equal to its own base asks for nothing, then or later.
       if (base.getText("note").toString() === input.text) return makeResult(loaded.state, loaded.revision);

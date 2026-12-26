@@ -72,7 +72,8 @@ export async function handleCollaboration(request, store, session, origin) {
   const isReplacement = hasReplacement && !hasDocumentId && !hasUpdate;
   if (hasReplacement && (!isReplacement || body.replacement === null ||
       typeof body.replacement !== "object" || Array.isArray(body.replacement) ||
-      Object.keys(body.replacement).some((key) => !["expectedEtag", "text"].includes(key)) ||
+      Object.keys(body.replacement).some((key) => !["expectedEtag", "text", "unseen"].includes(key)) ||
+      (body.replacement.unseen !== undefined && typeof body.replacement.unseen !== "boolean") ||
       typeof body.replacement.expectedEtag !== "string" ||
       body.replacement.expectedEtag.length === 0 || body.replacement.expectedEtag.length > 512 ||
       typeof body.replacement.text !== "string" ||
@@ -219,6 +220,8 @@ export async function handleCollaboration(request, store, session, origin) {
       ? await replaceLiveText(store, effectivePath, {
           expectedEtag: body.replacement.expectedEtag,
           text: memory ? memory.sign(body.replacement.text) : body.replacement.text,
+          // Not for a signed record: a resend is signed afresh, so it would not be recognised and would land twice.
+          ...(body.replacement.unseen === true && !memory ? { unseen: true } : {}),
         })
       : await commitLiveUpdate(store, effectivePath, {
           documentId: body.documentId,

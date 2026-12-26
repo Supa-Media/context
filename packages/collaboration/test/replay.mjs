@@ -302,3 +302,30 @@ for (const [name, edit] of [
     });
   }
 }
+
+// SUPA-415: a peer's words the sender never saw read the same as its own late typing.
+const HEAD = "# List\n";
+for (const [name, start, peer, mine, expected] of [
+  ["a list item the peer only started", HEAD, "- [ ] \n", "- [ ] Book the hall\n", [["- [ ] ", 2]]],
+  ["the same new line from both", HEAD, "Bring chairs\n", "Bring chairs\n", [["Bring chairs", 2]]],
+  ["the peer's repeat of an existing line", `${HEAD}- [ ] Print song sheets\n`, "- [ ] Print song sheets\n", "Call Ola\n", [["Print song sheets", 2], ["Call Ola", 1]]],
+]) {
+  test(`an unseen send keeps ${name}, once however often it is sent`, async () => {
+    const run = async (unseen) => {
+      const store = new MemoryStore();
+      store.seed("list.md", start);
+      const writer = await readDocument(store, "list.md");
+      await peerEdit(store, "list.md", (note) => note.insert(HEAD.length, peer));
+      // The repeat case needs the writer's line elsewhere, so its text holds the peer's line already.
+      const input = { documentId: writer.documentId, expectedEtag: writer.etag, text: start + mine, unseen };
+      const sent = await replaceText(store, "list.md", input);
+      const resent = await replaceText(store, "list.md", input);
+      assert.equal(resent.etag, sent.etag);
+      return resent.text;
+    };
+    const kept = await run(true);
+    for (const [words, count] of expected) assert.equal(occurrences(kept, words), count, JSON.stringify(kept));
+    // Without the mark the peer's words are taken for the sender's, so this is what it fixes.
+    assert.notEqual(await run(false), kept);
+  });
+}

@@ -51,6 +51,8 @@ export interface ReplaceTextInput {
   text: string;
   /** Refuse with `CONFLICT` unless `expectedEtag` is the current version. */
   onlyCurrent?: boolean;
+  /** The sender has seen nothing the document gained since the base, so none of it is its own typing. */
+  unseen?: boolean;
 }
 
 export interface SealDocumentInput {
