@@ -17,7 +17,6 @@
  * request logs leave it out.
  */
 
-import { computerLoginsOn } from "../machines/ownComputers.js";
 import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
@@ -126,7 +125,7 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
     throw error;
   }
   const bot = botOfClient(session.actorClientId) ?? helperOfClient(session.actorClientId);
-  if (session.workspaceId !== workspaceId || session.actorUserId !== run.ownerId || bot !== run.bot || !computerLoginsOn(session)) return null;
+  if (session.workspaceId !== workspaceId || session.actorUserId !== run.ownerId || bot !== run.bot) return null;
   const store = await openStore(session, env, controlPlane);
   store.actor = actorFor(session);
   return { session, store };

@@ -15,7 +15,6 @@ import { listMeta } from "../vault/entries.js";
 import { environmentOf } from "./environment.js";
 import { environmentSignInFacts, environmentSignInsOn, ownSignInPresent } from "./environmentSignIns.js";
 import { loginsFor, readForLogins } from "./computerLogins.js";
-import { computerLoginsOn, dedicatedOn } from "../machines/ownComputers.js";
 import { environmentNeedsSecrets } from "./machineRunGate.js";
 import { cardOnOurModels, helpersBoxOn } from "./onTex.js";
 import { runnerBound } from "./runnerClient.js";
@@ -83,13 +82,13 @@ export async function botRunners({ store, session, env, bot, card }, { readNote 
   const machineId = helperComputerOf(card.props);
   if (machineId === null) return [box];
   const needs = !picked.skip && (await environmentNeedsSecrets(store, picked.environment, { list: listVault }));
-  const asked = picked.skip || !computerLoginsOn(session) ? {} : await loginsAsked(card, { store, session, env, needs, readNote, listVault });
+  const asked = picked.skip ? {} : await loginsAsked(card, { store, session, env, needs, readNote, listVault });
   const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId, ...asked });
   if (answer?.ok !== true) throw new Error("computers unread");
   // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, so a
   // bot that needs one is offered only a computer kept for its person's bots, and never a colleague's for `only_my_computers`.
   const barred = picked.skip ? "badEnvironment" : needs ? "needsSecrets" : null;
   const computers = settings.onlyMyComputers ? answer.runners.filter((runner) => runner.mine) : answer.runners;
-  const open = (dedicated) => barred === null || (barred === "needsSecrets" && dedicated === true && dedicatedOn(session));
+  const open = (dedicated) => barred === null || (barred === "needsSecrets" && dedicated === true);
   return [...computers.map(({ mine: _mine, dedicated, ...runner }) => (open(dedicated) ? runner : { ...runner, closed: barred })), box];
 }

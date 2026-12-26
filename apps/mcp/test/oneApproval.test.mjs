@@ -146,7 +146,7 @@ test("words saved after the person was shown the card are not settled by the pre
   const [answer] = await (async () => {
     const { loginsAct } = await import("../src/botRunner/loginApproval.js");
     const ask = { op: "logins-approve", bot: "ledger", version };
-    return await loginsAct(ask, w.vault("nora"), { actorUserId: NORA, flags: ["bots.dedicated-computers", "bots.computer-logins"] }, w.env, { path: CARD, owner: "@nora", mine: true, name: "Ledger" }, {
+    return await loginsAct(ask, w.vault("nora"), { actorUserId: NORA, flags: [] }, w.env, { path: CARD, owner: "@nora", mine: true, name: "Ledger" }, {
       person: true,
       readNote: w.gate.readNote,
       list: w.gate.listVault,

@@ -95,7 +95,11 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
       calls.saved.push(params.arguments.args);
       return { content: [] };
     },
-    readNote: async () => (environmentNote === null ? { isError: true } : { content: [{ type: "text", text: `path\n\n${environmentNote}` }] }),
+    readNote: async (_store, _scope, path) => {
+      const card = Object.values(cards).find((each) => each.path === path);
+      if (card) return { opened: { text: `---\n${Object.entries(card.props).filter(([, value]) => value !== null && value !== undefined).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n")}\n---\nKeeps the books.\n`, noteId: path.replace(/[^a-z0-9]/gi, "-") }, content: [] };
+      return environmentNote === null ? { isError: true } : { opened: { text: environmentNote, noteId: "environment" }, content: [] };
+    },
     listVault: async () => {
       if (vaultThrows) throw new Error("vault unavailable");
       return vault;

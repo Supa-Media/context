@@ -23,7 +23,6 @@ import { requireSwitched } from "../accessConnections";
 import { recordAudit } from "./audit";
 import { SCOPE_READ, SCOPE_WRITE, clampScopes } from "./consentScopes";
 import { forgetGrantResolveCache } from "./controlPlane/grantCacheRows";
-import { flagOnFor } from "./featureFlags";
 import { resolveAddressedUser } from "./identities";
 import { parseInvitee } from "./invitees";
 import { getMembership } from "./workspaceAuth";
@@ -48,8 +47,6 @@ export const BOT_MAIL_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const MAX_BOT_NAME_LENGTH = 64;
 /** The most tokens one end names: a run's first and each its refreshes brought. */
 export const MAX_ENDED_GRANTS = 8;
-/** On for the bot's person: they may keep a computer for their own bots. */
-const DEDICATED_FLAG = "bots.dedicated-computers";
 
 /** A normal connector's scopes (`apps/mcp/src/oauth/policy.js` `DEFAULT_REQUESTED_SCOPE`), before the role's clamp. */
 const RUN_SCOPES = [SCOPE_READ, SCOPE_WRITE];
@@ -128,7 +125,7 @@ async function ensureRunnerClient(ctx: MutationCtx, clientId: string, clientName
 /**
  * `helper` mints for a helper of the bot's, under a client of its own, so the mark is the grant's and no call can drop it.
  *
- * `long` asks for two hours, for a run or a helper. Given only with `bots.dedicated-computers` on for the person; any other ask gets the hour.
+ * `long` asks for two hours, for a run or a helper. Only the word true asks; any other ask gets the hour.
  */
 export async function mintBotRunGrantHandler(
   ctx: MutationCtx,
@@ -142,7 +139,7 @@ export async function mintBotRunGrantHandler(
   const clientId = botRunnerClientId(args.bot, helper);
   const scopes = clampScopes(RUN_SCOPES, seat.role);
   const now = Date.now();
-  const long = args.long === true && (await flagOnFor(ctx, seat.userId, DEDICATED_FLAG));
+  const long = args.long === true;
   const expiresAt = now + (long ? LONG_BOT_RUN_GRANT_TTL_MS : BOT_RUN_GRANT_TTL_MS);
   await ensureRunnerClient(ctx, clientId, helper ? `${args.botName}'s helper` : `${args.botName} on Cloudflare`);
   const fields = {

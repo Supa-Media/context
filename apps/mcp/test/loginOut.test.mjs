@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { holds, spellingsOf, withoutLogins } from "../src/http/loginScan.js";
 import { route } from "../src/http/route.js";
-import { ADES, b64url, CARD, CLAUDE, FLAGS, KEPT, logged, loginWorld, PRIVATE, removeNetworkSecret, SITE } from "./loginOutWorld.mjs";
+import { ADES, b64url, CARD, CLAUDE, KEPT, logged, loginWorld, PRIVATE, removeNetworkSecret, SITE } from "./loginOutWorld.mjs";
 import { ENV, MINUTE, NEW, TOKEN } from "./botOnMachineWorld.mjs";
 import { keyPair } from "./machineWorld.mjs";
 
@@ -135,8 +135,8 @@ test("another run, bot, person or workspace gets the same answer as no run at al
   assert.equal(await code({ runId: "run_plain" }), "unknown_run", "a run with no logins");
   assert.equal(await code({ runId: "run_none" }), "unknown_run");
   assert.equal(await code({ runGrant: `${TOKEN}nora.99` }), "unknown_run", "the same bot's other run's grant");
-  const session = { workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger", flags: FLAGS };
-  for (const [what, more] of Object.entries({ "another person": { actorUserId: "user_ade" }, "another bot": { actorClientId: "context_bot_runner_other" }, "the person's own app": { actorClientId: "context_console" }, "another workspace": { workspaceId: "ws_other" }, "the switch off": { flags: FLAGS.filter((flag) => flag !== "bots.computer-logins") }, "kept computers off": { flags: FLAGS.filter((flag) => flag !== "bots.dedicated-computers") } })) {
+  const session = { workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger" };
+  for (const [what, more] of Object.entries({ "another person": { actorUserId: "user_ade" }, "another bot": { actorClientId: "context_bot_runner_other" }, "the person's own app": { actorClientId: "context_console" }, "another workspace": { workspaceId: "ws_other" } })) {
     assert.equal(await code({}, { resolve: async () => ({ ...session, ...more }) }), "unknown_run", what);
   }
 });
