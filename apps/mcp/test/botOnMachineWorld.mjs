@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { viaRunner } from "../src/botRunner/deliver.js";
 import { botComputers, routeMachineEvent } from "../src/botRunner/machineRun.js";
 import { endComputerGrant, finishComputerRun, startComputerRun } from "../src/botRunner/machineRunGate.js";
+import { noteSavers } from "../src/workspaceStore/noteSavers.js";
 import { workspaceMachines } from "../src/workspaceStore/machines.js";
 import { MACHINE_HEADER, machineSockets } from "../src/workspaceStore/machineSockets.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
@@ -35,7 +36,7 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, env = ENV, flags = ["bots.own-computers"], deps = {}, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
+export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, env = ENV, flags = ["bots.own-computers"], deps = {}, etagNow = undefined, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
   const now = () => clock.at;
   const sql = sqlite();
   const accepted = [];
@@ -44,7 +45,8 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   const calls = { minted: [], ended: [], saved: [], bound: [], retold: [], armed: 0 };
   const cards = { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER } }, ...given };
   const state = { acceptWebSocket: (ws) => accepted.push(ws), getWebSockets: () => accepted.filter((ws) => ws.readyState === 1) };
-  const machines = workspaceMachines(sql, { now });
+  const savers = noteSavers(sql, now, etagNow);
+  const machines = workspaceMachines(sql, { now, savers });
   const pending = [];
   let computers = null;
   const sockets = machineSockets(state, sql, machines, {
@@ -53,7 +55,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     upgraded,
     notify: (event) => routeMachineEvent(event, { machines, computers, tex: (forTex) => void tex.push(forTex) }),
   });
-  const store = { machines, machineSockets: sockets };
+  const store = { machines, machineSockets: sockets, savers };
   // The gate's dependencies: the control plane mints a grant only for a known handle, and the session is that person's.
   const gate = {
     now,
@@ -115,6 +117,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   });
   const w = {
     clock,
+    savers,
     sql,
     machines,
     sockets,

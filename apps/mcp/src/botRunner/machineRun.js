@@ -191,7 +191,7 @@ export function botComputers(sql, deps) {
     let code = "noComputer";
     for (const machine of picked) {
       // The bot's fields last: nothing in `assign` can name another machine, folder, kind or bot.
-      const answer = await (await serveMachineCall(store, MACHINE_OPS.ASSIGN, { ...assign, machineId: machine.id, kind: "bot", bot, tool: machine.tool, folder: WORK_FOLDER, dedicated: want.dedicated === true, environment: want.environment ?? null, version: want.version, ...(want.logins === true ? {} : { logins: undefined }), computerUse: false })).json();
+      const answer = await (await serveMachineCall(store, MACHINE_OPS.ASSIGN, { ...assign, machineId: machine.id, kind: "bot", bot, tool: machine.tool, folder: WORK_FOLDER, dedicated: want.dedicated === true, environment: want.environment ?? null, version: want.version, wide: want.wide, ...(want.logins === true ? {} : { logins: undefined }), computerUse: false })).json();
       if (answer?.ok === true) return { ok: true, runId: answer.runId, deadline: answer.deadline, machineId: machine.id, machineName: machine.name };
       if (typeof answer?.code === "string") code = answer.code;
     }

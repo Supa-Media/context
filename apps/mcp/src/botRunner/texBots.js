@@ -269,7 +269,7 @@ async function computerFree(ask, env, workspaceId, want) {
 async function approvedNow({ card, store, session }, env, free, { readNote = readNoteForGateway } = {}) {
   if (!computerLoginsOn(session)) return true;
   const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
-  return read.skip ? null : await free({ version: read.version, environment: read.environment?.name ?? null });
+  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: read.environment?.name ?? null });
 }
 
 /**

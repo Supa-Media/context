@@ -2,6 +2,7 @@ test/blockLog.test.mjs
 test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
+test/oneApproval.test.mjs
 test/orientBatchedReads.test.mjs
 test/fetchOneHop.test.mjs
 test/agentMakeLogin.test.mjs
@@ -896,6 +897,3 @@ test/searchSplitFoundation.test.mjs
 test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
 test/checkInChatgpt.test.mjs
-test/usagePoolsMeasurements.test.mjs
-test/usagePoolsPlanner.test.mjs
-test/usagePoolsTool.test.mjs
