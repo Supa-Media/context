@@ -316,6 +316,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
           discard: () => {
             release();
             awaitingTitle.current.delete(path);
+            retargeted.current.delete(path);
             takeBack();
           },
           landed: () => {
@@ -334,7 +335,10 @@ export function useNoteCreate(deps: NoteCreateDeps) {
             const next = joinPath(folder, nextName);
             // A sheet is never renamed to a heading in its text (`createUntitled`).
             if (kind === "note") awaitingTitle.current.add(next);
-            retargeted.current.set(next, path);
+            // A candidate refused before the editor moved: the title follows from where the editor still is.
+            const from = retargeted.current.get(path) ?? path;
+            retargeted.current.delete(path);
+            retargeted.current.set(next, from);
             register(next, nextName);
             return next;
           },

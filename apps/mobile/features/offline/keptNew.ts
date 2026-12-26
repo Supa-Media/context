@@ -39,3 +39,6 @@ export async function draftsWithWords(store: KeyValueStore, workspaceId: string)
 export function keepable(path: string, text: string): boolean {
   return isUntitled(path) && isNotePath(path) && !path.endsWith(".excalidraw.md") && !isBlankNewNote(path, text);
 }
+
+/** `storeDraft`'s refusal because other words are kept under that name: nothing may be written over them. */
+export class NameTaken extends Error {}

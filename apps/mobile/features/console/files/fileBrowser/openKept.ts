@@ -3,7 +3,7 @@ import { keepable } from "../../../offline/keptNew";
 import { KEPT_LINE } from "../editor";
 import { noteReaderHandoff } from "../noteReaderHandoff";
 import { parentPath } from "../paths";
-import { keptNames, registerKept } from "./keptNew";
+import { registerKept } from "./keptNew";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
@@ -25,9 +25,8 @@ export async function openKept(deps: OpenKeptDeps, path: string, current: () => 
   const unsent = unsentCreates.current.get(path);
   const text = draft?.text ?? unsent?.sent;
   if (text === undefined || !keepable(path, text)) return false;
-  const taken = unsent === undefined ? await keptNames(offlineRef.current, workspaceId!, parentPath(path)) : [];
   if (!current()) return true;
-  if (unsent === undefined) registerKept(path, taken, { unsentCreates, listingsRef });
+  if (unsent === undefined) registerKept(path, { unsentCreates, listingsRef, offlineRef, workspaceId: workspaceId! });
   noteReaderHandoff().dismiss();
   const visibility = listingsRef.current[parentPath(path)]?.folderDefault ?? "private";
   dispatch({
