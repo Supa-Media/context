@@ -154,6 +154,13 @@ Quality 11 of 100, and 10 with coordinators. Start to finish 11.9 hours on avera
 `close-by-owner`, 23.9 and 15.9. The real organization finished 7 a day when it was measured, so the simulator is somewhat
 optimistic. `pnpm sim` scores 86.1 on the same code and $1.53 a finished task; with coordinators, 94.9 and $0.76.
 
+## How much of the helpers is used
+
+`pnpm sim` prints the share of all the helpers the fleet may run that were at work, over every minute and by hour
+(`score.mjs` `utilizationOf`). The rest is split by why: work was open and nobody had started it, the bot was stopped at
+its limit or failing, or there was no work. It is not part of the score out of 100. The random days hand out about 8
+tasks an hour, so a low share there is mostly a lack of work.
+
 ## Who has the ball (`sim:handoffs`)
 
 `pnpm sim:handoffs` follows projects through drafts, reviews and merge turns, and compares ways of handing work from one

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { utilizationOf } from "../sim/score.mjs";
 import { HABITS, LIVE, handoffsOf, shownBy } from "../sim/handoffs.mjs";
 
 const shown = await shownBy(fileURLToPath(new URL("../../../", import.meta.url)));
@@ -32,4 +33,11 @@ test("a work list that keeps a blocked project in view takes the stall away", ()
   assert.equal(kept.idleShare, 0);
   assert.ok(kept.projectHours.mean < 0.8 * today.projectHours.mean);
   assert.ok(HABITS.missed > 0);
+});
+
+test("the helper utilization counts every slot of every minute once, and says why the free ones were free", () => {
+  const minute = (at, more) => ({ minute: at, slots: 10, helpers: 0, waiting: 0, stopped: false, ...more });
+  const found = utilizationOf([minute(1, { helpers: 4, waiting: 3 }), minute(60, { helpers: 10, waiting: 5 }), minute(61, { stopped: true, waiting: 2 }), minute(62, { waiting: 20 })]);
+  assert.deepEqual(found, { slots: 40, working: 14, waited: 13, stopped: 10, empty: 3, hours: [{ slots: 20, working: 14 }, { slots: 20, working: 0 }] });
+  assert.equal(found.working + found.waited + found.stopped + found.empty, found.slots);
 });
