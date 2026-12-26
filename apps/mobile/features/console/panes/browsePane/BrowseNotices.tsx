@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Button } from "../../../design/components/Button";
 import { TextLink } from "../../../design/components/TextLink";
 import { StatusWords } from "../../../design/components/StatusWords";
@@ -65,6 +66,7 @@ export function BrowseNotices({
   storageMigration: BrowseNoticeState["storageMigration"];
   missingFolders: BrowseNoticeState["missingFolders"];
 }) {
+  const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const styles = useThemedStyles(makeStyles);
   // The intro, drawn as B2-02's welcome where it can be — see `sharedWelcome`.
   const welcome = introVisible
@@ -78,7 +80,7 @@ export function BrowseNotices({
       })
     : null;
   return (
-    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote, onFolder && !compact && styles.noticesFolder]}>
+    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote, fixesOn && onFolder && !compact && styles.noticesFolder]}>
       {/*
         First in the band, and above the privacy warning it is the answer to.
 

@@ -1,3 +1,4 @@
+import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { LinkPagesFixture } from "./LinkPagesFixture";
 import { AgentGuideFixture } from "./AgentGuideFixture";
 import { StaffConsoleFixture } from "./StaffConsoleFixture";
@@ -126,6 +127,7 @@ export interface FixtureParams {
   warn?: string | string[];
   checkout?: string | string[];
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
+  fixes?: string | string[];
   tabs?: string | string[];
   /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
   meeting?: string | string[];
@@ -321,7 +323,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {
     const tabs = first(params.tabs);
-    return (
+    const visual = (
       <AppFrameVisualFixture
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
@@ -351,6 +353,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         }}
       />
     );
+    if (first(params.fixes) !== "on") return visual;
+    const client = { watchQuery: () => ({ localQueryResult: () => ["mobile.small-page-fixes"], onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
+    return <ConvexProvider client={client}>{visual}</ConvexProvider>;
   }
 
   // Every surface that offers a stopped meeting back. See its own header.

@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Icon } from "../../../design/components/Icon";
 import { Loading } from "../../../design/components/Loading";
 import { Text } from "../../../design/components/Text";
@@ -112,7 +113,8 @@ export function PhoneMailList({
   const insets = useSafeAreaInsets();
   useBotCards();
   useBotStates();
-  const read = mailRead(list, asks);
+  const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
+  const read = fixesOn && mailRead(list, asks);
   const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex: tex !== null, pins, rows: list.rows ?? [], read }), [asks, waiting, tex, pins, list.rows, read]);
   const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.ground} />;
 

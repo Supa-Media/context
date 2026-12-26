@@ -29,7 +29,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.use({ colorScheme });
 
     test("a short Notes list is one colour down to the bottom of the screen", async ({ page }) => {
-      await page.goto(`${FIXTURE}phone-shell&notes=5`);
+      await page.goto(`${FIXTURE}phone-shell&fixes=on&notes=5`);
       await expect(page.getByTestId("phone-note-row")).toHaveCount(5);
       const list = await settled(page, "phone-notes");
       // WebKit lays out in 64ths of a pixel, so the bottom can be 843.98.
@@ -37,7 +37,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
 
     test("a long Notes list still scrolls its last note clear of the bar", async ({ page }) => {
-      await page.goto(`${FIXTURE}phone-shell&notes=13`);
+      await page.goto(`${FIXTURE}phone-shell&fixes=on&notes=13`);
       await expect(page.getByTestId("phone-note-row")).toHaveCount(13);
       await settled(page, "phone-notes");
       await page.getByTestId("browse-scroll").evaluate((scroller) => void (scroller.scrollTop = scroller.scrollHeight));
@@ -49,13 +49,13 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 test("Mail with nothing in it says so, in place of Chats", async ({ page }) => {
-  await page.goto(`${FIXTURE}phone-shell&at=mail&mail=none`);
+  await page.goto(`${FIXTURE}phone-shell&fixes=on&at=mail&mail=none`);
   await expect(page.getByTestId("phone-mail-empty")).toHaveText("No mail yet");
   await expect(page.getByTestId("agent-mail-rows")).not.toContainText("Chats");
 });
 
 test("an empty Mail being read again still says so", async ({ page }) => {
-  await page.goto(`${FIXTURE}phone-shell&at=mail&mail=again`);
+  await page.goto(`${FIXTURE}phone-shell&fixes=on&at=mail&mail=again`);
   await expect(page.getByTestId("phone-mail-empty")).toHaveText("No mail yet");
   // The second read starts a second after it opens, and never ends.
   await page.waitForTimeout(2_000);
@@ -64,11 +64,11 @@ test("an empty Mail being read again still says so", async ({ page }) => {
 });
 
 test("Mail still loading, or that did not load, is never called empty", async ({ page }) => {
-  await page.goto(`${FIXTURE}phone-shell&at=mail&mail=failed`);
+  await page.goto(`${FIXTURE}phone-shell&fixes=on&at=mail&mail=failed`);
   await expect(page.getByTestId("agent-mail-rows")).toContainText("Chats", { timeout: 15_000 });
   await expect(page.getByTestId("agent-mail-rows")).toContainText("load");
   await expect(page.getByTestId("phone-mail-empty")).toHaveCount(0);
-  await page.goto(`${FIXTURE}phone-shell&at=mail&mail=slow`);
+  await page.goto(`${FIXTURE}phone-shell&fixes=on&at=mail&mail=slow`);
   await expect(page.getByTestId("agent-mail-rows")).toContainText("Chats", { timeout: 15_000 });
   await expect(page.getByTestId("phone-mail-empty")).toHaveCount(0);
 });
@@ -79,10 +79,17 @@ test.describe("the welcome card on a computer", () => {
   for (const width of [1440, 1024]) {
     test(`starts where the folder page under it does, at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(`${FIXTURE}app-frame-visual&at=welcome-folder`);
+      await page.goto(`${FIXTURE}app-frame-visual&fixes=on&at=welcome-folder`);
       const card = await settled(page, "browse-context-intro");
       const column = await settled(page, "folder-column");
       expect(Math.abs(card.x - column.x)).toBeLessThanOrEqual(1);
     });
   }
+});
+
+
+test("the small-page fixes are off by default", async ({ page }) => {
+  await page.goto(`${FIXTURE}phone-shell&at=mail&mail=none`);
+  await expect(page.getByTestId("agent-mail-rows")).toContainText("Chats", { timeout: 15_000 });
+  await expect(page.getByTestId("phone-mail-empty")).toHaveCount(0);
 });

@@ -35,10 +35,10 @@ const WORKSPACE = "harbor-crew";
 /** How many notes `notes=` asks for; nothing for the mock's own. */
 const counted = (notes: string | undefined): number | undefined => (/^\d+$/.test(notes ?? "") ? Number(notes) : undefined);
 
-const clientFor = (count: number | undefined) => ({
+const clientFor = (count: number | undefined, fixesOn: boolean) => ({
   watchQuery: (query: FunctionReference<"query">) => ({
     onUpdate: () => () => {},
-    localQueryResult: () => harborPlaces(count)[getFunctionName(query).split(":").at(-1)!],
+    localQueryResult: () => getFunctionName(query).endsWith(":myFlags") ? (fixesOn ? ["mobile.small-page-fixes"] : []) : harborPlaces(count)[getFunctionName(query).split(":").at(-1)!],
   }),
   action: async (action: FunctionReference<"action">) =>
     getFunctionName(action).endsWith(":mintConsoleGrant") ? { accessToken: "made-up", expiresAt: Date.now() + 3_600_000, scopes: [] } : { results: [], sources: [] },
@@ -47,8 +47,8 @@ const clientFor = (count: number | undefined) => ({
 }) as unknown as ConvexReactClient;
 
 export function PhoneShellFixture() {
-  const { at, talk, notes } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string }>();
-  const [client] = useState(() => clientFor(counted(notes)));
+  const { at, talk, notes, fixes } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string; fixes?: string }>();
+  const [client] = useState(() => clientFor(counted(notes), fixes === "on"));
   useState(() => standInForTex(talk === "now"));
   return (
     <ConvexProvider client={client}>
