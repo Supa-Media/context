@@ -51,24 +51,25 @@ async function press(text) {
 }
 const fixture = (rest) => `e2e-fixture?screen=${rest}`;
 (async () => {
-  const screens = {
-    "3a-settings": fixture("settings"),
-    "3b-sign-in": "sign-in",
-    "1-note": fixture("phone-shell&note=refit"),
-    "2a-file-tree": fixture("phone-shell"),
-    "2c-share-dialog": fixture("share-dialog"),
+  // The note, the way somebody reads it: VoiceOver goes into the text and turns the rotor.
+  await open(fixture("phone-shell&note=refit"));
+  await record("1-note", 12, "current");
+  const step = async (label, path, body) => {
+    say(`\n----- ${label}`);
+    try { say(JSON.stringify(await call("POST", path, body), null, 1)); return true; } catch (e) { say(e.message); return false; }
   };
-  for (const [name, query] of Object.entries(screens)) {
-    try {
-      await open(query);
-      // Rewinding first fails inside the note's page, so the note is walked from where VoiceOver lands.
-      await record(name, name === "1-note" ? 140 : 90, name === "1-note" ? "current" : "start");
-      if (name === "2a-file-tree") { await open(query); if (await press("More")) await record("2d-menu", 40); }
-      if (name === "2c-share-dialog") {
-        if (await press("More")) await record("2e-share-more-menu", 30);
-        await open(query);
-        if (await press("Can edit")) await record("2f-share-role-menu", 30);
-      }
-    } catch (e) { say(`${name}: ${e.message}`); }
+  await step("focus the note", "/vo/focus", { element: { labelContains: "Harbor refit plan, note", index: 0 } });
+  for (const item of ["Headings", "Links", "Form Controls", "Tables", "Containers", "Lines"]) {
+    await step(`rotor ${item}`, "/vo/rotor", { item, list: true });
   }
+  await step("go in", "/vo/in");
+  await step("walk inside", "/vo/walk", { from: "current", max: 60 });
+  await open(fixture("share-dialog"));
+  if (await press("What Avery Example can do")) await record("2f-share-role-menu", 30);
+  try {
+    await call("POST", "/app/terminate", { bundleId });
+    say(JSON.stringify(await call("POST", "/session", { bundleId })));
+    await sleep(90);
+    await record("3b-first-launch", 30);
+  } catch (e) { say(`first launch: ${e.message}`); }
 })();
