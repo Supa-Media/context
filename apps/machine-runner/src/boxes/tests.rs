@@ -25,8 +25,8 @@ fn state() -> (tempfile::TempDir, State) {
 fn opened(state: &State, more: serde_json::Value) -> Boxed {
     let exe = std::env::current_exe().unwrap();
     let a = assign(more);
-    // A dropped box keeps its folder until podman has ended it, a moment later.
-    for _ in 0..200 {
+    // A dropped box keeps its folder until podman has ended it: a moment later, or over ten seconds on a busy machine.
+    for _ in 0..1200 {
         if let Some(open) = Boxed::open(state, &a, &exe, 0).unwrap() {
             return open;
         }
