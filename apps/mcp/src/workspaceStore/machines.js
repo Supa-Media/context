@@ -358,7 +358,7 @@ export const MAIL_ONLY_OFFLINE_MS = 15 * 60 * 1000;
 export function workspaceMachines(sql, deps = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   const now = deps.now ?? (() => Date.now());
-  const logins = loginApprovals(sql, now, deps.savers);
+  const logins = loginApprovals(sql, now, deps.savers, deps.isMember);
 
   const get = (id) => {
     if (typeof id !== "string" || !ID.test(id)) return null;

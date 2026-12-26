@@ -38,6 +38,7 @@ import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
+import { ACCESS_HOMES } from "./workspaceStore/access.js";
 import { workspaceAccess } from "./workspaceStore/accessRows.js";
 import { allOrNone, texObjects } from "./texStore/objects.js";
 import { TexObjectRefused } from "./texStore/objects.js";
@@ -716,7 +717,7 @@ export class WorkspaceStore {
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
     // The computers this workspace owns: their rows, runs and the runner's socket (`workspaceStore/machines.js`).
-    this.store.machines = workspaceMachines(sql, { savers });
+    this.store.machines = workspaceMachines(sql, { savers, isMember: (userId) => this.store.members.home() === ACCESS_HOMES.OBJECT && this.store.members.member(userId) !== null });
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),

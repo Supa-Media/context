@@ -36,10 +36,11 @@ export const b64url = (value) => Buffer.from(value).toString("base64url");
 export const chatgptOf = (label, days = 5) => ({ access_token: `e30.${b64url(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + days * 86400, label }))}.synthetic-${label}`, refresh_token: `rt-${label}-${"f".repeat(30)}`, account_id: `acct-${label}` });
 
 /** `chatgpt`: Nora's ChatGPT sign-ins, and `runner` the bot runner's binding they leave through. `signIn`, `site`: whether Nora saved a Claude sign-in and a website's key. Ade always saved one of their own. `object`: what the workspace objects' own Worker is given, where that isn't what the gateway has (`more`). */
-export async function loginWorld({ signIn = true, site = true, facts = {}, approved = true, settings = KEPT, chatgpt = [], runner = undefined, more = {}, object = null, repos = [] } = {}) {
+export async function loginWorld({ signIn = true, site = true, facts = {}, approved = true, settings = KEPT, chatgpt = [], runner = undefined, more = {}, object = null, repos = [], members: belong = Object.values(users) } = {}) {
+  const members = new Set(belong);
   const env = runner === undefined ? { ...ENV, ...more } : { ...ENV, ...more, BOT_RUNNER: { fetch: async (url, init) => (new URL(url).hostname === "bot-runner" ? Response.json({ state: "idle" }) : await runner(url, init)) } };
   const notes = { [CARD]: cardText(), [PROD]: `---\nnetwork: allowlist\nhosts: [api.example.org]\n${repos.length > 0 ? `repos: [${repos.join(", ")}]\n` : ""}---\n\n## Setup\n\n\`\`\`sh\necho hello\n\`\`\`\n` };
-  const m = machineSide({ env: object === null ? env : { ...ENV, ...object }, etagNow: (key) => { const path = Object.keys(notes).find((each) => key === `notes/${noteIdOf(each)}.md`); return path === undefined ? null : etagHex(new TextEncoder().encode(notes[path])); }, cards: { ledger: { path: CARD, slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod" } } } });
+  const m = machineSide({ members, env: object === null ? env : { ...ENV, ...object }, etagNow: (key) => { const path = Object.keys(notes).find((each) => key === `notes/${noteIdOf(each)}.md`); return path === undefined ? null : etagHex(new TextEncoder().encode(notes[path])); }, cards: { ledger: { path: CARD, slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, environment: "prod" } } } });
   const b = await noteSide();
   const session = (handle, client = "context_bot_runner_ledger", more = {}) => sessionOf({ workspaceId: WS, actorUserId: users[handle], actorClientId: client, ...more });
   const as = (handle) => b.as(session(handle), `@${handle}`);
@@ -50,8 +51,9 @@ export async function loginWorld({ signIn = true, site = true, facts = {}, appro
   as("nora");
   m.gate.readNote = async (_store, _scope, path) => (notes[path] === undefined ? { isError: true, content: [{ type: "text", text: "Note not found" }] } : { opened: { text: notes[path], noteId: noteIdOf(path) }, content: [] });
   m.gate.listVault = () => listMeta(b.store, b.store.encryptionKey, WS);
-  const objects = { machines: m.machines, machineSockets: m.sockets };
+  const objects = { machines: m.machines, machineSockets: m.sockets, commentPings: { userOf: (handle) => users[handle] ?? null } };
   const callWorkspace = async (_env, _workspace, op, fields) => await (await serveMachineCall(objects, op, fields)).json();
+  m.gate.callWorkspace = callWorkspace;
   const app = (ask, { person = true, handle = "nora", card = { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" } } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), env, card, {
     person,
     readNote: m.gate.readNote,
@@ -67,6 +69,7 @@ export async function loginWorld({ signIn = true, site = true, facts = {}, appro
   const server = await m.connect(machine, { ...NEW, loginForwarder: true, ...facts });
   const w = {
     ...m,
+    members,
     notes,
     env,
     app,

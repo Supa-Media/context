@@ -36,7 +36,7 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, env = ENV, flags = [], deps = {}, etagNow = undefined, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
+export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, members = new Set(Object.values(users)), vault = [], vaultThrows = false, env = ENV, flags = [], deps = {}, etagNow = undefined, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
   const now = () => clock.at;
   const sql = sqlite();
   const accepted = [];
@@ -46,7 +46,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   const cards = { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER } }, ...given };
   const state = { acceptWebSocket: (ws) => accepted.push(ws), getWebSockets: () => accepted.filter((ws) => ws.readyState === 1) };
   const savers = noteSavers(sql, now, etagNow);
-  const machines = workspaceMachines(sql, { now, savers });
+  const machines = workspaceMachines(sql, { now, savers, isMember: (id) => members.has(id) });
   const pending = [];
   let computers = null;
   const sockets = machineSockets(state, sql, machines, {
@@ -55,7 +55,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     upgraded,
     notify: (event) => routeMachineEvent(event, { machines, computers, tex: (forTex) => void tex.push(forTex) }),
   });
-  const store = { machines, machineSockets: sockets, savers };
+  const store = { machines, machineSockets: sockets, savers, commentPings: { userOf: (handle) => users[handle] ?? null } };
   // The gate's dependencies: the control plane mints a grant only for a known handle, and the session is that person's.
   const gate = {
     now,
