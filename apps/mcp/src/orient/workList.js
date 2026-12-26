@@ -119,6 +119,7 @@ async function taskOf(bot, item, kind = item.kind) {
     "assignee",
     "holds",
     "unassigned",
+    "overloaded",
     "group",
   ]) {
     if (item[field] != null) task[field] = item[field];

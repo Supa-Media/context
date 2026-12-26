@@ -109,6 +109,7 @@ import { unopenedApprovals } from "./workspaceStore/unopenedApprovals.js";
 import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
 import { projectLadderHere } from "./workspaceStore/projectLadder.js";
 import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
+import { shareWorkHere } from "./workspaceStore/shareWork.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
@@ -378,6 +379,8 @@ export class WorkspaceStore {
         unopened: { wake: () => store.unopenedApprovals?.wake() ?? null },
         // Projects an offline bot holds, moved up (`workspaceStore/projectLimits.js`).
         projectlimits: { wake: () => store.projectLimits?.wake() ?? null },
+        // Projects waiting on an overloaded bot, shown to their manager with who is free (`workspaceStore/shareWork.js`).
+        sharework: { wake: () => store.shareWork?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
         forms: { wake: () => store.formRows?.wake() ?? null },
         // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
@@ -569,6 +572,7 @@ export class WorkspaceStore {
       ladderNow: () => (store.projectHandoff === true ? store.projectLadderNow?.() : null) ?? (() => []),
       seats: () => seatsFromNotes(sql),
       raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
+      shared: (bot, sees, roomFor, at) => store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [],
       arm: () => this.armFor("stalls"),
     });
     store.projectStalls = stalls;
@@ -619,6 +623,7 @@ export class WorkspaceStore {
     });
     Object.assign(store, projectLadderHere(store));
     store.projectLimits = projectLimitsHere(store, { arm: () => this.armFor("projectlimits") });
+    store.shareWork = shareWorkHere(store, { env: this.env, managed: unified, cardOf: runnerCards });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
@@ -839,6 +844,7 @@ export class WorkspaceStore {
     // Approvals a person has not opened, told to their Tex (`workspaceStore/unopenedApprovals.js`).
     await runIfDue("unopened", "unopened_approvals_failed", () => store.unopenedApprovals.run());
     await runIfDue("projectlimits", "project_limits_failed", () => store.projectLimits.run());
+    await runIfDue("sharework", "share_work_failed", () => store.shareWork.run());
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`).
     await runIfDue("stalls", "project_stalls_failed", () => store.projectStalls.run());
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).

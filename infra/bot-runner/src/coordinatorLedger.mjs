@@ -142,7 +142,7 @@ export function openThreads(dir, state, now = Date.now()) {
 const compact = (t) => Object.fromEntries(Object.entries({
   key: keyOf(t), kind: t.kind, name: t.name, note: t.kind === "task" ? undefined : t.note, thread: t.thread, from: t.from, step: t.step, priority: t.priority,
   due: Number.isFinite(t.due) ? new Date(t.due).toISOString() : undefined, urgent: t.urgent || undefined, disposition: t.disposition,
-  onIt: t.state === "accepted" || undefined, project: t.project, role: t.role, position: t.position,
+  overloaded: t.overloaded, onIt: t.state === "accepted" || undefined, project: t.project, role: t.role, position: t.position,
 }).filter(([, value]) => value !== undefined && value !== null));
 
 /**
