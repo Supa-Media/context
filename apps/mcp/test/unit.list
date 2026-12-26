@@ -8,6 +8,7 @@ test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/payOwnTurn.test.mjs
 test/payOnePayment.test.mjs
+test/payUsedLately.test.mjs
 test/groupPayAsker.test.mjs
 test/answerOnce.test.mjs
 test/askAnswerBy.test.mjs
@@ -375,13 +376,17 @@ test/machineService.test.mjs
 test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs
+test/machineRunShares.test.mjs
 test/machineApp.test.mjs
 test/machineWhen.test.mjs
 test/machineBots.test.mjs
 test/botOnMachine.test.mjs
+test/botOwnFolder.test.mjs
+test/botOwnFolderRoutes.test.mjs
 test/botOnMachineLost.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
+test/machineNoAnswer.test.mjs
 test/machineNodeRuns.test.mjs
 test/machineBotHelpers.test.mjs
 test/machineTexActions.test.mjs
@@ -398,7 +403,6 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
-test/heldObject.test.mjs
 test/errorCapture.test.mjs
 test/incidentInboxRepeat.test.mjs
 test/dueTimes.test.mjs
@@ -669,6 +673,7 @@ test/orgLive.test.mjs
 test/owedInbox.test.mjs
 test/obligationFollowUps.test.mjs
 test/botHandover.test.mjs
+test/handoverToldAfter.test.mjs
 test/siteOn.test.mjs
 test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
@@ -849,8 +854,12 @@ test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
+test/serverForAll.test.mjs
+test/boxEnvironment.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
 test/loginCodex.test.mjs
 test/loginGithub.test.mjs
+test/settledReplies.test.mjs
+test/searchSplitFoundation.test.mjs

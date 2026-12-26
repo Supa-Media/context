@@ -12,9 +12,11 @@
 mod computer;
 mod host;
 mod register;
+mod service;
 mod status;
 
 pub use computer::{login_path, runner_path, Computer, ThisComputer};
 pub use host::{restart_after, Config, GrantStore, MachineHost, Program};
 pub use register::Connection;
+pub use service::service_works_for_me;
 pub use status::{MachineStatus, RunState};

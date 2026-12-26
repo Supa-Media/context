@@ -1,0 +1,159 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useSharedReducedMotion } from "../../../design/components/Reveal";
+import { focusFromKeyboard } from "../../../design/focusModality";
+import { motion } from "../../../design/tokens";
+import { areaIn, metricIn } from "../model";
+import { useOrg, type OrgOpen, type OrgUi } from "../orgUi";
+import type { Placed, Plan } from "./plan";
+import { fitView, keepInSight, showRect, SMALLEST_FIT, zoomView, type Size, type View } from "./view";
+
+/** The side panel is in by then, and a second press of a double press has landed. */
+const SETTLES_MS = 240;
+
+const homeOf = (ui: OrgUi, open: OrgOpen): string | null => (open.kind === "seat" ? open.id : open.kind === "area" ? (areaIn(ui.model, open.id)?.seat ?? null) : (metricIn(ui.model, open.id)?.area.seat ?? null));
+const sameShape = (a: Plan, b: Plan) => a.w === b.w && a.h === b.h && a.nodes.length === b.nodes.length && a.nodes.every((node, i) => { const was = b.nodes[i]!; return node.key === was.key && node.x === was.x && node.y === was.y && node.h === was.h; });
+
+/**
+ * Where the paper lies. It fits the window until somebody moves it, then stays where they put it. It moves by itself for
+ * one reason only: the position just asked for is out of sight. Nothing here draws again to move it. `room` is what the
+ * chart has with no panel open: it is fitted to that, so a panel only ever covers some of it.
+ */
+export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<boolean>): { paper: RefObject<HTMLDivElement | null>; world: RefObject<HTMLDivElement | null>; view: () => View; move: (to: View) => void; zoom: (by: number) => void; fit: () => void; settle: () => void; onFocus: (e: { target: EventTarget }) => void } {
+  const ui = useOrg();
+  const reduced = useSharedReducedMotion();
+  const paper = useRef<HTMLDivElement | null>(null);
+  const world = useRef<HTMLDivElement | null>(null);
+  const at = useRef<View>({ x: 0, y: 0, k: 1 });
+  /** Moved or zoomed by hand since it was last fitted. */
+  const moved = useRef(false);
+  const last = useRef<{ plan: Plan; team: string | null; width: number; height: number } | null>(null);
+  const wanted = useRef<string | null>(null);
+  /** The others were just opened to show one of them, which may take more room than there was. */
+  const opened = useRef(false);
+  const now = useRef({ ui, plan, reduced });
+  now.current = { ui, plan, reduced };
+
+  const box = () => ({ width: paper.current?.clientWidth ?? 0, height: paper.current?.clientHeight ?? 0 });
+  const place = useCallback((to: View, glide: boolean) => {
+    if (world.current === null) return;
+    at.current = to;
+    world.current.style.transition = glide && !now.current.reduced ? `transform ${motion.crossMs}ms ${motion.ease}` : "none";
+    world.current.style.transform = `translate(${to.x}px, ${to.y}px) scale(${to.k})`;
+  }, []);
+
+  /** Brings `wanted` into sight; where it is folded in with the others, that opens and this runs again. */
+  const show = useCallback(() => {
+    const { ui, plan } = now.current;
+    const id = wanted.current;
+    if (id === null || plan === null) return;
+    const node = plan.nodes.find((each) => each.key === `seat:${id}`);
+    if (node === undefined) {
+      const line = plan.nodes.find(({ card }) => card.kind === "rest" && !card.open && card.seats.some((seat) => seat.id === id || within(ui, id, seat.id)));
+      if (line?.card.kind === "rest") {
+        opened.current = true;
+        ui.toggleRest(line.card.id);
+      } else wanted.current = null;
+      return;
+    }
+    wanted.current = null;
+    const to = showRect(at.current, node, box());
+    if (to !== at.current) place(to, true);
+  }, [place]);
+
+  useLayoutEffect(() => {
+    if (plan === null) return;
+    const [was, size, team] = [last.current, box(), ui.team?.id ?? null];
+    last.current = { plan, team, ...size };
+    if (was === null || was.team !== team) {
+      moved.current = false;
+      place(fitView(plan, room ?? size), false);
+      if (!reduced) rise(world.current);
+      if (was === null && ui.open !== null) wanted.current = homeOf(ui, ui.open);
+      return show();
+    }
+    if (sameShape(was.plan, plan) && was.height === size.height) return;
+    // With the panel open, or something in hand, the chart stays under the eye.
+    if (!moved.current && (ui.open === null || opened.current) && !held.current) place(fitView(plan, room ?? size), true);
+    else place(keepInSight(at.current, plan, size), true);
+    opened.current = false;
+    if (!reduced) slide(world.current, was.plan.nodes, plan.nodes);
+    show();
+    // Only a new plan moves the paper; the rest is read as it is then.
+  }, [plan]);
+
+  const seen = useRef(ui.sight);
+  useEffect(() => {
+    if (ui.sight === seen.current) return;
+    seen.current = ui.sight;
+    wanted.current = ui.sight?.id ?? null;
+    const later = setTimeout(show, SETTLES_MS);
+    return () => clearTimeout(later);
+  }, [ui.sight, show]);
+
+  const view = useCallback(() => at.current, []);
+  const move = useCallback(
+    (to: View) => {
+      const { plan } = now.current;
+      if (plan === null) return;
+      moved.current = true;
+      wanted.current = null;
+      place(keepInSight(to, plan, box()), false);
+    },
+    [place],
+  );
+  const zoom = (by: number) => {
+    if (plan === null) return;
+    moved.current = true;
+    const { width, height } = box();
+    place(keepInSight(zoomView(at.current, by, width / 2, height / 2), plan, { width, height }), true);
+  };
+  const fit = () => {
+    if (plan === null) return;
+    moved.current = false;
+    place(fitView(plan, box(), SMALLEST_FIT), true);
+  };
+  /** Whatever was carried has been put down: the paper goes back to fitting, if it was. */
+  const settle = useCallback(() => {
+    const { ui, plan } = now.current;
+    if (plan !== null && !moved.current && ui.open === null) place(fitView(plan, box()), true);
+  }, [place]);
+  /** The browser scrolls a focused card into view by moving what is inside the paper; the paper moves instead. */
+  const onFocus = ({ target }: { target: EventTarget }) => {
+    paper.current?.scrollTo?.(0, 0);
+    const key = (target as Element).closest<HTMLElement>("[data-node]")?.dataset.node;
+    const node = plan?.nodes.find((each) => each.key === key);
+    if (node === undefined || !focusFromKeyboard()) return;
+    const to = showRect(at.current, node, box());
+    if (to !== at.current) place(to, true);
+  };
+  return { paper, world, view, move, zoom, fit, settle, onFocus };
+}
+
+function within(ui: OrgUi, id: string, manager: string): boolean {
+  const seen = new Set<string>();
+  for (let at: string | null = id; at !== null && !seen.has(at); at = ui.model.seats.find((seat) => seat.id === at)?.parent ?? null) {
+    if (at === manager) return true;
+    seen.add(at);
+  }
+  return false;
+}
+
+const timing = { duration: motion.crossMs, easing: motion.ease };
+const cards = (world: HTMLElement) => [...world.querySelectorAll<HTMLElement>("[data-node]")];
+
+/** A new team arrives: its cards come up into place. */
+function rise(world: HTMLElement | null) {
+  for (const card of world === null ? [] : cards(world)) card.animate?.([{ opacity: 0, transform: "translateY(10px)" }, {}], timing);
+}
+
+/** The same team in another arrangement: each card goes from where it was to where it is now, and the lines are drawn again. */
+function slide(world: HTMLElement | null, was: readonly Placed[], now: readonly Placed[]) {
+  if (world === null) return;
+  const [before, after] = [new Map(was.map((node) => [node.key, node])), new Map(now.map((node) => [node.key, node]))];
+  for (const card of cards(world)) {
+    const [from, to] = [before.get(card.dataset.node!), after.get(card.dataset.node!)];
+    if (from === undefined || to === undefined) card.animate?.([{ opacity: 0 }, {}], timing);
+    else if (from.x !== to.x || from.y !== to.y) card.animate?.([{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` }, {}], timing);
+  }
+  world.querySelector("[data-lines]")?.animate?.([{ opacity: 0 }, {}], timing);
+}

@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
-import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, changedFiles, convexStructureTests, gatewayGraph, mobileTestArgs, rankAndCap, reachesGatewaySuite, selectGateway } from "./precheck-tests.mjs";
+import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, changedFiles, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -317,6 +317,30 @@ test("convexStructureTests: a change to a Convex function module runs the creden
   assert.deepEqual(convexStructureTests(["apps/convex/functions/stagingStorage.ts"]), CONVEX_STRUCTURE_TESTS);
   assert.deepEqual(convexStructureTests(["apps/convex/__tests__/stagingStorage.test.ts", "docs/staging.md"]), []);
   for (const file of CONVEX_STRUCTURE_TESTS) assert.ok(existsSync(join(dirname(fileURLToPath(import.meta.url)), "..", file)), `${file} exists`);
+});
+
+test("scanTests: a change to the app's source runs every test that scans it, whatever the cap, and any other change runs none", () => {
+  const palette = "apps/mobile/__tests__/paletteDiscipline.test.ts";
+  const page = "apps/mobile/features/e2e/NewPage.tsx";
+  const picked = scanTests(REPO, [page]);
+  // The case that broke main: a colour named in a page nothing tests by import.
+  assert.ok(picked.includes(palette));
+  // It lists the folders inside @supa-media/testing, not in its own text: a route conflict would turn main red.
+  assert.ok(picked.includes("apps/mobile/__tests__/supa-framework.test.js"));
+  assert.ok(picked.length >= 25, `${picked.length} tests scan the app`);
+  assert.deepEqual(scanTests(REPO, ["apps/mobile/app/_layout.tsx"]), picked);
+  assert.deepEqual(scanTests(REPO, ["apps/mcp/src/index.js", "docs/staging.md", "apps/mobile/package.json", palette]), []);
+  const { run } = rankAndCap(picked, [page], 0, picked);
+  assert.deepEqual(run, picked);
+});
+
+test("scanTests: a new test that scans the app is covered as written, and the scan can't hide in a helper", () => {
+  assert.ok(scansApp('for (const name of readdirSync(join(__dirname, "..", "features"))) {}'));
+  assert.ok(!scansApp('import { Row } from "../features/design/Row";'));
+  const helpers = mobileTestFiles(REPO).filter((file) => !/\.test\.[a-z]+$/.test(file));
+  assert.ok(helpers.length > 0, "the mobile tests have helper files");
+  // The rule reads each test's own text, so a helper that lists folders would hide its tests from it.
+  assert.deepEqual(helpers.filter((file) => listsFolders(readFileSync(join(REPO, file), "utf8"))), []);
 });
 
 test("bundleTests: a change to a bundle's source alone runs that bundle's test, and an unrelated change runs neither", () => {

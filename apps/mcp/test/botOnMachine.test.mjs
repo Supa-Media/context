@@ -59,7 +59,7 @@ test("an item for a computer bot is assigned to an admitting machine as a bot's 
   assert.equal(assign.computerUse, false);
   assert.equal(assign.permission, "full");
   assert.equal(assign.jobId, "bot_ledger");
-  assert.deepEqual(assign.grant, { token: `${TOKEN}nora`, expiresAt: w.clock.at + 60 * MINUTE, mcpUrl: "https://mcp.example.invalid/mcp" });
+  assert.deepEqual(assign.grant, { token: `${TOKEN}nora.1`, expiresAt: w.clock.at + 60 * MINUTE, mcpUrl: "https://mcp.example.invalid/mcp" });
   // Two hours at most; here the grant's own hour ends it sooner.
   assert.ok(assign.deadline <= w.clock.at + 2 * 60 * MINUTE);
   assert.equal(assign.deadline, w.clock.at + 60 * MINUTE);
@@ -337,10 +337,12 @@ test("the result writes the transcript beside the card and ends the grant", asyn
   assert.equal(saved.content.includes("private reasoning"), false, "its thinking is never kept");
   assert.equal(saved.content.includes(TOKEN), false);
   // The grant ends with the run, the row is cleared, and its status says how it went.
-  assert.equal(w.calls.ended.length, 1);
-  const { grants, ...ended } = w.calls.ended[0];
-  assert.deepEqual(ended, { workspaceId: WS, owner: "@nora", bot: "ledger" });
-  assert.equal(grants.length, 1);
+  // So does the one the transcript was written on. Each end names its one grant.
+  assert.deepEqual([w.calls.minted.length, w.calls.ended.length, w.live.size], [2, 2, 0]);
+  for (const { grants, ...ended } of w.calls.ended) {
+    assert.deepEqual(ended, { workspaceId: WS, owner: "@nora", bot: "ledger" });
+    assert.equal(grants.length, 1);
+  }
   assert.equal(w.row(), null);
   const status = w.computers.status("ledger");
   assert.equal(status.state, "idle");
@@ -353,13 +355,13 @@ test("items that arrive during a run start one more run after it, never two at o
   await w.deliver({ type: "ask" });
   await w.deliver();
   assert.equal(w.assigns(server).length, 1, "one run a bot");
-  assert.equal(w.calls.minted.length, 1, "no second grant while the first run holds the bot's one");
+  assert.equal(w.calls.minted.length, 1, "no grant for a run that can't start yet");
   await w.frame(server, { type: "result", runId: assign.runId, outcome: "finished", answer: "", wallMs: 1000 });
   assert.equal(w.assigns(server).length, 2);
   assert.equal(w.row().state, "running");
   assert.equal(w.row().items, 2);
-  // The first run's grant was ended before the second was minted.
-  assert.equal(w.calls.ended.length, 1);
+  // The first run's grant is over; the second's is the one live.
+  assert.equal(w.live.size, 1);
   await w.frame(server, { type: "result", runId: w.assigns(server)[1].runId, outcome: "finished", answer: "", wallMs: 1000 });
   assert.equal(w.row(), null);
 });
@@ -384,10 +386,10 @@ test("Tex receives no event for a bot's run, and still receives every event of i
 });
 
 // Threat: "a bot's card goes back to the cloud while its computer run is still going, and one run's start or end takes
-// Context away from the other". With a grant for each run, an end names its own.
-test("with a grant for each run, a cloud run and a computer run of one bot leave each other's alone", async () => {
+// Context away from the other". Each run has a grant of its own, and an end names it.
+test("a cloud run and a computer run of one bot leave each other's alone", async () => {
   for (const ending of ["finished", "refused"]) {
-    const { w, server, assign } = await running({ flags: ["bots.own-computers", "bots.grant-per-run"] });
+    const { w, server, assign } = await running();
     const [own] = w.live;
     assert.equal(w.row().grant_hash, own);
     assert.equal(JSON.stringify(w.row()).includes(TOKEN), false, "the row names the grant and never holds it");
@@ -404,10 +406,11 @@ test("with a grant for each run, a cloud run and a computer run of one bot leave
   }
 });
 
-test("with one grant a bot, the computer run's end leaves a live cloud run's grant", async () => {
+test("the end of a computer run whose own grant isn't known leaves a live cloud run's", async () => {
   const { w, server, assign } = await running();
   await w.gate.controlPlane.botRunGrant(WS, { owner: "@nora", bot: "ledger" });
   w.gate.cloudState = async () => "running";
+  w.sql.exec("UPDATE ws_bot_computer SET grant_hash = NULL WHERE bot = 'ledger'");
   const cloud = [...w.live];
   await w.frame(server, { type: "result", runId: assign.runId, outcome: "finished", answer: "Done.", wallMs: 1000 });
   assert.deepEqual([...w.live], cloud);
@@ -417,7 +420,6 @@ test("with one grant a bot, the computer run's end leaves a live cloud run's gra
 test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
   // What a person who isn't staff holds with nothing set in the console: this feature is on for staff alone.
   const anyone = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
-  assert.ok(anyone.includes("bots.grant-per-run"));
   for (const flags of [[], anyone]) await startsNothing(world({ flags }));
 });
 
@@ -446,7 +448,7 @@ test("a run the computer refuses ends its grant, writes no transcript and waits;
   assert.deepEqual(server.sent.filter((frame) => frame.type === "cancel").map((frame) => frame.runId), [second.runId]);
   await w.frame(server, { type: "result", runId: second.runId, outcome: "cancelled", wallMs: 500 });
   assert.equal(w.row(), null);
-  assert.equal(w.calls.ended.length, 2);
+  assert.equal(w.live.size, 0);
   assert.equal(w.computers.status("ledger").last.outcome, "cancelled");
   // Another person's ask about this bot reads as no bot at all.
   assert.deepEqual(await (await w.computers.serve({ action: "stop", bot: "ledger", owner: "@ade" })).json(), { ok: false, code: "unknown_bot" });
@@ -460,7 +462,7 @@ test("a run whose computer went away is settled on the alarm, and a stuck start 
   await w.computers.run();
   await w.settle();
   assert.equal(w.row(), null);
-  assert.equal(w.calls.ended.length, 1);
+  assert.equal(w.live.size, 0);
   assert.equal(w.computers.status("ledger").last.outcome, "cancelled");
 
   const stuck = world();

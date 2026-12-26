@@ -15,8 +15,7 @@
  * `place` here to pick the machine and send the assignment (`kind: "bot"`, the `@work` folder, never computer use).
  *
  * When the run's result arrives the row is cleared (or kept, if more arrived meanwhile), the transcript is written
- * beside the bot's card and the run's grant is ended (`finishComputerRun`), and only then is the next run tried: with
- * `bots.grant-per-run` off a bot has one grant, so a new mint while the last run's is being ended would end with it.
+ * beside the bot's card and the run's grant is ended (`finishComputerRun`), and only then is the next run tried.
  *
  * Machine events for a bot's run come here and never reach Tex (`routeMachineEvent`).
  */
@@ -273,8 +272,8 @@ export function botComputers(sql, deps) {
       row.bot, run?.endedAt ?? now(), outcome.slice(0, 32), row.machine ?? null, machineName,
     );
     try {
-      // A run the computer itself refused did nothing: no transcript, and its grant ends now.
-      if (run?.result?.refused) await deps.endGrant?.({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner, grant: row.grant_hash });
+      // A run the computer refused, or never answered for, did nothing: no transcript, and its grant ends now.
+      if (run?.result?.refused || run?.result?.untaken) await deps.endGrant?.({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner, grant: row.grant_hash });
       else await deps.finish({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner, kind: row.kind, note: row.note, grant: row.grant_hash, machineName, run: run ?? { startedAt: row.state_at, endedAt: now(), result: { outcome } } });
     } catch (error) {
       log({ event: "finish_failed", bot: row.bot, reason: String(error?.name ?? "Error") });
@@ -292,7 +291,15 @@ export function botComputers(sql, deps) {
   function settle(bot, refused = null) {
     const row = rowOf(bot);
     if (row === null) return;
-    if (refused !== null) return held(row, refused);
+    if (refused !== null) {
+      held(row, refused);
+      // It was sent and never answered (`workspaceStore/acceptWait.js`): the next computer the card allows gets it now.
+      if (refused === "offline" && row.reason !== STOPPED) {
+        setState(bot, "waiting", { try_at: 0 });
+        later(tryBot(bot));
+      }
+      return;
+    }
     const lost = row.reason !== STOPPED && outcomeOf(row) === "lost";
     const redo = lost && row.cut < REDO_MAX;
     if (row.again !== 1 && !redo) {
@@ -389,7 +396,9 @@ export function botComputers(sql, deps) {
       sql.exec("UPDATE ws_bot_computer SET reason = ? WHERE bot = ?", STOPPED, bot);
       await serveMachineCall(store, MACHINE_OPS.CANCEL, { runId: row.run, reason: "stopped" });
       const run = machines.run(row.run);
-      if (!run || run.state === "ended") await finishRun(rowOf(bot) ?? row);
+      // Gone already when its end was heard and settled while the word went out.
+      const left = rowOf(bot);
+      if (left?.run === row.run && (!run || run.state === "ended")) await finishRun(left);
       return { ok: true, stopped: true, state: "running" };
     },
 

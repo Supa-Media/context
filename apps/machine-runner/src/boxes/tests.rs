@@ -25,14 +25,27 @@ fn state() -> (tempfile::TempDir, State) {
 fn opened(state: &State, more: serde_json::Value) -> Boxed {
     let exe = std::env::current_exe().unwrap();
     let a = assign(more);
-    // A dropped box keeps its folder until podman has ended it, a moment later.
-    for _ in 0..200 {
+    // A dropped box keeps its folder until podman has ended it: a moment later, or over ten seconds on a busy machine.
+    for _ in 0..1200 {
         if let Some(open) = Boxed::open(state, &a, &exe, 0).unwrap() {
             return open;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     panic!("its folder is still in use");
+}
+
+// Threat: "a script from Context runs on somebody's own computer".
+#[test]
+fn an_environment_is_only_taken_in_a_box() {
+    let with = assign(json!({ "environment": { "network": "full", "setup": "echo hi" } }));
+    assert!(!turned_away(&with, true));
+    assert!(turned_away(&with, false));
+    let nearly_none = assign(json!({ "environment": { "network": "full" } }));
+    assert!(turned_away(&nearly_none, false));
+    assert!(!turned_away(&assign(json!({})), false));
+    // Threat: "a run comes without its network rule, and reaches everything".
+    assert!(turned_away(&assign(json!({})), true));
 }
 
 #[test]
@@ -203,4 +216,10 @@ fn a_conversation_is_forgotten_a_week_after_its_last_box() {
     assert!(home_of(&state, "s-1").is_none() && !homes.join("run_1").exists());
     assert!(home_of(&state, "s-2").is_some());
     assert!(!homes.join("run_3").exists());
+}
+
+#[test]
+fn a_build_that_keeps_failing_is_tried_less_and_less_often() {
+    let minutes = [0, 1, 2, 3, 4, 5, 6, 7, 99].map(|failed| until_next_try(failed).as_secs() / 60);
+    assert_eq!(minutes, [1, 1, 2, 4, 8, 16, 32, 60, 60]);
 }

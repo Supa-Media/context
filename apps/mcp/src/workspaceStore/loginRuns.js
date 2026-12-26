@@ -14,6 +14,7 @@
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
+import { keptForAll } from "./machineRoom.js";
 import { dedicatedTo } from "./machines.js";
 import { verifyEd25519 } from "./machineSockets.js";
 
@@ -38,16 +39,25 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 /** The approvals and the used nonces, on the object's SQL. */
 export function loginApprovals(sql, now) {
   for (const statement of SCHEMA) sql.exec(statement);
+  // Which of the two notes changed since, for the app to say. No rule reads them: `version` alone is what was approved.
+  const columns = all(sql.exec("PRAGMA table_info(ws_login_approvals)")).map(({ name }) => name);
+  for (const column of ["card", "environment"]) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_login_approvals ADD COLUMN ${column} TEXT`);
   return {
     /** The version of `bot` its owner last said yes to, or null. */
     approved(ownerId, bot) {
       if (typeof ownerId !== "string" || typeof bot !== "string") return null;
       return all(sql.exec("SELECT version FROM ws_login_approvals WHERE owner = ? AND bot = ?", ownerId, bot))[0]?.version ?? null;
     },
+    /** That yes as the app says it: `{version, at, parts}`, or null. */
+    given(ownerId, bot) {
+      const row = all(sql.exec("SELECT version, at, card, environment FROM ws_login_approvals WHERE owner = ? AND bot = ?", String(ownerId ?? ""), String(bot ?? "")))[0];
+      return row === undefined ? null : { version: row.version, at: row.at, parts: { card: row.card, environment: row.environment } };
+    },
     /** Keeps the owner's yes to `version`, in place of any earlier one. False for anything malformed. */
-    approve(ownerId, bot, version) {
+    approve(ownerId, bot, version, parts = {}) {
       if (!ID.test(ownerId ?? "") || !BOT.test(bot ?? "") || !LOGIN_VERSION.test(version ?? "")) return false;
-      sql.exec("INSERT INTO ws_login_approvals (owner, bot, version, at) VALUES (?, ?, ?, ?) ON CONFLICT(owner, bot) DO UPDATE SET version = excluded.version, at = excluded.at", ownerId, bot, version, now());
+      const [card, environment] = [parts?.card, parts?.environment].map((part) => (LOGIN_VERSION.test(part ?? "") ? part : null));
+      sql.exec("INSERT INTO ws_login_approvals (owner, bot, version, at, card, environment) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner, bot) DO UPDATE SET version = excluded.version, at = excluded.at, card = excluded.card, environment = excluded.environment", ownerId, bot, version, now(), card, environment);
       return true;
     },
     /** Takes the yes back: the bot's runs lose their logins at the next look. */
@@ -74,7 +84,7 @@ function standing(machines, { machineId, runId }) {
   const logins = run?.logins;
   if (!machine || !logins || run.machineId !== machine.id || run.state === "ended" || run.stoppedAt !== undefined) return null;
   if (!Number.isSafeInteger(run.deadline) || run.deadline <= machines.now()) return null;
-  if (!dedicatedTo(machine, logins.ownerId) || machine.loginEnvironment !== logins.environment) return null;
+  if (!dedicatedTo(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version) return null;
   return { ...logins, deadline: run.deadline };
 }
@@ -99,8 +109,8 @@ async function use(machines, fields) {
 export async function serveLogins(machines, fields) {
   if (fields.act === "use") return await use(machines, fields);
   if (fields.act === "live") return { ok: standing(machines, fields) !== null };
-  if (fields.act === "approved") return { ok: true, version: machines.logins.approved(fields.ownerId, fields.bot) };
-  if (fields.act === "approve") return machines.logins.approve(fields.ownerId, fields.bot, fields.version) ? { ok: true } : refused("bad_call");
+  if (fields.act === "approved") return { ok: true, version: null, ...machines.logins.given(fields.ownerId, fields.bot) };
+  if (fields.act === "approve") return machines.logins.approve(fields.ownerId, fields.bot, fields.version, fields.parts) ? { ok: true } : refused("bad_call");
   if (fields.act === "withdraw") {
     machines.logins.withdraw(fields.ownerId, fields.bot);
     return { ok: true };

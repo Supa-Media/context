@@ -102,7 +102,20 @@ async function scoresOf(repo) {
   const scenarios = [];
   for (const name of names) scenarios.push({ name, ...(await play(code, { name, seed: Number(options.seed ?? 1) })) });
   const all = days.length ? days : scenarios;
-  return { breakdown: breakdownOf(all), assumed: assumptionsOf(all, code), score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
+  return { utilization: utilizationIn(all), breakdown: breakdownOf(all), assumed: assumptionsOf(all, code), score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
+}
+
+/** Every day's helper minutes together (`score.mjs` `utilizationOf`), hour by hour. */
+function utilizationIn(days) {
+  const total = { slots: 0, working: 0, waited: 0, stopped: 0, empty: 0, hours: [] };
+  for (const { utilization } of days) {
+    for (const key of ["slots", "working", "waited", "stopped", "empty"]) total[key] += utilization[key];
+    utilization.hours.forEach(({ slots, working }, i) => {
+      const hour = (total.hours[i] ??= { slots: 0, working: 0 });
+      Object.assign(hour, { slots: hour.slots + slots, working: hour.working + working });
+    });
+  }
+  return total;
 }
 
 const one = (value) => value.toFixed(1);
@@ -116,6 +129,12 @@ function report(result, before) {
   }
   lines.push("", "What makes up the runner score:");
   for (const [key, { name, points }] of Object.entries(PARTS)) lines.push(`  ${name.padEnd(30)} ${one(result.parts[key] * points).padStart(5)} / ${points}${before ? change(result.parts[key] * points, before.parts[key] * points) : ""}`);
+  const used = result.utilization;
+  const share = (part, whole) => (whole === 0 ? 0 : (part / whole) * 100);
+  const was = before && share(before.utilization.working, before.utilization.slots);
+  lines.push("", `Helpers used: ${one(share(used.working, used.slots))}% of all the fleet may run, over every minute${change(share(used.working, used.slots), was)}`,
+    `  By hour: ${used.hours.map((hour) => `${Math.round(share(hour.working, hour.slots))}%`).join(", ")}`,
+    `  The rest: ${one(share(used.waited, used.slots))}% had work open that nobody had started, ${one(share(used.stopped, used.slots))}% were a stopped bot's, ${one(share(used.empty, used.slots))}% had no work to do`);
   if (result.days.length > 1) {
     const worst = [...result.days].sort((a, b) => a.score - b.score).slice(0, 3);
     lines.push("", `${result.days.length} days of ${options.hours} hours. Lowest: ${worst.map((day) => `seed ${day.seed} (${one(day.score)})`).join(", ")}`);

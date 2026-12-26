@@ -57,7 +57,7 @@ export interface FolderPageHost {
   readonly seat?: SeatIO;
   /** The bot runner's IO (`areas/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;
-  /** One kind of bot on the bots page (`bots.on-tex`, SUPA-367); absent, the page is today's. */
+  /** One kind of bot on the bots page (SUPA-367); absent for a visitor. */
   readonly botsOnTex?: BotsOnTex;
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;

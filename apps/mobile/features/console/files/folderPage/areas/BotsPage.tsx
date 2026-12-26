@@ -60,6 +60,7 @@ import { PushedPage, usePushedOver } from "../../../../design/components/PushedP
 import type { FolderListSource } from "../../listBlock/model";
 import { BackButton } from "../../../../design/components/BackButton";
 import { useBotHelperNotes } from "./useBotHelperNotes";
+import { useNotesUnder } from "./useNotesUnder";
 import { useThreads } from "./useThreads";
 
 export interface BotsPageProps {
@@ -102,7 +103,7 @@ export interface BotsPageProps {
   storePicture?: BotChatScreenProps["storePicture"];
   /** A picture a note embeds, read through that note, for the pictures in a bot's chat. */
   readPicture?: BotChatScreenProps["readPicture"];
-  /** One kind of bot (`bots.on-tex`): Tex first, and where each bot runs. Absent, the list is today's. */
+  /** One kind of bot: Tex first, and where each bot runs. Absent for a visitor. */
   onTex?: BotsOnTex;
   /** Whether every note of the folder has been read, so a list with no bots has none. */
   complete?: boolean;
@@ -160,7 +161,9 @@ export function BotsPage(props: BotsPageProps) {
   const [fromChat, setFromChat] = useState<string | null>(null);
   const mineCloud = bots.filter((each) => each.mine && each.run?.runsOn === "cloudflare");
   const envFolder = (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
-  const environments = useMemo(() => environmentsIn(envFolder, notes), [envFolder, notes]);
+  // `bots/<owner>/environments/` is a folder lower than the page's listing goes, so it is read on its own.
+  const withEnvironments = useNotesUnder(props.source, envFolder, notes);
+  const environments = useMemo(() => environmentsIn(envFolder, withEnvironments), [envFolder, withEnvironments]);
   const editEnvironment = (name: string | null) => {
     setSelectedBot(null);
     setChatting(null);
@@ -205,7 +208,7 @@ export function BotsPage(props: BotsPageProps) {
   const listOnly = ownersBots.length > 0 ? undefined : only;
   const bot = listOnly !== undefined ? onlyBot : selected === null ? undefined : bots.find((each) => each.slug === selected);
   const helperBot = bot ?? (helperOpen === null ? undefined : bots.find((each) => each.slug === helperOpen.bot));
-  const helperNotes = useBotHelperNotes(props.source, helperBot?.card.path, notes);
+  const helperNotes = useBotHelperNotes(props.source, helperBot?.card.path, withEnvironments);
   // Only the open bot's mail is read, for its panel: every bot's was read in full as the page opened, up to 60 notes,
   // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);

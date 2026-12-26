@@ -184,6 +184,23 @@ test("the box's fast copies answer as the real scripts do", async () => {
   }
 });
 
+test("the box's fast copy of head answers as the real one does", async () => {
+  const command = ["head", "-c", "5", "/tmp/botrun/human-stats.json"];
+  lay({});
+  const [missing, realMissing] = await asked(command);
+  assert.deepEqual([missing.text, missing.code !== 0], [realMissing.text, realMissing.code !== 0]);
+  lay({ "human-stats.json": '{"turns":3}' });
+  const [short, realShort] = await asked(command);
+  assert.deepEqual([short.text, short.code], ['{"tur', 0]);
+  assert.deepEqual([realShort.text, realShort.code], ['{"tur', 0]);
+});
+
+test("the supervisor in a simulated box sees no process or memory count of this machine", async () => {
+  // It read this machine's whole process list every simulated 5 seconds: slow, and nothing a simulated day is about.
+  const { processTable } = await import("../src/threads.mjs");
+  assert.equal(processTable("/proc").size, 0);
+});
+
 test("the box's fast copies put mail where the real scripts do", async () => {
   lay({});
   const [inbox, realInbox] = await asked(inboxCommand(), { ITEM: mail });

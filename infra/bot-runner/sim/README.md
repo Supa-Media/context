@@ -18,6 +18,10 @@ pnpm sim --orchestrator <file>    an orchestrator that runs outside the box, bes
 `--against` takes a checkout with its own `pnpm install`. `--days`, `--hours`, `--calm` (no trouble) and `--json` also
 work. A pull request that changes the runner gets this beside its base in the Workers job's summary.
 
+`pnpm sim` and `pnpm sim:org` each take under a minute on 4 processors (41 and 43 seconds on Dec 25, 2026). If one
+gets slower, profile a single day: `node --cpu-prof infra/bot-runner/sim/run.mjs --seed 1`. A simulated box must never
+read this machine's own `/proc` or `/sys` (`stubs/fs.mjs`), or start a real process on every poll (`box.mjs`).
+
 ## The score
 
 | Part | Points | Full marks |
@@ -149,6 +153,33 @@ rates in `org.mjs` or to the runner, and update this.
 Quality 11 of 100, and 10 with coordinators. Start to finish 11.9 hours on average and 4.3 in the middle case; with
 `close-by-owner`, 23.9 and 15.9. The real organization finished 7 a day when it was measured, so the simulator is somewhat
 optimistic. `pnpm sim` scores 86.1 on the same code and $1.53 a finished task; with coordinators, 94.9 and $0.76.
+
+## How much of the helpers is used
+
+`pnpm sim` prints the share of all the helpers the fleet may run that were at work, over every minute and by hour
+(`score.mjs` `utilizationOf`). The rest is split by why: work was open and nobody had started it, the bot was stopped at
+its limit or failing, or there was no work. It is not part of the score out of 100. The random days hand out about 8
+tasks an hour, so a low share there is mostly a lack of work.
+
+## Who has the ball (`sim:handoffs`)
+
+`pnpm sim:handoffs` follows projects through drafts, reviews and merge turns, and compares ways of handing work from one
+bot to the next (asked for by Dev, 2026-12-25). It takes about 2 seconds. `--fit` fits it to real pull requests again.
+
+- **Real:** whether a bot sees a project it holds, marked blocked or passed on. The gateway's own work list answers that,
+  so a change there changes the result.
+- **Fitted:** how many pull requests wait for a review or a merge turn, and how often a bot misses the answer to one,
+  from how long 642 real pull requests stayed open (`LIVE`). Several sets fit nearly as well, and `--fit` prints them.
+- **Checked against numbers it was not fitted to:** the share of open drafts that were already approved, and for how long.
+- **Assumed:** 7 in 10 reviews approve, and a project's pull requests come one after another.
+- **Not modeled:** helper slots running out (12 of 100 were busy that evening), and a pass that names the wrong bot.
+
+| Dec 25, 2026 | Average project, start to last merge | Middle case |
+| --- | --- | --- |
+| As things stand | 26 hours | 16 hours |
+| No merge turns | 20 hours | 12 hours |
+| Hand-offs, no merge turns | 13 hours | 8 hours |
+| Hand-offs, merge turns kept | 15 hours | 9 hours |
 
 ## Adding to it
 

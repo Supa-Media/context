@@ -415,7 +415,7 @@ export class World {
         const helpers = host.box?.helpers().length ?? 0;
         const waiting = [...this.context.threads.values()].filter((thread) => thread.open && thread.to === host.bot.mail && thread.kind === "work" && ![...thread.workers].some((worker) => !worker.scope.ended)).length;
         const moving = host.box?.helpers().filter((child) => !child.silent).length ?? 0;
-        this.samples.push({ bot: host.bot.mail, helpers, waiting, slots: host.bot.helpers, box: host.box?.instance ?? null, moving });
+        this.samples.push({ minute: this.minute(), stopped: host.state === "paused" || host.health?.ok === false, bot: host.bot.mail, helpers, waiting, slots: host.bot.helpers, box: host.box?.instance ?? null, moving });
         host.system?.look();
         this.#watchStop(host);
       }

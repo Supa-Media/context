@@ -25,6 +25,7 @@ import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
 import { forgetPageCopies } from "./pageCopies";
 import { forgetNoteLedes } from "../console/home/noteLedes";
+import { forgetOrgDrafts } from "../console/orgApp/draft";
 import { forgetTexPages } from "../tex/page/texPageMemory";
 import { forgetMirrorSearch } from "./mirrorSearch";
 import { accountLeaving, currentAccount } from "./account";
@@ -271,6 +272,7 @@ function forgetInMemory(): void {
   forgetPageCache();
   forgetNoteLedes();
   forgetTexPages();
+  forgetOrgDrafts();
 }
 
 async function clearSavedCopies(): Promise<ForgetResult> {
@@ -452,6 +454,7 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetPageCache();
     forgetNoteLedes();
     forgetTexPages();
+    forgetOrgDrafts(workspaceId);
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
     const mirror = await openMirrorStore();

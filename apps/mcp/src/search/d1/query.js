@@ -31,6 +31,7 @@
 
 import { wordForms } from "./wordForms.js";
 import { FILLER_WORDS } from "../text.js";
+import { CODE_RESULT_TAG } from "../../privacy/strangerNotes.js";
 
 /**
  * Field weights for `bm25()`.
@@ -279,6 +280,9 @@ export function tablesForTier(tier) {
 const ARCHIVE_TOP = "lower(substr(path, 1, instr(path, '/') - 1))";
 export const NOT_ARCHIVED = `NOT (instr(path, '/') > 0 AND (${ARCHIVE_TOP} = 'archive' OR (ltrim(${ARCHIVE_TOP}, '0123456789') = '-archive' AND ${ARCHIVE_TOP} <> '-archive')))`;
 
+/** 1 on a row out of a saved code result, whose words are a stranger's (`privacy/strangerNotes.js`). No bound parameter. */
+export const STRANGER = `(instr(tags, '${CODE_RESULT_TAG}') > 0)`;
+
 /**
  * One table's half of a search.
  *
@@ -332,6 +336,7 @@ export function searchSql(table, { limit = 25, prefix = null, firstChunk = false
                  title,
                  bm25(${table}, ${COLUMN_WEIGHTS.join(", ")}) AS score,
                  snippet(${table}, 5, '${SNIPPET_OPEN}', '${SNIPPET_CLOSE}', '…', ${SNIPPET_TOKENS}) AS snippet,
+                 ${STRANGER} AS stranger,
                  body AS chunk
             FROM ${table}
            WHERE ${where.join(" AND ")}
@@ -382,6 +387,7 @@ export function rankedSearchSql(table, { firstChunk = false, skipArchive = false
                  title,
                  rank AS score,
                  snippet(${table}, 5, '${SNIPPET_OPEN}', '${SNIPPET_CLOSE}', '…', ${SNIPPET_TOKENS}) AS snippet,
+                 ${STRANGER} AS stranger,
                  body AS chunk
             FROM ${table}
            WHERE ${where.join(" AND ")}
@@ -440,6 +446,7 @@ export function mergeHits(rows, limit = 10) {
         title: typeof row.title === "string" ? row.title : "",
         // How often each query word is in the best chunk, when the object counted them (`../sharedWords.js`); never shown.
         ...(read.words && typeof read.words === "object" ? { words: read.words } : {}),
+        ...(Number(row.stranger) === 1 ? { untrusted: true } : {}),
       });
     }
   }
