@@ -342,6 +342,24 @@ test("light work a bot asks for is counted as light, and anything else it says a
   assert.equal(await start("t_6", { weight: "light", machineId: "any" }), "noComputer");
 });
 
+test("a coordinator's turn and a light helper run on the card's small model, and everything else on its own", async () => {
+  const [SONNET, HAIKU] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
+  const ranOn = async (lines, body) => {
+    const s = await setup({ facts: { ...NODE_FACTS, runSettings: true }, notes: { "bots/nora/ledger/about.md": onComputer({ harness: "claude-code", model: SONNET, ...lines }) } });
+    const as = bot("ledger", { flags: [...ON, "bots.turns-on-computers"] });
+    const said = await s.ask("assign", body.kind === "turn" ? turnOf() : s.helper(body), as);
+    assert.equal(said.ok, true, JSON.stringify(said));
+    return s.sent().at(-1).settings?.claudeModel;
+  };
+  const split = { coordinator: "on", model_small: HAIKU };
+  assert.equal(await ranOn(split, { kind: "turn" }), HAIKU);
+  assert.equal(await ranOn(split, { weight: "light" }), HAIKU);
+  assert.equal(await ranOn(split, {}), SONNET);
+  // No small model named, no coordinator, or a card that keeps helpers off it: its own.
+  for (const lines of [{ coordinator: "on" }, { model_small: HAIKU }]) assert.equal(await ranOn(lines, { kind: "turn" }), SONNET, JSON.stringify(lines));
+  assert.equal(await ranOn({ ...split, model_medium: SONNET, helper_models: "medium or more" }, { weight: "light" }), SONNET);
+});
+
 test("only a helper, and nothing in the body says whose", async () => {
   const s = await setup();
   // A turn has a switch of its own, off here (below).
