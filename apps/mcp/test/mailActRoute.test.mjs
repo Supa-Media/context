@@ -212,7 +212,9 @@ test("a read mark is kept for the person who made it, and nobody else", async ()
   assert.deepEqual(await w.act("nora", { seen: "all", at: 300 }), { status: 200, ok: true, thread: "all", chat: null, at: 300 });
   const kept = w.team.sql.exec("SELECT who, thread, seen_at FROM ws_mail_seen ORDER BY who").toArray().map((row) => ({ ...row }));
   assert.deepEqual(kept, [{ who: "ukim", thread, seen_at: 500 }, { who: "unora", thread: "", seen_at: 300 }]);
-  for (const body of [{ seen: thread }, { seen: thread, at: "500" }, { seen: thread, at: 1.5 }, { seen: 4, at: 5 }]) assert.equal((await w.act("kim", body)).status, 400);
+  assert.deepEqual(await w.act("kim", { seen: thread, unread: true }), { status: 200, ok: true, thread, chat: "bot-atlas--bot-birch", at: 500 });
+  assert.deepEqual(w.team.sql.exec("SELECT who FROM ws_mail_seen WHERE thread = ?", `unread:${thread}`).toArray().map((row) => row.who), ["ukim"]);
+  for (const body of [{ seen: thread }, { seen: thread, unread: false, at: 5 }, { seen: thread, unread: true, at: 5 }, { seen: thread, at: "500" }, { seen: thread, at: 1.5 }, { seen: 4, at: 5 }]) assert.equal((await w.act("kim", body)).status, 400);
 });
 
 test("who is acting is never in the body, and a malformed act is refused", async () => {
@@ -319,4 +321,19 @@ test("an AI client on the same account never says its person typed it, whatever 
   const call = await mailed({ to: "atlas", topic: "Claim", text: "Mine", kind: "ask", used: 1 });
   assert.equal(call.bot, "atlas");
   assert.equal(call.typed, undefined);
+});
+
+// What fails if this is undone: a slow reply is one number in the log again, and nobody can say which step was slow.
+test("a reply's log line times each step, after what the request had already waited for", async (t) => {
+  const w = await actWorld();
+  const pair = await w.put(PAIR, mailNote("Mail", [{ at: ago(10), from: "atlas", to: "role:pos-1", text: "[topic: Budget] Approve?" }]));
+  const ask = w.lines(PAIR)[0];
+  const said = [];
+  const log = t.mock.method(console, "log", (line) => said.push(line));
+  const answered = await w.act("nora", { reply: { thread: `${pair}:${ask.thread}`, text: "Approved" } });
+  log.mock.restore();
+  assert.equal(answered.status, 200, JSON.stringify(answered));
+  const line = said.map((each) => JSON.parse(each)).find((each) => each.event === "mail_act");
+  for (const step of ["open", "find", "note", "ready", "checks", "write", "after", "row"]) assert.equal(typeof line.parts[step], "number", step);
+  assert.doesNotMatch(JSON.stringify(line), /Budget|Approved|pos-/);
 });

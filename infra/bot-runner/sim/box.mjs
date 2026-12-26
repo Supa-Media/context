@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { workScript } from "../src/workSignal.js";
-import { Scope, onKill, runIn } from "./clock.mjs";
+import { Scope, currentScope, onKill, runIn } from "./clock.mjs";
 
 const RUN_DIR = "/tmp/botrun";
 const REAL_ENV = { ...process.env };
@@ -99,7 +99,8 @@ export class Box {
     this.dir = join(mkdtempSync(join(SCRATCH, "runner-sim-")), "run");
     this.bootedAt = world.clock.now + world.random.whole(3000, 9000);
     this.children = new Set();
-    this.heavy = { held: 0, waiting: 0 };
+    /** The processes that hold a heavy slot and that wait for one. */
+    this.slots = { held: new Set(), waiting: new Set() };
     this.lock = Promise.resolve();
     this.main = null;
     this.slot = null;
@@ -154,7 +155,31 @@ export class Box {
     return [...this.children].filter((child) => child.kind === "helper" && !child.scope.ended);
   }
 
+  // ── Messages between helpers (`threadMessages.mjs`), once the checkout has them ──
+
+  canMessage() {
+    return this.code.threadMessages !== null;
+  }
+
+  takeNudges(group) {
+    return this.code.helperMessages.takeNudges(this.dir, group);
+  }
+
+  otherThreads(group) {
+    return [...this.code.threadMessages.otherThreads(this.dir, `t-${group}`).matchAll(/^(t-\d+) /gm)].map(([, id]) => id);
+  }
+
+  sendMessage(group, to, words) {
+    this.code.threadMessages.sendMessage(this.dir, `t-${group}`, to, words, this.world.clock.now);
+  }
+
   // ── The heavy slots (`heavy-lock.sh`) ──
+
+  /** How many hold a slot and wait for one. A process that ended counts for neither: the kernel drops its lock. */
+  get heavy() {
+    const living = (scopes) => [...scopes].filter((scope) => scope.alive).length;
+    return { held: living(this.slots.held), waiting: living(this.slots.waiting) };
+  }
 
   fit(slots) {
     return Math.max(0, Math.floor((this.mib - RESERVE - HEAVY * slots) / LIGHT) - 1);
@@ -172,15 +197,16 @@ export class Box {
   /** Runs `work` holding a heavy slot, waiting for one as the lock script does. */
   async withHeavySlot(work) {
     const { clock } = this.world;
-    this.heavy.waiting += 1;
+    const [scope, { held, waiting }] = [currentScope(), this.slots];
+    waiting.add(scope);
     const room = () => this.heavy.held < SLOTS[this.mib] && RESERVE + LIGHT * (this.helpers().length + 1) + HEAVY * (this.heavy.held + 1) <= this.mib;
     while (!room()) await clock.sleep(5000);
-    this.heavy.waiting -= 1;
-    this.heavy.held += 1;
+    waiting.delete(scope);
+    held.add(scope);
     try {
       return await work();
     } finally {
-      this.heavy.held -= 1;
+      held.delete(scope);
     }
   }
 
@@ -377,6 +403,7 @@ export class Box {
     if (kind === "pulls") return this.pulls(options.env);
     if (kind === "burst" && exact) this.burst(options.env);
     if (!exact && kind !== null) return this[kind](options.env ?? {});
+    if (!exact && argv[0] === "head" && argv[1] === "-c" && argv.length === 4) return this.#head(Number(argv[2]), argv[3].replaceAll(RUN_DIR, this.dir));
     return this.#shell(argv, options);
   }
 
@@ -401,10 +428,17 @@ export class Box {
 
   /** What GitHub says of a thread's pull requests (`signals.js` `pullsCommand`): the scenario's own answers. */
   pulls({ PULLS }) {
-    return [JSON.stringify(PULLS.split("\n").map((pull) => this.world.pulls.get(pull)).filter(Boolean)), 0];
+    return [JSON.stringify({ rows: PULLS.split("\n").map((pull) => this.world.pulls.get(pull)).filter(Boolean), limit: null }), 0];
   }
 
   // ── Fast copies of the small file scripts in scripts.js; `exact` runs the originals ──
+
+  /** `head -c`, asked for on most polls: a process each time was a sixth of a simulated day. */
+  #head(bytes, path) {
+    if (!existsSync(path)) return ["", 1];
+    this.touch();
+    return [readFileSync(path).subarray(0, bytes), 0];
+  }
 
   #drop(folder, item) {
     mkdirSync(this.path(folder), { recursive: true });

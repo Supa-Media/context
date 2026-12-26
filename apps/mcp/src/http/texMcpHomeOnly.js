@@ -22,6 +22,11 @@
  * it with `context` and mail there, where that workspace's own write gate judges the asker's role; everything else
  * above still holds for it, and a call into a reached workspace skips only the checks that read the home's rules.
  *
+ * It may name its own home too (Sayo, 2026-12-26): Tex tells a chat to name `@context-lc` on a read or a write in its
+ * home, and every write that did was refused and sent again without the name. `context` naming the home is judged as if
+ * it were left out (`namesOwnHome`): every other check still runs on the home's rules, mail, site and share stay
+ * refused, and so does any other workspace, and the home as a move's `source_context` or `destination_context`.
+ *
  * It may also publish that workspace's website (Seyi, 2026-12-22: Tex changed a site for its owner in a group, then
  * "I can't publish from this chat"): `REACHED_SITE_ACTIONS`, on a site already on. Who may is the control plane's
  * alone, by the asker's own role there (`lib/websites/agentSite.ts`). Turning a site on and its domain stay refused.
@@ -32,6 +37,7 @@
  * plainly, and refuses what those checks would let through for a role (a share minted after the note is written).
  */
 
+import { PINNED_CONTEXT_NAME } from "../../../../packages/shared/src/texContract/pinnedContext.cjs";
 import { readsAsChat } from "../privacy/engine.js";
 import { teamCanSee } from "../tools/texConnection.js";
 import { toolError } from "../tools/results.js";
@@ -84,6 +90,17 @@ export function reachedSlugs(session) {
 
 const slugOf = (value) => (typeof value === "string" ? value.trim().replace(/^@/, "").toLowerCase() : "");
 
+/**
+ * Whether `context` names the chat's own home: the pin's name, on a grant whose default row is a home-only one with a
+ * home. `addressChatHomeWhenNamed` (`tools/texChatHome.js`) opens that home, and nothing else, for the name.
+ */
+function namesOwnHome(session, context) {
+  if (slugOf(context) !== slugOf(PINNED_CONTEXT_NAME)) return false;
+  const rows = Array.isArray(session?.workspaces) ? session.workspaces : [];
+  const home = rows.find((row) => row?.workspaceId === (session.defaultWorkspaceId ?? session.workspaceId));
+  return home?.homeOnly === true && typeof home.chatHome === "string" && slugOf(home.slug) === slugOf(PINNED_CONTEXT_NAME);
+}
+
 /** Every note path a note tool's arguments name, and the ones a move would put a note at. */
 function notePaths(name, args) {
   const moves = (name === "move_notes" || name === "move_note") && Array.isArray(args.moves) ? args.moves : [];
@@ -111,7 +128,8 @@ export async function texMcpHomeOnlyRefusal(params, store, session, { legacy = f
   if (!NOTE_TOOLS.has(name)) return null;
   const reached = reachedSlugs(session);
   const elsewhere = args.context !== undefined && reached.has(slugOf(args.context));
-  const allowed = (key) => elsewhere && (REACHED_ONLY.includes(key) || (key === "site" && REACHED_SITE_ACTIONS.includes(args.site?.action)));
+  const atHome = namesOwnHome(session, args.context);
+  const allowed = (key) => (key === "context" && atHome) || (elsewhere && (REACHED_ONLY.includes(key) || (key === "site" && REACHED_SITE_ACTIONS.includes(args.site?.action))));
   const wider = WIDER.find((key) => args[key] !== undefined && !allowed(key));
   if (wider) return toolError(`${name} can't pass ${wider} from this chat: it only keeps notes inside what the chat reads.`);
   // A call into a reached workspace is that workspace's to judge: the checks below read the home's rules.

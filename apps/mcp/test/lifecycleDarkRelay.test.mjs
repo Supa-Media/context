@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { lifecycleAsksWatch } from "../src/workspaceStore/lifecycleAsks.js";
+import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { DARK_AFTER_MS, MAX_ATTEMPTS } from "../src/workspaceStore/darkRelay.js";
 
@@ -34,6 +35,7 @@ function world({ seats = SEATS, enabled = true } = {}) {
   const { sql } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
+  sql.exec(SHEETS_INDEX);
   sql.exec("INSERT INTO ws_rows (id, note_id, path, kind, etag) VALUES ('r', 'n-1', ?, 'file', 'e1')", SHEET);
   const rows = {
     byPath: (path) => (path === SHEET ? { noteId: "n-1", path, etag: "e1" } : null),

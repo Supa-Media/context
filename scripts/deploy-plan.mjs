@@ -69,6 +69,7 @@ const SHARED_IGNORED = [
   "plugins/**",
   "artifacts/**",
   "apps/desktop/**",
+  "apps/desktop-tauri/**",
   "infra/domain-connect/**",
   "packages/encryption-decryptor/**",
   "README.md",
@@ -130,7 +131,7 @@ export const TARGETS = {
       // Staging publishes the app export inside this Worker's Static Assets
       // version, so an app input is also a router input.
       router: { packages: ["@context/router", "@context/mobile"], importOnly: APP_IMPORT_ONLY, worker: "infra/router" },
-      app: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: ["scripts/build-drawing-editor.mjs"] },
+      app: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: ["scripts/build-drawing-editor.mjs", "scripts/web-frame-policy.mjs"] },
     },
     fanOut: [...SHARED_FAN_OUT, workflow("deploy-staging")],
     // Staging runs no Sentry inbox.
@@ -152,7 +153,7 @@ export const TARGETS = {
       // No agent: a preview's own copy of Tex's Worker deploys from Supa-Media/tex's main on every
       // preview run (deploy-preview.yml), whatever this pull request changed.
       router: { packages: ["@context/router", "@context/mobile"], importOnly: APP_IMPORT_ONLY, worker: "infra/router", files: [PREVIEW_CONFIG] },
-      app: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: ["scripts/build-drawing-editor.mjs"] },
+      app: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: ["scripts/build-drawing-editor.mjs", "scripts/web-frame-policy.mjs"] },
     },
     // The preview's own scripts decide what a preview is allowed to deploy, so
     // a change to any of them deploys every component.
@@ -179,12 +180,12 @@ export const TARGETS = {
       web: {
         packages: ["@context/mobile", "@context/router"],
         importOnly: APP_IMPORT_ONLY,
-        files: ["scripts/build-drawing-editor.mjs", workflow("build-web"), workflow("deploy-router")],
+        files: ["scripts/build-drawing-editor.mjs", "scripts/web-frame-policy.mjs", workflow("build-web"), workflow("deploy-router")],
       },
       router: {
         packages: ["@context/mobile", "@context/router"],
         importOnly: APP_IMPORT_ONLY,
-        files: ["scripts/build-drawing-editor.mjs", workflow("build-web"), workflow("deploy-router")],
+        files: ["scripts/build-drawing-editor.mjs", "scripts/web-frame-policy.mjs", workflow("build-web"), workflow("deploy-router")],
       },
       ota: { packages: ["@context/mobile"], importOnly: APP_IMPORT_ONLY, files: [workflow("build-mobile-ota"), workflow("deploy-production-ota")] },
     },
@@ -380,11 +381,11 @@ function hasCommit(sha) {
 }
 
 /**
- * The commits staging may still be running parts of: every completed run
- * newer than the newest success, and that success. `null` when there is no
- * success to anchor on.
+ * The commits a target may still be running parts of: every completed run
+ * newer than the newest deployment, and that deployment. Preview callers can
+ * require a successful deploy job; `null` means there is no deployment anchor.
  */
-export function baseCommits(runs, currentRunId) {
+export function baseCommits(runs, currentRunId, { requireDeployJob = false } = {}) {
   const bases = [];
   for (const run of runs) {
     if (Number(run.id) === Number(currentRunId)) continue;
@@ -393,7 +394,9 @@ export function baseCommits(runs, currentRunId) {
     if (Number(run.id) > Number(currentRunId)) return null;
     if (run.status !== "completed") return null;
     bases.push(run.head_sha);
-    if (run.conclusion === "success") return [...new Set(bases)];
+    if (run.conclusion === "success" && (!requireDeployJob || (run.deploy_job?.status === "completed" && run.deploy_job?.conclusion === "success"))) {
+      return [...new Set(bases)];
+    }
   }
   return null;
 }
@@ -430,6 +433,30 @@ export function previewRuns(runs, branch) {
     .filter((run) => /^[0-9a-f]{40}$/.test(run.head_sha));
 }
 
+/** Mark preview runs that actually completed their deploy job successfully. */
+export async function previewRunsWithDeployJobs(runs, branch, repository, token, request = fetch) {
+  const candidates = previewRuns(runs, branch);
+  return Promise.all(candidates.map(async (run) => {
+    if (run.conclusion !== "success") return run;
+    try {
+      const response = await request(`https://api.github.com/repos/${repository}/actions/runs/${run.id}/jobs?per_page=100`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      });
+      if (!response.ok) {
+        console.warn(`Preview run ${run.id}: deploy job lookup failed (HTTP ${response.status}); deployment remains unverified.`);
+        return run;
+      }
+      const jobs = (await response.json()).jobs ?? [];
+      const deploy = jobs.find((job) => /^Deploy preview \d+$/.test(job.name));
+      return { ...run, deploy_job: deploy ? { status: deploy.status, conclusion: deploy.conclusion } : undefined };
+    } catch {
+      // Missing job evidence must never turn a workflow success into a deployment base.
+      console.warn(`Preview run ${run.id}: deploy job lookup request or response failed; deployment remains unverified.`);
+      return run;
+    }
+  }));
+}
+
 async function recentRuns(env, target, request = fetch) {
   const url = recentRunsUrl(env, target);
   const response = await request(url, {
@@ -437,7 +464,8 @@ async function recentRuns(env, target, request = fetch) {
   });
   if (!response.ok) throw new Error(`Could not list earlier runs (HTTP ${response.status}).`);
   const runs = (await response.json()).workflow_runs ?? [];
-  return TARGETS[target].perBranch ? previewRuns(runs, env.PLAN_BRANCH) : runs;
+  if (!TARGETS[target].perBranch) return runs;
+  return previewRunsWithDeployJobs(runs, env.PLAN_BRANCH, env.GITHUB_REPOSITORY, env.GH_TOKEN, request);
 }
 
 async function changedFiles(env, target) {
@@ -448,7 +476,7 @@ async function changedFiles(env, target) {
   } catch (error) {
     return { full: error.message, files: [] };
   }
-  const bases = baseCommits(runs, env.GITHUB_RUN_ID);
+  const bases = baseCommits(runs, env.GITHUB_RUN_ID, { requireDeployJob: TARGETS[target].perBranch });
   if (!bases) return { full: "no earlier successful deployment to compare with", files: [] };
   const files = new Set();
   const head = planHead(env);

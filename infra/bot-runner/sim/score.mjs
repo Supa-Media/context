@@ -33,6 +33,26 @@ export function answerCredit(ms) {
 }
 export const noticeCredit = (ms) => clamp((NOTICE_LOST_MS - ms) / (NOTICE_LOST_MS - NOTICE_MS));
 
+/**
+ * How many of the helpers a fleet may run were at work, over every minute of the day (Dev, 2026-12-25: "out of the
+ * available helpers, how much is used over time"). `idle` says why the others were not: `waited` had work open for
+ * their bot that nobody had started, `stopped` belonged to a bot paused at its limit or failing, and `empty` had none.
+ */
+export function utilizationOf(samples) {
+  const total = { slots: 0, working: 0, waited: 0, stopped: 0, empty: 0 };
+  const hours = [];
+  for (const { minute, slots, helpers, waiting, stopped } of samples) {
+    const working = Math.min(helpers, slots);
+    const free = slots - working;
+    const waited = stopped ? 0 : Math.min(waiting, free);
+    const hour = (hours[Math.floor((minute - 1) / 60)] ??= { slots: 0, working: 0 });
+    for (const each of [total, hour]) Object.assign(each, { slots: each.slots + slots, working: each.working + working });
+    total.waited += waited;
+    total[stopped ? "stopped" : "empty"] += free - waited;
+  }
+  return { ...total, hours };
+}
+
 export function scoreOf(world) {
   const { context, clock } = world;
   const now = clock.now;
@@ -104,7 +124,22 @@ export function scoreOf(world) {
       runs: world.hosts.reduce((sum, host) => sum + host.runs, 0), tokens: Math.round(spent), tokensPerTask: finished.length ? Math.round(spent / finished.length) : null,
       helpersPeak: Math.max(0, ...world.samples.map((sample) => sample.helpers)), stalls: caught.length, helpersMean: Math.round((working / Math.max(1, world.samples.length)) * 100) / 100, waitedMinutes: idle,
     },
+    utilization: utilizationOf(world.samples),
+    batches: batchesOf(world, threads),
+    pastLimit: world.pastLimit,
+    flaws: world.flaws,
     counts: countsOf(world),
     errors: world.errors,
+  };
+}
+
+/** How the related asks were shared out over helpers, one conversation each, however often it went on (`--related`). */
+function batchesOf(world, threads) {
+  const helpers = [...world.conversations.values()].filter(({ asks }) => asks.size > 0);
+  const related = threads.filter((thread) => thread.related);
+  return {
+    helpers: helpers.length, asks: helpers.reduce((sum, { asks }) => sum + asks.size, 0), one: helpers.filter(({ asks }) => asks.size === 1).length,
+    minutes: helpers.map((each) => Math.round(each.minutes)), together: world.samples.reduce((sum, sample) => sum + sample.together, 0),
+    related: related.length, waits: related.filter((thread) => !thread.open).map((thread) => Math.round((thread.answeredAt - thread.sentAt) / MINUTE)),
   };
 }

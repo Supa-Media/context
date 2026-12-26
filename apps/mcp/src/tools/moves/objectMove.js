@@ -18,6 +18,7 @@
  * follow in Convex when the mirror takes the move (`lib/nodes/mirrorTree.ts`).
  */
 
+import { withoutOwnFolder } from "../../privacy/engine.js";
 import { recordChange } from "../../activity/record.js";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { recordForwarding } from "../../forwarding.js";
@@ -102,7 +103,7 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
           ...(typeof item.expectedEtag === "string" && item.expectedEtag !== "" ? { expectedEtag: item.expectedEtag } : {}),
         })),
         scope: reading.scope,
-        groups: [...(reading.names ?? [])],
+        groups: [...(withoutOwnFolder(reading.names) ?? [])],
         userId: reading.userId ?? null,
       }),
     );
@@ -224,7 +225,7 @@ export async function startObjectMove(store, scope, source, destination, expecte
       ...(typeof expectedEtag === "string" && expectedEtag !== "" ? { expectedEtag } : {}),
       scope: reading.scope,
       // The session's names are a Set (`grantedGroupsOf`): sent as a list.
-      groups: [...(reading.names ?? [])],
+      groups: [...(withoutOwnFolder(reading.names) ?? [])],
       userId: reading.userId ?? null,
     });
     receivedAt = Date.now();

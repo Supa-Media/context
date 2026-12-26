@@ -68,14 +68,25 @@ describe("the Bots page chat", () => {
     expect(all("bot-chat")).toHaveLength(1);
     expect(all("bot-chat", container)).toHaveLength(0);
     expect(one("bots-phone-page").contains(one("bot-chat"))).toBe(true);
+    // One paper under both, so the page never changes shade between the chat and the panel (#1599's review).
+    const paper = () => {
+      for (let at: HTMLElement | null = one("page-pushed") as HTMLElement; at !== null; at = at.parentElement) {
+        const colour = getComputedStyle(at).backgroundColor;
+        if (colour !== "" && !/, ?0(\.0+)?\)$|^transparent$/.test(colour)) return colour;
+      }
+      return "";
+    };
+    const chatPaper = paper();
+    expect(chatPaper).not.toBe("");
     expect(all("areas-bot-Steve Jobs", container)).toHaveLength(1);
     expect(document.body.textContent).toContain("Is the brief ready?");
     expect(document.body.textContent).toContain("Yes, it is approved.");
     // The header opens the bot's settings on the same kind of page; their Back goes to the chat, not the list.
     await press(one("bot-chat-header"));
     expect(all("bot-chat")).toHaveLength(0);
-    expect(all("bot-panel-tab-setup")).toHaveLength(1);
-    expect(one("bots-phone-page").contains(one("bot-panel-tab-setup"))).toBe(true);
+    expect(all("bot-panel-more")).toHaveLength(1);
+    expect(one("bots-phone-page").contains(one("bot-panel-more"))).toBe(true);
+    expect(paper()).toBe(chatPaper);
     expect(one("bot-panel-back").getAttribute("aria-label")).toBe("Back to Chat");
     await press(one("bot-panel-back"));
     expect(all("bot-chat")).toHaveLength(1);
@@ -209,5 +220,34 @@ describe("the side panel on a computer (Dev, 2026-12-24: \"why are we not showin
     expect(botStatusNow(undefined, "running")).toEqual({ word: "Working", tone: "track" });
     expect(botStatusNow(undefined, "paused")).toEqual({ word: "Paused", tone: "waiting" });
     expect(botStatusNow(undefined, "idle")).toBeNull();
+  });
+});
+
+/** SUPA-367: its panel said "Answers on Ada's Mac" while its chat said "Not set up" and offered to set it up. */
+describe("the chat with a bot on Tex's system", () => {
+  const TEX = { ...CARD, system: "tex", harness: "claude-code", runs_on: "computer", computer: "any" };
+  const open = async (props: Record<string, string>, computers: { id: string; name: string; state: "online" | "offline"; mine: boolean }[] = []) => {
+    const { io } = withMail({});
+    const lone = { ...props };
+    delete (lone as { reach?: string }).reach;
+    const element = createElement(BotsPage, { root: "areas", notes: notesWith(lone), compact: true, canEdit: true, me: "@nora", faceOf: () => ({ kind: "person" as const, name: "Nora" }), label: (owner: string) => owner, chooseMany: async () => null, open: () => undefined, run: { ...io, computers: async () => computers }, create: async () => undefined } as unknown as BotsPageProps);
+    const container = await render(element);
+    await press(one("areas-bot-Steve Jobs", container));
+    await settle();
+  };
+
+  test("says what its panel says, and can be written to", async () => {
+    await open(TEX);
+    expect(strip(one("bot-chat-status").textContent)).toBe("Answers on any of your computers");
+    expect(all("bot-chat-setup")).toHaveLength(0);
+    await press(one("bot-chat-header"));
+    await settle();
+    expect(strip(one("agent-mail-bot-status").textContent)).toBe("StatusAnswers on any of your computers");
+  });
+
+  test("promises nothing right away while it is paused or may only use a computer that is off", async () => {
+    await open({ ...TEX, paused: "true" });
+    expect(strip(one("bot-chat-status").textContent)).toBe("Paused");
+    expect(document.body.textContent).not.toContain("right away");
   });
 });

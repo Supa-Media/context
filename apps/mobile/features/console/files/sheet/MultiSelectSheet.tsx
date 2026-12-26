@@ -15,7 +15,7 @@ import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { Popover } from "./Popover";
+import { Popover } from "../../../design/components/Popover";
 import { addOption, chosenOf, draftOf, optionFor, sheetList, toggleOption } from "./multiSelect";
 import { OptionChip, type MultiSelectEditorProps } from "./multiSelectParts";
 

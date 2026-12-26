@@ -13,14 +13,25 @@ import { showTagOnHome } from "../home/homeTag";
 import { NotePreview } from "./NotePreview";
 import { narrowTree, treeListening } from "../files/treeFilter";
 
+/** One list's rows with their folders written as the phone's note line writes them, kept so a list is made once. */
+const spacedLists = new WeakMap<object, unknown>();
+
+/** "projects/harbor-refit" as "projects / harbor-refit": on a phone the folder is a line of its own under the name. */
+function spaced<T extends { detail?: string }>(rows: T[]): T[] {
+  const had = spacedLists.get(rows);
+  if (had !== undefined) return had as T[];
+  const made = rows.map((row) => (row.detail === undefined || !row.detail.includes("/") ? row : { ...row, detail: row.detail.split("/").join(" / ") }));
+  spacedLists.set(rows, made);
+  return made;
+}
+
 /**
  * ⌘K, while it is open, with its handoff to the search page.
  *
- * A function returning the element rather than a component, so the tree the
- * console layout renders is exactly the one it rendered when this was inline:
- * no extra fibre in `AppFrame`'s slots, nothing a render test can find twice.
+ * Reached through `ConsolePaletteEntry`, which fetches this file apart from the
+ * first load.
  */
-export function consolePalette({
+export function ConsolePalette({
   paletteOpen,
   paletteItems,
   recent = [],
@@ -31,6 +42,7 @@ export function consolePalette({
   scope = null,
   setScope,
   places,
+  findOrCreate,
 }: {
   paletteOpen: boolean;
   paletteItems: PaletteSearch["paletteItems"];
@@ -44,6 +56,8 @@ export function consolePalette({
   setScope?: (scope: string | null) => void;
   /** A phone's folders and tags, for Look in and the places search finds (boards 03, 04). */
   places?: { notes: readonly { path: string; tags: readonly string[] }[]; folders: readonly string[]; rootLabel: string };
+  /** The phone's tabs: the field at the top, and what was typed can be a new note. */
+  findOrCreate?: { onCreate?: (name: string) => void };
 }) {
   /*
     ⌘K searches every workspace unless something says it should not (Dev2,
@@ -63,10 +77,12 @@ export function consolePalette({
         reachability={data.files.sync?.reachability ?? "unknown"}
         render={({ search: asked, accessory, bar, everywhere, read }) => (
       <Palette
-        items={loadedInScope(paletteItems, everywhere?.narrowed ?? null, current?.slug ?? null)}
-        recent={recent}
+        items={loadedInScope(findOrCreate === undefined ? paletteItems : spaced(paletteItems), everywhere?.narrowed ?? null, current?.slug ?? null)}
+        recent={findOrCreate === undefined ? recent : spaced(recent)}
         /* No heading over the guesses: the bar lists them and says nothing about them (owner, 2026-11-04). */
-        placeholder={scope === null ? "Search" : `Search in ${scopeLabel(scope)}`}
+        findOrCreate={findOrCreate}
+        emptyHeading={findOrCreate === undefined ? undefined : "Recent"}
+        placeholder={scope === null ? (findOrCreate?.onCreate === undefined ? "Search" : "Find or create a note") : `Search in ${scopeLabel(scope)}`}
         scopeBar={
           // A phone's are in its one row of filters, with what to look for (`lookInFor`).
           places !== undefined ? undefined : scope === null || setScope === undefined ? bar : (

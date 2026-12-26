@@ -70,11 +70,13 @@ const plain = (value) => (typeof value === "string" ? value.trim().toLowerCase()
 
 /**
  * The computer and how to run on it, from what the turn asked: `{machine}` or `{error}` in words the model acts on.
- * `ask` is `{name, tool?, folder?, repo?}`; a lone computer is found without its name.
+ * `ask` is `{name, tool?, folder?, repo?}`; a lone computer is found without its name. `lending`: false where
+ * `tex.no-group-lending` is on, so a group is not told to have a computer lent.
  */
-export function pickMachine(machines, ask) {
+export function pickMachine(machines, ask, { lending = true } = {}) {
   const named = plain(ask?.name);
   const owned = machines;
+  if (owned.length === 0 && ask?.group === true && !lending) return { error: "A group chat's jobs run in Tex's cloud, never on a person's computer. Run it in the cloud instead." };
   if (owned.length === 0) return { error: ask?.group === true ? "Nobody has lent this chat a computer. Run it in the cloud instead; a computer's owner here can lend theirs by saying \"Tex, lend my computer here\" (send action computers)." : "They have no computer paired with Tex. Run it in the cloud instead, or set one up for them with send action computers, do setup_prompt." };
   const found = named === "" ? (owned.length === 1 ? owned[0] : null) : (owned.find((machine) => plain(machine.name) === named || machine.id === ask.name) ?? owned.find((machine) => plain(machine.name).includes(named)) ?? null);
   const names = owned.map((machine) => `"${machine.name}"${machine.online ? "" : " (offline)"}`).join(", ");

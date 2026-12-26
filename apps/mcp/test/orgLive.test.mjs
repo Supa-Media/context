@@ -5,7 +5,8 @@
  *
  * ## Sabotage record
  *
- * Dropping the `visibleNote` check on obligations fails "a note the reader cannot open is not counted". Dropping the
+ * Reading only `ws_obligations` (`orgOwed.js`) fails "an ask that came through a bot's own mail". Dropping its `NOT IN`
+ * fails that one and "an ask already answered". Dropping the `readable` check on obligations fails "a note the reader cannot open is not counted". Dropping the
  * idle rule's `owed` term fails "a bot with mail waiting is online, not idle". Dropping the `principal` skip on role
  * mail fails "role mail kept for one person is left out". Dropping the workspace check in the route fails "another
  * workspace's id is refused before any object is asked".
@@ -17,10 +18,12 @@ import { DatabaseSync } from "node:sqlite";
 
 import { botEvents } from "../src/workspaceStore/botEvents.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { obligationLog } from "../src/workspaceStore/obligationLog.js";
+import { CLOSED_KEPT_MS } from "../src/workspaceStore/orgOwed.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { preparePositions } from "../src/workspaceStore/positionMail.js";
 import { IDLE_AFTER_MS, MAIL_WINDOW_MS, MAX_REPLAY_MS, orgLive, orgReplay, serveOrgLive } from "../src/workspaceStore/orgLive.js";
-import { checksBetween, logCheck } from "../src/workspaceStore/botCheckLog.js";
+import { checksOf, forget, logCheck } from "../src/workspaceStore/botCheckLog.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { ORG_LIVE_PATH, handleOrgLive } from "../src/http/orgLiveRoute.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
@@ -70,7 +73,7 @@ function world() {
   return { sql, owed, events, inbox, setCounts: (next) => (counts = next) };
 }
 
-const read = (w) => orgLive(w.sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS, inbox: w.inbox, now: NOW });
+const read = (w, more = {}) => orgLive(w.sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS, inbox: w.inbox, now: NOW, ...more });
 
 test("each position carries its holder and what it owes, in notes the reader may open", () => {
   const w = world();
@@ -79,8 +82,8 @@ test("each position carries its holder and what it owes, in notes the reader may
   w.owed.open({ source: "review", noteId: "note-b", thread: "r1", owedBy: "pos-1", at: NOW - 10 * MIN });
   const live = read(w);
   const byId = Object.fromEntries(live.positions.map((p) => [p.id, p]));
-  assert.deepEqual(byId["pos-2"].obligations, { open: 2, working: 0, waiting: 2, blocked: 0, overdue: 1, closed7d: 0 });
-  assert.deepEqual(byId["pos-1"].obligations, { open: 1, working: 0, waiting: 1, blocked: 0, overdue: 0, closed7d: 0 });
+  assert.deepEqual(byId["pos-2"].obligations, { open: 2, working: 0, waiting: 2, blocked: 0, overdue: 1, closed7d: 0, oldestAt: NOW - 60 * MIN });
+  assert.deepEqual(byId["pos-1"].obligations, { open: 1, working: 0, waiting: 1, blocked: 0, overdue: 0, closed7d: 0, oldestAt: NOW - 10 * MIN });
   assert.deepEqual(byId["pos-2"].holder, { handle: "planner", kind: "bot", status: "online" });
   assert.deepEqual(byId["pos-1"].holder, { handle: "user-chief", kind: "human" });
   assert.equal(byId["pos-6"].holder, null);
@@ -94,7 +97,7 @@ test("a note the reader cannot open is not counted", () => {
   const w = world();
   w.owed.open({ source: "mail", noteId: "note-secret", thread: "t1", position: "pos-3", owedBy: "builder", at: NOW - MIN });
   const live = read(w);
-  assert.deepEqual(live.positions.find((p) => p.id === "pos-3").obligations, { open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0 });
+  assert.deepEqual(live.positions.find((p) => p.id === "pos-3").obligations, { open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0, oldestAt: null });
   // And it does not keep its handler from reading idle.
   assert.equal(live.bots.find((b) => b.handle === "builder").status, "idle");
 });
@@ -105,6 +108,36 @@ test("a cleared obligation is not open", () => {
   w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
   assert.equal(read(w).positions.find((p) => p.id === "pos-2").obligations.open, 0);
   assert.equal(read(w).positions.find((p) => p.id === "pos-2").obligations.closed7d, 1);
+});
+
+test("an ask that came through a bot's own mail or a project counts, once, for the position its bot holds", () => {
+  const w = world();
+  const log = obligationLog(w.sql);
+  // Held in both places under one id, and only in the log.
+  const both = w.owed.open({ source: "mail", noteId: "note-open", thread: "t1", position: "pos-2", owedBy: "planner", at: NOW - 60 * MIN });
+  assert.equal(log.isOpen(both), true);
+  log.opened({ id: "direct", kind: "mail", bot: "planner", noteId: "note-open", at: NOW - 90 * MIN });
+  log.opened({ id: "project", kind: "project_assignee", bot: "builder", path: "projects/garden/about.md", at: NOW - 40 * MIN });
+  log.opened({ id: "secret", kind: "mail", bot: "builder", noteId: "note-secret", at: NOW - 40 * MIN });
+  log.opened({ id: "stranger", kind: "mail", bot: "nobody-here", noteId: "note-open", at: NOW - 40 * MIN });
+  const owes = (id, more = {}) => read(w, more).positions.find((p) => p.id === id).obligations;
+  assert.deepEqual(owes("pos-2"), { open: 2, working: 0, waiting: 2, blocked: 0, overdue: 0, closed7d: 0, oldestAt: NOW - 90 * MIN });
+  assert.equal(owes("pos-3").open, 1, "the project counts, the note this reader may not read does not");
+  assert.equal(read(w).bots.find((b) => b.handle === "builder").status, "online", "a bot with an ask open is not idle");
+
+  log.fulfilled({ id: "direct", at: NOW - 5 * MIN });
+  w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
+  assert.equal(owes("pos-2").open, 0);
+  assert.equal(owes("pos-2").closed7d, 0, "the week's count is kept a while, so a refresh does not read the week again");
+  assert.equal(owes("pos-2", { now: NOW + CLOSED_KEPT_MS }).closed7d, 2, "each answered ask once, though the log and the receipt both have one");
+});
+
+test("an ask already answered is not open because the log missed it", () => {
+  const w = world();
+  const id = w.owed.open({ source: "mail", noteId: "note-open", thread: "t1", position: "pos-2", owedBy: "planner", at: NOW - 60 * MIN });
+  w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
+  w.sql.exec("INSERT INTO ws_obligation_open (obligation_id, obligation_kind, bot, opened_at, note_id) VALUES (?, 'role_mail', 'planner', ?, 'note-open')", id, NOW - 60 * MIN);
+  assert.equal(read(w).positions.find((p) => p.id === "pos-2").obligations.open, 0);
 });
 
 test("closed7d counts only last week's clears in notes the reader may open", () => {
@@ -278,17 +311,50 @@ test("a replay gives the office at its start and every event after it, oldest fi
   assert.equal(r.truncated, false);
 });
 
+test("a replay counts the asks the log alone holds, and one asked again each time it was open", () => {
+  const w = world();
+  const log = obligationLog(w.sql);
+  const from = NOW - 120 * MIN;
+  log.opened({ id: "again", kind: "mail", bot: "planner", noteId: "note-open", at: from - 30 * MIN });
+  log.fulfilled({ id: "again", at: from + 20 * MIN });
+  log.opened({ id: "again", kind: "mail", bot: "planner", noteId: "note-open", at: from + 60 * MIN });
+  log.opened({ id: "after", kind: "mail", bot: "planner", noteId: "note-open", at: from - 10 * MIN });
+  log.fulfilled({ id: "after", at: NOW - 2 * MIN });
+  log.opened({ id: "secret", kind: "mail", bot: "planner", noteId: "note-secret", at: from - 10 * MIN });
+  // A window that ended before the last of it: what was answered later is still open in it.
+  const r = replay(w, from, from + 90 * MIN);
+  assert.equal(r.positions.find((p) => p.id === "pos-2").obligations.open, 2);
+  assert.deepEqual(r.events.map(({ kind, at, position }) => [kind, at - from, position]), [["cleared", 20 * MIN, "pos-2"], ["opened", 60 * MIN, "pos-2"]]);
+  assert.equal(JSON.stringify(r).includes("again"), false, "an ask's own id names its debtor, so it is not sent");
+});
+
+test("a bot that checks in every minute does not fill the replay", () => {
+  const w = world();
+  const from = NOW - 120 * MIN;
+  for (let i = 0; i < 100; i += 1) logCheck(w.sql, "planner", from + i * MIN);
+  const checks = replay(w, from, NOW).events.filter((each) => each.kind === "checkin");
+  assert.ok(checks.length > 5 && checks.length < 12, `${checks.length} kept`);
+});
+
 test("the check-in log keeps every check-in, and a check-in writes it", () => {
   const sql = sqlite();
   const inbox = botInbox(sql, { now: () => NOW });
   inbox.check("planner", () => true, NOW - 20 * MIN);
   inbox.check("planner", () => true, NOW - 5 * MIN);
   inbox.seen("builder", NOW - 3 * MIN);
-  assert.deepEqual(checksBetween(sql, NOW - 60 * MIN, NOW), [
-    { bot: "planner", at: NOW - 20 * MIN },
-    { bot: "planner", at: NOW - 5 * MIN },
-    { bot: "builder", at: NOW - 3 * MIN },
-  ]);
+  const [from, to] = [NOW - 60 * MIN, NOW];
+  assert.deepEqual(checksOf(sql, "planner", from, to), [NOW - 20 * MIN, NOW - 5 * MIN]);
+  assert.deepEqual(checksOf(sql, "planner", from, to, 16 * MIN), [NOW - 20 * MIN], "one soon after the last is passed over");
+  assert.deepEqual(checksOf(sql, "builder", from, to), [NOW - 3 * MIN]);
+});
+
+test("a reader who may not open a note is not counted its clears, though another reader's count is kept", () => {
+  const w = world();
+  w.owed.open({ source: "mail", noteId: "note-open", thread: "t1", position: "pos-2", owedBy: "planner", at: NOW - 60 * MIN });
+  w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
+  const closed = (more) => read(w, more).positions.find((p) => p.id === "pos-2").obligations.closed7d;
+  assert.equal(closed({}), 1);
+  assert.equal(closed({ sees: (path) => path !== PATHS["note-open"] }), 0);
 });
 
 test("the object answers a replay only for a window it can rebuild", () => {
@@ -329,4 +395,44 @@ test("an assistant seat names the people's seats it holds an acting power for; a
   const by = new Map(live.positions.map((p) => [p.id, p]));
   assert.deepEqual(by.get("pos-2").assists, ["pos-1"]);
   for (const id of ["pos-1", "pos-3", "pos-4", "pos-5", "pos-6"]) assert.equal(by.get(id).assists, undefined, id);
+});
+
+test("a position or an area the reader may not open is left out everywhere, live and in a replay", () => {
+  const sql = sqlite();
+  const seats = [
+    seat("pos-1", "human", "user-chief", null, { title: "Chief", path: "private/chief/about.md" }),
+    seat("pos-2", "bot", "planner", "pos-1", { title: "Planner", areas: ["ops", "secret"] }),
+    seat("pos-3", "bot", "builder", "pos-2", { title: "Hidden builder", path: "private/builder/about.md" }),
+  ];
+  const links = [{ from: "pos-2", to: "pos-1", powers: ["mail", "routine"], grantedBy: "pos-1" }];
+  assert.equal(seedChart(sql, { mailSeats: seats, links }).ok, true);
+  const events = botEvents(sql, { now: () => NOW });
+  events.record({ bot: "builder", event: "asked", noteKey: "note-open", note: PATHS["note-open"], mailKind: "ask", from: "planner", at: NOW - 5 * MIN });
+  const mine = (path) => sees(path) && path !== "areas/secret/about.md";
+  const ask = (reader) => ({ sees: reader, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS });
+  const all = orgLive(sql, { ...ask(() => true), now: NOW });
+  assert.deepEqual(all.positions.map((p) => [p.id, p.areas, p.parent]), [["pos-1", ["ops"], null], ["pos-2", ["ops", "secret"], "pos-1"], ["pos-3", ["ops"], "pos-2"]], "who may open everything sees everything");
+  assert.deepEqual(all.positions[1].assists, ["pos-1"]);
+  assert.deepEqual(all.mail, [{ from: "pos-2", to: "pos-3", at: NOW - 5 * MIN }]);
+  for (const read of [orgLive(sql, { ...ask(mine), now: NOW }), orgReplay(sql, { ...ask(mine), from: NOW - 60 * MIN, to: NOW })]) {
+    assert.deepEqual(read.positions.map((p) => [p.id, p.areas, p.parent, p.assists]), [["pos-2", ["ops"], null, undefined]]);
+    assert.deepEqual(read.bots.find((b) => b.handle === "builder").positions, []);
+    assert.equal(read.bots.find((b) => b.handle === "builder").position, null);
+    const said = JSON.stringify(read);
+    for (const word of ["Chief", "user-chief", "Hidden builder", "secret", "pos-1", "pos-3"]) assert.equal(said.includes(word), false, word);
+  }
+});
+
+test("the check-in log forgets what is past its time, for a bot that is gone too, and reads no more than that", () => {
+  const sql = sqlite();
+  for (const bot of ["builder", "gone", "planner"]) for (const at of [100, 200, 300]) logCheck(sql, bot, at);
+  let read = 0;
+  forget({ exec: (query, ...binds) => {
+    const plan = sql.exec(`EXPLAIN QUERY PLAN ${query}`, ...binds).toArray();
+    assert.ok(plan.every(({ detail }) => !detail.startsWith("SCAN")), JSON.stringify(plan));
+    read += 1;
+    return sql.exec(query, ...binds);
+  } }, 250);
+  assert.equal(read, 7, "one look and one delete a bot, and a last look");
+  for (const bot of ["builder", "gone", "planner"]) assert.deepEqual(checksOf(sql, bot, 0, 1000), [300]);
 });

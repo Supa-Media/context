@@ -10,9 +10,10 @@
  * listed". Dropping the `since` filter in `orgGuideText` fails "only what moved since the last check-in is flagged".
  */
 import assert from "node:assert/strict";
+import { cardRead } from "./cardRead.mjs";
 import { test } from "node:test";
 
-import { ORG_GUIDE_REVISION, orgChangedLine, orgGuideSection, orgGuideText, orgRefreshDue, powersHeld, seatsHeldBy } from "../src/orient/orgGuide.js";
+import { ORG_GUIDE_REVISION, orgChangedLine, orgCheckIn, orgGuideSection, orgGuideText, orgRefreshDue, powersHeld, seatsHeldBy } from "../src/orient/orgGuide.js";
 import { toolOrient } from "../src/orient/tool.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -148,6 +149,7 @@ test("orient { for } carries the section, flagged against the bot's previous che
   };
   store.objectReading = { home: "object", workspaceId: "ws-x", scope: "team", userId: "user-of-bot", client };
   let checks = 0;
+  store.treeFacts = cardRead({}, store.treeFacts);
   store.objectBots = { check: async () => ((checks += 1), { items: [], previousAt: EARLIER, cursor: 1 }) };
   const rules = [{ prefix: "organization", vis: "team" }, { prefix: "policies", vis: "team" }];
   const out = (await toolOrient(store, "team", rules, new PrivacyOverrides(), { for: "Kite" })).content.map((part) => part.text).join("\n");
@@ -159,6 +161,15 @@ test("orient { for } carries the section, flagged against the bot's previous che
   assert.doesNotMatch(out, /[^/]policies\/team\/mail\.md/);
   assert.match(out, /`policies\/team\/spending\.md`/);
   assert.match(out, /its folder: `organization\/positions\/ops-lead\/`/);
+  // A card that could not be read: the same page, no check-in, and the line that says so.
+  store.treeFacts = async () => ({ served: false });
+  store.actor = { ...store.actor };
+  for (const args of [{ for: "Kite" }, { about: "for Kite" }]) {
+    const page = (await toolOrient(store, "team", rules, new PrivacyOverrides(), args)).content.map((part) => part.text).join("\n");
+    assert.match(page, /No area this connection can see names Kite/);
+    assert.match(page, /\n\nCouldn't read this bot's card, so it isn't checked in\. Try again in a minute\.$/);
+    assert.equal(checks, 1, "no second check-in");
+  }
 });
 
 // Dev2, 2026-12-16: "can we just force a full refresh, a full orient?" A seated bot whose last check-in is older than
@@ -194,6 +205,7 @@ function seatedWorld(previousAt) {
     mail: { bound: async () => ({ served: true, bots: [{ bot: "kite", name: "Kite" }] }) },
   };
   store.objectReading = { home: "object", workspaceId: "ws-x", scope: "team", userId: "user-of-bot", client };
+  store.treeFacts = cardRead({}, store.treeFacts);
   store.objectBots = { check: async () => ({ items: [], previousAt, cursor: 1 }) };
   return store;
 }
@@ -241,4 +253,56 @@ test("the org section lists the policies' folders alone where the listing can na
   assert.ok(!asked.includes("whole"), JSON.stringify(asked));
   assert.ok(asked.some((folders) => Array.isArray(folders) && folders.includes("organization/policies") && folders.includes("policies")));
   assert.equal(narrow, said(await toolOrient(seatedWorld(ORG_GUIDE_REVISION + 60_000), "team", RULES, new PrivacyOverrides(), { about: "org" })));
+});
+
+// Seyi, 2026-12-26: "is it possible to make projects automatically get new rule changes?"
+// Sabotage: drop `rulesLine` from `orgCheckIn`, or its `since` filter → fails.
+test("a seated bot's ordinary check-in names the policies changed since its last one, and only those", async () => {
+  const store = { objectReading: { home: "object", workspaceId: "ws-x", scope: "team", client: { readDecision: async () => ({ ok: true, decision: { version: 2, record: { mailSeats: SEATS, links: [], publishedBy: { at: EARLIER } } } }) } } };
+  const entry = (key, at) => ({ key, uploaded: new Date(at) });
+  const policies = async () => [entry("organization/policies/team/merge.md", LATER), entry("organization/policies/team/spending.md", EARLIER), entry("policies/team/merge.md", LATER)];
+  const check = (bot, since, read = policies) => orgCheckIn(store, bot, since, "orient", EARLIER - 1, read);
+  const told = await check("kite", EARLIER + 1);
+  assert.equal(told.refresh, false);
+  assert.match(told.line, /^Rules changed since your last check-in: `organization\/policies\/team\/merge\.md`\. Read each/);
+  assert.match(told.line, /wins over an older line in a project note/);
+  assert.match(told.line, /never clears a hold, a failed check or QA, an open objection, a yes a named person still owes, or a change that has to go in first/);
+  assert.equal((await check("kite", LATER)).line, null); // told once
+  assert.equal((await check("stray", EARLIER + 1)).line, null); // holds no seat
+  assert.equal((await check("kite", EARLIER + 1, null)).line, null); // can't list the folders alone
+  assert.equal((await check("kite", EARLIER + 1, async () => { throw new Error("down"); })).line, null);
+});
+
+test("the org section names policies changed in the last day where there is no last check-in", () => {
+  const at = (hours) => new Date(NOW - hours * 3_600_000);
+  const policies = [
+    { path: "organization/policies/team/merge.md", mail: false, enforced: false, uploaded: at(2) },
+    { path: "organization/policies/team/old.md", mail: false, enforced: false, uploaded: at(25) },
+  ];
+  const mine = seatsHeldBy(SEATS, { bots: ["kite"] });
+  const news = /### Rules changed in the last day\n.*\n- `organization\/policies\/team\/merge\.md` changed at 2026-12-16T10:00:00Z\n\n/;
+  assert.match(orgGuideText(chartOf(), mine, { policies, now: NOW, ruleNews: true }), news);
+  assert.doesNotMatch(orgGuideText(chartOf(), mine, { policies, now: NOW }), /Rules changed/);
+  assert.doesNotMatch(orgGuideText(chartOf(), mine, { policies: [policies[1]], now: NOW, ruleNews: true }), /Rules changed/);
+});
+
+// Through the tool, so the wiring is held too. Sabotage: drop `policies` from `botCheckAnswer`'s call, or `ruleNews` from `orgAboutAnswer`.
+test("a policy this connection can't see is never named", async () => {
+  const store = seatedWorld(Date.now() - 60_000);
+  const whole = store.treeEntries;
+  const fresh = [{ key: "organization/policies/team/merge.md", uploaded: new Date() }, { key: "organization/policies/secret/pay.md", uploaded: new Date() }];
+  store.treeEntriesUnder = async (folders) => [...(await whole()).filter(({ key }) => folders.some((folder) => key.startsWith(`${folder}/`))), ...fresh];
+  const rules = [...RULES, { prefix: "organization/policies/secret", vis: "private" }];
+  for (const args of [{ about: "org" }, { for: "Kite", check: true }]) {
+    const out = said(await toolOrient(store, "team", rules, new PrivacyOverrides(), args));
+    assert.match(out, /Rules changed[\s\S]*organization\/policies\/team\/merge\.md/, JSON.stringify(args));
+    assert.doesNotMatch(out, /secret/);
+  }
+  // A bot runner's bot reads `about: "org"` first on every run, so its check-in asks for no listing of its own.
+  let listed = 0;
+  const under = store.treeEntriesUnder;
+  store.treeEntriesUnder = async (folders) => (folders.includes("organization/policies") && (listed += 1), await under(folders));
+  store.actor = { ...store.actor, clientId: "context_bot_runner_kite" };
+  assert.doesNotMatch(said(await toolOrient(store, "team", rules, new PrivacyOverrides(), { for: "Kite", check: true })), /Rules changed/);
+  assert.equal(listed, 0);
 });

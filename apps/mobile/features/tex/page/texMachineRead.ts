@@ -144,7 +144,15 @@ export function readMachine(v: unknown): Machine | null {
     chats: list(r.chats, readMachineChat),
     canSignIn: strings(r.canSignIn).filter((t): t is ToolName => (TOOL_NAMES as readonly string[]).includes(t)),
     canInstall: strings(r.canInstall).filter((t): t is ToolName => (TOOL_NAMES as readonly string[]).includes(t)),
+    // A gateway that does not say reads as it always behaved: work any time, no bots, nothing the runner must know.
+    when: r.when === "never" || r.when === "away" ? r.when : "always",
+    bots: r.bots === "mine" || r.bots === "workspace" ? r.bots : "none",
+    canAway: r.canAway === true,
+    canBots: r.canBots === true,
   };
+  if (r.mine === false) machine.mine = false;
+  if (r.dedicated === true) machine.dedicated = true;
+  if (r.canKeepAll === true) machine.canKeepAll = true;
   if (r.paused === "limit" || r.paused === "plan") machine.paused = r.paused;
   for (const key of ["since", "connectedAt", "lastEndedAt", "raisedMin"] as const) {
     const n = num(r[key]);

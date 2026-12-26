@@ -47,13 +47,13 @@ export function alertShaped(body) {
   return typeof body.why === "string" && Object.hasOwn(ALERT_WHYS, body.why);
 }
 
-/** Mails the bot's person as the bot, then ends the grant `gate.js` minted for it. */
-export async function sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }) {
+/** Mails the bot's person as the bot, then ends the grant `gate.js` minted for it (`mine`), and no running run's. */
+export async function sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, mine, owner, log }) {
   const { topic, text } = ALERT_WHYS[body.why];
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
   const refused = bound.ok === true ? await noticeToPerson({ store, session, callTool }, card, owner, { text, topic }) : "not bound";
   const mailed = refused === null;
-  await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
+  await controlPlane.botRunEnd(body.workspaceId, mine).catch(() => null);
   log({ event: "alert", workspaceId: body.workspaceId, bot: body.bot, why: body.why, mailed, ...(mailed ? {} : { refused }) });
   return mailed ? { ok: true } : { skip: "not mailed" };
 }

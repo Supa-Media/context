@@ -24,6 +24,8 @@
  *     about which asks exist.
  *   - The held call is replayed here, as the approving person (`replayAsAsked`), through every gate a client meets;
  *     a card's payment ask is granted here (`vault/pay.js` `grantPay`).
+ *   - A group chat's payment question is its asker's alone (`vault/groupPay.js`): only their own turn there arms it,
+ *     answers it or disarms it by id. `pay_state` says how it stands, and of anyone else's only that one is open.
  */
 
 import {
@@ -32,6 +34,7 @@ import {
   disarmChat,
   disarmRecords,
   disarmTexting,
+  isGroupPayAsk,
   listPending,
   pendingById,
   replayAsAsked,
@@ -41,9 +44,10 @@ import {
   withdrawPending,
 } from "./approvals.js";
 import { VAULT_PAY, grantPay } from "../vault/pay.js";
+import { noteAnswering, noteArmed, noteMovedOn, noteRefused, notTheAsker, payState } from "../vault/groupPay.js";
 import { VAULT_USE } from "../vault/asks.js";
 import { toolError } from "./results.js";
-import { TEX_ASKS_TOOL } from "../../../../packages/shared/src/texContract/asks.cjs";
+import { PAY_STATE, TEX_ASKS_TOOL } from "../../../../packages/shared/src/texContract/asks.cjs";
 import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 
 export { TEX_ASKS_TOOL };
@@ -151,11 +155,15 @@ export async function texAsks(args, store, session, { replay }) {
       if (found.some(({ record }) => record.kind === VAULT_USE)) return toolError("Use the Context app.");
       const chat = ownChatArg(a, session);
       if (chat === undefined) return toolError("Arm an ask in this chat only: name the chat this grant texts in, then try again.");
+      const pays = found.filter(({ record }) => isGroupPayAsk(record)).map(({ record }) => record);
+      if (pays.some((record) => notTheAsker(record, session) !== null)) return toolError("Ask again: only the asker's own turn puts a payment question to them.");
       try {
         await armForText(store, { userId, ids: wanted, chat, shown: typeof a.shown === "string" ? a.shown : null, now });
       } catch (error) {
         return toolError(`Ask again: ${String(error?.message ?? "not armed").slice(0, 80)}`);
       }
+      // Listed newest first; noted oldest first, because the note kept is the last one written.
+      await noteArmed(store, pays.toReversed(), { shown: typeof a.shown === "string" ? a.shown : null, now });
       return ok({ armed: wanted.length });
     }
     case "withdraw": {
@@ -164,8 +172,15 @@ export async function texAsks(args, store, session, { replay }) {
       await withdrawPending(store, { userId, ids: reach, now });
       return ok({ withdrawn: true });
     }
-    case "disarm":
-      return ok({ stuck: await disarmRecords(store, await namedEntries(store, session, userId, a.asks, now)) });
+    case "disarm": {
+      const named = await namedEntries(store, session, userId, a.asks, now);
+      return ok({ stuck: await disarmRecords(store, named.filter(({ record }) => !isGroupPayAsk(record) || notTheAsker(record, session) === null)) });
+    }
+    case PAY_STATE: {
+      const chat = isGroupGrant(session) ? ownChatArg(a, session) : undefined;
+      if (typeof chat !== "string") return toolError("Name the group chat this grant texts in, then try again.");
+      return ok(await payState(store, session, { chat, now }));
+    }
     case "disarm_texting":
       return ok({ stuck: await disarmTexting(store, { userId, now }) });
     case "disarm_chat": {
@@ -173,7 +188,9 @@ export async function texAsks(args, store, session, { replay }) {
       if (typeof a.chat !== "string" || a.chat === "") return toolError("Pass the chat.");
       // A group chat's grant disarms its own chat and no other (the 1:1 and other groups are not its to end).
       if (isGroupGrant(session) && a.chat !== (session.texChatId ?? null)) return toolError("Disarm this chat's asks only: name the chat this grant texts in, then try again.");
-      return ok({ disarmed: await disarmChat(store, { chat: a.chat, keep: ids(a.keep), now }) });
+      const disarmed = await disarmChat(store, { chat: a.chat, keep: ids(a.keep), now });
+      await noteMovedOn(store, { chat: a.chat, keep: ids(a.keep), now });
+      return ok({ disarmed });
     }
     case "revise_email": {
       if (typeof a.id !== "string" || typeof a.body !== "string") return toolError("Pass id and body.");
@@ -199,17 +216,30 @@ async function settleByText(store, session, userId, a, now, replay) {
   const armed = await listPending(store, { userId, texting: true, chat, now, ids: [a.id] });
   const found = armed.find(({ record }) => record.id === a.id);
   if (!found || found.record.kind === VAULT_USE) return { status: "not_found" };
+  const groupPay = isGroupPayAsk(found.record);
   const settled = await settlePending(store, a.id, {
     userId,
+    // Before the question is taken: anyone else's yes or no leaves it open, and a yes with two open pays nothing.
+    check: async (held) => {
+      if (!isGroupPayAsk(held)) return null;
+      const refused = notTheAsker(held, session);
+      if (refused !== null) return refused;
+      if (verdict !== "approve") return null;
+      const open = (await listPending(store, { userId, texting: true, chat, now })).filter(({ record }) => isGroupPayAsk(record));
+      if (open.length > 1) return { status: "two_open" };
+      await noteAnswering(store, held);
+      return null;
+    },
     action: verdict,
     actorScope: session.scope,
     run: async (held) => {
       if (held.kind === VAULT_PAY) {
         const granted = await grantPay(store, held, { userId, now });
-        return { content: [{ type: "text", text: granted.text }], ...(granted.ok ? {} : { isError: true }) };
+        if (groupPay && !granted.ok) await noteRefused(store, held);
+        return { content: [{ type: "text", text: granted.text }], ...(granted.ok ? {} : { isError: true, ...(granted.plain ? { plain: true } : {}) }) };
       }
       return replayAsAsked(store, session, held, (approver) => replay(approver, held));
     },
   });
-  return { status: settled.status, record: settled.record ?? null, ...(settled.status === "approved" ? { result: settled.result ?? null } : {}) };
+  return { status: settled.status, ...(settled.reason ? { reason: settled.reason } : {}), record: settled.record ?? null, ...(settled.status === "approved" ? { result: settled.result ?? null } : {}) };
 }

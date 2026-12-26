@@ -107,6 +107,8 @@ export interface SetAccessArgs {
    * this row alone, so a change to another note's row is no `CONFLICT`, and a change to this row made elsewhere is.
    */
   expectedRow?: string;
+  /** The tier the caller read the path at: anything else now is a `CONFLICT`, whether `expectedVersion` came or not. */
+  saw?: "team";
   /** Only for a path with no row yet: which row the pending access is for. A file unless said. */
   kind?: "file" | "folder";
   actor: Actor;
@@ -126,6 +128,8 @@ export interface Wanted {
   granteeGroupId?: Id<"workspaceGroups">;
   granteeEmail?: string;
   role: Role;
+  /** Who gave it and when, where the caller knows (the object's mirror). Otherwise `writeRowAccess` decides. */
+  given?: { by?: Id<"users">; at: number };
 }
 
 /**
@@ -265,6 +269,12 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
   if (args.expectedRow === undefined && args.expectedVersion !== undefined && args.expectedVersion !== (state?.version ?? 0)) {
     return { ok: false, code: "CONFLICT" };
   }
+  // The caller read this path as `team`: written only while it still reads so, in this same mutation.
+  if (args.saw === "team") {
+    const { rules, overrides } = renderAccess(await scanAccessRows(ctx, workspaceId), "member");
+    const waits = row === null && livePending(state?.pending, Date.now()).some((entry) => entry.path === path && entry.base === "private");
+    if (waits || effectiveVisibility(row?.path ?? path, rules, overrides) !== "team") return { ok: false, code: "CONFLICT" };
+  }
   if (row === null) return await setPendingAccess(ctx, args, state);
 
   const grants = await ctx.db
@@ -344,7 +354,8 @@ export interface RowAccessWrite {
 
 /**
  * The write behind every row access change: the row's base, the owner's list, the `access.list` audit row when the
- * list changed, and the readers' side effects. Returns the `nodeAccessState.version` `refreshSnapshot` wrote.
+ * list changed, and the readers' side effects. A grant the change leaves as it was keeps who gave it and when; a new
+ * one, or one at another role, takes this actor and the time now. Returns the `nodeAccessState.version` `refreshSnapshot` wrote.
  */
 export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<number> {
   const { workspaceId, path, row, state, base, replaces, wanted, actorUserId, actorClientId } = write;
@@ -363,8 +374,11 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
   for (const grant of held) {
     if (replaces || grant.source === "privacy.md") await ctx.db.delete(grant._id);
   }
-  const at = Date.now();
+  const now = Date.now();
+  const before = new Map<string, { by?: Id<"users">; at: number }>();
+  for (const grant of held) if (!before.has(keyOf(grant))) before.set(keyOf(grant), { by: grant.grantedBy, at: grant.at });
   for (const grant of wanted) {
+    const given = grant.given ?? before.get(keyOf({ ...grant, granteeKind: grant.kind })) ?? { by: actorUserId, at: now };
     await ctx.db.insert("nodeAccess", {
       workspaceId,
       nodeId: row._id,
@@ -373,8 +387,8 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
       granteeGroupId: grant.granteeGroupId,
       granteeEmail: grant.granteeEmail,
       role: grant.role,
-      grantedBy: actorUserId,
-      at,
+      grantedBy: given.by,
+      at: given.at,
       source: "owner",
     });
   }

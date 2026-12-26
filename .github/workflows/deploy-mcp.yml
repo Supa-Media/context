@@ -126,7 +126,10 @@ jobs:
     environment: production
     timeout-minutes: 15
     steps:
+      # The whole history: the contract version this gateway serves is counted from it (scripts/tex-contract.mjs).
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       # Decide whether there is a product config to deploy. Absent one, this
       # job stops short of `wrangler deploy` instead of reaching for the
@@ -333,10 +336,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
           CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+          # That the bots' GitHub App is there, and the name its commits carry: never its key, which only the gateway has.
+          BOT_GITHUB_ON: ${{ secrets.BOT_GITHUB_APP_ID != '' && secrets.BOT_GITHUB_INSTALLATION_ID != '' && secrets.BOT_GITHUB_APP_KEY != '' && 'yes' || '' }}
+          BOT_GITHUB_APP_SLUG: ${{ secrets.BOT_GITHUB_APP_SLUG }}
+          BOT_GITHUB_BOT_USER_ID: ${{ secrets.BOT_GITHUB_BOT_USER_ID }}
         run: |
           set -euo pipefail
           node scripts/workspace-store-worker.mjs config "apps/mcp/$MCP_WRANGLER_CONFIG" production
-          node scripts/workspace-store-worker.mjs deploy production GATEWAY_SECRET CONTROL_PLANE_URL
+          node scripts/workspace-store-worker.mjs deploy production --before-gateway GATEWAY_SECRET CONTROL_PLANE_URL '?BOT_GITHUB_ON' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID'
           node scripts/workspace-store-worker.mjs gateway "apps/mcp/$MCP_WRANGLER_CONFIG" production
 
       # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
@@ -354,7 +361,11 @@ jobs:
       # Context's deploy. A Tex that answers with a newer contract still fails it.
       - name: Check the live Tex Worker fits this gateway's contract
         if: steps.config.outputs.found == 'true'
-        run: node scripts/wait-health.mjs workers.dev:context-agent --name "Tex's Worker" --max-contract "$(node -p "require('./scripts/tex-contract/package.json').version")" --timeout-ms 60000 --interval-ms 15000 --soft
+        run: |
+          set -euo pipefail
+          contract="$(node scripts/tex-contract.mjs --version)"
+          taken_back="$(node scripts/tex-contract.mjs --taken-back)"
+          node scripts/wait-health.mjs workers.dev:context-agent --name "Tex's Worker" --max-contract "$contract" --not-contract "$taken_back" --timeout-ms 60000 --interval-ms 15000 --soft
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -383,7 +394,10 @@ jobs:
         # is public. Either unset leaves Gmail push off, as on staging; both must be set for it to run.
         run: |
           set -euo pipefail
-          args=(--var "TEX_CODE_VERSION:${GITHUB_SHA}" --var "TEX_CONTRACT_VERSION:$(node -p "require('../../scripts/tex-contract/package.json').version")")
+          contract="$(node ../../scripts/tex-contract.mjs --version)"
+          args=(--var "TEX_CODE_VERSION:${GITHUB_SHA}" --var "TEX_CONTRACT_VERSION:${contract}")
+          taken_back="$(node ../../scripts/tex-contract.mjs --taken-back)"
+          if [ -n "$taken_back" ]; then args+=(--var "TEX_CONTRACT_TAKEN_BACK:${taken_back}"); fi
           if [ -n "${GMAIL_PUSH_TOPIC:-}" ] && [ -n "${GMAIL_PUSH_SERVICE_ACCOUNT:-}" ]; then
             args+=(--var "GMAIL_PUSH_TOPIC:${GMAIL_PUSH_TOPIC}" --var "GMAIL_PUSH_SERVICE_ACCOUNT:${GMAIL_PUSH_SERVICE_ACCOUNT}")
           else
@@ -404,6 +418,21 @@ jobs:
           GMAIL_PUSH_SERVICE_ACCOUNT: ${{ vars.GMAIL_PUSH_SERVICE_ACCOUNT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # A class this gateway deploy added was left out of the objects' Worker above, as Cloudflare refuses a binding to
+      # a class that is not live. It is now, so this adds it. With nothing left out the tag matches and nothing deploys.
+      - name: Give the workspace objects the gateway's new classes
+        if: steps.config.outputs.found == 'true' && vars.WORKSPACE_STORE_WORKER == 'on'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
+          CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+          # That the bots' GitHub App is there, and the name its commits carry: never its key, which only the gateway has.
+          BOT_GITHUB_ON: ${{ secrets.BOT_GITHUB_APP_ID != '' && secrets.BOT_GITHUB_INSTALLATION_ID != '' && secrets.BOT_GITHUB_APP_KEY != '' && 'yes' || '' }}
+          BOT_GITHUB_APP_SLUG: ${{ secrets.BOT_GITHUB_APP_SLUG }}
+          BOT_GITHUB_BOT_USER_ID: ${{ secrets.BOT_GITHUB_BOT_USER_ID }}
+        run: node scripts/workspace-store-worker.mjs deploy production GATEWAY_SECRET CONTROL_PLANE_URL '?BOT_GITHUB_ON' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID'
 
       # Push the Worker's secrets from GitHub on every deploy, so the live
       # gateway is reproducible from this repository rather than from whatever

@@ -4,6 +4,7 @@
  * toolArguments.test.mjs and crossContext.test.mjs (see test/gatewaySource.mjs).
  */
 
+import { helperOfClient } from "../botRunner/runClient.js";
 import { formWatchedStore } from "../forms/wakeFeed.js";
 import { withAppLink } from "../notes/appLink.js";
 import { flagOn } from "../flags.js";
@@ -20,6 +21,7 @@ import { prefetchBoundBots, withWaitingLine } from "../mail/waiting.js";
 import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
+import { closePlanningAfterTool } from "../projects/planningClose.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
 import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
@@ -55,7 +57,8 @@ import { authorityPreviewEnabled, readsProjectAuthority } from "./projectAuthori
 import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./advertised.js";
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
-import { MACHINE_RUN_REFUSAL, machineRunRefuses } from "./machineRun.js";
+import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machineRun.js";
+import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
 import { NoteCapReached, asRelocation } from "../store/noteCap.js";
@@ -149,6 +152,10 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
   const name = canonicalToolName(suppliedName);
   // An email or a calendar change always waits for a yes to its exact copy.
   if (Object.hasOwn(HELD_GATES, name)) return await HELD_GATES[name](supplied, { store, session, target });
+  // A job on a person's computer never shares or starts a routine, whatever words it passes (`machineRun.js`).
+  const widens = () => callWidening(name, args, { target, targetStore, into });
+  const heldRun = await machineRunHolds(session, name, args, widens);
+  if (heldRun !== null) return toolError(heldRun);
   if (typeof session.sharingJudge === "function" && session.egress?.approved !== true) {
     const refused = await judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid });
     if (refused) return refused;
@@ -249,18 +256,7 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
  * 2026-12-11): an owner or editor releasing the site the owner turned on.
  */
 async function judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid }) {
-  const writes =
-    typeof into === "string" && into !== "" && toolIsWriting(name) && !ROUTING_PLANNING_TOOLS.has(name);
-  const widening = await wideningOf(name, args, {
-    into,
-    writes,
-    // The exact-note overrides are the owner's alone, so a team-tier caller is
-    // measured without them, as `scope_info` shows that tier the folder rules.
-    privacy: async () => {
-      const privacy = await loadPrivacyState(targetStore);
-      return { rules: privacy.rules, overrides: target.scope === "private" ? privacy.overrides : new PrivacyOverrides() };
-    },
-  });
+  const widening = await callWidening(name, args, { target, targetStore, into });
   if (widening === null || widening.elsewhereOnly === true) return null;
   // A note made team-visible in a folder that already reads team matches the
   // folder: no judge (the owner, 2026-11-09), and the publish flag the tool
@@ -305,6 +301,21 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
   );
 }
 
+/** What this call would widen in the workspace it was routed to (`privacy/widening.js`), or null. */
+function callWidening(name, args, { target, targetStore, into }) {
+  const writes = typeof into === "string" && into !== "" && toolIsWriting(name) && !ROUTING_PLANNING_TOOLS.has(name);
+  return wideningOf(name, args, {
+    into,
+    writes,
+    // The exact-note overrides are the owner's alone, so a team-tier caller is
+    // measured without them, as `scope_info` shows that tier the folder rules.
+    privacy: async () => {
+      const privacy = await loadPrivacyState(targetStore);
+      return { rules: privacy.rules, overrides: target.scope === "private" ? privacy.overrides : new PrivacyOverrides() };
+    },
+  });
+}
+
 /** Whether the advertised schema for `name` takes `confirm_team_publish`. */
 function advertisesTeamConfirmation(name) {
   const tool = toolDefinitions().find((entry) => entry.name === name);
@@ -323,23 +334,33 @@ function groupTurn(session, sandbox) {
  * The Tex service's door: an action only Tex's own code makes (`tex_asks`, `vault_type`), never a model's: through
  * `callToolForSession`, every model's way in, each is an unknown tool. A released held call replays through that.
  * `door` is what the `TexMcp` binding hands over (`http/texMcpDoor.js`: the env and control plane), for `tex_model`.
+ * A bot's helper has none of them, so an action that tells a bot's run from a person's never takes it for either. It may
+ * open a turn, which only narrows what its calls may share (`texTurn.js`).
  */
 export async function callTexAction(params, store, session, door = {}) {
+  // A seat run's bounded token makes no action of Tex's but a model call (`seatRun.js`).
+  const seatRefused = seatRunActionRefusal(session, params?.name);
+  if (seatRefused !== null) return toolError(seatRefused);
+  if (helperOfClient(session?.actorClientId) !== null && params?.name !== "tex_turn") return toolError("A bot's helper can't do this. Leave it to the bot.");
   if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments, session);
   if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
   if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
   if (params?.name === "tex_ledger") return (await import("./texLedger.js")).texLedgerAction(store, params.arguments, session);
   if (params?.name === "tex_lab_ledger") return (await import("./texLabLedger.js")).texLabLedgerAction(params.arguments, session, door);
+  if (params?.name === "tex_group_read") return (await import("./texGroupRead.js")).texGroupReadAction(params.arguments, session, door);
   if (params?.name === "tex_lab_counts") return (await import("./texLabCounts.js")).texLabCountsAction(params.arguments, session, door);
   if (params?.name === "tex_connectors") return (await import("./texConnectors.js")).texConnectors(store, params.arguments, session);
   if (params?.name === "tex_chat_home") return (await import("./texChatHome.js")).texChatHome(params.arguments, store, { callTool: callToolForSession });
   if (params?.name === "tex_setup") return (await import("./texSetup.js")).texSetup(params.arguments, store, session);
   if (params?.name === "tex_desk") return (await import("./texDesk.js")).texDesk(params.arguments, store, session);
   if (params?.name === "tex_notes") return (await import("./texNotes.js")).texNotes(params.arguments, store, session);
-  if (params?.name === "tex_model") return (await import("./texModel.js")).texModelAction(params.arguments, session, door);
+  if (params?.name === "tex_model") return (await import("./texModel.js")).texModelAction(params.arguments, session, { ...door, store });
   if (params?.name === "tex_review") return (await import("./texReview.js")).texReviewAction(params.arguments, store, session, door);
   if (params?.name === "tex_forward_tools") return (await import("./forwardRule.js")).forwardToolsAction(store, session, params.arguments);
   if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);
+  if (params?.name === "tex_bot_helper") return (await import("../botRunner/texBots.js")).helperAction(params.arguments, session, door);
+  if (params?.name === "tex_bot") return (await import("./texBot.js")).texBotAction(store, session, params.arguments, door);
+  if (params?.name === "tex_bot_box") return (await import("./texBotBox.js")).texBotBoxAction(store, session, params.arguments, door);
   if (params?.name === "tex_web") return (await import("./texWeb.js")).texWebAction(params.arguments, session, door);
   if (params?.name === "tex_control") return (await import("./texControl.js")).texControlAction(store, session, params.arguments, door);
   // Put back what Tex's staging Worker wrote here since a time, as this session, every write gate met (`texStagingUndo.js`).
@@ -360,8 +381,15 @@ export async function callTexAction(params, store, session, door = {}) {
 
 /** Run one tool call for this session, enforcing scope. Shared by both eras. */
 export async function callToolForSession(params, store, session, options = {}) {
-  const { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
+  let { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
+  // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
+  {
+    const seatRefused = seatRunRefusal(session, call);
+    if (seatRefused !== null) return inWordsOf(v2, toolError(seatRefused));
+  }
+  // A seat run's answer is an ack, so the ask stays open on the person's list (`seatRun.js` `asSeatAck`).
+  call = asSeatAck(session, call);
   if (call?.name === "project_authority" && !authorityPreviewEnabled(store)) return toolError("unknown tool: project_authority");
   // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
   // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.
@@ -609,6 +637,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       reportToolUsage(store, params?.name, sourceTarget.session.workspaceId);
       return placeAnswerEtags(result, workspaceNameOf(sourceTarget.session));
     }
+    // This path never reaches the gate below, so a job's move to another workspace is held here.
+    const widens = () => wideningOf("move_note", args, { into: `@${destinationTarget.session.workspaceSlug}` });
+    const heldRun = await machineRunHolds(session, "move_note", args, widens);
+    if (heldRun !== null) return toolError(heldRun);
     const result = await answeringNoteCap(() =>
       toolMoveNoteAcrossContexts(
         sourceTarget.store,
@@ -734,9 +766,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
-  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
+  const dispatchOptions = ["data_sync", "usage_pools", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
-    : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
+    : params?.name === "orient" ? { ...options, noticeFlags: session, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
   if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);
@@ -758,6 +790,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);
+  // A project whose note now has its priority, estimate and builder: its planning step closes itself (`planningClose.js`).
+  await closePlanningAfterTool(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
   // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
   // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
   // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken

@@ -8,6 +8,8 @@
 import { BOT_HOOK_PATH, handleBotHookUpload } from "./botHookUpload.js";
 import { BOT_HELPER_PATH, handleBotHelperClaim } from "./botHelperClaim.js";
 import { MACHINE_PATHS, handleMachines } from "../machines/routes.js";
+import { handleLoginOut, LOGIN_OUT_PATH } from "./loginOut.js";
+import { MAC_SOCKET_PATH, handleMacSocket } from "../communications/macLink.js";
 import { MACHINE_JOB_PATHS, handleMachineJob } from "../machines/jobRoutes.js";
 import { MACHINE_APP_PATHS, handleMachineApp } from "../machines/appRoutes.js";
 import { openaiAppsChallengeResponse } from "./openaiAppsChallenge.js";
@@ -64,7 +66,9 @@ import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibili
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
+import { BOT_STORES_PATH, handleBotStores } from "../live/botStoresRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
+import { PHONES_PATH, handlePhones } from "../live/phonesRoute.js";
 import { MAIL_NOTES_PATH, askMailAhead, handleMailNotes } from "../live/mailNotesRoute.js";
 import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
 import { startLaps } from "../live/laps.js";
@@ -97,6 +101,7 @@ import { WORKSPACE_STORE_PATH, handleWorkspaceStoreDoor } from "../workspaceStor
 import { IMAGE_UPLOAD_PATH, handleImageUpload } from "../notes/imageUploads.js";
 import { CREDIT_REST_PATH, handleCreditRest } from "../models/creditRest.js";
 import { handleSearchTestSet, isSearchTestSetPath } from "../search/testSet/door.js";
+import { RED_MAIN_PATH, handleRedMain } from "../redMain/door.js";
 import { isTexEvalPath, passToTexEval } from "./texEvalPass.js";
 import { BENCH_PATH, handleBench } from "../searchBench/route.js";
 import { handleBenchWorld, isWorldPath } from "../benchWorld/route.js";
@@ -135,6 +140,8 @@ export async function route(request, env, ctx) {
     if (url.pathname === CREDIT_REST_PATH) return await handleCreditRest(request, env);
     // The search Test Set (`search/testSet/door.js`): main's search workflows by GitHub OIDC, the counts to anyone.
     if (isSearchTestSetPath(url.pathname)) return await handleSearchTestSet(request, env);
+    // The mail when main's full checks fail (`redMain/door.js`): main's revert workflow, by GitHub OIDC.
+    if (url.pathname === RED_MAIN_PATH) return await handleRedMain(request, env);
     if (isTexEvalPath(url.pathname)) return await passToTexEval(request, env);
     // Shopify's privacy webhooks for Context's public app: no person's token, Shopify's signature with the app's
     // secret is the whole authority (`data/connect/shopifyApp.js`). Matched before a workspace is read off the path.
@@ -188,10 +195,14 @@ export async function route(request, env, ctx) {
     // `isTransportPath`'s reasoning about `/inbox` — and the list itself lives
     // in `origin.js`, so this asks the question here rather than editing
     // another module's idea of what speaks the MCP transport.
-    if (isTransportPath(path) || isMeetingPath(path) || path === MEETING_SUMMARY_PATH || isMessagesBackupPath(path) || MACHINE_PATHS.has(path)) {
+    if (isTransportPath(path) || isMeetingPath(path) || path === MEETING_SUMMARY_PATH || isMessagesBackupPath(path) || path === MAC_SOCKET_PATH || MACHINE_PATHS.has(path) || path === LOGIN_OUT_PATH) {
       const refusal = enforceOrigin(request, env);
       if (refusal) return refusal;
     }
+
+    // A run's request on its way out of its person's computer, whatever its method (`loginOut.js`): signed by that
+    // computer, and never a browser's, so an OPTIONS here is the run's own and not a preflight.
+    if (path === LOGIN_OUT_PATH && !slug) return await handleLoginOut(request, env);
 
     if (request.method === "OPTIONS") return corsResponse();
 
@@ -278,6 +289,8 @@ export async function route(request, env, ctx) {
 
     // A person's own computers: pairing and the runner's socket (`machines/routes.js`). Their own grant, not a session.
     if (MACHINE_PATHS.has(path)) return await handleMachines(request, env, { path, origin });
+    // The person's Mac, asked for its Messages while it is online (`communications/macLink.js`).
+    if (path === MAC_SOCKET_PATH) return await handleMacSocket(request, env, { slug, origin });
 
     // The MCP transport: every step timed by the MCP entry point (`mcpRoute.js`).
     if (path === "/mcp" || path === "/mcp/chatgpt" || path === "/mcp/chatgpt/v2") return await serveMcp(request, env, ctx, { slug, origin });
@@ -316,6 +329,8 @@ export async function route(request, env, ctx) {
     const projectListRoute = path === PROJECT_LIST_PATH;
     // The console's Trash list, from the workspace's object (`live/trashListRoute.js`).
     const trashListRoute = path === TRASH_LIST_PATH;
+    // The bots' own chats, for Download as folders (`live/botStoresRoute.js`).
+    const botStoresRoute = path === BOT_STORES_PATH;
     // The file panel's whole-tree walk, from the workspace's object (`live/treeManifestRoute.js`).
     const treeManifestRoute = path === TREE_MANIFEST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
@@ -326,6 +341,8 @@ export async function route(request, env, ctx) {
     const metricsRoute = path === METRICS_PATH;
     // The bots page's delegate bar: the reader's own seat, read and set through `personSeat.js` (`live/seatRoute.js`).
     const seatRoute = path === SEAT_PATH;
+    // Alerts on the person's phone: turned on and off, and where a tapped one goes (`live/phonesRoute.js`).
+    const phonesRoute = path === PHONES_PATH;
     if (
       summaryRoute ||
       path === "/inbox" ||
@@ -344,11 +361,13 @@ export async function route(request, env, ctx) {
       folderNotesRoute ||
       projectListRoute ||
       trashListRoute ||
+      botStoresRoute ||
       treeManifestRoute ||
       mailNotesRoute ||
       attachmentRoute ||
       metricsRoute ||
       seatRoute ||
+      phonesRoute ||
       appRoute ||
       texPageRoute ||
       messagesBackupRoute ||
@@ -424,6 +443,9 @@ export async function route(request, env, ctx) {
       // How long the app made people wait (`observability/appTimings.js`): no note is read, so no store is opened.
       if (path === APP_TIMINGS_PATH) return handleAppTimings(request, env, session);
 
+      // A person's phones are in their own object, not this session's own store, so none is opened.
+      if (phonesRoute) return handlePhones(request, session, { env });
+
       // A tool call that names another workspace opens it beside this one, not after (`contextOpener.js`).
       const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));
       let store;
@@ -470,13 +492,14 @@ export async function route(request, env, ctx) {
       if (noteVisibilityRoute) return handleNoteVisibility(request, store, session);
       if (noteReadRoute) return handleNoteRead(request, store, session);
       if (noteReadManyRoute) return handleNoteReadMany(request, store, session);
-      if (folderNotesRoute) return handleFolderNotes(request, store, session);
+      if (folderNotesRoute) return handleFolderNotes(request, store, session, env?.CONTEXT_PROJECT_INDEX);
       if (projectListRoute) {
         // A writer's open may number projects that have no id yet: recorded as this person's, from the app.
         store.actor = actorFor(session);
         return handleProjectList(request, store, session, Date.now(), env?.CONTEXT_PROJECT_INDEX);
       }
       if (trashListRoute) return handleTrashList(request, store, session);
+      if (botStoresRoute) return handleBotStores(request, store, session);
       if (treeManifestRoute) return handleTreeManifest(request, store, session);
       if (mailNotesRoute) {
         const answer = handleMailNotes(request, store, session, laps);

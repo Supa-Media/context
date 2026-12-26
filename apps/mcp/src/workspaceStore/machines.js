@@ -13,9 +13,42 @@
  * slot on a machine, for this asker, in this chat, now. The runner checks the
  * same rules again on the machine (`machineProtocol.schema.json`, `Rules`),
  * so neither a bug here nor a tampered runner gets past one check.
+ *
+ * Bots on computers (docs/decisions/app-and-console/computers.md). A machine's
+ * row carries `when` ("never" | "away" | "always", default "always") and
+ * `bots` ("none" | "mine" | "workspace", default "none"). What a bot's runner
+ * calls:
+ *
+ *   machines.admit(id, { bot: { ownerId, name? }, tool, folder }, online)
+ *     → null when the bot's run may start now, else `{ code }`: `botsNotAllowed`
+ *       (the owner did not lend it to this bot), `needsSecrets` (asked with
+ *       `dedicated: true`, and it is not a computer only for this owner's
+ *       bots), `off` (`when` is never, or is
+ *       away on a runner that can't tell), `offline`, `runnerTooOld` (its
+ *       runner takes no bot run), `loginApproval` and `otherEnvironment`
+ *       (`loginRuns.js`), then the codes every job gets (`not_ready`,
+ *       `plan_limit`, `tool`, `folder`, `busy`, `limit_day`, `limit_week`,
+ *       `limit_others`). `fromOwner`, `chat` and `askerId` are not read for a
+ *       bot: whose run it is comes from `bot.ownerId` alone.
+ *
+ *   machinesForBot(machines, online, bot, want?) → [{ id, name, ownerId, tool }]
+ *     `machines` is this store, `online(id)` whether a runner is connected,
+ *     `bot` is `{ ownerId, name? }`, `want` is `{ machineId?: "any" | <id>,
+ *     tool?: "claude" | "codex", folder?: string, onlyOwn?: boolean,
+ *     dedicated?: boolean }` (any machine, the first of
+ *     its tools that admits, the `@work` folder). The machines that would
+ *     admit the bot now, by id; empty when none would. Any means any the
+ *     bot's owner owns: a colleague's is picked only when it is named,
+ *     and never with `onlyOwn` (the card's `only_my_computers`). Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
+ *
+ *   botMachineOrder(rows, botOwnerId, busy?) → rows, the bot owner's own first, then the least busy (pure).
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
+import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
+import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, worksAsOwn } from "./machineRoom.js";
+
+export { dedicatedTo };
 
 const { DEFAULT_LIMITS, MAX_LONGEST_RUN_MS, MAX_SLOTS } = protocol;
 
@@ -23,6 +56,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_machines (id TEXT PRIMARY KEY, row TEXT NOT NULL, at INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS ws_machine_runs (run TEXT PRIMARY KEY, machine TEXT NOT NULL, job TEXT NOT NULL, chat TEXT NOT NULL, owner INTEGER NOT NULL, state TEXT NOT NULL, row TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_machine_runs_live ON ws_machine_runs (machine, state)`,
+  // A turn's or a helper's runs, found by its job (`nodeRuns.js`).
+  `CREATE INDEX IF NOT EXISTS ws_machine_runs_job ON ws_machine_runs (job)`,
+  // Whose grant a caller holds is asked on every call a bot makes to the machine routes (`grantGiven`).
+  `CREATE INDEX IF NOT EXISTS ws_machine_runs_grant ON ws_machine_runs (json_extract(row, '$.grantHash'))`,
   // "Ask me first": one ask per job, chat and asker on a machine, waiting for its owner's answer.
   `CREATE TABLE IF NOT EXISTS ws_machine_asks (id TEXT PRIMARY KEY, machine TEXT NOT NULL, chat TEXT NOT NULL, asker TEXT NOT NULL, job TEXT NOT NULL, state TEXT NOT NULL, row TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_machine_asks_for ON ws_machine_asks (machine, chat, asker, job)`,
@@ -135,6 +172,58 @@ export function chatRuleOf(raw) {
   };
 }
 
+/** When work the owner did not ask for themselves may start on a machine. */
+export const WHEN = Object.freeze(["never", "away", "always"]);
+/** Whose bots may run on a machine: none, its owner's own, or any bot of its workspace. */
+export const BOTS = Object.freeze(["none", "mine", "workspace"]);
+const whenOf = (value) => (WHEN.includes(value) ? value : "always");
+const botsOf = (value) => (BOTS.includes(value) ? value : "none");
+/** Whether anybody but its owner may send a computer work from a chat. */
+const lentToChat = (chats) => Object.values(chats).some((rule) => rule.who !== "owner");
+/** Whether a computer is lent to anybody but its owner, for a chat's work or a bot's. */
+const lentOut = (machine) => machine.bots === "workspace" || lentToChat(machine.chats);
+/** A stored row as read: one saved before `when` and `bots` existed reads as always and none. */
+const rowOf = (row) => ({ ...row, when: whenOf(row.when), bots: botsOf(row.bots) });
+
+/** The bot a run is for, or null: `{ ownerId, name }`, its owner a real id. Anything else is no bot at all. */
+export function botOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.ownerId !== "string" || !ID.test(raw.ownerId)) return null;
+  return { ownerId: raw.ownerId, name: typeof raw.name === "string" ? raw.name.slice(0, 100) : "" };
+}
+
+/**
+ * Machine rows in the order a bot tries them: its owner's own first, then the one with the least running (`busy(id)`),
+ * then by id. Without the count a computer with five slots takes five helpers while four others wait idle. Pure.
+ */
+export function botMachineOrder(rows, botOwnerId, busy = () => 0) {
+  const mine = (row) => (row.ownerId === botOwnerId ? 0 : 1);
+  return [...rows].sort((a, b) => mine(a) - mine(b) || busy(a.id) - busy(b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** What `admit` is told of a bot's environment, card and logins; one not said is not asked about. */
+export const loginAsk = ({ environment, version, logins }) => ({ ...(environment !== undefined ? { environment } : {}), ...(version !== undefined ? { version } : {}), logins: logins === true });
+
+/**
+ * The machines that would admit a bot's run now (signature at the top of this file). With none named, only the bot
+ * owner's own: a colleague who lends theirs to every bot is asked by name, never picked for somebody who said "any".
+ * Reads only; `machines.admit` decides, so this can never list a machine an assignment would be refused on for a
+ * rule (a slot may still be taken between the two).
+ */
+export function machinesForBot(machines, online, rawBot, want = {}) {
+  const bot = botOf(rawBot);
+  if (bot === null) return [];
+  const named = want.machineId === undefined || want.machineId === null || want.machineId === "any" ? null : want.machineId;
+  const picked = [];
+  for (const machine of botMachineOrder(machines.list(), bot.ownerId, (id) => machines.liveRuns(id).length)) {
+    if (named !== null && machine.id !== named) continue;
+    if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
+    const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
+    const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true, kind: want.kind, weight: want.weight, ...loginAsk(want) }, online(machine.id) === true) === null);
+    if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });
+  }
+  return picked;
+}
+
 /** The rules the runner enforces locally, from a machine row. */
 export function rulesOf(machine, at = Date.now()) {
   return {
@@ -144,6 +233,8 @@ export function rulesOf(machine, at = Date.now()) {
     limits: { ...machine.limits, dayMs: dayLimitOf(machine, at) },
     computerUse: machine.computerUse,
     ...(machine.trustedRepos.length > 0 ? { trustedRepos: machine.trustedRepos } : {}),
+    // Only to a runner that says it enforces it: an older one refuses a field it does not know, and with it the whole frame.
+    ...(machine.facts?.whenRule === true ? { when: whenOf(machine.when) } : {}),
   };
 }
 
@@ -156,6 +247,16 @@ export function dayLimitOf(machine, at) {
 }
 
 const raiseOf = (raw) => (raw && typeof raw === "object" && typeof raw.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) && Number.isSafeInteger(raw.extraMs) && raw.extraMs > 0 ? { day: raw.day, extraMs: Math.min(raw.extraMs, DAY_MS) } : null);
+
+/**
+ * Where a machine's generated note was last written (`machines/machineNotes.js`): its path under `computers/`, a
+ * short sum of its text, so an unchanged machine is not written again, and its owner's handle once known. Never
+ * from the app's settings or a pairing: only `noted` below sets it.
+ */
+export function noteOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.path !== "string" || !/^computers\/[a-z0-9][a-z0-9-]{0,80}\.md$/.test(raw.path) || typeof raw.sum !== "string" || !/^[0-9a-f]{8,16}$/.test(raw.sum)) return null;
+  return { path: raw.path, sum: raw.sum, ...(typeof raw.owner === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(raw.owner) ? { owner: raw.owner } : {}) };
+}
 
 const SIGN_IN_ID = /^si_[0-9a-f]{24}$/;
 const SIGN_IN_STATES = new Set(["starting", "link", "checking", "done", "failed"]);
@@ -198,6 +299,8 @@ function machineOf(raw, previous = null) {
   const slots = pick("slotCounts", null);
   // Mail-only is the pairing's, fixed at add: a device a session paired through its Context connection (`pair_device`).
   const mailOnly = base.mailOnly === true || (previous === null && given.mailOnly === true);
+  // Fixed at add too: only a runner's system service says it (`machineRoom.js` `pairedByService`).
+  const service = base.service === true || (previous === null && given.service === true);
   const tools = mailOnly ? [] : (pick("tools", ["claude", "codex"]) ?? []).filter((tool) => TOOLS.has(tool));
   const chats = {};
   for (const [key, rule] of Object.entries(pick("chats", {}) ?? {}).slice(0, 50)) if (ID.test(key)) chats[key] = chatRuleOf(rule);
@@ -221,11 +324,18 @@ function machineOf(raw, previous = null) {
     status: pick("status", null),
     pausedUntil: Number.isSafeInteger(pick("pausedUntil", null)) ? pick("pausedUntil", null) : null,
     seenAt: Number.isSafeInteger(pick("seenAt", null)) ? pick("seenAt", null) : null,
+    // The owner's alone, from the app's settings; a pairing never brings them (`add` drops them).
+    when: whenOf(pick("when", "always")),
+    bots: botsOf(pick("bots", "none")),
+    ...keptOf(base, service && pick("dedicated", false) === true && mayKeep(given, base) && !lentToChat(chats)),
     // Never from the app's settings: only `raise` below sets it, for one day.
     raise: raiseOf(base.raise ?? null),
     // Never from the app's settings either: only `signIn` below sets it.
     signIn: signInOf(base.signIn ?? null),
     install: installOf(base.install ?? null),
+    // Never from the app's settings or a pairing: only `noted` below sets it.
+    ...(noteOf(base.note) ? { note: noteOf(base.note) } : {}),
+    ...(service ? { service: true } : {}),
     ...(mailOnly ? { mailOnly: true } : {}),
     // When a mail-only device leaves on its own, whatever else happens; fixed at add.
     ...(mailOnly && Number.isSafeInteger(base.expiresAt ?? given.expiresAt) ? { expiresAt: base.expiresAt ?? given.expiresAt } : {}),
@@ -233,7 +343,9 @@ function machineOf(raw, previous = null) {
 }
 
 /** Settings an owner or editor may change from the app; everything else is the pairing's or the runner's. */
-const SETTABLE = new Set(["name", "folders", "tools", "limits", "computerUse", "trustedRepos", "chats", "goodAt"]);
+const SETTABLE = new Set(["name", "folders", "tools", "limits", "computerUse", "trustedRepos", "chats", "goodAt", "when", "bots", "dedicated"]);
+/** Settings that are one of a few words: any other value is refused, never read as the default. */
+const WORDS = { when: WHEN, bots: BOTS };
 /** A mail-only device's settings: its name only. Nothing an owner sets turns one into a computer Tex sends jobs to. */
 const MAIL_ONLY_SETTABLE = new Set(["name"]);
 /** A mail-only device that has been offline this long leaves on its own: its session is gone. */
@@ -246,11 +358,12 @@ export const MAIL_ONLY_OFFLINE_MS = 15 * 60 * 1000;
 export function workspaceMachines(sql, deps = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   const now = deps.now ?? (() => Date.now());
+  const logins = loginApprovals(sql, now);
 
   const get = (id) => {
     if (typeof id !== "string" || !ID.test(id)) return null;
     const row = all(sql.exec("SELECT row FROM ws_machines WHERE id = ? AND gone = 0", id))[0];
-    return row ? JSON.parse(row.row) : null;
+    return row ? rowOf(JSON.parse(row.row)) : null;
   };
   const save = (machine) => {
     sql.exec("INSERT INTO ws_machines (id, row, at, gone) VALUES (?, ?, ?, 0) ON CONFLICT(id) DO UPDATE SET row = excluded.row, at = excluded.at, gone = 0", machine.id, JSON.stringify(machine), now());
@@ -274,9 +387,21 @@ export function workspaceMachines(sql, deps = {}) {
   return {
     now,
     get,
+    /** The person's yes to a bot's logins, and the requests already answered (`loginRuns.js`). */
+    logins,
     run,
     liveRuns,
-    list: () => all(sql.exec("SELECT row FROM ws_machines WHERE gone = 0 ORDER BY id")).map((row) => JSON.parse(row.row)),
+    /** Every run kept for a job, whoever asked for it and on whichever computer. */
+    /** Whether a run here, live or ended, was handed the grant with this hash: written before the runner is sent it. */
+    grantGiven: (hash) => all(sql.exec("SELECT 1 AS yes FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? LIMIT 1", hash)).length > 0,
+    /** The bot's own turn the run holding this grant is, `{bot, id, tools}`; null for any other run, and once it has ended. */
+    turnGiven(hash) {
+      const [held] = all(sql.exec("SELECT row FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? AND state != 'ended' LIMIT 1", hash));
+      const { bot, turn } = held === undefined ? {} : JSON.parse(held.row);
+      return turn === undefined ? null : { bot, id: turn.id, tools: turn.tools };
+    },
+    runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
+    list: () => all(sql.exec("SELECT row FROM ws_machines WHERE gone = 0 ORDER BY id")).map((row) => rowOf(JSON.parse(row.row))),
 
     /** A machine the control plane just paired or registered. Its owner, key and id never change afterwards. */
     add(fields) {
@@ -285,8 +410,10 @@ export function workspaceMachines(sql, deps = {}) {
       }
       const existing = get(fields.id);
       if (existing && (existing.ownerId !== fields.ownerId || existing.publicKey !== fields.publicKey)) throw new MachineRefused("bad_machine", "a machine's owner and key never change");
+      // Lending is its owner's own choice in the app, never the pairing's: a pairing that names them changes nothing.
+      const { when: _when, bots: _bots, dedicated: _dedicated, ...paired } = fields;
       // A new machine counts as seen when it is added, so one that never connects still leaves on time.
-      return save(machineOf(existing ? fields : { ...fields, seenAt: now() }, existing));
+      return save(machineOf(existing ? paired : { ...paired, seenAt: now() }, existing));
     },
 
     /** The owner's settings from the app. Unknown keys are refused, not ignored. */
@@ -294,8 +421,20 @@ export function workspaceMachines(sql, deps = {}) {
       const machine = get(id);
       if (!machine) throw new MachineRefused("unknown_machine");
       const settable = machine.mailOnly === true ? MAIL_ONLY_SETTABLE : SETTABLE;
-      for (const key of Object.keys(patch ?? {})) if (!settable.has(key)) throw new MachineRefused("bad_setting", key);
-      return save(machineOf(patch, machine));
+      for (const key of Object.keys(patch ?? {})) {
+        if (!settable.has(key)) throw new MachineRefused("bad_setting", key);
+        if (Object.hasOwn(WORDS, key) && !WORDS[key].includes(patch[key])) throw new MachineRefused("bad_setting", key);
+      }
+      if (patch?.dedicated !== undefined && typeof patch.dedicated !== "boolean") throw new MachineRefused("bad_setting", "dedicated");
+      const next = machineOf(patch, machine);
+      // Refused, never quietly dropped: it is lent to somebody, and that ends first, or its service never paired it.
+      if (patch?.dedicated === true && next.dedicated !== true) throw new MachineRefused(pairedByService(machine) ? "lent" : "runnerTooOld", "dedicated");
+      // Nobody else's work joins a run that may use its owner's logins, and none that is already there sees one start:
+      // lending waits for what runs here, whether or not the mark was taken off first.
+      const live = liveRuns(id);
+      if (lentOut(next) && (patch.bots !== undefined || patch.chats !== undefined) && live.some((held) => held.logins || machine.dedicated === true)) throw new MachineRefused("in_use", "lending");
+      if (next.dedicated === true && !keptForAll(next) && (machine.dedicated !== true || keptForAll(machine)) && live.some((held) => held.fromOwner !== true || held.askerId !== machine.ownerId)) throw new MachineRefused("in_use", "dedicated");
+      return save(next);
     },
 
     /** The owner's "more time today": added to today's limit, gone tomorrow. `minutes` from 1 to a day. */
@@ -320,6 +459,29 @@ export function workspaceMachines(sql, deps = {}) {
       const machine = get(id);
       if (!machine) return null;
       return save({ ...machine, install: installOf({ ...next, at: now() }) });
+    },
+
+    /**
+     * Where a machine's generated note now is (`machines/machineNotes.js`), or null once it was put away. Also for a
+     * machine already disconnected, whose note is put away after it. Changes nothing else, and not the row's clock.
+     */
+    noted(id, note) {
+      if (typeof id !== "string" || !ID.test(id)) return false;
+      const held = all(sql.exec("SELECT row FROM ws_machines WHERE id = ?", id))[0];
+      if (!held) return false;
+      const { note: _was, ...row } = JSON.parse(held.row);
+      const next = noteOf(note);
+      sql.exec("UPDATE ws_machines SET row = ? WHERE id = ?", JSON.stringify(next ? { ...row, note: next } : row), id);
+      return true;
+    },
+
+    /** Disconnected machines whose note is still in the workspace, `[{ id, path }]`: each is put away at the next change. */
+    goneNotes() {
+      // full-scan-ok: one row for each computer the workspace ever paired, capped at 200.
+      return all(sql.exec("SELECT id, row FROM ws_machines WHERE gone = 1 ORDER BY at DESC LIMIT 200")).flatMap((held) => {
+        const note = noteOf(JSON.parse(held.row).note);
+        return note ? [{ id: held.id, path: note.path }] : [];
+      });
     },
 
     /** What the runner reported: facts, slot counts, status. */
@@ -367,41 +529,72 @@ export function workspaceMachines(sql, deps = {}) {
     /**
      * Whether a job may take a slot now. Null when it may; otherwise the code that held.
      * `ask` is `{chat, fromOwner, askerId, tool, folder, approved?}`; `online` whether the runner is connected.
+     * A bot's run is `{bot: {ownerId, name?}, tool, folder}`: no chat's rule governs it, only `bots` and `when`,
+     * and it is the owner's own work only when the bot's owner is the machine's owner, whatever else `ask` says.
      */
     admit(id, ask, online) {
       const machine = get(id);
       if (!machine) return { code: "unknown_machine" };
       // A mail-only device gets mail and never a job, whoever asks (owner, 2026-11-04).
       if (machine.mailOnly === true) return { code: "mail_only" };
-      const rule = machine.chats[ask.chat] ?? null;
-      if (!ask.fromOwner) {
+      const isBot = ask.bot !== undefined && ask.bot !== null;
+      const bot = isBot ? botOf(ask.bot) : null;
+      // Whose work it is, for the slots and limits: a bot's is its owner's, never what the caller says.
+      const own = isBot ? bot !== null && worksAsOwn(machine, bot.ownerId) : ask.fromOwner === true;
+      const rule = isBot ? null : machine.chats[ask.chat] ?? null;
+      if (isBot) {
+        // Lending to bots is the owner's own yes: none, their own bots, or every bot of the workspace.
+        if (bot === null || machine.bots === "none" || (machine.bots === "mine" && !own)) return { code: "botsNotAllowed" };
+        // A run that leans on the computer's own sign-ins, or on a longer grant, goes nowhere else (`machineRunGate.js`).
+        if (ask.dedicated === true && !dedicatedTo(machine, bot.ownerId)) return { code: "needsSecrets" };
+        // Logins are used on a computer kept for this person's bots and nowhere else, whatever was asked.
+        if (ask.logins === true && (!dedicatedTo(machine, bot.ownerId) || !LOGIN_VERSION.test(ask.version ?? "") || typeof ask.environment !== "string")) return { code: "needsSecrets" };
+        // On a kept computer a bot runs only as its owner approved it, card and environment both, logins or none:
+        // somebody else's edit of either starts nothing there. A server that boxes each run starts nothing where no `version` was said; a look may come before it is known.
+        if ((ask.version !== undefined || (ask.starting === true && boxesRuns(machine))) && machine.dedicated === true && logins.approved(bot.ownerId, bot.name) !== ask.version) return { code: "loginApproval" };
+        // One environment to a computer, but where each run has its own box: a bot of another is not beside one whose logins are in use.
+        if (!keptForAll(machine) && ask.environment !== undefined && machine.loginEnvironment !== undefined && machine.loginEnvironment !== ask.environment) return { code: "otherEnvironment" };
+      } else if (!own) {
         if (!rule) return { code: "rule" };
         if (rule.who === "owner" || (Array.isArray(rule.who) && !rule.who.includes(ask.askerId))) return { code: "rule" };
-        if (rule.askFirst && !rule.always.includes(ask.askerId) && ask.approved !== true) return { code: "ask_first" };
       }
+      // "Never" stops everything, the owner's own ask too. "When I'm away" is the runner's to know: one that can't
+      // tell reads as never for a bot and for anybody else's job, because an unenforced "away" is a lie.
+      if (machine.when === "never") return { code: "off" };
+      if (machine.when === "away" && (isBot || !own) && machine.facts?.whenRule !== true) return { code: "off" };
+      if (!isBot && !own && rule.askFirst && !rule.always.includes(ask.askerId) && ask.approved !== true) return { code: "ask_first" };
       if (!online) return { code: "offline" };
+      if (isBot && (!pairedByService(machine) || machine.facts?.botRuns !== true || (ask.logins === true && machine.facts?.loginForwarder !== true))) return { code: "runnerTooOld" };
       if (machine.status && machine.status.ready === false) return { code: "not_ready" };
       if (machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
       if (!machine.tools.includes(ask.tool)) return { code: "tool" };
+      // Somebody else's bot is held to a folder of its own, which only Claude Code can be (`machine-runner/src/confine.rs`).
+      if (isBot && !own && ask.tool !== "claude") return { code: "tool" };
       if (ask.folder !== WORK_FOLDER && !machine.folders.includes(ask.folder)) return { code: "folder" };
       const live = liveRuns(id);
       const { limits } = machine;
-      if (live.length >= limits.slots) return { code: "busy" };
-      if (!ask.fromOwner) {
+      const byMemory = heldByMemoryAlone(machine);
+      if (!byMemory && live.length >= limits.slots) return { code: "busy" };
+      if (!fitsMemory(machine, live, ask)) return { code: "busy" };
+      // What another environment's bot, or anybody else, started there before ends first.
+      if (ask.logins === true && !keptForAll(machine) && live.some((held) => held.fromOwner !== true || (held.environment !== undefined && held.environment !== ask.environment))) return { code: "busy" };
+      if (!own) {
         if (limits.keepOneForOwner && live.length >= limits.slots - 1) return { code: "busy" };
-        if (live.filter((held) => held.chat === ask.chat && !held.fromOwner).length >= rule.slots) return { code: "busy" };
+        if (!isBot && live.filter((held) => held.chat === ask.chat && !held.fromOwner).length >= rule.slots) return { code: "busy" };
       }
       const today = usage(id, [dayOf(now(), limits.timeZone)]);
-      if (today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
+      if (countsTime(machine, "dayMs") && today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
       const week = usage(id, weekOf(now(), limits.timeZone));
-      if (week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
-      if (!ask.fromOwner && (today.othersMs >= limits.othersDayMs || today.othersRuns >= limits.othersRunsPerDay)) return { code: "limit_others" };
+      if (countsTime(machine, "weekMs") && week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
+      if (!own && (today.othersMs >= limits.othersDayMs || today.othersRuns >= limits.othersRunsPerDay)) return { code: "limit_others" };
       return null;
     },
 
     /** What a run started now on behalf of `ask` may have: others' runs never get computer use, and get network and helpers only if the chat allows. */
     powers(id, ask) {
       const machine = get(id);
+      // A bot's run: never the screen, the network it needs to reach its mail, and its own subagents only on its owner's own computer.
+      if (ask.bot) return { computerUse: false, network: true, helpers: worksAsOwn(machine, botOf(ask.bot)?.ownerId) };
       const rule = machine?.chats[ask.chat] ?? chatRuleOf(null);
       return ask.fromOwner
         ? { computerUse: machine?.computerUse === true && ask.computerUse === true, network: true, helpers: true }
@@ -412,6 +605,7 @@ export function workspaceMachines(sql, deps = {}) {
     start(fields) {
       if (run(fields.runId)) throw new MachineRefused("run_taken");
       const machine = get(fields.machineId);
+      if (fields.logins && machine && !keptForAll(machine)) save({ ...machine, loginEnvironment: fields.logins.environment });
       const row = { ...fields, startedAt: now(), lastStep: 0, wallMs: 0, steps: [] };
       sql.exec("INSERT INTO ws_machine_runs (run, machine, job, chat, owner, state, row, at) VALUES (?, ?, ?, ?, ?, 'assigned', ?, ?)", fields.runId, fields.machineId, fields.jobId, fields.chat, fields.fromOwner ? 1 : 0, JSON.stringify(row), now());
       if (!fields.fromOwner) addUsage(fields.machineId, machine?.limits.timeZone, { othersRuns: 1 });
@@ -437,13 +631,13 @@ export function workspaceMachines(sql, deps = {}) {
       return this.update(runId, { result: { ...result, wallMs }, endedAt: now(), wallMs }, "ended");
     },
 
-    /** How much each machine has used today and this week, for the machine page. */
+    /** How much each machine has used today and this week, for the machine page. `dayCounts` false: no day's limit pauses it. */
     used(id) {
       const machine = get(id);
       if (!machine) return null;
       const today = usage(id, [dayOf(now(), machine.limits.timeZone)]);
       const week = usage(id, weekOf(now(), machine.limits.timeZone));
-      return { todayMs: today.ownerMs + today.othersMs, othersTodayMs: today.othersMs, othersRunsToday: today.othersRuns, weekMs: week.ownerMs + week.othersMs };
+      return { todayMs: today.ownerMs + today.othersMs, othersTodayMs: today.othersMs, othersRunsToday: today.othersRuns, weekMs: week.ownerMs + week.othersMs, dayCounts: countsTime(machine, "dayMs") };
     },
 
     /**

@@ -9,6 +9,9 @@
  * hosts this run already injects are replaced: a refresh never widens the run's network or adds a host. A different
  * harness or model, a skip or no answer changes nothing; the old values stay until they expire.
  *
+ * Each run has grants of its own: a refresh leaves the token before it live
+ * to its hour, and the run's end names every grant it was given (`grantsOf`).
+ *
  * A refresh that failed is tried again after `REFRESH_RETRY_MS`, not a whole REFRESH_MS later: the gateway mints before it
  * can refuse, so a refused refresh has usually ended the run's own token already (Forge, 2026-12-24, was locked out of
  * its mail for 45 minutes by one busy answer). After the last try the bot's person is told, once a day, and the run is
@@ -20,10 +23,24 @@ import { egressPlan } from "./egressPlan.js";
 // swap the container did not take would cut Context off at once; this late, that costs at most the hour's last minutes.
 export const REFRESH_MS = 50 * 60 * 1000;
 
+/** The most grants a run names at its end, as the gateway takes them; an older one has expired by itself. */
+const MAX_GRANTS = 8;
+
+/** The grants `run` was given, by the names the gateway gave them (`run.grant`, a token's hash): its start's, then each refresh's. */
+export function grantsOf(run, answer = null) {
+  const held = Array.isArray(run?.grants) ? run.grants : [run?.grant];
+  return [...held, answer?.run?.grant].filter((each) => typeof each === "string" && each !== "").slice(-MAX_GRANTS);
+}
+
 /** The waits before each new try after a failed refresh; then it is given up and told (`gaveUp`). */
 export const REFRESH_RETRY_MS = [1, 2, 4, 8, 15].map((minutes) => minutes * 60 * 1000);
-/** The refusals a new try can get past: Context could not be reached, or could not sign the bot in at that moment. */
-const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable"]);
+/**
+ * The refusals a new try can get past: Context could not be reached, or could not sign the bot in at that moment. A
+ * busy workspace object can also fail the card read ("workspace busy") or the environment note read ("no
+ * environment"); the run started with both, so at a refresh either one is the moment, not a decision
+ * (2026-12-25: Tex Worker and Torvalds each lost one refresh to a busy @supa and were never tried again).
+ */
+const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "no environment"]);
 
 /** Whether a refresh that answered `answer` and swapped `swapped` hosts left the run without fresh credentials for a reason that may pass. */
 export function refreshFailed(answer, { swapped }) {
@@ -45,30 +62,29 @@ export function refreshDue(run, now = Date.now()) {
 
 /**
  * The inject intercepts to register again from a fresh `/runner/start` answer, for `run`: only hosts the run's own
- * first plan injected, from an answer for the same harness and model. An empty list when nothing should change.
+ * first plan injected, from an answer for the same harness. An empty list when nothing should change. The model may
+ * differ: a card moved to another model mid-run still signs the running harness in the same way, and refusing it left
+ * every running run without fresh credentials until it ended (2026-12-25: nine bots moved from Opus to Sonnet at
+ * 16:29Z, and every refresh after that swapped nothing).
  */
 export function refreshedInjects(run, answer) {
   const fresh = answer?.run;
-  if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness || fresh.model !== run.model) return [];
+  if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness) return [];
   const hosts = new Set(Array.isArray(run.injectHosts) ? run.injectHosts : []);
   if (hosts.size === 0) return [];
   return egressPlan(fresh).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host));
 }
 
-/** Registers `injects` on the running `container` again: registering a host again replaces its handler. */
-export function registerInjects(container, exports, injects) {
-  for (const intercept of injects) {
-    const handler = exports.InjectSecrets({ props: intercept.props });
-    if (intercept.protocol === "https") container.interceptOutboundHttps(intercept.host, handler);
-    else container.interceptOutboundHttp(intercept.host, handler);
-  }
+/** Registers `injects` on the running `box` again: registering a host again replaces its handler. */
+export function registerInjects(box, injects) {
+  for (const intercept of injects) box.route(intercept);
   return injects.length;
 }
 
-/** `{swapped, failed}`: the injects registered on a running container, or the error's name when registering threw. */
-export function swapInjects(container, exports, injects) {
+/** `{swapped, failed}`: the injects registered on a running box, or the error's name when registering threw. */
+export function swapInjects(box, injects) {
   try {
-    return { swapped: injects.length && container.running ? registerInjects(container, exports, injects) : 0, failed: null };
+    return { swapped: injects.length && box.running ? registerInjects(box, injects) : 0, failed: null };
   } catch (error) {
     return { swapped: 0, failed: String(error?.name ?? "Error").slice(0, 40) };
   }

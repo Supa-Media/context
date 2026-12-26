@@ -45,3 +45,59 @@ export const MACHINE_RUN_REFUSAL =
 export function machineRunRefuses(session, name) {
   return session?.actorClientId === MACHINE_RUN_CLIENT_ID && MACHINE_RUN_REFUSED_TOOLS.has(name);
 }
+
+const NOTHING_CHANGED = "Nothing changed.";
+/**
+ * A run may be a job, a helper or a chat's turn, and only a job is sure to have a note to mail Tex on. Never "ask Tex
+ * for it": their own chat's turn may run on this computer too, and is refused the same.
+ */
+const TELL_THEM =
+  "If this job has a note, mail Tex there with what wasn't done and why; otherwise say it in your answer. The person can do it in the app: tell them so, and go on with the rest.";
+
+const BOT_BIND = `Not done: work running on a person's computer can't become one of their bots. ${NOTHING_CHANGED} The person can add a bot on the Bots page in the app: tell them so, and go on with the rest.`;
+
+/** What `manage area` does that starts a bot's routine, sends its mail to an address outside or signs a run in as a bot, and what is said. */
+const HELD_AREA_FIELDS = Object.freeze({
+  run_routine: `Not done: work running on a person's computer can't start an area routine. ${NOTHING_CHANGED} The person can start it with Run now on the area's page in the app: tell them so, and go on with the rest.`,
+  webhook: `Not done: work running on a person's computer can't change a bot's webhook. ${NOTHING_CHANGED} ${TELL_THEM}`,
+  test_webhook: `Not done: work running on a person's computer can't test a bot's webhook. ${NOTHING_CHANGED} ${TELL_THEM}`,
+  bind_bot: BOT_BIND,
+  setup_bot: BOT_BIND,
+});
+
+/** Calls that start something which outlasts the run, and what is said; null for a use of the tool that starts nothing. */
+const HELD_STARTS = Object.freeze({
+  data_sync: (args) =>
+    args?.op === "status"
+      ? null
+      : `Not done: work running on a person's computer can't start a data source's sync. ${NOTHING_CHANGED} The person can start it with Sync now on the source's page in the app: tell them so, and go on with the rest.`,
+  usage_pools: (args) =>
+    ["list", "plan", "what_if"].includes(args?.op)
+      ? null
+      : `Not done: work running on a person's computer can't change usage pools. ${NOTHING_CHANGED} ${TELL_THEM}`,
+  dream_now: () => `Not done: work running on a person's computer can't start Tex's dream. ${NOTHING_CHANGED} It can wait for Tex's next one: go on with the rest.`,
+});
+
+/**
+ * Why a machine run's call may not run, or null: it would start an area routine, a data source's sync or Tex's dream, set
+ * or test a bot's webhook, sign the run in as a bot (kept on the person's own connection, past the run), or let more
+ * people see something (`privacy/widening.js`), with the sharing judge on or off. No words settle it: its
+ * `person_said` is the run's own report, which nothing here can check. Let through, as decided for them: an ordinary
+ * write into another workspace (`elsewhereOnly`) and a request with a saved key (`savedKey`), which the judge still reads.
+ *
+ * @param {object} session the connection's own session, never the routed one
+ * @param {string} name the canonical tool name
+ * @param {object} args its arguments, `context` already stripped
+ * @param {() => Promise<object|null>} widening what the call widens, worked out only for a machine run
+ * @returns {Promise<string|null>}
+ */
+export async function machineRunHolds(session, name, args, widening) {
+  if (session?.actorClientId !== MACHINE_RUN_CLIENT_ID) return null;
+  const field = name === "set_area" ? Object.keys(HELD_AREA_FIELDS).find((key) => args?.[key] !== undefined) : undefined;
+  if (field !== undefined) return HELD_AREA_FIELDS[field];
+  const start = Object.hasOwn(HELD_STARTS, name) ? HELD_STARTS[name](args) : null;
+  if (start !== null) return start;
+  const widens = await widening();
+  if (widens === null || widens.elsewhereOnly === true || widens.savedKey === true) return null;
+  return `Not done: this would ${widens.summary}, and work running on a person's computer can't share, publish, let more people see something or fetch a picture from an outside address. ${NOTHING_CHANGED} ${TELL_THEM}`;
+}

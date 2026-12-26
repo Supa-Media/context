@@ -275,7 +275,7 @@ same `transcribeChunk` with the same chunk id, offset and duration.
   so a recorder still running behind a sign-out writes nothing and a write the
   sign-out overtook is taken back. **And the person is asked first**: the
   sign-out question counts meetings with audio on the phone
-  (`unsentMeetingAudio`) beside unsent note edits and says *"1 meeting's audio
+  (`signOutLosses`) beside unsent note edits and says *"1 meeting's audio
   has not been transcribed yet — signing out deletes it from this phone"*;
   without it, sign-out was a silent way to lose exactly what the spool exists to
   keep. `asks first, naming the meeting whose audio would be deleted`
@@ -365,6 +365,15 @@ the network back on and confirm the transcript fills in order, the files go,
 and the note is written once; kill the app mid-meeting offline, relaunch online
 and confirm the failed meeting still gets its words; sign out with audio
 waiting and confirm the folder is gone.
+
+**The desktop's side of it, 2026-12-25.** A desktop app that keeps audio says so
+in two optional numbers, both named `audioWaiting`: on a write's ack, the pieces
+still waiting for that meeting; on the capture summary, those plus any whose
+words it sent late without the page seeing them. While the first is above zero
+the page never files the note itself, however long the shell has held it
+(`SHELL_HOLD_LIMIT_MS` does not apply), because that note would leave the words
+out. When the second is above zero the page does not call the meeting `empty`.
+An app that keeps no audio sends neither, and nothing changes for it.
 
 ### The recorder is one interface with two implementations, and nothing above it knows which
 

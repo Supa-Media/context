@@ -5,17 +5,36 @@ container is used. (Asked for by Dev, 2026-12-23; the plan is SUPA-325.)
 
 ```
 pnpm install
-pnpm sim                          20 random days, then the known failures
+pnpm sim                          a week of random 24-hour days, then the known failures
 pnpm sim --seed 7                 one day again, exactly as it was, with every gap
 pnpm sim --seed 7 --trace         the same, minute by minute
 pnpm sim --scenario after-main    one known failure
 pnpm sim --against ../main        the same days on another checkout too ("was" is that one)
 pnpm sim --var HUMAN_REPLY_SLOT=0 one of the runner Worker's settings changed
 pnpm sim --card coordinator=on    one line changed on every bot's card
+pnpm sim --starts 0.5 --projects 12  bots that leave their helpers idle, each builder with 12 projects to go on with
+pnpm sim --related 30             each builder also gets 30 small asks about 6 projects
+pnpm sim --orchestrator <file>    an orchestrator that runs outside the box, beside the box coordinator
 ```
 
 `--against` takes a checkout with its own `pnpm install`. `--days`, `--hours`, `--calm` (no trouble) and `--json` also
 work. A pull request that changes the runner gets this beside its base in the Workers job's summary.
+
+**Bots that leave their helpers idle.** The scripted bots start everything they can, which real ones don't: about 12% of
+their helpers were running on the afternoon of Dec 25, 2026. `--starts 0.5` has a coordinator start only half its work by
+itself, however often it is shown the rest (it turns `coordinator: on` for every bot). `--projects 12` gives each builder 12
+projects it holds, a row on its list with no mail, one change after another. Add `--var KEEP_BUSY=0` for the runner without
+the rules that start the rest (`keepBusy.mjs`). `--scenario left-slots` and `next-change` play each rule alone.
+
+**Many small asks about a few projects.** `--related 30` gives each builder 30 small asks about 6 projects, three quarters
+of them open as the day starts, and a helper reads for 3 minutes before its first ask on a project (`--read-in`, a guess).
+The report then says how many asks each helper did, how long it worked, how long an ask waited, and for how many hours two
+helpers were on one project. The scripted bots start one ask at a time, as real ones mostly did on Dec 25, 2026, so it
+shows what the runner's own batching does, not how well a model divides its list. `--var THREAD_MORE=0` turns that off.
+
+`pnpm sim` and `pnpm sim:org` each take under a minute on 4 processors (41 and 43 seconds on Dec 25, 2026). If one
+gets slower, profile a single day: `node --cpu-prof infra/bot-runner/sim/run.mjs --seed 1`. A simulated box must never
+read this machine's own `/proc` or `/sys` (`stubs/fs.mjs`), or start a real process on every poll (`box.mjs`).
 
 ## The score
 
@@ -57,6 +76,34 @@ Compare two scores from the same command. The number alone depends on how much t
   real one (`threadKeeper.js`, `threadRecords.mjs`); the conversation in it is one line the script wrote.
 - **Not covered yet:** Codex and Antigravity runs, a warm box's real snapshot, setup scripts, and what a real model
   would decide.
+
+## An orchestrator outside the box
+
+`--orchestrator <file>` runs every bot on a system of its own instead of the runner: a Durable Object that holds the
+bot's work list and Workflows that follow its helpers (SUPA-367). The days, the trouble, the mail and the score are the
+same. It is always scored beside the box coordinator, from this checkout or the one `--against` names:
+
+```
+pnpm sim --orchestrator infra/bot-runner/sim/exampleOrchestrator.mjs
+pnpm sim --orchestrator ../elsewhere/orchestrator.mjs --against ../main
+```
+
+The file can live in any repository, and Node must be able to load it as it is, so bundle TypeScript first. What it
+exports and what it is given is at the top of `orchestrated.mjs`; `exampleOrchestrator.mjs` is a small complete one that
+no bot runs on. One module plays every bot and every day, so it must keep nothing outside its object's storage.
+
+**The verdict** (`verdict.mjs`) is the report's first lines. An orchestrator is "NOT good enough" when its runner score is
+below the box coordinator's, when it starts more helpers past any one bot's daily limit, or when its code throws, in the
+mail's delivery and its alarm too. Both sides get the same card, `coordinator: on` included, so both are delivered the
+same mail. It also names every part and known failure that is lower, even when the whole is not, and what no verdict
+covers. The command still exits 0: a person reads the verdict.
+
+- **Real:** the gateway's checks, notices, mail and work list, and the orchestrator's own code.
+- **Played:** the main chat's model and each helper (the same scripts the runner's bots follow), the node runner on the
+  box (`nodes.mjs`) and Cloudflare Workflows (`workflows.mjs`, from its documentation as read on Dec 24, 2026: finished
+  steps are kept over a restart, a step is tried 6 times, early events wait, ids are used once).
+- **Not covered:** a helper on a person's own computer (refused with `no_computer`), pausing, restarting or rolling back
+  a Workflow, and pull request signals to the main chat.
 
 ## Projects and pull requests, with the policies (`sim:org`)
 
@@ -120,6 +167,51 @@ rates in `org.mjs` or to the runner, and update this.
 Quality 11 of 100, and 10 with coordinators. Start to finish 11.9 hours on average and 4.3 in the middle case; with
 `close-by-owner`, 23.9 and 15.9. The real organization finished 7 a day when it was measured, so the simulator is somewhat
 optimistic. `pnpm sim` scores 86.1 on the same code and $1.53 a finished task; with coordinators, 94.9 and $0.76.
+
+## How much of the helpers is used
+
+`pnpm sim` prints the share of all the helpers the fleet may run that were at work, over every minute and by hour
+(`score.mjs` `utilizationOf`). The rest is split by why: work was open and nobody had started it, the bot was stopped at
+its limit or failing, or there was no work. It is not part of the score out of 100. The random days hand out about 8
+tasks an hour, so a low share there is mostly a lack of work.
+
+`--backlog <file>` gives the days a list of open projects instead, with the bots that hold them (`backlog.mjs` has the
+file's shape; a real list is never committed here). `--rule today` moves only what a bot has started, with the estimated
+wait between a project's pull requests. `--rule pull` has a bot go straight on, and take the next project nobody holds
+when it has a free helper. `--rule assign` is the same, but the project's owner hands it out, after a wait that is guessed and
+printed with the result (`backlog.mjs` `GUESSED`). All three take it that a bot starts a helper for every piece it can, which real bots don't yet
+always do. One such day takes a few minutes: `--hours 4` is the quick look.
+
+## Who has the ball (`sim:handoffs`)
+
+`pnpm sim:handoffs` follows projects through drafts, reviews and merge turns, and compares ways of handing work from one
+bot to the next (asked for by Dev, 2026-12-25). It takes about 2 seconds. `--fit` fits it to real pull requests again.
+
+- **Real:** whether a bot sees a project it holds, marked blocked or passed on. The gateway's own work list answers that,
+  so a change there changes the result.
+- **Fitted:** how many pull requests wait for a review or a merge turn, and how often a bot misses the answer to one,
+  from how long 642 real pull requests stayed open (`LIVE`). Several sets fit nearly as well, and `--fit` prints them.
+- **Checked against numbers it was not fitted to:** the share of open drafts that were already approved, and for how long.
+- **Assumed:** 7 in 10 reviews approve, and a project's pull requests come one after another.
+- **Not modeled:** helper slots running out (12 of 100 were busy that evening), and a pass that names the wrong bot.
+
+| Dec 25, 2026 | Average project, start to last merge | Middle case |
+| --- | --- | --- |
+| As things stand | 26 hours | 16 hours |
+| No merge turns | 20 hours | 12 hours |
+| Hand-offs, no merge turns | 13 hours | 8 hours |
+| Hand-offs, merge turns kept | 15 hours | 9 hours |
+
+A hand-off can also be sat on. With 1 in 10 sat on (assumed) and found by a person a day later, the last lines of the
+report compare time limits after which the project goes to the manager:
+
+| Limit | Average project | Handed to the manager too early |
+| --- | --- | --- |
+| 1 hour | 10.8 hours | 14.3% of hand-offs |
+| 2 hours, in use | 11.6 hours | 7.3% |
+| 4 hours | 12.8 hours | 3.5% |
+| 8 hours | 14.9 hours | 1.6% |
+| None | 22.5 hours | none |
 
 ## Adding to it
 

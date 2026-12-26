@@ -410,6 +410,7 @@ export function noteDocument(view: NoteView) {
             edit={wholeEdit}
             source={folderLists}
             offers={chipsFit(state.path!)}
+            keepsRoom={!(compact && state.madeHere === true)}
             rows={rows}
             addAsked={adding ? addAsked : 0}
             onSet={
@@ -539,6 +540,7 @@ export function noteDocument(view: NoteView) {
           }
           accessibilityLabel={state.path === null ? "Note" : `${displayName(state.path.slice(state.path.lastIndexOf("/") + 1))}, note`}
           notePath={state.path}
+          earlierPaths={state.earlierPaths}
           notePaths={notePaths}
           notePathsWhole={notePathsWhole}
           /*

@@ -17,10 +17,11 @@
 import type { ComponentType } from "react";
 import { lazyView } from "../../app/lazyView";
 import type { NoteEditorProps } from "./noteEditor/props";
+import { workspaceViewsNow } from "./workspaceViewsNow";
 
 export const NoteEditor: ComponentType<NoteEditorProps> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? lazyView(() => import("./workspaceViews").then((m) => m.NoteEditor))
+    ? lazyView(() => import("./workspaceViews").then((m) => m.NoteEditor), undefined, () => workspaceViewsNow()?.NoteEditor ?? null)
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       require("./noteEditor/NoteEditor").NoteEditor;
 

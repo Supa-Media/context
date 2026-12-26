@@ -11,6 +11,7 @@ import { SideBody } from "../console/aside/SideBody";
 import { PageSideProvider, usePageSide } from "../console/aside/pageSide";
 import { BotLookupsScope } from "../console/files/folderPage/areas/botHealth";
 import { BotsFixturePage, useBotsFixtureHost } from "./BotsPageFixture";
+import { ComputersPanelBody } from "./ComputersPanelFixture";
 import { MembersFixture } from "./MembersFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { VaultPanelBody } from "./VaultPanelFixture";
@@ -21,6 +22,9 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  * empty ground, so a review compares the whole window to the mock.
  *
  * - `vault`: a note open, the Vault panel beside it.
+ * - `computers`: a note open, the Computers panel beside it (desktop only: a phone has no side panel).
+ *   `&computers=empty|failed|states|long` draws its other states and `&open=<id>|add` starts with a row or Add open
+ *   (`ComputersPanelFixture.tsx`).
  * - `bot`: the bots list as the page, one bot's panel beside it.
  * - `members`: the members page in the window.
  * - `bots`: the bots folder page in the window; a bot pressed opens in the real side panel (`&offline=1`, `&chats=seed`).
@@ -28,7 +32,7 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  *
  * Everything is the fakes the single fixtures already use: no real names.
  */
-const TABS: AsideTab[] = ["meetings", "tex", "vault", "area"];
+const TABS: AsideTab[] = ["meetings", "tex", "computers", "vault", "area"];
 
 function RailAside({ showing, children }: { showing: AsideTab; children: ReactNode }) {
   const frame = useFrame();
@@ -82,7 +86,7 @@ function Page({ children }: { children: ReactNode }) {
   return <View style={[styles.main, width < 700 && styles.phoneTop]}>{children}</View>;
 }
 
-export function RailFrameFixture({ at }: { at?: string }) {
+export function RailFrameFixture({ at, computers, open }: { at?: string; /** The Computers panel's state and what starts open, for `at=computers`. */ computers?: string; open?: string }) {
   const { width } = useWindowDimensions();
   const phone = width < 700;
   if (at === "texpage")
@@ -142,6 +146,18 @@ export function RailFrameFixture({ at }: { at?: string }) {
       />
     );
   }
+  if (at === "computers")
+    return (
+      <AppFrameVisualFixture
+        panel
+        fakeMeeting={false}
+        aside={
+          <RailAside showing="computers">
+            <ComputersPanelBody {...(computers === undefined ? {} : { state: computers })} {...(open === undefined ? {} : { open })} />
+          </RailAside>
+        }
+      />
+    );
   // The vault: a phone opens it as its own page, so it is the window there.
   if (phone)
     return (

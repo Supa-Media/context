@@ -85,7 +85,7 @@ function dayOf(at: number, timeZone: unknown): string {
 }
 
 /** One computer from the list, in the page's shape (still read by `readMachine` after), or null for a glimpse. */
-function machineOf(raw: unknown, now: number, chats: { keys: string[]; names: Map<string, string>; people: ChatPeople }): Rec | null {
+function machineOf(raw: unknown, now: number, chats: { keys: string[]; names: Map<string, string>; people: ChatPeople; selfId?: string }): Rec | null {
   const m = rec(raw);
   if (!m || m.runs !== true || !str(m.id)) return null;
   const ownerId = str(m.ownerId) ?? "";
@@ -102,8 +102,10 @@ function machineOf(raw: unknown, now: number, chats: { keys: string[]; names: Ma
   const raise = rec(m.raise);
   const raisedMin = raise && raise.day === dayOf(now, limits.timeZone) ? Math.floor((num(raise.extraMs) ?? 0) / MIN) : 0;
   const pausedUntil = num(m.pausedUntil);
+  // A server held by its memory alone starts work past the usual day's limit, so that limit never pauses it.
+  const dayUsedUp = used.dayCounts !== false && limitMin > 0 && usedMin >= limitMin + raisedMin;
   const online = m.online === true;
-  const state = !online ? "offline" : status?.ready === false ? "notReady" : (pausedUntil ?? 0) > now || (limitMin > 0 && usedMin >= limitMin + raisedMin) ? "paused" : "online";
+  const state = !online ? "offline" : status?.ready === false ? "notReady" : (pausedUntil ?? 0) > now || dayUsedUp ? "paused" : "online";
   const slots = num(limits.slots) ?? 1;
   const ruleChats: Rec[] = [];
   for (const [key, value] of Object.entries(rec(m.chats) ?? {})) {
@@ -147,6 +149,16 @@ function machineOf(raw: unknown, now: number, chats: { keys: string[]; names: Ma
     ...(rec(m.signIn) ? { signIn: m.signIn } : {}),
     canInstall: Array.isArray(facts?.install) ? (facts?.install as unknown[]).filter((t) => t === "claude" || t === "codex") : [],
     ...(rec(m.install) ? { install: m.install } : {}),
+    // `readMachine` reads each defensively: absent is always, none, and a runner that can do neither.
+    when: m.when,
+    bots: m.bots,
+    canAway: m.canAway,
+    canBots: m.canBots,
+    dedicated: m.dedicated,
+    canKeepAll: m.canKeepAll,
+    // Whose it is: the gateway's word when it says, else its owner against the reader. Unknown reads as theirs,
+    // and the gateway still refuses anyone else's change to `bots`.
+    ...(m.mine === false || (m.mine !== true && chats.selfId !== undefined && ownerId !== "" && ownerId !== chats.selfId) ? { mine: false } : {}),
   };
 }
 
@@ -178,11 +190,14 @@ export function asksOf(list: unknown): MachineAsk[] {
 }
 
 /** The list answer as the page's machines, with the pairing a code in the address names. */
-export function machinesPageOf(body: unknown, options: { now: number; groupChats?: { key: string; name: string }[]; pairing?: Pairing | null; people?: ChatPeople }): MachinesPage | null {
+export function machinesPageOf(
+  body: unknown,
+  options: { now: number; groupChats?: { key: string; name: string }[]; pairing?: Pairing | null; people?: ChatPeople; /** The reader's own user id, when the page knows it. */ selfId?: string },
+): MachinesPage | null {
   const r = rec(body);
   if (!r || r.ok !== true || !Array.isArray(r.machines)) return null;
   const groups = (options.groupChats ?? []).filter((c) => GROUP_KEY.test(c.key));
-  const chats = { keys: groups.map((c) => c.key), names: new Map(groups.map((c) => [c.key, c.name])), people: options.people ?? new Map() };
+  const chats = { keys: groups.map((c) => c.key), names: new Map(groups.map((c) => [c.key, c.name])), people: options.people ?? new Map(), ...(options.selfId ? { selfId: options.selfId } : {}) };
   const machines = (r.machines as unknown[]).map((m) => machineOf(m, options.now, chats)).filter((m): m is Rec => m !== null);
   return readMachinesPage({ machines, cloud: { slots: 0, busy: 0 }, pairing: options.pairing ?? null });
 }
@@ -239,6 +254,9 @@ export function machineCallOf(action: MachineAction, machine: (id: string) => Re
       }
       if (v.computerUse !== undefined) patch.computerUse = v.computerUse;
       if (v.folders !== undefined) patch.folders = v.folders;
+      if (v.when !== undefined) patch.when = v.when;
+      if (v.bots !== undefined) patch.bots = v.bots;
+      if (v.dedicated !== undefined) patch.dedicated = v.dedicated;
       if (v.name !== undefined) {
         const name = v.name.trim();
         if (name === "" || name.length > 100) return { refused: "bad_name" };

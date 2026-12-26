@@ -22,13 +22,18 @@ runs the note's JavaScript, in an opaque origin that still reaches `fetch` and
 together are worse than either, because a frame that is both can reach
 `parent.document` and take its own `sandbox` off.
 
-**No sanitizer, deliberately.** Filtering tags and attributes ourselves is a
-list to maintain against everyone who has ever got past one, and it buys nothing
-the browser is not already enforcing for free, with no bypass surface of our
-making. A second mechanism nobody tests is not defence in depth. `previewDocument`
-therefore puts the fence's markup into the frame's document **verbatim**, and
-`htmlPreviewFrame.test.ts` asserts that it does, so a well-meaning filter cannot
-be added later without deleting a test that says why it must not be.
+**A still preview's markup is cleared of what can reach an address**
+(2026-12-24, reversing "no sanitizer, deliberately"). The old rule was that a
+filter buys nothing the browser is not already enforcing. That holds for script,
+and script is still the sandbox's alone to refuse. It does not hold for contact
+with another host: some elements make it just by being drawn, and neither the
+sandbox nor the CSP covers them all. So `previewDocument` keeps the elements
+that draw and drops the rest (`livePreview/stillMarkup.ts`). It is a list of
+what stays, read by the browser's own parser and read again until nothing more
+changes, so an element it does not know is out. The cost: a tag that draws and is
+missing from the list loses its own look and keeps its words. `stillMarkup.test.ts`
+holds the list, and `e2e/webkit/stillPreview.spec.ts` counts connections at a
+real server in Chromium, with a control.
 
 **The CSP is on the frame for a different reason than script.**
 `default-src 'none'; style-src 'unsafe-inline'; img-src data:` is there because
@@ -137,6 +142,11 @@ on the note in the note's own `--lp-*` ink, redrawn when the palette changes.
 `mermaidFences.test.ts` and `e2e/webkit/mermaid.spec.ts` stand behind this.
 
 ### A phone gets Recent, because it could never get a second tab
+
+> Superseded in part, 2026-12-25: the phone shell's Files page replaced the bar
+> that opened this sheet, nothing opened it any more, and `RecentSheet` is
+> removed. The list itself (`recentPaths`) stays: search shows it before
+> anything is typed.
 
 The console's bottom toolbar carried a **tab count** — Obsidian's, Safari's and
 Chrome's number in a rounded square — and a press raised an **Open notes**

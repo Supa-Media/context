@@ -20,7 +20,7 @@ const repository = "Supa-Media/context";
 const pullOf = (number, body = "") => ({ number, body, state: "open", head: { sha: head, repo: { full_name: repository } }, base: { repo: { full_name: repository } } });
 const ns = (script, count) => Array.from({ length: count }, (_, i) => ({ script, class: `C${i}` }));
 /** What a finished preview without Tex really makes: the gateway's classes and the emulators' one. */
-const REAL = 11;
+const REAL = 13;
 const finished = (n) => [...ns(`context-mcp-pr${n}`, REAL - 1), ...ns(`context-emulators-pr${n}`, 1)];
 const OWN = { bindings: [{ type: "plain_text", name: "POOL_AUTH", text: "v1" }] };
 const SHARED = { bindings: [{ type: "service", name: "PREVIEW_POOL", service: "context-preview-pool" }] };
@@ -45,6 +45,19 @@ test("adding Tex to a finished preview takes the place", async () => {
   assert.equal((await ask({ pull, namespaces: async () => [...finished(7), ...ns("context-agent-pr7", TEX_NAMESPACES)] })).place, false);
 });
 
+test("a finished preview from before BotStore never waits, in either older layout, until it adds Tex", async () => {
+  const V1 = { bindings: [...OWN.bindings, { type: "plain_text", name: "PREVIEW_OBJECTS", text: "v1" }] };
+  for (const [existing, gateway] of [[OWN, 10], [V1, 7]]) {
+    const older = {
+      read: async (name) => (name === "context-mcp-pr7" ? existing : null),
+      namespaces: async () => [...ns("context-mcp-pr7", gateway), ...ns("context-emulators-pr7", 1)],
+    };
+    assert.deepEqual(await ask(older), { place: false, why: "it already has its namespaces" });
+    assert.equal((await ask({ ...older, pull: pullOf(7, "Tex ref: main") })).place, true, "adding Tex");
+    assert.equal((await ask({ ...older, recreate: true })).place, true, "made again");
+  }
+});
+
 test("a preview on the shared host waits only when this commit cannot be shown to stay there", async () => {
   // This revision must be in main's history for the host to be trusted.
   const revision = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
@@ -52,7 +65,7 @@ test("a preview on the shared host waits only when this commit cannot be shown t
     ...["REGISTRY", "LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET", "CREDIT_REST", "PRESENCE_ROOM", "EMULATORS"].map((name) => ({ name, type: "durable_object_namespace" }))] };
   const read = async (name) => ({ "context-mcp-pr7": SHARED, "context-preview-pool": host })[name] ?? null;
   const pull = pullOf(7, "Tex ref: main");
-  const namespaces = async () => [...ns("context-mcp-pr7", 4), ...ns("context-agent-pr7", TEX_NAMESPACES)];
+  const namespaces = async () => [...ns("context-mcp-pr7", 5), ...ns("context-agent-pr7", TEX_NAMESPACES)];
   const stays = () => ({ isolated: false, matched: [], reason: "UI only" });
   assert.equal((await ask({ pull, read, namespaces, classify: stays })).place, false);
   assert.equal((await ask({ pull, read, namespaces, classify: () => ({ isolated: true, matched: ["x"] }) })).place, true, "moves off the host");
@@ -94,6 +107,7 @@ test("the room check refuses a run that would add namespaces without the place",
   assert.equal(check([], 7, {}).status, 1, "no answer is not a place");
   assert.equal(check([], 7, { PREVIEW_HOLDS_PLACE: "true" }).status, 0);
   assert.equal(check(finished(7), 7, { PREVIEW_HOLDS_PLACE: "false" }).status, 0, "a finished preview redeploys without one");
+  assert.equal(check(finished(7).slice(1), 7, { PREVIEW_HOLDS_PLACE: "false" }).status, 0, "so does one from before BotStore");
 });
 
 /** The deploy job's text, and one named step of it. */
@@ -126,10 +140,10 @@ function simulate(start, runs, { hold = true } = {}) {
 }
 
 test("two runs at once: only the first gets room there is one of, and the reserve is never used", () => {
-  const start = ns("context-mcp", NAMESPACE_LIMIT - 32);
+  const start = ns("context-mcp", NAMESPACE_LIMIT - 35);
   const runs = [{ pr: 1580, ends: "success" }, { pr: 1639, ends: "success" }];
   const before = simulate(start, runs, { hold: false });
-  assert.deepEqual(before.results, { 1580: true, 1639: true }, "without a place both count the same 32 free");
+  assert.deepEqual(before.results, { 1580: true, 1639: true }, "without a place both count the same 33 free");
   assert.ok(NAMESPACE_LIMIT - before.highest < RESERVED_NAMESPACES, "and the reserve is spent");
   const after = simulate(start, runs);
   assert.deepEqual(after.results, { 1580: true, 1639: false });
@@ -137,7 +151,7 @@ test("two runs at once: only the first gets room there is one of, and the reserv
 });
 
 test("a failed or a cancelled run gives its room to the next", () => {
-  const start = ns("context-mcp", NAMESPACE_LIMIT - 33);
+  const start = ns("context-mcp", NAMESPACE_LIMIT - 35);
   for (const ends of ["failure", "cancelled"]) {
     const { results, highest } = simulate(start, [{ pr: 1, ends }, { pr: 2, ends: "success" }]);
     assert.deepEqual(results, { 1: true, 2: true }, ends);

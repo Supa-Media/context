@@ -5,15 +5,16 @@ import {
   readIndex,
   updateIndex,
   type IncompleteReason,
-  type MirrorEntry,
   type MirrorIndex,
-  type Needed,
 } from "./mirror";
-import type { MirrorStore } from "./mirrorStoreCore";
-import type { OpenNote, Visibility } from "../console/files/types";
+import { fieldsOf, pruneUnoccupiedFolders, says } from "./mirrorRows";
+import { CONFIRMED_AGAIN_MS } from "./mirrorHeld";
+import type { BatchRead, MirrorRun, MirrorSyncDeps } from "./mirrorSyncTypes";
+import type { OpenNote } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { listForSync, type ContextListing } from "./mirrorListing";
+import { isObjectMarker, isStale, listForSync, overtaken, stillStands, type ContextListing } from "./mirrorListing";
 
+export type { ManifestEntry, ManifestFolder, ManifestPage, ChangesPage, BatchRead, MirrorProgress, MirrorSyncDeps, MirrorRun } from "./mirrorSyncTypes";
 export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } from "./mirrorListing";
 
 /**
@@ -58,113 +59,6 @@ export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } fro
  * refuses for the departed-context purge.
  */
 
-/** One `syncManifest` entry. Mirrors `ManifestEntry` in `apps/convex/functions/lib/fileOps.ts`. */
-export interface ManifestEntry {
-  path: string;
-  etag?: string;
-  size?: number;
-  updatedAt?: number;
-  visibility: Visibility;
-  inherited: Visibility;
-  exception: boolean;
-  readOnly: boolean;
-}
-
-/** One `syncManifest` folder. Mirrors `ManifestFolder` in `lib/fileOps.ts`. */
-export interface ManifestFolder {
-  path: string;
-  visibility: Visibility;
-}
-
-export interface ManifestPage {
-  entries: ManifestEntry[];
-  /**
-   * Every folder the tree would draw at this clearance, empty ones included.
-   * Absent from a server older than the field, and then the folders are
-   * whatever the paths imply.
-   */
-  folders?: ManifestFolder[];
-  cursor: string | null;
-  truncated: boolean;
-  manifestUsable: boolean;
-  /** First page of a tree table walk: where a catch-up after it starts. */
-  since?: number;
-  /** First page of a tree table walk: the `privacy.md` version it was judged by. */
-  privacy?: string | null;
-}
-
-/** One page of the server's change log. Mirrors `TreeChangesResult` on the server. */
-export interface ChangesPage {
-  full: boolean;
-  entries: ManifestEntry[];
-  folders: ManifestFolder[];
-  gone: string[];
-  goneFolders: string[];
-  since: number;
-  after: string;
-  more: boolean;
-  privacy: string | null;
-  manifestUsable: boolean;
-}
-
-/** One `readNotes` result. Mirrors `BatchRead` in `lib/fileOps.ts`. */
-export type BatchRead =
-  | { path: string; outcome: "read"; note: OpenNote & { encrypted?: boolean } }
-  | { path: string; outcome: "error"; code: string; message: string }
-  | { path: string; outcome: "deferred" };
-
-export interface MirrorProgress {
-  /** Notes the manifest listed — the denominator of "340 of 1,204". */
-  total: number;
-  /** On this device at their current version: already current, or fetched by this run. */
-  done: number;
-}
-
-export interface MirrorSyncDeps {
-  store: MirrorStore;
-  /** Must reject rather than hang — the caller wraps the Convex action in a timeout. */
-  manifest: (workspaceId: string, cursor: string | undefined) => Promise<ManifestPage>;
-  /** What changed since a cursor (`syncTreeChanges`). Absent: every run walks. Must reject rather than hang. */
-  changes?: (workspaceId: string, cursor: { since: number; after: string; privacy: string }) => Promise<ChangesPage>;
-  readNotes: (workspaceId: string, paths: string[]) => Promise<BatchRead[]>;
-  /**
-   * Whether this device keeps a note's body (`downloadChoice.ts`): `false`
-   * for Archive and for a workspace kept online only. Absent: every note.
-   * A note it does not keep is still listed, never fetched, and a body it
-   * already holds is dropped unless local work is based on it.
-   */
-  keepsBody?: (workspaceId: string, path: string) => boolean;
-  /** Which versions local work is based on, asked before every write-back. */
-  needed: (workspaceId: string) => Promise<Needed>;
-  /** The session this run belongs to, as `epoch.ts` numbers it. */
-  epoch: number;
-  mine: () => boolean;
-  now: () => number;
-  onProgress?: (workspaceId: string, progress: MirrorProgress) => void;
-  /** Every path and folder, no bodies, is in the index: the tree redraws before notes arrive. */
-  onListed?: (workspaceId: string) => void;
-  /** This run committed new note bodies, which `onListed` came before. */
-  onFetched?: (workspaceId: string) => void;
-  /** A catch-up found nothing changed, so nothing was written: the copy is current as of now. */
-  onChecked?: (workspaceId: string) => void;
-  /** Tests only. */
-  batchSize?: number;
-  concurrency?: number;
-  maxPages?: number;
-}
-
-export interface MirrorRun {
-  workspaceId: string;
-  scope: CacheScope;
-  complete: boolean;
-  incomplete?: IncompleteReason;
-  fetched: number;
-  pruned: number;
-  remaining: number;
-  /** The session ended part-way and nothing more was written. */
-  aborted?: boolean;
-}
-
 /** `READ_BATCH_PATHS` on the server. More is refused before the bucket is opened. */
 export const MIRROR_BATCH = 50;
 /** Notes written per index commit. See `commit` in `syncContext`. */
@@ -173,7 +67,6 @@ export const COMMIT_NOTES = 250;
 export const COMMIT_BYTES = 4 * 1024 * 1024;
 /** Batches in flight within one context. */
 export const MIRROR_CONCURRENCY = 2;
-
 
 /**
  * Commit a listing's metadata to the index, before any body is fetched.
@@ -189,19 +82,33 @@ export const MIRROR_CONCURRENCY = 2;
  * A listing older than the one the index was last committed from is dropped:
  * two walks can overlap — a sync's and the console's own refresh — and the
  * older must not undo the newer.
+ *
+ * **Where the next catch-up starts moves on only once every body this listing
+ * names is here**: now when none is missing, else when `fetchContext` has
+ * read them. Moved on before, an app closed mid-download, or a refresh that
+ * reads no bodies, left a note at its old version that no catch-up would name
+ * again. Asking twice from the same place is safe for files: the answer names
+ * the same ones, as they are then. It is not for folders: one that came and
+ * went since is left out, so a catch-up's folders are taken only with its
+ * place (`takeChanges`). A walk also waits for a body to drop.
  */
 export async function commitListing(
   deps: MirrorSyncDeps,
   listing: ContextListing,
-): Promise<{ pruned: number } | null> {
+): Promise<{ pruned: number; downloads: boolean } | null> {
   const { store, epoch } = deps;
   const { scope, workspaceId, listed, complete } = listing;
   const now = deps.now();
   let pruned = 0;
+  const { kept, settle } = keeping(deps, workspaceId);
+  let downloads = false;
   const committed = await updateIndex(store, epoch, scope, workspaceId, async (index) => {
     if (index.listedAt !== undefined && index.listedAt > listing.listedAt) return false;
+    // Whatever this changes, the list is no longer the one that was marked.
+    delete index.said;
     for (const entry of listed.values()) {
       const local = index.entries.get(entry.path);
+      if (kept(entry.path) && isStale(local, entry)) downloads = true;
       if (local === undefined) {
         index.entries.set(entry.path, {
           ...fieldsOf(entry),
@@ -213,6 +120,9 @@ export async function commitListing(
         });
         continue;
       }
+      const sized = local.body || entry.size === undefined || entry.size === local.size;
+      const atVersion = isNotePath(entry.path) || local.etag === (entry.etag ?? "");
+      if (says(local, entry) && sized && atVersion) continue;
       index.entries.set(entry.path, {
         ...local,
         ...fieldsOf(entry),
@@ -231,8 +141,7 @@ export async function commitListing(
       pruned += 1;
     }
     if (delta) {
-      for (const folder of delta.goneFolders) index.folders.delete(folder);
-      for (const [folder, visibility] of listing.folders ?? []) index.folders.set(folder, visibility);
+      // Taken below, with the place they were asked from.
     } else if (listing.folders !== null && complete) {
       index.folders = new Map(listing.folders);
     } else if (listing.folders !== null) {
@@ -244,28 +153,39 @@ export async function commitListing(
     if (!delta) index.listedComplete = complete;
     index.listedAt = listing.listedAt;
     index.manifestUsable = listing.manifestUsable;
-    if (listing.changes) index.changes = listing.changes;
+    const waiting =
+      downloads ||
+      [...index.entries.values()].some((entry) => entry.body && isNotePath(entry.path) && !kept(entry.path));
+    // Even while its notes are still to come: a refresh reads none, and the other answer's place would stay.
+    if (overtaken(index, listing)) delete index.changes;
+    else if (listing.changes && !waiting) takeChanges(index, listing);
     else if (listing.changes === null || !delta) delete index.changes;
+    settle(index);
     return true;
   });
-  return committed ? { pruned } : null;
+  return committed ? { pruned, downloads } : null;
 }
 
 /**
- * Walk one context's manifest and commit its metadata — no bodies. What the
- * console asks for when a person opens a context, so the tree is current
- * before any download starts. `false` when nothing was committed.
+ * Walk one context's manifest and commit its metadata — no bodies. What the console asks for when a person opens a
+ * context, so the tree is current before any download starts. `failed`: no whole walk landed, so the device may still hold notes this person lost.
  */
 export async function refreshMetadata(
   deps: MirrorSyncDeps,
   target: { workspaceId: string; tier: VisibilityTier },
-): Promise<boolean> {
+): Promise<"listed" | "failed" | "nothing"> {
   const listing = await listForSync(deps, target);
-  if (listing === null || listing === "aborted" || listing.pagesListed === 0) return false;
-  if (listing.unchanged === true) return false;
+  if (listing === null || listing === "aborted" || (listing.unchanged && (await stillStands(deps, listing)))) return "nothing";
+  if (listing.unchanged === true || listing.pagesListed === 0) return "failed";
+  // It downloads nothing, so what it names stays the next pass's to fetch (`commitListing`).
   const committed = await commitListing(deps, listing);
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
-  return committed !== null;
+  if (listing.incomplete === "interrupted") return "failed";
+  // A note saved while a catch-up was on its way: what changed cannot say whether that note was lost, a whole list does.
+  if (listing.delta !== undefined && !(await stillStands(deps, listing))) return "failed";
+  if (committed !== null) return "listed";
+  // A newer listing stands, and takes a lost note off the device only if it was whole.
+  return (await readIndex(deps.store, listing.scope, listing.workspaceId))?.listedComplete === true ? "listed" : "failed";
 }
 
 /** Sync one context. `null` when there is nothing this run may do for it. */
@@ -298,7 +218,7 @@ function abortedRun(target: { workspaceId: string; tier: VisibilityTier }): Mirr
 async function fetchContext(
   deps: MirrorSyncDeps,
   listing: ContextListing & { pagesListed: number },
-  options: { committed: { pruned: number } | null | false },
+  options: { committed: { pruned: number; downloads: boolean } | null | false },
 ): Promise<MirrorRun> {
   const { store, epoch } = deps;
   const { workspaceId, scope, listed, manifestUsable, pagesListed } = listing;
@@ -331,19 +251,10 @@ async function fetchContext(
   /* ------------------------------- 2. compare ----------------------------- */
 
   const before = await readIndex(store, scope, workspaceId);
-  const kept = (path: string) => isNotePath(path) && (deps.keepsBody?.(workspaceId, path) ?? true);
+  const { kept, settle } = keeping(deps, workspaceId);
   const toFetch: string[] = [];
   for (const entry of listed.values()) {
-    if (!kept(entry.path)) continue;
-    const local = before?.entries.get(entry.path);
-    if (
-      local === undefined ||
-      !local.body ||
-      entry.etag === undefined ||
-      (local.rawEtag ?? local.etag) !== entry.etag
-    ) {
-      toFetch.push(entry.path);
-    }
+    if (kept(entry.path) && isStale(before?.entries.get(entry.path), entry)) toFetch.push(entry.path);
   }
 
   /* -------------------------------- 3. fetch ------------------------------ */
@@ -460,7 +371,7 @@ async function fetchContext(
         sessionEnded = true;
         return;
       }
-      const written = await putMirroredNotes(store, epoch, scope, workspaceId, notes, needed, deps.now());
+      const written = await putMirroredNotes(store, epoch, scope, workspaceId, notes, needed, deps.now(), { listedOnly: true });
       if (!written) {
         sessionEnded = true;
         return;
@@ -519,14 +430,17 @@ async function fetchContext(
       if (gone.has(entry.path)) continue;
       const local = index.entries.get(entry.path);
       if (superseded) {
-        if (kept(entry.path) && (local === undefined || !local.body)) remaining += 1;
+        if (kept(entry.path) && local?.body === false) remaining += 1; // not in the index: the newer walk lost it
         continue;
       }
       if (!isNotePath(entry.path)) {
         // Listed, never downloaded: named so the offline tree matches.
+        const same = local !== undefined && !local.body && says(local, entry);
+        if (same && local.etag === (entry.etag ?? "") && local.size === entry.size) continue;
         index.entries.set(entry.path, {
           ...fieldsOf(entry),
           etag: entry.etag ?? "",
+          ...(entry.size !== undefined ? { size: entry.size } : {}),
           body: false,
           syncedAt: now,
         });
@@ -549,6 +463,7 @@ async function fetchContext(
       // Confirmed at this version: the visibility fields can change without
       // the version changing (an edit to `privacy.md`), so they are taken
       // from the listing every time.
+      if (says(local, entry) && (entry.size === undefined || entry.size === local.size) && now - local.syncedAt < CONFIRMED_AGAIN_MS) continue;
       index.entries.set(entry.path, {
         ...local,
         ...fieldsOf(entry),
@@ -563,7 +478,8 @@ async function fetchContext(
       catch-up names only what changed). The entry stays, so the tree is whole
       offline. Not while somebody's unsent work is based on it.
     */
-    for (const [path, entry] of [...index.entries]) {
+    for (const entry of [...index.entries.values()]) {
+      const { path } = entry;
       if (!entry.body || !isNotePath(path) || kept(path) || needed(path).size > 0) continue;
       await store.removeBody(scope, workspaceId, "current", path);
       await store.removeBody(scope, workspaceId, "base", path);
@@ -573,10 +489,11 @@ async function fetchContext(
     }
 
     // An ancestor nobody's work is based on any more has done its job.
-    for (const entry of index.entries.values()) {
+    for (const entry of [...index.entries.values()]) {
       if (entry.base !== undefined && !needed(entry.path).has(entry.base)) {
         await store.removeBody(scope, workspaceId, "base", entry.path);
-        delete entry.base;
+        const { base: _base, ...rest } = entry;
+        index.entries.set(entry.path, rest);
       }
     }
 
@@ -592,56 +509,64 @@ async function fetchContext(
         if (listed.has(path) || gone.has(path)) continue;
         if (isNotePath(path) && kept(path) && !entry.body) remaining += 1;
       }
-      if (index.complete === false) carried = index.incomplete ?? "read-failed";
+      // Short only because a download stopped, with the object's marker where it was: this answer named it all again.
+      const askedAgain = index.incomplete === "interrupted" && isObjectMarker(index.changes?.privacy);
+      if (index.complete === false && !askedAgain) carried = index.incomplete ?? "read-failed";
     }
 
     run.remaining = remaining;
     run.complete = complete && remaining === 0 && carried === undefined;
-    if (!run.complete) run.incomplete = incomplete ?? carried ?? "read-failed";
+    if (!run.complete) run.incomplete = carried ?? incomplete ?? "read-failed";
     index.lastSyncedAt = now;
     index.complete = run.complete;
     index.remaining = remaining;
     index.manifestUsable = manifestUsable;
     if (run.incomplete === undefined) delete index.incomplete;
     else index.incomplete = run.incomplete;
+    // Every body asked for was answered: the next catch-up starts after them (`commitListing`).
+    // Not over a note saved here since this whole list, and not in it: it may be one this person has lost, so the next list is whole too.
+    const unnamed = listing.delta === undefined && [...index.entries.keys()].some((path) => !listed.has(path));
+    if (listing.changes && !stopped && !superseded && !unnamed) takeChanges(index, listing);
+    if (run.complete && !superseded && listing.delta === undefined && listing.mark !== undefined) {
+      index.said = { mark: listing.mark, at: listing.listedAt };
+    }
+    settle(index);
     return true;
   });
   if (!reconciled || !deps.mine()) return aborted();
   if (run.fetched > 0) deps.onFetched?.(workspaceId);
+  // A download that stopped is asked for again soon, from the same marker, not at the next change.
+  if (stopped && incomplete === "interrupted" && listing.delta !== undefined && isObjectMarker(listing.changes?.privacy)) deps.onUnanswered?.(workspaceId);
   return run;
 }
 
 /**
- * A folder name is only kept while something on the device is under it: the
- * name of a folder this person lost is not theirs to keep either. For a
- * server that does not list folders; one that does replaces the set outright.
+ * Which notes this device keeps, as one run asks it. "Online only" can be switched, and switched back, while the run is
+ * under way, so every choice it met is remembered: one other than the marker's may have dropped a body, or left one out,
+ * that no catch-up from that marker would name. `settle` then leaves no marker, and the next run takes the whole list.
  */
-function pruneUnoccupiedFolders(index: MirrorIndex): void {
-  for (const folder of [...index.folders.keys()]) {
-    if (folder === "") continue;
-    const under = `${folder}/`;
-    let occupied = false;
-    for (const path of index.entries.keys()) {
-      if (path.startsWith(under)) {
-        occupied = true;
-        break;
-      }
-    }
-    if (!occupied) index.folders.delete(folder);
-  }
+function keeping(deps: MirrorSyncDeps, workspaceId: string) {
+  const met = new Set<boolean>();
+  return {
+    kept: (path: string): boolean => {
+      met.add(deps.onlineOnly?.(workspaceId) === true);
+      return isNotePath(path) && (deps.keepsBody?.(workspaceId, path) ?? true);
+    },
+    settle: (index: MirrorIndex): void => {
+      if (met.has(index.changes?.onlineOnly !== true)) delete index.changes;
+    },
+  };
 }
 
-function fieldsOf(
-  entry: ManifestEntry,
-): Pick<MirrorEntry, "path" | "visibility" | "inherited" | "exception" | "readOnly" | "updatedAt"> {
-  return {
-    path: entry.path,
-    visibility: entry.visibility,
-    inherited: entry.inherited,
-    exception: entry.exception,
-    readOnly: entry.readOnly,
-    ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
-  };
+/** Move on where the next catch-up starts, with the folders a catch-up to there named. */
+function takeChanges(index: MirrorIndex, listing: ContextListing): void {
+  if (!listing.changes) return;
+  // The place it was asked from has gone since (`leaveUnnamed`), so nothing follows from it: the next list is whole.
+  if (listing.delta !== undefined && index.changes === undefined) return;
+  index.changes = listing.changes;
+  if (listing.delta === undefined) return;
+  for (const folder of listing.delta.goneFolders) index.folders.delete(folder);
+  for (const [folder, visibility] of listing.folders ?? []) index.folders.set(folder, visibility);
 }
 
 /**
@@ -665,7 +590,7 @@ export async function syncAll(
 ): Promise<MirrorRun[]> {
   const listings: {
     listing: ContextListing & { pagesListed: number };
-    committed: { pruned: number } | null;
+    committed: { pruned: number; downloads: boolean } | null;
   }[] = [];
   const runs: MirrorRun[] = [];
   for (const target of targets) {
@@ -685,6 +610,15 @@ export async function syncAll(
     if (committed !== null) {
       if (!deps.mine()) return runs;
       deps.onListed?.(listing.workspaceId);
+    }
+    // Nothing to download, so nothing to wait for: finished here, and its list
+    // let go before the next one is asked for.
+    if (committed?.downloads === false) {
+      const run = await fetchContext(deps, listing, { committed });
+      runs.push(run);
+      if (run.aborted) return runs;
+      await onRun?.(run);
+      continue;
     }
     listings.push({ listing, committed });
   }

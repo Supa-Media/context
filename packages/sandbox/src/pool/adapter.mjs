@@ -34,7 +34,12 @@ export function scopedEnv(env) {
   return scoped;
 }
 
-export function wrap(worker) {
+/** The env a pooled preview's code runs on; any other preview's env as it is. */
+export function pooledEnv(env) {
+  return env.PREVIEW_POOL ? scopedEnv(env) : env;
+}
+
+export function wrap(worker, adapt = pooledEnv) {
   return Object.fromEntries(Object.entries(worker).map(([key, fn]) =>
-    [key, (event, env, ctx) => fn.call(worker, event, env.PREVIEW_POOL ? scopedEnv(env) : env, ctx)]));
+    [key, (event, env, ctx) => fn.call(worker, event, adapt(env), ctx)]));
 }

@@ -40,7 +40,7 @@ import { POLICIES_ROOTS } from "../projects/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
 import { texSeatLine } from "./texSeat.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
-import { botCheckAnswer, recordCheckInSince, withHandovers } from "./botCheck.js";
+import { botCheckAnswer, recordCheckInSince, withHandovers, withLine } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
 import { projectsMissingFields } from "../projects/lifecycleOnCreate.js";
 import { noInboxWords } from "../workspaceStore/lifecycleAsks.js";
@@ -171,7 +171,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   if (template) return pageTemplateAnswer(template[1]);
   // The bot setup guide, and one app's part of it (`botGuide.js`).
   const bots = botGuideAnswer(about);
-  if (bots !== null) return toolText(bots);
+  if (bots !== null) return store.explicitToolContract ? store.explicitToolContract.botSetup() : toolText(bots);
   if (store.explicitToolContract) {
     const answer = await store.explicitToolContract.manual(about);
     if (answer) return answer;
@@ -180,7 +180,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   if (about === "tools") return toolText(`# Context's tools and actions\n\n${await toolsManual(store, scope)}`);
   if (about === "access") {
     const text = scopeInfoText(scope, rules, currentReach(store));
-    if (store.explicitToolContract) return toolText(store.explicitToolContract.access(text));
+    if (store.explicitToolContract) return toolText(await store.explicitToolContract.access(text));
     return toolText(typeof store.offeredTools === "function" ? inV2Names(text) : text);
   }
   if (about === "website") {
@@ -192,7 +192,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
         : "This workspace has no website/ folder yet. The guide to building one:\n\n";
     return toolText(note + (store.explicitToolContract ? store.explicitToolContract.website(WEBSITE_GUIDE) : WEBSITE_GUIDE));
   }
-  if (about === "pages") return toolText(PAGE_GUIDE);
+  if (about === "pages") return toolText(store.explicitToolContract ? store.explicitToolContract.pages(PAGE_GUIDE) : PAGE_GUIDE);
   // The org section alone (`orgGuide.js`): what a bot runner reads first on every run, cheaper than the whole overview.
   if (about === "org") return toolText(await orgAboutAnswer(store, { tex: await texSeatLine(store, scope, rules, overrides), scope, entries: () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS), sees: (path) => canSee(path, scope, rules, overrides) }));
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
@@ -266,7 +266,7 @@ async function overview(store, scope, rules, overrides) {
   // `offeredTools` (`mcp/handlers.js` sets it for MCP connections only): no
   // tool line for it, and the rules below in the names it has.
   const v2 = typeof store.offeredTools === "function";
-  const say = (text) => store.explicitToolContract ? store.explicitToolContract.say(text) : inToolNames(text, { v2 });
+  const say = store.explicitToolContract ? await store.explicitToolContract.words() : (text) => inToolNames(text, { v2 });
   if (store.explicitToolContract) parts.push(store.explicitToolContract.notice);
   else if (v2 && news) parts.push(`${news}\n\n${await toolsManual(store, scope)}`);
   else if (v2) parts.push(SIX_TOOLS_LINE);
@@ -363,22 +363,25 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   // `check` as the word "true" too: some apps send a flag as text.
   const checking = options.check === true || options.check === "true";
   if (checking && typeof options.for === "string" && options.for.trim() !== "") {
-    const full = async (since = null) => await holderAnswer(store, scope, rules, overrides, options.for, { since });
-    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block, onAsks: options.onAsks });
+    const say = await contractWords(store);
+    const full = async (since = null) => said(await holderAnswer(store, scope, rules, overrides, options.for, { since }), say);
+    // The policy folders alone, to name a rule changed since; never the whole tree on a check-in. Not for a bot runner's
+    // bot: it reads `about: "org"` first on every run, which names them, so its check-ins stay as cheap as they were.
+    const runner = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    const policies = !runner && typeof store.treeEntriesUnder === "function" ? () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS) : null;
+    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block, onAsks: options.onAsks, say, policies });
   }
   if (typeof options.for === "string" && options.for.trim() !== "") {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the
     // argument existed keeps its old list of arguments; Dev, 2026-11-27: Muse ran its 5-minute job and still read
     // "Not checking yet").
-    const { previousAt, handovers } = await recordCheckInSince(store, options.for);
-    return withHandovers(await holderAnswer(store, scope, rules, overrides, options.for, { since: previousAt }), handovers);
+    return await holderAfterCheck(store, scope, rules, overrides, options.for);
   }
   const about = aboutOf(options);
   const asked = about === null ? null : /^(area|for)\s+(.+)$/i.exec(about);
   if (asked && asked[1].toLowerCase() === "area") return await areaAnswer(store, scope, rules, overrides, asked[2].trim());
   if (asked) {
-    const { previousAt, handovers } = await recordCheckInSince(store, asked[2].trim());
-    return withHandovers(await holderAnswer(store, scope, rules, overrides, asked[2].trim(), { since: previousAt }), handovers);
+    return await holderAfterCheck(store, scope, rules, overrides, asked[2].trim());
   }
   if (about === null && options.since !== undefined) return await sinceAnswer(store, scope, rules, overrides, options.since);
   if (about === null) return await overview(store, scope, rules, overrides);
@@ -387,6 +390,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
 
 export async function toolScopeInfo(store, scope, rules, overrides, pathArg, listWorkspaces = false) {
   let text = scopeInfoText(scope, rules, currentReach(store));
+  if (store.explicitToolContract) text = await store.explicitToolContract.access(text);
   if (listWorkspaces) {
     // Data rather than prose, for a CLI choosing a workspace by name. It is the
     // same covered set `orient` already describes to this connection, so it
@@ -436,4 +440,20 @@ export async function toolScopeInfo(store, scope, rules, overrides, pathArg, lis
     }
   }
   return toolText(text);
+}
+
+/** Context's own words in the names of the endpoint that names each operation (ChatGPT), or undefined for the others. */
+const contractWords = async (store) => (store.explicitToolContract ? await store.explicitToolContract.words() : undefined);
+
+/** A holder answer in those names. */
+const said = (result, say) =>
+  say === undefined || !Array.isArray(result?.content) ? result : { ...result, content: result.content.map((part) => (part?.type === "text" ? { ...part, text: say(part.text) } : part)) };
+
+/** The full holder answer for a bot that orients without `check`, its check-in's notices marked told once it shows them. */
+async function holderAfterCheck(store, scope, rules, overrides, bot) {
+  const { previousAt, handovers, refused = null, told } = await recordCheckInSince(store, bot);
+  const answer = said(await holderAnswer(store, scope, rules, overrides, bot, { since: previousAt }), await contractWords(store));
+  const result = withLine(withHandovers(answer, handovers), refused);
+  if (result?.isError !== true) await told();
+  return result;
 }

@@ -110,14 +110,17 @@ import { isStagingPersonaSession, isStagingPersonaWorkspace, STAGING_REFUSED } f
 import { isGroupSession, logStagingGroup, stagingGroupCheckFailed } from "./http/stagingGroup.js";
 import { isStagingDeveloperWorkspace } from "./http/stagingDevelopers.js";
 import { serveRunnerGate } from "./botRunner/gate.js";
+import { serveTexBotMessage } from "./botRunner/texBots.js";
 import { resolvePresentedSession } from "./http/presentedToken.js";
 import { createControlPlane } from "./controlPlane.js";
 import { serveTexMcp } from "./http/texMcpDoor.js";
 import { TEX_STAGING_DEPLOYMENT } from "./context/identity.js";
 import { hearForTexts, TEXTS_HEAR_PATH } from "./http/textsHear.js";
 import { PresenceRoom as PresenceRoomDurableObject } from "./presenceRoom.js";
+import { BotStore as BotStoreDurableObject } from "./botStore.js";
 import { TexStore as TexStoreDurableObject } from "./texStore.js";
 import { WorkspaceStore as WorkspaceStoreDurableObject } from "./workspaceStore.js";
+import { SearchStore as SearchStoreObject } from "./searchStore.js";
 import { BenchStore as BenchStoreObject } from "./searchBench/store.js";
 import { SearchTestSetObject } from "./search/testSet/store.js";
 import { DataSyncObject } from "./data/sync/object.js";
@@ -190,6 +193,8 @@ export const LiveTicket = LiveTicketObject;
 
 /** Tex's notes, one Durable Object per person and per group chat (`texStore.js`). */
 export const TexStore = TexStoreDurableObject;
+/** One bot's own chats, one Durable Object per bot (`botStore.js`). */
+export const BotStore = BotStoreDurableObject;
 // Tex's live objects (each chat's `TexChat`, each job's `TexJob`) are Tex's Worker's (Supa-Media/tex): this gateway
 // reaches them by `script_name` where Tex runs beside it, and exports none of them, so it imports no Tex code for them.
 /** The search quality log's key root (`search/qualityKeyObject.js`), reached only from this Worker. */
@@ -198,6 +203,8 @@ export const SearchQualityKey = SearchQualityKeyObject;
 export const CreditRest = CreditRestObject;
 /** Each workspace's notes, tree rows and access rules, one Durable Object per workspace (`workspaceStore.js`). */
 export const WorkspaceStore = WorkspaceStoreDurableObject;
+/** Each workspace's search copy and search indexes, one Durable Object per workspace (`searchStore.js`, SUPA-461). Shadow only, off by default. */
+export const SearchStore = SearchStoreObject;
 // The search bench's first class (`BenchStore`) was retired by wrangler.toml's `v14-bench-retired` when the bench was
 // to leave with Tex; search is Context's, so the bench stayed, as `SearchBench` (`v16-search-bench`).
 /** One copy of one bench workspace, public benchmark notes only (`searchBench/store.js`). */
@@ -277,6 +284,21 @@ export const TexMcpStaging = {
   async fetch(request, env, ctx) {
     try {
       return await serveTexMcp(request, env, ctx, { deployment: TEX_STAGING_DEPLOYMENT });
+    } catch {
+      return json({ error: "server_error" }, 500);
+    }
+  },
+};
+
+/**
+ * A message for a bot on Tex's system (`botRunner/texBots.js`, SUPA-367), for this deployment's workspace objects alone:
+ * through `ctx.exports` where this Worker holds them, and through their own Worker's `TEX_BOT_GATE` binding where it
+ * does not (`scripts/workspace-store-worker.mjs`). A named entrypoint has no public URL.
+ */
+export const TexBotGate = {
+  async fetch(request, env) {
+    try {
+      return await serveTexBotMessage(request, env);
     } catch {
       return json({ error: "server_error" }, 500);
     }

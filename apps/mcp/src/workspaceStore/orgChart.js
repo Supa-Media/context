@@ -1,11 +1,11 @@
 /**
- * The org chart as the workspace object reads it: the position notes and area notes it holds, nothing published or
- * stored (Dev, 2026-12-20: "keep the notes as the source of truth for the org chart structure, we should not be
- * duplicating state"; `docs/decisions/identity-and-access/org-chart-is-the-notes.md`).
+ * The org chart as the workspace object reads it: the position notes and area notes it holds, copied into tables that
+ * change with them (`orgTables.js`). Nothing is published, and the notes stay the source of truth
+ * (`docs/decisions/identity-and-access/org-chart-is-the-notes.md`).
  *
  * Every reader here (role mail, reviews, the owed list, the live office, assistant cut-over) calls `orgChart(sql)`,
- * which reads the notes' front matter through this object's facts (`facts.js`, read again whenever a note's text
- * changed) and runs the same `positionsFromNotes` the gateway runs. So a save of a position note moves its seat on
+ * which works the seats out from the notes' front matter whenever one of them changed (`facts.js`), with the same
+ * `positionsFromNotes` the gateway runs. So a save of a position note moves its seat on
  * the very next call, whoever saved it.
  *
  * What is not structure stays in the `ws_decisions` row `chart`: the decision grants an owner sets (links, rules,
@@ -20,9 +20,11 @@ import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
 import { workspaceFacts } from "./facts.js";
 import { once } from "./readOnce.js";
 import { IS_ABOUT } from "./rows.js";
+import { hasTable } from "./hasTable.js";
+import { botCardsSaved } from "./botCards.js";
+import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 const POSITIONS_ROOT = "organization/positions/";
 /** Paths one facts ask names (`facts.js` `PROPS_ASK_PATHS`). */
 const ASK_PATHS = 1_000;
@@ -35,7 +37,9 @@ export function orgChartFacts(sql, objects, orgCore, actorLinks) {
   const facts = workspaceFacts(sql, objects);
   prepareActorLinks(sql, actorLinks === "on");
   registerOrgSource(sql, { facts, orgCore, actorLinks });
-  return facts;
+  prepareOrgTables(sql);
+  // An ask like the notes' own (`serve.js` `answerFacts`), answered from the chart's tables.
+  return Object.assign(facts, { orgAreas: (_fields, sees) => orgAreasAsk(sql, sees) });
 }
 
 /**
@@ -80,49 +84,82 @@ function propsOf(facts, paths) {
   return found;
 }
 
-/** The last seats read for each object, with the paths and etags they were read from. */
-const lastRead = new WeakMap();
-
 /**
- * The seats the notes describe now: `positionsFromNotes` positions. Empty when this object has no facts source.
- * Only the position notes and the areas' `about.md` (and, with linked actors on, the bots') are listed, and their front
- * matter is parsed again only when one
- * of them changed (a save changes its etag), so a busy mail watch reading the chart per line costs one indexed query.
+ * The seats the notes describe now: `positionsFromNotes` positions. Empty when this object has no facts source. Kept as
+ * tables (`orgTables.js`) that a change to one of the notes marks in the same statement, so reading them again costs one
+ * row until something changed: a check-in asked for the chart more than thirty times, about 1,600 rows each (2026-12-26).
  */
 export function seatsFromNotes(sql) {
   const source = sources.get(sql);
   if (typeof source?.seats === "function") return source.seats();
-  if (!source?.facts || !hasTable(sql, "ws_rows")) return [];
-  const areasRoot = source.facts.jobs?.({}, () => true, () => true)?.jobs?.areas ?? "areas";
-  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes. Each is keyed by
-  // its text's own version, the one the facts compare (`facts.js`): a row's version can lag a save that landed
-  // (`collabReplace.js` `recordVersion` never fails the save), and a key on it would keep the old seats until another
-  // position note changed.
+  if (!source?.facts) return [];
+  if (prepareOrgTables(sql)) return orgSeats(sql, () => readSeats(sql, source));
+  return hasTable(sql, "ws_rows") ? readSeats(sql, source).seats : [];
+}
+
+/** A note was saved, moved or deleted: where the chart or a bot's card (`botCards.js`) is read from it, its rows are written again now, in the same step. */
+export function orgSaved(sql) {
+  botCardsSaved(sql);
+  if (orgStale(sql)) seatsFromNotes(sql);
+}
+
+/** The folder this workspace keeps its areas in, wherever it was renamed to. */
+export const areasRootOf = (sql) => sources.get(sql)?.facts?.jobs?.({}, () => true, () => true)?.jobs?.areas ?? "areas";
+
+/**
+ * The seats as one reader may see them: only positions whose note they may open (`sees`), with only the areas whose
+ * page they may open, and no parent they can't see. Judged now, for every read: nothing kept says who may see a seat.
+ */
+export function seatsSeen(sql, seats, sees) {
+  const root = areasRootOf(sql);
+  const shown = seats.filter((seat) => typeof seat.path === "string" && sees(seat.path));
+  const ids = new Set(shown.map((seat) => seat.id));
+  return shown.map((seat) => ({
+    ...seat,
+    parent: ids.has(seat.parent) ? seat.parent : null,
+    areas: (Array.isArray(seat.areas) ? seat.areas : []).filter((area) => typeof area === "string" && sees(`${root}/${area}/about.md`)),
+  }));
+}
+
+/**
+ * `{ask: "orgAreas"}`: every area the reader may see with the position it names and its metrics, from the chart's
+ * tables, for the gateway's reading of the chart (`projects/organizationFiles.js`). `unread` is the areas it must open
+ * itself.
+ */
+export function orgAreasAsk(sql, sees) {
+  const source = sources.get(sql);
+  if (!source?.facts || !prepareOrgTables(sql)) return { served: false };
+  seatsFromNotes(sql);
+  return { served: true, areasRoot: areasRootOf(sql), ...areasFromTables(sql, sees) };
+}
+
+/** The seats worked out from the notes, with what the tables keep beside them. */
+function readSeats(sql, source) {
+  const areasRoot = areasRootOf(sql);
+  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes, each with its
+  // text's own version, the one the facts compare (`facts.js`): a row's version can lag a save that landed
+  // (`collabReplace.js` `recordVersion` never fails the save).
   const textVersion = hasTable(sql, "objects") ? TEXT_VERSION : "r.etag";
   const under = (prefix, only = "") =>
-    all(sql.exec(`SELECT r.id AS id, r.path AS path, ${textVersion} AS version FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
+    all(sql.exec(`SELECT r.id AS id, r.path AS path, COALESCE(r.storage_key, 'notes/' || r.note_id || '.md') AS key, ${textVersion} AS version FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
   const abouts = (root) => under(root + "/", ` AND ${IS_ABOUT.replace("path", "r.path")}`);
   const positionRows = under(POSITIONS_ROOT);
   const cardRows = source.actorLinks ? abouts("bots") : [];
-  const rows = [...positionRows, ...abouts(areasRoot)];
-  // The row's id too: a card that took another's path is another card, whatever it says.
-  const key = areasRoot + "\n" + [...rows, ...cardRows].map((row) => `${row.id}\t${row.path}\t${row.version ?? ""}`).join("\n");
-  const cached = lastRead.get(sql);
-  if (cached?.key === key) return cached.seats;
-  const paths = rows.map((row) => row.path);
-  const positionPaths = preferFolders(paths.filter((path) => path.startsWith(POSITIONS_ROOT) && isPositionNotePath(path)));
-  const areaPaths = paths.filter((path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
+  const areaRows = abouts(areasRoot);
+  const positionPaths = preferFolders([...positionRows, ...areaRows].map((row) => row.path).filter((path) => path.startsWith(POSITIONS_ROOT) && isPositionNotePath(path)));
+  const areaPaths = [...positionRows, ...areaRows].map((row) => row.path).filter((path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
   const props = propsOf(source.facts, [...positionPaths, ...areaPaths]);
   const positionNotes = positionPaths.filter((path) => props.has(path)).map((path) => ({ path, properties: props.get(path) }));
   const areaNotes = areaPaths
     .filter((path) => props.has(path))
     .map((path) => ({ position: props.get(path).position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.get(path).metrics }));
+  const unread = areaPaths.filter((path) => !props.has(path));
   const linked = source.actorLinks && positionNotes.some(({ properties }) => isLinkedActor(properties.kind, properties.actor));
   const cards = linked ? propsOf(source.facts, cardRows.map((row) => row.path)) : null;
   const actorOf = cards === null ? undefined : linkedActors(sql, { rows: positionRows, cardRows, propsAt: (path) => cards.get(path) });
   const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered, undefined, actorOf).positions;
-  lastRead.set(sql, { key, seats });
-  return seats;
+  const keys = [...positionRows.filter((row) => isPositionNotePath(row.path)), ...areaRows, ...cardRows].map((row) => row.key).filter((key) => typeof key === "string");
+  return { seats, areasRoot, areaNotes, unread, keys };
 }
 
 /** Who the seat at the note `path` is held by now, as the chart reads it (a linked `actor:` as its mail name), or null. */

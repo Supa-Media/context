@@ -9,12 +9,12 @@ import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
-import { FAKE_SIGNS, signClock, signThread } from "../console/agentMail/fake/signs";
+import { FAKE_SIGNS, progressThreads, signClock, signThread } from "../console/agentMail/fake/signs";
 import { learnBot } from "../console/agentMail/data/botState";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
 import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../console/agentMail/fake/groups";
 import { ME, PEOPLE } from "../console/agentMail/fake/people";
-import { peopleMail } from "../console/agentMail/fake/pinned";
+import { FILED, peopleMail } from "../console/agentMail/fake/pinned";
 import { clearBots, setBots } from "../console/faces/botIdentity";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import { TexChatView } from "../tex/chat/TexChatTab";
@@ -27,15 +27,17 @@ import { fakeTurn, useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, `waiting` has nothing saved and no answer yet, and `arrive` sends one new message five seconds in,
- * `slow` never hears back about what is sent, `full` holds two only this tab has, one refused, `unheard` sends with no answer and nothing kept, `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position. `groups` is that window with a group chat in it, to start another from.
+ * `slow` never hears back about what is sent, `full` holds two only this tab has, one refused, `unheard` sends with no answer and nothing kept, `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, `nobody` is somebody with no bot, teammate or mail yet, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position. `groups` is that window with a group chat in it, to start another from.
+ * `progress` has two asks whose bots have sent an update and no answer yet.
  * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
  * `tex-` and `5`, `90` or `done` is Tex's chat that many seconds into a turn, or once it is answered.
  * `busy` is the whole app window over mail in the
- * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs.
+ * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs. `sections` is it with two sections of the reader's own.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
   if (at === "busy") return <InWindow mail={busyMail} cards={BUSY_CARDS} />;
   if (at === "groups") return <InWindow mail={groupsMail} cards={[]} />;
+  if (at === "sections") return <InWindow mail={() => peopleMail(1, FILED)} cards={[]} />;
   const pins = /^pins(\d+)$/.exec(at ?? "");
   return pins === null ? <OnePage at={at} /> : <InWindow mail={() => peopleMail(Number(pins[1]))} cards={[]} />;
 }
@@ -69,17 +71,17 @@ function OnePage({ at }: { at?: string }) {
   const ports = useMemo(() => {
     learnFakeBots(fakeBots({ every: at === "problems" }));
     if (sign !== undefined) learnBot(["marlow"], sign.bot());
-    const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
+    const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "progress" ? progressThreads() : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const named = at === "problems" ? { ...PEOPLE, quill: { ...PEOPLE.quill!, seat: "Lead of the harbor logbook, tide tables and weather notes" } } : PEOPLE;
-    const mail = fakeMail({ threads: drawn, named, wait: at === "updating" || at === "waiting" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
+    const mail = at === "nobody" ? nobodyMail() : fakeMail({ threads: drawn, named, wait: at === "updating" || at === "waiting" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
     if (at === "slow") mail.api.reply = () => new Promise(() => {});
     if (at === "unheard") mail.api.reply = () => Promise.reject(new Error("no answer"));
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
-    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
+    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}), ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
   }, [at, sign]);
   return (
     <View style={styles.page}>
@@ -89,6 +91,9 @@ function OnePage({ at }: { at?: string }) {
     </View>
   );
 }
+
+/** Somebody new, with no bot, no teammate and no mail. */
+const nobodyMail = () => fakeMail({ threads: [], directs: [], bosses: [], peers: [], closed: [] });
 
 const refused = (mail: FakeMail) => {
   const { thread, chat } = FAKE_THREADS[0]!;
@@ -110,7 +115,7 @@ function askOnPages(mail: FakeMail) {
   const read = mail.api.asks;
   mail.api.asks = async (next) => {
     const had = await read(next);
-    const on = (ask: string, note: string, from: string, comment: string | null) => ({ ...had.you[0]!, ask, note, from, comment, thread: null, chat: null, topic: "", source: "comment" as const, due_at: null, overdue: false });
+    const on = (ask: string, note: string, from: string, comment: string | null) => ({ ...had.you[0]!, ask, note, from, comment, thread: null, chat: null, topic: "", source: "comment" as const, excerpt: undefined, due_at: null, overdue: false });
     const made = [on("page-1", "team/tide-logbook/about.md", "juniper", "q7r2"), { ...on("page-2", "team/summer-plan.md", "", null), by: "assignee" as const }];
     return { ...had, you: [...made, ...had.you], counts: { ...had.counts, you: had.counts.you + made.length } };
   };
@@ -149,7 +154,7 @@ const TURNS = Object.fromEntries(
   ]),
 );
 
-function FakeTex() {
+export function FakeTex() {
   return <TexChatView view={useFakeTexChat(false)} />;
 }
 

@@ -3,6 +3,7 @@
 //! sabotage runs that proved each one fails when its check is removed.
 
 use super::*;
+use crate::idle::{Idle, Presence};
 use crate::protocol::PermissionMode;
 use crate::protocol::{Limits, RunGrant};
 use std::fs;
@@ -43,6 +44,7 @@ fn rules(f: &Fixture) -> Rules {
         },
         computer_use: true,
         trusted_repos: None,
+        when: None,
     }
 }
 
@@ -73,6 +75,12 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         network: false,
         helpers: false,
         computer_use: false,
+        memory_mb: None,
+        kind: None,
+        for_bot: None,
+        system: None,
+        logins: None,
+        environment: None,
     }
 }
 
@@ -87,6 +95,8 @@ fn snap(ledger: &Ledger, running: u32) -> Snapshot<'_> {
         ledger,
         utc_offset_minutes: 0,
         work: None,
+        presence: Presence::UNREAD,
+        box_fits: None,
     }
 }
 
@@ -379,6 +389,7 @@ fn local_limits_only_narrow() {
         },
         computer_use: false,
         trusted_repos: None,
+        when: None,
     };
     let local = LocalLimits {
         folders: Some(vec![s(&f.allowed)]),
@@ -387,6 +398,7 @@ fn local_limits_only_narrow() {
         tools: Some(vec![Tool::Claude]),
         owner_only: true,
         allowed_commands: Some(vec!["git".into(), "rm -rf /".into(), "$(curl x)".into()]),
+        when: None,
     };
     let e = effective(&wide, &local, 4);
     assert_eq!(e.folders, vec![s(&f.allowed)]);
@@ -461,4 +473,31 @@ fn local_folders_narrow_the_work_folder_out() {
         ..Default::default()
     };
     assert_eq!(ready_work_dir(&local), None);
+}
+
+mod nodes;
+mod when;
+
+// A server counts a box's memory, and of the time limits only one its owner chose.
+#[test]
+fn a_server_goes_by_what_fits_and_by_its_owners_own_limits() {
+    let f = fixture();
+    let mut l = Ledger::default();
+    let day = l.day_of(NOW, 0);
+    let a = assign(&f.allowed, true);
+    let mut r = rules(&f);
+    (r.limits.day_ms, r.limits.week_ms) = (USUAL_DAY_MS, USUAL_WEEK_MS);
+    l.add_time(day, 30 * 60 * MIN, true);
+    let on = |r: &Rules, fits: Option<bool>| {
+        let mut s = snap(&l, 8);
+        s.box_fits = fits;
+        code(check(r, &a, &s))
+    };
+    assert!(on(&r, None).is_some());
+    assert_eq!(on(&r, Some(true)), None);
+    assert!(on(&r, Some(false)).is_some());
+    r.limits.day_ms = 5 * 60 * MIN;
+    assert!(on(&r, Some(true)).is_some());
+    (r.limits.day_ms, r.limits.week_ms) = (USUAL_DAY_MS, 5 * 60 * MIN);
+    assert!(on(&r, Some(true)).is_some());
 }

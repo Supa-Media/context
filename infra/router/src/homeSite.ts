@@ -22,7 +22,8 @@
  */
 
 import { injectAgentFront } from "./agentFront";
-import { escapeHtml, HOME_DESCRIPTION, HOME_STRUCTURED_DATA_SCRIPT, HOME_TITLE, OG_CARD_URL, ORIGIN } from "./preview/meta";
+import { escapeHtml, HOME_DESCRIPTION, HOME_STRUCTURED_DATA_SCRIPT, HOME_TITLE, OG_CARD_URL, ORIGIN, SITE_NAME } from "./preview/meta";
+import { GUIDE_PAGES } from "./guides";
 
 /** The element the app reads (`apps/mobile/features/home/homeSnapshot.ts`). */
 export const HOME_SITE_ELEMENT_ID = "context-home-site";
@@ -105,8 +106,8 @@ function parseImages(value: unknown): Record<string, string> {
  * draws the homepage at one of these anyway.
  */
 const NOT_PAGES = new Set([
-  "add-gmail", "admin", "agents", "authorize", "claude", "connect", "console", "data", "dev-sign-in", "download", "drawing-assets", "e2e-fixture", "grokbot", "ingest", "invite", "join", "lab", "login", "mail", "meetings",
-  "not-me", "note", "preview", "privacy", "render", "s", "shared-ai-memory", "signin", "stop-new-email", "support", "terms", "tex", "text", "texts", "texts-simulator", "vault", "waitlist", "welcome", "workspace", "_expo", "api", "og",
+  "add-gmail", "admin", "agents", "alert", "authorize", "claude", "connect", "console", "data", "dev-sign-in", "download", "drawing-assets", "e2e-fixture", "grokbot", "ingest", "invite", "join", "lab", "login", "mail", "meetings",
+  "not-me", "note", "org", "preview", "privacy", "render", "s", "shared-ai-memory", "signin", "stop-new-email", "support", "terms", "tex", "text", "texts", "texts-simulator", "vault", "waitlist", "welcome", "workspace", "_expo", "api", "og",
 ]);
 
 /**
@@ -315,7 +316,7 @@ export async function homeDocumentResponse(
   const carriesSite = site !== null && (routePath === "/" || site.pages.some((page) => page.routePath === routePath));
   if (!landing && !carriesSite) return upstream;
   let html = await upstream.text();
-  if (landing) html = injectAgentFront(html);
+  if (landing) html = injectAgentFront(html, GUIDE_LINKS);
   if (routePath === "/") html = injectHomeHead(html);
   if (carriesSite && site !== null) html = injectHomeSnapshot(html, site);
   const headers = new Headers(upstream.headers);
@@ -353,6 +354,12 @@ export async function withHomeSite(
   return await homeDocumentResponse(await document(), snapshot, routePath);
 }
 
+/** The search guides, as plain links a fetch of the homepage can follow. */
+const GUIDE_LINKS = [
+  `<a href="/guides">All guides</a>`,
+  ...GUIDE_PAGES.map((guide) => `<a href="${guide.path}">${escapeHtml(guide.title)}</a>`),
+].join("\n");
+
 const HOME_HEAD_MARK = 'data-context-home-head=""';
 
 /**
@@ -373,7 +380,7 @@ export function injectHomeHead(html: string): string {
   const tags = [
     `<link rel="canonical" href="${ORIGIN}/" ${HOME_HEAD_MARK}>`,
     `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="Context.LC">`,
+    `<meta property="og:site_name" content="${SITE_NAME}">`,
     `<meta property="og:title" content="${title}">`,
     `<meta property="og:description" content="${description}">`,
     `<meta property="og:url" content="${ORIGIN}/">`,

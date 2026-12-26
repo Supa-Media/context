@@ -1,0 +1,21 @@
+{
+  "_comment": "Places in apps/mcp/src that go through every note or file, or every project note, per file. Only shrinks: node scripts/check-note-walks.mjs --write",
+  "walks": {
+    "apps/mcp/src/notes/visibleKeys.js": 1,
+    "apps/mcp/src/orient/area.js": 1,
+    "apps/mcp/src/tools/encryption/rotate.js": 1,
+    "apps/mcp/src/tools/meetings.js": 1,
+    "apps/mcp/src/tools/moves/references.js": 1,
+    "apps/mcp/src/workspaceStore/dateFacts.js": 1,
+    "apps/mcp/src/workspaceStore/facts.js": 4,
+    "apps/mcp/src/workspaceStore/heldFiles.js": 1,
+    "apps/mcp/src/workspaceStore/mailIndex.js": 4,
+    "apps/mcp/src/workspaceStore/mailRows/writer.js": 1,
+    "apps/mcp/src/workspaceStore/mailThreadsOp.js": 1,
+    "apps/mcp/src/workspaceStore/manifest.js": 1,
+    "apps/mcp/src/workspaceStore/meaningIndex.js": 1,
+    "apps/mcp/src/workspaceStore/projectIdFacts.js": 3,
+    "apps/mcp/src/workspaceStore/searchAuthorize.js": 1,
+    "apps/mcp/src/workspaceStore/treeHead.js": 1
+  }
+}

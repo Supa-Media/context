@@ -9,7 +9,9 @@ import {
   publishMirrorStatus,
   statusFromIndex,
 } from "./mirrorStatus";
-import { mirrorSupported, openMirrorStore } from "./mirrorStore";
+import { deviceFirst } from "./deviceFirst";
+import { mirrorSupported } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 import {
   onMirrorFolderRequest,
   onMirrorRefreshRequest,
@@ -18,10 +20,11 @@ import {
   lastMirrorRefreshRequest,
   requestMirrorRefresh,
 } from "./mirrorEvents";
-import { feedPasses } from "./feedPasses";
+import { PROMPT_FLOOR_MS, UNANSWERED_RETRY_MS, feedPasses } from "./feedPasses";
+import { accessOf, patientFeed, promptFeed } from "./objectHeads";
 import { folderFreshener } from "./folderFreshener";
 import { freshenFolder } from "./mirrorFolder";
-import { holdServerTree, keepServerTree, walkServerTree } from "./serverTree";
+import { askTreeChanges, holdServerTree, holdTreeBase, keepServerTree, walkServerTree, type LiveTree } from "./serverTree";
 import {
   refreshMetadata,
   syncAll,
@@ -31,11 +34,11 @@ import {
   type MirrorRun,
   type MirrorSyncDeps,
 } from "./mirrorSync";
-import { keepsBody, loadDownloadChoices, onDownloadChoiceChange } from "./downloadChoice";
+import { isOnlineOnly, keepsBody, loadDownloadChoices, onDownloadChoiceChange } from "./downloadChoice";
 import { useReachability } from "./reachability";
 import { openStore } from "./store";
 import { readForMirror } from "./mirrorReads";
-import { manifestGatewayFirst } from "./gatewayTree";
+import { changesByRoad, manifestGatewayFirst } from "./gatewayTree";
 import { visibilityTierForRole, type VisibilityTier } from "../console/visibility";
 
 /**
@@ -47,7 +50,8 @@ import { visibilityTierForRole, type VisibilityTier } from "../console/visibilit
  *  - **When:** on mount once the device says it is online, when it comes back
  *    online, when the app returns to the foreground, for one context when its
  *    head in the tree's change log moves (`feed`, `useNodeFeed.ts`; at most
- *    once per `FEED_PASS_FLOOR_MS`, `feedPasses.ts`), and every
+ *    once per `FEED_PASS_FLOOR_MS`, `feedPasses.ts`), at once after this
+ *    person's own change (`RefreshRequest.own`), and every
  *    `MIRROR_INTERVAL_MS` while it stays there for a context the feed does
  *    not reach. Never while `offline`, and
  *    never on `unknown` either — unlike the queue's drain, which has a person's
@@ -104,7 +108,9 @@ export interface MirrorActions {
    * (`gatewayTree.ts`); `null` hands the page to `syncManifest`. Absent: every
    * tab walks the control plane.
    */
-  gatewayTree?: (args: { workspaceId: string; cursor?: string }) => Promise<ManifestPage | null>;
+  gatewayTree?: (args: { workspaceId: string; cursor?: string; known?: string }) => Promise<ManifestPage | null>;
+  /** What changed since the object's marker (`changesThroughGateway`). Rejects when it could not say. Absent: the whole list. */
+  gatewayChanges?: (args: { workspaceId: string; marker: string }) => Promise<ChangesPage>;
   /** What changed since a cursor; absent, every sync walks the whole tree. */
   syncTreeChanges?: (args: {
     workspaceId: string;
@@ -176,6 +182,10 @@ export function useMirrorSync(options: {
   const reachabilityRef = useRef(reachability);
   reachabilityRef.current = reachability;
 
+  const feedRef = useRef(options.feed);
+  feedRef.current = options.feed;
+  /** Nothing asks again once the console is gone. */
+  const mounted = useRef(true);
   const running = useRef(false);
   /** What to pass over once the running pass ends: every context, or only these. Null when nothing asked. */
   const again = useRef<"all" | Set<string> | null>(null);
@@ -191,6 +201,32 @@ export function useMirrorSync(options: {
     });
   }
   /**
+   * The passes that do not wait the long floor (`PROMPT_FLOOR_MS`): what this person may see changed, or the head
+   * cannot say whether it did. The first is a listing alone, which takes the lost notes off the device and never
+   * waits behind a download; the second is the whole pass it was before heads could say.
+   */
+  const promptRef = useRef<ReturnType<typeof feedPasses> | null>(null);
+  const relistRef = useRef<(workspaceId: string) => void>(() => {});
+  /** Whether this context's head says when access moved. Those listings stay owed until one of them succeeds. */
+  const told = useCallback((workspaceId: string) => accessOf(feedRef.current?.get(workspaceId)) !== null, []);
+  if (promptRef.current === null) {
+    promptRef.current = feedPasses({
+      now: () => Date.now(),
+      run: (workspaceIds) => {
+        for (const workspaceId of workspaceIds.filter(told)) relistRef.current(workspaceId);
+        const untold = workspaceIds.filter((workspaceId) => !told(workspaceId));
+        if (untold.length > 0) syncRef.current(untold);
+      },
+      schedule: (fn, ms) => setTimeout(fn, ms),
+      cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      floorMs: PROMPT_FLOOR_MS,
+      // A pass of every context may fail as the listing before it did, so it does not stand in for one.
+      owed: told,
+      // The context on screen lost a note at once, by the tree signal, before that signal had a floor.
+      atOnce: (workspaceId) => workspaceId === focused.current && told(workspaceId),
+    });
+  }
+  /**
    * The context somebody last opened. Listed first, and downloaded first, on
    * every pass: the list's order is `syncAll`'s priority.
    */
@@ -198,7 +234,7 @@ export function useMirrorSync(options: {
 
   /** The engine's dependencies for one session, shared by a pass and a refresh. */
   const engine = useCallback(
-    (store: NonNullable<Awaited<ReturnType<typeof openMirrorStore>>>): MirrorSyncDeps => {
+    (store: NonNullable<Awaited<ReturnType<typeof openSavedCopies>>>): MirrorSyncDeps => {
       const epoch = epochRef.current;
       const mine = () => epoch === currentEpoch();
       const kv = kvRef.current!;
@@ -209,18 +245,19 @@ export function useMirrorSync(options: {
         now: () => Date.now(),
         needed: (workspaceId) => neededEtags(kv, workspaceId),
         keepsBody,
+        onlineOnly: isOnlineOnly,
         // The workspace's object first, through the gateway, as a tab's walk
         // asks (`gatewayTree.ts`): one call judged there, instead of the control
         // plane reading the same object a thousand rows a call (@supa,
         // 2026-12-16: device walks were most of its tree reads). Then the
         // Convex tree's rows; the bucket is never walked, and a workspace the
         // tree does not serve is refused instead (decided by the owner,
-        // 2026-10-13). A gateway walk carries no change-log cursor, so the next
-        // sync walks again rather than asking what changed.
-        manifest: (workspaceId, cursor) =>
+        // 2026-10-13).
+        manifest: (workspaceId, cursor, known) =>
           manifestGatewayFirst({
             workspaceId,
             cursor,
+            ...(known === undefined ? {} : { known }),
             via: deviceWalkVia.current,
             gateway: actionsRef.current.gatewayTree,
             control: (asked) =>
@@ -230,16 +267,20 @@ export function useMirrorSync(options: {
               ),
           }),
         // Only what changed since the last walk, while that walk is fresh
-        // (`mirrorListing.ts`): a sync that costs one page, not the tree.
-        ...(actionsRef.current.syncTreeChanges === undefined
-          ? {}
-          : {
-              changes: (workspaceId: string, cursor: { since: number; after: string; privacy: string }) =>
-                withTimeout(
-                  actionsRef.current.syncTreeChanges!({ workspaceId, ...cursor }),
-                  MANIFEST_TIMEOUT_MS,
-                ),
-            }),
+        // (`mirrorListing.ts`): a sync that costs one page, not the tree. Asked
+        // only of the road that gave the cursor (`changesByRoad`).
+        changes: (workspaceId, cursor) => {
+          const { gatewayChanges, syncTreeChanges } = actionsRef.current;
+          return changesByRoad({
+            workspaceId,
+            cursor,
+            gateway: gatewayChanges,
+            control: syncTreeChanges && ((args) => withTimeout(syncTreeChanges(args), MANIFEST_TIMEOUT_MS)),
+          });
+        },
+        onUnanswered: (workspaceId) => {
+          if (mine() && mounted.current) passesRef.current?.unanswered(workspaceId);
+        },
         readNotes: (workspaceId, paths) =>
           readForMirror(
             async (asked, plain) =>
@@ -287,7 +328,7 @@ export function useMirrorSync(options: {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const store = await openMirrorStore();
+      const store = await openSavedCopies();
       for (const target of targets) {
         if (cancelled || epochRef.current !== currentEpoch()) return;
         if (store === null) {
@@ -321,10 +362,14 @@ export function useMirrorSync(options: {
     }
     running.current = true;
     // A pass of every context covers each head that moved before it: their floors start again here.
-    if (wanted === null) passesRef.current?.passed(asked.map((target) => target.workspaceId));
+    if (wanted === null) {
+      const all = asked.map((target) => target.workspaceId);
+      passesRef.current?.passed(all);
+      promptRef.current?.passed(all);
+    }
 
     void (async () => {
-      const store = await openMirrorStore();
+      const store = await openSavedCopies();
       if (store === null) return;
       // Which workspaces are online only, before the first body is asked for.
       await loadDownloadChoices(kvRef.current!);
@@ -377,7 +422,7 @@ export function useMirrorSync(options: {
           targetsRef.current.some((each) => each.workspaceId === workspaceId),
         run: async (workspaceId, folder) => {
           const target = targetsRef.current.find((each) => each.workspaceId === workspaceId);
-          const store = await openMirrorStore();
+          const store = await openSavedCopies();
           if (target === undefined || store === null) return;
           await loadDownloadChoices(kvRef.current!);
           await freshenFolder(engine(store), target, folder);
@@ -415,6 +460,22 @@ export function useMirrorSync(options: {
       .catch(() => {})
       .finally(() => inFlight.delete(workspaceId));
   }, []);
+  /** One device listing now. One that failed, or came while offline, is asked again a minute later: a note this person lost may still be here. */
+  const relist = useCallback(
+    (workspaceId: string) =>
+      runRefresh(workspaceId, async () => {
+        const target = targetsRef.current.find((each) => each.workspaceId === workspaceId);
+        const store = await openSavedCopies();
+        if (target === undefined || store === null || epochRef.current !== currentEpoch()) return;
+        // Which workspaces are online only decides where a listing may resume from (`listForSync`).
+        await loadDownloadChoices(kvRef.current!);
+        const online = reachabilityRef.current === "online";
+        const listed = online ? await refreshMetadata(engine(store), target).catch(() => "failed") : "failed";
+        if (listed === "failed" && mounted.current) promptRef.current?.moved(workspaceId);
+      }),
+    [engine, runRefresh],
+  );
+  relistRef.current = relist;
   /** A walk with nowhere to write: a browser tab's tree (`serverTree.ts`). */
   const serverDeps = useCallback(
     (): Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "epoch"> => {
@@ -443,7 +504,8 @@ export function useMirrorSync(options: {
             MANIFEST_TIMEOUT_MS,
           );
           walkedFrom.current.set(workspaceId, page.source);
-          return page;
+          // A walk the gateway began and the control plane ended is not the object's own list: no marker for it.
+          return cursor === undefined ? page : { ...page, unsure: true };
         },
       };
     },
@@ -452,6 +514,7 @@ export function useMirrorSync(options: {
   useEffect(
     () =>
       onMirrorRefreshRequest((workspaceId, request) => {
+        if (request.own === true && !deviceFirst()) return;
         focused.current = workspaceId;
         // A request somebody is waiting on wakes a tab walk held back for the tree signal's floor.
         if (request.background !== true) {
@@ -468,10 +531,10 @@ export function useMirrorSync(options: {
           this request — the tree signal's, or opening the context — is how
           it stays live.
         */
-        if (!mirrorSupported()) {
+        if (!deviceFirst()) {
           if (target.tier === "unknown") return;
           const scope = target.tier;
-          runRefresh(workspaceId, async () => {
+          const refreshTab = async (signalFloor: number): Promise<"walked" | "told" | "unanswered"> => {
             // A busy workspace signals every few seconds; one walk of its
             // bucket per `SERVER_TREE_FLOOR_MS` is live enough and spares it.
             // Only the tree signal asking: the folders on screen are live, so wait the longer floor, unless somebody
@@ -479,7 +542,7 @@ export function useMirrorSync(options: {
             for (;;) {
               const from = walkedFrom.current.get(workspaceId);
               const now = wantedNow.current.has(workspaceId);
-              const floor = !now ? TREE_SIGNAL_FLOOR_MS : from === "nodes" ? NODES_TREE_FLOOR_MS : SERVER_TREE_FLOOR_MS;
+              const floor = !now ? signalFloor : from === "nodes" ? NODES_TREE_FLOOR_MS : SERVER_TREE_FLOOR_MS;
               const wait = (walkedAt.current.get(workspaceId) ?? -Infinity) + floor - Date.now();
               if (wait <= 0) break;
               const woken = await new Promise<boolean>((resolve) => {
@@ -492,19 +555,38 @@ export function useMirrorSync(options: {
               wakeHeld.current.delete(workspaceId);
               if (!woken) break;
             }
+            // Gone while it waited: signed out, the console closed, or the context left. Offline: reconnecting asks again.
+            const still = targetsRef.current.some((each) => each.workspaceId === workspaceId);
+            if (!mounted.current || !still || epochRef.current !== currentEpoch() || reachabilityRef.current !== "online") return "told";
             wantedNow.current.delete(workspaceId);
             walkedAt.current.set(workspaceId, Date.now());
             const deps = serverDeps();
+            const { epoch, mine, now: clock } = deps;
+            const onTree = (tree: LiveTree) => {
+              if (!mine() || !holdServerTree(scope, workspaceId, tree, epoch)) return;
+              keepServerTree(scope, workspaceId, tree);
+              publishMirrorListed(workspaceId);
+            };
+            // Only what changed, when this session has walked the whole list and still holds the object's marker for it.
+            const { gatewayChanges } = actionsRef.current;
+            if (gatewayChanges !== undefined) {
+              const changes = (marker: string) => gatewayChanges({ workspaceId, marker });
+              const answer = await askTreeChanges({ scope, workspaceId, epoch, changes, mine, now: clock, onTree });
+              if (answer !== "walk") return answer;
+            }
             await walkServerTree({
               manifest: (cursor) => deps.manifest(workspaceId, cursor),
-              mine: deps.mine,
-              now: deps.now,
-              onTree: (tree) => {
-                if (!deps.mine() || !holdServerTree(scope, workspaceId, tree, deps.epoch)) return;
-                keepServerTree(scope, workspaceId, tree);
-                publishMirrorListed(workspaceId);
-              },
+              mine,
+              now: clock,
+              onTree,
+              onBase: (base) => holdTreeBase(scope, workspaceId, epoch, base.walkedAt, base),
             });
+            return "walked";
+          };
+          runRefresh(workspaceId, async () => {
+            let floor = TREE_SIGNAL_FLOOR_MS;
+            // An ask the object did not answer is made again with the same marker a minute later, not at the next change.
+            while ((await refreshTab(floor)) === "unanswered") floor = UNANSWERED_RETRY_MS;
           });
           return;
         }
@@ -519,12 +601,15 @@ export function useMirrorSync(options: {
           freshener.retry(workspaceId);
           return;
         }
-        runRefresh(workspaceId, async () => {
-          const store = await openMirrorStore();
-          if (store !== null) await refreshMetadata(engine(store), target);
-        });
+        // Only the tree signal asking, which cannot say what changed. Where the head says when access did, a pass once
+        // the floor allows; where it cannot, a listing now, since this may be a share taken back.
+        if (request.background === true && told(workspaceId)) {
+          passesRef.current?.moved(workspaceId);
+          return;
+        }
+        relist(workspaceId);
       }),
-    [engine, freshener, runRefresh, serverDeps],
+    [freshener, relist, runRefresh, serverDeps, told],
   );
 
   useEffect(() => onMirrorFolderRequest((workspaceId, folder) => freshener.request(workspaceId, folder)), [freshener]);
@@ -538,16 +623,15 @@ export function useMirrorSync(options: {
     // before the connection is known or the context list has landed — and the
     // request is dropped. Ask again now that both are here.
     const wanted = focused.current ?? lastMirrorRefreshRequest();
-    if (!mirrorSupported() && wanted !== null) requestMirrorRefresh(wanted);
+    if (!deviceFirst() && wanted !== null) requestMirrorRefresh(wanted);
   }, [reachability, sync, targets, freshener]);
 
   /*
     The feed: a context's head moved, so something this person may see
     changed there (or the rules did). One pass of that context alone catches
     up (`listForSync`) and fetches what moved, at most once per
-    `FEED_PASS_FLOOR_MS`: a workspace served by its object lists its whole
-    tree on every pass, and one bots write to moves its head every few
-    seconds (`feedPasses.ts`).
+    `FEED_PASS_FLOOR_MS`: one bots write to moves its head every few seconds,
+    and a pass that cannot catch up lists the whole tree (`feedPasses.ts`).
   */
   const feedKey = [...(options.feed ?? new Map<string, string>())]
     .map(([workspaceId, token]) => `${workspaceId}=${token}`)
@@ -555,12 +639,19 @@ export function useMirrorSync(options: {
     .join("\n");
   const fedRef = useRef<ReadonlySet<string>>(new Set());
   fedRef.current = new Set(options.feed?.keys() ?? []);
-  const feedRef = useRef(options.feed);
-  feedRef.current = options.feed;
   syncRef.current = sync;
-  useEffect(() => () => passesRef.current?.stop(), []);
   useEffect(() => {
-    passesRef.current?.heads(feedRef.current ?? new Map<string, string>());
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      passesRef.current?.stop();
+      promptRef.current?.stop();
+    };
+  }, []);
+  useEffect(() => {
+    const heads = feedRef.current ?? new Map<string, string>();
+    promptRef.current?.heads(promptFeed(heads));
+    passesRef.current?.heads(patientFeed(heads));
   }, [feedKey]);
 
   // A workspace switched to or from online only: drop or fetch its bodies now.

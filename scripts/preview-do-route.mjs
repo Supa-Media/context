@@ -4,7 +4,8 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { classifyDurableObjectChanges } from "./preview-do-scope.mjs";
 import { resolvePreviewRoute } from "../packages/sandbox/src/routing.mjs";
-import { poolConfig, provisionLocal, emulatorPoolConfig } from "../packages/sandbox/src/pool/config.mjs";
+import { poolConfig, provisionLocal, emulatorPoolConfig, sharedObjectsConfig } from "../packages/sandbox/src/pool/config.mjs";
+import { OBJECTS_MARKER, OBJECTS_VERSIONS, bundleExports } from "../packages/sandbox/src/pool/objects.mjs";
 import { POOL_BINDINGS } from "../packages/sandbox/src/pool/registry.mjs";
 import { parseJsonc } from "../packages/sandbox/src/config.mjs";
 
@@ -63,6 +64,39 @@ export function useScopedAuth({ existing }) {
     throw new Error("Invalid preview authentication marker");
   }
   return true;
+}
+
+/** The layout a deployed gateway keeps its objects in: `v1`, `v2`, or null for a namespace per class. */
+export function deployedObjects(existing) {
+  const markers = existing?.bindings?.filter(b => b.name === OBJECTS_MARKER) ?? [];
+  if (!markers.length) return null;
+  if (markers.length !== 1 || markers[0].type !== "plain_text" || !Object.hasOwn(OBJECTS_VERSIONS, markers[0].text ?? "")) {
+    throw new Error("Invalid preview shared-object marker");
+  }
+  return markers[0].text;
+}
+
+/**
+ * Which layout this preview's gateway keeps its own classes in (`packages/sandbox/src/pool/objects.mjs`): `v2`, all of
+ * them in one class and so one namespace of its own Worker; `v1`, four of them; or null, a namespace each. Nothing is
+ * shared with another preview in any of them, so no classification gates it: the branch's own code runs inside it.
+ *
+ * - A gateway already deployed stays in its layout: no migration moves an object between namespaces.
+ * - A fresh preview takes the newest layout its build exports the class of (a branch cut before a class existed does
+ *   not), unless the switch (`vars.PREVIEW_SHARED_OBJECTS`) is "off".
+ */
+export function sharedObjectsPlan({ existing, bundle, off = false }) {
+  const exports = bundleExports(bundle);
+  const version = deployedObjects(existing);
+  if (version !== null) {
+    if (!exports.has(OBJECTS_VERSIONS[version].className)) {
+      throw new Error("This preview keeps its objects in one shared class that this build does not export. " +
+        "Merge main into the branch and push again. Its objects have been left intact.");
+    }
+    return version;
+  }
+  if (existing !== null || off) return null;
+  return ["v2", "v1"].find((candidate) => exports.has(OBJECTS_VERSIONS[candidate].className)) ?? null;
 }
 
 /**
@@ -125,15 +159,35 @@ export async function readRoute({ pull, head, repository, pr, env, read = settin
   return { existing, route: routeDeployment({ pull, head, repository, existing, host, trustedRevision, classify }) };
 }
 
+/** Whether GitHub's answer is this repository's own pull request `pr`, closed or merged. */
+export function closedPull({ pull, repository, pr }) {
+  return repository === REPO && Number.isInteger(pull?.number) && String(pull.number) === pr && pull.state === "closed" &&
+    pull.head?.repo?.full_name === repository && pull.base?.repo?.full_name === repository;
+}
+
 async function main(env) {
   const pull = JSON.parse(readFileSync(0, "utf8"));
   const { HEAD_SHA: head, GITHUB_REPOSITORY: repository, PR: pr } = env;
+  // The pull request closed before this run got here (SUPA-433): nothing is planned, the deploy steps after this skip,
+  // and the last step deletes its preview. Only this repository's own pull request, plainly closed, ends green.
+  // One that moved to a newer commit still fails below: a green run is a base for the next deploy's plan
+  // (scripts/deploy-plan.mjs), so a run that deployed nothing must not leave an open pull request's preview behind it.
+  if (closedPull({ pull, repository, pr })) {
+    appendFileSync(env.GITHUB_ENV, "PREVIEW_PR_CLOSED=true\n");
+    console.log("Pull request #" + pr + " closed before its preview deployed: nothing is deployed, and the last step deletes the preview.");
+    return;
+  }
   if (repository !== REPO || String(pull.number) !== pr ||
       previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
   // With no `Tex ref:` line the preview is Context alone: nothing is started in Supa-Media/tex or waited for.
   appendFileSync(env.GITHUB_ENV, "PREVIEW_TEX=" + (wantsTex(pull.body) ? "yes" : "no") + "\n");
   appendFileSync(env.GITHUB_ENV, "PLANNED_TEX_REF=" + texRef(pull.body) + "\n");
-  const { existing, route } = await readRoute({ pull, head, repository, pr, env });
+  const { existing, route: planned } = await readRoute({ pull, head, repository, pr, env });
+  let bundle = "";
+  try { bundle = readFileSync("apps/mcp/.preview-build/index.js", "utf8"); } catch { /* No staged gateway: a namespace each. */ }
+  const objects = sharedObjectsPlan({ existing, bundle, off: env.SHARED_OBJECTS_SWITCH === "off" });
+  // `v2` leaves the shared host nothing of the gateway's to hold, so a new preview does not use it.
+  const route = objects === "v2" ? { mode: "isolated", provision: false, reason: "Every class is in the preview's own one" } : planned;
   // A preview that got Tex from an earlier deploy keeps its Tex Worker, so its bindings still resolve.
   if (!wantsTex(pull.body) && await settings("context-agent-pr" + pr, env) === null) {
     const router = "infra/router/wrangler.preview.jsonc";
@@ -155,12 +209,16 @@ async function main(env) {
     if (config.split(marker).length !== 2) throw new Error("Missing preview variables section");
     writeFileSync(file, config.replace(marker, marker + 'POOL_AUTH = "v1"\n'));
   }
+  // Last, on whatever the pool left: the preview's own classes become one class of its own Worker.
+  if (objects) writeFileSync(file, sharedObjectsConfig(readFileSync(file, "utf8"), pr, objects));
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_SHARED_OBJECTS=" + (objects ?? "no") + "\n");
   appendFileSync(env.GITHUB_ENV, "PREVIEW_GATEWAY_POOL=" + (route.mode === "shared" ? "yes" : "no") + "\n");
   appendFileSync(env.GITHUB_ENV, "PREVIEW_SCOPED_AUTH=yes\n");
   // A transition must upload the new bindings even for an otherwise UI-only build.
   const converting = route.provision && existing.bindings.some(b => b.name === "PREVIEW_POOL");
   appendFileSync(env.GITHUB_ENV, "PREVIEW_FORCE_GATEWAY=" + (converting || !existing || gatewayNeedsTex({ body: pull.body, existing }) ? "yes" : "no") + "\n");
   console.log("Gateway namespace mode: " + route.mode + ". " + route.reason);
+  console.log("Gateway's own object classes: " + (objects ? "one class (" + OBJECTS_VERSIONS[objects].className + ")." : "one namespace each."));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main(process.env);

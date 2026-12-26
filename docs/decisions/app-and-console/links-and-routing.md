@@ -251,6 +251,14 @@ rooted stays rooted. Normalising would mean a move that reformats notes it was
 not asked to touch, in files the customer also opens in Obsidian and syncs to
 their own machine.
 
+One exception, because the path of a note at the top level is only its name: a
+link written `folder/note` to a note moved there becomes the bare name while no
+other note has it. When one does, a wikilink becomes `[[/note]]` and an inline
+link a relative path, `[x](../note.md)`, because a website reads `/note.md` as a
+page's address (`topLevelPath`, both engines, 2026-12-24, SUPA-375). Dropping it
+sends those links to the nearer note, and fails "a note linked from the root by
+folder, moved to the top level" in `linkParity.test.ts`.
+
 **A bare `[[overview]]` is rewritten only when exactly one note answers to that
 name.** Obsidian's shortest-path-wins rule is not implemented here and must not
 be guessed at: a link that still resolves the way it always did beats one this
@@ -574,8 +582,8 @@ hide-on-scroll, and it wants its own decision.
 
 ## Pressing a link to a note that isn't there makes it
 
-SUPA-341, 2026-12-24, behind `notes.editor-ux` (off until QA passes). A faded
-`[[Name]]` took the caret and nothing else.
+SUPA-341, 2026-12-24, on for everyone on the web (`notes.editor-ux-web`) and
+off in the iPhone app (`notes.editor-ux`). A faded `[[Name]]` took the caret and nothing else.
 
 - **The server decides, never the screen.** A link is faded because the folders
   loaded here hold no such name, and a phone loads almost none. The press reads
@@ -597,7 +605,7 @@ SUPA-341, 2026-12-24, behind `notes.editor-ux` (off until QA passes). A faded
 - **The phone's bridge message goes one way.** `missing-note` carries the name
   and has no reply: the answer is another note opening. The guest sends it only
   after the host's `links` said `makes`.
-- **The web can go first.** `notes.editor-ux-web` turns this and Highlight on in
+- **The web goes first.** `notes.editor-ux-web` turns this and Highlight on in
   the web build only, the desktop app included, and `useNoteUx.ts` is the one
   place the two flags are read. Nobody has tried a press and a hold on a real
   iPhone, so `notes.editor-ux` stays off until somebody has, and is not

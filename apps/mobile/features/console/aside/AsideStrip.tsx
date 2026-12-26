@@ -11,6 +11,7 @@ import { ASIDE_TABS, type AsideTab } from "./tabs";
 import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, type RailPageApp } from "./railApps";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute, type MailRoute } from "../mailPage/MailRouteContext";
+import { useOrgRoute } from "../orgPage/OrgRouteContext";
 import { useNewMail } from "../mailPage/useNewMail";
 import { NextUpCard, useNextUpCard } from "../../meetings/components/NextUpCard";
 import type { CalendarEvent } from "../../meetings/protocol";
@@ -27,6 +28,7 @@ const ICONS: Record<Exclude<AsideTab, "tex">, AccessoryGlyphName> = {
   area: "page",
   meetings: "calendar",
   vault: "key",
+  computers: "laptop",
 };
 /** The drawn rail's icon size: the file tree's folder icons' own. */
 const GLYPH = 18;
@@ -82,6 +84,7 @@ export function AsideStrip({
   const colors = useColors();
   const mapRoute = useMapRoute();
   const mailRoute = useMailRoute();
+  const orgRoute = useOrgRoute();
   const nextUp = useNextUpCard();
   const cardUp = onJoin !== null && nextUp !== null && !(open && showing === "meetings");
   // The full-page apps above the rule, each only where the console provides it.
@@ -117,6 +120,22 @@ export function AsideStrip({
       ) : null,
     // Mail, under the map, where the console provides its route (the owner's boards, 2026-11-25).
     mail: mailRoute !== undefined ? <MailButton key="mail" mailRoute={mailRoute} /> : null,
+    // The Organization app, under Mail (Seyi, 2026-12-25).
+    org:
+      orgRoute !== undefined ? (
+        <Pressable
+          key="org"
+          onPress={orgRoute.toggle}
+          accessibilityRole="button"
+          accessibilityLabel={orgRoute.open ? "Close the organization" : "Organization"}
+          accessibilityState={{ selected: orgRoute.open }}
+          aria-pressed={orgRoute.open}
+          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.button, orgRoute.open && styles.current, hovered && styles.hover]}
+          testID="aside-strip-org"
+        >
+          <AccessoryGlyph name="org" size={GLYPH} color={colors.accent} />
+        </Pressable>
+      ) : null,
   };
   return (
     <View style={[styles.strip, open && styles.stripBeside]} testID="aside-strip" {...STEPS_BACK}>

@@ -171,6 +171,30 @@ lets a misconfigured deployment share with nobody checking; "switched on with
 no model to ask, sharing is held" fails if it is reversed. Tests: `apps/mcp/test/agentEgressJudge.test.mjs`, sabotage record in its
 header.
 
+### A job on a person's own computer shares nothing and starts no routine (CTO, 2026-12-25)
+
+A job Tex runs on somebody's computer (`context_tex_machine_run`) could already not send, invite or mint a link. The
+same now holds for every call `privacy/widening.js` names (a visibility change, people named on a note, a share, the
+website, an image or logo fetched from an address, a move to another workspace), for joining a workspace, and for
+`manage area` with `run_routine`, `webhook`, `test_webhook`, `bind_bot` or `setup_bot`. So does what would outlast the
+job: starting a data source's sync (`data_sync` with `arm`) and Tex's dream (`dream_now`). A bot's binding is kept on the
+person's own connection, so it would outlast the job too. The refusal names what was stopped, says nothing changed,
+and gives the next step: the place in the app where there is one (Run now, Sync now, the Bots page), otherwise mail to Tex on the job's note, or its answer when
+it has none (a helper, or a chat's turn there, uses the same connection).
+
+**No words settle it, and the judge is not asked.** The judge reads what the person wrote. Words passed from a computer are
+the run's own report of them, which the gateway can't check. The refusal is the gateway's own, with `SHARING_JUDGE` on or off, and it covers
+the two cases other clients run unjudged (a note matching its team folder, and publishing a site that is already on).
+
+**Still allowed:** the job's own notes, making something more private, an ordinary write into another workspace the
+person belongs to (`elsewhereOnly`), and a request with a saved key (the owner, 2026-11-05), which the judge still
+reads. Other AI clients are unchanged.
+
+**What it costs.** A person who asks a job to share or publish does that step in the app. So does one whose own chat is
+answered on their computer, which is why no refusal says to ask Tex again. Code:
+`machineRunHolds` in `apps/mcp/src/tools/machineRun.js`, asked by `egressGate` and, for a move between two
+workspaces, before that move. Reversing it fails `apps/mcp/test/machineRunShares.test.mjs`.
+
 ### History: the gate as it was, 2026-10-09 to 2026-10-17
 
 Kept as the record of what was built and why; none of it holds now except

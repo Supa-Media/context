@@ -59,6 +59,8 @@ import { PENDING_MS, tradePendingInstall } from "../connect/shopifyInstall.js";
 
 /** How often each source runs. */
 export const SYNC_EVERY_MS = 60 * 60 * 1000;
+/** A source whose run never finished this many times in a row is passed over once, and tried again the next hour. */
+export const DEATHS_PASSED = 2;
 /** Arming a source run this recently answers its last run instead of fetching again. */
 export const RERUN_AFTER_MS = 60 * 1000;
 /** The most sources one workspace may arm, and the most right-now metrics it may keep: an hour's runs stay inside one alarm. */
@@ -110,7 +112,10 @@ function lastOf(source) {
   return { at, outcome, ...(typeof said === "string" ? { said } : {}), ...(Number.isFinite(rows) ? { rows } : {}) };
 }
 
-/** A run that came back ok is the last good sync: its time, and its row count where it has one. */
+/** Whether a run wrote its sheets: ok, or partial (a sheet that isn't made yet was skipped and named, the rest written). */
+const wroteSheets = (outcome) => outcome.outcome === "ok" || outcome.outcome === "partial";
+
+/** A run that wrote its sheets is the last good sync: its time, and its row count where it has one. */
 const goodSync = (at, outcome) => ({ at, ...(Number.isFinite(outcome.rows) ? { rows: outcome.rows } : {}) });
 
 /** A source's last good sync as its page reads it: `{at, rows?}`, or null. */
@@ -127,8 +132,8 @@ const rowsWords = (rows) => `${rows.toLocaleString("en-US")} ${rows === 1 ? "row
 const unstopped = (said) => said.replace(/\.$/, "");
 
 /**
- * One plain sentence saying where a source stands: never started, stopped, failed, last synced, or armed and not yet
- * run. `now` is accepted for future use. Words and numbers only.
+ * One plain sentence saying where a source stands: never started, stopped, failed, partly synced, last synced, or armed
+ * and not yet run. `now` is accepted for future use. Words and numbers only.
  */
 export function syncLine(source, now) {
   if (!source) return "Not syncing: this source hasn't been started. An owner or editor starts it from the Data page, or asks their AI to.";
@@ -143,9 +148,11 @@ export function syncLine(source, now) {
     const said = typeof last.said === "string" && last.said !== "" ? unstopped(last.said) : "the sync failed";
     return `Failed: ${said} (${whenOf(last.at)})${since}`;
   }
-  if (last?.outcome === "ok" && Number.isFinite(last.at)) {
+  if ((last?.outcome === "ok" || last?.outcome === "partial") && Number.isFinite(last.at)) {
     const rows = Number.isFinite(last.rows) ? last.rows : synced?.rows;
-    return `Last synced: ${whenOf(last.at)}${Number.isFinite(rows) ? ` · ${rowsWords(rows)}` : ""}`;
+    const when = `${whenOf(last.at)}${Number.isFinite(rows) ? ` · ${rowsWords(rows)}` : ""}`;
+    if (last.outcome === "ok") return `Last synced: ${when}`;
+    return `Partly synced: ${when}${typeof last.said === "string" && last.said !== "" ? ` · ${unstopped(last.said)}` : ""}`;
   }
   return Number.isFinite(source.armedAt)
     ? `Not synced yet: started ${whenOf(source.armedAt)}; the first sync runs within the hour`
@@ -246,7 +253,7 @@ export function dataSyncClass(deps = {}) {
       if (!recent) {
         const { gone: _gone, ...outcome } = await this.oneRun(() => this.runOne(workspaceId, source, now));
         source.last = { at: now, ...outcome };
-        if (outcome.outcome === "ok") source.synced = goodSync(now, outcome);
+        if (wroteSheets(outcome)) source.synced = goodSync(now, outcome);
         if (outcome.outcome === "stopped") source.stopped = true;
       }
       sources[noteId] = source;
@@ -331,7 +338,7 @@ export function dataSyncClass(deps = {}) {
       const source = { noteId, armedBy, armedAt: now, last: old?.last ?? null, ...(old?.synced ? { synced: old.synced } : {}), kind: "app", app, ...storeField(app, keeping) };
       const { gone: _gone, ...outcome } = await this.oneRun(() => this.runOne(workspaceId, source, now));
       source.last = { at: now, ...outcome };
-      if (outcome.outcome === "ok") source.synced = goodSync(now, outcome);
+      if (wroteSheets(outcome)) source.synced = goodSync(now, outcome);
       if (outcome.outcome === "stopped") source.stopped = true;
       sources[noteId] = source;
       await this.storage.put("sources", sources);
@@ -509,6 +516,8 @@ export function dataSyncClass(deps = {}) {
     async status({ noteIds }) {
       if (!Array.isArray(noteIds) || noteIds.length === 0 || noteIds.length > 50 || noteIds.some((id) => typeof id !== "string" || !NOTE_ID.test(id))) return { error: "bad_call" };
       const { sources } = await this.held();
+      // A schedule lost to runs that never finished (2026-12-24) starts again when anyone looks at a source.
+      if ((await this.storage.getAlarm()) === null) await this.serially(async () => this.ensureAlarm((await this.storage.get("sources")) ?? {}));
       return {
         sources: noteIds.map((noteId) => {
           const source = sources[noteId] ?? null;
@@ -590,7 +599,7 @@ export function dataSyncClass(deps = {}) {
       const workspaceId = (await this.storage.get("workspace")) ?? null;
       if (workspaceId === null) return;
       const now = this.now();
-      const { early, todo } = await this.serially(async () => {
+      const { deaths, todo } = await this.serially(async () => {
         const hourly = (await this.storage.get("hourly")) ?? null;
         // A run-soon alarm comes before the hourly time it displaced: it runs only the sources waiting for one.
         const early = hourly !== null && now < hourly;
@@ -606,12 +615,24 @@ export function dataSyncClass(deps = {}) {
           await this.storage.delete("hourly");
         }
         await this.storage.delete("soon");
-        return { early, todo: early ? soon : Object.keys(sources) };
+        // The next run is set before this one starts: one that never finishes (out of memory) sets nothing after itself.
+        await this.storage.setAlarm(early ? hourly : now + SYNC_EVERY_MS);
+        // A source whose last run never finished goes last, so the others still run.
+        const deaths = (await this.storage.get("deaths")) ?? {};
+        const todo = early ? soon : Object.keys(sources);
+        return { deaths, todo: [...todo.filter((noteId) => !deaths[noteId]), ...todo.filter((noteId) => deaths[noteId])] };
       });
       for (const noteId of todo) {
         const source = ((await this.storage.get("sources")) ?? {})[noteId];
         if (!source || source.stopped === true) continue;
-        const { gone, ...outcome } = await this.oneRun(() => this.runOne(workspaceId, source, now));
+        // Counted before it runs and forgotten once it ends, so a run that takes the object down with it is known. After
+        // two it is passed over this time: the platform tries a lost alarm again at once, and would lose it again.
+        const passed = (deaths[noteId] ?? 0) >= DEATHS_PASSED;
+        if (passed) console.error(JSON.stringify({ event: "data_sync_run_passed_over", workspaceId, kind: kindOf(source) }));
+        else await this.storage.put("deaths", { ...deaths, [noteId]: (deaths[noteId] ?? 0) + 1 });
+        const { gone, ...outcome } = passed ? { outcome: "failed", said: "The sync stopped before it could finish; it will try again within the hour." } : await this.oneRun(() => this.runOne(workspaceId, source, now));
+        delete deaths[noteId];
+        await this.storage.put("deaths", deaths);
         await this.serially(async () => {
           const sources = (await this.storage.get("sources")) ?? {};
           const fresh = sources[noteId];
@@ -619,7 +640,7 @@ export function dataSyncClass(deps = {}) {
           if (!fresh || fresh.stopped === true || kindOf(fresh) !== kindOf(source)) return;
           // Its about.md is gone: nobody can ask its page about it again, so nothing is kept.
           if (gone === true) delete sources[noteId];
-          else sources[noteId] = { ...fresh, last: { at: now, ...outcome }, ...(outcome.outcome === "ok" ? { synced: goodSync(now, outcome) } : {}), ...(outcome.outcome === "stopped" ? { stopped: true } : {}) };
+          else sources[noteId] = { ...fresh, last: { at: now, ...outcome }, ...(wroteSheets(outcome) ? { synced: goodSync(now, outcome) } : {}), ...(outcome.outcome === "stopped" ? { stopped: true } : {}) };
           await this.storage.put("sources", sources);
         });
       }

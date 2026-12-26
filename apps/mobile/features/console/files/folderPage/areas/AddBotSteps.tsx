@@ -3,15 +3,17 @@
  * from the same pieces as the Setup rows (`RunParts.tsx`).
  */
 
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { BILLING_LABEL, HARNESSES, HARNESS_LABEL, MODELS, PLANS, dollars, modelOf, tokenWords, type Harness, type Plan, type RunsOn } from "@context/shared/src/botRunner.cjs";
+import { anyComputerAllows, COMPUTER_NOTE } from "./botComputers";
 import { ClaudeConnect } from "./ClaudeConnect";
 import { Note, OptionRows, Ways } from "./RunParts";
-import { ADD_STEPS, CLOUD_ONLY_WORDS, BILLING_META, PLAN_SHORT, SUMMARY_KEY, billingsFor, cloudAllowed, priceWords, summaryOf, type AddDraft, type AddStep } from "./runSetup";
+import { computerAllowed, runsOnNote, ADD_STEPS, CLOUD_ONLY_WORDS, BILLING_META, PLAN_SHORT, SUMMARY_KEY, billingsFor, cloudAllowed, priceWords, summaryOf, type AddDraft, type AddStep } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
 export interface StepProps {
@@ -34,6 +36,17 @@ export function tokensPerDay(limit: number, model: string): string {
 
 export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps) {
   const styles = useThemedStyles(makeStyles);
+  // "A computer" is offered only to someone with a computer that takes their bots; until that is known the step is as it was.
+  const [lent, setLent] = useState(false);
+  const readComputers = io.computers;
+  useEffect(() => {
+    if (step !== "host" || readComputers === undefined) return;
+    let live = true;
+    void readComputers().then((computers) => live && setLent(anyComputerAllows(computers)), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [step, readComputers]);
   if (step === "name") {
     return (
       <>
@@ -99,9 +112,10 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
   if (step === "host") {
     return (
       <>
-        <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(d.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={d.runsOn} onPick={(runsOn) => put({ runsOn })} testID="add-bot-runs-on" />
+        <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(d.harness) }, { id: "self-hosted", label: "Self-hosted" }, ...((lent && computerAllowed(d.harness)) || d.runsOn === "computer" ? [{ id: "computer" as const, label: "A computer" }] : [])]} value={d.runsOn} onPick={(runsOn) => put({ runsOn })} testID="add-bot-runs-on" />
         {!cloudAllowed(d.harness) ? <Note>{CLOUD_ONLY_WORDS}</Note> : null}
-        <Note>{d.runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : "Runs on your own machine with the runner. You copy its setup prompt next."}</Note>
+        <Note>{runsOnNote(d.runsOn, true)}</Note>
+        {d.runsOn === "computer" ? <Note testID="add-bot-computer-note">{COMPUTER_NOTE}</Note> : null}
       </>
     );
   }
@@ -119,7 +133,7 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
           </View>
         ))}
       </View>
-      <Note>{d.runsOn === "cloudflare" ? "Nothing runs until it has mail." : "Nothing is created until its first check-in."}</Note>
+      <Note>{d.runsOn === "self-hosted" ? "Nothing is created until its first check-in." : "Nothing runs until it has mail."}</Note>
     </>
   );
 }

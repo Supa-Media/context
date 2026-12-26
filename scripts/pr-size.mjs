@@ -122,10 +122,26 @@ function selfTest() {
     ["a screen trips 1", of("apps/mobile/features/projects/ProjectRow.tsx", test).includes(1)],
     ["sign-in trips 2", of("apps/mcp/src/oauth.js", test).includes(2)],
     ["who can see what trips 2", of("apps/mcp/src/privacy/engine.js", test).includes(2)],
+    ...["grepHere", "listing", "manifest", "serve", "serveBotCheckIn", "serveComments"].map((name) => [
+      `${name}.js, which applies who can see a note, trips 2`,
+      of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",
+    ]),
     ["the file that starts bot runs trips 2", of("infra/bot-runner/src/runner.js", test).includes(2)],
     ["whose bot a card is trips 2", of("apps/mcp/src/botRunner/cards.js", test).includes(2)],
     ["a workflow trips 2", of(".github/workflows/ci.yml").includes(2)],
     ["the control plane trips 2", of("apps/convex/functions/grants.ts", test).includes(2)],
+    ...[
+      "asks/personWake", "chatRules", "commentReach", "mailRows/live", "moveWrites", "parsedRules",
+      "pushBehind", "setupRules", "shareTokens", "treeHead", "treeSockets", "treeWrites",
+    ].map((name) => [
+      `${name}.js, which decides or changes who can see something, trips 2`,
+      of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",
+    ]),
+    ...["call", "operations", "tools"].map((name) => [
+      `${name}.js, which decides what ChatGPT may do and which secrets it may ask for, trips 2`,
+      of(`apps/mcp/src/mcp/chatgpt/${name}.js`, test).join() === "2",
+    ]),
+    ["ChatGPT's wording alone is an S", laneOf(of("apps/mcp/src/mcp/chatgpt/names.js", test)) === "S"],
     ["a schema trips 3", of("apps/convex/schema.ts", test).includes(3)],
     ["a new table trips 3", trippedItems([{ path: helper, lines: 2, text: "+  sql.exec(`CREATE TABLE x (id)`)" }, { path: test, lines: 1 }]).join() === "3"],
     ["a dependency trips 4", of("pnpm-lock.yaml").includes(4)],

@@ -5,7 +5,7 @@
  *
  *   node scripts/workspace-store-worker.mjs config  <gateway wrangler.toml> <env|production>
  *   node scripts/workspace-store-worker.mjs gateway <gateway wrangler.toml> <env|production>
- *   node scripts/workspace-store-worker.mjs deploy  <env|production> [SECRET ...]
+ *   node scripts/workspace-store-worker.mjs deploy  <env|production> [--before-gateway] [SECRET ...]
  *   node scripts/workspace-store-worker.mjs email   <email wrangler.jsonc> <env|production>
  *
  * `config` writes infra/workspace-store/wrangler.generated.json from the gateway's config: the same compatibility
@@ -20,6 +20,13 @@
  * `deploy` builds the Worker without uploading it, and hashes the bundle, the generated config and the secrets'
  * values into one tag. When the live version already carries that tag it deploys nothing, so the objects are not
  * restarted; otherwise it deploys once, with its secrets on the same version (`--secrets-file`), and the new tag.
+ * With `--before-gateway` it leaves out a binding to a gateway class the live gateway does not have yet: Cloudflare
+ * refuses it (code 10061), and this Worker deploys first, so a new class stopped every deploy (context#1780,
+ * 2026-12-24). The workflow deploys again without the flag once the gateway is out, which adds the binding, and
+ * deploys nothing when none was left out.
+ * In production `deploy` first deploys the receiver of the objects' call records (infra/workspace-store/heavy-calls),
+ * because Cloudflare refuses a config that names a receiver which does not exist. It holds nothing, so it goes out on
+ * every run and restarts no object. If it fails, the deploy warns and goes on with the receiver already live.
  * Only the tag is printed, never a value. Each SECRET is read from the environment, as in scripts/worker-secrets.mjs.
  *
  * The switch (GitHub environment variable `WORKSPACE_STORE_WORKER`, off unless "on"): while off the deploy
@@ -35,13 +42,25 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { listNamespaces, missingFrom } from "./wait-durable-object-home.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const STORE_DIR = join(ROOT, "infra/workspace-store");
 export const GENERATED = "wrangler.generated.json";
+/** What `deploy --before-gateway` uploads when it leaves a binding out; removed after the deploy. */
+const BEFORE_GATEWAY = "wrangler.before-gateway.json";
 export const CLASS_NAME = "WorkspaceStore";
 export const BINDING = "WORKSPACE_STORE";
+/**
+ * How the objects reach the gateway's `TexBotGate` (apps/mcp/src/index.js, SUPA-367). Inside the gateway they find it on
+ * `ctx.exports`; here nothing exports it, and without this binding no message to a bot on Tex's system reaches Tex.
+ */
+export const GATE_BINDING = "TEX_BOT_GATE";
 /** The first and only migration of this Worker: taking the class, with its data, from the gateway. */
 export const TRANSFER_TAG = "v1-workspace-store-transfer";
+/** The Worker that logs the objects' heavy calls, from Cloudflare's record of each (heavy-calls/index.js). */
+export const RECEIVER = "context-heavy-calls";
+const RECEIVER_CONFIG = "heavy-calls/wrangler.toml";
 
 /** This Worker's script name for a gateway script name: `context-mcp` → `context-workspace-store`. */
 export function storeName(gatewayName) {
@@ -79,13 +98,15 @@ export function storeConfig(gateway) {
     migrations: [
       { tag: TRANSFER_TAG, transferred_classes: [{ from: CLASS_NAME, from_script: gateway.name, to: CLASS_NAME }] },
     ],
-    services: gateway.services ?? [],
+    services: [...(gateway.services ?? []), { binding: GATE_BINDING, service: gateway.name, entrypoint: "TexBotGate" }],
     analytics_engine_datasets: gateway.analytics_engine_datasets ?? [],
   };
   for (const key of ["ai", "images", "version_metadata", "browser"]) if (gateway[key]) config[key] = gateway[key];
   for (const key of ["vectorize", "r2_buckets", "d1_databases", "kv_namespaces", "hyperdrive", "secrets_store_secrets", "ratelimits", "worker_loaders"]) {
     if (Array.isArray(gateway[key]) && gateway[key].length > 0) config[key] = gateway[key];
   }
+  // Production's objects only: staging's and a preview's calls are nobody's to read.
+  if (name === storeName("context-mcp")) config.tail_consumers = [{ service: RECEIVER }];
   if (gateway.queues?.producers?.length) config.queues = { producers: gateway.queues.producers };
   for (const key of Object.keys(config)) if (config[key] === undefined) delete config[key];
   return config;
@@ -152,6 +173,22 @@ export function emailJsonc(jsonc, env, gatewayName, scriptName) {
 /** The gateway's script name in `env` ("production" = top level), as the email Worker's config names it. */
 export function gatewayName(env) {
   return env === "production" ? "context-mcp" : `context-mcp-${env}`;
+}
+
+/**
+ * The config without its bindings to classes `gateway` does not hold yet, and those classes' names. A class missing
+ * from any other Worker stays in, so Cloudflare still refuses it by name. A list that shows the gateway holding
+ * nothing at all was not a good read of a live gateway, so it stops the deploy instead of dropping every binding.
+ */
+export function withoutNewClasses(config, namespaces, gateway) {
+  const bound = config.durable_objects.bindings;
+  const wanted = bound.filter((binding) => binding.script_name === gateway).map((binding) => ({ className: binding.class_name, scriptName: gateway }));
+  if (wanted.length > 0 && !namespaces.some((namespace) => namespace.script === gateway)) {
+    throw new Error(`the account's class list shows none for ${gateway}, so what it holds is not known; nothing deployed`);
+  }
+  const leftOut = new Set(missingFrom(namespaces, wanted).map((entry) => entry.className));
+  const bindings = bound.filter((binding) => binding.script_name !== gateway || !leftOut.has(binding.class_name));
+  return { config: { ...config, durable_objects: { ...config.durable_objects, bindings } }, leftOut: [...leftOut] };
 }
 
 function listFiles(dir) {
@@ -227,6 +264,20 @@ function secretsFrom(specs, env) {
   return secrets;
 }
 
+/**
+ * Puts the receiver out. It only logs, so a failure here is a warning and never stops a production deploy; if the
+ * receiver has never been deployed, Cloudflare refuses the objects' config that names it, in the next step.
+ */
+export function deployReceiver(run = execFileSync) {
+  try {
+    run("pnpm", ["exec", "wrangler", "deploy", "--config", RECEIVER_CONFIG], { cwd: STORE_DIR, stdio: "inherit" });
+    return true;
+  } catch (error) {
+    console.log(`::warning::${RECEIVER} was not deployed (exit ${error?.status ?? "unknown"}); going on with the one already live.`);
+    return false;
+  }
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "config") {
@@ -253,15 +304,28 @@ async function main() {
     return;
   }
   if (command === "deploy") {
-    const [env, ...specs] = args;
-    const configPath = join(STORE_DIR, GENERATED);
-    const config = JSON.parse(readFileSync(configPath, "utf8"));
+    const [env, ...rest] = args;
+    const beforeGateway = rest.includes("--before-gateway");
+    const specs = rest.filter((arg) => arg !== "--before-gateway");
+    let file = GENERATED;
+    let config = JSON.parse(readFileSync(join(STORE_DIR, GENERATED), "utf8"));
+    if (beforeGateway) {
+      const namespaces = await listNamespaces({ token: process.env.CLOUDFLARE_API_TOKEN, account: process.env.CLOUDFLARE_ACCOUNT_ID });
+      const ready = withoutNewClasses(config, namespaces, gatewayName(env));
+      if (ready.leftOut.length > 0) {
+        console.log(`${gatewayName(env)} does not have ${ready.leftOut.join(", ")} yet: left out until the gateway is deployed.`);
+        config = ready.config;
+        file = BEFORE_GATEWAY;
+        writeFileSync(join(STORE_DIR, file), `${JSON.stringify(config, null, 2)}\n`);
+      }
+    }
     const secrets = secretsFrom(specs, process.env);
+    if (config.tail_consumers) deployReceiver();
     const outdir = mkdtempSync(join(tmpdir(), "workspace-store-"));
     const secretsFile = join(outdir, "secrets.json");
     try {
       const bundle = join(outdir, "bundle");
-      execFileSync("pnpm", ["exec", "wrangler", "deploy", "--config", GENERATED, "--dry-run", "--outdir", bundle], { cwd: STORE_DIR, stdio: ["ignore", "ignore", "inherit"] });
+      execFileSync("pnpm", ["exec", "wrangler", "deploy", "--config", file, "--dry-run", "--outdir", bundle], { cwd: STORE_DIR, stdio: ["ignore", "ignore", "inherit"] });
       const files = bundledFiles(listFiles(bundle)).map((path) => [path, readFileSync(join(bundle, path))]);
       const tag = deployTag({ files, config, secrets });
       const live = await liveTag({ token: process.env.CLOUDFLARE_API_TOKEN, account: process.env.CLOUDFLARE_ACCOUNT_ID, script: config.name });
@@ -271,13 +335,14 @@ async function main() {
       }
       console.log(`${config.name}: live ${live ?? "none"}, this commit ${tag}; deploying (${env}).`);
       writeFileSync(secretsFile, JSON.stringify(secrets), { mode: 0o600 });
-      execFileSync("pnpm", ["exec", "wrangler", "deploy", "--config", GENERATED, "--secrets-file", secretsFile, "--tag", tag, "--message", `${process.env.GITHUB_SHA ?? "local"}`], { cwd: STORE_DIR, stdio: "inherit" });
+      execFileSync("pnpm", ["exec", "wrangler", "deploy", "--config", file, "--secrets-file", secretsFile, "--tag", tag, "--message", `${process.env.GITHUB_SHA ?? "local"}`], { cwd: STORE_DIR, stdio: "inherit" });
     } finally {
       rmSync(outdir, { recursive: true, force: true });
+      rmSync(join(STORE_DIR, BEFORE_GATEWAY), { force: true });
     }
     return;
   }
-  console.error("usage: workspace-store-worker.mjs config|gateway <wrangler.toml> <env|production> | email <wrangler.jsonc> <env|production> | deploy <env|production> [SECRET ...]");
+  console.error("usage: workspace-store-worker.mjs config|gateway <wrangler.toml> <env|production> | email <wrangler.jsonc> <env|production> | deploy <env|production> [--before-gateway] [SECRET ...]");
   process.exit(2);
 }
 

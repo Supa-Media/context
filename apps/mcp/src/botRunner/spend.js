@@ -1,0 +1,77 @@
+/**
+ * A bot's own run on Tex, counted against its card's `daily_limit` (SUPA-367; the rows are `workspaceStore/botSpend.js`).
+ * The box counts its runs itself; a run on Tex spends through this gateway, so the gateway counts it, before and after
+ * each model call. The prices and weights are the box's (`infra/bot-runner/src/ledger.js` `usageCost`).
+ */
+
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { sha256Hex } from "../controlPlane/client.js";
+import { objectReader } from "../store/objectLookup.js";
+import { workspaceClient } from "../workspaceStore/api.js";
+import { speakersOf } from "../tools/notes/botCards.js";
+import { asPerson, botOfRun } from "./texBotCard.js";
+
+const { modelOf } = botRunner;
+/** What a model with no list price is counted at, so it is never free. */
+const UNLISTED = modelOf("claude-opus-5-6");
+const count = (value) => (Number.isFinite(value) && value > 0 ? value : 0);
+
+/** Millionths of a dollar at list price. `usage` is `{input, output, cacheRead, cacheWrite}` in tokens. */
+export function spendMicroUsd(model, usage) {
+  const id = String(model ?? "").replace(/^anthropic\//, "").replace(/-\d{8}$/, "");
+  const price = modelOf(id) ?? UNLISTED;
+  const tokensIn = count(usage?.input) + 1.25 * count(usage?.cacheWrite) + 0.1 * count(usage?.cacheRead);
+  return Math.ceil(tokensIn * price.inPerM + count(usage?.output) * price.outPerM);
+}
+
+/**
+ * The running bot's own count: `check()` → `{over, until}`, `add(model, usage)` → nothing. Each throws when it couldn't
+ * be read or written, or the bot is not its person's any more, and the caller then runs or hands back nothing.
+ */
+export function botSpendOf(store, session) {
+  const bot = botOfRun(session);
+  const ask = async (op, fields = {}) => {
+    const reader = bot === null ? null : objectReader(store?.objectReading ?? {});
+    if (reader === null || reader.judged.audience !== "member" || typeof reader.client.botSpend?.[op] !== "function") throw new Error("no count here");
+    const answer = await reader.client.botSpend[op]({ ...fields, ...reader.judged, bot, handles: speakersOf(await asPerson(store, session, bot)) });
+    if (reader.settledBehind(answer) || answer?.served !== true || typeof answer.bot !== "string") throw new Error("not counted");
+    return answer;
+  };
+  return {
+    async check() {
+      const { over, until } = await ask("check", { run: await sha256Hex(String(session?.accessToken ?? "")) });
+      return { over: over === true, until };
+    },
+    async add(model, usage) {
+      await ask("add", { microUsd: spendMicroUsd(model, usage) });
+    },
+  };
+}
+
+/**
+ * The same count for the gateway's own use, where there is no session: what a helper spent in the bot's box, which its
+ * runner reports. The caller has already matched `owner` and `bot` to the run it is about; nothing here comes from a
+ * person's or a model's call. `own` says so: with no person to name, a workspace that keeps its own members would
+ * otherwise judge the call as nobody's and count nothing.
+ */
+async function askHere(env, workspaceId, op, { owner, bot, ...fields }) {
+  const client = workspaceClient(env, workspaceId);
+  const handle = String(owner ?? "").replace(/^@/, "");
+  if (client === null || handle === "") throw new Error("no count here");
+  const answer = await client.botSpend[op]({ ...fields, own: true, scope: "private", groups: [], audience: "member", bot, handles: [`@${handle}`] });
+  if (answer?.served !== true || typeof answer.bot !== "string") throw new Error("not counted");
+  return answer;
+}
+
+/** `{usd, limitUsd, over, until}` for `owner`'s `bot` today. Throws when it can't be read: never nothing spent. */
+export async function botSpentHere(env, workspaceId, { owner, bot }) {
+  const { usd, limitUsd, over, until } = await askHere(env, workspaceId, "check", { owner, bot });
+  return { usd, limitUsd, over, until };
+}
+
+/** Counts `usd` on the bot alone, never its person's allowance. `key` names the report: sent twice, it counts once. */
+export async function countBotSpend(env, workspaceId, { owner, bot, usd, key }) {
+  if (!(Number.isFinite(usd) && usd >= 0) || typeof key !== "string" || key === "") throw new Error("not a spend");
+  const counted = await askHere(env, workspaceId, "add", { owner, bot, microUsd: Math.ceil(usd * 1e6), key });
+  return { usd: counted.usd };
+}

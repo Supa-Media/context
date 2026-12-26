@@ -72,15 +72,22 @@ const parse = (row) => {
   }
 };
 
+/** What is wrong with a search before anything is looked at, or null. The person's Mac is asked under the same rule. */
+export function searchRefusal({ query = null, withWho = null, since = null, before = null }) {
+  if (query !== null && ftsQueryOf(query) === null) return "query has no words to look for.";
+  if (query === null && !withWho && !Number.isFinite(since) && !Number.isFinite(before)) return "say what to look for, who it was with, or since when.";
+  return null;
+}
+
 /** Texts matching words, newest first, optionally only with someone and within dates. */
 export async function searchTexts(client, { query = null, withWho = null, since = null, before = null, limit = 20 } = {}) {
+  const refused = searchRefusal({ query, withWho, since, before });
+  if (refused !== null) return { refused };
   const named = {};
   const match = query === null ? null : ftsQueryOf(query);
-  if (query !== null && match === null) return { refused: "query has no words to look for." };
   if (match !== null) named.Q = match;
   const where = filters({ withWho, since, before }, named);
   if (match !== null) where.unshift("r.key IN (SELECT key FROM texts_fts WHERE texts_fts MATCH ?Q)");
-  if (where.length === 0) return { refused: "say what to look for, who it was with, or since when." };
   named.L = Math.min(Math.max(1, limit), TEXTS_MOST);
   const [sql, params] = bind(
     `SELECT r.body FROM texts_records AS r WHERE r.kind = 'message' AND ${where.join(" AND ")} ORDER BY r.at DESC LIMIT ?L`,

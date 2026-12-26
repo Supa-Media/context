@@ -1,0 +1,127 @@
+# A red main comes out fast (Seyi, 2026-12-24; docs/decisions/testing/ci-pipelines.md,
+# "One check before a merge").
+#
+# A pull request waits only for Merge check, so a merge can break a suite that runs
+# only on main (full-checks.yml), and nothing deploys until main is green again.
+# After a failed full run on main, scripts/revert-red-main.mjs finds the merges
+# between the last green run and the first red one. One merge: it opens that
+# merge's revert as a DRAFT pull request, on its own branch (`revert-main-<sha>`).
+# Several: it opens nothing, and this run's summary lists them with the command that
+# reverts one:
+#
+#   gh workflow run revert-red-main.yml --ref main -f target=<#PR or merge commit>
+#
+# It never merges and never pushes to main. Marking the draft ready is the press
+# that undoes the merge: the auto-merge sweep then merges it on a green Merge check.
+#
+# It holds GH_ADMIN_TOKEN, because a pull request opened with GITHUB_TOKEN starts no
+# checks and could never merge. So it never runs branch code
+# (packages/sandbox/src/trust.mjs): workflow_run runs main's copy of this file, a
+# dispatch on any ref but main does nothing, and the checkout is main's, with no
+# credential kept. The script hands git the token in git's own environment only.
+#
+# Two more jobs mail the bots that must act (scripts/red-main-mail.mjs, docs/decisions/testing/red-main-mail.md): one
+# at once, to the bots that merged the suspects, and one 30 minutes later, to the DevOps lead, if main is still red.
+# They hold no secret. `id-token: write` is theirs alone and opens one gateway address, which takes only this file on
+# main; the revert job, which holds the admin token, never has it. To turn the mail off with no merge, put `mail: off`
+# in the workspace note that docs page names. To try it without breaking main, name a failed full run on a branch:
+#
+#   gh workflow run revert-red-main.yml --ref main -f drill=<run id>
+name: Revert a red main
+
+on:
+  workflow_run:
+    workflows: ["Full checks"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Merge to revert: #PR or commit. Empty: read main's latest full run."
+        required: false
+        default: ""
+      drill:
+        description: "Test the two mails: the id of a failed full run on a branch. Reverts nothing."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  revert:
+    name: Open the revert of the merge that turned main red
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.drill == '') || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
+    runs-on: ubuntu-latest
+    # One automatic revert at a time. One asked for by hand has its own group, so it never queues behind an automatic run
+    # that is waiting out GitHub's hourly limit. The group is this job's, not the workflow's, so the 30-minute mail
+    # job never holds the next revert back.
+    concurrency:
+      group: revert-red-main-${{ inputs.target || 'auto' }}
+      cancel-in-progress: false
+    # Longer than RATE_LIMIT_WAIT_MS in the script: the token's limit resets hourly, and a run cut short opens nothing.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Open the revert, or list the suspects
+        env:
+          GH_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
+          TARGET: ${{ inputs.target }}
+        run: node scripts/revert-red-main.mjs
+
+  mail:
+    name: Mail the bots that merged since the last green run
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.drill != '') || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Send the first mail
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTICE: red
+          DRILL: ${{ inputs.drill }}
+        run: node scripts/red-main-mail.mjs
+
+  mail-if-still-red:
+    name: Mail the DevOps lead if main is still red after 30 minutes
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.drill != '') || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Wait, read main again, send the reminder
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTICE: still-red
+          DRILL: ${{ inputs.drill }}
+        run: node scripts/red-main-mail.mjs

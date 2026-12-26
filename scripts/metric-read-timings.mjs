@@ -53,11 +53,17 @@ export function startOf(event) {
 /** How many reads started and never finished. One still running as the stretch ends counts too. */
 export const unfinished = (starts, lines) => Math.max(0, starts.length - lines.length);
 
-/** The most starts followed up one by one. */
+/** The most reads followed up one by one: the unfinished, then the slowest. */
 const FOLLOWED = 10;
+
+/** The reads to follow, `[{ at, id }]`, given each request's start and `took`, its milliseconds by request id. */
+export function toFollow(requests, took) {
+  const slow = ({ id }) => took.get(id) ?? Infinity;
+  return [...requests].sort((a, b) => (slow(a) === slow(b) ? b.at - a.at : slow(b) > slow(a) ? 1 : -1)).slice(0, FOLLOWED);
+}
 const AROUND = 2 * 60_000;
 /** The step names `metricsRoute.js` logs; any other word is dropped unread. */
-export const STEPS = Object.freeze(["session", "props", "inputs", "sheet", "worked"]);
+export const STEPS = Object.freeze(["session", "props", "inputs", "found", "room", "sheet", "worked"]);
 /** How Cloudflare names a request's end. */
 const OUTCOMES = Object.freeze(["ok", "success", "exception", "scriptThrewException", "exceededCpu", "exceededMemory", "exceededResources", "exceededWallTime", "canceled", "clientDisconnected", "responseStreamDisconnected", "internalError", "loadShed", "unknown"]);
 /** Cloudflare's own words for a request it stopped, looked for in a line's message and printed as the name beside them. */
@@ -144,7 +150,16 @@ export function metricTable(lines, { from, to }) {
 async function main(env) {
   const stretch = windowOf(env.FROM, Number(env.MINUTES));
   const keys = { ...stretch, accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN };
-  const { lines, whole } = await readLines({ ...keys, event: "metric_readings", read: metricLineOf });
+  const took = new Map();
+  const { lines, whole } = await readLines({
+    ...keys,
+    event: "metric_readings",
+    read: (event) => {
+      const line = metricLineOf(event);
+      if (line !== null) took.set(event.$metadata?.requestId, line.ms);
+      return line;
+    },
+  });
   const requests = [];
   const starts = await readLines({
     ...keys,
@@ -155,11 +170,11 @@ async function main(env) {
       return at;
     },
   });
-  const ends = await Promise.all(requests.slice(-FOLLOWED).map(async ({ at, id }) => {
+  const ends = await Promise.all(toFollow(requests, took).map(async ({ at, id }) => {
     const near = { ...keys, from: at - AROUND, to: Math.min(Date.now(), at + AROUND) };
     const [own, all] = await Promise.all([id ? readLines({ ...near, key: "$metadata.requestId", event: id, read: followedOf }) : { lines: [] }, endings({ ...near, from: at - 1_000, token: env.CLOUDFLARE_ANALYTICS_TOKEN || keys.token })]);
     const around = all === null ? "not said" : Object.entries(all).map(([status, n]) => `${status} ${n}`).join(", ") || "none";
-    return `- ${new Date(at).toISOString().slice(11, 19)}: ${followedText(own.lines)}. The gateway's requests in the next two minutes: ${around}.`;
+    return `- ${new Date(at).toISOString().slice(11, 19)}, ${took.has(id) ? `took ${took.get(id)} ms` : "never finished"}: ${followedText(own.lines)}. The gateway's requests in the next two minutes: ${around}.`;
   }));
   const out = `### The Areas page's metrics at the gateway${whole && starts.whole ? "" : " (cut short: too many lines)"}\n\n${metricTable(lines, stretch)}\n\nStarted: ${starts.lines.length}. Started and never finished: ${unfinished(starts.lines, lines)}.\n\n${ends.join("\n")}\n`;
   console.log(out);

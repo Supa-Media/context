@@ -2,38 +2,54 @@
 /**
  * Scores the bot runner out of 100 on simulated days. Free: no model, network or container is used.
  *
- *   pnpm sim                       20 random days, and every named scenario
+ *   pnpm sim                       a week of random days, bots on around the clock, and every named scenario
  *   pnpm sim --seed 7              one day again, exactly as it was, with every gap
  *   pnpm sim --scenario after-main one known failure on its own
  *   pnpm sim --days 100            more days, for a steadier score
+ *   pnpm sim --backlog list.json   days whose work is a list of open projects (`backlog.mjs`), as bots pick it up today
+ *   pnpm sim --backlog list.json --rule pull  the same, with a bot that has a free helper taking the next project
+ *   pnpm sim --backlog list.json --rule assign  the same, with the project's owner giving it out
  *   pnpm sim --against ../main     the same days on another checkout too, side by side
  *   pnpm sim --var RELIABLE_ASKS=0  with one of the runner's own settings changed
  *   pnpm sim --card coordinator=on with one line changed on every bot's card
+ *   pnpm sim --starts 0.2          bots that start helpers for only a fifth of their work by themselves
+ *   pnpm sim --projects 12         each builder also holds 12 projects, one change after another
+ *   pnpm sim --related 30          each builder also gets 30 small asks about 6 projects, and a new helper reads in first
+ *   pnpm sim --orchestrator <file> an orchestrator outside the box, beside the box coordinator
  *   pnpm sim --seed 7 --trace      what the runner and its work command did, minute by minute
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { guessedWords, listDay } from "./backlog.mjs";
 import { stopwatch } from "./clock.mjs";
 import { SCENARIOS, namedDay, randomDay } from "./days.mjs";
 import { assumptionsOf, breakdownOf } from "./money.mjs";
+import { orchestratorOf } from "./orchestrated.mjs";
 import { PARTS, scoreOf } from "./score.mjs";
+import { verdictOf, verdictWords } from "./verdict.mjs";
 import { loadCode } from "./world.mjs";
 
 
 const { values: options } = parseArgs({
   options: {
-    seed: { type: "string" }, days: { type: "string", default: "20" }, hours: { type: "string", default: "8" }, scenario: { type: "string" },
+    seed: { type: "string" }, days: { type: "string", default: "7" }, backlog: { type: "string" }, rule: { type: "string" }, hours: { type: "string", default: "24" }, scenario: { type: "string" },
     repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true }, card: { type: "string", multiple: true },
+    starts: { type: "string" }, projects: { type: "string", default: "0" }, related: { type: "string", default: "0" }, "read-in": { type: "string", default: "3" },
     calm: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
+    // `alone` is this command's own, for the processes it shares its days out to: no other side to compare with.
+    orchestrator: { type: "string" }, alone: { type: "boolean" },
   },
 });
 
 /** Runner settings to try, as `--var HUMAN_REPLY_SLOT=0`; the box and gateway have none of their own. */
 const pairs = (list = []) => Object.fromEntries(list.map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
 const [switches, cardFields] = [pairs(options.var), pairs(options.card)];
+// Only a coordinator's turn chooses what to start.
+if (options.starts !== undefined || Number(options.related) > 0) cardFields.coordinator ??= "on";
 
 const mean = (list) => list.reduce((sum, each) => sum + each, 0) / Math.max(1, list.length);
 const clockOf = (minute) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`;
@@ -50,15 +66,22 @@ function traced(world) {
   return world;
 }
 
+/** What plays the bots on this side: the file given, or null for the runner. */
+const orchestratorFile = options.orchestrator ? resolvePath(options.orchestrator) : null;
+let orchestrator = null;
+
+const backlog = options.backlog ? JSON.parse(readFileSync(resolvePath(options.backlog), "utf8")) : null;
+
 async function play(code, { name, seed }) {
-  const shared = { seed, switches, cardFields };
-  const { world, minutes } = name ? namedDay(code, name, shared) : randomDay(code, { ...shared, hours: Number(options.hours), trouble: options.calm !== true });
+  const shared = { seed, switches, cardFields, orchestrator, ...(options.starts === undefined ? {} : { starts: Number(options.starts) }) };
+  const day = { ...shared, hours: Number(options.hours), projects: Number(options.projects), related: Number(options.related), readIn: Number(options.related) > 0 ? Number(options["read-in"]) : 0, trouble: options.calm !== true };
+  const { world, minutes } = name ? namedDay(code, name, shared) : backlog ? listDay(code, backlog, { ...day, rule: options.rule }) : randomDay(code, day);
   await traced(world).run(minutes);
   return scoreOf(world);
 }
 
 /** This command again in a process of its own, for its JSON. */
-const passed = ["hours", "calm"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
+const passed = ["hours", "backlog", "rule", "starts", "projects", "related", "read-in", "calm"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
 const another = (args) => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, ["--no-warnings", fileURLToPath(import.meta.url), "--json", ...passed, ...args], { stdio: ["ignore", "pipe", "inherit"] });
   const parts = [];
@@ -76,7 +99,7 @@ const another = (args) => new Promise((resolve, reject) => {
 async function shared(repo, seeds) {
   const count = Math.min(seeds.length, availableParallelism());
   const hands = Array.from({ length: count }, (_, i) => seeds.filter((_seed, at) => at % count === i));
-  const answers = await Promise.all(hands.map((hand) => another(["--repo", repo, "--seed", hand.join(",")])));
+  const answers = await Promise.all(hands.map((hand) => another(["--repo", repo, "--seed", hand.join(","), "--alone", ...(orchestratorFile ? ["--orchestrator", orchestratorFile] : [])])));
   return answers.flatMap((answer) => answer.days).sort((a, b) => a.seed - b.seed);
 }
 
@@ -86,25 +109,57 @@ async function scoresOf(repo) {
   const names = options.scenario ? [options.scenario] : options.seed ? [] : Object.keys(SCENARIOS);
   const wide = !options.seed && seeds.length > 1 ? await shared(repo, seeds) : null;
   const code = await loadCode(repo);
+  // Only now, so what it imports from Cloudflare is the simulator's.
+  if (orchestratorFile) orchestrator = orchestratorOf(await import(pathToFileURL(orchestratorFile).href));
   const days = wide ?? [];
   if (wide === null) for (const seed of seeds) days.push(await play(code, { seed }));
   const scenarios = [];
   for (const name of names) scenarios.push({ name, ...(await play(code, { name, seed: Number(options.seed ?? 1) })) });
   const all = days.length ? days : scenarios;
-  return { breakdown: breakdownOf(all), assumed: assumptionsOf(all, code), score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
+  return { utilization: utilizationIn(all), batches: batchesIn(all), breakdown: breakdownOf(all), assumed: [...(Number(options.related) > 0 ? [`A helper reads for ${options["read-in"]} minutes before its first ask on a project (guessed), and the scripted bots start one ask at a time, as real ones mostly did on Dec 25, 2026`] : []), ...(backlog ? guessedWords() : []), ...assumptionsOf(all, code)], score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
 }
+
+/** Every day's helper minutes together (`score.mjs` `utilizationOf`), hour by hour. */
+function utilizationIn(days) {
+  const total = { slots: 0, working: 0, waited: 0, stopped: 0, empty: 0, hours: [] };
+  for (const { utilization } of days) {
+    for (const key of ["slots", "working", "waited", "stopped", "empty"]) total[key] += utilization[key];
+    utilization.hours.forEach(({ slots, working }, i) => {
+      const hour = (total.hours[i] ??= { slots: 0, working: 0 });
+      Object.assign(hour, { slots: hour.slots + slots, working: hour.working + working });
+    });
+  }
+  return total;
+}
+
+/** Every day's helpers and related asks together (`score.mjs` `batchesOf`). */
+function batchesIn(days) {
+  const all = days.map((day) => day.batches);
+  const sum = (key) => all.reduce((total, each) => total + each[key], 0);
+  return { ...Object.fromEntries(["helpers", "asks", "one", "together", "related"].map((key) => [key, sum(key)])), minutes: all.flatMap((each) => each.minutes), waits: all.flatMap((each) => each.waits) };
+}
+const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+const batchWords = (each) => `${each.helpers} helpers did ${each.asks} related asks, ${one(each.asks / Math.max(1, each.helpers))} each, and ${one((each.one / Math.max(1, each.helpers)) * 100)}% did one. Half worked ${middle(each.minutes)} minutes or more, ${one(mean(each.minutes))} on average. `
+  + `${each.waits.length} of ${each.related} related asks closed, half within ${middle(each.waits)} minutes, ${one(mean(each.waits))} on average. Two helpers were on one project for ${one(each.together / 60)} hours`;
 
 const one = (value) => value.toFixed(1);
 const change = (now, before) => (before === undefined ? "" : `  (was ${one(before)}, ${now - before >= 0 ? "+" : ""}${one(now - before)})`);
 
 function report(result, before) {
-  const lines = [`Runner score: ${one(result.score)} / 100${change(result.score, before?.score)}`, ""];
+  const lines = [...(result.verdict ? verdictWords(result) : []), `Runner score: ${one(result.score)} / 100${change(result.score, before?.score)}`, ""];
   for (const [key, { name, score, words }] of Object.entries(result.breakdown)) {
     lines.push(`  ${name.padEnd(30)} ${one(score).padStart(5)} / 100${change(score, before?.breakdown[key].score)}`, `    ${words}.`);
     if (before) lines.push(`    Was: ${before.breakdown[key].words}.`);
   }
   lines.push("", "What makes up the runner score:");
   for (const [key, { name, points }] of Object.entries(PARTS)) lines.push(`  ${name.padEnd(30)} ${one(result.parts[key] * points).padStart(5)} / ${points}${before ? change(result.parts[key] * points, before.parts[key] * points) : ""}`);
+  const used = result.utilization;
+  const share = (part, whole) => (whole === 0 ? 0 : (part / whole) * 100);
+  const was = before && share(before.utilization.working, before.utilization.slots);
+  lines.push("", `Helpers used: ${one(share(used.working, used.slots))}% of all the fleet may run, over every minute${change(share(used.working, used.slots), was)}`,
+    `  By hour: ${used.hours.map((hour) => `${Math.round(share(hour.working, hour.slots))}%`).join(", ")}`,
+    `  The rest: ${one(share(used.waited, used.slots))}% had work open that nobody had started, ${one(share(used.stopped, used.slots))}% were a stopped bot's, ${one(share(used.empty, used.slots))}% had no work to do`);
+  if (Number(options.related) > 0) lines.push("", `Related asks: ${batchWords(result.batches)}.`, ...(before ? [`  Was: ${batchWords(before.batches)}.`] : []));
   if (result.days.length > 1) {
     const worst = [...result.days].sort((a, b) => a.score - b.score).slice(0, 3);
     lines.push("", `${result.days.length} days of ${options.hours} hours. Lowest: ${worst.map((day) => `seed ${day.seed} (${one(day.score)})`).join(", ")}`);
@@ -131,8 +186,12 @@ function report(result, before) {
 const started = stopwatch();
 // The other checkout is played in its own process, so the two never share a module.
 const same = options.seed ? ["--seed", options.seed] : options.scenario ? ["--scenario", options.scenario] : ["--days", options.days];
-const before = options.against ? await another(["--repo", resolvePath(options.against), ...same]) : undefined;
+// An orchestrator is always scored beside the box coordinator it would replace, from this checkout unless another is named.
+const rival = orchestratorFile && !options.alone ? ["--card", "coordinator=on"] : [];
+const other = options.against ?? (rival.length ? options.repo : undefined);
+const before = other ? await another(["--repo", resolvePath(other), ...rival, ...same]) : undefined;
 const result = await scoresOf(resolvePath(options.repo));
+if (rival.length) Object.assign(result, { orchestrator: orchestrator.name, verdict: verdictOf(result, before) });
 const broken = [...result.days, ...result.scenarios].flatMap((day) => day.errors);
 if (options.json) console.log(JSON.stringify(before ? { ...result, against: before } : result));
 else {
