@@ -36,7 +36,6 @@ import { moveLinks, unreadNotes } from "./moveLinks.js";
 import { projectRows } from "./projectRows.js";
 import { projectSheets } from "./projectSheets.js";
 import { workspaceMailIndex } from "./mailIndex.js";
-import { isReadingOnce } from "./readOnce.js";
 
 /** Paths one props ask names: a folder or list read's in one call (`tree/facts.js` `OBJECT_PROPS_REQUEST_PATHS`). */
 export const PROPS_ASK_PATHS = 1_000;
@@ -271,10 +270,8 @@ export function workspaceFacts(sql, objects) {
     props({ paths }, sees) {
       const asked = pathList(paths, PROPS_ASK_PATHS);
       const props = [];
-      // In a check-in that reads once (`readOnce.js`), every note's row is found by one statement, not one each.
-      const found = isReadingOnce(sql) && asked.length > 1 ? notes("AND r.path IN (SELECT value FROM json_each(?))", JSON.stringify(asked)) : null;
       for (const path of asked) {
-        const note = (found ?? notes("AND r.path = ?", path)).get(path);
+        const note = notes("AND r.path = ?", path).get(path);
         // Judged before it is read, so a path the reader may not see is never read.
         if (!note || !sees(path)) continue;
         if (stale(note)) read(note);

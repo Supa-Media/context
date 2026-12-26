@@ -321,18 +321,6 @@ export function withLine(result, line) {
   return { ...result, content: [...result.content.slice(0, last), { ...result.content[last], text: `${result.content[last].text}\n\n${line}` }] };
 }
 
-/**
- * A managed runner's decision reviews, asked beside its check-in rather than after it: `{bot, reviews}`, or null for any
- * other connection. They read the binding again for themselves (`projects/authorityAction.js` `identify`) and change
- * nothing, so nothing is trusted early: they are used only once the check-in says the connection is that same bot.
- */
-function earlyReviews(store) {
-  const bot = /^context_bot_runner_(.+)$/.exec(store.actor?.clientId ?? "")?.[1];
-  if (bot === undefined || typeof store.projectDecisionReviews !== "function") return null;
-  const reviews = Promise.resolve().then(() => store.projectDecisionReviews(bot)).catch(() => []);
-  return { bot, reviews };
-}
-
 export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf, hold = {}) {
   const bot = String(rawBot ?? "").trim();
   if (!bot || bot.length > 80) return toolError('invalid: for must be the bot checking in, e.g. "Grok Bot"');
@@ -346,24 +334,11 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const checkable = typeof store?.objectBots?.check === "function";
   // Each part of a check-in timed as `phase:check_<part>` (`mcp/phase.js`), so a production read names the slow one.
   // With flag `mcp.orient-bound-held` the binding is the one kept a minute per grant (`boundBotsForCheck`), as fetch's is.
-  // With flag `mcp.orient-one-trip-check` the workspace object finds the binding itself, afresh, and answers in the same
-  // trip (`workspaceStore/serveBotCheckIn.js`). It only ever says yes: anything else is judged below as without the flag,
-  // on a binding read afresh, never the kept one, whether the object said no or its answer never came. Its `id` goes on
-  // the second try too, so one recorded and lost is answered again as it was (`workspaceStore/checkTries.js`). A held
-  // check-in keeps its own trips.
   const work = hold.work === true || hold.work === "true";
-  const inOneTrip = checkable && store.orientOneTripCheck === true && boundOf === boundBotsOf && options.waitMs === 0 && typeof store.objectBots.checkIn === "function";
-  const once = inOneTrip ? { id: crypto.randomUUID() } : {};
-  // With flag `mcp.orient-check-once` the object looks each thing up once, in either kind of check-in (`readOnce.js`).
-  const lookOnce = store.orientCheckOnce === true ? { once: true } : {};
   // Handover notices are left untold until the reply shows them, unless `mcp.handover-told-after` is off.
   const keep = store.orientToldOnRead === true ? {} : { keepNotices: true };
-  const early = inOneTrip && work ? earlyReviews(store) : null;
-  const oneTrip = inOneTrip
-    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...keep, ...(store.orientCardAnswerOff === true ? { cardAnswerOff: true } : {}), ...(work ? { work } : {}) }))
-    : null;
-  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf && !inOneTrip ? boundBotsForCheck : boundOf;
-  const bound = typeof oneTrip?.bot === "string" ? oneTrip.bot : checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
+  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf ? boundBotsForCheck : boundOf;
+  const bound = checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   if (bound?.refused) return toolError(bound.refused);
@@ -375,12 +350,11 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
-  // The one trip answers only when there were none, and names them when there are.
-  if (!oneTrip?.answer) await phase(store, "check_sweep", () => sweepLifecycles(store, oneTrip?.stale ? { stale: oneTrip.stale } : {}));
-  let answer = oneTrip?.answer ?? null;
+  await phase(store, "check_sweep", () => sweepLifecycles(store));
+  let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    if (answer === null) answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...keep, ...(work ? { work } : {}) })) : null;
+    answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...keep, ...(work ? { work } : {}) })) : null;
   } catch {
     answer = null;
   }
@@ -399,7 +373,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     let reviews = [];
     if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
       try {
-        reviews = await (early?.bot === boundMail ? early.reviews : store.projectDecisionReviews?.(boundMail)) ?? [];
+        reviews = await store.projectDecisionReviews?.(boundMail) ?? [];
       } catch {
         // Authority availability has no bearing on ordinary inbox work.
       }

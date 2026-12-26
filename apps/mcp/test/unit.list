@@ -787,9 +787,8 @@ test/mailGroupPeople.test.mjs
 test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
 test/orientLatency.test.mjs
-test/orientOneTrip.test.mjs
 test/checkInCard.test.mjs
-test/oneTripLostAnswer.test.mjs
+test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs
@@ -844,7 +843,7 @@ test/grantFacts.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
-test/checkInReadsOnce.test.mjs
+test/checkInCost.test.mjs
 test/requestRows.workerd.test.mjs
 test/phoneAlerts.test.mjs
 test/phoneAlertsTexInbox.test.mjs

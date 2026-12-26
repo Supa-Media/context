@@ -5,7 +5,8 @@
  * reader who can't edit is never offered.
  *
  * SABOTAGE: light a card `canDrop` says no to, or drop the Escape key's handler, and the carrying tests fail. Let a
- * press on a card ask for it to be shown, and the test of the still chart fails.
+ * press on a card ask for it to be shown, and the test of the still chart fails. Slide the cards for any new plan, and
+ * the test of news that arrives fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
@@ -17,6 +18,12 @@ import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/o
 import { areaIn, seatIn } from "../features/console/orgApp/model";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
 
+let mockReduced = true;
+jest.mock("../features/design/components/Reveal", () => ({
+  ...(jest.requireActual("../features/design/components/Reveal") as object),
+  useSharedReducedMotion: () => mockReduced,
+}));
+
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLElement;
@@ -25,10 +32,14 @@ let ui: OrgUi;
 /** Every card asks for its numbers when it is drawn, so this counts how much is. */
 const reading = jest.fn(companyReading);
 
+let setModel: (model: typeof COMPANY) => void;
+
 function Chart({ canEdit, compact }: { canEdit: boolean; compact: boolean }) {
   const [address, go] = useState<OrgAddress>(ORG_HOME);
+  const [model, set] = useState(COMPANY);
+  setModel = set;
   ui = useOrgUi({
-    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
+    model, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
     address, go, canEdit, compact, now: COMPANY_NOW,
   });
   return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgChart));
@@ -123,6 +134,25 @@ test("a press draws the card it is on again, and not the others", async () => {
   // CTO runs one area and Product & Growth two: CTO is drawn as it opens and as it shuts.
   expect(reading.mock.calls.length).toBeLessThanOrEqual(8);
   expect(new Set(reading.mock.calls.map(([metric]) => metric.id.split("#")[0]))).toEqual(new Set(["areas/architecture", "areas/growth", "areas/product"]));
+});
+
+test("news slides nothing: only what the reader does here does", async () => {
+  const slides = jest.fn();
+  mockReduced = false;
+  Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: slides });
+  try {
+    await draw();
+    slides.mockClear();
+    // Somebody else moved a position away.
+    act(() => setModel({ ...COMPANY, seats: COMPANY.seats.filter((seat) => seat.id !== "pos-19") }));
+    expect(at("org-seat-pos-19")).toBeNull();
+    expect(slides).not.toHaveBeenCalled();
+    act(() => ui.toggleFold("pos-3"));
+    expect(slides).toHaveBeenCalled();
+  } finally {
+    mockReduced = true;
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  }
 });
 
 test("folding a team keeps its card where it was pressed", async () => {
