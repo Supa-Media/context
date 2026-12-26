@@ -2,6 +2,7 @@
 export const WRITING_PATH = "/writing";
 export const WRITING_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Writing | Context.LC</title><meta name="description" content="Essays from Context.">
 <link rel="canonical" href="https://context.lc/writing"><link rel="icon" href="/favicon.ico" sizes="48x48">
 <style>body{margin:0 auto;max-width:42rem;padding:32px 20px 64px;font:18px/1.5 ui-sans-serif,system-ui,sans-serif;color:#1A1714;background:#FFFDF9}h1{font-size:2rem;line-height:1.15;font-weight:500}a{color:#2A45CF}p{margin:.4em 0}</style>

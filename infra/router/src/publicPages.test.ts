@@ -90,7 +90,6 @@ describe("/sitemap.xml", () => {
         "https://context.lc/mcp.md",
         "https://context.lc/guides",
         "https://context.lc/faq",
-        "https://context.lc/writing",
         "https://context.lc/guides/claude-code",
         "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration",
@@ -543,7 +542,6 @@ describe("the app shell's head on /", () => {
   });
 });
 
-
 describe("/faq", () => {
   it("serves the approved answers and matching FAQ structured data", async () => {
     const response = await get("https://context.lc/faq", BROWSER);
@@ -561,5 +559,21 @@ describe("/faq", () => {
     }
     expect(renderGuidesIndexHtml()).toContain('href="https://context.lc/faq"');
     expect(LLMS_TEXT).toContain("https://context.lc/faq");
+  });
+});
+
+describe("public landing attribution and writing indexing", () => {
+  it("adds first-touch capture to every HTML landing but not markdown", async () => {
+    for (const path of ["/shared-ai-memory", "/mcp", "/agents", "/claude", "/grokbot", "/guides", "/writing"]) {
+      const response = await get("https://context.lc" + path);
+      expect(response.status, path).toBe(200);
+      expect(await response.text(), path).toContain('<script src="/first-touch.js" defer></script>');
+    }
+    expect(await (await get("https://context.lc/agents.md")).text()).not.toContain("first-touch.js");
+  });
+  it("keeps the empty writing page out of search", async () => {
+    const html = await (await get("https://context.lc/writing")).text();
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(SITEMAP_PATHS).not.toContain("/writing");
   });
 });

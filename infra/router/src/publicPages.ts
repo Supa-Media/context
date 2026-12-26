@@ -54,7 +54,6 @@ export const SITEMAP_PATHS: readonly string[] = [
   MCP_MARKDOWN_PATH,
   GUIDES_PATH,
   FAQ_PATH,
-  "/writing",
   ...GUIDE_PATHS,
 ];
 
