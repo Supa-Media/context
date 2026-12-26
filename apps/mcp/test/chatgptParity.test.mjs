@@ -514,6 +514,11 @@ const replyLine = commentList.split("\n").at(-1);
 assert.equal(replyLine, `  reply: reply_to_comment { path: "${NOTED}", thread: "k7f2", text } · resolve: resolve_comment { path: "${NOTED}", thread: "k7f2" }`);
 assert.deepEqual(staleNames(replyLine), []);
 assert.match(text(await toolListComments(commentStore)), /reply: write \{ action: "comment"/, "other clients keep their own names");
+// A check-in and a holder answer, over the endpoint itself (`checkInChatgpt.test.mjs` has a bound bot's lines).
+for (const args of [{ for: "Forge", check: true }, { for: "Forge" }]) {
+  const said = text(await call("orient", args));
+  assert.deepEqual(staleNames(said), [], said);
+}
 const orientation = await call("orient");
 assert.deepEqual(staleNames(text(orientation)), [], "orient");
 assert.ok(!orientation.isError, text(orientation));
