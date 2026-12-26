@@ -185,10 +185,11 @@ async function keep(draft: FeedbackDraft): Promise<void> {
   if (account === null) throw new Error("This report has no account, so it cannot be kept.");
   await migrateLegacy();
   const under = await queueSession(account);
-  await change(account, under, (queue, session) => [
+  const kept = await change(account, under, (queue, session) => [
     ...queue.filter((item) => item.clientReportId !== draft.clientReportId),
     { ...draft, session },
   ]);
+  if (!kept) throw new Error("The sign-in ended, so this report was not kept.");
 }
 
 /**
@@ -377,8 +378,9 @@ async function sendWaiting(now: number): Promise<Stopped> {
       await holdUntil(item, account, now + result.retryAfterMs, session);
       return (await over()) ? "ended" : "done";
     }
-    if (result.kind === "rejected") await noteRefused(account);
-    await discardUnder(item.clientReportId, account, session);
+    const removed = await discardUnder(item.clientReportId, account, session);
+    // Only after it is gone: a count that cannot be saved must never leave the report to be sent again.
+    if (removed && result.kind === "rejected") await noteRefused(account).catch(() => {});
   }
   return "done";
 }
@@ -389,6 +391,10 @@ async function noteRefused(account: string): Promise<void> {
   const raw = await (store.getOrThrow ?? store.get)(REFUSED_KEY);
   const count = raw === null ? 0 : Number((JSON.parse(raw) as { count?: unknown }).count) || 0;
   await store.set(REFUSED_KEY, JSON.stringify({ count: count + 1 }));
+  // The removal was announced before this count existed, so announce again.
+  const waiting = await readQueue(account);
+  const under = await queueSession(account);
+  if (account === signedIn()) tell(waiting.filter((item) => belongsTo(item, under)).length);
 }
 
 /** How many background refusals the signed-in account has not yet seen. */

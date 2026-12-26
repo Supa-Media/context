@@ -171,6 +171,55 @@ describe("a background refusal is shown only to its writer", () => {
   });
 });
 
+describe("a refused report is gone even when the refusal count cannot be saved", () => {
+  test("it is not sent again, and the reports behind it still go", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    await queue.submit(draft("a2", "acct-a"), OFFLINE);
+    const tried: string[] = [];
+    mockAnswer = async (id) => {
+      tried.push(id);
+      return id === "a1" ? { kind: "rejected" } : SENT;
+    };
+    const write = device().set.bind(device());
+    const set = jest.spyOn(device(), "set").mockImplementation((async (key: string, value: string) => {
+      if (key.includes("queue.v1.refused")) throw new Error("storage full");
+      return write(key, value);
+    }) as never);
+    await queue.drainQueue(NOON);
+    await queue.drainQueue(NOON);
+    set.mockRestore();
+    expect(tried).toEqual(["a1", "a2"]);
+    expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("a listener told of the change can already read the refusal", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    mockAnswer = async () => ({ kind: "rejected" });
+    const seen: Promise<number>[] = [];
+    const stop = queue.onQueueChange(() => seen.push(queue.refusedNotice()));
+    await queue.drainQueue(NOON);
+    stop();
+    expect(await seen.at(-1)).toBe(1);
+  });
+});
+
+describe("Send later never reports a save it did not make", () => {
+  test("it rejects when the sign-in ends while saving", async () => {
+    const write = device().set.bind(device());
+    let ended = false;
+    const set = jest.spyOn(device(), "set").mockImplementation((async (key: string, value: string) => {
+      await write(key, value);
+      if (!ended && key === filed.filedKey("acct-a", "context.feedback.queue.v1")) {
+        ended = true;
+        await write(filed.filedKey("acct-a", "context.feedback.queue.v1.session"), "another-sign-in");
+      }
+    }) as never);
+    await expect(queue.enqueue(draft("a1", "acct-a"))).rejects.toThrow("not kept");
+    set.mockRestore();
+    expect(await queue.queuedCount()).toBe(0);
+  });
+});
+
 describe("a report goes only as its writer", () => {
   test("a report waiting for A is not sent while B is signed in", async () => {
     await queue.submit(draft("a1", "acct-a"), OFFLINE);

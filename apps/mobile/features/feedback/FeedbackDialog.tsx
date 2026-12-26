@@ -172,7 +172,7 @@ function Outcome({
       </Text>
       {saveFailed ? (
         <Text variant="paneSub" style={styles.problem} testID="feedback-save-failed">
-          Couldn't save this report on this device, so it wasn't kept. It's still here: try again, or send it now.
+          Couldn't save this report on this device. Try again, or send it later.
         </Text>
       ) : null}
       <DialogActions>

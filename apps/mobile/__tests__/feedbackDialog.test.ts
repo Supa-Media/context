@@ -215,7 +215,9 @@ describe("the report screen", () => {
     await ui.press("feedback-later");
     expect(ui.closed).toEqual([]);
     expect(mockQueued).toHaveLength(0);
-    expect(ui.find("feedback-save-failed")?.textContent).toContain("wasn't kept");
+    expect(ui.find("feedback-save-failed")?.textContent).toContain(
+      "Couldn't save this report on this device. Try again, or send it later.",
+    );
     expect(ui.find("feedback-later")).not.toBeNull();
   });
 
