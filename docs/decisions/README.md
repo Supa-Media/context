@@ -897,6 +897,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Mac jobs are decided on Linux](./testing/ci-pipelines.md)
 - [The fast checks run locally before a push](./testing/ci-pipelines.md)
 - [Required checks run on the merge queue's trial commit](./testing/ci-pipelines.md)
+- [The server runs a one-minute check](./testing/ci-pipelines.md)
 - [A pull request runs the Convex tests its change reaches](./testing/convex-test-impact.md)
 - [The report-only policy is enforced against the browser specs before production](./testing/csp-candidate.md)
 - [Per-branch preview environments (2026-11-19)](./testing/preview-environments.md)

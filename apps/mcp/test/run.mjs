@@ -71,6 +71,8 @@ if (onlyFiles) {
   const unlisted = onlyFiles.filter((file) => !listed.has(file));
   if (unlisted.length) throw new Error(`--only names files that test/unit.list does not: ${unlisted.join(", ")}`);
 }
+// `integration` is one suite of its own; the unit files are the many.
+testWorkers.refuseWholeSuite(onlyFiles ?? (mode === "integration" ? [mode] : []), "node test/run.mjs unit --only test/<file>");
 const shard = onlyFiles ? undefined : process.argv[3];
 if (shard !== undefined) {
   const [index, total] = shard.split("/").map(Number);
@@ -90,8 +92,10 @@ function run([name, args]) {
     const started = Date.now();
     const child = spawn(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
     const output = [];
-    child.stdout.on("data", (chunk) => output.push(chunk));
-    child.stderr.on("data", (chunk) => output.push(chunk));
+    // Named files are one entry, printed as it runs: the quick check may stop it, and reads what failed until then.
+    const print = onlyFiles ? (chunk) => process.stdout.write(chunk) : (chunk) => output.push(chunk);
+    child.stdout.on("data", print);
+    child.stderr.on("data", print);
     // An entry still running after STUCK_MS is stopped and its output so far printed, so a hang in CI names the
     // test it hung in instead of a job cancelled at its timeout with nothing printed (2026-11-14).
     const stuck = setTimeout(() => {
