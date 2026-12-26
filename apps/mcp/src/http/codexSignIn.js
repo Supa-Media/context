@@ -10,7 +10,8 @@
  * WHICH SIGN-IN. The one this bot is on until that one is at its limit: a conversation holds pieces only its own account
  * can read, so nothing is moved to another while a request is on its way. A limit is OpenAI's own word for a used-up plan;
  * any other "too many requests" passes within a minute or so. Codex tries five times and then ends its run, so the
- * request waits here first and is sent again; only one refused all along is handed back.
+ * request waits here first and is sent again; only one refused all along is handed back. A new turn waits further on, in
+ * the one line all bots on the account share (`infra/bot-runner/src/codexLine.js`), and not here again.
  */
 
 import { codexFetch } from "../botRunner/codexVault.js";
@@ -133,7 +134,7 @@ const waitOr = (signal) => (ms) => new Promise((resolve) => {
  * `{response, secrets}`, or null when no sign-in could be used. `send(headers)` sends the request once with them, and
  * throws as it does. A request ChatGPT refused to sign in never ran, so it alone is sent a second time, on a renewed one.
  */
-export async function withCodexSignIn(store, environment, { env, bot, now, given, bytes, fetcher, send, signal, wait = waitOr(signal) }) {
+export async function withCodexSignIn(store, environment, { env, bot, own = false, now, given, bytes, fetcher, send, signal, wait = waitOr(signal) }) {
   const open = () => openEnvironmentCodex(store, environment, withKeptAccounts(codexFetch(env, fetcher), now), undefined, { bot, now: now() });
   let busy = 0;
   let again = false;
@@ -158,7 +159,10 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
     }
     // The account's id too: an answer that names it is stopped as one that repeats the sign-in is.
     const secrets = [`Bearer ${opened.token}`, opened.codexAccount];
-    const response = await send(codexHeaders(given, opened));
+    const headers = codexHeaders(given, opened);
+    headers.set("x-context-line-bot", await sha256Hex(`${store.actor?.workspaceId}:${bot}`));
+    if (own) headers.set("x-context-line-own", "1");
+    const response = await send(headers);
     if (response.status === 401 && !again) {
       again = true;
       kept.delete(await keyOf(opened.token));
@@ -169,7 +173,8 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
     const text = await response.text();
     const durationMs = restFor(text, now());
     // Refused before it ran, so nothing is done twice. The sign-in is opened again: the wait may have outlived it.
-    if (durationMs === null && busy < BUSY_TRIES && !signal?.aborted) {
+    const waited = response.headers.has("x-context-line");
+    if (durationMs === null && !waited && busy < BUSY_TRIES && !signal?.aborted) {
       busy += 1;
       console.log(JSON.stringify({ event: "codex_busy", bot, tries: busy, ...busyWhy(text, response, bytes) }));
       await wait(busyWait(response, now()));
@@ -177,10 +182,9 @@ export async function withCodexSignIn(store, environment, { env, bot, now, given
       continue;
     }
     if (durationMs !== null) await restEnvironmentAccount(store, environment, "codex", opened.account, { durationMs, now: now() }).catch(() => null);
-    const headers = new Headers(response.headers);
-    headers.delete("content-encoding");
-    headers.delete("content-length");
-    return { response: new Response(text, { status: 429, headers }), secrets };
+    const answered = new Headers(response.headers);
+    for (const name of ["content-encoding", "content-length", "x-context-line"]) answered.delete(name);
+    return { response: new Response(text, { status: 429, headers: answered }), secrets };
   }
 }
 

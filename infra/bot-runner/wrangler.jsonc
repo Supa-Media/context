@@ -6,7 +6,8 @@
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
   // A pending monitor() keeps a sign-in's object in memory while the person signs in (`src/runner.js` loginStart).
-  "compatibility_flags": ["durable_object_io_tasks_prevent_eviction"],
+  // `request.signal` says when a caller is gone, so its place in the ChatGPT line is given up (`src/codexLine.js`).
+  "compatibility_flags": ["durable_object_io_tasks_prevent_eviction", "enable_request_signal"],
   "workers_dev": false,
   "containers": [
     {
