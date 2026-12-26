@@ -145,8 +145,10 @@ there is no native team". So the filter is a person or bot on the org chart, nev
   under Everyone: that is how a missing or misspelt `area:` is noticed.
 - **The one position at the top of the chart is not offered**, since it is Everyone. Somebody holding two positions is
   one row.
-- **The list never waits for the chart**, except where a lead was picked last time: then it waits, rather than show every
-  project and take most of them away. A chart that cannot be read leaves the list whole, with no Lead menu. Personal
-  workspaces, visitors and the demo have none.
+- **The list never waits for the chart**, except where a lead was picked last time: then it waits up to 2.5 seconds, rather than
+  show every project and take most of them away. A chart that comes later still narrows the list; one that cannot be
+  read leaves it whole, with no Lead menu. Personal workspaces, visitors and the demo have none.
+- **A chart read is used for five minutes, and never past a sign-out.** The read is heavy, so opening the list again
+  soon after asks nothing. It is forgotten with the page cache, so the next account on a device never sees it.
 
 `projectLeads.test.ts` fails if any of these is reversed.
