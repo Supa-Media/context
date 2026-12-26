@@ -478,7 +478,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Each run's tokens are logged by sign-in and kept two weeks](./app-and-console/bot-run-usage.md) (SUPA-458, 2026-12-25)
 - [A run whose sign-in could not be renewed tries again soon](./app-and-console/bot-sign-in-retry.md) (2026-12-24)
 - [A bot has as many backups as there are accounts](./app-and-console/bot-backup-accounts.md) (2026-12-23)
-- [A person ranks a bot's backups in its Setup](./app-and-console/bot-run-order.md) (2026-12-24)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
 - [The door between Context and Tex for a bot](./app-and-console/bot-door.md) (2026-12-24)

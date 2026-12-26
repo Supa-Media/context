@@ -883,7 +883,6 @@ test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/redMainMail.test.mjs
 test/indexWritesThroughStore.test.mjs
-test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
 test/serverForAll.test.mjs
 test/boxEnvironment.test.mjs
