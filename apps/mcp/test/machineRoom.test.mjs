@@ -144,6 +144,8 @@ test("the usual day of run time doesn't stop a server held by memory, and one it
     const { w, start } = await paired({ memoryMb: 64 * GB, ...facts }, { bots: "mine", dedicated: true, limits: { slots: 8, ...limits } });
     const { runId } = await start();
     w.machines.end(runId, { outcome: "finished", wallMs: 21 * 3_600_000 });
+    // What the computer's own page is told agrees with what starts.
+    assert.equal(w.machines.used("mch_1").dayCounts, facts.sizedRuns !== true || limits.dayMs !== undefined);
     return (await start()).code ?? "started";
   };
   assert.deepEqual([await worked({ sizedRuns: true }), await worked({})], ["started", "limit_day"]);

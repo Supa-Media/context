@@ -18,6 +18,7 @@
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import modelClasses from "../../../../packages/shared/src/modelClasses.cjs";
 import engineChoice from "../../../../packages/shared/src/texContract/engineChoice.cjs";
 import { bindRetried, openForBot } from "../botRunner/gate.js";
 import { runnerCard } from "../botRunner/cards.js";
@@ -42,7 +43,7 @@ import { startNode, startOf, workOf } from "./nodeRoutes.js";
 import { workToolsOf } from "./turnTools.js";
 
 const { engineLinesOf } = engineChoice;
-const { runSettings } = botRunner;
+const { runSettings, modelOf, providerOf } = botRunner;
 
 const WHY = Object.freeze({ off: "notOn", "no such bot": "no_bot", "not on tex": "not_on_tex", paused: "paused" });
 /** Refusals that would say a computer is there to a bot nobody lent it to. */
@@ -51,6 +52,17 @@ const ANY = "any";
 
 /** Whether `machine`'s owner lent it to a bot of `ownerId`'s; `admit` decides again as the run would start. */
 const lentTo = (machine, ownerId) => machine.mailOnly !== true && (machine.bots === "workspace" || (machine.bots === "mine" && machine.ownerId === ownerId));
+
+/**
+ * The model a start here runs on: the card's `model:`, or null for the tool's own. A coordinator's turn and a light helper
+ * run on the card's small one where `model_small:` names it, as in the cloud (docs/decisions/app-and-console/helper-models.md).
+ */
+function modelHere(props, settings, quick) {
+  const main = typeof props.model === "string" && props.model.trim().toLowerCase() === settings.model ? settings.model : null;
+  if (main === null || !quick || props.coordinator !== "on" || typeof props.model_small !== "string") return main;
+  const provider = settings.harness === "codex" ? "openai" : providerOf(settings.billing);
+  return modelClasses.modelClassesOf(props, { harness: settings.harness, model: main, provider, modelOf }).small;
+}
 
 /** What a helper with no system prompt of its own is told ahead of its brief. */
 export function helperBackground({ bot, name, path }) {
@@ -164,7 +176,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     const found = await call(env, workspaceId, "ws.machine.get", { id }).catch(() => null);
     return found?.ok === true && dedicatedTo(found.machine, bot.ownerId) ? { deadline: partDeadline(body.deadline, now(), KEPT_PART_MS), fields: { dedicated: true } } : null;
   };
-  const model = typeof card.props.model === "string" && card.props.model.trim().toLowerCase() === settings.model ? settings.model : null;
+  const model = modelHere(card.props, settings, turn || body.weight === "light");
   const github = logins?.hosts.includes("github.com") ? githubWords(picked.environment.repos, logins, gitIdentityOf(env, card.name)) : "";
   const background = helperBackground({ bot: name, name: card.name, path: card.path });
   const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? `${background}${github}\n\n${body.brief}` : body.brief;

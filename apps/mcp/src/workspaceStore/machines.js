@@ -46,7 +46,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
-import { boxesRuns, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, worksAsOwn } from "./machineRoom.js";
 
 export { dedicatedTo };
 
@@ -582,12 +582,10 @@ export function workspaceMachines(sql, deps = {}) {
         if (limits.keepOneForOwner && live.length >= limits.slots - 1) return { code: "busy" };
         if (!isBot && live.filter((held) => held.chat === ask.chat && !held.fromOwner).length >= rule.slots) return { code: "busy" };
       }
-      // Run time adds up over every run at once, so 25 of them would use the usual day in ten minutes. A limit its owner set holds.
-      const unlimited = (key) => byMemory && limits[key] === DEFAULT_LIMITS[key];
       const today = usage(id, [dayOf(now(), limits.timeZone)]);
-      if (!unlimited("dayMs") && today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
+      if (countsTime(machine, "dayMs") && today.ownerMs + today.othersMs >= dayLimitOf(machine, now())) return { code: "limit_day" };
       const week = usage(id, weekOf(now(), limits.timeZone));
-      if (!unlimited("weekMs") && week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
+      if (countsTime(machine, "weekMs") && week.ownerMs + week.othersMs >= limits.weekMs) return { code: "limit_week" };
       if (!own && (today.othersMs >= limits.othersDayMs || today.othersRuns >= limits.othersRunsPerDay)) return { code: "limit_others" };
       return null;
     },
@@ -633,13 +631,13 @@ export function workspaceMachines(sql, deps = {}) {
       return this.update(runId, { result: { ...result, wallMs }, endedAt: now(), wallMs }, "ended");
     },
 
-    /** How much each machine has used today and this week, for the machine page. */
+    /** How much each machine has used today and this week, for the machine page. `dayCounts` false: no day's limit pauses it. */
     used(id) {
       const machine = get(id);
       if (!machine) return null;
       const today = usage(id, [dayOf(now(), machine.limits.timeZone)]);
       const week = usage(id, weekOf(now(), machine.limits.timeZone));
-      return { todayMs: today.ownerMs + today.othersMs, othersTodayMs: today.othersMs, othersRunsToday: today.othersRuns, weekMs: week.ownerMs + week.othersMs };
+      return { todayMs: today.ownerMs + today.othersMs, othersTodayMs: today.othersMs, othersRunsToday: today.othersRuns, weekMs: week.ownerMs + week.othersMs, dayCounts: countsTime(machine, "dayMs") };
     },
 
     /**
