@@ -30,6 +30,29 @@ forwarded the same way; when the answer is a plain note it goes to the app at
 that note's link rather than drawing it as a page (`convertedNoteLink` in
 `apps/mobile/page-viewer/viewerCore.ts`).
 
+**The pass** is `manage` action `convert_pages` (`apps/mcp/src/tools/convertPages.js`),
+an owner's, and a dry run unless told otherwise. For each page it copies the
+text byte for byte to `archive/pages/<same path>`, `team` only where the page
+is and `private` otherwise, so a copy is never wider than its page (one held
+back to a group is copied private); saves the note's text over the page; then
+moves it to its note name with the ordinary move, so the note keeps its id,
+history, comments and access. The rename is last, so a run that dies leaves a
+`.page.md` the next run finishes from the same copy, and a refused move puts
+the page's own words back. A name already used is never written over: the note
+is `<name>-2.md`. `undo: true` puts pages back from their copies and leaves a
+note somebody has edited since. A link rewritten because the note it names
+moved is not an edit (`apps/mcp/src/moves/followedLinks.js`): it still names
+the same note, by the forwarding ledger, and is spelled as a repair spells it.
+Links in the copies follow moves too, so undo takes a copy's first version from
+its history. `dry_run` is only ever a boolean: the text `"false"` is refused,
+where other actions read it as `false`. Left for a person: the archive, `templates/`,
+the website, Tex's own folder, sealed pages, and a page holding a project's
+`id:`. Making a note private later does not yet reach its copy in the
+archive, which is a note of its own. That is temporary: the original will be
+closed with its note (https://github.com/Supa-Media/context/pull/1677), and no
+real page is converted in production before that is live. A real run needs `CONTEXT_PAGE_CONVERSION = "on"`: on in previews and
+staging, unset in production until the conversion's own gates have passed.
+
 **What a simplification would cost.** A redirect map of our own repeats the
 ledger without its access judging. Deleting the original loses the only copy of
 a box or a look someone wanted back. Converting a block line by line without
@@ -37,6 +60,11 @@ the whole-block check drops words it did not understand.
 
 **Tests that fail if it is reversed.** `apps/mcp/test/pagesToNote.test.mjs`
 (words kept, look and boxes dropped, votes kept, unreadable blocks kept);
+`apps/mcp/test/convertPages.test.mjs` (the pass, against a real workspace
+object: private pages, name clashes, repeats, half-done runs, undo) and `convertPagesUndo.test.mjs` (undo after a deferred
+rename and its link repair, a person's edits, sealed pages, `dry_run` as text);
+`convertPagesPush.test.mjs` (one page, several, and a run cut short by its limit,
+with the control plane's updates arriving late);
 `apps/mobile/__tests__/pageViewer.test.ts` ("convertedNoteLink").
 
 ### A page is a Markdown note named `<name>.page.md`, with blocks and sealed code boxes

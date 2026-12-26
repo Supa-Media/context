@@ -153,7 +153,8 @@ test("the full list stays compact", () => {
   // Raised to 22,500 on 2026-12-25 for `feature_flags` (manage flags, asked for by Dev2): one more staff tool's line.
   // asks' `until` and mail_pins' `section`, `note` and `thread` (SUPA-290: Later, sections and Mark as unread, which a
   // person has in the app) are under the same bound: with them the list stands at 22,457.
-  assert.ok(baseline < 22_500, `the list is ${baseline}`);
+  // Raised to 22,700 the same day for `convert_pages` (SUPA-286: an owner turns the workspace's pages into notes): one line; with the later additions the list stands at 22,632.
+  assert.ok(baseline < 22_700, `the list stands at ${baseline}`);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
   // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's

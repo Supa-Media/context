@@ -156,3 +156,8 @@ test("a page with nothing to convert is unchanged, and comment threads stay", ()
   const plain = "# Plain\n\nJust words.\n\n```js\nconst x = 1;\n```\n\n```comments\nabcd \"words\"\n- 2026-12-01T00:00:00Z Ada: hi\n```\n";
   assert.equal(pageToNote(plain).text, plain);
 });
+
+test("the page design skill's stamp goes, and a skill: line of the writer's own stays", () => {
+  assert.equal(pageToNote("---\ntitle: A\nskill: pages-e47b7461\n---\n# A\n").text, "---\ntitle: A\n---\n# A\n");
+  assert.equal(pageToNote("---\ntitle: A\nskill: baking\n---\n# A\n").text, "---\ntitle: A\nskill: baking\n---\n# A\n");
+});

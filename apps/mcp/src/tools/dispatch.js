@@ -36,6 +36,7 @@ import { toolFillDates } from "./fillDates.js";
 import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
+import { toolConvertPages } from "./convertPages.js";
 import { toolAsks } from "./asks.js";
 import { toolMailPins } from "./mailPins.js";
 import { toolDataSync } from "./dataSync.js";
@@ -512,6 +513,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolProjectAuthority(options.session, store, args);
     case "project_ids":
       return toolProjectIds(store, scope, args, rules, overrides);
+    case "convert_pages":
+      return toolConvertPages(store, scope, rules, overrides, args);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
     case "asks":

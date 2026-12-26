@@ -231,6 +231,11 @@ const ACTIONS = {
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",
       take: plain,
     },
+    convert_pages: {
+      tool: "convert_pages",
+      summary: "Turn this workspace's pages (.page.md) into plain notes, each original kept in the archive and old links still opening; dry_run is the default, undo puts them back (owner only).",
+      take: plain,
+    },
     asks: {
       tool: "asks",
       summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one; leave the ones they must decide, close settled ones, reopen one still needed, put theirs off until a time, and teach a standing rule for a kind of ask.",

@@ -64,6 +64,8 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
   "project_ids",
   // Archiving agent mail rewrites every mail note at once: the owner's (`tools/mailArchive.js`).
   "mail_archive",
+  // Turning every page into a note rewrites and renames many at once: the owner's (`tools/convertPages.js`).
+  "convert_pages",
   // Texting the person is theirs alone: the control plane refuses anyone
   // but the owner of their own personal workspace (`lib/attention/ask.ts`).
   "notify_me",

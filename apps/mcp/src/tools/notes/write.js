@@ -153,11 +153,11 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   }
   // A `.page.md` note is checked the same way: a block an agent got wrong (a
   // chart with no numbers, a choice of one) is told while the text is in hand.
-  // And a page is written only by a caller who read the page design skill as it is now (`pageSkill.js`).
-  // A slip with one reading is fixed first and said in the answer (`repairPage`), never refused.
-  const repaired = isPagePath(path) && pageSkillMissing(content) === null ? repairPage(content) : { content, fixed: [] };
+  // Only a caller who read the page design skill as it is now writes one (`pageSkill.js`); a slip is fixed (`repairPage`).
+  const checksPage = isPagePath(path) && options.pageAsWritten !== true; // `tools/convertPages.js` saves it as it is.
+  const repaired = checksPage && pageSkillMissing(content) === null ? repairPage(content) : { content, fixed: [] };
   content = repaired.content;
-  const pageRefusal = isPagePath(path) ? pageSkillMissing(content) ?? pageProblems(content) : null;
+  const pageRefusal = checksPage ? pageSkillMissing(content) ?? pageProblems(content) : null;
   if (pageRefusal) return toolError(pageRefusal);
   // Any override that is not `team` is a destination a team connection may not
   // write, and `!== "team"` rather than `=== "private"` is the whole of it.
