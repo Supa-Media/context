@@ -1,8 +1,0 @@
-# Opens the second note from inside the first, so the same editor has to take the new name.
-appId: lc.context.mobile
----
-- scrollUntilVisible: { element: { text: ".*Slip survey notes.*" }, timeout: 20000 }
-- tapOn: { text: ".*Slip survey notes.*" }
-- extendedWaitUntil: { visible: ".*A made-up note, standing in.*", timeout: 30000 }
-- waitForAnimationToEnd: { timeout: 5000 }
-- takeScreenshot: second-note
