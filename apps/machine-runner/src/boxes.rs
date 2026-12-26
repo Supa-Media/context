@@ -553,14 +553,39 @@ pub async fn look_after(state: State) {
     }
 }
 
-/// At a start, and once a day: ends boxes nobody holds any more (`at_start`), and deletes conversations a week old.
+/// At a start, and once a day: ends boxes nobody holds any more, with what they left (`at_start`), and deletes
+/// conversations a week old.
 pub async fn sweep(state: &State, at_start: bool) {
     if at_start {
         end_all().await;
     }
     let homes = homes(state);
-    let _ =
-        tokio::task::spawn_blocking(move || forget_before(&homes, SystemTime::now() - KEPT)).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        forget_before(&homes, SystemTime::now() - KEPT);
+        if at_start {
+            finish_closing(&homes);
+        }
+    })
+    .await;
+}
+
+/// What `close` had no time for: a runner that was restarted or crashed leaves a run's whole folder, its copy of the
+/// code included. `tmp` is there until a box is closed. One that is closed is not touched, or every start would make
+/// it a week younger.
+fn finish_closing(homes: &Path) {
+    for folder in std::fs::read_dir(homes).into_iter().flatten().flatten() {
+        let folder = folder.path();
+        if !["tmp", "kept"]
+            .iter()
+            .any(|part| folder.join(part).is_dir())
+        {
+            continue;
+        }
+        // Not under a box that is using it.
+        if let Some(_using) = Using::take(&folder) {
+            only_the_conversation(&folder);
+        }
+    }
 }
 
 /// A conversation's age is its note's, written again by every box that carries it on. A folder with no note is a run
