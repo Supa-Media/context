@@ -150,7 +150,6 @@ fn only_the_conversation_is_left_and_only_its_next_box_finds_it() {
     std::fs::create_dir(&outside).unwrap();
     std::fs::write(outside.join("kept"), "x").unwrap();
     mode(&outside, 0o711);
-    std::fs::remove_dir(home.join(".codex")).unwrap();
     std::os::unix::fs::symlink(&outside, home.join(".codex")).unwrap();
     std::os::unix::fs::symlink(&outside, home.join("work/link")).unwrap();
     first.keep("session-1");
@@ -223,9 +222,17 @@ fn a_conversation_is_forgotten_a_week_after_its_last_box() {
 #[test]
 fn codexs_folder_is_the_runs_own_whatever_tool_it_starts_with() {
     let (_d, state) = state();
-    for (run, tool) in [("run_1", "claude"), ("run_2", "codex")] {
-        let one = opened(&state, json!({ "runId": run, "tool": tool }));
-        assert!(one.folder.join("home/.codex").is_dir(), "{tool}");
+    let with = |kind: &str| json!({ "url": "https://x/machines/out", "hosts": ["chatgpt.com"], "claude": "sign-in", "codex": kind });
+    for (run, tool, kind, there) in [
+        ("run_1", "claude", "sign-in", true),
+        ("run_2", "codex", "sign-in", true),
+        ("run_3", "claude", "key", false),
+    ] {
+        let one = opened(
+            &state,
+            json!({ "runId": run, "tool": tool, "logins": with(kind) }),
+        );
+        assert_eq!(one.folder.join("home/.codex").is_dir(), there, "{run}");
     }
 }
 

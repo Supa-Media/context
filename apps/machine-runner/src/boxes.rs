@@ -23,7 +23,7 @@
 //! Context sends, and nothing a run could write, turns it on or off.
 
 use crate::logins::RunEnv;
-use crate::protocol::{Assign, PermissionMode, Tool};
+use crate::protocol::{Assign, LoginKind, PermissionMode, Tool};
 use crate::state::{make_private_dir, State};
 use std::collections::BTreeSet;
 use std::io;
@@ -266,9 +266,12 @@ impl Boxed {
             make_private_dir(&folder.join(part)).map_err(io::Error::other)?;
         }
         make_private_dir(&folder.join("home/work")).map_err(io::Error::other)?;
-        // Where Codex's sign-in goes, which a run of Claude's can have too. Podman would make it for an account that
-        // is only in the box, and neither the run nor the clearing up afterwards could then change it.
-        make_private_dir(&folder.join("home/.codex")).map_err(io::Error::other)?;
+        let chatgpt = a.logins.as_ref().and_then(|l| l.codex) == Some(LoginKind::SignIn);
+        if a.tool == Tool::Codex || chatgpt {
+            // Where Codex's sign-in goes, which a run of Claude's can have too. Podman would make it for an account that
+            // is only in the box, and neither the run nor the clearing up afterwards could then change it.
+            make_private_dir(&folder.join("home/.codex")).map_err(io::Error::other)?;
+        }
         let run_dir = state.run_dir(&a.run_id);
         let environment = match &a.environment {
             Some(environment) => Some(environment::write(&run_dir, environment)?),
