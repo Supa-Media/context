@@ -1,3 +1,4 @@
+import { TEXTS_CLIENT_ID } from "../machines/reach.js";
 import { flagOn } from "../flags.js";
 import { ownWorkspaceSession, sessionLedgerPlace } from "./ownWorkspaceSession.js";
 import { mayOfferClaude } from "./claudeOfferPolicy.js";
@@ -10,7 +11,7 @@ export async function texClaudeOffer(store, session, env = {}) {
     && typeof session?.workspaceId === "string"
     && env.CLAUDE_OFFER_TEAM_WORKSPACES.split(",").map((id) => id.trim()).filter(Boolean).includes(session.workspaceId);
   const place = sessionLedgerPlace(session);
-  const ownChat = ownWorkspaceSession(session) && place?.owner?.person === session.workspaceId;
+  const ownChat = session?.actorClientId === TEXTS_CLIENT_ID && ownWorkspaceSession(session) && place?.owner?.person === session.workspaceId;
   let mayOffer = false;
   if (env.CLAUDE_OFFER_ROLLOUT === "team" && team && ownChat && flagOn(session, "tex.claude-offer")) {
     try {
