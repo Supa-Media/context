@@ -188,6 +188,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A note shared with a named person opens for them wherever it lives
 - [Blocking is per recipient, and a report is never an oracle](./privacy-and-sharing/reporting-and-blocking.md) (2026-10-15)
 - [The share dialog writes a list and its base together, and a domain is never a grantee](./privacy-and-sharing/share-dialog-lists.md) (2026-10-17)
+- [Copy link waits for a public link that is still being made](./privacy-and-sharing/share-dialog-lists.md) (2026-12-26)
 - [A note shared by name through its access list is reported and blocked the same way](./privacy-and-sharing/reporting-and-blocking.md) (2026-10-17)
 - [Sharing runs when the person's own words ask for it, read by a judge](./privacy-and-sharing/agent-egress.md) (2026-10-18)
 - [A job on a person's own computer shares nothing and starts no routine](./privacy-and-sharing/agent-egress.md) (2026-12-25)
