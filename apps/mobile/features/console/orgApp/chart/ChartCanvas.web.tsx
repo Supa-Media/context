@@ -36,7 +36,7 @@ export function ChartCanvas() {
   const made = usePlan(box);
   const plan = made?.plan ?? null;
   const held = useRef(false);
-  const { paper, world, view, move, zoom, fit, settle, onFocus } = usePaper(plan, box, held);
+  const { paper, world, view, move, zoom, fit, settle, press: pressOn, onFocus } = usePaper(plan, box, held);
   const name = ui.workspace.name;
   const hauled = usePointer({
     paper,
@@ -54,8 +54,10 @@ export function ChartCanvas() {
   const carrying = hauled !== null;
   held.current = carrying;
   useEffect(() => {
-    if (carrying) return settle;
-  }, [carrying, settle]);
+    if (!carrying) return;
+    pressOn(null);
+    return settle;
+  }, [carrying, settle, pressOn]);
 
   /* Two presses rename it there. The panel can slide in under the second, so the first says which card it was on. */
   const pressed = useRef({ id: "", at: 0 });
@@ -100,6 +102,7 @@ export function ChartCanvas() {
       style={sheet}
       onContextMenu={menu}
       onFocus={onFocus}
+      onPointerDownCapture={(e) => pressOn(e.target)}
       data-testid="org-chart"
     >
       <div ref={world} style={{ ...paperStyle, width: plan?.w ?? 0, height: plan?.h ?? 0 }} data-testid="org-world">

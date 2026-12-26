@@ -4,7 +4,8 @@
  * The Organization chart as somebody uses it: what each card says, what a press opens, what a drag changes, and what a
  * reader who can't edit is never offered.
  *
- * SABOTAGE: light a card `canDrop` says no to, or drop the Escape key's handler, and the carrying tests fail.
+ * SABOTAGE: light a card `canDrop` says no to, or drop the Escape key's handler, and the carrying tests fail. Let a
+ * press on a card ask for it to be shown, and the test of the still chart fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
@@ -66,6 +67,41 @@ test("cards and pills say in words everything they draw", async () => {
   expect(label("org-seat-pos-3")).toBe("CTO, Pipeline, 33 waiting, oldest 33 hours, more than usual");
   expect(label("org-seat-pos-8")).toBe("Evaluations lead, Pipeline, Counted with CTO, more than usual");
   expect(label("org-seat-pos-1")).toBe("Company lead, @ada, Nothing waiting");
+});
+
+test("a press on a card leaves the chart still; the same card asked for from the list comes out from behind the panel", async () => {
+  jest.useFakeTimers();
+  try {
+    await draw();
+    const where = () => at("org-world")!.style.transform;
+    const was = where();
+    // The panel now covers the right of the chart, where this card is.
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 600 });
+    point(at("org-seat-pos-11")!, "pointerdown", 10, 10);
+    act(() => at("org-seat-pos-11")!.click());
+    expect(ui.open).toEqual({ kind: "seat", id: "pos-11" });
+    act(() => void jest.advanceTimersByTime(2000));
+    expect(where()).toBe(was);
+    act(() => ui.openPanel({ kind: "seat", id: "pos-11" }));
+    act(() => void jest.advanceTimersByTime(2000));
+    expect(where()).not.toBe(was);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("folding a team keeps its card where it was pressed", async () => {
+  await draw();
+  const onScreen = () => {
+    const [x, y, k] = at("org-world")!.style.transform.match(/-?[\d.]+/g)!.map(Number) as [number, number, number];
+    const card = at("org-world")!.querySelector<HTMLElement>('[data-node="seat:pos-3"]')!;
+    return [x + parseFloat(card.style.left) * k, y + parseFloat(card.style.top) * k].map(Math.round);
+  };
+  const was = onScreen();
+  point(at("org-fold-pos-3")!, "pointerdown", 10, 10);
+  act(() => at("org-fold-pos-3")!.click());
+  expect(at("org-seat-pos-5")).toBeNull();
+  expect(onScreen()).toEqual(was);
 });
 
 test("a press opens a position, an area or a supporting metric; two rename it on its card", async () => {
