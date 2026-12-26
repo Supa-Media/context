@@ -41,15 +41,20 @@ export function dollarsPerPoint({ before, after, meteredDollars, meteredSource, 
 export function poolPace({ reading, pointsPerHour, rateSource, rateAt, resetAt, now = Date.now() }) {
   const current = currentReading(reading, now);
   if (!current || !nonnegative(pointsPerHour) || !provenance(rateSource) || !timestamp(rateAt) ||
-      !timestamp(resetAt) || !currentReading({ leftPercent: 0, source: rateSource, at: rateAt }, now)) return null;
+      !timestamp(resetAt) || reading.resetAt !== resetAt ||
+      !currentReading({ leftPercent: 0, source: rateSource, at: rateAt }, now)) return null;
   const reset = Date.parse(resetAt);
-  if (reset <= now) return null;
+  if (reset <= now || Date.parse(current.at) >= reset) return null;
+  // The observation is not necessarily from now. Account for consumption
+  // since it was taken before projecting the remaining time to reset.
+  const elapsedHours = (now - Date.parse(current.at)) / 3_600_000;
+  const remainingNow = Math.max(0, current.leftPercent - pointsPerHour * elapsedHours);
   const hoursLeft = (reset - now) / 3_600_000;
-  const remainingAtReset = current.leftPercent - pointsPerHour * hoursLeft;
+  const remainingAtReset = remainingNow - pointsPerHour * hoursLeft;
   return {
-    hoursUntilEmpty: pointsPerHour === 0 ? null : current.leftPercent / pointsPerHour,
+    hoursUntilEmpty: pointsPerHour === 0 ? null : remainingNow / pointsPerHour,
     remainingAtReset: Math.max(0, remainingAtReset),
-    runsOutEarly: remainingAtReset < 0,
+    runsOutEarly: remainingNow === 0 || remainingAtReset < 0,
     source: "inferred",
     at: new Date(now).toISOString(),
     readingAt: current.at,

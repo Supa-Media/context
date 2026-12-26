@@ -32,6 +32,9 @@ test("pace reports early exhaustion and preserves dates; stale inputs are unknow
   const args = { reading: after, pointsPerHour: 4, rateSource: "measured", rateAt: at, resetAt, now };
   assert.deepEqual(poolPace(args), { hoursUntilEmpty: 18.75, remainingAtReset: 0, runsOutEarly: true, source: "inferred", at: new Date(now).toISOString(), readingAt: at, rateAt: at });
   assert.equal(poolPace({ ...args, pointsPerHour: 0 }).hoursUntilEmpty, null);
+  assert.equal(poolPace({ ...args, now: now + 3600_000 }).hoursUntilEmpty, 17.75);
   assert.equal(poolPace({ ...args, rateAt: "2026-12-24T00:00:00Z" }), null);
+  assert.equal(poolPace({ ...args, reading: { ...after, resetAt: "2026-12-26T07:30:00Z" } }), null);
+  assert.equal(poolPace({ ...args, reading: { ...after, leftPercent: 0 }, pointsPerHour: 0 }).runsOutEarly, true);
   assert.equal(poolPace({ ...args, resetAt: at }), null);
 });
