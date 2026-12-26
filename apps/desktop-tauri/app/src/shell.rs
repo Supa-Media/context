@@ -168,6 +168,11 @@ impl Shell {
         self.connection.load().await;
         self.connection_moved();
         self.services().machine.resume().await;
+        #[cfg(windows)]
+        if std::env::var_os("CONTEXT_QUIT_PROOF").is_some() {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            self.quit();
+        }
     }
 
     async fn on_main(self: &Arc<Self>, work: fn(&Arc<Self>)) {
