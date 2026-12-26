@@ -15,11 +15,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
+import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
 try {
@@ -55,6 +57,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
   const { sql, transact } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
+  sql.exec(SHEETS_INDEX);
   const files = new Map();
   const rows = {
     byPath: (path) => {
@@ -139,7 +142,7 @@ test("a person reaches their delegate seat, the line saying for whom", { skip },
   assert.deepEqual(grok[0].lifecycle.via, ["Ada"]);
   assert.deepEqual(grok[0].lifecycle.roles, ["approve"]);
   assert.equal(inbox.check("billy").length, 1, "a person named by their aka reaches their delegate too");
-  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
+  const store = { treeFacts: noCard, objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
   const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 2 * 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
   assert.match(text, /lifecycle step "Work assigned" \(assign\) of inbox-steps: approve for Ada \(you are their executive assistant\), waiting 4h, due Wed Dec 9 10:00 AM ET: projects\/inbox-steps\/lifecycle.csv/);
   assert.match(text, /only with their own words/);
@@ -251,7 +254,7 @@ test("the unblock note: what it waits on, since when, and the one action, from d
   const grok = watch.describe("grok-bot", inbox.check("grok-bot"));
   assert.equal(grok[0].lifecycle.pinned, true);
   assert.deepEqual(grok[0].lifecycle.unblock, { waitsOn: 'Ada\'s approval of "QA"', action: "get Ada's yes in their own words, then add their name to its approved column", doneWhen: "Bug Basher ran basic checks on phone and desktop.", blocked: false });
-  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
+  const store = { treeFacts: noCard, objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
   const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
   assert.match(text, /PINNED\. Waiting 2h \(since Tue 10:00 PM ET\) on Ada's approval of "QA"\. To unblock: get Ada's yes/);
   assert.match(text, /Done when: Bug Basher ran basic checks on phone and desktop\./);

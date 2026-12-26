@@ -108,6 +108,10 @@
                                                          "description": "This runner takes an assignment whose `kind` is `helper`, its `forBot` and its `system`. The gateway refuses a helper for a runner without it.",
                                                          "type": "boolean"
                                                        },
+                                              "loginForwarder": {
+                                                         "description": "This runner takes an assignment's `logins`: it sends the run's requests for those websites to Context, signed with this computer's key, and Context adds the login. The gateway sends `logins` to no runner without it.",
+                                                         "type": "boolean"
+                                                       },
                                               "messageAcks": {
                                                          "description": "This runner answers a message or an interrupt that carries `ack` with `delivered`. An older runner refuses a field it does not know, so the gateway sends `ack` only when this is true.",
                                                          "type": "boolean"
@@ -119,9 +123,56 @@
                                               "sizedRuns": {
                                                          "description": "This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true.",
                                                          "type": "boolean"
+                                                       },
+                                              "keepsMb": {
+                                                         "description": "The memory this runner keeps for each run, in MB, where that is less than the most a run may use (`memoryMb`). The gateway counts its room with the same number; without it, each run is counted as the most it may use.",
+                                                         "type": "integer",
+                                                         "minimum": 512,
+                                                         "maximum": 6144
+                                                       },
+                                              "environments": {
+                                                         "description": "This runner puts an assignment's `environment` in the run's own box and holds the run to its network rule. The gateway sends `environment` to no runner without it.",
+                                                         "type": "boolean"
                                                        }
                                             }
                             },
+            "RunLogins": {
+                            "description": "Only on a bot's work, on a computer its owner keeps for their own bots: the websites whose login Context adds. The runner sends the run's requests for them to `url` (`machineOutSigningText`) and nothing else there. No login is here, and none reaches the computer.",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["url", "hosts"],
+                            "properties": {
+                                            "url": {"type": "string", "minLength": 1, "maxLength": 300},
+                                            "hosts": {"description": "Exact names.", "type": "array", "minItems": 1, "maxItems": 40, "items": {"type": "string", "minLength": 3, "maxLength": 253}},
+                                            "claude": {"description": "What Claude Code is to believe it runs on: a sign-in or an API key. Absent: neither is saved.", "enum": ["sign-in", "key"]},
+                                            "codex": {"description": "The same for Codex: a ChatGPT sign-in or an API key.", "enum": ["sign-in", "key"]}
+                                          }
+                          },
+            "RunEnvironment": {
+                            "description": "What the bot's environment asks for, from the words its owner approved. Only on a run in a box of its own (`environments`).",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["network"],
+                            "properties": {
+                                            "network": {"description": "What the run may reach besides its logins' websites and Context: nothing, `hosts`, or everything.", "enum": ["none", "allowlist", "full"]},
+                                            "hosts": {"description": "Each a name, or `*.` and a name for everything under it.", "type": "array", "maxItems": 70, "items": {"type": "string", "minLength": 3, "maxLength": 253}},
+                                            "repos": {"description": "`owner/name` on GitHub, cloned into ~/work.", "type": "array", "maxItems": 10, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$"}},
+                                            "setup": {"description": "A bash script, run in ~/work after the repositories are there.", "type": "string", "maxLength": 20000},
+                                            "variables": {
+                                                          "type": "array",
+                                                          "maxItems": 64,
+                                                          "items": {
+                                                                    "type": "object",
+                                                                    "additionalProperties": false,
+                                                                    "required": ["name", "value"],
+                                                                    "properties": {
+                                                                                    "name": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,99}$"},
+                                                                                    "value": {"type": "string", "maxLength": 1024}
+                                                                                  }
+                                                                  }
+                                                        }
+                                          }
+                          },
             "RunSettings": {
                             "description": "How the run's tool runs, from the gateway's production note, so it changes without a runner release. Each absent field keeps the runner's built-in value.",
                             "type": "object",
@@ -301,6 +352,8 @@
                                                   "maxLength": 100
                                                 },
                                         "settings": {"$ref": "#/$defs/RunSettings"},
+                                        "logins": {"$ref": "#/$defs/RunLogins"},
+                                        "environment": {"$ref": "#/$defs/RunEnvironment"},
                                         "kind": {
                                                   "description": "What this assignment is. job, or absent: a part of a job somebody asked Tex for. bot: a run of a workspace's bot, governed by the rules' `when` whoever owns the bot, never by a chat's rule. turn: one attempt (`part`) at answering one message of the machine owner's own chat; refused unless `fromOwner`. helper: one run (`part`) of a piece of work an orchestrator started, the owner's own or, with `forBot`, a bot's. For a turn and a helper, a newer part of the same `jobId` replaces an older one still running.",
                                                   "enum": ["job", "bot", "turn", "helper"]
@@ -459,7 +512,7 @@
                                         "keepRuns": {
                                                       "description": "Runs the runner reported in its hello that the workspace object still wants. Any other run the runner holds it cancels.",
                                                       "type": "array",
-                                                      "maxItems": 8,
+                                                      "maxItems": 64,
                                                       "items": {"$ref": "#/$defs/Id"}
                                                     }
                                       }
@@ -520,7 +573,7 @@
                                       "runner": {"description": "The runner's version.", "type": "string", "maxLength": 32},
                                       "facts": {"$ref": "#/$defs/MachineFacts"},
                                       "slots": {"$ref": "#/$defs/SlotCounts"},
-                                      "runs": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/HeldRun"}}
+                                      "runs": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/HeldRun"}}
                                     }
                     },
             "Accept": {
@@ -677,7 +730,7 @@
                                         "type": {"const": "status"},
                                         "ready": {"description": "False when neither tool is installed and signed in.", "type": "boolean"},
                                         "notReady": {"enum": ["no_tool", "signed_out", "memory", "paused"]},
-                                        "busy": {"type": "integer", "minimum": 0, "maximum": 8},
+                                        "busy": {"type": "integer", "minimum": 0, "maximum": 64},
                                         "freeMemoryMb": {"type": "integer", "minimum": 0},
                                         "pausedUntil": {"$ref": "#/$defs/Timestamp"},
                                         "tools": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/ToolFact"}}
@@ -769,7 +822,11 @@
                                                         "pattern": "^[A-Za-z0-9_-]{43}$"
                                                       },
                                           "name": {"type": "string", "minLength": 1, "maxLength": 100},
-                                          "facts": {"$ref": "#/$defs/MachineFacts"}
+                                          "facts": {"$ref": "#/$defs/MachineFacts"},
+                                          "service": {
+                                                      "description": "Sent only when the runner's own system service pairs. Read once, as it is paired: a computer paired without it gets no bot's run, turn or helper and no login.",
+                                                      "const": true
+                                                    }
                                         }
                         },
             "PairStarted": {

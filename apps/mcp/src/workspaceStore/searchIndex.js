@@ -109,9 +109,10 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * The word index over `sql`, beside `rows` (`rows.js`) and `objects` (`texStore/objects.js`, the notes' text).
  *
  * @param {{exec: (query: string, ...binds: unknown[]) => {toArray(): object[]}}} sql
- * @param {{rows: ReturnType<typeof import("./rows.js").workspaceRows>, objects: {get(key: string): object|null}}} held
+ * @param {{rows: ReturnType<typeof import("./rows.js").workspaceRows>, objects: {get(key: string): object|null}, together?: (work: () => unknown) => unknown}} held
+ *   `together` runs one note's writes so that all of them land or none does (`texStore/objects.js` `allOrNone`).
  */
-export function workspaceSearch(sql, { rows, objects }) {
+export function workspaceSearch(sql, { rows, objects, together = (work) => work() }) {
   const log = changeLog(sql, "ws_search");
   const meta = (name) => all(sql.exec("SELECT value FROM ws_search_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_search_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
@@ -219,6 +220,15 @@ export function workspaceSearch(sql, { rows, objects }) {
 
   const waiting = () => log.pending();
 
+  /** Log once for each index how many entries no row holds, so nothing would ever drop them: a number, never a path. */
+  const logUnheld = () => {
+    if (meta("unheld_logged") !== null) return;
+    // full-scan-ok: read once in an index's life, behind a build, then never again (`unheld_logged`)
+    const [{ n }] = all(sql.exec("SELECT count(*) AS n FROM notes WHERE path NOT IN (SELECT path FROM ws_search_held)"));
+    setMeta("unheld_logged", String(n));
+    console.log(JSON.stringify({ event: "word_index_unheld", entries: Number(n) }));
+  };
+
   /** The held rows whose tier `rules` would change, back on the log; a row with the tier it had is left alone. */
   const retier = (rules, overrides) => {
     for (const row of all(sql.exec("SELECT h.row_id AS id, h.path AS path, n.visibility AS visibility FROM ws_search_held h JOIN notes n ON n.path = h.path"))) {
@@ -254,13 +264,18 @@ export function workspaceSearch(sql, { rows, objects }) {
       for (const id of ids) {
         // A note longer than a build's whole budget is indexed alone in its call; a search never takes one inline.
         const room = whole && spent === 0 ? Infinity : bytes - spent;
-        const read = refresh(id, rules, overrides, room);
+        // A note's rows and its place on the log change together, so a build that stops leaves each note as it was,
+        // still on the log, or whole.
+        const read = together(() => {
+          const took = refresh(id, rules, overrides, room);
+          if (took !== null) log.done(id);
+          return took;
+        });
         if (read === null) {
           full = true;
           break;
         }
         spent += read;
-        log.done(id);
         done += 1;
         if (spent >= bytes) break;
       }
@@ -314,7 +329,9 @@ export function workspaceSearch(sql, { rows, objects }) {
   return {
     /** Catch up behind a response: `BUILD_ROWS` rows and `BUILD_BYTES` of text at most. */
     catchUp(budget = { rows: BUILD_ROWS, bytes: BUILD_BYTES, whole: true }) {
-      return catchUp(budget);
+      const left = catchUp(budget);
+      if (left === 0) logUnheld();
+      return left;
     },
 
     /**

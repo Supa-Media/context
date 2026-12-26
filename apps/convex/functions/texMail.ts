@@ -9,12 +9,17 @@
  * linked, not paused, a member who may operate), and the Worker hands it to the gateway's `/tex/mail-run`. The mail is
  * then sent from the same texting grant that joined the mailbox, so Tex answers as the "tex" it already is there.
  *
+ * A seat run (an ask to an executive assistant position Tex holds, SUPA-254) is the exception: its session is a bounded
+ * token of its own (`lib/controlPlane/seatRunGrants.ts`), one shared workspace at the team tier, and the person's
+ * texting token is not touched.
+ *
  * Only ids and a path cross here, never a word of the mail.
  */
 
 import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { keepTextsGrantForUser, TEXTS_GRANT_TTL_MS } from "./textLinks";
+import { mintSeatRunToken } from "./lib/controlPlane/seatRunGrants";
 
 /** The most runs one claim hands out. */
 export const MAX_CLAIMED_TEX_MAIL_RUNS = 3;
@@ -42,6 +47,14 @@ export const claimTexMailRuns = internalMutation({
       const token = args.tokens[index]!;
       // Marked first: a run is claimed once, whether or not a session comes of it.
       await ctx.db.patch(run._id, { status: "claimed" });
+      // A seat run (SUPA-254) gets a bounded token of its own and never the person's texting token: the person's own
+      // grant is left exactly as it was, and the run reads only what the team can open (`seatRunGrants.ts`).
+      if (run.seat !== undefined) {
+        if ((await mintSeatRunToken(ctx, run, token)) === "linked") {
+          out.push({ token: index, runId: args.runIds[index]!, workspaceId: run.workspaceId, path: run.path, mailboxId: run.mailboxId });
+        }
+        continue;
+      }
       const linked = await keepTextsGrantForUser(ctx, run.userId, {
         hashedAccessToken: token.hashedAccessToken,
         hashedRefreshToken: token.hashedRefreshToken,

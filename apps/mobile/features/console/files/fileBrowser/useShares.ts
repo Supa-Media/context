@@ -12,8 +12,8 @@
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback, useMemo, useRef } from "react";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useAction, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { toFileError } from "../browser";
@@ -23,11 +23,13 @@ import { consoleOrigin } from "../shareOrigin";
 import { noteHref } from "../../nav";
 import { cleanPathIndexOf, useCleanUrls } from "../../../urls/cleanUrls";
 import { mergeLinkPaths } from "../paths";
+import { createPublications } from "../publications";
 import { canShare } from "../../capabilities";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 type SharesDeps =
   & { options: FileBrowserOptions }
@@ -54,7 +56,7 @@ export function useShares(deps: SharesDeps) {
    * whole console rather than hiding one dialog. The capability decides whether
    * to ask, exactly as it decides whether to draw the control.
    */
-  const shares = useQuery(
+  const shares = useQueryWhileSignedIn(
     api.functions.shares.listShares,
     mayShare && workspaceId !== null ? { workspaceId } : "skip",
   ) as readonly NoteShare[] | undefined;
@@ -141,6 +143,10 @@ export function useShares(deps: SharesDeps) {
     return paths;
   }, [shares]);
 
+  /** Public links asked for and not in `shares` yet, so Copy link can wait for them (`publications.ts`). */
+  const publications = useRef(createPublications()).current;
+  useEffect(() => publications.seen(openLinkPaths), [openLinkPaths, publications]);
+
   /**
    * Every note path this browser can offer the editor for link resolution:
    * `knownNotePaths(listings)` — the folders somebody has actually expanded,
@@ -173,9 +179,25 @@ export function useShares(deps: SharesDeps) {
        * why minting cannot be hoisted out to an `await` above. See the
        * clipboard module for what iOS does to the alternative.
        */
+      let refused: string | null = null;
+      const refuse = (words: string): null => {
+        refused = words;
+        setNotice(words);
+        return null;
+      };
       const produce = async (): Promise<string | null> => {
         if (target.kind === "share") return target.url;
         if (!mayShare || workspaceId === null || slug === null) return null;
+
+        /*
+          "Create link" may still be running, or its link may not be in the list the caller chose from. Wait for it,
+          so the link copied is the public one the owner just asked for and never the members-only one.
+        */
+        const asked = await publications.settled(target.path);
+        if (asked === "failed") {
+          return refuse("The public link wasn't created, so nothing was copied. Choose “Anyone with the link” again.");
+        }
+        const kind = asked === "public" ? "link" : target.kind;
 
         /**
          * The unlisted link, minted inside the copy like every other one.
@@ -190,7 +212,7 @@ export function useShares(deps: SharesDeps) {
          * words, rather than silently producing a URL that resolves to "not
          * available" for everybody who opens it.
          */
-        if (target.kind === "link") {
+        if (kind === "link") {
           try {
             const { token, title } = await createLinkShareAction({
               workspaceId,
@@ -202,16 +224,14 @@ export function useShares(deps: SharesDeps) {
             // side is a second thing to drift.
             return shareUrl(token, consoleOrigin(), title);
           } catch (error) {
-            setNotice(toFileError(error).message);
-            return null;
+            return refuse(toFileError(error).message);
           }
         }
 
         try {
           await createTeamShareMutation({ workspaceId, path: target.path });
         } catch (error) {
-          setNotice(toFileError(error).message);
-          return null;
+          return refuse(toFileError(error).message);
         }
         /**
          * The **readable** URL, not `/s/<token>`.
@@ -235,11 +255,12 @@ export function useShares(deps: SharesDeps) {
 
       const { ok, text } = await copyDeferred(produce);
       /*
-        A link that could not be made has already said why — `produce` set the
-        server's own sentence. Saying "couldn't copy" over the top of it would
-        replace a real refusal with a symptom of it.
+        A link that could not be made answers with why, in the server's own
+        words: the notice line is behind the share dialog, where nobody can
+        read it. Saying "couldn't copy" instead would replace a real refusal
+        with a symptom of it.
       */
-      if (text === null) return { ok: false, message: null };
+      if (text === null) return { ok: false, message: refused };
 
       /*
         A copy that worked says nothing (Sayo, 2026-12-15): the line stayed
@@ -250,7 +271,7 @@ export function useShares(deps: SharesDeps) {
       const message = ok ? null : `Couldn't reach the clipboard. The link is ${text}`;
       return { ok, message };
     },
-    [cleanUrls, createLinkShareAction, createTeamShareMutation, linkPaths, listings, mayShare, slug, workspaceId],
+    [cleanUrls, createLinkShareAction, createTeamShareMutation, linkPaths, listings, mayShare, publications, slug, workspaceId],
   );
 
   const setShareSlugMutation = useMutation(api.functions.shares.setShareSlug);
@@ -325,7 +346,7 @@ export function useShares(deps: SharesDeps) {
 
   return {
     mayShare, shares, sharesRef, createShare, revokeShareMutation, runShare, share,
-    createTeamShareMutation, createLinkShareAction, openLinkPaths, linkPaths, copyShareLink,
+    createTeamShareMutation, createLinkShareAction, openLinkPaths, linkPaths, copyShareLink, publications,
     notePathsIndexed: indexedPaths !== null,
     setShareSlug, setShareCollecting, revokeShare,
   };

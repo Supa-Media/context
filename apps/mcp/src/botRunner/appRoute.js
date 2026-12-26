@@ -25,6 +25,7 @@
  * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
  *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
  *   (SUPA-300, `environmentSignInAct.js`).
+ * - `logins-status`, `logins-approve`, `logins-withdraw`: the person's yes to the bot's logins on their computer (`loginApproval.js`).
  * - `move`, `work`, `work-act`: which system runs the bot, and its work list on Tex (SUPA-367, `texSide.js`).
  *
  * In a person's own personal workspace, `bot: "tex"` names their own Tex for the environment sign-in ops alone
@@ -58,6 +59,7 @@ import { humanMailUrgentOn } from "../tools/notes/urgentMail.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
+import { isLoginsAsk, loginsAct, validLoginsAsk } from "./loginApproval.js";
 import { onTexFor } from "./onTex.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 import { callComputers, computersOn } from "./machineRun.js";
@@ -105,6 +107,7 @@ export function askOfBody(body) {
   // Before a harness switch's check: these carry `harness` too.
   if (isEnvironmentSignInAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validEnvironmentSignInAsk(body) ? body : null;
   if (isTexSideAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validTexSideAsk(body) ? body : null;
+  if (isLoginsAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validLoginsAsk(body) ? body : null;
   if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
@@ -135,6 +138,23 @@ function workspaceOf(value) {
   return { kept: true, at: Number.isFinite(value.at) ? value.at : null };
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const USAGE_WORD = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,81}$/;
+
+/** The runner's kept days (`infra/bot-runner/src/usage.js`): counts, model ids and a sign-in's label and slot only. */
+function usageDaysOf(value) {
+  if (value === null || typeof value !== "object") return null;
+  const count = (n) => (Number.isFinite(n) && n >= 0 ? n : 0);
+  const word = (text) => (typeof text === "string" && USAGE_WORD.test(text) ? text : null);
+  const days = Object.keys(value).filter((day) => DAY.test(day) && Array.isArray(value[day])).sort().slice(-14);
+  return Object.fromEntries(days.map((day) => [day, value[day].slice(0, 24).map((row) => {
+    const [fresh, cacheWrite, cacheRead] = [count(row?.fresh), count(row?.cacheWrite), count(row?.cacheRead)];
+    const input = fresh + cacheWrite + cacheRead;
+    return { account: word(row?.account), slot: word(row?.slot), model: word(row?.model), runs: count(row?.runs), fresh, cacheWrite, cacheRead, output: count(row?.output),
+      hitRate: input === 0 ? null : Math.round((cacheRead / input) * 1000) / 1000, usd: count(row?.usd) };
+  })]));
+}
+
 const BUSY_LIMIT = "Today's limit couldn't be raised. Try again in a minute.";
 /** The day of a bot on Tex's system, which the box does not count (`workspaceStore/texLimits.js`). */
 const texRunOf = (run, day) => ({ ...run, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd, ...(day.over ? { state: "paused" } : {}) });
@@ -145,6 +165,7 @@ function runOf(answer) {
   // Counts only: why each helper failed (its stderr tail) belongs in the run log and the session note, not the status.
   // eslint-disable-next-line no-unused-vars
   const { failures: _failures, ...helpers } = helperCounts(answer.helpers) ?? {};
+  const usageDays = usageDaysOf(answer.usageDays);
   return {
     state: ["idle", "waiting", "running", "paused"].includes(answer.state) ? answer.state : "off",
     spentUsd: number(answer.spentUsd),
@@ -156,6 +177,7 @@ function runOf(answer) {
     lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
     health: healthOf(answer.health),
     workspace: workspaceOf(answer.workspace),
+    ...(usageDays !== null ? { usageDays } : {}),
     ...(helpers.limit !== undefined ? {helpers:{...helpers, startedAt:number(answer.helpers.startedAt), observedAt:number(answer.helpers.observedAt)}} : {}),
   };
 }
@@ -259,14 +281,20 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
   let card = await runnerCard(store, ask.bot).catch(() => undefined);
   if (card === null && ask.bot === "tex" && isEnvironmentSignInAsk(ask)) card = await personPlace(store, session).catch(() => undefined);
-  if (card === undefined) {
+  // Taking a bot's logins back needs no card: it ends only the asking person's own yes, so an unread one never keeps it.
+  if (card === undefined && ask.op !== "logins-withdraw") {
     log({ op: ask.op, workspaceId, bot: ask.bot, refused: "card_unread" });
     return refused(BUSY);
   }
+  card ??= null;
   if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
+  if (isLoginsAsk(ask)) {
+    if (ask.op !== "logins-status" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+    return loginsAct(ask, store, session, env, card, { person, computers: (fields) => computers(env, workspaceId, fields) });
+  }
   // A bot on a lent computer: its run is in its workspace object, not the runner Worker.
   if (card !== null && botRunner.runsOnComputer(card.props) && computersOn(env) && COMPUTER_OPS.has(ask.op)) {
     return computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers: (fields) => computers(env, workspaceId, fields) });

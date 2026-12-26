@@ -16,10 +16,9 @@
  * For Tex's system: minting before reading the two flags failed "with either flag off nothing is minted".
  */
 
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { hashToken } from "../functions/lib/crypto";
 import { addMember, captureError, createUser, createWorkspace, errorCode, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 
@@ -82,7 +81,7 @@ describe("a bot's run grant", () => {
     const body = await json(await mint(t, { workspaceId: "supa", owner: "@nora", bot: "sweep", botName: "Sweep" }));
     expect(body.grant.workspaceId).toBe(supa);
     expect(await sessionFor(t, body.grant.accessToken)).toMatchObject({ actorUserId: nora, workspaceId: supa, role: "owner" });
-    expect((await json(await mint(t, { workspaceId: "@Supa", owner: "@nora", bot: "sweep", botName: "Sweep" }))).grant.grantId).toBe(body.grant.grantId);
+    expect((await json(await mint(t, { workspaceId: "@Supa", owner: "@nora", bot: "sweep", botName: "Sweep" }))).grant.workspaceId).toBe(supa);
     expect((await json(await mint(t, { workspaceId: "nosuch", owner: "@nora", bot: "sweep", botName: "Sweep" }))).grant).toBeNull();
     expect((await json(await gatewayPost(t, "/gateway/bots/run-end", { workspaceId: "supa", owner: "@nora", bot: "sweep" }))).status).toBe("ended");
   });
@@ -145,11 +144,11 @@ describe("a bot's run grant", () => {
     expect(second.grant.grantId).not.toBe(first.grant.grantId);
     expect(await sessionFor(t, first.grant.accessToken)).toMatchObject({ grantId: first.grant.grantId, clientId: "context_bot_runner_finance" });
     expect(await sessionFor(t, second.grant.accessToken)).toMatchObject({ grantId: second.grant.grantId, clientId: "context_bot_runner_ops" });
-    // The same bot's next run replaces its own token on the same row.
+    // The same bot's next run gets a grant of its own and takes nobody's.
     const again = await json(await mint(t, { workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance" }));
-    expect(again.grant.grantId).toBe(first.grant.grantId);
-    expect(await sessionFor(t, first.grant.accessToken)).toBeNull();
-    expect(await sessionFor(t, again.grant.accessToken)).toMatchObject({ grantId: first.grant.grantId });
+    expect(again.grant.grantId).not.toBe(first.grant.grantId);
+    expect(await sessionFor(t, first.grant.accessToken)).toMatchObject({ grantId: first.grant.grantId });
+    expect(await sessionFor(t, again.grant.accessToken)).toMatchObject({ grantId: again.grant.grantId });
     expect(await sessionFor(t, second.grant.accessToken)).not.toBeNull();
   });
 
@@ -181,12 +180,12 @@ describe("a bot's run grant", () => {
   });
 });
 
-/** `bots.grant-per-run` for everyone, or off for everyone, by its console row. */
-async function grantPerRun(t: TestConvex, by: Id<"users">, mode: "everyone" | "off", flagId = "bots.grant-per-run") {
+/** A flag for everyone, or off for everyone, by its console row. */
+async function setFlag(t: TestConvex, by: Id<"users">, mode: "everyone" | "off", flagId: string) {
   await t.run((ctx) => ctx.db.insert("featureFlags", { flagId, mode, updatedAt: 0, updatedBy: by }));
 }
 
-describe("a grant for each run of a bot (bots.grant-per-run)", () => {
+describe("a grant for each run of a bot", () => {
   const run = (supa: Id<"workspaces">) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance" });
   const endOf = async (t: TestConvex, supa: Id<"workspaces">, tokens?: string[], bot = "finance", owner = "@nora") =>
     await gatewayPost(t, "/gateway/bots/run-end", {
@@ -197,8 +196,7 @@ describe("a grant for each run of a bot (bots.grant-per-run)", () => {
     });
 
   test("two runs of one bot at once: neither loses access, and ending one leaves the other", async () => {
-    const { t, nora, supa } = await world();
-    await grantPerRun(t, nora, "everyone");
+    const { t, supa } = await world();
     const first = (await json(await mint(t, run(supa)))).grant;
     const second = (await json(await mint(t, run(supa)))).grant;
     expect(second.grantId).not.toBe(first.grantId);
@@ -212,8 +210,7 @@ describe("a grant for each run of a bot (bots.grant-per-run)", () => {
   });
 
   test("a late end of a finished run does not end the run now on its row", async () => {
-    const { t, nora, supa } = await world();
-    await grantPerRun(t, nora, "everyone");
+    const { t, supa } = await world();
     const old = (await json(await mint(t, run(supa)))).grant;
     await endOf(t, supa, [old.accessToken]);
     const next = (await json(await mint(t, run(supa)))).grant;
@@ -224,8 +221,7 @@ describe("a grant for each run of a bot (bots.grant-per-run)", () => {
   });
 
   test("a run's end names every token its refreshes brought; naming none ends them all, as an older gateway asks", async () => {
-    const { t, nora, supa } = await world();
-    await grantPerRun(t, nora, "everyone");
+    const { t, supa } = await world();
     const tokens: string[] = [];
     for (let i = 0; i < 4; i += 1) tokens.push((await json(await mint(t, run(supa)))).grant.accessToken);
     expect(await json(await endOf(t, supa, tokens.slice(0, 2)))).toEqual({ status: "ended" });
@@ -236,8 +232,7 @@ describe("a grant for each run of a bot (bots.grant-per-run)", () => {
   });
 
   test("a token named under another bot or another person ends nothing, and a malformed list is a 400 that ends nothing", async () => {
-    const { t, nora, supa } = await world();
-    await grantPerRun(t, nora, "everyone");
+    const { t, supa } = await world();
     const { accessToken } = (await json(await mint(t, run(supa)))).grant;
     expect(await json(await endOf(t, supa, [accessToken], "ops"))).toEqual({ status: "none" });
     expect(await json(await endOf(t, supa, [accessToken], "finance", "@ana"))).toEqual({ status: "none" });
@@ -247,67 +242,16 @@ describe("a grant for each run of a bot (bots.grant-per-run)", () => {
     expect(await sessionFor(t, accessToken)).not.toBeNull();
   });
 
-  test("off: one row for the bot, its next grant replaces the last, and any end ends it, whatever it names", async () => {
-    const { t, nora, supa } = await world();
-    await grantPerRun(t, nora, "off");
-    const first = (await json(await mint(t, run(supa)))).grant;
-    const second = (await json(await mint(t, run(supa)))).grant;
-    expect(second.grantId).toBe(first.grantId);
-    expect(await sessionFor(t, first.accessToken)).toBeNull();
-    expect(await sessionFor(t, second.accessToken)).not.toBeNull();
-    expect(await json(await endOf(t, supa, [first.accessToken]))).toEqual({ status: "ended" });
-    expect(await sessionFor(t, second.accessToken)).toBeNull();
-  });
-
-  test("with no console row it is on for staff's bots alone", async () => {
-    vi.stubEnv(ADMIN_EMAILS_ENV_VAR, "nora@example.invalid");
-    try {
-      const { t, nora, supa } = await world();
-      await t.run((ctx) => ctx.db.patch(nora, { emailVerificationTime: 1 }));
-      const minted = async (owner: string) => (await json(await mint(t, { ...run(supa), owner }))).grant.grantId;
-      expect(await minted("@nora")).not.toBe(await minted("@nora"));
-      expect(await minted("@ana")).toBe(await minted("@ana"));
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-});
-
-describe("a grant asked for a run on Tex's system (bots.on-tex)", () => {
-  const run = (supa: Id<"workspaces">, owner = "@nora") => ({ workspaceId: supa, owner, bot: "finance", botName: "Finance" });
-
-  test("with either flag off nothing is minted, and the run the box has going keeps its token", async () => {
-    for (const [onTex, perRun] of [["off", "everyone"], ["everyone", "off"], ["off", "off"]] as const) {
-      const { t, nora, supa } = await world();
-      await grantPerRun(t, nora, onTex, "bots.on-tex");
-      await grantPerRun(t, nora, perRun);
-      const going = (await json(await mint(t, run(supa)))).grant;
-      const before = await runnerGrants(t);
-      expect(await json(await mint(t, { ...run(supa), onTex: true }))).toEqual({ grant: null, off: true });
-      expect(await runnerGrants(t)).toEqual(before);
-      expect(await sessionFor(t, going.accessToken)).toMatchObject({ grantId: going.grantId });
-    }
-  });
-
-  test("with both on it is a grant of that run's own, and only the word true asks for it", async () => {
-    const { t, nora, supa } = await world();
-    await grantPerRun(t, nora, "everyone", "bots.on-tex");
-    await grantPerRun(t, nora, "everyone");
-    const going = (await json(await mint(t, run(supa)))).grant;
-    const tex = (await json(await mint(t, { ...run(supa), onTex: true }))).grant;
-    expect(tex.grantId).not.toBe(going.grantId);
-    expect(await sessionFor(t, going.accessToken)).not.toBeNull();
-    expect(await sessionFor(t, tex.accessToken)).toMatchObject({ actorUserId: nora, clientId: "context_bot_runner_finance" });
-  });
-
-  test("a person who may not be acted for there reads the same null as ever, never whether a flag is off", async () => {
+  test("it is so for everyone's bots", async () => {
     const { t, supa } = await world();
-    for (const owner of ["@kim", "@out", "@nobody-here"]) expect(await json(await mint(t, { ...run(supa, owner), onTex: true }))).toEqual({ grant: null });
+    const minted = async (owner: string) => (await json(await mint(t, { ...run(supa), owner }))).grant.grantId;
+    expect(await minted("@nora")).not.toBe(await minted("@nora"));
+    expect(await minted("@ana")).not.toBe(await minted("@ana"));
   });
 });
 
 describe("a longer grant, for a computer kept for the person's bots", () => {
-  const NEEDED = ["bots.grant-per-run", "bots.own-computers", "bots.dedicated-computers"];
+  const NEEDED = ["bots.own-computers", "bots.dedicated-computers"];
   const run = (supa: Id<"workspaces">, extra: Record<string, unknown> = {}) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance", long: true, ...extra });
   const hours = async (t: TestConvex, body: Record<string, unknown>) => {
     const before = Date.now();
@@ -316,7 +260,7 @@ describe("a longer grant, for a computer kept for the person's bots", () => {
 
   test("lasts two hours with every switch on, ends by its own token, and only the word true asks for one", async () => {
     const { t, nora, supa } = await world();
-    for (const flag of NEEDED) await grantPerRun(t, nora, "everyone", flag);
+    for (const flag of NEEDED) await setFlag(t, nora, "everyone", flag);
     expect(await hours(t, run(supa))).toBe(2);
     for (const long of ["true", 1, false]) expect(await hours(t, run(supa, { long }))).toBe(1);
     const { accessToken } = (await json(await mint(t, run(supa)))).grant;
@@ -324,15 +268,16 @@ describe("a longer grant, for a computer kept for the person's bots", () => {
     expect(await sessionFor(t, accessToken)).toBeNull();
   });
 
-  test("is an hour with any switch off, and for a helper", async () => {
+  test("is an hour with any switch off, for a run and for a helper; on, a helper has the two hours too", async () => {
     for (const off of NEEDED) {
       const { t, nora, supa } = await world();
-      for (const flag of NEEDED) await grantPerRun(t, nora, flag === off ? "off" : "everyone", flag);
-      expect(await hours(t, run(supa)), off).toBe(1);
+      for (const flag of NEEDED) await setFlag(t, nora, flag === off ? "off" : "everyone", flag);
+      for (const helper of [false, true]) expect(await hours(t, run(supa, { helper })), off).toBe(1);
     }
     const { t, nora, supa } = await world();
-    for (const flag of NEEDED) await grantPerRun(t, nora, "everyone", flag);
-    expect(await hours(t, run(supa, { helper: true }))).toBe(1);
+    for (const flag of NEEDED) await setFlag(t, nora, "everyone", flag);
+    expect(await hours(t, run(supa, { helper: true }))).toBe(2);
+    expect(await hours(t, run(supa, { helper: true, long: undefined }))).toBe(1);
   });
 });
 
@@ -340,16 +285,13 @@ describe("a grant for a bot's helper", () => {
   const run = (supa: Id<"workspaces">, extra: Record<string, unknown> = {}) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance", ...extra });
 
   test("is marked by its client, with the bot's own reach, and never takes or gives a row to the bot's own run", async () => {
-    for (const mode of ["everyone", "off"] as const) {
-      const { t, nora, supa } = await world();
-      await grantPerRun(t, nora, mode);
-      const own = (await json(await mint(t, run(supa)))).grant;
-      const helper = (await json(await mint(t, run(supa, { helper: true })))).grant;
-      expect(await sessionFor(t, own.accessToken)).toMatchObject({ clientId: "context_bot_runner_finance" });
-      expect(await sessionFor(t, helper.accessToken)).toMatchObject({ clientId: "context_bot_runner_finance.helper", clientName: "Finance's helper", actorUserId: nora, workspaceId: supa, scopes: ["context:read", "context:write"] });
-      await t.run((ctx) => ctx.db.patch(helper.grantId, { accessTokenExpiresAt: 1 }));
-      expect((await json(await mint(t, run(supa)))).grant.grantId, "an ended helper's row is not the bot's to use again").not.toBe(helper.grantId);
-    }
+    const { t, nora, supa } = await world();
+    const own = (await json(await mint(t, run(supa)))).grant;
+    const helper = (await json(await mint(t, run(supa, { helper: true })))).grant;
+    expect(await sessionFor(t, own.accessToken)).toMatchObject({ clientId: "context_bot_runner_finance" });
+    expect(await sessionFor(t, helper.accessToken)).toMatchObject({ clientId: "context_bot_runner_finance.helper", clientName: "Finance's helper", actorUserId: nora, workspaceId: supa, scopes: ["context:read", "context:write"] });
+    await t.run((ctx) => ctx.db.patch(helper.grantId, { accessTokenExpiresAt: 1 }));
+    expect((await json(await mint(t, run(supa)))).grant.grantId, "an ended helper's row is not the bot's to use again").not.toBe(helper.grantId);
   });
 
   test("only the word true asks for one, and no bot can be named as one", async () => {
@@ -361,8 +303,7 @@ describe("a grant for a bot's helper", () => {
   });
 
   test("is ended by its own token, and by an end that names none", async () => {
-    const { t, nora, supa } = await world();
-    await grantPerRun(t, nora, "everyone");
+    const { t, supa } = await world();
     const own = (await json(await mint(t, run(supa)))).grant;
     const helpers = [(await json(await mint(t, run(supa, { helper: true })))).grant, (await json(await mint(t, run(supa, { helper: true })))).grant];
     const live = async () => (await Promise.all([own, ...helpers].map((grant) => sessionFor(t, grant.accessToken)))).map((session) => session !== null);

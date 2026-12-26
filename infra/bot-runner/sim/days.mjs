@@ -17,11 +17,12 @@ export const FLEET = Object.freeze([
   { mail: "maple", name: "Maple", owner: "@lin", model: SONNET, helpers: 6, batch: 15, limit: 100 },
 ]);
 const LEAD = FLEET[0].mail;
-const BUILDERS = FLEET.slice(1).map((bot) => bot.mail);
 /** Mail stops this long before the day ends (a quarter of a short day), so what is still open at the end was left, not late. */
 const QUIET_MINUTES = 120;
 /** Tasks in one project; it is finished when all of them are. */
 export const PROJECT_TASKS = 4;
+/** How many projects one bot's `related` asks are about. */
+export const RELATED_PROJECTS = 6;
 export const TROUBLE = Object.freeze(["offline", "memory", "limit", "provider", "slow", "outage", "restart", "rename", "no-start", "hang", "hang-main", "duplicate"]);
 
 /** How long one piece of work takes a helper: small, medium or large, half of them with a long command in it. */
@@ -31,15 +32,20 @@ export function pieceOfWork(random) {
 }
 
 /** One piece of work, and often a second bot's check at the end. */
-function workFor(random, to) {
+function workFor(random, to, builders) {
   const { size, minutes, heavy } = pieceOfWork(random);
-  const reviewer = random.pick(BUILDERS.filter((mail) => mail !== to));
+  const reviewer = random.pick(builders.filter((mail) => mail !== to));
   return { kind: "work", to, size, minutes, heavy, then: random.chance(0.5) ? [{ to: reviewer, size: "medium", minutes: random.whole(5, 12) }] : [] };
 }
 
-/** A whole random day. The seed fixes all of it, trouble included. */
-export function randomDay(code, { seed, hours = 8, trouble = true, ...options }) {
-  const world = new World(code, { seed, bots: FLEET, ...options });
+/**
+ * A whole random day. The seed fixes all of it, trouble included. `bots` are led by the first of them, and `work`
+ * hands out work until that minute of the day in place of the random tasks. Each builder also holds `projects` of them,
+ * and gets `related` small asks: three quarters are open as the day starts, the others come through it, all on 6 projects.
+ */
+export function randomDay(code, { seed, hours = 8, trouble = true, bots = FLEET, work: handOut, projects = 0, related = 0, ...options }) {
+  const world = new World(code, { seed, bots, ...options });
+  const [lead, ...builders] = bots.map((bot) => bot.mail);
   const random = seeded(seed * 7919 + 17);
   const open = hours * 60 - Math.min(QUIET_MINUTES, hours * 15);
   const at = (minute, work) => world.clock.at(world.start + minute * 60_000, work);
@@ -47,24 +53,31 @@ export function randomDay(code, { seed, hours = 8, trouble = true, ...options })
     for (let minute = random.between(0, 60 / perHour); minute < open; minute += random.between(0.4, 1.6) * (60 / perHour)) plan(minute);
   };
   spread(4, (minute) => {
-    const [from, to] = [random.pick(PEOPLE), random.chance(0.5) ? LEAD : random.pick(BUILDERS)];
+    const [from, to] = [random.pick(PEOPLE), random.chance(0.5) ? lead : random.pick(builders)];
     at(minute, () => message(world, from, to));
   });
   let tasks = 0;
-  spread(8, (minute) => {
-    const work = workFor(random, random.pick(BUILDERS));
+  if (handOut) handOut(world, open);
+  else spread(8, (minute) => {
+    const work = workFor(random, random.pick(builders), builders);
     const project = `project ${Math.floor(tasks / PROJECT_TASKS) + 1}`;
     tasks += 1;
-    at(minute, () => world.context.send({ from: LEAD, ...work, project }));
+    at(minute, () => world.context.send({ from: lead, ...work, project }));
   });
   spread(8, (minute) => {
-    const from = random.pick(BUILDERS);
-    const to = random.chance(0.5) ? LEAD : random.pick(BUILDERS.filter((mail) => mail !== from));
+    const from = random.pick(builders);
+    const to = random.chance(0.5) ? lead : random.pick(builders.filter((mail) => mail !== from));
     at(minute, () => world.context.send({ from, to, kind: "question" }));
   });
+  // Projects the builders hold all day, one change after another, which nobody mails them about.
+  for (const bot of builders) for (let i = 1; i <= projects; i += 1) world.context.hold({ bot, project: `${bot}-plan-${i}`, changes: Array.from({ length: hours * 4 }, () => pieceOfWork(random)) });
+  for (const bot of builders) for (let i = 0; i < related; i += 1) {
+    const ask = { from: lead, to: bot, kind: "work", size: "small", minutes: random.whole(2, 8), project: `${bot}-shared-${random.whole(1, RELATED_PROJECTS)}`, related: true };
+    at(i < related * 0.75 ? random.between(0, 2) : random.between(5, open), () => world.context.send(ask));
+  }
   if (trouble) {
     // One of each kind, at a random moment, to a random bot.
-    for (const kind of TROUBLE) world.fault(random.whole(10, open), kind, random.pick(FLEET).mail, random.whole(...({ outage: [1, 4], limit: [60, 120] }[kind] ?? [10, 30])));
+    for (const kind of TROUBLE) world.fault(random.whole(10, open), kind, random.pick(bots).mail, random.whole(...({ outage: [1, 4], limit: [60, 120] }[kind] ?? [10, 30])));
   }
   return { world, minutes: hours * 60 };
 }
@@ -195,6 +208,27 @@ export const SCENARIOS = Object.freeze({
       });
     },
   }),
+  "next-change": small({
+    about: "A bot holds a project of four changes and nobody mails it: each should follow the last, not wait for an hourly look",
+    minutes: 240,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
+      world.context.hold({ bot: "harbor", project: "harbor-plan", changes: Array.from({ length: 4 }, () => ({ size: "medium", minutes: 20 })) });
+      // What wakes it the first time.
+      world.context.send({ from: LEAD, to: "harbor", kind: "question" });
+    },
+  }),
+  "left-slots": small({
+    about: "A bot with ten free helpers and ten pieces of work starts none of them by itself (Dec 25, 2026)",
+    minutes: 120,
+    starts: 0,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
+      for (let i = 0; i < 10; i += 1) world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 25 });
+    },
+  }),
   restart: small({
     about: "A deploy restarts the runner mid-run, just as a person writes",
     minutes: 90,
@@ -209,7 +243,7 @@ export const SCENARIOS = Object.freeze({
 export function namedDay(code, name, options) {
   const scenario = SCENARIOS[name];
   if (!scenario) throw new Error(`no scenario called "${name}": pick one of ${Object.keys(SCENARIOS).join(", ")}`);
-  const world = new World(code, { bots: scenario.bots, ...options });
+  const world = new World(code, { bots: scenario.bots, starts: scenario.starts, ...options });
   scenario.play(world);
   return { world, minutes: scenario.minutes };
 }

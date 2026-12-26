@@ -146,6 +146,8 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
 CONTEXT_COMMENT_ROLES = "@supa"
+# A whole-note save keeps the comments it left out (SUPA-420, `src/tools/notes/writeComments.js`): "off" rolls it back.
+CONTEXT_KEEP_COMMENTS = "on"
 # Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
 CONTEXT_TEX_INBOX = "@supa"
@@ -167,6 +169,9 @@ CONTEXT_BATCH_READS = "on"
 # from it, "build" keeps it while today's grep still answers, anything else drops it and leaves saves as they were.
 # Built in production first, from December 24, 2026.
 CONTEXT_GREP_INDEX = "on"
+# Ordered SQLite trigger outbox for SearchStore (SUPA-461, src/workspaceStore/searchOutbox.js): "on" keeps it,
+# anything else drops its triggers and tables. Off by default until shadow starts.
+CONTEXT_SEARCH_OUTBOX = "off"
 # Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
 # backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
 # off. @supa first, then every workspace once its QA passed (Steve Jobs, 2026-12-09).
@@ -367,6 +372,17 @@ class_name = "BotStore"
 [[migrations]]
 tag = "v18-bot-store"
 new_sqlite_classes = ["BotStore"]
+
+# Each workspace's search copy: note text plus the word, grep and meaning indexes, one SQLite-backed object per
+# workspace (src/searchStore.js, SUPA-461). It pulls WorkspaceStore's trigger outbox in shadow only while
+# `search.split-shadow` and CONTEXT_SEARCH_OUTBOX are on, both off by default, and answers no search.
+[[durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
+
+[[migrations]]
+tag = "v19-search-store"
+new_sqlite_classes = ["SearchStore"]
 
 # Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind
 # and an outcome per turn, never words, a person or a workspace. Read with the
@@ -606,6 +622,8 @@ workers_dev = true
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
+# Ordered SQLite trigger outbox for SearchStore (SUPA-461): off by default.
+CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
@@ -660,6 +678,8 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. As in production.
 CONTEXT_COMMENT_ROLES = "off"
+# A whole-note save keeps the comments it left out (SUPA-420, `src/tools/notes/writeComments.js`): "off" rolls it back.
+CONTEXT_KEEP_COMMENTS = "on"
 # Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). Off here: production names one workspace.
 CONTEXT_TEX_INBOX = "off"
 
@@ -722,6 +742,10 @@ class_name = "SearchTestSet"
 [[env.staging.durable_objects.bindings]]
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
+
+[[env.staging.durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
 
 [[env.staging.analytics_engine_datasets]]
 binding = "TEX_TIMING"
@@ -805,6 +829,8 @@ workers_dev = true
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
+# Ordered SQLite trigger outbox for SearchStore (SUPA-461): off by default.
+CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
@@ -850,6 +876,8 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. On in previews so it can be tried.
 CONTEXT_COMMENT_ROLES = "on"
+# A whole-note save keeps the comments it left out (SUPA-420, `src/tools/notes/writeComments.js`): "off" rolls it back.
+CONTEXT_KEEP_COMMENTS = "on"
 # Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). On in previews so it can be tried.
 CONTEXT_TEX_INBOX = "on"
 # Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
@@ -901,6 +929,10 @@ class_name = "SearchTestSet"
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
+
+[[env.preview.durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
 
 # Analytics Engine datasets, each the staging name with `_preview` in place of `_staging`.
 [[env.preview.analytics_engine_datasets]]

@@ -40,7 +40,7 @@ import { POLICIES_ROOTS } from "../projects/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
 import { texSeatLine } from "./texSeat.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
-import { botCheckAnswer, recordCheckInSince, withHandovers } from "./botCheck.js";
+import { botCheckAnswer, recordCheckInSince, withHandovers, withLine } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
 import { projectsMissingFields } from "../projects/lifecycleOnCreate.js";
 import { noInboxWords } from "../workspaceStore/lifecycleAsks.js";
@@ -370,15 +370,13 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the
     // argument existed keeps its old list of arguments; Dev, 2026-11-27: Muse ran its 5-minute job and still read
     // "Not checking yet").
-    const { previousAt, handovers } = await recordCheckInSince(store, options.for);
-    return withHandovers(await holderAnswer(store, scope, rules, overrides, options.for, { since: previousAt }), handovers);
+    return await holderAfterCheck(store, scope, rules, overrides, options.for);
   }
   const about = aboutOf(options);
   const asked = about === null ? null : /^(area|for)\s+(.+)$/i.exec(about);
   if (asked && asked[1].toLowerCase() === "area") return await areaAnswer(store, scope, rules, overrides, asked[2].trim());
   if (asked) {
-    const { previousAt, handovers } = await recordCheckInSince(store, asked[2].trim());
-    return withHandovers(await holderAnswer(store, scope, rules, overrides, asked[2].trim(), { since: previousAt }), handovers);
+    return await holderAfterCheck(store, scope, rules, overrides, asked[2].trim());
   }
   if (about === null && options.since !== undefined) return await sinceAnswer(store, scope, rules, overrides, options.since);
   if (about === null) return await overview(store, scope, rules, overrides);
@@ -437,4 +435,12 @@ export async function toolScopeInfo(store, scope, rules, overrides, pathArg, lis
     }
   }
   return toolText(text);
+}
+
+/** The full holder answer for a bot that orients without `check`, its check-in's notices marked told once it shows them. */
+async function holderAfterCheck(store, scope, rules, overrides, bot) {
+  const { previousAt, handovers, refused = null, told } = await recordCheckInSince(store, bot);
+  const result = withLine(withHandovers(await holderAnswer(store, scope, rules, overrides, bot, { since: previousAt }), handovers), refused);
+  if (result?.isError !== true) await told();
+  return result;
 }

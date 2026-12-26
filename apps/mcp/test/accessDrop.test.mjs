@@ -3,7 +3,7 @@
 // those), mints one version, renders the member and guest rules from the narrowed set, and queues exactly one mirror
 // change carrying the account and the count; the account itself may drop its own grants, while a member dropping
 // someone else is FORBIDDEN with nothing queued; an account holding nothing is a no-op at the held version; NOT_READY
-// with no access set held; a bad kind or a missing actor is a 422.
+// with no access set held, and the drop queued in its order; a bad kind or a missing actor is a 422.
 //
 // Sabotage, confirmed to fail here: `holds` always returning false in accessDrop.js (tests 1 and 2 fail, the owner's
 // and the account's own drops of 2 grants answering 0 with nothing queued; tests 3 to 5 still pass).
@@ -204,6 +204,34 @@ test("NOT_READY with no access set held", async () => {
   const answer = await drop(store, { kind: "user", id: U1, actor: OWNER });
   assert.deepEqual(answer, { status: 200, body: { ok: false, code: "NOT_READY" } });
   assert.equal(mirror.count(), 0);
+});
+
+test("NOT_READY queues the drop in its order, once, and changes nothing held", async () => {
+  for (const [label, unready] of [
+    ["rules other than its own", (set) => [set, { ...rulesOf(set), member: { ...rulesOf(set).member, notes: [] } }]],
+    ["a chunked move part way", (set) => [{ ...set, moving: 1 }]],
+  ]) {
+    const { store, mirror } = await ready();
+    const actor = { ...OWNER, clientId: "app" };
+    const added = await serveWrites(store, "ws.write.access", { workspaceId: WS, path: "notes/me.md", mode: "add", grantees: [{ kind: "user", id: U2, role: "view" }], actor }, 9);
+    assert.equal((await added.json()).ok, true, label);
+    await push(store, ...unready(setOf(20, store.access.set().rows)));
+    const before = { set: store.access.set(), minted: store.access.minted(), rules: store.rows.rules("member") };
+    // Somebody this object put on no note: nothing is queued.
+    assert.deepEqual((await drop(store, { kind: "user", id: "user-u9", actor: OWNER }, 30)).body, { ok: false, code: "NOT_READY" }, label);
+    assert.equal(queued(mirror).some((change) => change.op === "dropGrantee"), false, label);
+
+    for (const now of [31, 32]) assert.deepEqual(await drop(store, { kind: "user", id: U2, actor: OWNER }, now), { status: 200, body: { ok: false, code: "NOT_READY" } }, label);
+    const ops = queued(mirror).map((change) => change.op);
+    assert.equal(ops.filter((op) => op === "dropGrantee").length, 1, label);
+    assert.ok(ops.indexOf("dropGrantee") > ops.indexOf("access"), label);
+    assert.deepEqual(queued(mirror).at(-1), {
+      op: "dropGrantee",
+      record: { kind: "user", id: U2, actorUserId: OWNER.userId, baseVersion: -1, version: 20, dropped: 0 },
+      objectAt: 31,
+    }, label);
+    assert.deepEqual({ set: store.access.set(), minted: store.access.minted(), rules: store.rows.rules("member") }, before, label);
+  }
 });
 
 test("bad input: kind email, or a missing actor.userId, is a 422", async () => {

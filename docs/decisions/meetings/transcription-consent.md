@@ -1,5 +1,54 @@
 # Cloud transcription consent
 
+## Speaking a message in the phone app is its own question (2026-12-24, SUPA-388)
+
+The owner asked for the microphone in Agent Mail on the phone, and that it use
+the recording meetings already have instead of waiting for a new App Store
+build ("we already support meeting notes, this is the same thing").
+So the phone app records with `expo-audio` and sends the recording through
+`transcribeChunk`, both already in every build.
+
+**A yes to meetings is not a yes to this, or the reverse.** The purpose is
+different, so it is asked separately, once: *Use AI to type what you say?*. The
+answer is `dictation` on the account's `transcriptionConsents` row, with its own
+version (`DICTATION_CONSENT_VERSION`); the meetings version stays at 3. No table
+was added. A row made for this answer alone has `version` 0, which every reader
+treats as no answer about meetings. The app names what it is sending
+(`about: "dictation"`) and the server checks that answer. Settings › Meetings ›
+AI typing from your voice turns it off.
+
+**A no holds on this phone until the account has it**
+(`features/voice/dictationAnswer.ts`). The yes and the no go over the live
+connection, so either can land late or, if the app closes first, never. A no is
+therefore kept on the device under the account, as a meetings Turn off is, before
+it is sent. It is kept when the switch goes off, on Not now while a yes is
+saving, and when the person is told their yes didn't save. While it is kept, a
+press asks the question whatever the account says, and the no is sent again when
+the app next opens. It is cleared only when that no has landed, which the
+connection's order puts after every earlier yes, or when a new Allow has saved. A
+device that can't read what it kept opens no microphone. **Limits:** sign-out
+empties the device's store, so a no that never reached the account is lost with
+it, as for meetings. If the device refuses to store the no, it holds only until
+the app closes. A no still waiting on the connection goes out as whoever is
+signed in when it reconnects, so the next person there may be asked again.
+
+**What we claim.** We don't keep the recording: the phone's copy is read into
+memory and deleted as the recording ends, sent once, and never queued, so a
+failure means saying it again. It goes as one request of its own, not over the live Convex connection, which keeps
+what it could not send and sends it on reconnect. The request is stopped when the app gives up after a minute, when the
+message is put away, and when the switch goes off. The policy adds what Cloudflare states about its
+side, that inputs are not kept after the answer; that is Cloudflare's statement,
+not something we measured.
+
+**Known limit.** The iPhone's own microphone prompt in the installed build
+speaks of meetings only, and its words change only with a new build. The next
+build's prompt should cover both. Until then the app's own question is what says
+what the recording is for.
+
+**Reversing it:** leave `speech` out of `useLivePorts.tsx`; the button goes with
+the next update. `apps/convex/__tests__/meetingTranscribe/dictationConsent.test.ts`
+and `apps/mobile/__tests__/agentMail/phoneVoice.test.ts` hold the rules above.
+
 ## A voice message texted to Tex is its own yes (2026-10-28)
 
 The owner texted Tex a 44-second iMessage voice memo and got back "I couldn't

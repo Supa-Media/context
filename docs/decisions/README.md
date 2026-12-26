@@ -28,6 +28,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
 - [The app logs how long everything takes](./observability/app-timings.md) (2026-12-24)
 - [Durable Object row reads are guarded by their query plans, not a 15-minute alert](./observability/row-read-scans.md) (2026-12-19)
+- [Nothing that answers somebody goes through every note](./observability/note-reads.md) (2026-12-26)
 - [A failed MCP call is a short code to its caller and a logged route](./observability/tool-failures.md#a-failed-mcp-call-is-a-short-code-to-its-caller-and-a-logged-route) (2026-11-20)
 - [AI costs are read from Cloudflare's count, by step and by who paid](./observability/console-ai-costs.md) (2026-11-14)
 - [The follow-up fix rate: every pull request says what it follows up](./observability/follow-up-rate.md) (2026-11-27)
@@ -85,6 +86,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A shared note takes typing before its document arrives
 - A note that turns shared under the person typing keeps taking typing
 - A new note joins live sync at its first save (2026-12-24)
+- Words waiting to sync are shown, and never typed over (2026-12-24)
 - A closed shared note's unsent typing is sent without opening it
 - A save keeps one current copy of its history, and a version when the person goes idle
 - The app opens a note through the gateway, read by the object's one engine
@@ -145,7 +147,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A workspace has one owner, plus co-owners](./identity-and-access/co-owners.md)
 - [A former position holder keeps nothing the position gave](./identity-and-access/former-position-holders.md)
 - [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md)
-- [The org chart is the position notes, and nothing else](./identity-and-access/org-chart-is-the-notes.md)
+- [The org chart is the position notes, copied into tables that change with them](./identity-and-access/org-chart-is-the-notes.md)
 - [A position names its bot by a link to the bot's card](./identity-and-access/position-actor-links.md)
 - [A bot mails past its manager only as an escalation](./identity-and-access/mail-reach.md)
 - [One inbox lists every obligation, and a person and an agent read it the same way](./identity-and-access/unified-inbox.md)
@@ -188,13 +190,16 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A note shared with a named person opens for them wherever it lives
 - [Blocking is per recipient, and a report is never an oracle](./privacy-and-sharing/reporting-and-blocking.md) (2026-10-15)
 - [The share dialog writes a list and its base together, and a domain is never a grantee](./privacy-and-sharing/share-dialog-lists.md) (2026-10-17)
+- [Copy link waits for a public link that is still being made](./privacy-and-sharing/share-dialog-lists.md) (2026-12-26)
 - [A note shared by name through its access list is reported and blocked the same way](./privacy-and-sharing/reporting-and-blocking.md) (2026-10-17)
 - [Sharing runs when the person's own words ask for it, read by a judge](./privacy-and-sharing/agent-egress.md) (2026-10-18)
+- [A job on a person's own computer shares nothing and starts no routine](./privacy-and-sharing/agent-egress.md) (2026-12-25)
 - [Naming people on a note](./privacy-and-sharing/agent-egress.md) (2026-10-17)
 - [A yes answers the ask made in its own chat, and only the latest](./privacy-and-sharing/agent-egress.md) (2026-11-02)
 - [In the pinned workspace, `team` means its members, and All Context users is its own grant](./privacy-and-sharing/all-context-users.md) (2026-10-19, superseding the morning's "`team` is shown as All Context users")
 - [A linked page's card is its cover, for team links too](./privacy-and-sharing/page-covers.md) (2026-10-27)
 - [A note link Tex texts carries the note's name and a key, and unfurls as that note](./privacy-and-sharing/note-link-previews.md) (2026-11-23)
+- [A bot reads its own private folder in its person's personal workspace](./privacy-and-sharing/bots-own-folder.md) (2026-12-25)
 - [A new note in a shared workspace takes its folder's default](./privacy-and-sharing/shared-folder-default.md) (2026-11-17)
 - [An AI connection reads what was shared with its person, as the app does](./privacy-and-sharing/ai-connection-names.md) (2026-11-03)
 
@@ -265,6 +270,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
 - [A bot's check-in looks each thing up once](./gateway-protocol/check-in-reads-once.md)
+- [A handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
 
 ## [Markdown forms](./forms.md)
 
@@ -341,6 +347,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 
 - Comments are in the note, never beside it
 - The log is append-only
+- [A whole save keeps every comment](./comments.md#a-whole-save-keeps-every-comment) (2026-12-25)
 - Agents comment through write_note, and cannot choose their name
 - Comments are never published
 - Opening a card never moves the text
@@ -358,6 +365,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Role mail reaches an assistant, and one obligation and receipt covers mail and comments](./note-mail.md#role-mail-reaches-an-assistant-and-one-obligation-and-receipt-covers-mail-and-comments-supa-228-step-0-dev2-2026-12-16) (2026-12-16)
 - [A project's mail lives in the project, and its owner answers it](./note-mail.md#a-projects-mail-lives-in-the-project-and-its-owner-answers-it-dev2-2026-12-16) (2026-12-16)
 - [Threads closed for a week leave the live note](./note-mail.md#threads-closed-for-a-week-leave-the-live-note-supa-292-approved-by-seyi-2026-12-22) (2026-12-22)
+- [An ask to a Tex-held assistant seat wakes its person's Tex, bounded](./note-mail.md#an-ask-to-a-tex-held-assistant-seat-wakes-its-persons-tex-bounded-supa-254-2026-12-24) (2026-12-24)
 - [Position conversations, and an ask answered by its reference](./note-mail-positions.md) (2026-12-16)
 - [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
 - [People in a group, started from Agent Mail](./note-mail-groups.md#people-in-a-group-started-from-agent-mail-seyi-2026-12-24) (2026-12-24)
@@ -463,11 +471,14 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)
 - [Every check-in lists the bot's unfinished projects](./app-and-console/bot-presence.md#every-check-in-lists-the-bots-unfinished-projects-seyi-2026-12-09) (2026-12-09)
 - [A bot can run on Cloudflare, and its keys are opened only for one run](./app-and-console/bot-runner.md) (2026-12-11)
+- [A card chooses which helper classes a bot may use](./app-and-console/helper-models.md) (2026-12-25)
 - [One file reaches a bot's box, so it can run on another host](./app-and-console/bot-box-hosts.md) (2026-12-25)
 - [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Bots share their environment's model sign-ins](./app-and-console/bot-runner.md#bots-share-their-environments-model-sign-ins-supa-300-2026-12-23) (2026-12-23)
+- [Each run's tokens are logged by sign-in and kept two weeks](./app-and-console/bot-run-usage.md) (SUPA-458, 2026-12-25)
 - [A run whose sign-in could not be renewed tries again soon](./app-and-console/bot-sign-in-retry.md) (2026-12-24)
 - [A bot has as many backups as there are accounts](./app-and-console/bot-backup-accounts.md) (2026-12-23)
+- [A person ranks a bot's backups in its Setup](./app-and-console/bot-run-order.md) (2026-12-24)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
 - [The door between Context and Tex for a bot](./app-and-console/bot-door.md) (2026-12-24)
@@ -478,11 +489,16 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
+- [On a server, every run is in a box of its own](./app-and-console/server-boxes.md) (2026-12-25)
+- [An environment's logins on its person's own computer](./app-and-console/computer-logins.md) (2026-12-25)
+- [A run uses a login its computer never holds](./app-and-console/login-forwarder.md) (2026-12-25)
 - [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
 - [Runners say what they can do, and threads go where they fit](./app-and-console/runners.md) (2026-12-24)
 - [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
+- [A project is always in one bot's inbox](./app-and-console/project-handoff.md) (2026-12-25)
+- [Every project is one row, copied from its notes](./app-and-console/one-projects-table.md) (2026-12-26)
 - [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)
 - [Test users are marked, never deleted, and kept out of the figures and the mail](./app-and-console/test-users.md#test-users-are-marked-never-deleted-and-kept-out-of-the-figures-and-the-mail-2026-12-07) (2026-12-07)
 - [The Growth page leaves staff out too](./app-and-console/test-users.md#the-growth-page-leaves-staff-out-too-2026-12-24-supa-347) (2026-12-24)
@@ -501,6 +517,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
 - [Each unfinished feature has its own flag, and every flag expires](./app-and-console/feature-flags.md#each-unfinished-feature-has-its-own-flag-and-every-flag-expires-2026-11-08) (2026-11-08)
 - [Vault key use is launched, and the old switches are gone](./app-and-console/feature-flags.md#vault-key-use-is-launched-and-the-old-switches-are-gone-2026-11-08) (2026-11-08)
+- [An AI connection staff allowed can set a flag](./app-and-console/feature-flags.md#an-ai-connection-staff-allowed-can-set-a-flag-2026-12-25) (2026-12-25)
 - [The phone's account sheet is its own sheet, not the file menu](./app-and-console/native-app-shell.md#the-phones-account-sheet-is-its-own-sheet-not-the-file-menu-2026-11-06)
 - The note count is measured, stamped, and allowed to be a floor
 - One runtime version, pinned, and native deps gated behind it
@@ -537,7 +554,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every project has a stable id, `<WORKSPACE>-<n>`](./app-and-console/project-ids.md) (2026-12-07)
 - [The planning step closes itself once the project note has the facts](./app-and-console/planning-closes-itself.md) (2026-12-24)
 - [Each folder has a Sort setting, shared by everyone in the workspace](./app-and-console/folder-sort.md) (2026-11-04)
-- [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28); [A bot's mail keeps its history: asked, read, answered, closed](./app-and-console/bot-mail-history.md) (2026-12-01); [Every bug report becomes a named ask to its area's holder](./app-and-console/bug-report-routing.md) (2026-12-04); [An agent's work shows its bot, never its app](./app-and-console/agent-identity.md) (2026-12-04); [The workspace board, and a project that stalls says so](./app-and-console/mail-board-and-stalls.md) (2026-12-05); [Agent Mail shows a press within 0.2 seconds, 95 times in 100](./app-and-console/agent-mail-speed.md) (2026-12-23); [The org chart shows each position's areas and their metrics](./app-and-console/org-chart-areas.md) (2026-12-24)
+- [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28); [A bot's mail keeps its history: asked, read, answered, closed](./app-and-console/bot-mail-history.md) (2026-12-01); [Every bug report becomes a named ask to its area's holder](./app-and-console/bug-report-routing.md) (2026-12-04); [An agent's work shows its bot, never its app](./app-and-console/agent-identity.md) (2026-12-04); [The workspace board, and a project that stalls says so](./app-and-console/mail-board-and-stalls.md) (2026-12-05); [Agent Mail shows a press within 0.2 seconds, 95 times in 100](./app-and-console/agent-mail-speed.md) (2026-12-23); [The org chart shows each position's areas and their metrics](./app-and-console/org-chart-areas.md) (2026-12-24); [The Organization app: one chart, areas as pills, and changes kept back until Publish](./app-and-console/organization-app.md) (2026-12-25)
 - [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28); [A bot's mail keeps its history: asked, read, answered, closed](./app-and-console/bot-mail-history.md) (2026-12-01); [Every bug report becomes a named ask to its area's holder](./app-and-console/bug-report-routing.md) (2026-12-04); [An agent's work shows its bot, never its app](./app-and-console/agent-identity.md) (2026-12-04); [A bot's card says how it runs, and three missed checks is offline](./app-and-console/bot-presence.md) (2026-12-05); [Mail goes to a role, and open asks hand over when their bot is gone](./app-and-console/mail-roles-handover.md) (2026-12-05)
 - [Names, existence and front matter come only from the tree; a rename rewrites the heading inside the move](./app-and-console/one-name.md) (2026-10-14)
 - [The bucket catches up behind the tree on its own, within five hours](./app-and-console/storage-move-engine.md#the-bucket-catches-up-behind-the-tree-on-its-own-within-five-hours) (2026-10-14)
@@ -699,6 +716,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
   were one build
 - A resumed meeting is a new part spliced into the note it already has
 - A homepage visitor can record a two-minute demo meeting, into their tab
+- The Tauri desktop app records meetings in Rust ([native-recorder](./meetings/native-recorder.md))
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer
@@ -754,6 +772,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A mailbox recovers by itself unless the person has to give a permission (owner, 2026-10-20)
 - Mail, calendar, chat, contacts and iMessage are read from their source, not copied into notes (owner, 2026-10-21)
 - The Mac backs up Messages into the person's bucket, as records, never as notes (owner, 2026-10-26)
+- Messages are read on the person's Mac when asked, while it is online, and nothing is copied (owner, 2026-12-24)
 - AI reads Google through its own OAuth client, and never falls back to the person's (2026-10-28)
 
 ## [The desktop shell](./desktop.md)
@@ -781,6 +800,13 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The band's other two payers, and the shell half finally wired
 - The band moves into the bar
 - The desktop app never shows the phone layout
+- The Rust shell
+- The Rust app keeps the offline copy in a file of its own
+- How the Rust app starts fast
+- What the Rust app holds in memory
+- The meeting queue in Rust, and where it differs from Electron's
+- The runner stays its own program
+- Releasing the Rust app, and the way back to Electron
 - The Mac app draws the console in WebKit
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)

@@ -39,6 +39,8 @@ export const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 export const DONE_TTL_MS = 60 * 60 * 1000;
 /** The longest `detail` a record keeps: an email's copy, headers and all. */
 export const DETAIL_CAP = 24_000;
+/** Room for a payment question on the longest site, its last sentence whole (`vault/payUsed.js`). */
+const SUMMARY_CAP = 600;
 /** Most pending approvals one context holds; beyond it a new one is refused. */
 export const PENDING_CAP = 50;
 
@@ -102,6 +104,14 @@ function chatOfAsk(record) {
   return record.actor?.clientId === TEXTS_GROUP_CLIENT_ID ? undefined : null;
 }
 
+/**
+ * A group chat's payment question. It is its asker's alone to answer and closes only as `vault/groupPay.js` says, so
+ * what the asker is asked or texts in another chat leaves it open.
+ */
+export function isGroupPayAsk(record) {
+  return record?.kind === "vault_pay" && (typeof record.actor?.chat === "string" || record.actor?.clientId === TEXTS_GROUP_CLIENT_ID);
+}
+
 function expired(record, now) {
   return typeof record.expires_at !== "number" || record.expires_at <= now;
 }
@@ -121,15 +131,18 @@ function expired(record, now) {
  * are dropped. `texting: true` narrows to the ones asked on the texting
  * thread, which are the only ones a texted yes may settle; `chat` (a group's
  * key, null for their own texts, or `EVERY_CHAT`) is then required, and
- * narrows to the ones asked there.
+ * narrows to the ones asked there. `onExpired` is handed each of theirs found past its time.
  */
-export async function listPending(store, { userId, texting = false, chat, now = Date.now(), ids = null }) {
+export async function listPending(store, { userId, texting = false, chat, now = Date.now(), ids = null, onExpired = null }) {
   if (texting && chat === undefined) throw new TypeError("a texted listing names its chat, or EVERY_CHAT");
   const all = await readAll(store, PENDING_PREFIX, ids);
   await Promise.all(all.filter(({ record }) => expired(record, now)).map(({ key }) => deleteWithLegacyFallback(store, key).catch(() => {})));
   const live = [];
   for (const { key, etag, record } of all) {
-    if (expired(record, now)) continue;
+    if (expired(record, now)) {
+      if (record.actor?.userId === userId) onExpired?.(record);
+      continue;
+    }
     if (record.actor?.userId !== userId) continue;
     // A texted yes reaches only what the thread asked, lately, and has not
     // since moved on from (`disarmTexting`).
@@ -140,20 +153,21 @@ export async function listPending(store, { userId, texting = false, chat, now = 
   return live.sort((a, b) => b.record.created_at - a.record.created_at);
 }
 
-/** The pending record for exactly this call, by this person, or null. */
-export async function findPending(store, { name, args, userId, now = Date.now() }) {
+/** The pending record for exactly this call, by this person, or null. `match` narrows it further (`vault/pay.js`). */
+export async function findPending(store, { name, args, userId, match = () => true, now = Date.now() }) {
   const key = callKey(name, args);
   const live = await listPending(store, { userId, now });
-  return live.find(({ record }) => record.key === key) ?? null;
+  return live.find(({ record }) => record.key === key && match(record)) ?? null;
 }
 
 /**
  * Raise a pending approval. Returns the record, or null when the context
- * already holds `PENDING_CAP` of them.
+ * already holds `PENDING_CAP` of them. `askedIn`: the group chat and the
+ * person in it, from the server's grant (`vault/groupPay.js`).
  */
 export async function createPending(
   store,
-  { name, args, actor, tier, scopes, widening, detail, workspaceId, texting, armed = texting, kind, entryId, ttlMs, now = Date.now() },
+  { name, args, actor, tier, scopes, widening, detail, workspaceId, texting, armed = texting, kind, entryId, ttlMs, askedIn = null, now = Date.now() },
 ) {
   const all = await readAll(store, PENDING_PREFIX);
   if (all.filter(({ record }) => !expired(record, now)).length >= PENDING_CAP) return null;
@@ -163,7 +177,7 @@ export async function createPending(
     tool: name,
     args: stable(args),
     key: callKey(name, args),
-    summary: String(widening?.summary ?? name).slice(0, 300),
+    summary: String(widening?.summary ?? name).slice(0, SUMMARY_CAP),
     audience: widening?.audience ?? "team",
     // What the person reads in full before saying yes, when a summary is not
     // enough: an email's whole copy (`emailGate.js`).
@@ -173,6 +187,7 @@ export async function createPending(
       userId: actor?.userId ?? null,
       clientId: actor?.clientId ?? null,
       client: typeof actor?.client === "string" ? actor.client.slice(0, 120) : null,
+      ...(askedIn ?? {}),
     },
     tier: tier === "private" ? "private" : "team",
     scopes: Array.isArray(scopes) ? scopes.filter((scope) => typeof scope === "string") : [],
@@ -190,6 +205,12 @@ export async function createPending(
   };
   await store.put(`${PENDING_PREFIX}${timestampSlug(new Date(now))}-${id}.json`, JSON.stringify(record));
   return record;
+}
+
+/** The question `found` (`findPending`) with a sentence added to its summary, or null when it changed since it was read. */
+export async function addToSummary(store, { key, etag, record }, words) {
+  const next = { ...record, summary: `${record.summary}. ${words}`.slice(0, SUMMARY_CAP) };
+  return etag && (await store.put(key, JSON.stringify(next), { onlyIf: { etagMatches: etag } })) ? next : null;
 }
 
 /**
@@ -242,7 +263,15 @@ export async function rearmForText(store, { key, etag, record }, texting, now = 
  * cannot be dropped is disarmed, which is the other safe direction.
  */
 export async function disarmTexting(store, { userId, now = Date.now() }) {
-  return disarmRecords(store, await listPending(store, { userId, texting: true, chat: EVERY_CHAT, now }));
+  const armed = await listPending(store, { userId, texting: true, chat: EVERY_CHAT, now });
+  return disarmRecords(store, armed.filter(({ record }) => !isGroupPayAsk(record)));
+}
+
+/** Every ask, anyone's, armed for a yes in this group chat. */
+export async function armedInChat(store, { chat, now = Date.now() }) {
+  return (await readAll(store, PENDING_PREFIX)).filter(
+    ({ record }) => !expired(record, now) && record.texting === true && (record.texting_until ?? record.expires_at) > now && chatOfAsk(record) === chat,
+  );
 }
 
 /**
@@ -252,10 +281,7 @@ export async function disarmTexting(store, { userId, now = Date.now() }) {
  */
 export async function disarmChat(store, { chat, keep = [], now = Date.now() }) {
   const kept = new Set(keep);
-  const armed = (await readAll(store, PENDING_PREFIX)).filter(
-    ({ record }) =>
-      !expired(record, now) && record.texting === true && (record.texting_until ?? record.expires_at) > now && chatOfAsk(record) === chat && !kept.has(record.id),
-  );
+  const armed = (await armedInChat(store, { chat, now })).filter(({ record }) => !kept.has(record.id));
   return armed.length === 0 ? 0 : disarmRecords(store, armed);
 }
 
@@ -316,7 +342,10 @@ export async function armForText(store, { userId, ids, chat = null, shown = null
     The earlier ask is still theirs to answer in the app; it just stops being
     a thing a bare yes reaches, which is the rule their own next text applies.
   */
-  const stale = (await listPending(store, { userId, texting: true, chat: EVERY_CHAT, now })).filter(({ record }) => !wanted.has(record.id));
+  const stale = (await listPending(store, { userId, texting: true, chat: EVERY_CHAT, now })).filter(
+    // A group chat's payment question answers only to a yes said there, so an ask in another chat leaves it (`isGroupPayAsk`).
+    ({ record }) => !wanted.has(record.id) && !(isGroupPayAsk(record) && chatOfAsk(record) !== chat),
+  );
   if (stale.length > 0 && (await disarmRecords(store, stale)) > 0) throw new Error("an earlier ask could not be cleared");
   // The caller withdraws on failure, so no put may still be in flight.
   const results = await Promise.allSettled(found.map((entry) => rearmForText(store, entry, true, now, chat, shown)));
@@ -355,13 +384,17 @@ export async function takeDone(store, { name, args, userId, clientId = null, now
 /**
  * Settle one pending approval for this person: `approve` runs it through
  * `run(record)` and keeps the result for the asking client; `deny` drops it.
+ * `check(record)` runs before the question is taken: what it answers, when it
+ * is not null, is returned as it is and the question goes on waiting.
  */
-export async function settlePending(store, id, { userId, action, run, actorScope = "private", inApp = false, now = Date.now() }) {
+export async function settlePending(store, id, { userId, action, run, check = null, inApp = false, actorScope = "private", now = Date.now() }) {
   if (action !== "approve" && action !== "deny") return { status: "invalid" };
   const live = await listPending(store, { userId, now });
   const found = live.find(({ record }) => record.id === id);
   if (!found) return { status: "not_found" };
   const { key, etag, record } = found;
+  const refused = check === null ? null : await check(record);
+  if (refused !== null) return refused;
   // `inApp`: an answer given in the app. Checked on the version claimed below, so a question texted meanwhile stays the text's.
   if (inApp && askedByText(record)) return { status: "not_found" };
   // The first answer has it: claimed by a write on condition of the version read, before anything else happens. A claim
@@ -403,8 +436,8 @@ export async function settlePending(store, id, { userId, action, run, actorScope
 }
 
 /** The pending record itself, by id, for this person. */
-export async function pendingById(store, id, { userId, now = Date.now() }) {
-  const live = await listPending(store, { userId, now });
+export async function pendingById(store, id, { userId, now = Date.now(), onExpired = null }) {
+  const live = await listPending(store, { userId, now, onExpired });
   return live.find(({ record }) => record.id === id)?.record ?? null;
 }
 

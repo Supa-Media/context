@@ -154,6 +154,8 @@ export function cleanUrlRedirect(url: URL): string | null {
 
     // Agent Mail was `?mail=1` on the console until it had an address of its own (SUPA-290).
     if (rawSegments.length === 1 && searchParams.get("mail") === "1") return `${origin}/mail/${slug}`;
+    // And the org chart was `?org=1` until the Organization app had one (SUPA-460).
+    if (rawSegments.length === 1 && searchParams.get("org") === "1") return `${origin}/org/${slug}`;
 
     const hasLegacyQuery = searchParams.has("note") || searchParams.has("slug");
     let canonicalPath: string | null;
@@ -197,6 +199,13 @@ export function cleanUrlRedirect(url: URL): string | null {
     const canonical = `/mail/${[slug, ...rest].join("/")}`;
     // One whose note needs percent-encoding is left to the app, as the console's is: it reads the workspace either way.
     return pathname === canonical || canonical.includes("%") ? null : `${origin}${canonical}${search}`;
+  }
+
+  // The Organization app, `/org/<workspace>`: nothing after the workspace is part of its address.
+  if (/^\/org\//i.test(pathname)) {
+    const first = pathname.slice("/org/".length).split("/").find((s) => s !== "");
+    const slug = first === undefined ? null : normalizeWorkspaceSlug(first);
+    return slug === null || pathname === `/org/${slug}` ? null : `${origin}/org/${slug}${search}`;
   }
 
   // 3. Legacy `/@workspace` and `/%40workspace` (with optional path) -> `/<workspace>` or `/<workspace>/<path>`
@@ -260,11 +269,13 @@ export function cleanSiteLookupFrom(
   const routePath = siteRoutePath(rawRest);
   if (routePath === null) return null;
 
-  const single = routePath === "/" ? "" : routePath.slice(1);
-  const legacySlug =
-    single !== "" && !single.includes("/") && SHORT_LINK_SLUG.test(single) ? single : null;
+  return { handle, routePath, legacySlug: shortLinkSlugIn(routePath) };
+}
 
-  return { handle, routePath, legacySlug };
+/** The short link's name a site path may be (`/intake`), or `null` when it cannot be one. */
+export function shortLinkSlugIn(routePath: string): string | null {
+  const single = routePath.slice(1);
+  return SHORT_LINK_SLUG.test(single) ? single : null;
 }
 
 /** What the published-site check learned about a clean site address. */

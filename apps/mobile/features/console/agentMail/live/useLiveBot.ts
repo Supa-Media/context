@@ -1,6 +1,5 @@
 /** One bot's settings beside its chat, from its card, the runner and its saved webhook: what the Bots page reads. */
 
-import { useQuery } from "convex/react";
 import { createElement, useMemo } from "react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -11,6 +10,7 @@ import { runOfCard } from "../../files/folderPage/areas/runSetup";
 import { botsFolder, legacyBotsFolder } from "../../files/folderPage/areas/seat";
 import { helpersOf } from "../../files/folderPage/areas/botHelpers";
 import { useBotHelperNotes } from "../../files/folderPage/areas/useBotHelperNotes";
+import { useNotesUnder } from "../../files/folderPage/areas/useNotesUnder";
 import { useNotesIn } from "../../files/folderPage/areas/useNotesIn";
 import { useBotRun } from "../../files/folderPage/areas/useBotRun";
 import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
@@ -22,6 +22,7 @@ import type { BotView } from "../ports";
 import { texBotView, useTexBot } from "../../files/folderPage/areas/TexBotView";
 import { LiveBotMore } from "./LiveBotMore";
 import { OUTSIDE_HINT, POSITIONS, botFiles, botOf, outsideFacts, seatsOf, statusOf } from "./botFiles";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 const NONE: readonly ListNote[] = [];
 const NO_LINES: Record<string, unknown> = {};
@@ -35,9 +36,11 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
   const own = useNotesIn(bot === null ? undefined : source, bot === null ? [] : [bot.card.path.slice(0, bot.card.path.lastIndexOf("/"))]);
   // Its helpers are a folder further down.
   const deep = useBotHelperNotes(bot === null ? undefined : source, bot?.card.path, NONE);
+  // So are its owner's environments, beside it.
+  const withEnvironments = useNotesUnder(source, bot === null ? null : environmentFolderOf(bot.card.path), cards ?? NONE);
   const io = useBotRunIO(workspaceId);
   const runner = useBotRun(bot === null ? undefined : io, bot?.slug ?? "");
-  const hooks = useQuery(api.functions.botHooks.botHookList, bot === null ? "skip" : { workspaceId: workspaceId as Id<"workspaces"> });
+  const hooks = useQueryWhileSignedIn(api.functions.botHooks.botHookList, bot === null ? "skip" : { workspaceId: workspaceId as Id<"workspaces"> });
   // Its own runner answers `on: false` where it is not run by Context.
   const live = runner.status?.on === true ? runner.status : null;
 
@@ -73,7 +76,7 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
     page: bot.card.path.slice(0, bot.card.path.lastIndexOf("/")),
     ...(mine ? { onPause: () => write([["paused", paused ? null : "true"]]) } : {}),
   };
-  const environments = environmentsIn(environmentFolderOf(bot.card.path), notes);
+  const environments = environmentsIn(environmentFolderOf(bot.card.path), withEnvironments);
   const rows = live === null || io === undefined ? null : { slug: bot.slug, mine: bot.mine, run, environment: bot.environment ?? null, sealedKey: live.key, io, write, onSealed: runner.sealed, environments, workspace: live.run.workspace, fresh: runner, readOnly: !mine };
   if (tex !== null) return texBotView(tex, view, { editable: mine, write, rows });
   if (!managed || rows === null || live === null || io === undefined) {

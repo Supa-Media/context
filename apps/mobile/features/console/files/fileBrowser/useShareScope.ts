@@ -17,7 +17,7 @@ import { useCallback, useRef } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { NoteShare } from "../shares";
 import { type NoteScope, scopeOf, stepsTo } from "../scope";
-import { createPressQueue } from "../pressQueue";
+import { createPressQueue, type PressContext } from "../pressQueue";
 import { findEntry } from "../tree";
 import { isGroupVisibility } from "../types";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -38,6 +38,7 @@ type ShareScopeDeps =
     | "createLinkShareAction"
     | "createShare"
     | "createTeamShareMutation"
+    | "publications"
     | "revokeShareMutation"
     | "runShare"
     | "sharesRef"
@@ -56,7 +57,7 @@ export function scopeGuard(visibility: string): "group" | "listed" | "tier" {
 
 export function useShareScope(deps: ShareScopeDeps) {
   const {
-    createLinkShareAction, createShare, createTeamShareMutation, listingsRef, revokeShareMutation,
+    createLinkShareAction, createShare, createTeamShareMutation, listingsRef, publications, revokeShareMutation,
     run, runShare, setFolderGroupAction, setNoteGroupAction, setNotice, setVisibility, sharesRef,
     workspaceId,
   } = deps;
@@ -129,7 +130,8 @@ export function useShareScope(deps: ShareScopeDeps) {
       /** The pinned workspace, where `team` is All Context users (`scope.ts`). */
       offersAllUsers = false,
     ) => {
-      void scopePresses.current.run(path, async ({ live, carried }) => {
+      let landed = false;
+      const move = async ({ live, carried }: PressContext<NoteScope>): Promise<NoteScope | undefined> => {
         /*
           The one guard for every surface that drives this control.
 
@@ -244,10 +246,15 @@ export function useShareScope(deps: ShareScopeDeps) {
           if (!ok) return reached;
           reached = "team";
         }
+        landed = reached === "anyone";
         return reached;
-      });
+      };
+      const pressed = scopePresses.current.run(path, move);
+      // Copy link waits on this press, and must never publish on the strength of one since taken back.
+      if (to === "anyone") publications.start(path, pressed.then(() => landed));
+      else publications.forget(path);
     },
-    [createLinkShareAction, revokeShareMutation, runShare, setVisibility, workspaceId],
+    [createLinkShareAction, publications, revokeShareMutation, runShare, setVisibility, workspaceId],
   );
 
   /**

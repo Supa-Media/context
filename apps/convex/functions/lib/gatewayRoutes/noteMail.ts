@@ -131,10 +131,48 @@ export async function gatewayMailJobsHandler(ctx: ActionCtx, body: Record<string
  * a line was sent to a person's own Tex on this note, so their Tex in mail is woken (`functions/noteMail.ts`
  * `askTexMail`). The token is the sender's; `null` answers every refusal alike.
  */
+/** A seat wake's asks, `[{ at, from, writer }]`, 1 to 20 of short strings; null for anything else. */
+function seatAsksField(value: unknown): Array<{ at: string; from: string; writer: string; attempt?: number }> | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 20) return null;
+  const out: Array<{ at: string; from: string; writer: string }> = [];
+  for (const each of value) {
+    if (each === null || typeof each !== "object") return null;
+    const { at, from, writer } = each as Record<string, unknown>;
+    if (typeof at !== "string" || typeof from !== "string" || typeof writer !== "string") return null;
+    if (at.length > 40 || from.length > 64 || writer.length > 64) return null;
+    const { attempt } = each as Record<string, unknown>;
+    if (attempt !== undefined && (typeof attempt !== "number" || !Number.isInteger(attempt) || attempt < 0 || attempt > 3)) return null;
+    out.push({ at, from, writer, ...(typeof attempt === "number" && attempt > 0 ? { attempt } : {}) });
+  }
+  return out;
+}
+
 export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  const accessToken = stringField(body, "accessToken");
   const workspaceId = stringField(body, "workspaceId");
   const path = stringField(body, "path");
+  // Whether a seat run's note is open only inside the workspace, asked before its answer is written.
+  if (body.seatShareCheck === true) {
+    if (workspaceId === null || path === null) return json({ workspaceOnly: false });
+    const workspaceOnly = await ctx.runMutation(internal.functions.noteMail.askChatMail, { workspaceId, path, seatShareCheck: true });
+    return json({ workspaceOnly: workspaceOnly === true });
+  }
+  // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since, asks }`, from
+  // the workspace object that saved the lines, with no sender token; each ask is `{ at, from, writer }`, the line's time
+  // and signer and the member whose line it is. `{ owner, mailboxId }` comes back.
+  if (body.seatOwner !== undefined) {
+    const seatOwner = stringField(body, "seatOwner");
+    const since = typeof body.since === "number" ? body.since : null;
+    const asks = seatAsksField(body.asks);
+    if (workspaceId === null || path === null || seatOwner === null || since === null || asks === null) return json({ owner: null });
+    const seated = await ctx.runMutation(internal.functions.noteMail.askTexMail, {
+      workspaceId,
+      path,
+      mailboxId: `mb_${randomOpaqueToken(8)}`,
+      seat: { owner: seatOwner, since, asks },
+    });
+    return json(seated === null || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
+  }
+  const accessToken = stringField(body, "accessToken");
   const mailboxId = stringField(body, "mailboxId");
   if (accessToken === null || workspaceId === null || path === null || mailboxId === null) return json({ owner: null });
   const asked = await ctx.runMutation(internal.functions.noteMail.askTexMail, {

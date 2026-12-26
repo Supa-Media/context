@@ -75,10 +75,12 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         network: false,
         helpers: false,
         computer_use: false,
+        memory_mb: None,
         kind: None,
         for_bot: None,
-        memory_mb: None,
         system: None,
+        logins: None,
+        environment: None,
     }
 }
 
@@ -94,6 +96,7 @@ fn snap(ledger: &Ledger, running: u32) -> Snapshot<'_> {
         utc_offset_minutes: 0,
         work: None,
         presence: Presence::UNREAD,
+        box_fits: None,
     }
 }
 
@@ -474,3 +477,27 @@ fn local_folders_narrow_the_work_folder_out() {
 
 mod nodes;
 mod when;
+
+// A server counts a box's memory, and of the time limits only one its owner chose.
+#[test]
+fn a_server_goes_by_what_fits_and_by_its_owners_own_limits() {
+    let f = fixture();
+    let mut l = Ledger::default();
+    let day = l.day_of(NOW, 0);
+    let a = assign(&f.allowed, true);
+    let mut r = rules(&f);
+    (r.limits.day_ms, r.limits.week_ms) = (USUAL_DAY_MS, USUAL_WEEK_MS);
+    l.add_time(day, 30 * 60 * MIN, true);
+    let on = |r: &Rules, fits: Option<bool>| {
+        let mut s = snap(&l, 8);
+        s.box_fits = fits;
+        code(check(r, &a, &s))
+    };
+    assert!(on(&r, None).is_some());
+    assert_eq!(on(&r, Some(true)), None);
+    assert!(on(&r, Some(false)).is_some());
+    r.limits.day_ms = 5 * 60 * MIN;
+    assert!(on(&r, Some(true)).is_some());
+    (r.limits.day_ms, r.limits.week_ms) = (USUAL_DAY_MS, 5 * 60 * MIN);
+    assert!(on(&r, Some(true)).is_some());
+}

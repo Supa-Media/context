@@ -75,6 +75,10 @@ decides.
   heavy lifting goes (`areaContext.js`). Context computes the values because
   a bot can't over MCP, and computes them at the bot's clearance because the
   call's words never are checked.
+  A Tex routine never gets one, a person's or a group chat's: with no Areas
+  folder in the workspace, Tex's own folder used to pass for an area, and Tex
+  read the brief as the routine's words and saved it into the note
+  (SUPA-287; `apps/mcp/test/areaRoutineBrief.test.mjs`).
 - **Heavy lifting goes where the person works.** A `heavy_lifting:` line on
   the bot's card, else on its person's card in `people/`, says the tool
   (Claude Code, Codex, anything); with none, the brief says Claude Code if

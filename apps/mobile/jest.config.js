@@ -17,7 +17,18 @@
  *    never reaches the client. See `consoleRenderLoop.test.ts` for why a
  *    string renderer cannot catch those.
  */
+const os = require("node:os");
+
+/**
+ * One worker per GB of memory, and never more than Jest's own pick of one per spare processor. A bot's box on a big
+ * server sees all of its processors and 6 GB: 15 workers filled the box, and the run hung there (2026-12-26).
+ */
+const GB = 1024 ** 3;
+const memory = Math.min(process.constrainedMemory?.() || Infinity, os.totalmem());
+const maxWorkers = Math.max(1, Math.min(os.availableParallelism() - 1, Math.floor(memory / GB)));
+
 module.exports = {
+  maxWorkers,
   testEnvironment: "node",
   testMatch: ["**/__tests__/**/*.test.js", "**/__tests__/**/*.test.ts"],
   // See jest.setup.js: `jest-environment-jsdom` has no `TextEncoder`/

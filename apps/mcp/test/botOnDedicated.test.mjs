@@ -16,7 +16,7 @@ import { dedicatedTo } from "../src/workspaceStore/machines.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { opOf } from "../src/texStore/move.js";
 
-const ON = ["bots.own-computers", "bots.dedicated-computers", "bots.grant-per-run"];
+const ON = ["bots.own-computers", "bots.dedicated-computers"];
 const KEPT = { bots: "mine", dedicated: true };
 const NOTE = "---\nnetwork: allowlist\nhosts: [api.example.invalid]\nrepos: [acme/app, acme/site]\n---\n";
 const VAULT = [{ id: "v1", meta: { createdBy: "user_nora", runnerNetwork: { environment: "prod", host: "api.example.invalid", header: "Authorization", scheme: "Bearer" }, value: SECRET } }];
@@ -58,7 +58,7 @@ test("with either switch off it stays in the cloud, and nothing about it changes
     assert.equal(w.live.size, 0);
   }
   // A bot that needs nothing runs there as on any computer: an hour, and today's words.
-  const w = world({ flags: ["bots.own-computers", "bots.grant-per-run"] });
+  const w = world({ flags: ["bots.own-computers"] });
   const server = await w.connect(await w.add("mch_nora", "user_nora", KEPT));
   await w.deliver();
   assert.equal(w.assigns(server)[0].deadline, w.clock.at + 60 * MINUTE);
@@ -101,7 +101,7 @@ test("it never lands on a computer that is not kept for its bots, named or any",
 });
 
 test("a kept computer is its own owner's by user id, and nobody else's", () => {
-  const row = { ownerId: "user_nora", bots: "mine", dedicated: true };
+  const row = { ownerId: "user_nora", bots: "mine", dedicated: true, service: true };
   assert.equal(dedicatedTo(row, "user_nora"), true);
   for (const [machine, who] of [[row, "user_ade"], [{ ...row, bots: "workspace" }, "user_nora"], [{ ...row, dedicated: "true" }, "user_nora"], [null, "user_nora"], [{ ...row, ownerId: undefined }, "user_nora"]]) assert.equal(dedicatedTo(machine, who), false);
 });
@@ -153,14 +153,7 @@ test("a run lost with its computer is not done again there once its owner has tu
   assert.equal(w.live.size, 0);
 });
 
-test("a bot with one grant for all its runs keeps the hour, and a longer one that can't be had costs nothing", async () => {
-  const shared = secretive({ flags: ON.filter((flag) => flag !== "bots.grant-per-run") });
-  const server = await shared.connect(await shared.add("mch_nora", "user_nora", KEPT));
-  await shared.deliver();
-  assert.equal(shared.assigns(server)[0].deadline, shared.clock.at + 60 * MINUTE);
-  assert.equal(shared.calls.minted.length, 1);
-  assert.equal(shared.live.size, 1);
-
+test("a longer grant that can't be had costs nothing", async () => {
   const w = secretive();
   const mint = w.gate.controlPlane.botRunGrant;
   w.gate.controlPlane.botRunGrant = async (workspaceId, fields) => (fields.long === true ? null : await mint(workspaceId, fields));

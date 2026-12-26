@@ -7,21 +7,25 @@
 //! Both start in their own process group so a cancel or a deadline stops
 //! everything the agent started, not only the tool.
 
+mod child;
+
+use crate::boxes::Boxed;
 use crate::busy::Watch;
 use crate::cli::CliEvent;
 use crate::failures::{Calls, Failures};
+use crate::logins::RunEnv;
 use crate::protocol::{
     Assign, Delivered, DeliveredState, Outcome, RunPhase, RunState, RunnerMsg, Said, SaidKind,
     Session, Step, TokenUsage, Tool, Usage,
 };
 use crate::run::{deliver_text, interrupt_text, save_record, RunInput, RunRecord, Spent};
 use crate::state::State;
+use child::{kill_group, sigint, spawn, write_line, Place};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
+use tokio::io::AsyncWriteExt;
+use tokio::process::Child;
 use tokio::sync::mpsc;
 
 pub enum Driver {
@@ -44,6 +48,14 @@ pub enum Driver {
         thread: Option<String>,
         first: String,
     },
+}
+
+/// What to start, and the environment's logins it starts with (`logins.rs`). The run's forwarder closes when this goes.
+pub struct Start {
+    pub driver: Driver,
+    pub logins: Option<RunEnv>,
+    /// Where it runs, on a server.
+    pub boxed: Option<Boxed>,
 }
 
 #[derive(Debug)]
@@ -72,7 +84,7 @@ fn after_answer(a: &Assign) -> Duration {
 }
 
 pub async fn drive(
-    d: Driver,
+    start: Start,
     a: &Assign,
     inputs: &mut mpsc::Receiver<RunInput>,
     out: &mpsc::Sender<RunnerMsg>,
@@ -96,11 +108,12 @@ pub async fn drive(
         unreported_tokens: 0,
         last_word: Instant::now(),
         tool: None,
+        boxed: start.boxed.as_ref(),
         watch: Watch::default(),
         messages: HashMap::new(),
         calls: Calls::default(),
     };
-    let mut outcome = match d {
+    let mut outcome = match start.driver {
         Driver::Claude {
             exe,
             args,
@@ -108,7 +121,8 @@ pub async fn drive(
             env,
             first,
         } => {
-            let started = spawn(&exe, &args, &cwd, true, false, env);
+            let place = (start.logins.as_ref(), start.boxed.as_ref());
+            let started = spawn(&exe, &args, &cwd, true, false, env, place);
             claude(started, first, inputs, deadline, &mut sink).await
         }
         Driver::Codex {
@@ -130,6 +144,7 @@ pub async fn drive(
                 endpoint,
                 network,
                 read_only,
+                place: (start.logins.as_ref(), start.boxed.as_ref()),
             };
             codex(spec, thread, first, inputs, deadline, &mut sink).await
         }
@@ -138,6 +153,15 @@ pub async fn drive(
     sink.over(inputs).await;
     if a.is_node() {
         outcome.failures = sink.calls.failures();
+    }
+    // Before the result is told: what the run left going is gone, and its next part finds the conversation.
+    if let Some(boxed) = start.boxed {
+        boxed.keep(&record.session);
+        if boxed.wrote_too_much() {
+            outcome.outcome = Outcome::Failed;
+            outcome.error = Some("it wrote more than its share of the server's disk".into());
+        }
+        boxed.close().await;
     }
     outcome
 }
@@ -158,6 +182,8 @@ struct Sink<'a> {
     last_word: Instant,
     /// The tool's own process, once started.
     tool: Option<u32>,
+    /// Its box, where the processes are, on a server.
+    boxed: Option<&'a Boxed>,
     watch: Watch,
     /// Each message that asked for an `ack`, and what became of it: a repeat is answered again and never taken twice.
     messages: HashMap<String, DeliveredState>,
@@ -196,7 +222,14 @@ impl Sink<'_> {
     /// A turn or a helper at work in silence (a long build, a test run) is said to be at work, so nobody takes it for
     /// stuck and stops it.
     async fn look(&mut self) {
-        let Some(tool) = self.tool.filter(|_| self.a.is_node()) else {
+        if !self.a.is_node() {
+            return;
+        }
+        let tool = match self.boxed {
+            Some(boxed) => boxed.process().await,
+            None => self.tool,
+        };
+        let Some(tool) = tool else {
             return;
         };
         if self.watch.busy(tool).await {
@@ -383,83 +416,6 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-fn spawn(
-    exe: &PathBuf,
-    args: &[String],
-    cwd: &PathBuf,
-    stdin: bool,
-    // Its complaints too, beside its events: Codex says there, and nowhere else, that a thread is gone.
-    stderr: bool,
-    env: Option<Vec<(String, String)>>,
-) -> std::io::Result<(Child, mpsc::Receiver<String>)> {
-    let mut cmd = Command::new(exe);
-    cmd.args(args)
-        .current_dir(cwd)
-        .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
-        .stdout(Stdio::piped())
-        .stderr(if stderr {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .kill_on_drop(true);
-    if let Some(env) = env {
-        cmd.env_clear().envs(env);
-    }
-    #[cfg(unix)]
-    cmd.process_group(0);
-    let mut child = cmd.spawn()?;
-    let stdout = child.stdout.take().expect("piped stdout");
-    let (tx, rx) = mpsc::channel(256);
-    if let Some(stderr) = child.stderr.take() {
-        tokio::spawn(forward(stderr, tx.clone()));
-    }
-    tokio::spawn(forward(stdout, tx));
-    Ok((child, rx))
-}
-
-/// Stops the tool and everything it started.
-async fn kill_group(child: &mut Child) {
-    #[cfg(unix)]
-    if let Some(pid) = child.id() {
-        // SAFETY: signalling our own child's process group.
-        unsafe {
-            libc::killpg(pid as i32, libc::SIGKILL);
-        }
-    }
-    let _ = child.start_kill();
-    let _ = child.wait().await;
-}
-
-fn sigint(child: &Child) {
-    #[cfg(unix)]
-    if let Some(pid) = child.id() {
-        // SAFETY: signalling our own child.
-        unsafe {
-            libc::kill(pid as i32, libc::SIGINT);
-        }
-    }
-}
-
-async fn forward(from: impl tokio::io::AsyncRead + Unpin, to: mpsc::Sender<String>) {
-    let mut lines = BufReader::new(from).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        if to.send(line).await.is_err() {
-            break;
-        }
-    }
-}
-
-/// False when the tool no longer reads.
-async fn write_line(stdin: &mut Option<ChildStdin>, line: String) -> bool {
-    if let Some(s) = stdin.as_mut() {
-        if s.write_all(format!("{line}\n").as_bytes()).await.is_err() || s.flush().await.is_err() {
-            *stdin = None;
-        }
-    }
-    stdin.is_some()
-}
-
 fn written(took: bool) -> DeliveredState {
     if took {
         DeliveredState::Written
@@ -553,7 +509,7 @@ fn words(held: &[Held]) -> String {
         .join("\n\n")
 }
 
-struct CodexSpec {
+struct CodexSpec<'a> {
     exe: PathBuf,
     cwd: PathBuf,
     runner_exe: PathBuf,
@@ -561,10 +517,11 @@ struct CodexSpec {
     endpoint: String,
     network: bool,
     read_only: bool,
+    place: Place<'a>,
 }
 
 async fn codex(
-    spec: CodexSpec,
+    spec: CodexSpec<'_>,
     mut thread: Option<String>,
     first: String,
     inputs: &mut mpsc::Receiver<RunInput>,
@@ -586,6 +543,8 @@ async fn codex(
             read_only: spec.read_only,
             prompt: &prompt,
             prompt_on_stdin: sink.a.is_node(),
+            brought: crate::logins::brings(sink.a, Tool::Codex),
+            boxed: spec.place.1.is_some(),
             model: sink
                 .a
                 .settings
@@ -594,9 +553,9 @@ async fn codex(
         });
         let on_stdin = sink.a.is_node();
         let resumed = on_stdin && thread.is_some();
-        let Ok((mut child, mut lines)) =
-            spawn(&spec.exe, &args, &spec.cwd, on_stdin, resumed, None)
-        else {
+        let Ok((mut child, mut lines)) = spawn(
+            &spec.exe, &args, &spec.cwd, on_stdin, resumed, None, spec.place,
+        ) else {
             return ended(Outcome::Failed, "the tool did not start");
         };
         sink.tool = child.id();

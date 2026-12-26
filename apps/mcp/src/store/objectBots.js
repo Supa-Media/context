@@ -22,7 +22,7 @@ function checkAnswerOf(answer) {
   const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
   // Asks about finished projects that this check-in closes (`workspaceStore/asks/finishedAsks.js`).
   const finished = Array.isArray(answer.finished) && answer.finished.length > 0 ? { finished: answer.finished } : {};
-  return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...forPeople, ...unanswered, ...finished, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
+  return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(typeof answer.handTo === "string" ? { handTo: answer.handTo } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...forPeople, ...unanswered, ...finished, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
 }
 
 /**
@@ -59,11 +59,11 @@ export function objectFirstBots(options) {
      * first answer was lost, it says what the first did (`workspaceStore/checkTries.js`). `once`: the object looks
      * each thing up once (`workspaceStore/readOnce.js`). `trip` is where the time went (`tripOf`).
      */
-    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false } = {}) {
+    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false, keepNotices = false } = {}) {
       if (typeof client.botsCheck !== "function") return null;
       try {
         const sentAt = Date.now();
-        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}) });
+        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}), ...(keepNotices ? { keepNotices } : {}) });
         const trip = waitMs > 0 ? {} : tripOf(answer, sentAt);
         if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
@@ -78,11 +78,11 @@ export function objectFirstBots(options) {
      * on `actor`'s own grant: `{bot, answer}`, `{bot, stale}` with the lifecycle sheets to hand over before the check,
      * `{refused: true}` where it would not say yes, or null where unserved. Only the first records a check-in.
      */
-    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false, id = null, once = false }) {
+    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false, id = null, once = false, cardAnswerOff = false, keepNotices = false }) {
       if (typeof client.botsCheckIn !== "function" || typeof actor?.grantId !== "string" || actor.grantId === "") return null;
       try {
         const sentAt = Date.now();
-        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(work ? { work } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}) });
+        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(cardAnswerOff ? { cardAnswerOff } : {}), ...(work ? { work } : {}), ...(id !== null ? { id } : {}), ...(once ? { once } : {}), ...(keepNotices ? { keepNotices } : {}) });
         const trip = tripOf(answer, sentAt);
         if (answer?.served !== true) return null;
         if (typeof answer.bot !== "string" || answer.bot === "") return { refused: true };
@@ -91,6 +91,18 @@ export function objectFirstBots(options) {
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
+      }
+    },
+    /**
+     * Marks the handover notices an answer showed `bot` as told (`workspaceStore/botHandover.js` `told`). Never throws:
+     * a notice left unmarked is shown again at the next check-in.
+     */
+    async told(bot, ids) {
+      if (typeof client.botsTold !== "function") return;
+      try {
+        await client.botsTold({ ...judged, bot, ids });
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
       }
     },
     /** Lifecycle sheets this reader may open whose saves the object has not read (`lifecycleAsks.js`): paths, or []. */

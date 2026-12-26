@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "../../features/meetings/capture/segments";
 import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
 import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
+import { setCurrentAccount } from "../../features/offline/account";
 import {
   OTHER_MEETING_ID,
   TEST_MEETING_ID,
@@ -327,3 +328,31 @@ describe("audio nobody has transcribed yet is kept on the phone", () => {
   });
 });
 
+describe("a recording and its account", () => {
+  afterEach(() => {
+    setCurrentAccount(null);
+  });
+
+  for (const kept of [true, false]) {
+    test(`${kept ? "a chunk kept on the phone" : "a chunk the phone could not keep"}`, async () => {
+      const spool = memorySpool({ readFile: async () => "YWJj" });
+      setAudioSpool(kept ? spool : null);
+      setCurrentAccount("accountone");
+      const { recorder, transcriber, segments } = harness();
+      await recorder.start();
+      await advance(SEGMENT_MS);
+      expect(transcriber.chunks).toHaveLength(1);
+
+      setCurrentAccount("accounttwo");
+      const heard = segments.length;
+      await advance(SEGMENT_MS);
+      await recorder.stop();
+      await advance(0);
+      expect(transcriber.chunks).toHaveLength(1);
+      expect(segments).toHaveLength(heard);
+      // What could be kept waits for the account that made it.
+      const waiting = spool.list().map((chunk) => chunk.account);
+      expect(new Set(waiting)).toEqual(new Set(kept ? ["accountone"] : []));
+    });
+  }
+});

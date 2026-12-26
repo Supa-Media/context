@@ -38,6 +38,7 @@ export function LaterKey({ subject, off, now, onPut, onWhen, onOpen, testID }: L
         kind={subject === null ? "quiet" : "icon"}
         size="sm"
         label={subject === null ? "Later" : said}
+        tip="Later"
         hasPopup="menu"
         expanded={menu !== null}
         onPress={(event) => show({ anchor: anchorFromEvent(event) })}

@@ -15,7 +15,7 @@ import type { RunHealth, RunStatus } from "../../features/console/files/folderPa
 import type { BotRunIO } from "../../features/console/files/folderPage/areas/useBotRunIO";
 import type { FolderListSource, ListNote } from "../../features/console/files/listBlock/model";
 import type { PropertyChanges } from "../../features/console/files/folderPage/useFolderPage";
-import { one, press } from "../projectPage/fixtures";
+import { one, press, strip } from "../projectPage/fixtures";
 
 export const unmounts: Array<() => void> = [];
 afterEach(() => {
@@ -89,8 +89,8 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
     ...(options.run === undefined ? {} : { run: options.run }),
   });
   const container = await render(options.org === undefined ? element : createElement(BotPanelOrgProvider, { value: options.org, children: element }));
-  // The rest of how it runs is under More settings.
-  await press(one("bot-panel-more", container));
+  // The rest of how it runs is under More settings, already open for a row its person left to read a note.
+  if (strip(one("bot-panel-more", container).textContent).includes("More")) await press(one("bot-panel-more", container));
   return { container, writes };
 }
 

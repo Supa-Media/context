@@ -28,6 +28,7 @@ import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { durableSql } from "./texStoreFixture.mjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 export const SECRET = "gateway-secret-for-tests-only-0123456789";
 export const noteId = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -48,7 +49,10 @@ export function botNamespace() {
       fetch: async (request) => {
         asked.push(id.name);
         if (down.has(id.name)) throw new Error("object unavailable");
-        if (!objects.has(id.name)) objects.set(id.name, new BotStore({ id: { name: id.name }, storage: { sql: durableSql() } }, {}));
+        if (!objects.has(id.name)) {
+          const sql = durableSql();
+          objects.set(id.name, new BotStore({ id: { name: id.name }, storage: { sql, transactionSync: savepoints(sql) } }, {}));
+        }
         return await objects.get(id.name).fetch(request);
       },
     }),
@@ -136,8 +140,8 @@ export async function world() {
 }
 
 /** One bot's run, as Tex's Worker reaches the door with that run's grant. */
-export function run(w, { ws = "wsTeam", who = "ada", bot = "ledger", role = "owner", flags = ["bots.on-tex"], kind = "shared", client = `context_bot_runner_${bot}`, env = w.env } = {}) {
-  const session = { workspaceId: ws, workspaceKind: kind, role, scope: "team", scopes: [SCOPE_READ, SCOPE_WRITE], actorUserId: `u-${who}`, actorClientId: client, grantedGroups: [], flags, workspaces: [{ workspaceId: `p-${who}`, slug: who, kind: "personal", role: "owner" }] };
+export function run(w, { ws = "wsTeam", who = "ada", bot = "ledger", role = "owner", kind = "shared", client = `context_bot_runner_${bot}`, env = w.env } = {}) {
+  const session = { workspaceId: ws, workspaceKind: kind, role, scope: "team", scopes: [SCOPE_READ, SCOPE_WRITE], actorUserId: `u-${who}`, actorClientId: client, grantedGroups: [], workspaces: [{ workspaceId: `p-${who}`, slug: who, kind: "personal", role: "owner" }] };
   const store = withTexRouting(createMemoryStore(), { workspaceId: ws, texStore: gatewayTexStore(env) });
   Object.defineProperty(store, "objectReading", { value: { client: workspaceClient(w.env, ws), home: "object", scope: "team", names: [], workspaceId: ws, userId: `u-${who}`, workspaceKind: kind } });
   store.actor = actorFor(session);

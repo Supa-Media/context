@@ -27,9 +27,8 @@ the kind, the person, the bot and the caller's id. A thread called `bot_b` never
 ## A bot's own helpers
 
 A bot that runs on Tex starts helpers itself, on the same five routes, with its own run grant as the bearer. Until now
-they took a person's texting grant alone. `bots.own-computers`, `bots.on-tex` and `bots.grant-per-run` must all be on
-for the bot's person; otherwise `notOn` (the last because, without a grant for each run, making the helper's would end
-the run that asks).
+they took a person's texting grant alone. `bots.own-computers` must be on for the bot's person;
+otherwise `notOn`.
 
 - **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`,
   and either `runs_on: computer` or, for a bot on our own models, a `computer:` line; not be paused; and pick no environment that needs a secret.
@@ -49,7 +48,10 @@ the run that asks).
 - A cancel asks no flag and reads no card, so a bot paused, renamed or switched off mid-run never leaves a grant live.
 - A bot speaks to its helper as itself and can't interrupt a step. It can end the run.
 
-The grant can live up to an hour, and the helper at most 30 minutes. If whatever started a helper dies without ever
+The grant can live up to an hour, and the helper at most 30 minutes. On [a server only for your
+bots](./computers.md#a-server-only-for-your-bots) both have two hours, as in the cloud, and never more than the owner's longest
+run; the environment's logins last as long as the run. Such a computer may delete a run's files as it ends, so Tex tells the
+helper shortly before to push its work. If whatever started a helper dies without ever
 reading or cancelling it, that grant runs out by itself.
 
 ## A bot's own turn
@@ -99,7 +101,7 @@ that can't come. A runner that does not answer in five seconds is reported as no
 A tool inside one long command says nothing for minutes. The runner reads its processes' processor time every 30
 seconds and on each `checkRun`, and while they are at work it says so (`usage.busy`). That moves `lastProgressAt` and
 starts `idleMs` again, so a long test run is not stopped as stuck. A command that spins forever looks at work too; the
-30 minute limit ends it.
+run's own time limit ends it.
 
 A read says every different step taken (`ran`) and `stepsMissed` when the runner's numbering shows one that never
 arrived. Whoever retries the work elsewhere decides from these whether it may be done twice.

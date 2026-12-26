@@ -320,7 +320,8 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
       content: applyChanges(text, [...outcome.changes, ...(more?.changes ?? [])]),
       expected_etag: parsed.fields.etag,
       summary: typeof args.summary === "string" && args.summary.trim() ? args.summary : summaryFor(request.action),
-    });
+      // Only a delete takes a comment out: any other save puts a missing one back (`writeComments.js`).
+    }, { commentsOwn: request.action === "delete" });
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
