@@ -43,6 +43,12 @@ export function botGithubAppOf(env) {
 }
 
 /**
+ * Whether the bots have an App here, for code that only has to know. The workspace objects' own Worker decides whether a
+ * run on a computer starts, and is told `BOT_GITHUB_ON` instead of being given the key, which stays with the gateway.
+ */
+export const botGithubOn = (env) => botGithubAppOf(env) !== null || env?.BOT_GITHUB_ON === "yes";
+
+/**
  * Whether the App is for this workspace: `BOT_GITHUB_WORKSPACES` lists the SHA-256 of each one's permanent id, split on
  * commas. By id and not by name, because a deleted workspace's name can be taken again; hashed, because this repository
  * is public. Unset, or nothing readable in it, means no workspace.
