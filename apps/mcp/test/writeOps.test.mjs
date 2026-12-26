@@ -39,7 +39,7 @@ test("a write to a live file answers ok with the row's clock, and the change the
     record: { path: "1-projects/plan.md", key: "files/n1.md", etag: "e-2", size: 12, at: 999, keyed: false },
     objectAt: 1_000,
   });
-  assert.deepEqual(context.originated, [{ args: { id: "row-1", fields: { etag: "e-2", size: 12 } }, clock: 1_000 }]);
+  assert.deepEqual(context.originated, [{ args: { id: "row-1", fields: { etag: "e-2", size: 12, uploaded: 999 } }, clock: 1_000 }]);
 });
 
 test("objectAt is the row's clock as the row answers it, not the caller's", () => {
@@ -53,8 +53,15 @@ test("objectAt is the row's clock as the row answers it, not the caller's", () =
 test("optional fields are left out of the row and the record when they are not given", () => {
   const context = ctx({ live: LIVE });
   const result = wrote(context, { workspaceId: "ws_one", path: "1-projects/plan.md", key: "files/n1.md", etag: "e-3", keyed: true });
-  assert.deepEqual(context.originated[0].args.fields, { etag: "e-3" });
+  assert.deepEqual(context.originated[0].args.fields, { etag: "e-3", uploaded: 1_000 }, "no clock was sent, so the object's is when it changed");
   assert.deepEqual(result.change.record, { path: "1-projects/plan.md", key: "files/n1.md", etag: "e-3", keyed: true });
+});
+
+test("a write of the bytes the row already holds is no change, so its time is left alone", () => {
+  const same = { "1-projects/plan.md": { ...LIVE["1-projects/plan.md"], etag: "e-2", size: 12 } };
+  const context = ctx({ live: same });
+  wrote(context, BODY);
+  assert.deepEqual(context.originated[0].args.fields, { etag: "e-2", size: 12 });
 });
 
 test("a keyed write carries its key etag into the record", () => {
@@ -208,7 +215,7 @@ test("an adoption of a plain new note is taken: the row is made at the object's 
   });
   assert.deepEqual(context.originated, [
     {
-      args: { id: MINTED, noteId: NOTE, path: "plans/a.md", kind: "file", storageKey: idKeyFor(NOTE, "plans/a.md"), etag: "e-1", size: 7 },
+      args: { id: MINTED, noteId: NOTE, path: "plans/a.md", kind: "file", storageKey: idKeyFor(NOTE, "plans/a.md"), etag: "e-1", uploaded: 1_500, size: 7 },
       clock: 2_000,
     },
   ]);

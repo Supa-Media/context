@@ -35,7 +35,7 @@ import { connectedBlock, openOnce, surveyOf, surveyOtherContexts } from "./works
 import { orientMailSection, readMailHealth } from "../../../../packages/shared/src/texContract/mailHealth.cjs";
 import { phase } from "../mcp/phase.js";
 import { invitationsSection, readInvitations } from "./invitations.js";
-import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer, visibleEntries } from "./area.js";
+import { areaAnswer, areaSeatsSection, holderAnswer, policyReader, rosterAnswer, visibleEntries } from "./area.js";
 import { POLICIES_ROOTS } from "../projects/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
 import { texSeatLine } from "./texSeat.js";
@@ -368,7 +368,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
     // The policy folders alone, to name a rule changed since; never the whole tree on a check-in. Not for a bot runner's
     // bot: it reads `about: "org"` first on every run, which names them, so its check-ins stay as cheap as they were.
     const runner = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
-    const policies = !runner && typeof store.treeEntriesUnder === "function" ? () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS) : null;
+    const policies = runner ? null : policyReader(store, scope, rules, overrides);
     return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block, onAsks: options.onAsks, say, policies });
   }
   if (typeof options.for === "string" && options.for.trim() !== "") {
