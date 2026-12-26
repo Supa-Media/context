@@ -26,6 +26,7 @@ export function RoomHead({ room, phone, first, onTeam }: { room: PlacedRoom; pho
           </PressRow>
         )}
         {room.waiting > 0 ? <Text variant="rowSub" style={[styles.waiting, phone && styles.touchWaiting]}>{`${room.waiting} waiting`}</Text> : null}
+        {room.rest ? <Text variant="rowSub" numberOfLines={1} style={[styles.waiting, phone && styles.touchWaiting]}>Nothing waiting or under way</Text> : null}
       </View>
     </View>
   );

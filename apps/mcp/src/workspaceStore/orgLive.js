@@ -16,8 +16,7 @@
  * **Replay** (`orgReplay`, Dev2, 2026-12-16: "add a way to replay previous days"): for a window `[from, to]` of at most
  * `MAX_REPLAY_MS` inside the last `CHECKS_KEPT_MS`, the office as it stood at `from` and every event after it, oldest
  * first, for the canvas to fold forward on a scrubber. What it can rebuild: mail lines (`botEvents.js`, role mail's
- * latest line per thread), obligations opened, started and cleared (a cleared one is kept 30 days, and an ask reopened
- * later keeps only its latest opening), check-ins (`botCheckLog.js`, kept from 2026-12-16 on) and each bot's own reads,
+ * latest line per thread), every ask opened, started and cleared (`orgOwed.js` `asksBetween`), check-ins (`botCheckLog.js`, kept from 2026-12-16 on) and each bot's own reads,
  * answers and closes. The chart and the cards are today's: a past holder or a past pause is not kept.
  *
  * Every obligation and mail line counts only when this reader may read its note (`sees`), so a count never says a
@@ -28,12 +27,12 @@
 import presence from "../../../../packages/shared/src/botPresence.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { seatOf } from "./positionMail.js";
-import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
+import { checksOf, CHECKS_KEPT_MS, lastCheckBy } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
 import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
 import { orgChartAsWritten } from "./orgChart.js";
-import { noneOwed, orgOwed } from "./orgOwed.js";
+import { asksBetween, noneOwed, orgOwed } from "./orgOwed.js";
 import { hasTable } from "./hasTable.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
@@ -48,7 +47,7 @@ export const MAX_MAIL_EVENTS = 200;
 /** The longest window one replay covers. */
 export const MAX_REPLAY_MS = 48 * 60 * 60 * 1000;
 /** The most events one replay carries, oldest first; `truncated` says when more happened. */
-export const MAX_REPLAY_EVENTS = 5000;
+export const MAX_REPLAY_EVENTS = 15_000;
 /** The workspace object's op (`api.js` `orgLive`). */
 export const ORG_LIVE_OP = "ws.org.live";
 /** A bot's own acts that count as activity (`botEvents.js`); its check-ins do not. */
@@ -73,6 +72,19 @@ const cardName = (props) => (typeof props?.holder === "string" && props.holder.t
 const firstSeat = (seats, handle) => (typeof handle === "string" && handle !== "" ? seats.find((seat) => seat.actor && seat.actor === handle)?.id ?? null : null);
 const seatsOf = (seats, handle) => seats.filter((seat) => seat.actor && seat.actor === handle).map((seat) => seat.id);
 const finite = (value) => (value === null || value === undefined ? null : Number.isFinite(Number(value)) ? Number(value) : null);
+
+/** How far back through a bot's newest lines its last own act is looked for. */
+const ACTS_BACK = 300;
+/**
+ * `(bot, at)`: when a bot last read, answered or closed something, at or before `at`, or null when none of its last
+ * `ACTS_BACK` lines is one. Read a bot at a time from its newest line back: asking for every bot's latest at once read
+ * every line kept, 41,000 rows a refresh (@supa, 2026-12-26).
+ */
+function lastActs(sql) {
+  if (!hasTable(sql, "ws_bot_events")) return () => null;
+  const query = `SELECT at FROM (SELECT at, event FROM ws_bot_events INDEXED BY ws_bot_events_bot_at WHERE bot = ? AND at <= ? ORDER BY at DESC LIMIT ${ACTS_BACK}) WHERE event IN (${ACTIVITY_EVENTS.map(() => "?").join(", ")}) LIMIT 1`;
+  return (bot, at) => finite(all(sql.exec(query, bot, at, ...ACTIVITY_EVENTS))[0]?.at);
+}
 
 /** The org chart, read from the position notes (`orgChart.js`). */
 export function publishedChart(sql) {
@@ -137,11 +149,7 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
   // Bots: the cards this reader may open, with their presence.
   const checkedAt = new Map((inbox?.checks?.() ?? []).map((each) => [each.bot, Number(each.at)]));
   const inboxOf = new Map((inbox?.counts?.(sees) ?? []).map((each) => [each.bot, each]));
-  const activityAt = new Map();
-  if (hasTable(sql, "ws_bot_events")) {
-    const rows = all(sql.exec(`SELECT bot, MAX(at) AS at FROM ws_bot_events WHERE event IN (${ACTIVITY_EVENTS.map(() => "?").join(", ")}) GROUP BY bot`, ...ACTIVITY_EVENTS));
-    for (const row of rows) activityAt.set(row.bot, Number(row.at));
-  }
+  const actedAt = lastActs(sql);
   const bots = [];
   const seen = new Set();
   for (const card of cards() ?? []) {
@@ -152,7 +160,7 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
     const waiting = inboxOf.get(handle);
     const count = Number(waiting?.count ?? 0);
     const found = presenceOf({ props: card.props ?? {}, checkedAt: checkedAt.get(handle) ?? null, now, unreadSince: waiting?.unreadSince ?? null, managedBatch: batchOf(card.props ?? {}) });
-    const lastActivityAt = activityAt.get(handle) ?? null;
+    const lastActivityAt = actedAt(handle, now);
     const quiet = lastActivityAt === null || now - lastActivityAt >= IDLE_AFTER_MS;
     const status = found.state === "online" && count === 0 && (handledOpen.get(handle) ?? 0) === 0 && quiet ? "idle" : found.state;
     const name = cardName(card.props);
@@ -211,8 +219,17 @@ export function replayWindowOk(from, to, now) {
   return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from < to && to - from <= MAX_REPLAY_MS && from >= now - CHECKS_KEPT_MS && to <= now + 60_000;
 }
 
-function hasColumn(sql, table, column) {
-  return all(sql.exec(`SELECT name FROM pragma_table_info('${table}')`)).some((each) => each.name === column);
+/**
+ * Whether a bot's own act is worth sending: one soon after the last says nothing new. `each` is `[bot, apart, last]`; other bots are never kept.
+ */
+function spacedOut(each) {
+  const seen = new Map(each.map(([bot, apart, last]) => [bot, { apart, last: last ?? -Infinity }]));
+  return (bot, at) => {
+    const row = seen.get(bot);
+    if (row === undefined || at - row.last < row.apart) return false;
+    row.last = at;
+    return true;
+  };
 }
 
 /**
@@ -220,7 +237,7 @@ function hasColumn(sql, table, column) {
  * `positions[].obligations` counts what was open at `from`; `bots[]` carries each bot's status at `from` and the rules
  * to move it forward (`offlineAfterMs`, null for a bot Context runs; `idleAfterMs`). Events, oldest first:
  *   `{kind: "mail", at, from, to}` position ids
- *   `{kind: "opened" | "started" | "cleared", at, key, position, handledBy}` one obligation, `key` its id
+ *   `{kind: "opened" | "started" | "cleared", at, key, position}` one ask, `key` its name within this answer
  *   `{kind: "checkin", at, bot}` and `{kind: "activity", at, bot}` a bot's handle
  */
 export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
@@ -236,43 +253,28 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
   const owed = new Map();
   const handledOpen = new Map();
 
-  if (hasTable(sql, "ws_obligations")) {
-    const claims = hasColumn(sql, "ws_obligations", "started_at");
-    const rows = all(sql.exec("SELECT o.*, r.at AS cleared_at FROM ws_obligations o LEFT JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE o.opened_at <= ? AND (o.receipt IS NULL OR r.at >= ?)", to, from));
-    for (const row of rows) {
-      if (!visibleNote(row.note_id)) continue;
-      const position = positionOf(row.position) ?? positionOf(row.owed_by);
-      const clearedAt = finite(row.cleared_at);
-      const base = { key: row.id, position, handledBy: row.handled_by };
-      const openAtFrom = Number(row.opened_at) <= from && (clearedAt === null || clearedAt > from);
-      if (openAtFrom) {
-        handledOpen.set(row.handled_by, (handledOpen.get(row.handled_by) ?? 0) + 1);
-        if (position !== null) {
-          const counts = owed.get(position) ?? { open: 0, working: 0, waiting: 0, overdue: 0 };
-          counts.open += 1;
-          const startedAt = claims ? finite(row.started_at) : null;
-          // Only the latest touch is kept, so a claim made by `from` counts as working then.
-          if (startedAt !== null && startedAt <= from) counts.working += 1;
-          else counts.waiting += 1;
-          if (finite(row.due_at) !== null && Number(row.due_at) < from) counts.overdue += 1;
-          owed.set(position, counts);
-        }
-      } else if (Number(row.opened_at) > from) events.push({ kind: "opened", at: Number(row.opened_at), ...base });
-      const startedAt = claims ? finite(row.started_at) : null;
-      if (startedAt !== null && startedAt > from && startedAt <= to) events.push({ kind: "started", at: startedAt, ...base });
-      if (clearedAt !== null && clearedAt > from && clearedAt <= to) events.push({ kind: "cleared", at: clearedAt, ...base });
-    }
-  }
+  // The ids name their debtor and are long, so an ask goes by its place in this answer.
+  asksBetween(sql, { seats, sees, pathOf, from, to }).forEach(({ position, handledBy, openedAt, closedAt, startedAt, dueAt }, i) => {
+    const base = { key: `a${i}`, position };
+    if (openedAt <= from) {
+      handledOpen.set(handledBy, (handledOpen.get(handledBy) ?? 0) + 1);
+      if (position !== null) {
+        const counts = owed.get(position) ?? { open: 0, working: 0, waiting: 0, overdue: 0 };
+        counts.open += 1;
+        // Only the latest touch is kept, so a claim made by `from` counts as working then.
+        if (startedAt !== null && startedAt <= from) counts.working += 1;
+        else counts.waiting += 1;
+        if (dueAt !== null && dueAt < from) counts.overdue += 1;
+        owed.set(position, counts);
+      }
+    } else events.push({ kind: "opened", at: openedAt, ...base });
+    if (startedAt !== null && startedAt > from && startedAt <= to) events.push({ kind: "started", at: startedAt, ...base });
+    if (closedAt !== null && closedAt > from && closedAt <= to) events.push({ kind: "cleared", at: closedAt, ...base });
+  });
 
   // Bots: status at `from`, from the last check-in and own act at or before it.
-  const lastCheck = new Map();
-  const lastAct = new Map();
-  if (hasTable(sql, "ws_bot_check_log")) {
-    for (const row of all(sql.exec("SELECT bot, MAX(at) AS at FROM ws_bot_check_log WHERE at <= ? GROUP BY bot", from))) lastCheck.set(row.bot, Number(row.at));
-  }
-  if (hasTable(sql, "ws_bot_events")) {
-    for (const row of all(sql.exec(`SELECT bot, MAX(at) AS at FROM ws_bot_events WHERE at <= ? AND event IN (${ACTIVITY_EVENTS.map(() => "?").join(", ")}) GROUP BY bot`, from, ...ACTIVITY_EVENTS))) lastAct.set(row.bot, Number(row.at));
-  }
+  const checked = hasTable(sql, "ws_bot_check_log");
+  const actedAt = lastActs(sql);
   const bots = [];
   const shown = new Set();
   for (const card of cards() ?? []) {
@@ -282,8 +284,8 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
     shown.add(handle);
     const props = card.props ?? {};
     const batch = batchOf(props);
-    const found = presenceOf({ props, checkedAt: lastCheck.get(handle) ?? null, now: from, managedBatch: batch });
-    const lastActivityAt = lastAct.get(handle) ?? null;
+    const found = presenceOf({ props, checkedAt: checked ? lastCheckBy(sql, handle, from) : null, now: from, managedBatch: batch });
+    const lastActivityAt = actedAt(handle, from);
     const quiet = lastActivityAt === null || from - lastActivityAt >= IDLE_AFTER_MS;
     const status = found.state === "online" && (handledOpen.get(handle) ?? 0) === 0 && quiet ? "idle" : found.state;
     const managed = batch !== null;
@@ -293,19 +295,23 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
   bots.sort((a, b) => (a.handle < b.handle ? -1 : a.handle > b.handle ? 1 : 0));
   const statusOf = new Map(bots.map((bot) => [bot.handle, bot.status]));
   const nameOf = new Map(bots.filter((bot) => bot.name).map((bot) => [bot.handle, bot.name]));
-  if (hasTable(sql, "ws_bot_check_log")) {
-    for (const each of checksBetween(sql, from + 1, to)) if (shown.has(each.bot)) events.push({ kind: "checkin", at: each.at, bot: each.bot });
+  // One soon after the last says nothing new, and a bot that checks in every minute would fill a day by the morning.
+  for (const { handle, lastCheckAt, offlineAfterMs: offline } of checked ? bots : []) {
+    if (offline === null) continue;
+    const apart = offline / 4;
+    for (const at of checksOf(sql, handle, Math.max(from + 1, (lastCheckAt ?? 0) + apart), to, apart)) events.push({ kind: "checkin", at, bot: handle });
   }
 
   if (hasTable(sql, "ws_bot_events")) {
-    for (const row of all(sql.exec("SELECT bot, event, note_key, note, mail_kind, sender, at FROM ws_bot_events WHERE at > ? AND at <= ? ORDER BY at LIMIT ?", from, to, MAX_REPLAY_EVENTS + 1))) {
+    const kept = spacedOut(bots.map((bot) => [bot.handle, bot.idleAfterMs / 6, bot.lastActivityAt]));
+    for (const row of all(sql.exec("SELECT bot, event, note_key, note, mail_kind, sender, at FROM ws_bot_events WHERE at > ? AND at <= ? ORDER BY at LIMIT ?", from, to, MAX_REPLAY_EVENTS * 2))) {
       const path = pathOf(row.note_key) ?? row.note;
       if (typeof path !== "string" || !sees(path)) continue;
       if (row.event === "asked") {
         if (row.mail_kind === "routine") continue;
         const target = heldBy(row.bot);
         if (target !== null) events.push({ kind: "mail", at: Number(row.at), from: row.sender ? heldBy(row.sender) : null, to: target });
-      } else if (ACTIVITY_EVENTS.includes(row.event) && shown.has(row.bot)) events.push({ kind: "activity", at: Number(row.at), bot: row.bot });
+      } else if (ACTIVITY_EVENTS.includes(row.event) && kept(row.bot, Number(row.at))) events.push({ kind: "activity", at: Number(row.at), bot: row.bot });
     }
   }
   if (hasTable(sql, "ws_position_mail")) {

@@ -6,14 +6,16 @@ import { useSharedReducedMotion } from "../../../design/components/Reveal";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import { space } from "../../../design/tokens";
 import { AreaPill } from "../AreaPill";
-import { areaName, areasRunBy } from "../model";
+import { areaName, areasRunBy, loads, usualLoad } from "../model";
 import { useOrg } from "../orgUi";
 import { readingLabel } from "../readingWords";
 import { DESK_MIDDLE, OfficeDesk } from "./OfficeDesk";
 import { Plant, RoomHead, Walls } from "./OfficeFloor";
 import { OfficeMail } from "./OfficeMail";
 import { HALL, planColumn, planFloor, type FloorPlan, type PlacedDesk } from "./floorPlan";
-import { deskOf, roomsOf, tripsOf } from "./rooms";
+import { OfficeReplay } from "./OfficeReplay";
+import { useFlights, useLiveMail, useReplay } from "./officeTime";
+import { deskOf, roomsOf } from "./rooms";
 
 /** Between the floor and the page's edges. */
 const EDGE = space.x6;
@@ -28,16 +30,27 @@ export function OrgOffice() {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const still = useSharedReducedMotion();
-  const { model, team, everyone, load, compact, live, now } = ui;
+  const { model, team, everyone, compact } = ui;
+  const flying = !compact && !still;
+  const { flights, send, clear } = useFlights();
+  const seated = useRef<ReadonlyMap<string, string>>(new Map());
+  const replay = useReplay(ui.replay, seated.current, send, clear);
+  // A day played again is drawn from its own counts once it is here; everything around the office stays today's.
+  const then = replay.snapshot;
+  const past = then !== null;
+  const load = useMemo(() => (past ? loads(then) : ui.load), [past, then, ui.load]);
+  const usual = useMemo(() => (past ? usualLoad(load) : ui.usual), [past, load, ui.usual]);
   const [page, setPage] = useState<{ width: number; height: number } | null>(null);
   const edge = compact ? PHONE_EDGE : EDGE;
-  const rooms = useMemo(() => (team === null ? [] : roomsOf(model, team, everyone, load)), [model, team, everyone, load]);
+  const rooms = useMemo(() => (team === null ? [] : roomsOf(model, team, everyone, load, !past)), [model, team, everyone, load, past]);
   const plan = useMemo(() => {
     if (page === null) return null;
     const width = page.width - edge * 2;
     return compact ? planColumn(rooms, width) : planFloor(rooms, { width, height: page.height - edge * 2 });
   }, [rooms, page, compact, edge]);
   const desks = useMemo(() => deskOf(model, rooms), [model, rooms]);
+  seated.current = desks;
+  useLiveMail(ui.live, desks, !replay.on && flying, send);
   const picked = ui.open?.kind === "seat" ? (desks.get(ui.open.id) ?? null) : null;
 
   // The desks are many and keep still: what a press does is read when it is pressed.
@@ -61,69 +74,73 @@ export function OrgOffice() {
   }, [wanted, ui.sight?.n, page?.width, page === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const trips = useMemo(() => {
-    if (plan === null || compact || still) return [];
+    if (plan === null || !flying) return [];
     const at = new Map(plan.rooms.flatMap((room) => room.desks).map((desk: PlacedDesk) => [desk.seat.id, [desk.x + plan.desk.width / 2, desk.y + DESK_MIDDLE] as const]));
-    return tripsOf(live?.mail ?? [], desks, now).map(([from, to]) => [at.get(from)!, at.get(to)!] as const);
-  }, [plan, compact, still, live, desks, now]);
+    return flights.flatMap(({ key, from, to }) => (at.has(from) && at.has(to) ? [{ key, from: at.get(from)!, to: at.get(to)! }] : []));
+  }, [plan, flying, flights]);
 
   const area = team === null ? undefined : areasRunBy(model, team.id).sort((a, b) => Number(b.id === model.root) - Number(a.id === model.root))[0];
   const metric = area?.metrics[0];
   const called = area === undefined ? "" : areaName(model, area, ui.workspace.name);
   return (
-    <ScrollView
-      ref={scroll}
-      style={styles.page}
-      onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) =>
-        setPage((was) => (was?.width === layout.width && was.height === layout.height ? was : { width: layout.width, height: layout.height }))
-      }
-      onScroll={(event) => void (scrolled.current = event.nativeEvent.contentOffset.y)}
-      scrollEventThrottle={64}
-      testID="org-office"
-    >
-      {plan === null || page === null ? null : (
-        <View style={{ width: plan.width, height: plan.height, marginTop: top, marginBottom: edge, marginLeft: (page.width - plan.width) / 2 }}>
-          {plan.rooms.map((room, i) => (
-            <View key={room.key} role="group" aria-label={`${room.name}${room.waiting > 0 ? `, ${room.waiting} waiting` : ""}`} style={[styles.at, { left: room.x, top: room.y }]}>
-              <RoomHead room={room} phone={compact} first={i === 0} onTeam={ui.setTeam} />
-              {room.desks.map((desk) => (
-                <OfficeDesk
-                  key={desk.seat.id}
-                  desk={desk}
-                  left={desk.x - room.x}
-                  top={desk.y - room.y}
-                  width={plan.desk.width}
-                  height={plan.desk.height}
-                  load={desk.seat.holder === null ? undefined : load.get(desk.seat.holder.id)}
-                  usual={ui.usual}
-                  now={now}
-                  picked={desk.seat.id === picked}
-                  ground={compact ? colors.noteSheet : colors.cardSurface}
-                  onOpen={onOpen}
-                  onMenu={onMenu}
-                />
-              ))}
-            </View>
-          ))}
-          {compact ? null : (
-            <>
-              {plan.halls.map((hall, i) => (
-                <View key={hall} style={[styles.hall, { top: hall }]}>
-                  <Plant />
-                  {i > 0 || area === undefined ? null : (
-                    <PressRow accessibilityLabel={readingLabel(called, metric, metric === undefined ? null : ui.reading(metric))} onPress={() => ui.openPanel({ kind: "area", id: area.id })} testID="org-office-area">
-                      <AreaPill name={called} metric={metric} reading={metric === undefined ? null : ui.reading(metric)} numbers look={ui.pills} />
-                    </PressRow>
-                  )}
-                  <Plant />
-                </View>
-              ))}
-              <Walls plan={plan} />
-              <OfficeMail trips={trips} />
-            </>
-          )}
-        </View>
-      )}
-    </ScrollView>
+    <View style={styles.page}>
+      <ScrollView
+        ref={scroll}
+        style={styles.page}
+        onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) =>
+          setPage((was) => (was?.width === layout.width && was.height === layout.height ? was : { width: layout.width, height: layout.height }))
+        }
+        onScroll={(event) => void (scrolled.current = event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={64}
+        testID="org-office"
+      >
+        {plan === null || page === null ? null : (
+          <View style={{ width: plan.width, height: plan.height, marginTop: top, marginBottom: edge, marginLeft: (page.width - plan.width) / 2 }}>
+            {plan.rooms.map((room, i) => (
+              <View key={room.key} role="group" aria-label={`${room.name}${room.waiting > 0 ? `, ${room.waiting} waiting` : ""}`} style={[styles.at, { left: room.x, top: room.y }]}>
+                <RoomHead room={room} phone={compact} first={i === 0} onTeam={ui.setTeam} />
+                {room.desks.map((desk) => (
+                  <OfficeDesk
+                    key={desk.seat.id}
+                    desk={desk}
+                    left={desk.x - room.x}
+                    top={desk.y - room.y}
+                    width={plan.desk.width}
+                    height={plan.desk.height}
+                    load={desk.seat.holder === null ? undefined : load.get(desk.seat.holder.id)}
+                    usual={usual}
+                    now={ui.now}
+                    picked={desk.seat.id === picked}
+                    resting={room.rest}
+                    ground={compact ? colors.noteSheet : colors.cardSurface}
+                    onOpen={onOpen}
+                    onMenu={onMenu}
+                  />
+                ))}
+              </View>
+            ))}
+            {compact ? null : (
+              <>
+                {plan.halls.map((hall, i) => (
+                  <View key={hall} style={[styles.hall, { top: hall }]}>
+                    <Plant />
+                    {i > 0 || area === undefined ? null : (
+                      <PressRow accessibilityLabel={readingLabel(called, metric, metric === undefined ? null : ui.reading(metric))} onPress={() => ui.openPanel({ kind: "area", id: area.id })} testID="org-office-area">
+                        <AreaPill name={called} metric={metric} reading={metric === undefined ? null : ui.reading(metric)} numbers look={ui.pills} />
+                      </PressRow>
+                    )}
+                    <Plant />
+                  </View>
+                ))}
+                <Walls plan={plan} />
+                <OfficeMail trips={trips} />
+              </>
+            )}
+          </View>
+        )}
+      </ScrollView>
+      {replay.can ? <OfficeReplay replay={replay} phone={compact} wide={page?.width ?? 0} flying={flying} /> : null}
+    </View>
   );
 }
 
