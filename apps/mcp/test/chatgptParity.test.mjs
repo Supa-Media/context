@@ -269,6 +269,22 @@ for (const [words, own] of [
 assert.deepEqual(absentNames("Use the create_link tool", listed), []);
 assert.deepEqual(absentNames("search_web with pictures: true, or draw the places with `draw_visual` (template map)", listed), ["search_web", "draw_visual"]);
 assert.deepEqual(absentNames('"ack", with reply_to, for "noted"', listed), ["reply_to"]);
+// SUPA-329 (ChatGPT part 3 retest, 2026-12-26): the orient check and mail guidance must not name reply_to, fetch options or write.
+for (const sample of [
+  'fetch { id: "inbox/mail/direct/pos-3--pos-19.md", args: { mail: true } }',
+  'write { action: "mail", path: "inbox/mail/direct", args: { to: "role:pos-3", kind: "ask", text, topic } }',
+  'write { action: "mail", path: "<note>", args: { close: true, reason, where } }',
+  'Answer each ask in the note it names, as a reply in its thread (reply_to): that tells the sender and clears it here.',
+  'An answer: args: { text, reply_to: "<thread, e.g. t_8f2>" }; fetched mail shows each line\'s thread.',
+  'Answer an ask by the reference your check-in shows: args: { reply_to: "r_1", text }.',
+]) {
+  const said = explicitWords(sample);
+  assert.doesNotMatch(said, /reply_to|fetch \{|write \{ action/, sample);
+  assert.deepEqual(absentNames(said, listed), [], sample);
+}
+assert.equal(explicitWords('fetch { id: "inbox/mail/direct/pos-3--pos-19.md", args: { mail: true } }'), 'read_note { path: "inbox/mail/direct/pos-3--pos-19.md", mail: true }');
+assert.equal(explicitWords('write { action: "mail", path: "inbox/mail/direct", args: { to: "role:pos-3", kind: "ask", text, topic } }'), 'send_note_mail { path: "inbox/mail/direct", to: "role:pos-3", kind: "ask", text }');
+assert.equal(explicitWords(', reply_to t_8f2'), ', thread t_8f2');
 const TOPICS = ["tools", "access", "website", "pages", "health"];
 for (const token of ["priv-token", "team-token"]) {
   const tools = (await rpc("tools/list", {}, token)).tools;

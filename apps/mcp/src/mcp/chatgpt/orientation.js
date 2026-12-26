@@ -13,7 +13,23 @@ export function explicitWords(text, names = null) {
     .replace(/To find every line that says something exactly[\s\S]*?the whole workspace is listed\./, "Pass prefix, a folder, to keep a search to that folder. It cannot list every exact match, so finding nothing is not proof that nothing is there.")
     .replace('On their yes, manage { action: "join", args: { workspace, answer: "join" }, person_said: their words };', 'On their yes, join_workspace { workspace, answer: "join", person_said: their words };')
     .replaceAll("when you write, so", "when you call update_note, so")
+    .replace(/fetch \{ id: ("[^"]+"), args: \{ mail: true \} \}/g, (_, path) => `read_note { path: ${path}, mail: true }`)
+    .replace(/write \{ action: "mail", path: ("[^"]+"), args: \{([^{}]*)\} \}/g, (_, path, args) => mailCall(path, args))
+    .replace(/as a reply in its thread \(reply_to\): that tells the sender and clears it here\./g, "as a plain note with send_note_mail { path, text, to }: this connection cannot reply in a thread, so the person clears it in the Context app.")
+    .replace(/An answer: args: \{ text, reply_to: "[^"]*" \}; fetched mail shows each line's thread\./g, "An answer is a plain note: send_note_mail { path, text, to }, which this connection cannot tie to a thread.")
+    .replace(/args: \{ reply_to: "[^"]*", text \}/g, "send_note_mail { path, text, to } to the sender, which this connection cannot tie to a thread")
+    .replace(/, reply_to (\S+)/g, ", thread $1")
     .replaceAll("as you learn it", "when the user requests keeping it");
+}
+
+/**
+ * A mail write in Context's own words, as this endpoint's send_note_mail. It takes text, to, kind, wait, used and as: a
+ * thread's topic and reply_to are not offered here, and close, leave, kudos and critique are not offered at all.
+ */
+function mailCall(path, args) {
+  if (/\b(close|leave|kudos|critique)\b/.test(args)) return "in the Context app";
+  const kept = args.split(",").map((part) => part.trim()).filter((part) => part && !/^(topic|reply_to|standing)\b/.test(part));
+  return `send_note_mail { path: ${path}, ${kept.join(", ")} }`;
 }
 
 /**
