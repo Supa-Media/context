@@ -69,7 +69,7 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   the air at once, so a busy hour of a replay does not draw them all; the piles count every ask.
 - **The office reads little, and writes nothing** (Seyi, 2026-12-26: "make sure you arent blowing up the DO with a crazy
   amount of row reads or writes"). A refresh read about 70,000 rows, most of them every line ever written about a bot, to
-  find when each last did something. Each bot is now read from its newest line back, the week's answered count is kept for
+  find when each last did something. Each bot's last act is now one look at an index, the week's answered count is kept for
   ten minutes, and a tab nobody is looking at does not ask. A replay steps through check-ins a row at a time, and a day is
   asked for once it has stayed picked. `apps/mcp/test/requestRows.workerd.test.mjs` holds both to a number of rows in a
   workspace as big as a busy real one.

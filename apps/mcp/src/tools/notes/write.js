@@ -52,7 +52,7 @@ import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { positionNumberForWrite } from "../../projects/positionNumbering.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
-import { lifecycleOwnerProblem } from "../../projects/lifecycleOwners.js";
+import { noInboxProblem } from "../../projects/assigneeInbox.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
 import { ownFolderSave } from "./ownFolderWrite.js";
@@ -369,10 +369,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   });
   const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
   if (unproven) return toolError(unproven);
-  // A new or changed open step's owner must reach an inbox, or its asks are dead letters (`projects/lifecycleOwners.js`).
-  const ownerless = sheet && typeof store.objectBots?.lifecycleUnreached === "function"
-    ? await lifecycleOwnerProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, (names) => store.objectBots.lifecycleUnreached(names))
-    : null;
+  // A project's new holder, or a new or changed open step's owner, must reach an inbox (`projects/assigneeInbox.js`, `projects/lifecycleOwners.js`).
+  const ownerless = await noInboxProblem(store, path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, { sheet });
   if (ownerless) return toolError(ownerless);
   // A tool's whole-note save that would cut a long note by more than half, as a save made from a part would (`partialEtag.js`).
   if (options.guardShrink === true && storedBody !== null && !isEncryptedNote(storedBody)) {

@@ -4,7 +4,10 @@
  *
  *   - **Waiting on another bot is a handoff, not a block.** A holder that recorded a block on a project it held took it
  *     off its own list for up to a day and put it on nobody else's, so nobody moved it. That block is refused, with who
- *     to hand the project to (`refusedFor`). Waiting on a person, a date or a check is still a block: no bot could go on.
+ *     to hand the project to (`refusedFor`). Waiting on a date or a check is still a block: nobody could go on.
+ *   - **So is waiting on a person who has a mailbox** (Seyi, 2026-12-26: "if its a person, why isnt the person the assignee
+ *     and therefore in that persons mail"). The project is given to them, which asks them (`assigneeRoutes.js`), and it
+ *     comes back to the bot that passed it once they answer, or after a quiet day (`projectLimits.js`).
  *   - **The one it is passed to is looked at now,** not at its next hourly look (`workWake.js` `soon`).
  *
  * One that nobody moves goes up to its owner after a while (`projectLimits.js`).
@@ -17,6 +20,7 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { seatsFromNotes } from "./orgChart.js";
 import { namesIn } from "./ownedProjects.js";
+import { personNamed } from "./personNamed.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
@@ -47,14 +51,30 @@ export function botNamed(words, { bots, seats = () => [] }) {
   return null;
 }
 
-/** The other bot a holder's block on its own project waits on, or null when the block may stand. */
+/** The person with a mailbox `words` name, by handle, card or the position they hold, as `@handle`, or null. */
+function reachedPerson(store, words, seats) {
+  const [name] = namesIn(words);
+  if (name === undefined || typeof store.areasRootNow !== "function") return null;
+  const wanted = mailJoinName(name);
+  const seat = seats().find((each) => each.kind === "human" && each.handle && [each.id, each.name, each.title].some((said) => typeof said === "string" && mailJoinName(said) === wanted));
+  const person = personNamed({ facts: store.facts, rows: store.rows, areasRoot: store.areasRootNow }, seat?.handle ?? name);
+  return person !== null && store.lifecycleAsks?.unreached?.([person]).length === 0 ? person : null;
+}
+
+/** Who a holder's block on its own project waits on, another bot or a person (`@handle`), or null when the block may stand. */
 export function refusedFor(store, bot, on) {
   if (store.projectHandoff !== true) return null;
-  const next = botNamed(on, { bots: store.areaRoutines?.bots, seats: () => seatsFromNotes(store.sql) });
-  return next === null || next === mailJoinName(bot) ? null : next;
+  const seats = () => seatsFromNotes(store.sql);
+  const next = botNamed(on, { bots: store.areaRoutines?.bots, seats });
+  if (next === null) return reachedPerson(store, on, seats);
+  return next === mailJoinName(bot) ? null : next;
 }
 
 /** What a refused block answers. The runner knows it by its first words (`infra/bot-runner/src/work.mjs`). */
 export function handOverLine(next) {
+  if (next.startsWith("@")) {
+    const handle = next.slice(1);
+    return `Hand it over: a project you hold can't be blocked on a person with a mailbox. In its about.md set assignee: ${handle} and ask: with the one thing ${handle} is to answer or do, in plain words, then settle this row as done. It reaches them as an ask, and comes back to you when they answer, or after a day so you can follow up.`;
+  }
   return `Hand it over: a project you hold can't be blocked on another bot. In its about.md set assignee: ${next} and ask: with what ${next} is to do next, then settle this row as done.`;
 }

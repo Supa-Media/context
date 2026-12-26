@@ -49,9 +49,9 @@ import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../packages/shared/src/lifecycleCells.cjs";
-import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
 import { propsOf } from "./commentReach.js";
+import { personNamed, plainName, sameName } from "./personNamed.js";
 import { delegateOfPrincipal, texAssists } from "./principals.js";
 import { keepOwnSteps } from "./ownSteps.js";
 import { ASKS_BY_SHEET, parseDue } from "./projectSteps.js";
@@ -109,9 +109,7 @@ export const isFailedVerification = (step) => step.type === "verification" && st
 const responsibleOwner = (step) => isFailedVerification(step) && step.builder ? step.builder : step.owner;
 /** On hold on purpose (`parked`): asks nobody and holds the steps after it. */
 const parked = (step) => step.state === "parked";
-/** "Seyi", "@seyi", "seyi" and "Bug Basher (until a QA bot exists)" as one plain name. */
-export const plainName = (words) => String(words ?? "").trim().replace(/\s*\([^)]*\)\s*$/, "").replace(/^@+/, "").replace(/\s+/g, " ").trim();
-const sameName = (a, b) => plainName(a) !== "" && plainName(a).toLowerCase() === plainName(b).toLowerCase();
+export { plainName };
 const namesIn = (cell) => String(cell ?? "").split(";").map((each) => each.trim()).filter((each) => each !== "");
 const headOf = (cells) => cells.map((cell) => String(cell).trim().toLowerCase().replace(/:[a-z]+$/, ""));
 const escape = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -307,22 +305,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
   }
 
-  /** The person a name is, as `@handle`: a person card by handle, or one whose `name:` or `aka:` says it. */
-  function personOf(name) {
-    const root = areasRoot();
-    if (typeof root !== "string" || root === "") return null;
-    const handle = plainName(name).toLowerCase();
-    if (/^[a-z0-9][a-z0-9._-]{0,63}$/.test(handle) && propsOf(facts, `${root}/people/${handle}.md`)?.kind === "person") return `@${handle}`;
-    const cards = typeof rows?.filesUnder === "function" ? rows.filesUnder(`${root}/people/`).slice(0, 200) : [];
-    for (const card of cards) {
-      if (typeof card?.path !== "string" || !isNotePath(card.path)) continue;
-      const props = propsOf(facts, card.path);
-      if (props?.kind !== "person") continue;
-      const said = [props.name, ...(Array.isArray(props.aka) ? props.aka : [props.aka])].filter((each) => typeof each === "string");
-      if (said.some((each) => sameName(each, name))) return `@${withoutTextExtension(card.path.slice(root.length + "/people/".length)).toLowerCase()}`;
-    }
-    return null;
-  }
+  const personOf = (name) => personNamed({ facts, rows, areasRoot }, name);
 
   /** Whose inbox a name reaches: `{bot, via}` (via: the person it is for), or null. */
   function inboxOf(name) {

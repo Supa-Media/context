@@ -12,7 +12,7 @@
 //
 // The live office is asked for once a minute by every open window, so it is measured with a month of history: 45,000 bot
 // lines, 40,000 lines of asks and a check-in every five minutes. It read 73,000 rows a refresh and a replay 582,000
-// before it was read a bot at a time (Seyi, 2026-12-26: "make sure you arent blowing up the DO").
+// before (SUPA-460, SUPA-474) (Seyi, 2026-12-26: "make sure you arent blowing up the DO").
 //
 // Sabotage, confirmed: `readers` in `projectLadder.js` keyed by the bot, not its person, fails "a bot checks in".
 import { test } from "node:test";
@@ -59,7 +59,7 @@ import { logCheck } from "./src/workspaceStore/botCheckLog.js";
 import { indexPositionLine } from "./src/workspaceStore/positionMail.js";
 import { commentPings } from "./src/workspaceStore/commentPings.js";
 
-const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20;
+const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
 const DAY = 86_400_000, OFFICE_DAYS = 30, BOT_LINES = 45_000, ASK_LINES = 40_000;
 let seen = null, later = 0;
 const over = (target, own) => new Proxy(target, {
@@ -210,6 +210,8 @@ export class WorkspaceStore extends Real {
     const notes = (folder, count) => sql.exec(many + "INSERT INTO ws_rows (id, note_id, path, kind, storage_key, etag, size, uploaded, at) SELECT ? || x, ? || x, ? || x || '.md', 'file', 'notes/' || ? || x || '.md', 'e', 1, 1, 1 FROM n", count, folder, folder, folder, folder);
     notes("projects/p0/n", PROJECT_FILES);
     notes("notes/n", NOTES);
+    // What each bot read and answered over the last year, none of it recent.
+    sql.exec(many + "INSERT INTO ws_bot_events (bot, event, note_key, note, at) SELECT 'bot' || (x % ?), CASE x % 2 WHEN 0 THEN 'read' ELSE 'answered' END, 'notes/n' || x || '.md', 'notes/n' || x || '.md', ? + x FROM n", OLD_EVENTS, BOTS, Date.now() - 200 * 86_400_000);
     sql.exec(many + "INSERT INTO ws_access (token, kind, path, base, grantees) SELECT 'notes/n' || x, 'file', 'notes/n' || x || '.md', 'team', '[]' FROM n", ACCESS_ROWS);
   }
 }

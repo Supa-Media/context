@@ -32,6 +32,7 @@ import { HOMES } from "./api.js";
 import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
 import { orgChartAsWritten } from "./orgChart.js";
+import { lastActs, OWN_ACTS } from "./botEvents.js";
 import { asksBetween, noneOwed, orgOwed } from "./orgOwed.js";
 import { hasTable } from "./hasTable.js";
 
@@ -50,8 +51,6 @@ export const MAX_REPLAY_MS = 48 * 60 * 60 * 1000;
 export const MAX_REPLAY_EVENTS = 15_000;
 /** The workspace object's op (`api.js` `orgLive`). */
 export const ORG_LIVE_OP = "ws.org.live";
-/** A bot's own acts that count as activity (`botEvents.js`); its check-ins do not. */
-const ACTIVITY_EVENTS = ["read", "answered", "closed"];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 /**
@@ -63,6 +62,8 @@ export const WEBHOOK_BATCH_MINUTES = 30;
 const wokenByWebhook = (props) => botRuntime(props, typeof props?.reach === "string" ? props.reach : "") === "webhook" && managedBatchOf(props) === null;
 /** The batch window `presenceOf` judges a card by: its own when Context runs it, the webhook window when woken by one. */
 const batchOf = (props) => managedBatchOf(props) ?? (wokenByWebhook(props) ? WEBHOOK_BATCH_MINUTES : null);
+/** The mail names of these bot cards. */
+const handlesOf = (cards) => cards.map((card) => cardMailName(card)).filter((handle) => typeof handle === "string" && handle !== "");
 /** The card's display name (`holder:`, "Grok Bot"), or null. */
 const cardName = (props) => (typeof props?.holder === "string" && props.holder.trim() !== "" ? props.holder.trim() : null);
 /**
@@ -72,19 +73,6 @@ const cardName = (props) => (typeof props?.holder === "string" && props.holder.t
 const firstSeat = (seats, handle) => (typeof handle === "string" && handle !== "" ? seats.find((seat) => seat.actor && seat.actor === handle)?.id ?? null : null);
 const seatsOf = (seats, handle) => seats.filter((seat) => seat.actor && seat.actor === handle).map((seat) => seat.id);
 const finite = (value) => (value === null || value === undefined ? null : Number.isFinite(Number(value)) ? Number(value) : null);
-
-/** How far back through a bot's newest lines its last own act is looked for. */
-const ACTS_BACK = 300;
-/**
- * `(bot, at)`: when a bot last read, answered or closed something, at or before `at`, or null when none of its last
- * `ACTS_BACK` lines is one. Read a bot at a time from its newest line back: asking for every bot's latest at once read
- * every line kept, 41,000 rows a refresh (@supa, 2026-12-26).
- */
-function lastActs(sql) {
-  if (!hasTable(sql, "ws_bot_events")) return () => null;
-  const query = `SELECT at FROM (SELECT at, event FROM ws_bot_events INDEXED BY ws_bot_events_bot_at WHERE bot = ? AND at <= ? ORDER BY at DESC LIMIT ${ACTS_BACK}) WHERE event IN (${ACTIVITY_EVENTS.map(() => "?").join(", ")}) LIMIT 1`;
-  return (bot, at) => finite(all(sql.exec(query, bot, at, ...ACTIVITY_EVENTS))[0]?.at);
-}
 
 /** The org chart, read from the position notes (`orgChart.js`). */
 export function publishedChart(sql) {
@@ -149,10 +137,11 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
   // Bots: the cards this reader may open, with their presence.
   const checkedAt = new Map((inbox?.checks?.() ?? []).map((each) => [each.bot, Number(each.at)]));
   const inboxOf = new Map((inbox?.counts?.(sees) ?? []).map((each) => [each.bot, each]));
-  const actedAt = lastActs(sql);
+  const botCards = cards() ?? [];
+  const activityAt = lastActs(sql, handlesOf(botCards));
   const bots = [];
   const seen = new Set();
-  for (const card of cards() ?? []) {
+  for (const card of botCards) {
     if (typeof card?.path !== "string" || !sees(card.path)) continue;
     const handle = cardMailName(card);
     if (typeof handle !== "string" || handle === "" || seen.has(handle)) continue;
@@ -160,7 +149,7 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
     const waiting = inboxOf.get(handle);
     const count = Number(waiting?.count ?? 0);
     const found = presenceOf({ props: card.props ?? {}, checkedAt: checkedAt.get(handle) ?? null, now, unreadSince: waiting?.unreadSince ?? null, managedBatch: batchOf(card.props ?? {}) });
-    const lastActivityAt = actedAt(handle, now);
+    const lastActivityAt = activityAt.get(handle) ?? null;
     const quiet = lastActivityAt === null || now - lastActivityAt >= IDLE_AFTER_MS;
     const status = found.state === "online" && count === 0 && (handledOpen.get(handle) ?? 0) === 0 && quiet ? "idle" : found.state;
     const name = cardName(card.props);
@@ -274,10 +263,11 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
 
   // Bots: status at `from`, from the last check-in and own act at or before it.
   const checked = hasTable(sql, "ws_bot_check_log");
-  const actedAt = lastActs(sql);
+  const botCards = cards() ?? [];
+  const lastAct = lastActs(sql, handlesOf(botCards), from);
   const bots = [];
   const shown = new Set();
-  for (const card of cards() ?? []) {
+  for (const card of botCards) {
     if (typeof card?.path !== "string" || !sees(card.path)) continue;
     const handle = cardMailName(card);
     if (typeof handle !== "string" || handle === "" || shown.has(handle)) continue;
@@ -285,7 +275,7 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
     const props = card.props ?? {};
     const batch = batchOf(props);
     const found = presenceOf({ props, checkedAt: checked ? lastCheckBy(sql, handle, from) : null, now: from, managedBatch: batch });
-    const lastActivityAt = actedAt(handle, from);
+    const lastActivityAt = lastAct.get(handle) ?? null;
     const quiet = lastActivityAt === null || from - lastActivityAt >= IDLE_AFTER_MS;
     const status = found.state === "online" && (handledOpen.get(handle) ?? 0) === 0 && quiet ? "idle" : found.state;
     const managed = batch !== null;
@@ -311,7 +301,7 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
         if (row.mail_kind === "routine") continue;
         const target = heldBy(row.bot);
         if (target !== null) events.push({ kind: "mail", at: Number(row.at), from: row.sender ? heldBy(row.sender) : null, to: target });
-      } else if (ACTIVITY_EVENTS.includes(row.event) && kept(row.bot, Number(row.at))) events.push({ kind: "activity", at: Number(row.at), bot: row.bot });
+      } else if (OWN_ACTS.includes(row.event) && kept(row.bot, Number(row.at))) events.push({ kind: "activity", at: Number(row.at), bot: row.bot });
     }
   }
   if (hasTable(sql, "ws_position_mail")) {

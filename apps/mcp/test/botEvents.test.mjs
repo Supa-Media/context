@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
-import { botEvents, BOT_EVENTS_KEPT_MS } from "../src/workspaceStore/botEvents.js";
+import { botEvents, BOT_EVENTS_KEPT_MS, lastActs, OWN_ACTS } from "../src/workspaceStore/botEvents.js";
 import { deliveredKind } from "../src/mail/kinds.js";
 import { mailFrom } from "../src/machines/jobRoutes.js";
 import { toolCloseMail } from "../src/tools/notes/mailClose.js";
@@ -428,4 +428,21 @@ test("through the object: a dead-letter owner's close on a lifecycle .csv closes
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("a bot's last own act is found at the end of the index, whatever else it holds", { skip }, () => {
+  const { sql } = durableSqlite();
+  const { record } = botEvents(sql, { now: () => 10_000 });
+  const put = (bot, event, at) => assert.equal(record({ bot, event, noteKey: "n1", note: "notes/n1.md", at }), true);
+  for (const at of [100, 300, 200]) put("forge", "read", at);
+  put("forge", "answered", 250);
+  put("forge", "asked", 900);
+  put("anvil", "asked", 400);
+  put("quill", "closed", 500);
+  const walked = (until) => new Map(sql.exec(`SELECT bot, MAX(at) AS at FROM ws_bot_events WHERE at <= ? AND event IN (${OWN_ACTS.map((act) => `'${act}'`).join(", ")}) GROUP BY bot`, until).toArray().map((row) => [row.bot, row.at]));
+  const bots = ["forge", "anvil", "quill", "nobody", "forge"];
+  for (const until of [99, 100, 260, 300, 10_000]) assert.deepEqual([...lastActs(sql, bots, until)].sort(), [...walked(until)].sort(), `until ${until}`);
+  assert.deepEqual([...lastActs(sql, bots)].sort(), [["forge", 300], ["quill", 500]]);
+  assert.equal(lastActs(sql, []).size, 0);
+  assert.equal(lastActs(durableSqlite().sql, bots).size, 0, "a workspace with no history yet");
 });
