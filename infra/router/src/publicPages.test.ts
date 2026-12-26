@@ -334,7 +334,7 @@ describe("/shared-ai-memory", () => {
     expect(html).toContain("<code>https://mcp.context.lc/mcp</code>");
     expect(html).toContain('<a href="/guides/mcp-configuration">');
     for (const heading of [
-      'What "shared memory" should mean',
+      'What &quot;shared memory&quot; should mean',
       "How Context works",
       "How a session uses the shared memory",
       "Connect your tools",
