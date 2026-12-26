@@ -56,6 +56,11 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
 - **What waits** is the live office's read, added up per holder: a holder has one pile, whichever of their positions it came
   through. `oldestAt`, when the oldest open ask was asked, counts only asks in notes the reader may open, as every count
   there does. Busy is twice what is usual here.
+- **What waits is every open ask, not only what was asked of a position** (Seyi, 2026-12-26: "are we showing properly the
+  number of asks/obligations?"). The read counted `ws_obligations` alone, so a bot asked by its own name, or given a
+  project, looked free: one with 19 asks sat in the break room. It now adds the obligation log's open asks, each once
+  (`apps/mcp/src/workspaceStore/orgOwed.js`, `orgLive.test.mjs`). The break room is for whoever has nothing waiting and
+  is not at work: a bot that read, answered or closed something in the last half hour stays at its desk.
 
 **What a simplification would cost:** saving each drag as it happens would move people between teams, in notes every bot
 reads, by accident. Trashing a deleted area's folder would delete the work inside it.

@@ -5,7 +5,8 @@
  *
  * ## Sabotage record
  *
- * Dropping the `visibleNote` check on obligations fails "a note the reader cannot open is not counted". Dropping the
+ * Reading only `ws_obligations` (`orgOwed.js`) fails "an ask that came through a bot's own mail". Dropping its `NOT IN`
+ * fails that one and "an ask already answered". Dropping the `readable` check on obligations fails "a note the reader cannot open is not counted". Dropping the
  * idle rule's `owed` term fails "a bot with mail waiting is online, not idle". Dropping the `principal` skip on role
  * mail fails "role mail kept for one person is left out". Dropping the workspace check in the route fails "another
  * workspace's id is refused before any object is asked".
@@ -17,6 +18,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { botEvents } from "../src/workspaceStore/botEvents.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { obligationLog } from "../src/workspaceStore/obligationLog.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { preparePositions } from "../src/workspaceStore/positionMail.js";
 import { IDLE_AFTER_MS, MAIL_WINDOW_MS, MAX_REPLAY_MS, orgLive, orgReplay, serveOrgLive } from "../src/workspaceStore/orgLive.js";
@@ -105,6 +107,35 @@ test("a cleared obligation is not open", () => {
   w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
   assert.equal(read(w).positions.find((p) => p.id === "pos-2").obligations.open, 0);
   assert.equal(read(w).positions.find((p) => p.id === "pos-2").obligations.closed7d, 1);
+});
+
+test("an ask that came through a bot's own mail or a project counts, once, for the position its bot holds", () => {
+  const w = world();
+  const log = obligationLog(w.sql);
+  // Held in both places under one id, and only in the log.
+  const both = w.owed.open({ source: "mail", noteId: "note-open", thread: "t1", position: "pos-2", owedBy: "planner", at: NOW - 60 * MIN });
+  assert.equal(log.isOpen(both), true);
+  log.opened({ id: "direct", kind: "mail", bot: "planner", noteId: "note-open", at: NOW - 90 * MIN });
+  log.opened({ id: "project", kind: "project_assignee", bot: "builder", path: "projects/garden/about.md", at: NOW - 40 * MIN });
+  log.opened({ id: "secret", kind: "mail", bot: "builder", noteId: "note-secret", at: NOW - 40 * MIN });
+  log.opened({ id: "stranger", kind: "mail", bot: "nobody-here", noteId: "note-open", at: NOW - 40 * MIN });
+  const owes = (id) => read(w).positions.find((p) => p.id === id).obligations;
+  assert.deepEqual(owes("pos-2"), { open: 2, working: 0, waiting: 2, blocked: 0, overdue: 0, closed7d: 0, oldestAt: NOW - 90 * MIN });
+  assert.equal(owes("pos-3").open, 1, "the project counts, the note this reader may not read does not");
+  assert.equal(read(w).bots.find((b) => b.handle === "builder").status, "online", "a bot with an ask open is not idle");
+
+  log.fulfilled({ id: "direct", at: NOW - 5 * MIN });
+  w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
+  assert.equal(owes("pos-2").open, 0);
+  assert.equal(owes("pos-2").closed7d, 2, "each answered ask once, though the log and the receipt both have one");
+});
+
+test("an ask already answered is not open because the log missed it", () => {
+  const w = world();
+  const id = w.owed.open({ source: "mail", noteId: "note-open", thread: "t1", position: "pos-2", owedBy: "planner", at: NOW - 60 * MIN });
+  w.owed.receipt({ source: "mail", noteId: "note-open", thread: "t1", by: "planner", kind: "reply", at: NOW - 5 * MIN });
+  w.sql.exec("INSERT INTO ws_obligation_open (obligation_id, obligation_kind, bot, opened_at, note_id) VALUES (?, 'role_mail', 'planner', ?, 'note-open')", id, NOW - 60 * MIN);
+  assert.equal(read(w).positions.find((p) => p.id === "pos-2").obligations.open, 0);
 });
 
 test("closed7d counts only last week's clears in notes the reader may open", () => {
