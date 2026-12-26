@@ -10,7 +10,7 @@
  * and the page then shows nothing about them.
  */
 
-import { asksOf, handleLabel, machineAppUrl, machineCallOf, machinesPageOf, type MachineRoute } from "./texMachineGateway";
+import { asksOf, machineAppUrl, machineCallOf, machinesPageOf, type MachineRoute } from "./texMachineGateway";
 import type { MachinesPage, Pairing, SlotPlace } from "./texMachineTypes";
 import { CLOUD_PLACE, withPlaces } from "./texPageRead";
 import type { Read, TexPageSource } from "./texPageSource";
@@ -31,8 +31,6 @@ export interface MachineSourceOptions {
   /** The code the address carried (`?code=`), if any. */
   pairingCode: () => string | null;
   pairing: PairingCalls;
-  /** The person's own handle, left out of a chat's people: "Only you" already names them. */
-  selfHandle?: string;
   /** The person's own user id, when the caller has it: tells their own computers from ones they run as the workspace's owner. */
   selfId?: string;
   fetch?: typeof fetch;
@@ -43,18 +41,19 @@ const OS_LABEL: Record<string, string> = { macos: "macOS", linux: "Linux", windo
 
 /**
  * The pool's places for a chat's machines (design screen 6): every connected
- * machine on the person's own page, and in a group the ones that serve it. A
- * machine still waiting for its code's yes has no slots yet.
+ * machine on the person's own page, and none in a group, whose work runs in
+ * Tex's cloud. A machine still waiting for its code's yes has no slots yet.
  */
 export function slotPlacesOf(page: MachinesPage | null, chat: string): SlotPlace[] {
+  if (chat !== "me") return [];
   return (page?.machines ?? [])
-    .filter((m) => m.state !== "pending" && m.chats.some((c) => c.key === chat))
+    .filter((m) => m.state !== "pending")
     .map((m) => ({
       key: m.id,
       kind: "machine" as const,
       machineKind: m.kind,
       name: m.name,
-      slots: chat === "me" ? m.slots : (m.chats.find((c) => c.key === chat)?.slots ?? 1),
+      slots: m.slots,
       ...(m.state === "offline" ? { offline: true, ...(m.since ? { since: m.since } : {}) } : {}),
     }));
 }
@@ -63,13 +62,9 @@ export function withGatewayMachines(base: TexPageSource, options: MachineSourceO
   const doFetch = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const now = options.now ?? (() => Date.now());
   let listed: Rec[] = [];
-  let groupChats: { key: string; name: string }[] = [];
   // One look per code: the control plane counts every look as an attempt.
   const looked = new Map<string, Pairing | null>();
   const answered = new Set<string>();
-  // A group chat's people with their ids, read once per chat while the page is open.
-  const people = new Map<string, { userId: string; handle: string }[]>();
-  const GROUP_KEY = /^[0-9a-f]{64}$/;
 
   const post = async (route: MachineRoute, body: Rec): Promise<{ status: number; body: unknown } | null> => {
     const url = machineAppUrl(options.endpoint, route);
@@ -102,33 +97,6 @@ export function withGatewayMachines(base: TexPageSource, options: MachineSourceO
     return { kind: "ok", value: listed };
   };
 
-  const peopleOf = async (chat: string): Promise<void> => {
-    if (!GROUP_KEY.test(chat) || people.has(chat)) return;
-    const a = await post("chat-people", { chat });
-    const body = a?.body as { ok?: unknown; people?: unknown } | null | undefined;
-    if (a?.status !== 200 || body?.ok !== true || !Array.isArray(body.people)) return;
-    people.set(
-      chat,
-      body.people
-        .filter((p): p is { userId: string; handle: string } => typeof (p as Rec)?.userId === "string" && typeof (p as Rec)?.handle === "string" && (p as Rec).handle !== "")
-        .map((p) => ({ userId: p.userId, handle: p.handle })),
-    );
-  };
-
-  /** The groups whose people the page needs: this chat, and any whose rule names people. */
-  const groupsNeeded = (chat: string): string[] => {
-    const named = new Set<string>();
-    for (const m of listed) {
-      for (const [rule, value] of Object.entries((m.chats as Rec | undefined) ?? {})) {
-        if (!rule.startsWith("group-") || !Array.isArray((value as Rec | null)?.who)) continue;
-        const key = groupChats.find((c) => c.key.slice(0, 58) === rule.slice("group-".length))?.key;
-        if (key) named.add(key);
-      }
-    }
-    if (GROUP_KEY.test(chat)) named.add(chat);
-    return [...named].slice(0, 10);
-  };
-
   const pairingNow = async (): Promise<Pairing | null> => {
     const code = options.pairingCode();
     if (code === null || answered.has(code)) return null;
@@ -146,9 +114,8 @@ export function withGatewayMachines(base: TexPageSource, options: MachineSourceO
       const wantsMachines = part === undefined || part === "core";
       const [read, machines] = await Promise.all([base.overview(chat, part), wantsMachines ? list() : null]);
       if (read.kind !== "ok") return read;
-      if (part !== "tiles") groupChats = read.value.chats.filter((c) => c.key !== "me").map((c) => ({ key: c.key, name: c.name }));
       if (machines === null || machines.kind !== "ok") return read;
-      const places = slotPlacesOf(machinesPageOf({ ok: true, machines: machines.value }, { now: now(), groupChats, people }), chat);
+      const places = slotPlacesOf(machinesPageOf({ ok: true, machines: machines.value }, { now: now() }), chat);
       let o: Overview = places.length > 0 ? withPlaces(read.value, [read.value.places?.[0] ?? CLOUD_PLACE, ...places]) : read.value;
       if (chat === "me") {
         const asks = asksOf(machines.value);
@@ -156,19 +123,15 @@ export function withGatewayMachines(base: TexPageSource, options: MachineSourceO
       }
       return { kind: "ok", value: o };
     },
-    async machines(chat) {
+    async machines() {
       const [machines, pairing] = await Promise.all([list(), pairingNow()]);
       if (machines.kind !== "ok") return machines;
-      await Promise.all(groupsNeeded(chat).map(peopleOf));
-      const here = (people.get(chat) ?? []).filter((p) => p.handle !== options.selfHandle).map((p) => handleLabel(p.handle));
-      const page = machinesPageOf({ ok: true, machines: machines.value }, { now: now(), groupChats, pairing, people, ...(options.selfId ? { selfId: options.selfId } : {}) });
-      if (page && here.length) page.chatPeople = here;
+      const page = machinesPageOf({ ok: true, machines: machines.value }, { now: now(), pairing, ...(options.selfId ? { selfId: options.selfId } : {}) });
       return page ? ({ kind: "ok", value: page } as Read<MachinesPage>) : { kind: "failed" };
     },
     async act(chat, action) {
       if (!action.type.startsWith("machine.") && action.type !== "job.allow") return base.act(chat, action);
-      if (action.type === "machine.chat" && Array.isArray(action.values.who)) await peopleOf(action.chat);
-      const call = machineCallOf(action as Parameters<typeof machineCallOf>[0], (id) => listed.find((m) => m.id === id) ?? null, people);
+      const call = machineCallOf(action as Parameters<typeof machineCallOf>[0], (id) => listed.find((m) => m.id === id) ?? null);
       if ("refused" in call) return { ok: false, error: call.refused };
       if ("pair" in call) {
         const ok = await options.pairing.answer(call.pair.code, call.pair.approve).catch(() => false);

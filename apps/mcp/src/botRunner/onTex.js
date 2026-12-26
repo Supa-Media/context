@@ -36,7 +36,7 @@ export function onlyComputerOf(card) {
 
 /**
  * Whether Tex may start this person's bot's helpers in our cloud's box. For our own bots alone, by the rule Tex's staff
- * switches read: their person is an owner or editor of `@context-lc`. It is going away, and no switch opens it to anybody
+ * switches read: their person is an owner or editor of `@context-lc`. No switch opens it to anybody
  * else, whose helpers run on a computer of their own.
  */
 export const helpersBoxOn = (session) => editsPinnedContext(session);

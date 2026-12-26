@@ -3,11 +3,8 @@
  */
 
 /**
- * The Tex page once computers are no longer lent to group chats (`tex.no-group-lending`, SUPA-367;
- * docs/decisions/app-and-console/one-kind-of-bot.md): group settings have no Machines, and a computer's page has no
- * "Shared with" and no limit on other people's jobs. With the flag off both are drawn as before.
- *
- * Sabotage: `GroupMachines` or `MachinePage` leaving out its flag check → "with the flag on" fails.
+ * No computer is lent to a group chat (SUPA-367; docs/decisions/app-and-console/one-kind-of-bot.md): group settings
+ * have no Machines, and a computer's page has no "Shared with" and no limit on other people's jobs.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -15,11 +12,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
 
-let mockOn: string[] = [];
-jest.mock("../features/flags/useFlag", () => ({
-  ...(jest.requireActual("../features/flags/useFlag") as object),
-  useFlagWhereConnected: (flag: string) => mockOn.includes(flag),
-}));
 jest.mock("../features/tex/history/useSeesTurnTiming", () => ({ useSeesTurnTiming: () => false }));
 jest.mock("expo-router", () => ({ Redirect: () => null, Stack: () => null, router: { push: () => {} }, useLocalSearchParams: () => ({}) }));
 
@@ -35,7 +27,6 @@ const METRICS: Metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, inset
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  mockOn = [];
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -64,15 +55,7 @@ const MACHINE: Place = { chat: "me", view: "machine", machine: "m-mbp" };
 const drawn = (id: string) => container.querySelector(`[data-testid="${id}"]`) !== null;
 
 describe("computers and group chats", () => {
-  test("with the flag off, group settings and a computer's page keep their sharing", async () => {
-    await render(GROUP);
-    expect(drawn("tex-group-machines")).toBe(true);
-    expect(await render(MACHINE)).toContain("Shared with");
-    expect(drawn("tex-machine-others-row")).toBe(true);
-  });
-
-  test("with the flag on, neither offers it, and the rest of each page stays", async () => {
-    mockOn = ["tex.no-group-lending"];
+  test("neither page offers sharing, and the rest of each stays", async () => {
     await render(GROUP);
     expect(drawn("tex-group-machines")).toBe(false);
     expect(drawn("tex-group-people")).toBe(true);

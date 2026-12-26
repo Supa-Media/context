@@ -33,7 +33,7 @@ export { LAB_SANDBOX_KEY, sandboxGateOf, sandboxPrecheck, sandboxRefusesTool };
  */
 export const CONTROL_PLANE_READS = Object.freeze(
   new Set([
-    "/gateway/access/profiles", "/gateway/agent/identity", "/gateway/connect/apps", "/gateway/links/list", "/gateway/machines/chat/people",
+    "/gateway/access/profiles", "/gateway/agent/identity", "/gateway/connect/apps", "/gateway/links/list",
     "/gateway/machines/for-chat", "/gateway/machines/owned", "/gateway/mail-health", "/gateway/mail/get", "/gateway/mail/jobs",
     "/gateway/tex-onboarding-state", "/gateway/note-ids/lookup", "/gateway/note-ids/resolve", "/gateway/objects/behind", "/gateway/tex-store/open", "/gateway/tex/chat-home",
     "/gateway/tex/page", "/gateway/time-zone", "/gateway/transcription/consent", "/gateway/tree/manifest", "/gateway/workspaces/connect-google",

@@ -3,8 +3,10 @@
  * texting Worker's job object.
  * Each route is reached with the job's own texting token, resolved as `/agent`
  * resolves it, and answers a person's own texting client, or a group chat's,
- * with write scope (`reach.js`): a group reaches only the computers lent to
- * it, and who there may send work is the owner's rule in the workspace object.
+ * with write scope (`reach.js`): a group starts nothing on a computer, and
+ * reaches only its own parts already running on one lent to it before
+ * lending ended. Who else may send work is the owner's rule in the workspace
+ * object.
  *
  * - `POST /agent/machine/assign` `{ workspaceId, machineId, jobId, part, tool,
  *   folder, permission, brief, architecture, ... }` → `{ ok, runId, deadline, powers }` or
@@ -43,7 +45,6 @@ import { hasScope, SCOPE_WRITE } from "../session.js";
 import { readComputerJobSettings } from "./jobSettings.js";
 import { storeLedger } from "../../../../packages/shared/src/texContract/chatLedger.cjs";
 import { jobChatOf, reachedWorkspace, TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "./reach.js";
-import { machineAskLine, ownerHandleIn } from "./groupAsk.js";
 import { personHubUrl } from "../../../../packages/shared/src/texContract/personHub.cjs";
 import { backgroundedBrief } from "./jobBackground.js";
 import { botOfRun } from "../botRunner/texBotCard.js";
@@ -84,7 +85,7 @@ async function assign(request, env, session, controlPlane, origin, now, store, d
   // A chat's turn or a helper: its own rules, behind its own flag.
   if (isNode(body.kind)) return await assignNode(body, { env, session, controlPlane, origin, now, store });
   if (typeof body.machineId !== "string" || !ID.test(body.machineId)) return invalid("machineId");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId, body.machineId);
+  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
   if (covered === null) return refused("unknown_machine");
   if (typeof body.jobId !== "string" || !ID.test(body.jobId)) return invalid("jobId");
   const machine = await call(env, covered.workspaceId, "ws.machine.get", { id: body.machineId });
@@ -105,7 +106,7 @@ async function assign(request, env, session, controlPlane, origin, now, store, d
     repo: body.repo,
     permission: body.permission,
     // Who the part works for and where it was started from, from this grant, ahead of the job's own words (`jobBackground.js`).
-    brief: typeof body.brief === "string" && body.brief.trim() !== "" ? backgroundedBrief(session, body.brief, { machineName: machine.machine.name, fromOwner: machine.machine.ownerId === session.actorUserId, architecture: body.architecture }) : body.brief,
+    brief: typeof body.brief === "string" && body.brief.trim() !== "" ? backgroundedBrief(body.brief, { machineName: machine.machine.name, fromOwner: machine.machine.ownerId === session.actorUserId, architecture: body.architecture }) : body.brief,
     doneWhen: body.doneWhen,
     advice: body.advice,
     resumeSession: body.resumeSession,
@@ -118,8 +119,6 @@ async function assign(request, env, session, controlPlane, origin, now, store, d
     // Who asked comes from the grant, never the body: in their own texts the person, in a group the one who tagged Tex.
     // One chat per person's own texts and one per group, so an owner's rule for one chat never covers another.
     chat: jobChatOf(session),
-    // A group's full key, so the owner's ask card can name who asked among the chat's people (`appRoutes.js`).
-    ...(typeof session.texChatId === "string" ? { chatKey: session.texChatId } : {}),
     askerId: session.actorUserId,
     fromOwner: machine.machine.ownerId === session.actorUserId,
     grant: grantFrame(runGrant, deadline, origin),
@@ -127,12 +126,9 @@ async function assign(request, env, session, controlPlane, origin, now, store, d
   const answer = await call(env, covered.workspaceId, "ws.machine.assign", fields).catch(() => null);
   if (answer?.ok !== true) {
     await controlPlane.texMachineRunRevoke(runId).catch(() => null);
-    // "Ask me first": the ask waiting for the owner's yes, so the job can say it is waiting and try again. Made just
-    // now in a group chat, the job also gets the line the chat is asked in, the owner's 👍 there being the yes.
-    const asking = answer?.code === "ask_first" && answer.fresh === true && session.actorClientId === TEXTS_GROUP_CLIENT_ID;
-    const askLine = asking ? machineAskLine({ title: body.title, machineName: machine.machine.name, ownerHandle: await ownerHandleIn(controlPlane, session, machine.machine.ownerId) }) : null;
+    // "Ask me first": the ask waiting for the owner's yes, so the job can say it is waiting and try again.
     const fixAt = fixLink(env, session, machine.machine, answer?.code);
-    return json({ ok: false, code: answer?.code ?? "server_error", ...(typeof answer?.askId === "string" ? { askId: answer.askId } : {}), ...(askLine ? { askLine } : {}), ...fixAt });
+    return json({ ok: false, code: answer?.code ?? "server_error", ...(typeof answer?.askId === "string" ? { askId: answer.askId } : {}), ...fixAt });
   }
   return json({ ok: true, runId: answer.runId, deadline: answer.deadline, powers: answer.powers });
 }
@@ -275,7 +271,7 @@ export const MACHINE_JOB_PATHS = new Set(["/agent/machine/assign", "/agent/machi
 /** One of `MACHINE_JOB_PATHS`, for a session already resolved from the job's texting token. */
 export async function handleMachineJob(request, env, session, { path, controlPlane, origin, store = null, now = Date.now, deps = {} }) {
   if (request.method !== "POST") return new Response(null, { status: 405 });
-  // A person's own texts, or a group chat's turn on the computers lent to it (`reach.js`).
+  // A person's own texts, or a group chat's turn about its own part already running on a computer once lent to it (`reach.js`).
   // Or a bot's own run, for its own helpers (`botHelpers.js`).
   const texts = (session.actorClientId === TEXTS_CLIENT_ID || session.actorClientId === TEXTS_GROUP_CLIENT_ID) && jobChatOf(session) !== null;
   if ((!texts && botOfRun(session) === null) || !hasScope(session, SCOPE_WRITE)) return forbidden();

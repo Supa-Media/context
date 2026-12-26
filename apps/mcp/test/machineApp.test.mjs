@@ -11,8 +11,7 @@
  *  6. `assign` trusting a caller's `approved` → "only its own owner answers Ask me first".
  *  5. `answerAsk` accepting the workspace's owner → "only its own owner answers Ask me first".
  *  7. `raise` skipping `runsMachine` → "more time today is the computer's runner's, and lasts the day".
- *  8. `namedAsks` keeping the chat's key → "an ask names who asked, never the chat's key".
- *  4. `ownComputer` accepting the workspace's owner → "only a computer's own owner lends it to a group chat".
+ *  4. `ownComputer` accepting the workspace's owner → "a computer is no longer lent to a group chat, and its owner can still take back one that was".
  *  9. the console-only check dropped → "only the console changes a computer: the Mac app's own connection is refused, so the page saves its folders".
  */
 import assert from "node:assert/strict";
@@ -38,17 +37,6 @@ function setupWorld() {
   const lent = [];
   const controlPlane = {
     lent,
-    // Mirrors `attachTexMachineToChat`: the computer's own owner, one of the chat's people.
-    async texMachineChatAttach(userId, machineId, groupKey) {
-      if (userId !== "user_owner") return { refused: 404 };
-      if (!lent.some((entry) => entry.machineId === machineId && entry.groupKey === groupKey)) lent.push({ userId, machineId, groupKey });
-      return { attached: true, workspaceId: "ws_team" };
-    },
-    async texMachineChatPeople(userId, groupKey) {
-      // Mirrors `chatPeopleAs`: only one of the chat's people gets them.
-      const people = [{ userId: "user_owner", handle: "nora" }, { userId: "user_ade", handle: "ade" }];
-      return groupKey === CHAT && people.some((person) => person.userId === userId) ? people : null;
-    },
     async texMachineChatDetach(userId, machineId, groupKey) {
       if (userId !== "user_owner") return null;
       const at = lent.findIndex((entry) => entry.machineId === machineId && entry.groupKey === groupKey);
@@ -137,30 +125,22 @@ test("disconnect revokes the grant and says goodbye on the socket at once", asyn
 const CHAT = "c".repeat(64);
 const KEY = `group-${CHAT.slice(0, 58)}`;
 
-test("its owner lends a computer to a group chat, Only me and Ask me first unless they say otherwise", async () => {
+test("a computer is no longer lent to a group chat, and its owner can still take back one that was", async () => {
   const { ask, controlPlane, w, server } = await setup();
-  const lent = await ask("/machines/app/lend", { workspaceId: "ws_team", machineId: "mch_1", chat: CHAT }, app("user_owner", "editor"));
-  assert.equal(lent.body.ok, true);
-  assert.deepEqual(controlPlane.lent, [{ userId: "user_owner", machineId: "mch_1", groupKey: CHAT }]);
-  assert.equal(w.machines.get("mch_1").chats[KEY].who, "owner");
-  assert.equal(w.machines.get("mch_1").chats[KEY].askFirst, true);
+  const refused = await ask("/machines/app/lend", { workspaceId: "ws_team", machineId: "mch_1", chat: CHAT, who: "everyone" }, app("user_owner", "editor"));
+  assert.equal(refused.body.code, "lending_off");
+  assert.match(refused.body.message, /aren't lent to group chats any more/);
+  assert.equal(w.machines.get("mch_1").chats[KEY], undefined);
+  // One lent before: its row and its rule, as they were left.
+  controlPlane.lent.push({ userId: "user_owner", machineId: "mch_1", groupKey: CHAT });
+  await w.call("ws.machine.set", { id: "mch_1", patch: { chats: { [KEY]: { who: "everyone" } } } });
+  const theirs = await ask("/machines/app/unlend", { workspaceId: "ws_team", machineId: "mch_1", chat: CHAT }, app("user_boss", "owner"));
+  assert.deepEqual(theirs.body, { ok: false, code: "unknown_machine" });
+  assert.equal(controlPlane.lent.length, 1);
+  assert.equal((await ask("/machines/app/unlend", { workspaceId: "ws_team", machineId: "mch_1", chat: CHAT }, app("user_owner", "editor"))).body.ok, true);
+  assert.deepEqual(controlPlane.lent, []);
+  assert.equal(w.machines.get("mch_1").chats[KEY], undefined);
   assert.equal(server.last().type, "rules");
-  await ask("/machines/app/lend", { workspaceId: "ws_team", machineId: "mch_1", chat: CHAT, who: "everyone", askFirst: false }, app("user_owner", "editor"));
-  assert.deepEqual({ who: w.machines.get("mch_1").chats[KEY].who, askFirst: w.machines.get("mch_1").chats[KEY].askFirst }, { who: "everyone", askFirst: false });
-  const back = await ask("/machines/app/unlend", { workspaceId: "ws_team", machineId: "mch_1", chat: CHAT }, app("user_owner", "editor"));
-  assert.equal(back.body.ok, true);
-  assert.deepEqual(controlPlane.lent, []);
-  assert.equal(w.machines.get("mch_1").chats[KEY], undefined);
-});
-
-test("only a computer's own owner lends it to a group chat", async () => {
-  const { ask, controlPlane, w } = await setup();
-  for (const who of [app("user_boss", "owner"), app("user_editor", "editor")]) {
-    assert.deepEqual((await ask("/machines/app/lend", { workspaceId: "ws_team", machineId: "mch_1", chat: CHAT, who: "everyone", askFirst: false }, who)).body, { ok: false, code: "unknown_machine" });
-  }
-  assert.deepEqual(controlPlane.lent, []);
-  assert.equal(w.machines.get("mch_1").chats[KEY], undefined);
-  assert.equal((await ask("/machines/app/lend", { workspaceId: "ws_team", machineId: "mch_1", chat: "not-a-key" }, app("user_owner", "editor"))).status, 400);
 });
 
 test("only its own owner answers Ask me first", async () => {
@@ -180,25 +160,6 @@ test("only its own owner answers Ask me first", async () => {
 });
 
 const assignAsk = (fields = {}) => ({ machineId: "mch_1", jobId: "job_1", part: 1, chat: KEY, askerId: "user_ade", fromOwner: false, tool: "claude", folder: "/srv/code", permission: "edits", brief: "Fix it.", doneWhen: "", ...fields });
-
-test("an ask names who asked, never the chat's key", async () => {
-  const { ask, w } = await setup();
-  await w.call("ws.machine.set", { id: "mch_1", patch: { chats: { [KEY]: { who: "everyone" } } } });
-  await w.call("ws.machine.assign", assignAsk({ chatKey: CHAT }));
-  const [mine] = (await ask("/machines/app/list", { workspaceId: "ws_team" }, app("user_owner", "editor"))).body.machines;
-  assert.equal(mine.asks.length, 1);
-  assert.equal(mine.asks[0].askerHandle, "ade");
-  assert.equal(JSON.stringify(mine.asks).includes(CHAT), false);
-  // Somebody who doesn't run it sees no asks at all.
-  const [theirs] = (await ask("/machines/app/list", { workspaceId: "ws_team" }, app("user_member", "member"))).body.machines;
-  assert.equal(theirs.asks, undefined);
-});
-
-test("a chat's people come with their ids, only for one of them", async () => {
-  const { ask } = await setup();
-  assert.deepEqual((await ask("/machines/app/chat-people", { chat: CHAT }, app("user_owner", "editor"))).body, { ok: true, people: [{ userId: "user_owner", handle: "nora" }, { userId: "user_ade", handle: "ade" }] });
-  assert.deepEqual((await ask("/machines/app/chat-people", { chat: CHAT }, app("user_member", "member"))).body, { ok: false, code: "unknown_chat" });
-});
 
 test("more time today is the computer's runner's, and lasts the day", async () => {
   const { ask, w, server } = await setup();

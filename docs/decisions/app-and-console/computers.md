@@ -117,7 +117,7 @@ assignment: tool, `@work` folder, brief, system prompt, a deadline, and a grant.
   [a server only for your bots](#a-server-only-for-your-bots), which is still sent none.
 - **Lending crosses people only by the owner's own choice.** `bots: workspace` is the
   computer's owner saying yes to other people's bots using their computer and their model
-  sign-in, as lending to a group chat already is. Nobody else can set it: only the
+  sign-in. Nobody else can set it: only the
   machine's own owner may change `bots`, not even the workspace's owner.
 - The gate re-checks, at start, that the bot's card still names a computer and that its
   owner may run it. A runner is never trusted with ids it was handed.
