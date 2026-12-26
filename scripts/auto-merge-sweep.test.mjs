@@ -75,13 +75,13 @@ function sweep(timeline, { token = "fake-token" } = {}) {
   try {
     return { out: execFileSync("bash", [script], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }), failed: false };
   } catch (error) {
-    return { out: `${error.stdout ?? ""}`, failed: true };
+    return { out: `${error.stdout ?? ""}${error.stderr ?? ""}`, failed: true };
   }
 }
 
 test("a switch-off with no hold label on holds the pull request", () => {
   const { out, failed } = sweep(`${event("auto_merge_disabled")}\n`);
-  assert.equal(failed, false);
+  assert.equal(failed, false, out);
   assert.match(out, /#7: auto-merge was switched off before; left alone\./);
   assert.doesNotMatch(out, /MERGE-CALLED/);
 });
@@ -90,7 +90,7 @@ test("a switch-off made while a hold label was on does not count, so the sweep t
   // #276: the sweep's own switch-off happens with the hold label on, and removing the label brings the PR back.
   const timeline = [event("labeled", "hold:billy:2026-12-05"), event("auto_merge_disabled"), event("unlabeled", "hold:billy:2026-12-05")].join("\n");
   const { out, failed } = sweep(`${timeline}\n`);
-  assert.equal(failed, false);
+  assert.equal(failed, false, out);
   assert.match(out, /MERGE-CALLED pr merge 7 .*--auto --squash/);
   assert.match(out, /#7: auto-merge on/);
 });

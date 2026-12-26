@@ -385,3 +385,9 @@ test("the orchestrator judges what to do itself, keeps its positions' decisions 
   assert.match(prompt, /never do work a running helper holds/);
   assert.doesNotMatch(prompt, /do their implementation yourself/);
 });
+
+test("the image has jq, which context's auto-merge sweep test runs in the pre-push check", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
+  assert.match(dockerfile, /apt-get install -y --no-install-recommends [^\n]*\bjq\b/);
+});
