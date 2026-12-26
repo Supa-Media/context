@@ -20,6 +20,9 @@ import { homePagePreviewResponse, siteCardResponse, sitePreviewResponse } from "
 import { noteCardResponse, signedNotePreviewResponse } from "./noteLinkCards";
 import { homeSiteHandle, isHomeDocument, retiredHomePageRedirect, withHomeSite } from "./homeSite";
 import { notFoundResponse, publicPageResponse } from "./publicPages";
+import { writingResponse } from "./writing";
+import { indexNowKeyResponse } from "./indexNow";
+import { firstTouchScriptResponse, withPublicFirstTouch } from "./publicFirstTouch";
 import { labRedirectResponse } from "./labRedirect";
 import { textsSimulatorResponse } from "./textsSimulator";
 import { devSignInResponse } from "./devSignIn";
@@ -265,8 +268,20 @@ async function respond(
       case "agent-doc":
         return agentDocResponse(decision.doc, request.method);
 
-      case "public-page":
-        return publicPageResponse(decision.page, request.method);
+      case "public-page": {
+        const response = publicPageResponse(decision.page, request.method);
+        const isGuide = decision.page === "guides" || (typeof decision.page === "object" && !decision.page.markdown);
+        return isGuide ? await withPublicFirstTouch(response, request.method) : response;
+      }
+
+      case "writing":
+        return writingResponse(request.method);
+
+      case "first-touch-script":
+        return firstTouchScriptResponse(request.method);
+
+      case "indexnow-key":
+        return indexNowKeyResponse(request.method);
 
       case "not-found":
         return notFoundResponse();

@@ -53,7 +53,7 @@ export const FIRST_TOUCH_FIELD_MAX = 100;
  */
 export const LANDING_SEGMENTS = [
   "a", "b", "c", "tex", "text", "texts", "invite", "s", "note", "authorize", "connect",
-  "signin", "waitlist", "download", "privacy", "terms", "support", "preview", "data",
+  "signin", "waitlist", "download", "privacy", "terms", "support", "preview", "data", "guides", "writing",
 ] as const;
 
 /** Landing on one of these is an invitation or a shared note: invite. */
@@ -221,6 +221,7 @@ export function signupChannelOf(rawTouch: FirstTouch | undefined, facts: SignupF
   if (facts.invited === true) return facts.split === true && facts.invitedAs !== undefined ? facts.invitedAs : "invite";
   if (touch === undefined) return facts.via ?? null;
   if (touch.path !== undefined && INVITE_SEGMENTS.has(touch.path)) return facts.split === true && touch.path === INVITATION_SEGMENT ? "invitation" : "invite";
+  if (touch.path === "/guides" || touch.path === "/writing") return "search";
   const nothingSaid = touch.referrer === undefined && touch.source === undefined && touch.medium === undefined && touch.ref === undefined;
   if (nothingSaid && touch.path !== undefined && TEX_SEGMENTS.has(touch.path)) return "tex";
   if (nothingSaid && touch.path !== undefined && AGENT_SEGMENTS.has(touch.path)) return "agent";

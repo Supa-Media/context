@@ -88,6 +88,7 @@ describe("/sitemap.xml", () => {
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",
         "https://context.lc/guides",
+        "https://context.lc/writing",
         "https://context.lc/guides/claude-code",
         "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration",
