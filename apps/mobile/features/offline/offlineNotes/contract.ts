@@ -32,6 +32,7 @@ export interface OfflineNotes {
   reachability: Reachability;
   outbox: Outbox;
   counts: OutboxCounts;
+  ownCounts?: OutboxCounts;
 
   /** Remember what the bucket just said. */
   rememberNote: (note: OpenNote) => void;

@@ -50,7 +50,10 @@ export type {
   MessagesBackupFiles,
   MessagesBackupFilesChoice,
   MessagesBackupPhase,
+  ImessageSending,
   MessagesBackupView,
+  MessagesLivePhase,
+  MessagesLiveView,
   OutboxStatus,
   PendingMachineApproval,
   SpellingCheck,
@@ -82,3 +85,6 @@ export {
 export type { ShellTrafficLightsPosition } from "./layout.ts";
 
 export { machineFoldersFrom, machineIdFrom, machineStatusFrom, MAX_MACHINE_FOLDERS } from "./machine.ts";
+
+export { offlineStoreOf } from "./offlineStore.ts";
+export type { NotesCopy, OfflineStoreBridge, UnsentRow, UnsentStore } from "./offlineStore.ts";

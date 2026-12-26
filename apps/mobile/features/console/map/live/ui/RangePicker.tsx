@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import { ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { Button } from "../../../../design/components/Button";
+import { Dialog, DialogActions } from "../../../../design/components/Dialog";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -26,39 +27,35 @@ import {
 } from "./rangeModel";
 import { radii } from "../../../../design/tokens/radii";
 
-/** Where the Custom chip sits in the window, so the popover can hang under it. */
-export type Anchor = { x: number; y: number; width: number; height: number };
-
-const POPOVER_WIDTH = 640;
+/** Wider than a question's 460: the strip has a bar for every day. */
+const WIDTH = 640;
+/** A window under this, a phone held sideways, has no room for the picked days under a full strip. */
+const SHORT_WINDOW = 520;
+/** Past this many days a gap between the bars leaves the bars themselves no width on a phone. */
+const GAP_DAYS = 120;
 /** The days a stretch starts on when nothing has been picked: the past week. */
 const DEFAULT_DAYS = 7;
 
 /**
- * Pick a stretch of time to replay, by day. A popover under the Custom chip on
- * a desktop; a sheet from the bottom on a phone. The activity strip has a bar
- * per day since the first change, and two handles on the day boundaries: the
- * start handle is the first day, the end handle past the last one, and at
- * today's end it means "now". Shortcut pills set the handles to a common span.
- * Two read-only fields say where the stretch starts and ends, and the count
- * says what it holds. Escape, or a press outside, closes it.
+ * Pick a stretch of time to replay, by day, in the app's one dialog. The
+ * activity strip has a bar per day since the first change, and two handles on
+ * the day boundaries: the start handle is the first day, the end handle past
+ * the last one, and at today's end it means "now". Shortcut pills set the
+ * handles to a common span. Two read-only fields say where the stretch starts
+ * and ends, and the count says what it holds.
  */
 export function RangePicker({
   page,
   compact,
-  anchor,
-  above = false,
   onClose,
 }: {
   page: MapPageState;
   compact: boolean;
-  anchor: Anchor | null;
-  /** Open upward from the anchor: the map dock's Replay button sits at the bottom of the canvas. */
-  above?: boolean;
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const short = useWindowDimensions().height < SHORT_WINDOW;
   const asked = useHistoryDays(page.workspaceIds, page.historyEndpoint);
   // A demo or a fixture has no gateway to ask; its own invented history stands in.
   const history = page.localHistoryDays ?? asked;
@@ -79,17 +76,11 @@ export function RangePicker({
   const endText = sel.b >= n ? "Now" : dateText(starts[sel.b - 1]!);
   const changesWord = changesText(changes);
 
-  // Escape closes it, on the web build; the Modal's own back gesture does on a phone.
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  const holds = (
+    <Text variant="rowTitle" testID="map-range-count">
+      {`${changesWord} · plays in ${lengthLabel(DEFAULT_LENGTH)}`}
+    </Text>
+  );
 
   const play = () => {
     page.playStretch(selectionStretch(sel, starts, Date.now()));
@@ -120,10 +111,16 @@ export function RangePicker({
     },
   });
 
-  const body = (
-    <View style={[styles.panel, compact ? styles.sheet : { width: Math.min(POPOVER_WIDTH, windowWidth - 16) }]} testID="map-range-picker">
-      <View style={compact ? styles.headStack : styles.headRow}>
-        <Text variant="paneTitle">Replay a stretch of time</Text>
+  return (
+    <Dialog
+      title="Replay a stretch of time"
+      width={WIDTH}
+      sheet={compact}
+      onClose={onClose}
+      scrimProps={{ testID: "map-range-scrim" }}
+      testID="map-range-picker"
+    >
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         <Text variant="meta" style={styles.muted}>
           {history.startsAt === null
             ? history.loading
@@ -131,146 +128,116 @@ export function RangePicker({
               : "Nothing has happened here yet"
             : `History goes back to ${dateText(history.startsAt)}`}
         </Text>
-      </View>
 
-      <View style={styles.pills}>
-        {SHORTCUTS.map((shortcut) => (
-          <Chip
-            key={shortcut.key}
-            label={shortcut.label}
-            on={lit.includes(shortcut.key)}
-            onPress={() => setPicked(shortcutSelection(shortcut.key, n))}
-            testID={`map-range-${shortcut.key}`}
-          />
-        ))}
-      </View>
-
-      {history.loading ? (
-        <Text variant="meta" style={styles.muted} testID="map-range-loading">
-          Gathering your history…
-        </Text>
-      ) : (
-        <View style={styles.strip} ref={stripNode} onLayout={(e) => (box.current = { x: box.current.x, width: Math.max(1, e.nativeEvent.layout.width) })}>
-          <View style={styles.bars} pointerEvents="none">
-            {counts.map((count, i) => {
-              const max = Math.max(1, ...counts);
-              const inside = i >= sel.s && i < sel.b;
-              return (
-                <View
-                  key={starts[i]}
-                  style={[styles.bar, { height: `${Math.max(2, (count / max) * 100)}%`, backgroundColor: inside ? colors.accent : colors.lineStrong }]}
-                />
-              );
-            })}
-          </View>
-          <View
-            style={[styles.box, { left: `${(sel.s / n) * 100}%`, width: `${((sel.b - sel.s) / n) * 100}%`, borderColor: colors.accent }]}
-            pointerEvents="none"
-          />
-          <View
-            style={[styles.handle, { left: `${(sel.s / n) * 100}%`, backgroundColor: colors.accent, borderColor: colors.pageSurface }]}
-            pointerEvents="none"
-            {...({ focusable: true } as object)}
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityLabel="Start of the stretch"
-            accessibilityValue={{ text: startText }}
-            accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-            onAccessibilityAction={(e) => setPicked(nudge(sel, "start", e.nativeEvent.actionName === "increment" ? 1 : -1, n))}
-            {...(keyFor("start") as object)}
-            testID="map-range-start"
-          />
-          <View
-            style={[styles.handle, { left: `${(sel.b / n) * 100}%`, backgroundColor: colors.accent, borderColor: colors.pageSurface }]}
-            pointerEvents="none"
-            {...({ focusable: true } as object)}
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityLabel="End of the stretch"
-            accessibilityValue={{ text: endText }}
-            accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-            onAccessibilityAction={(e) => setPicked(nudge(sel, "end", e.nativeEvent.actionName === "increment" ? 1 : -1, n))}
-            {...(keyFor("end") as object)}
-            testID="map-range-end"
-          />
-          <View
-            style={StyleSheet.absoluteFill}
-            onStartShouldSetResponder={() => true}
-            onMoveShouldSetResponder={() => true}
-            onResponderGrant={(e) => {
-              measure();
-              const at = boundaryAt(e);
-              grabbed.current = Math.abs(at - sel.s) <= Math.abs(at - sel.b) ? "start" : "end";
-              dragTo(at);
-            }}
-            onResponderMove={(e) => dragTo(boundaryAt(e))}
-            testID="map-range-strip"
-          />
-        </View>
-      )}
-
-      {history.loading || n === 0 ? null : (
-        <View style={styles.dates}>
-          {dateLabels(starts, n).map((label, i) => (
-            <Text key={`${i}-${label}`} variant="meta" style={styles.muted}>
-              {label}
-            </Text>
+        <View style={styles.pills}>
+          {SHORTCUTS.map((shortcut) => (
+            <Chip
+              key={shortcut.key}
+              label={shortcut.label}
+              on={lit.includes(shortcut.key)}
+              onPress={() => setPicked(shortcutSelection(shortcut.key, n))}
+              testID={`map-range-${shortcut.key}`}
+            />
           ))}
         </View>
-      )}
 
-      <View style={compact ? styles.fieldsStack : styles.fieldsRow}>
-        <Field label="From" value={startText} />
-        <Field label="To" value={endText} />
-        {compact ? null : <View style={styles.spacer} />}
-        <Text variant="rowTitle" testID="map-range-count">
-          {`${changesWord} · plays in ${lengthLabel(DEFAULT_LENGTH)}`}
-        </Text>
-      </View>
-
-      {compact ? (
-        <Button
-          label={`Replay ${changesWord}`}
-          variant="dialogPrimary"
-          disabled={history.loading}
-          onPress={play}
-          style={styles.fullWidth}
-          testID="map-range-replay"
-        />
-      ) : (
-        <View style={styles.footer}>
-          <Button label="Cancel" variant="dialog" onPress={onClose} testID="map-range-cancel" />
-          <Button label="Replay" variant="dialogPrimary" disabled={history.loading} onPress={play} testID="map-range-replay" />
-        </View>
-      )}
-    </View>
-  );
-
-  return (
-    <Modal aria-label="Choose dates" visible transparent animationType="none" onRequestClose={onClose}>
-      <Pressable tabIndex={-1} style={styles.scrim} onPress={onClose} accessibilityLabel="Close" testID="map-range-scrim">
-        {compact ? (
-          <View style={styles.bottom}>
-            <Pressable tabIndex={-1} onPress={() => {}} style={styles.sheetWrap}>
-              <ScrollView>{body}</ScrollView>
-            </Pressable>
+        {short ? (
+          <View style={styles.fieldsShort} testID="map-range-picked">
+            <Text variant="rowTitle">{sel.b >= n ? `${startText} to now` : sel.b - sel.s === 1 ? startText : `${startText} to ${endText}`}</Text>
+            {holds}
           </View>
+        ) : null}
+
+        {history.loading ? (
+          <Text variant="meta" style={styles.muted} testID="map-range-loading">
+            Gathering your history…
+          </Text>
         ) : (
-          <Pressable
-            tabIndex={-1}
-            onPress={() => {}}
-            style={[
-              styles.popover,
-              above
-                ? { bottom: windowHeight - (anchor?.y ?? windowHeight - 80) + 6, left: clampLeft(anchor?.x ?? 16, windowWidth) }
-                : { top: (anchor?.y ?? 80) + (anchor?.height ?? 0) + 6, left: clampLeft(anchor?.x ?? 16, windowWidth) },
-            ]}
-          >
-            {body}
-          </Pressable>
+          <View style={[styles.strip, short && styles.stripShort]} ref={stripNode} onLayout={(e) => (box.current = { x: box.current.x, width: Math.max(1, e.nativeEvent.layout.width) })}>
+            <View style={[styles.bars, n > GAP_DAYS && styles.barsClose]} pointerEvents="none">
+              {counts.map((count, i) => {
+                const max = Math.max(1, ...counts);
+                const inside = i >= sel.s && i < sel.b;
+                return (
+                  <View
+                    key={starts[i]}
+                    style={[styles.bar, { height: `${Math.max(2, (count / max) * 100)}%`, backgroundColor: inside ? colors.accent : colors.lineStrong }]}
+                  />
+                );
+              })}
+            </View>
+            <View
+              style={[styles.box, { left: `${(sel.s / n) * 100}%`, width: `${((sel.b - sel.s) / n) * 100}%`, borderColor: colors.accent }]}
+              pointerEvents="none"
+            />
+            <View
+              style={[styles.handle, { left: `${(sel.s / n) * 100}%`, backgroundColor: colors.accent, borderColor: colors.pageSurface }]}
+              pointerEvents="none"
+              {...({ focusable: true } as object)}
+              accessible
+              accessibilityRole="adjustable"
+              accessibilityLabel="Start of the stretch"
+              accessibilityValue={{ text: startText }}
+              accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+              onAccessibilityAction={(e) => setPicked(nudge(sel, "start", e.nativeEvent.actionName === "increment" ? 1 : -1, n))}
+              {...(keyFor("start") as object)}
+              testID="map-range-start"
+            />
+            <View
+              style={[styles.handle, { left: `${(sel.b / n) * 100}%`, backgroundColor: colors.accent, borderColor: colors.pageSurface }]}
+              pointerEvents="none"
+              {...({ focusable: true } as object)}
+              accessible
+              accessibilityRole="adjustable"
+              accessibilityLabel="End of the stretch"
+              accessibilityValue={{ text: endText }}
+              accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+              onAccessibilityAction={(e) => setPicked(nudge(sel, "end", e.nativeEvent.actionName === "increment" ? 1 : -1, n))}
+              {...(keyFor("end") as object)}
+              testID="map-range-end"
+            />
+            <View
+              style={StyleSheet.absoluteFill}
+              onStartShouldSetResponder={() => true}
+              onMoveShouldSetResponder={() => true}
+              // A mouse press would move the focus off the dialog's backdrop, and that blur ends the drag.
+              {...({ onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault() } as object)}
+              onResponderGrant={(e) => {
+                measure();
+                const at = boundaryAt(e);
+                grabbed.current = Math.abs(at - sel.s) <= Math.abs(at - sel.b) ? "start" : "end";
+                dragTo(at);
+              }}
+              onResponderMove={(e) => dragTo(boundaryAt(e))}
+              testID="map-range-strip"
+            />
+          </View>
         )}
-      </Pressable>
-    </Modal>
+
+        {history.loading || n === 0 ? null : (
+          <View style={styles.dates}>
+            {dateLabels(starts, n).map((label, i) => (
+              <Text key={`${i}-${label}`} variant="meta" style={styles.muted}>
+                {label}
+              </Text>
+            ))}
+          </View>
+        )}
+
+        {short ? null : (
+          <View style={compact ? styles.fieldsStack : styles.fieldsRow}>
+            <Field label="From" value={startText} />
+            <Field label="To" value={endText} />
+            {compact ? null : <View style={styles.spacer} />}
+            {holds}
+          </View>
+        )}
+      </ScrollView>
+      <DialogActions>
+        <Button label="Cancel" variant="dialog" onPress={onClose} testID="map-range-cancel" />
+        <Button label="Replay" variant="dialogPrimary" disabled={history.loading} onPress={play} testID="map-range-replay" />
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -282,10 +249,6 @@ export function dateLabels(starts: readonly number[], n: number): string[] {
   for (let j = 0; j < k - 1; j++) out.push(dateShort(starts[Math.round((j * (n - 1)) / (k - 1))]!));
   out.push("Now");
   return out;
-}
-
-function clampLeft(x: number, windowWidth: number): number {
-  return Math.max(8, Math.min(x, windowWidth - POPOVER_WIDTH - 8));
 }
 
 function Field({ label, value }: { label: string; value: string }) {
@@ -302,25 +265,16 @@ function Field({ label, value }: { label: string; value: string }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: { flex: 1, backgroundColor: colors.scrim },
-    popover: { position: "absolute" },
-    bottom: { flex: 1, justifyContent: "flex-end" },
-    sheetWrap: { width: "100%" },
-    panel: {
-      gap: space.x3,
-      padding: space.x4,
-      borderRadius: radii.tile,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.pageSurface,
-    },
-    sheet: { width: "100%", borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-    headRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.x3 },
-    headStack: { gap: space.x1 },
+    // A short window scrolls the picker and keeps its two buttons in view.
+    scroll: { flexGrow: 0, flexShrink: 1 },
+    body: { gap: space.x3 },
     muted: { color: colors.chromeMuted },
     pills: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
-    strip: { height: 96, position: "relative", overflow: "hidden", cursor: "pointer" } as object,
+    // A finger on it moves an end, and does not scroll the card or turn the page back.
+    strip: { height: 96, position: "relative", overflow: "hidden", cursor: "pointer", touchAction: "none" } as object,
+    stripShort: { height: 48 },
     bars: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, flexDirection: "row", alignItems: "flex-end", gap: 1 },
+    barsClose: { gap: 0 },
     bar: { flex: 1, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
     box: { position: "absolute", top: 0, bottom: 0, borderWidth: 2, borderRadius: radii.sm },
     handle: {
@@ -335,9 +289,8 @@ const makeStyles = (colors: Colors) =>
     },
     dates: { flexDirection: "row", justifyContent: "space-between" },
     fieldsRow: { flexDirection: "row", alignItems: "flex-end", gap: space.x3 },
+    fieldsShort: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.x3 },
     fieldsStack: { gap: space.x2 },
     field: { gap: 2, minWidth: 130 },
     spacer: { flex: 1 },
-    footer: { flexDirection: "row", justifyContent: "flex-end", gap: space.x2 },
-    fullWidth: { alignSelf: "stretch" },
   });

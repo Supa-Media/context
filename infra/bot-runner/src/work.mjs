@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, settleComment, wokenFor, wokenIds } from "./workHints.mjs";
+import { correctiveHint, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
@@ -98,7 +98,7 @@ const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
   try {
     const model = JSON.parse(classes ?? "{}")?.[size];
-    if (["small", "medium", "large"].includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
+    if (SIZES.includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
   } catch { /* no classes: the run's own model */ }
   return fallback;
 }
@@ -543,8 +543,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
     const groups = [[]];
-    // A dispatch may name each group's model class first (`work dispatch large K1 K2 + small K3`): the helper starts on
-    // that class's model (`modelClasses.cjs`). A group with none is medium.
+    // Each group may name its model class first (`dispatch large K1 K2 + small K3`, `modelClasses.cjs`); none is medium.
     const sizes = [null];
     for (const claim of [id, ...words]) {
       if (action === "dispatch" && claim === "+") {
@@ -563,6 +562,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       if (!task) throw Error("Stale");
       if (claimed.has(task.id)) throw Error("Unavailable");
       claimed.add(task.id);
+      if (action === "dispatch" && sizes.at(-1) === "large" && !isUrgent(task) && Date.now() - state.startedAt > LAST_LARGE_DISPATCH_MS) throw Error("Late large");
       groups.at(-1).push({ ...task, claim });
     }
     if (!groups.at(-1).length) throw Error("Stale");

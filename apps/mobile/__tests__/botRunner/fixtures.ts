@@ -4,7 +4,7 @@
  */
 
 import { afterEach } from "@jest/globals";
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BotPanelOrgProvider, type BotPanelOrg } from "../../features/console/files/folderPage/areas/botPanelOrg";
 import { BotPanel } from "../../features/console/files/folderPage/areas/BotPanel";
@@ -13,9 +13,9 @@ import { BotLookupsScope, botLookups } from "../../features/console/files/folder
 import { botsOf } from "../../features/console/files/folderPage/areas/bots";
 import type { RunHealth, RunStatus } from "../../features/console/files/folderPage/areas/runSetup";
 import type { BotRunIO } from "../../features/console/files/folderPage/areas/useBotRunIO";
-import type { ListNote } from "../../features/console/files/listBlock/model";
+import type { FolderListSource, ListNote } from "../../features/console/files/listBlock/model";
 import type { PropertyChanges } from "../../features/console/files/folderPage/useFolderPage";
-import { one, press } from "../projectPage/fixtures";
+import { one, press, strip } from "../projectPage/fixtures";
 
 export const unmounts: Array<() => void> = [];
 afterEach(() => {
@@ -67,7 +67,7 @@ export async function render(element: ReturnType<typeof createElement>) {
   return container;
 }
 
-export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?: Record<string, string>; me?: string; notes?: ListNote[]; open?: (path: string) => void; editEnvironment?: (name: string | null) => void } = {}) {
+export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?: Record<string, string>; me?: string; notes?: ListNote[]; open?: (path: string) => void; editEnvironment?: (name: string | null) => void; openChat?: () => void } = {}) {
   const writes: Array<[string, PropertyChanges]> = [];
   const notes = [...notesWith(options.props ?? CARD), ...(options.notes ?? [])];
   const bot = botsOf("areas", notes, options.me ?? "@nora")[0]!;
@@ -81,26 +81,29 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
     canEdit: true,
     me: options.me ?? "@nora",
     faceOf: () => ({ kind: "person" as const, name: "Nora" }),
-    label: (owner: string) => owner,
     chooseMany: async (target: string, changes: PropertyChanges) => (writes.push([target, changes]), null),
     open: options.open ?? (() => undefined),
     onClose: () => undefined,
     ...(options.editEnvironment === undefined ? {} : { editEnvironment: options.editEnvironment }),
+    ...(options.openChat === undefined ? {} : { openChat: options.openChat }),
     ...(options.run === undefined ? {} : { run: options.run }),
   });
   const container = await render(options.org === undefined ? element : createElement(BotPanelOrgProvider, { value: options.org, children: element }));
-  // How it runs is on the Setup tab (the compact panel, Dev 2026-12-12); the status line and spend are above the tabs.
-  await press(one("bot-panel-tab-setup", container));
+  // The rest of how it runs is under More settings, already open for a row its person left to read a note.
+  if (strip(one("bot-panel-more", container).textContent).includes("More")) await press(one("bot-panel-more", container));
   return { container, writes };
 }
 
 
 /** The Bots page over Nora's one Cloudflare bot and any notes beside it. */
-export const page = (io: BotRunIO, options: { me?: string; props?: Record<string, string>; notes?: ListNote[]; compact?: boolean; read?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>; create?: (path: string, text: string) => Promise<unknown> } = {}) =>
+export const page = (io: BotRunIO, options: { me?: string; props?: Record<string, string>; notes?: ListNote[]; compact?: boolean; read?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>; create?: (path: string, text: string) => Promise<unknown>; /** The page's own notes, in place of Nora's card and `notes`. */ all?: ListNote[]; source?: FolderListSource; only?: string; org?: BotPanelOrg; onPanel?: (panel: ((width: number) => ReactNode) | null) => void } = {}) =>
   render(
-    createElement(BotsPage, {
+    createElement(BotPanelOrgProvider, { value: options.org ?? null, children: createElement(BotsPage, {
       root: "areas",
-      notes: [...notesWith(options.props ?? CARD), ...(options.notes ?? [])],
+      notes: options.all ?? [...notesWith(options.props ?? CARD), ...(options.notes ?? [])],
+      ...(options.source === undefined ? {} : { source: options.source }),
+      ...(options.only === undefined ? {} : { only: options.only }),
+      ...(options.onPanel === undefined ? {} : { onPanel: options.onPanel }),
       compact: options.compact ?? true,
       canEdit: true,
       me: options.me ?? "@nora",
@@ -111,5 +114,5 @@ export const page = (io: BotRunIO, options: { me?: string; props?: Record<string
       run: io,
       ...(options.read === undefined ? {} : { read: options.read }),
       ...(options.create === undefined ? {} : { create: options.create }),
-    }),
+    }) }),
   );

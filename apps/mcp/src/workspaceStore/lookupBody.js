@@ -30,6 +30,22 @@ function textOf(bytes) {
 }
 
 /**
+ * The lookup's answer for the Areas page's metrics (`withSheets`, `live/metricsRoute.js`), which read some twenty
+ * sheets at once and take room for all of them first: each found row says its sheet's `size`. It is the row's own, since
+ * a sheet's bytes are in the files bucket and not in this object. Only on a row the lookup found for this reader.
+ */
+export function withLookupSheets({ rows }, answer, fields) {
+  if (fields?.withSheets !== true) return answer;
+  return {
+    ...answer,
+    rows: answer.rows.map((row) => {
+      const size = row?.found === true && row.kind !== "folder" ? rows.byPath(row.path)?.size : null;
+      return Number.isFinite(size) ? { ...row, size } : row;
+    }),
+  };
+}
+
+/**
  * The lookup's answer, with `body: {meta, text}` on its one found note where this object holds it.
  *
  * @param {{rows: object, objects?: object|null}} store the object's ready store

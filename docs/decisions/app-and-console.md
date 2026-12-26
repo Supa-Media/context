@@ -106,6 +106,10 @@ Moved to [Every note on the device: the mirror](./app-and-console/offline-mirror
 
 Moved to [The file tree is drawn from the mirror's metadata, so a folder opens without a request](./app-and-console/offline-mirror-and-tree.md#the-file-tree-is-drawn-from-the-mirrors-metadata-so-a-folder-opens-without-a-request).
 
+### The offline list is read once, and an unchanged one is put down unread
+
+Moved to [The offline list is read once, and an unchanged one is put down unread](./app-and-console/offline-lists-held.md).
+
 ### Somebody else's change reaches an open tree as a hint per audience, never as the change
 
 Moved to [Somebody else's change reaches an open tree as a hint per audience, never as the change](./app-and-console/offline-mirror-and-tree.md#somebody-elses-change-reaches-an-open-tree-as-a-hint-per-audience-never-as-the-change).

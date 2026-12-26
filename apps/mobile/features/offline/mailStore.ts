@@ -6,43 +6,43 @@
  * (Dev, 2026-12-24). Held here instead, it is drawn, sent and looked for like any other. It ends with the tab, so a
  * message that can't go yet is refused rather than kept only here (`keepMail`).
  *
- * What is held belongs to one session, as every write here does (`epoch.ts`): a sign-out drops it.
+ * What is held is filed by account like everything else that waits (`filed.ts`), and an
+ * ordinary sign-out drops the person's own (`clearEverything` removes through this store).
  */
 
-import { currentEpoch } from "./epoch";
+import { currentTypingEpoch } from "./epoch";
+import { filedStore } from "./filed";
 import type { KeyValueStore } from "./memory";
 import { openStore } from "./store";
 
 const held = new Map<string, string>();
-let heldIn = currentEpoch();
-function here(): Map<string, string> {
-  if (heldIn !== currentEpoch()) held.clear();
-  heldIn = currentEpoch();
-  return held;
-}
 
 /** Whether this is only in memory, because the device would not take it. */
-export const onlyInMemory = (key: string): boolean => here().has(key);
+export const onlyInMemory = (key: string, store: KeyValueStore): boolean => held.has(store.filed?.deviceKey(key) ?? key);
 
-export function openMailStore(store: KeyValueStore = openStore()): KeyValueStore {
+function withMemory(store: KeyValueStore): KeyValueStore {
   return {
     durable: store.durable,
-    get: async (key) => here().get(key) ?? (await store.get(key)),
+    get: async (key) => held.get(key) ?? (await store.get(key)),
     set: async (key, value) => {
-      const epoch = currentEpoch();
+      const epoch = currentTypingEpoch();
       try {
         await store.set(key, value);
-        here().delete(key);
+        held.delete(key);
       } catch {
         // An older record of the same message must not outlive this one: after a reload it would say it was never tried.
         await store.remove(key);
-        if (epoch === currentEpoch()) here().set(key, value);
+        if (epoch === currentTypingEpoch()) held.set(key, value);
       }
     },
     remove: async (key) => {
-      here().delete(key);
+      held.delete(key);
       await store.remove(key);
     },
-    keys: async () => [...new Set([...(await store.keys()), ...here().keys()])],
+    keys: async () => [...new Set([...(await store.keys()), ...held.keys()])],
   };
+}
+
+export function openMailStore(store: KeyValueStore = openStore()): KeyValueStore {
+  return store.filed === undefined ? withMemory(store) : filedStore(withMemory(store.filed.device), store.filed.account());
 }

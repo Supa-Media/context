@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { Animated, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { SketchMark } from "../../../../design/components/sketch/SketchMark";
 import type { SketchLook } from "../../../../design/components/sketch/sketchGeometry";
+import { StatusMark, useStatusChange, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { fonts, pointerType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -65,6 +66,7 @@ export function PropertyChip({
   lead,
   set = false,
   status = false,
+  tone,
   markColor,
   hidden = false,
   touch = false,
@@ -78,6 +80,8 @@ export function PropertyChip({
   lead: ReactNode;
   set?: boolean;
   status?: boolean;
+  /** A status's own icon, drawn before the words; the two change together (UI guide, section 6). */
+  tone?: StatusTone;
   markColor: string;
   hidden?: boolean;
   /** A phone: a step larger, and pressed from further away. */
@@ -93,6 +97,7 @@ export function PropertyChip({
   const colors = useColors();
   const node = useRef<View>(null);
   const [hovered, setHovered] = useState(false);
+  const change = useStatusChange({ tone: tone ?? "quiet", words: label });
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -118,9 +123,18 @@ export function PropertyChip({
         />
       ) : null}
       {lead}
-      <Text numberOfLines={1} style={[styles.label, words]}>
-        {isolateForDisplay(label)}
-      </Text>
+      {tone === undefined ? (
+        <Text numberOfLines={1} style={[styles.label, words]}>
+          {isolateForDisplay(label)}
+        </Text>
+      ) : (
+        <Animated.View style={[styles.status, { opacity: change.fade }]}>
+          <StatusMark tone={change.shown.tone} size={16} drawsOn={change.changed} />
+          <Text numberOfLines={1} style={[styles.label, words]}>
+            {isolateForDisplay(change.shown.words)}
+          </Text>
+        </Animated.View>
+      )}
     </>
   );
   if (onPress === undefined) {
@@ -172,6 +186,7 @@ const makeStyles = (colors: Colors) =>
     chipMarker: { paddingHorizontal: 6 },
     chipPlain: { paddingHorizontal: 0, height: 20 },
     chipPlainTouch: { height: 22 },
+    status: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 },
     hidden: { opacity: 0 },
     label: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, flexShrink: 1 },
     setText: { color: colors.text, fontWeight: "500" },

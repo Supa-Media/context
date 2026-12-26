@@ -15,6 +15,7 @@ import { densityFor } from "../../app/frame";
 import { FocusRing } from "./FocusRing";
 import { CheckBox } from "./CheckBox";
 import { SketchBox } from "./sketch/SketchBox";
+import { Reveal } from "./Reveal";
 import { Text } from "./Text";
 
 /**
@@ -51,8 +52,8 @@ export interface TextFieldProps extends TextInputProps {
    * panel, `lg` 48 for a form and a phone (the default). The corner follows
    * Button's: the inner 6 at 28 and 36, the container 10 at 44. A multiline
    * field takes the height as its least and grows. On a phone and a tablet
-   * held in the hand `md` is drawn at 48 (`useFieldSize`), so a field is never
-   * shorter than the button under it.
+   * held in the hand all three are drawn at 48 (`useFieldSize`), so a field is
+   * never shorter than the button under it, nor than the 44 a finger wants.
    */
   size?: InputSize;
   /** The type size of the label and the line under the box, where a page of rows sets its own; the shared one otherwise. */
@@ -73,13 +74,13 @@ export type InputSize = "sm" | "md" | "lg";
 export const INPUT_HEIGHT: Record<InputSize, number> = { sm: 28, md: 36, lg: 48 };
 
 /**
- * The size a field asked for is drawn at: under 880 wide on a touch screen is the phone layout, where an `md` field is
- * the 48 form box. A button in the same row as a field takes its size and its height (`INPUT_HEIGHT`) from here, so the
- * two stay one height: a large button on its own is 44.
+ * The size a field asked for is drawn at: under 880 wide on a touch screen is the phone layout, where every field is
+ * the 48 form box (`sm` too since 2026-12-24: 28 is under the 44 a finger wants). A button in the same row as a field takes its size and its height (`INPUT_HEIGHT`) from here, so the
+ * two stay one height (`FieldButton`): a large button on its own is 44.
  */
 export function useFieldSize(asked: InputSize): InputSize {
   const compact = densityFor(useWindowDimensions().width) === "compact";
-  return asked === "md" && compact ? "lg" : asked;
+  return compact ? "lg" : asked;
 }
 
 export function TextField({
@@ -165,6 +166,8 @@ export function TextField({
           styles.input,
           styles[size],
           props.multiline ? styles[`${size}Multi` as const] : styles[`${size}One` as const],
+          // A box for a time or a percent is as narrow on a phone, so its words keep the inset they had.
+          asked === "sm" && styles.smInset,
           leading ? styles.withLeading : null,
           trailing ? { paddingRight: trailingWidth + 18 } : null,
           focused && styles.inputFocused,
@@ -183,11 +186,15 @@ export function TextField({
         </View>
       ) : null}
       </View>
-      {error !== undefined ? (
-        <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, styles.errorNote, words]}>
-          {error}
-        </Text>
-      ) : hint ? (
+      {/* What went wrong makes its own room, unless it takes the hint's. */}
+      <Reveal open={error !== undefined}>
+        {error !== undefined ? (
+          <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, styles.errorNote, words]}>
+            {error}
+          </Text>
+        ) : null}
+      </Reveal>
+      {error === undefined && hint ? (
         <Text variant="rowSub" nativeID={describedBy} style={[styles.note, words]}>
           {hint}
         </Text>
@@ -537,6 +544,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   sm: { borderRadius: radii.control, paddingHorizontal: 8, fontSize: t.ui },
   md: { borderRadius: radii.control, paddingHorizontal: 10, fontSize: t.ui },
   lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: t.lede },
+  smInset: { paddingHorizontal: 8 },
   smOne: { height: INPUT_HEIGHT.sm },
   mdOne: { height: INPUT_HEIGHT.md },
   lgOne: { height: INPUT_HEIGHT.lg },

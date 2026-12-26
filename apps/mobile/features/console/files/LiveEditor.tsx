@@ -86,6 +86,8 @@ import {
   themeVars,
 } from "./webview/host";
 import { listSink, useExtras } from "./webview/host/useExtras";
+import { scrollToThread, useWantedThread } from "./webview/host/useWantedThread";
+import { holdSwipe } from "../phoneShell/swipeHold";
 import { getSpelling, subscribeSpelling } from "./spelling/store";
 import { ACCESSORY_HEIGHT, accessoryUp } from "./accessory";
 import { inWindow, type LinkRect } from "./linkRect";
@@ -324,6 +326,7 @@ export function LiveEditor({
            * the web half does, and posts the result. Everything above this
            * file sees the same two props it saw when this was a `TextInput`.
            */
+          onSideways: holdSwipe,
           onFocus: (next) => {
             setFocused(next);
             if (next) handlers.current.onFocus?.();
@@ -421,6 +424,7 @@ export function LiveEditor({
           onPickSuggestion: (index) =>
             handlers.current.onPickSuggestion?.(index) ?? Promise.resolve(null),
           ...listSink(() => handlers.current.folderLists),
+          onThreadAt: (top) => scrollToThread(host.current, top, covering.current.windowHeight, handlers.current.onScrollBy),
         },
       ),
     [keepCaretClear, placed],
@@ -546,6 +550,7 @@ export function LiveEditor({
   }, [bridge, onSuggest]);
 
   useExtras(bridge, commenter, commentModerator === true, folderLists, onOpenNote !== undefined, accessibilityLabel);
+  useWantedThread(bridge, notePath);
 
   /**
    * KEEPING THE CARET OFF THE KEYBOARD, and it is answered differently at the
@@ -627,6 +632,8 @@ export function LiveEditor({
     const hide = Keyboard.addListener(hideEvent, () => {
       keyboardHeight.current = 0;
       if (!compact) bridge.setInset(0);
+      // Android's Back hides the keys and leaves the caret, and a note being written keeps every sideways swipe.
+      if (Platform.OS === "android") bridge.run({ name: "blur" });
     });
     // The bar can appear while the keyboard is already up — focus arrives over
     // the bridge a frame or two after the keys do — so the inset is republished

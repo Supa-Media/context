@@ -11,17 +11,13 @@
  */
 
 import { effectiveVisibility, narrowerVisibility, PrivacyOverrides } from "../privacy/engine.js";
-import { judgingSet, keepRules } from "./accessWrite.js";
+import { keepRules } from "./accessWrite.js";
+import { parsedRules } from "./parsedRules.js";
+import { ownNamesOnly } from "./trashOwnName.js";
 
 const AUDIENCES = ["member", "guest"];
 
-/** What `judgingSet` answers, or null where the rules held are newer (a push in several calls sends its set last). */
-export function currentSet(ctx) {
-  const set = judgingSet(ctx);
-  return set !== null && set.version < (ctx.rows.rules("member")?.accessVersion ?? 0) ? null : set;
-}
-
-/** `rows`: the rows at the names they now have; `set`: what `currentSet` answers. Returns whether any rules were kept. Inside the restore's transaction. */
+/** `rows`: the rows at the names they now have; `set`: what `judgingSet` answers. Returns whether any rules were kept. Inside the restore's transaction. */
 export function keepRulesOfRestored(ctx, { from, to, rows }, set) {
   if (set !== null) {
     keepRules(ctx, set.version);
@@ -31,8 +27,10 @@ export function keepRulesOfRestored(ctx, { from, to, rows }, set) {
   const own = rows.filter((row) => records.has(`${row.kind}:${row.noteId ?? row.id}`));
   let kept = false;
   for (const audience of AUDIENCES) {
-    const held = ctx.rows.rules(audience);
-    if (held === null) continue;
+    const sent = ctx.rows.rules(audience);
+    if (sent === null) continue;
+    // What another row left at its name is not its own; what it is named by in the trash is carried over below.
+    const held = ownRulesOf(ctx, sent, to, audience);
     const back = (list, field, kind) => {
       const out = new Map(list.map((entry) => [entry[field], entry.visibility]));
       for (const entry of list) {
@@ -45,11 +43,19 @@ export function keepRulesOfRestored(ctx, { from, to, rows }, set) {
     };
     const folders = back(held.folders, "prefix", "folder");
     const notes = back(held.notes, "path", "file");
-    if (folders === held.folders && notes === held.notes) continue;
+    if (folders === sent.folders && notes === sent.notes) continue;
     ctx.rows.putRules({ ...held, folders, notes }, audience);
     kept = true;
   }
   return kept;
+}
+
+/** The rules `sent` with those at `to` and below it only as far as they speak for the rows now there. */
+function ownRulesOf(ctx, sent, to, audience) {
+  const live = parsedRules(sent);
+  const own = ownNamesOnly(ctx.sql, live, to, (path) => path, audience);
+  if (own === live) return sent;
+  return { ...sent, folders: own.rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })), notes: [...own.overrides].map(([path, visibility]) => ({ path, visibility })) };
 }
 
 /** What the member rules held say of `path`. */

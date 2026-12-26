@@ -366,9 +366,10 @@ export async function orgRefreshDue(store, bot, since, revision = ORG_GUIDE_REVI
 }
 
 /** `orient { about: "org" }`: the org section alone for this connection's bots, or a line saying why there is none. */
-export async function orgAboutAnswer(store, { scope, entries, sees }) {
+export async function orgAboutAnswer(store, { scope, entries, sees, tex = "" }) {
   const section = await orgGuideForConnection(store, { scope, entries, sees }).catch(() => "");
-  return section || "No position note seats this connection's bots, so there is no org section for it. A person reads the chart on the app's org page.";
+  // Tex is bound to no connection, so its position is said by its person's (`texSeat.js`).
+  return [tex, section].filter(Boolean).join("\n\n") || "No position note seats this connection's bots, so there is no org section for it. A person reads the chart on the app's org page.";
 }
 
 /**

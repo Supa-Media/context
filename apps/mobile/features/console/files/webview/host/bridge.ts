@@ -51,6 +51,8 @@ export interface HostSink extends ExtrasSink {
   onVersionedChange?: (text: string, baseSnapshot: string) => string | null | undefined;
   onSave: () => void;
   onFocus?: (focused: boolean) => void;
+  /** The finger just put down is the note's own to drag sideways. */
+  onSideways?: () => void;
   /**
    * How tall the document laid out — see the `height` message.
    *
@@ -144,7 +146,7 @@ export interface HostSink extends ExtrasSink {
 }
 
 /** `setCommenter`, `setLists` and `listsChanged` are comments and lists: see `./extras.ts`. */
-export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" | "setNoteUx" | "setNoteName" | "setLists" | "listsChanged"> {
+export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" | "setNoteUx" | "setThread" | "setNoteName" | "setLists" | "listsChanged"> {
   /** Authoritative text. A no-op when it is the echo of the last `change`. */
   setDoc: (text: string, revision?: string) => void;
   setRevision: (revision: string) => void;
@@ -521,6 +523,9 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           return;
         case "focus":
           sink.onFocus?.(message.focused);
+          return;
+        case "sideways":
+          sink.onSideways?.();
           return;
         case "height":
           /*

@@ -80,6 +80,18 @@ pub async fn gather() -> MachineFacts {
         repos: None,
         sign_in: Some(vec![Tool::Claude, Tool::Codex]),
         run_settings: Some(true),
+        when_rule: Some(true),
+        // `Machine::hello` says these, only where the machine's key is out of a run's reach.
+        bot_runs: None,
+        turn_runs: None,
+        helper_runs: None,
+        message_acks: Some(true),
+        run_checks: Some(true),
+        // `Machine::hello` says it, only where boxes work.
+        sized_runs: None,
+        // The same.
+        environments: None,
+        login_forwarder: crate::logins::source().map(|_| true),
         install: crate::install::tools_dir()
             .and(crate::install::platform_here())
             .map(|_| vec![Tool::Claude, Tool::Codex]),

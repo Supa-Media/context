@@ -21,7 +21,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { AdminActor } from "./lib/admin";
 import { setSecretHandler } from "./lib/adminFns/secrets";
-import { MANAGED_R2_API_TOKEN_SECRET } from "./lib/managedStorage";
+import { makePreviewSharedKey, PREVIEW_SHARED_KEY_SECRET, type SharedKeyOutcome } from "./lib/managedProvisioningFns/previewSharedKey";
+import { MANAGED_R2_API_TOKEN_SECRET, managedAccountId, managedBucketName } from "./lib/managedStorage";
 
 /**
  * The personal workspace each texting persona answers from. `beta` is a reserved name, so its slug is `beta-preview`;
@@ -149,29 +150,54 @@ async function linkPhone(ctx: MutationCtx, userId: Id<"users">, phone: string, n
   await ctx.db.insert("phoneLinks", { userId, phone, linkedAt: now, via: "text" });
 }
 
-/** The alpha persona's account, the actor a preview's storage token is stored under. Preview only. */
+/** How many workspaces one shared key may name: the seed makes eight, and a tester's few more. */
+const SHARED_KEY_BUCKETS_MAX = 40;
+
+/**
+ * What storing a preview's storage token needs: the alpha persona's account, the actor it is stored under, and the
+ * bucket of every workspace that has no storage yet, which the preview's one shared key is to open. Preview only.
+ */
 export const previewSeedActor = internalQuery({
   args: {},
-  returns: v.id("users"),
+  returns: v.object({ userId: v.id("users"), unboundBuckets: v.array(v.string()) }),
   handler: async (ctx) => {
     if (!isIsolatedPreview()) throw new Error("seed:previewSeedActor runs only on a preview deployment.");
-    return await userByEmail(ctx, "alpha");
+    const unboundBuckets: string[] = [];
+    for (const workspace of await ctx.db.query("workspaces").take(200)) {
+      if (unboundBuckets.length >= SHARED_KEY_BUCKETS_MAX) break;
+      const binding = await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).unique();
+      if (binding === null) unboundBuckets.push(managedBucketName(workspace._id));
+    }
+    return { userId: await userByEmail(ctx, "alpha"), unboundBuckets };
   },
 });
 
 /**
  * Stores the preview environment's Cloudflare token as the deployment's `MANAGED_R2_API_TOKEN` integration secret,
  * so a preview's managed buckets are created in its own Workers account (`packages/sandbox/src/seed.mjs` runs this with
- * the token from the workflow). Preview only. The token is never logged and never returned.
+ * the token from the workflow). Then makes the one key those buckets share (`previewSharedKey.ts`), before anything
+ * provisions them. Preview only. Neither the token nor the key is logged or returned: the answer says what happened to
+ * the shared key, and for a refusal which call Cloudflare refused, its numbers and what it
+ * said, which the deploy log shows once `publicRefusal` has taken names, ids and values out.
  */
 export const previewStorageToken = internalAction({
   args: { token: v.string() },
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => {
+  returns: v.object({
+    outcome: v.string(),
+    stage: v.optional(v.string()),
+    errorCode: v.optional(v.string()),
+    status: v.optional(v.number()),
+    codes: v.optional(v.array(v.number())),
+    said: v.optional(v.string()),
+  }),
+  handler: async (ctx, args): Promise<SharedKeyOutcome> => {
     if (!isIsolatedPreview()) throw new Error("seed:previewStorageToken runs only on a preview deployment.");
     const token = args.token.trim();
     if (token === "") throw new Error("seed:previewStorageToken needs a token.");
-    const userId = await ctx.runQuery(internal.functions.seed.previewSeedActor, {});
+    const { userId, unboundBuckets }: { userId: Id<"users">; unboundBuckets: string[] } = await ctx.runQuery(
+      internal.functions.seed.previewSeedActor,
+      {},
+    );
     const actor: AdminActor = { userId, email: "alpha@supa.media" };
     await setSecretHandler(
       ctx,
@@ -180,6 +206,12 @@ export const previewStorageToken = internalAction({
       token,
       "Preview only: creates this preview's pr<N>- buckets in its own Workers account.",
     );
-    return null;
+    return await makePreviewSharedKey(ctx, {
+      apiToken: token,
+      accountId: managedAccountId(),
+      buckets: unboundBuckets,
+      store: async (value) =>
+        await setSecretHandler(ctx, actor, PREVIEW_SHARED_KEY_SECRET, value, "Preview only: the one storage key its seeded workspaces share."),
+    });
   },
 });

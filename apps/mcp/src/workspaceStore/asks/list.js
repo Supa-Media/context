@@ -14,6 +14,9 @@
  * **Whose job.** `assistant` is who goes through this person's asks: "Tex", a bot of theirs, or null (`looks.js`
  * `assistantsOf`), so Tex knows from the list alone whether that is its position.
  *
+ * **What Tex has.** An ask sent to a position Tex holds, while Tex works it (`../texInbox.js`), carries `with_tex: true`:
+ * the person's page does not show it, so an agent never tells them it waits on them.
+ *
  * **Facts.** On each ask: `age_days`; `last_at`, `last_from` and `messages` from its thread's row; `last_text`, the start
  * of its newest message where that is not the ask itself, since an answer nobody closed on is what settles most; `asker_waiting`,
  * whether the thread still stands waiting; `asker_gone`, whether whoever asked has left that mail or is no person,
@@ -153,7 +156,7 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
   const caller = { userId: fields.userId ?? null, grantId: fields.grantId ?? null, helper: fields.helper ?? null, handles: Array.isArray(fields.handles) ? fields.handles.filter(text) : [] };
   const named = fields.for === undefined ? caller : text(fields.for) ? readerNamed(store, fields.for, caller) : null;
   if (named === null) return { served: true, ok: false, error: "nobody" };
-  const answer = serveMailRowAsk(store, { ask: "asks", next: fields.next, userId: null, grantId: null, helper: null, handles: [], ...named }, judge, { now });
+  const answer = serveMailRowAsk(store, { ask: "asks", next: fields.next, userId: null, grantId: null, helper: null, handles: [], ...named }, judge, { now, withTex: true });
   if (answer.served !== true) return { served: false };
   if (answer.error !== undefined) return { served: true, ok: false, error: "next" };
   // A person's own account is theirs whichever of their apps or bots asks; anybody else is told of no review.

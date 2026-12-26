@@ -35,8 +35,6 @@ permissions:
 jobs:
   upload:
     name: Upload source map
-    # The way back: repository variable SERVER_SOURCE_MAPS=0.
-    if: ${{ vars.SERVER_SOURCE_MAPS != '0' }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: production
     continue-on-error: true
@@ -45,34 +43,55 @@ jobs:
     outputs:
       setting: ${{ steps.upload.outputs.setting }}
     steps:
+      # The way back: repository variable SERVER_SOURCE_MAPS=0. It is read in the shell, not in an `if:`: an unset
+      # variable is null, and GitHub compares null equal to '0', so `vars.X != '0'` skipped this job in production
+      # while the variable was unset (run 51637623894; deploy-router.yml).
+      - name: Is this turned on
+        id: switch
+        timeout-minutes: 1
+        env:
+          SERVER_SOURCE_MAPS: ${{ vars.SERVER_SOURCE_MAPS }}
+        run: |
+          if [ "${SERVER_SOURCE_MAPS:-}" = "0" ]; then
+            echo "Server source maps are off (SERVER_SOURCE_MAPS=0)."
+          else
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v5
+        if: steps.switch.outputs.on == 'true'
         timeout-minutes: 1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v4
+        if: steps.switch.outputs.on == 'true'
         timeout-minutes: 1
       # No shared cache: a deploy job installs from it.
       - uses: actions/setup-node@v5
+        if: steps.switch.outputs.on == 'true'
         timeout-minutes: 1
         with:
           node-version: 22
           package-manager-cache: false
 
       - name: Build the bundle
+        if: steps.switch.outputs.on == 'true'
         timeout-minutes: 3
         env:
           FOLDER: ${{ inputs.folder }}
         run: |
           set -euo pipefail
-          pnpm install --filter "./$FOLDER..." --frozen-lockfile
+          # The braces matter: `./apps/mcp...` is the gateway alone, without the workspace packages it bundles.
+          pnpm install --filter "{$FOLDER}..." --frozen-lockfile
           cd "$FOLDER"
           pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" > /dev/null
 
       - name: Install posthog-cli
+        if: steps.switch.outputs.on == 'true'
         timeout-minutes: 1
         run: npm install --prefix "$RUNNER_TEMP/posthog-tools" --no-save --no-audit --no-fund @posthog/cli@0.20.3
 
       - name: Upload the map
+        if: steps.switch.outputs.on == 'true'
         id: upload
         timeout-minutes: 2
         env:

@@ -15,6 +15,10 @@
  *   a dropped person not laid over → "a person dropped here…" fails.
  *   the rules sent kept whole where the renderings differ → "a new note takes nothing…" and six more fail.
  *   rules kept without their set not caught up, refused or still to come → "rules kept without their set…" fails.
+ *   the moves since those rules were read not looked at → the "renamed back" and "back from the trash" cases fail.
+ *   moves the control plane has taken not kept → the same cases fail once taken.
+ *   the last of a row's earlier names taken alone → "the narrower of the rules…" fails.
+ *   a trashed row those rules do not name left out → "…leave a trashed note its owner's" fails.
  *   a clock margin of one second → "…where the control plane's clock is ahead" fails.
  *   no end to asking → "a fresh push is asked for only where one is wanted…" fails.
  */
@@ -22,6 +26,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { judgeFor } from "../src/workspaceStore/serve.js";
+import { trashListPage } from "../src/workspaceStore/trashList.js";
+import { workspaceMembers } from "../src/workspaceStore/members.js";
+import { memberRowGrants } from "../src/workspaceStore/rowNames.js";
 import { HELD, NEW, NORA, NOTE, object, OPEN } from "./pushedObject.mjs";
 
 for (const landed of [false, true]) {
@@ -272,6 +280,92 @@ test("rules kept without their set, refused or still to come, keep a renamed not
   }
 });
 
+const INNER = { token: "row-inner", kind: "folder", path: "areas/inner", base: "private", grantees: [] };
+const INSIDE = { token: NEW, kind: "file", path: "areas/inner/x.md", base: "private", grantees: [] };
+const refusedSet = { set: (access) => ({ ...access, rows: [...access.rows, access.rows[0]] }) };
+
+for (const landed of [false, true]) for (const [how, sent] of [["still to come", { alone: true }], ["refused", refusedSet]]) {
+  for (const [what, there, path, back] of [
+    ["a note renamed", "areas/offer.md", "areas/plan.md", async (o) => await o.rename("areas/offer.md", "areas/plan.md", 300)],
+    ["a note renamed twice", "areas/offer.md", "areas/plan.md", async (o) => {
+      await o.rename("areas/offer.md", "areas/bid.md", 250);
+      await o.rename("areas/bid.md", "areas/plan.md", 300);
+    }],
+  ]) {
+    test(`${what} and renamed back stays held by rules read in between (their set ${how}, ${landed ? "taken" : "waiting"})`, async () => {
+      const o = await object();
+      await o.rename("areas/plan.md", there, 200);
+      await back(o);
+      if (landed) await o.taken();
+      await o.push(400, { ...sent, rows: [OPEN, { ...HELD, path: there }], at: 1 });
+      for (const audience of ["member", "guest"]) assert.equal(o.seen(path, audience), "private", audience);
+      assert.equal(o.seen("areas/other.md"), "team", "the rest is as sent");
+      await o.push(500);
+      assert.equal(o.seen(path), "private");
+    });
+  }
+  for (const base of ["private", "team"]) {
+    test(`a held note in a ${base} folder renamed and renamed back stays held by rules read in between (their set ${how}, ${landed ? "taken" : "waiting"})`, async () => {
+      const o = await object();
+      o.store.rows.put([
+        { id: "row-inner", path: "areas/inner", kind: "folder", at: 1 },
+        { id: "row-x", noteId: NEW, path: "areas/inner/x.md", kind: "file", storageKey: `notes/${NEW}.md`, etag: "e2", at: 1 },
+      ]);
+      await o.push(110, { rows: [OPEN, HELD, { ...INNER, base }, INSIDE] });
+      await o.rename("areas/inner", "areas/later", 200);
+      await o.rename("areas/later", "areas/inner", 300);
+      if (landed) await o.taken();
+      await o.push(400, { ...sent, rows: [OPEN, HELD, { ...INNER, base, path: "areas/later" }, { ...INSIDE, path: "areas/later/x.md" }], at: 1 });
+      assert.equal(o.seen("areas/inner/x.md"), "private");
+      assert.equal(o.seen("areas/inner/new.md"), base);
+    });
+  }
+
+  test(`a note back from the trash stays held by rules read before that (their set ${how}, ${landed ? "taken" : "waiting"})`, async () => {
+    const o = await object();
+    const { to } = await o.write("ws.write.trash", { path: "areas/plan.md", scope: "private", groups: [], userId: "u1" }, 200);
+    await o.write("ws.write.restore", { from: to, to: "areas/plan.md", scope: "private", groups: [], userId: "u1" }, 300);
+    if (landed) await o.taken();
+    for (const rows of [[OPEN, { ...HELD, path: to }], [OPEN]]) {
+      await o.push(400, { ...sent, rows, at: 1 });
+      assert.equal(o.seen("areas/plan.md"), "private");
+    }
+  });
+}
+
+test("rules that do not name it, kept without their set, leave a trashed note its owner's", async () => {
+  const o = await object();
+  const { to } = await o.write("ws.write.trash", { path: "areas/plan.md", scope: "private", groups: [], userId: "u1" }, 200);
+  await o.taken();
+  const listed = (who) => trashListPage(o.store.sql, judgeFor(o.store.rows, { groups: [], audience: "member", ...who })).items.map((item) => item.path);
+  // The push after has it in the trash; the rules after that do not name it.
+  await o.push(300, { rows: [OPEN, { ...HELD, path: to }], at: Date.now() });
+  await o.push(400, { rows: [OPEN], at: Date.now() + 5000, alone: true });
+  assert.deepEqual(listed({ scope: "team", userId: "u2" }), []);
+  assert.deepEqual(listed({ scope: "private", userId: "u1" }), ["areas/plan.md"]);
+});
+
+test("the narrower of the rules at a note's earlier names is kept, without their set", async () => {
+  for (const [offer, bid] of [["private", "team"], ["team", "private"]]) {
+    const o = await object(TEAM_HELD);
+    await o.rename("areas/plan.md", "areas/offer.md", 200);
+    await o.rename("areas/offer.md", "areas/bid.md", 250);
+    await o.rename("areas/bid.md", "areas/plan.md", 300);
+    const edit = (rules) => ({ ...rules, notes: [{ path: "areas/bid.md", visibility: bid }, { path: "areas/offer.md", visibility: offer }] });
+    await o.push(400, { rows: [OPEN], edit, at: 1, alone: true });
+    assert.equal(o.seen("areas/plan.md"), "private");
+  }
+});
+
+test("a move the control plane had when it sent its rules changes nothing in them, kept without their set", async () => {
+  const o = await object();
+  await o.rename("areas/plan.md", "areas/offer.md", 200);
+  await o.rename("areas/offer.md", "areas/plan.md", 300);
+  await o.taken();
+  await o.push(400, { rows: [OPEN, TEAM_HELD], at: Date.now() + 5000, alone: true });
+  assert.equal(o.seen("areas/plan.md"), "team");
+});
+
 test("a setting made here is kept where the control plane's clock is ahead", async () => {
   const o = await object(TEAM_HELD);
   const now = Date.now();
@@ -338,6 +432,39 @@ for (const landed of [false, true]) for (const [how, was, role, kind] of [
   });
 }
 
+for (const landed of [false, true]) {
+  test(`a person taken off and listed again by the same owner keeps the later date over a push read before, the change ${landed ? "taken" : "waiting"}`, async () => {
+    const who = { kind: "user", id: "u2", role: "edit", grantedBy: NORA.userId };
+    const note = (grantedAt) => ({ ...HELD, grantees: [{ ...who, grantedAt }] });
+    const set = (access) => ({ ...access, granters: true, dated: true });
+    const o = await object();
+    const now = Date.now();
+    await o.push(now - 5000, { rows: [OPEN, note(7)], set, at: now - 5000 });
+    assert.equal(o.store.access.set().dated, true);
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: [], actor: NORA }, now);
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: [{ kind: "user", id: "u2", role: "edit" }], actor: NORA }, now + 1);
+    if (landed) await o.taken();
+    const behind = await o.push(now + 1000, { rows: [OPEN, note(7)], set, at: now - 50 });
+    assert.equal(behind.access.asks, true);
+    assert.deepEqual(grantsOf(o), [{ ...who, grantedAt: now + 1 }]);
+    const fresh = await o.push(now + 2000, { rows: [OPEN, note(now + 1)], set, at: now + 1500 });
+    assert.equal(fresh.access.asks, undefined, "the push that has it needs no other");
+    assert.deepEqual(grantsOf(o), [{ ...who, grantedAt: now + 1 }]);
+  });
+}
+
+test("a push with no dates is held as undated, and a date given here is not laid over it", async () => {
+  const o = await object();
+  const now = Date.now();
+  const list = [{ kind: "user", id: "u2", role: "edit", grantedBy: NORA.userId }];
+  const set = (access) => ({ ...access, granters: true });
+  await o.write("ws.write.access", { path: "areas/plan.md", grantees: [{ kind: "user", id: "u2", role: "edit" }], actor: NORA }, now);
+  const answer = await o.push(now + 1000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 50 });
+  assert.equal(answer.access.asks, undefined, "an older control plane is not asked again for dates it does not send");
+  assert.equal(o.store.access.set().dated, false);
+  assert.deepEqual(grantsOf(o), list);
+});
+
 test("a person listed again by somebody else is named so with no push left to ask for", async () => {
   const list = [{ kind: "user", id: "u2", role: "edit", grantedBy: "u1" }];
   const set = (access) => ({ ...access, granters: true });
@@ -378,3 +505,168 @@ for (const landed of [false, true]) {
     assert.equal(answer.access.asks, undefined, "the rules differ still, and nothing here is unseen");
   });
 }
+
+test("a person added here is read by the name they bring until a push has them", async () => {
+  const person = (id, role = "view") => ({ kind: "user", id, role });
+  const note = (...grantees) => ({ ...HELD, grantees });
+  const setup = async () => {
+    const o = await object(note(person("ben")));
+    const { sql, access, rows } = o.store;
+    const members = workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) });
+    members.put("members", ["ada", "ben", "cy"].map((id) => ({ userId: id, personalWorkspaceId: `p_${id}`, role: "member", groups: [], at: 1 })));
+    const keeps = (id, name = `@#${NOTE}`) => {
+      const names = members.rowGrants.names(members.member(id), new Set([name])).has(name);
+      const rules = members.rowGrants.rules(members.member(id), rows.rules("member"));
+      if (!name.endsWith("!edit")) assert.equal(rules.notes.find((entry) => entry.path === HELD.path).visibility === name, names, `${id}: both answers`);
+      return names;
+    };
+    const list = (grantees, now) => o.write("ws.write.access", { path: HELD.path, grantees, actor: NORA }, now);
+    await list([person("ada", "edit"), person("ben")], 200);
+    // A push read before the write: it does not have ada.
+    await o.push(300, { rows: [OPEN, note(person("ben"))] });
+    assert.deepEqual(access.set().rows.find((row) => row.token === NOTE).grantees.map((grantee) => grantee.id), ["ben"]);
+    return { ...o, keeps, list };
+  };
+
+  const o = await setup();
+  assert.deepEqual(["ada", "ben", "cy"].map((id) => o.keeps(id)), [true, true, false]);
+  assert.equal(o.keeps("ada", `@#${NOTE}!edit`), true);
+  await o.taken();
+  await o.push(400, { rows: [OPEN, note(person("ben"))], at: Date.now() + 60_000 });
+  assert.equal(o.keeps("ada"), false, "the next push says who is on the list");
+
+  // A write that says nothing of ada leaves them as they were.
+  for (const [label, change] of Object.entries({
+    "somebody added": (at) => at.write("ws.write.access", { path: HELD.path, grantees: [person("cy")], mode: "add", actor: NORA }, 500),
+    "a setting alone": (at) => at.write("ws.write.access", { path: HELD.path, base: "team", actor: NORA }, 500),
+  })) {
+    const at = await setup();
+    await change(at);
+    assert.deepEqual(at.store.access.leftOut().map((entry) => entry.id), ["ada"], label);
+    if (label !== "a setting alone") assert.equal(at.keeps("ada"), true, label);
+  }
+
+  for (const [label, change] of Object.entries({
+    "the same list given again": (at) => at.list([person("ben")], 500),
+    "another list": (at) => at.list([person("cy")], 500),
+    "inherit": (at) => at.write("ws.write.access", { path: HELD.path, base: "inherit", actor: NORA }, 500),
+    "a person dropped": (at) => at.write("ws.write.dropGrantee", { kind: "user", id: "ada", actor: NORA }, 500),
+  })) {
+    const at = await setup();
+    await change(at);
+    if (at.store.rows.rules("member").notes.some((entry) => entry.path === HELD.path && entry.visibility.startsWith("@#"))) assert.equal(at.keeps("ada"), false, label);
+    assert.deepEqual(at.store.access.leftOut(), [], label);
+  }
+});
+
+test("a list given is sent whole, whatever the push held says of it", async () => {
+  const person = (id, role = "view") => ({ kind: "user", id, role });
+  const note = (...grantees) => ({ ...HELD, grantees });
+  for (const landed of [false, true]) {
+    const o = await object(note(person("ben")));
+    const list = (grantees, now) => o.write("ws.write.access", { path: HELD.path, grantees, actor: NORA }, now);
+    const last = () => o.store.mirror.unseen(0).filter((change) => change.op === "access").at(-1).record;
+    const count = () => o.store.mirror.unseen(0).length;
+    await list([person("ada", "edit"), person("ben")], 200);
+    if (landed) await o.taken();
+    // A push read before the write: it does not have ada.
+    await o.push(300, { rows: [OPEN, note(person("ben"))] });
+    // A setting in between says nothing of the list.
+    await o.write("ws.write.access", { path: HELD.path, base: "team", actor: NORA }, 400);
+    assert.deepEqual([last().added, last().removed], [[], []]);
+    // Nor does somebody added beside those on it.
+    await o.write("ws.write.access", { path: HELD.path, grantees: [person("cy")], mode: "add", actor: NORA }, 450);
+    // Each added with who gave it and when.
+    assert.deepEqual([last().added, last().removed], [[{ ...person("cy"), grantedBy: NORA.userId, grantedAt: 450 }], []]);
+    await list([person("ben")], 500);
+    assert.deepEqual([last().added, last().removed], [[], [person("cy"), person("ada", "edit")]]);
+    const sent = count();
+    await list([person("ben")], 600);
+    assert.equal(count(), sent, "said once");
+
+    // The same for a role.
+    await list([person("ben", "edit")], 700);
+    await o.push(800, { rows: [OPEN, note(person("ben"))] });
+    await list([person("ben")], 900);
+    assert.deepEqual([last().added, last().removed], [[{ ...person("ben"), grantedBy: NORA.userId, grantedAt: 900 }], []]);
+
+    // Another note's list says nothing of this one, nor does somebody who has since left.
+    const before = async (change) => {
+      await change();
+      await o.push(1100, { rows: [OPEN, note(person("ben"))] });
+      const held = count();
+      await list([person("ben")], 1200);
+      assert.equal(count(), held);
+    };
+    o.store.rows.put([{ id: "row-x", noteId: NEW, path: "areas/x.md", kind: "file", storageKey: `notes/${NEW}.md`, etag: "e2", at: 1 }]);
+    await before(() => o.write("ws.write.access", { path: "areas/x.md", grantees: [person("cy")], actor: NORA }, 1000));
+    await before(async () => {
+      await list([person("ada"), person("ben")], 1300);
+      await o.write("ws.write.dropGrantee", { kind: "user", id: "ada", actor: NORA }, 1400);
+    });
+  }
+});
+
+test("a change that takes somebody off names them, whatever the push held says of them", async () => {
+  const person = (id, role = "view") => ({ kind: "user", id, role });
+  const note = (...grantees) => ({ ...HELD, grantees });
+  const write = (fields) => (o, now) => o.write("ws.write.access", { path: HELD.path, actor: NORA, ...fields }, now);
+  const ways = {
+    "the same list": write({ grantees: [person("ben")] }),
+    "another list": write({ grantees: [person("cy")] }),
+    "inherit": write({ base: "inherit" }),
+    "leaving": (o, now) => o.write("ws.write.dropGrantee", { kind: "user", id: "ada", actor: NORA }, now),
+  };
+  for (const landed of [false, true]) for (const [label, change] of Object.entries(ways)) {
+    const o = await object(note(person("ben")));
+    await o.write("ws.write.access", { path: HELD.path, grantees: [person("ada", "edit"), person("ben")], actor: NORA }, 200);
+    if (landed) await o.taken();
+    // A push read before the write: it does not have ada.
+    await o.push(300, { rows: [OPEN, note(person("ben"))] });
+    const before = o.store.access.set().version;
+    await change(o, 500);
+    const { op, record } = o.store.mirror.unseen(0).at(-1);
+    const told = op === "dropGrantee" ? record.id === "ada" : op === "access" && record.removed.some((grantee) => grantee.id === "ada");
+    assert.ok(told, `${label}, ${landed ? "taken" : "waiting"}`);
+    assert.ok(o.store.access.set().version > before, "a version of its own");
+    assert.equal(record.version, o.store.access.set().version);
+    assert.deepEqual(o.store.access.leftOut(), []);
+    // Said once: nobody is left to take off.
+    const sent = o.store.mirror.unseen(0).length;
+    await ways.leaving(o, 600);
+    assert.equal(o.store.mirror.unseen(0).length, sent);
+  }
+});
+
+test("a person given edit here keeps it through a change that says nothing of them", async () => {
+  const person = (id, role = "view") => ({ kind: "user", id, role });
+  const note = (...grantees) => ({ ...HELD, grantees });
+  const setup = async (listed) => {
+    const o = await object(note(...listed));
+    const { sql, access, rows } = o.store;
+    const members = workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) });
+    members.put("members", [{ userId: "ada", personalWorkspaceId: "p_ada", role: "member", groups: [], at: 1 }]);
+    const edits = () => members.rowGrants.names(members.member("ada"), new Set([`@#${NOTE}!edit`])).size === 1;
+    await o.write("ws.write.access", { path: HELD.path, grantees: [person("ada", "edit")], actor: NORA }, 200);
+    // A push read before the write: it has ada as they were.
+    await o.push(300, { rows: [OPEN, note(...listed)] });
+    assert.equal(edits(), true);
+    return { ...o, edits };
+  };
+  const change = (o, fields) => o.write("ws.write.access", { path: HELD.path, actor: NORA, ...fields }, 500);
+  for (const [label, fields, listed, edits] of [
+    ["somebody added", { grantees: [person("cy")], mode: "add" }, [person("ada")], true],
+    ["a setting alone", { base: "team" }, [person("ada")], true],
+    ["edit given again", { grantees: [person("ada", "edit")], mode: "add" }, [person("ada")], true],
+    ["view given beside the rest, seen with view", { grantees: [person("ada")], mode: "add" }, [person("ada")], false],
+    ["a list with view", { grantees: [person("ada")] }, [person("ada")], false],
+    ["view given beside the rest", { grantees: [person("ada")], mode: "add" }, [], false],
+  ]) {
+    const o = await setup(listed);
+    await change(o, fields);
+    assert.equal(o.edits(), edits, label);
+    const { record } = o.store.mirror.unseen(0).at(-1);
+    if (!edits) assert.deepEqual(record.added, [{ ...person("ada"), grantedBy: NORA.userId, grantedAt: 500 }], `${label}: told of the role`);
+    assert.deepEqual(o.store.access.leftOut().map((entry) => entry.id), edits && label !== "edit given again" ? ["ada"] : [], label);
+  }
+});

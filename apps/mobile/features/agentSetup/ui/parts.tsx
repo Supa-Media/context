@@ -4,6 +4,7 @@ import type { SettingsIconName } from "../../console/settings/rows/settingsDrawi
 import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 import { Switch } from "../../design/components/Switch";
 import { useCopy } from "../../design/useCopy";
+import { CopiedTick } from "../../design/components/CopiedTick";
 import { RowButton, RowDetail, RowNote, SettingsRow } from "../../console/settings/rows/SettingsRow";
 import { FlowGroup, FlowStep } from "../../flow/Flow";
 import { notePlace, noteTitle, type WrittenNote } from "../checks";
@@ -43,7 +44,7 @@ const BOLD = { fontWeight: "600" } as const;
 /** One value for a box in the other app, with its own Copy. */
 export function CopyRow({ label, value, icon = "link", testID }: { label: string; value: string; icon?: "link" | "pencil"; testID?: string }) {
   const copy = useCopy(value);
-  return <SettingsRow icon={icon} title={label} value={value} control={<RowButton label={copy.label} accessibilityLabel={`Copy ${label}`} onPress={copy.copy} testID={testID} />} />;
+  return <SettingsRow icon={icon} title={label} value={value} control={<RowButton label={copy.label} leading={<CopiedTick on={copy.copied} />} accessibilityLabel={`Copy ${label}`} onPress={copy.copy} testID={testID} />} />;
 }
 
 /** A paragraph to paste somewhere, in full, under the row that copies it. */
@@ -51,7 +52,7 @@ export function PromptRow({ title, note, text, copyLabel, testID }: { title: str
   const copy = useCopy(text);
   return (
     <>
-      <SettingsRow icon="note" title={title} value={note} control={<RowButton label={copy.label} accessibilityLabel={copyLabel} onPress={copy.copy} testID={testID} />} />
+      <SettingsRow icon="note" title={title} value={note} control={<RowButton label={copy.label} leading={<CopiedTick on={copy.copied} />} accessibilityLabel={copyLabel} onPress={copy.copy} testID={testID} />} />
       <RowDetail>
         <RowNote>{text}</RowNote>
       </RowDetail>

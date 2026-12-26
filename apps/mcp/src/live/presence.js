@@ -78,11 +78,12 @@ export function presenceDisplayName(session) {
  * HTTP save follows it. A socket open on the old name has no such
  * forwarding, so the room is told directly: it passes `t: "moved"` to its
  * members and closes them to reconnect. `to` is the new name, or `null` where
- * the room must not learn it (`keyedCollaboration.js` decides). Best-effort, as
+ * the room must not learn it (`keyedCollaboration.js` decides). `noteId` is the
+ * moved note's, so only its own room acts on it. Best-effort, as
  * the other room notices are: the engine already moved, and a member that
  * missed it finds no note at the old name, as it does after a byte move.
  */
-export async function announceMovedToPresence(store, from, to) {
+export async function announceMovedToPresence(store, from, to, noteId = null) {
   const rooms = store.presenceRooms;
   const workspaceId = store.actor?.workspaceId;
   if (!rooms || typeof workspaceId !== "string" || !workspaceId) return;
@@ -92,7 +93,7 @@ export async function announceMovedToPresence(store, from, to) {
       await room.fetch("https://presence.invalid/moved", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ to }),
+        body: JSON.stringify({ to, noteId }),
       });
     } catch {
       // A room that cannot be reached reconnects later and learns the destination then.
@@ -222,7 +223,8 @@ export function isConsoleActor(actor) {
   return actor?.clientId === CONSOLE_CLIENT_ID;
 }
 
-export async function announceWriteToPresence(store, { path, content, etag, actor }) {
+/** `noteId` is the saved note's, as the save itself answered it: a room is told of its own note only (`presenceRoom/log.js`, `holds`). */
+export async function announceWriteToPresence(store, { path, noteId, content, etag, actor }) {
   const rooms = store.presenceRooms;
   if (!rooms) return "off";
   const workspaceId = store.actor?.workspaceId;
@@ -236,7 +238,7 @@ export async function announceWriteToPresence(store, { path, content, etag, acto
       await room.fetch("https://presence.invalid/external", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: content, etag: etag ?? null, actor: who ?? null }),
+        body: JSON.stringify({ noteId: noteId ?? null, text: content, etag: etag ?? null, actor: who ?? null }),
       });
     } catch {
       // A room that cannot be reached is a live view that refreshes a little

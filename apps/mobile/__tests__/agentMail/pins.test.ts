@@ -15,7 +15,7 @@
 
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { isYours, yourPeople } from "../../features/console/agentMail/data/names";
-import { isPinned, NOT_PINNED, pinsWith, unpinned } from "../../features/console/agentMail/data/pins";
+import { NOT_PINNED, pinsWith, sectionNamed, sectionsOf, unpinned } from "../../features/console/agentMail/data/pins";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import type { ChatRow } from "../../features/console/agentMail/data/types";
 import { fakeMail } from "../../features/console/agentMail/fake/api";
@@ -169,5 +169,21 @@ test("a pinned chat is not listed twice", () => {
   const rows = [row("a", "bosses"), row("b", "others")];
   const on = pinsWith([rows[0]!], new Map());
   expect(unpinned(rows, on).map((each) => each.chat)).toEqual(["b"]);
-  expect([isPinned(on, "a"), isPinned(on, "b")]).toEqual([true, false]);
+});
+
+test("a chat moved to a section leaves its old place at once, goes last there, and the section it emptied is gone", async () => {
+  const { store } = await opened(fakeMail({ pins: [QUILL], filed: { Money: [MARLOW] } }));
+  const places = () => store.get().pins.map((row) => [row.chat, row.filed]);
+  expect(places()).toEqual([[QUILL, undefined], [MARLOW, "Money"]]);
+  const done = store.pin(rowOf(store, QUILL), true, "Money");
+  expect(places()).toEqual([[MARLOW, "Money"], [QUILL, "Money"]]);
+  expect(await done).toBeNull();
+  expect(places()).toEqual([[MARLOW, "Money"], [QUILL, "Money"]]);
+  await store.pin(rowOf(store, MARLOW), true);
+  expect(places()).toEqual([[QUILL, "Money"], [MARLOW, undefined]]);
+  expect(sectionsOf(store.get().pins).sections.map(({ name, rows }) => [name, rows.length])).toEqual([["Money", 1]]);
+});
+
+test("a section's name is one line, one of theirs whatever its case, and 40 letters at most", () => {
+  expect(["  Design   crew ", "MONEY", " ", "x".repeat(40), "x".repeat(41)].map((said) => sectionNamed(said, ["Money"]))).toEqual(["Design crew", "Money", null, "x".repeat(40), null]);
 });

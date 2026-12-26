@@ -19,6 +19,7 @@ import {
 import { toolCreateLink, toolListLinks, toolRevokeLink } from "./links.js";
 import { toolReportProblem } from "./reportProblem.js";
 import { toolAnswerReport } from "./answerReport.js";
+import { toolFeatureFlags } from "./featureFlags.js";
 import { toolSaveEmailDraft, toolSendEmail } from "./email.js";
 import { toolReadEmail, toolSearchEmail } from "./emailRead.js";
 import { toolListTexts, toolReadTexts, toolSearchTexts } from "./texts.js";
@@ -206,6 +207,18 @@ export async function callTool(name, args, store, scope, options = {}) {
     if (name === "orient" && flagOn(options.session, "mcp.orient-check-once")) {
       oriented = Object.create(oriented);
       oriented.orientCheckOnce = true;
+    }
+    // On for everyone; only its rollback is marked, so a store nobody marked is judged the new way (`orient/boundAs.js`).
+    if (name === "orient" && !flagOn(options.session, "mcp.orient-card-answer")) {
+      oriented = Object.create(oriented);
+      oriented.orientCardAnswerOff = true;
+    }
+    // On for everyone too: off, a check-in marks a handover notice told as it reads it, shown or not (SUPA-380).
+    // `noticeFlags` is the caller's session (`session.js`). `orient` is handed no `options.session` from there, so
+    // the other flags read here are off over MCP; passing this one alone leaves them as they are.
+    if (name === "orient" && !flagOn(options.noticeFlags ?? options.session, "mcp.handover-told-after")) {
+      oriented = Object.create(oriented);
+      oriented.orientToldOnRead = true;
     }
     const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
@@ -436,6 +449,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolReportProblem(store, args);
     case "answer_report":
       return toolAnswerReport(store, args);
+    case "feature_flags":
+      return toolFeatureFlags(store, args);
     case "send_email":
       return toolSendEmail(store, args);
     case "save_email_draft":

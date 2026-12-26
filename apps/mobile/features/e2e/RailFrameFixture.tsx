@@ -3,10 +3,15 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native"
 import { useFrame } from "../app/AppFrame";
 import { AsideStrip } from "../console/aside/AsideStrip";
 import type { AsideTab } from "../console/aside/tabs";
+import { space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 import { BotPresencePage } from "./BotPresenceFixture";
-import { BotsPageFixture } from "./BotsPageFixture";
+import { SideBody } from "../console/aside/SideBody";
+import { PageSideProvider, usePageSide } from "../console/aside/pageSide";
+import { BotLookupsScope } from "../console/files/folderPage/areas/botHealth";
+import { BotsFixturePage, useBotsFixtureHost } from "./BotsPageFixture";
+import { ComputersPanelBody } from "./ComputersPanelFixture";
 import { MembersFixture } from "./MembersFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { VaultPanelBody } from "./VaultPanelFixture";
@@ -17,14 +22,17 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  * empty ground, so a review compares the whole window to the mock.
  *
  * - `vault`: a note open, the Vault panel beside it.
+ * - `computers`: a note open, the Computers panel beside it (desktop only: a phone has no side panel).
+ *   `&computers=empty|failed|states|long` draws its other states and `&open=<id>|add` starts with a row or Add open
+ *   (`ComputersPanelFixture.tsx`).
  * - `bot`: the bots list as the page, one bot's panel beside it.
  * - `members`: the members page in the window.
- * - `bots`: the bots folder page in the window.
+ * - `bots`: the bots folder page in the window; a bot pressed opens in the real side panel (`&offline=1`, `&chats=seed`).
  * - `texpage`: the Tex page as the main area of the window.
  *
  * Everything is the fakes the single fixtures already use: no real names.
  */
-const TABS: AsideTab[] = ["meetings", "tex", "vault", "area"];
+const TABS: AsideTab[] = ["meetings", "tex", "computers", "vault", "area"];
 
 function RailAside({ showing, children }: { showing: AsideTab; children: ReactNode }) {
   const frame = useFrame();
@@ -43,6 +51,34 @@ function RailAside({ showing, children }: { showing: AsideTab; children: ReactNo
   );
 }
 
+/** The Bots page with what it offers the right panel drawn there, as `AsidePanel` does. */
+function BotsWindow({ phone }: { phone: boolean }) {
+  const fixture = useBotsFixtureHost();
+  const side = usePageSide();
+  const styles = useThemedStyles(makeStyles);
+  const page = (
+    <Page>
+      <BotsFixturePage {...fixture} />
+    </Page>
+  );
+  if (phone) return <AppFrameVisualFixture fakeMeeting={false} main={page} />;
+  return (
+    <AppFrameVisualFixture
+      panel
+      fakeMeeting={false}
+      main={page}
+      aside={
+        <View style={styles.row}>
+          <View style={styles.live} testID="aside-panel">
+            <BotLookupsScope lookups={fixture.lookups}>{side === null ? null : <SideBody>{side}</SideBody>}</BotLookupsScope>
+          </View>
+          <AsideStrip tabs={TABS} showing="area" recording={false} open onUnfold={() => {}} onFold={() => {}} onSearch={() => {}} />
+        </View>
+      }
+    />
+  );
+}
+
 function Page({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
@@ -50,7 +86,7 @@ function Page({ children }: { children: ReactNode }) {
   return <View style={[styles.main, width < 700 && styles.phoneTop]}>{children}</View>;
 }
 
-export function RailFrameFixture({ at }: { at?: string }) {
+export function RailFrameFixture({ at, computers, open }: { at?: string; /** The Computers panel's state and what starts open, for `at=computers`. */ computers?: string; open?: string }) {
   const { width } = useWindowDimensions();
   const phone = width < 700;
   if (at === "texpage")
@@ -77,14 +113,9 @@ export function RailFrameFixture({ at }: { at?: string }) {
     );
   if (at === "bots")
     return (
-      <AppFrameVisualFixture
-        fakeMeeting={false}
-        main={
-          <Page>
-            <BotsPageFixture />
-          </Page>
-        }
-      />
+      <PageSideProvider>
+        <BotsWindow phone={phone} />
+      </PageSideProvider>
     );
   if (at === "bot") {
     const panel = <BotPresencePage only="bots/ada/ledger" />;
@@ -115,6 +146,18 @@ export function RailFrameFixture({ at }: { at?: string }) {
       />
     );
   }
+  if (at === "computers")
+    return (
+      <AppFrameVisualFixture
+        panel
+        fakeMeeting={false}
+        aside={
+          <RailAside showing="computers">
+            <ComputersPanelBody {...(computers === undefined ? {} : { state: computers })} {...(open === undefined ? {} : { open })} />
+          </RailAside>
+        }
+      />
+    );
   // The vault: a phone opens it as its own page, so it is the window there.
   if (phone)
     return (
@@ -146,6 +189,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     row: { flex: 1, minWidth: 0, flexDirection: "row" },
     panel: { flex: 1, minWidth: 0, backgroundColor: colors.chromeSurface },
+    live: { flex: 1, minWidth: 0, paddingTop: space.x2 },
     body: { paddingHorizontal: 14, paddingVertical: 18 },
     main: { flex: 1, minWidth: 0, minHeight: 0 },
     phoneTop: { paddingTop: 72 },

@@ -4,84 +4,26 @@
 # executes jobs Tex hands it, with their own Claude Code and Codex. It holds a
 # signing key and a service credential on that machine, so its tests and lints
 # are the only check it gets before it is installed on a laptop.
-#
-# ## Why every trigger is unfiltered, and the required check is the last job
-#
-# No `paths:` or `branches:` filter on pull_request, for the reason mcp.yml
-# gives: a required check that is filtered out never reports, and the pull
-# request sits on "Expected" forever. Instead the first job detects whether this
-# crate or this workflow changed, the test job is skipped when neither did, and
-# the final job, `Machine runner`, always runs and passes when everything it
-# depends on was skipped. Make that job the required check, not `test`.
-#
-# The push trigger keeps its `paths:` filter, because a push run is not a check
-# anyone waits on, and it stays on `main`.
 
 name: Machine runner
 
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (and by hand on a branch). A pull request runs only merge-check.yml
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 on:
-  pull_request:
-  # The merge queue asks for the required checks on its trial commit. No path
-  # filter exists for this event, so every job reports; ci-scope decides what
-  # runs from the merge group's own diff.
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
-    paths:
-      - "apps/machine-runner/**"
-      - "packages/shared/src/machineProtocol.*"
-      - "apps/mcp/src/machines/**"
-      - "apps/mcp/src/mail/**"
-      - "apps/mcp/src/workspaceStore/machine*"
-      - "apps/mcp/src/workspaceStore/serveMachines.js"
-      - "apps/mcp/src/tools/pairDevice.js"
-      - "apps/mcp/test/e2e/**"
-      - "scripts/context-machine-hook.sh"
-      - ".github/workflows/machine-runner.yml"
+  workflow_call:
 
 permissions:
   contents: read
 
-# A newer push to a pull request supersedes the run for the older commit. Pushes
-# to main are each kept: the group is the commit there.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  changes:
-    name: Detect machine runner changes
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    outputs:
-      code: ${{ steps.filter.outputs.code }}
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          # A merge group is diffed against the commit it was built on: this
-          # pull request alone. Empty on every other event, which keeps the default.
-          base: ${{ github.event.merge_group.base_sha }}
-          filters: |
-            code:
-              - "apps/machine-runner/**"
-              - "packages/shared/src/machineProtocol.*"
-              - "apps/mcp/src/machines/**"
-              - "apps/mcp/src/mail/**"
-              - "apps/mcp/src/workspaceStore/machine*"
-              - "apps/mcp/src/workspaceStore/serveMachines.js"
-              - "apps/mcp/src/tools/pairDevice.js"
-              - "apps/mcp/test/e2e/**"
-              - "scripts/context-machine-hook.sh"
-              - ".github/workflows/machine-runner.yml"
-
   test:
     name: Test (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # A red Mac test is shown and does not hold the app and gateway deploy: the
+    # runner is released on its own, and release-machine-runner.yml runs these
+    # tests on a Mac before it publishes (#1863). The Linux tests and the
+    # end-to-end run still hold the deploy.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -108,16 +50,72 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      # Somebody else's bot, held to its folder, against the real Claude Code and each system's own sandbox
+      # (tests/real/confined.rs). The version is pinned: it is what the test proves, and no model is called.
+      # Both are also tried through the login forwarder (src/forwarder/tests/real.rs), against a stand-in Context.
+      - name: Install Claude Code and Codex
+        run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+
+      - name: Install the Linux sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap socat
+
+      # As Ubuntu ships it, its AppArmor profile for bubblewrap refuses the inner namespace Claude Code makes. The
+      # runner has to notice that and take no such run, so that is checked first; then the profile is replaced, by the
+      # steps the README gives a person ("On Ubuntu").
+      - name: A computer whose sandbox can't work is noticed
+        if: runner.os == 'Linux'
+        run: |
+          if sudo grep -q unpriv_bwrap /sys/kernel/security/apparmor/profiles; then
+            cargo test --bins -- --ignored --exact confine::tests::ubuntus_own_bwrap_profile_counts_as_no_sandbox
+          fi
+          sed -n "/^### On Ubuntu/,/^##/{/^    /s/^    //p}" README.md | bash -eux
+
       - name: Test
+        env:
+          CONTEXT_TEST_CLAUDE: ${{ runner.temp }}/claude/node_modules/.bin/claude
+          CONTEXT_TEST_CODEX: ${{ runner.temp }}/claude/node_modules/.bin/codex
         run: cargo test
+
+      # Real boxes, as an ordinary account with no sign-in, started by a system service as they are on a server
+      # (src/forwarder/tests/boxes.rs). The image is the one a server builds.
+      - name: A server's boxes keep a run in
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q podman uidmap catatonit passt dbus-user-session
+          sudo loginctl enable-linger "$USER"
+          # Amazon's registry sometimes refuses GitHub's machines (as in deploy-mcp.yml); the same image is at Google's.
+          list="$RUNNER_TEMP/box-list"
+          cp box/Containerfile "$list"
+          if ! podman pull --quiet public.ecr.aws/docker/library/node:24-trixie-slim; then
+            echo "::warning::Amazon's registry did not answer; building from Google's copy"
+            sed -i 's#^FROM public.ecr.aws/docker/library/#FROM mirror.gcr.io/library/#' "$list"
+            grep -q '^FROM mirror.gcr.io/library/' "$list"
+          fi
+          podman build --quiet --tag localhost/context-box:now --file "$list" "$(mktemp -d)"
+          cargo test --bins --no-run
+          test="$(cargo test --bins --no-run --message-format=json | jq -r 'select(.profile.test == true and .executable != null) | .executable')"
+          sudo systemd-run --wait --pipe --quiet --collect --uid="$USER" --working-directory="$PWD" \
+            --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=XDG_RUNTIME_DIR="/run/user/$(id -u)" \
+            --setenv=CONTEXT_TEST_BOXES=1 --setenv=CONTEXT_TEST_BOX_LIMITS=1 \
+            "$test" forwarder::tests::boxes --nocapture --test-threads=1
+
+      # The system service with two real accounts, installed the way a person installs it (tests/real/system.rs).
+      - name: A bot can't reach the computer's key
+        # GitHub's Linux machine leaves /opt open to every account, which the install refuses.
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo chmod go-w /opt; fi
+          cargo test --bins --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_ROOT=1"' as_root_
+          cargo test --test e2e --config 'target."cfg(unix)".runner="sudo -E env CONTEXT_TEST_SYSTEM=1"' system -- --nocapture
 
   # The real runner binary against the gateway's real machine routes, pair_device tool, mail delivery and workspace
   # object sockets: a Claude Code cloud VM pairing as a mail-only device and the session seeing its mail
-  # (apps/mcp/test/e2e/vmDeviceMail.e2e.mjs). It fails, rather than skips, when the binary is not built.
+  # (apps/mcp/test/e2e/vmDeviceMail.e2e.mjs), and a bot's run whose computer is switched off half way
+  # (apps/mcp/test/e2e/botRunLost.e2e.mjs). They fail, rather than skip, when the binary is not built.
   e2e:
-    name: End to end (a VM as a mail-only device)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    name: End to end (a VM as a mail-only device, and a bot whose computer goes away)
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -148,52 +146,4 @@ jobs:
         working-directory: apps/mcp
         env:
           CI: "true"
-        run: node --test test/e2e/vmDeviceMail.e2e.mjs
-
-  # The check to require. It passes when the crate did not change (the test job
-  # was skipped), and fails when the test job failed or was cancelled.
-  machine-runner:
-    name: Machine runner
-    needs: [changes, test, e2e]
-    if: always()
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    steps:
-      - name: Report the result
-        env:
-          CHANGED: ${{ needs.changes.outputs.code }}
-          TEST_RESULT: ${{ needs.test.result }}
-          E2E_RESULT: ${{ needs.e2e.result }}
-        run: |
-          set -eu
-          if [ "$CHANGED" != "true" ]; then
-            echo "No changes under apps/machine-runner or its workflow; nothing to test."
-            exit 0
-          fi
-          if [ "$TEST_RESULT" = "success" ] && [ "$E2E_RESULT" = "success" ]; then
-            echo "Tests passed on every platform, and end to end."
-            exit 0
-          fi
-          echo "::error::The test job finished as '$TEST_RESULT', the end-to-end job as '$E2E_RESULT'."
-          exit 1
-
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Its allow-list names the skips the jobs' own change detection makes. A job added here joins `needs:`.
-  required-gate:
-    name: required gate (machine-runner)
-    if: ${{ always() }}
-    needs: [changes, test, e2e, machine-runner]
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: scripts/ci-required-gate.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Every needed job passed, or skipped for an allowed reason
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs --allow-skip test=changes.code!=true --allow-skip e2e=changes.code!=true
+        run: node --test test/e2e/vmDeviceMail.e2e.mjs test/e2e/botRunLost.e2e.mjs

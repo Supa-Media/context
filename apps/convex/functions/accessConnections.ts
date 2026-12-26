@@ -14,7 +14,7 @@ import { internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import { createGrantArgs, createGrantHandler } from "./lib/grants/create";
 import { personHome } from "./lib/accessHandOff/heldGrants";
 import { CONVEX_ONLY_CLIENTS } from "./lib/accessHandOff/record";
-import { connectionRow } from "./lib/accessObjects/expected";
+import { connectionRow, signInEndsOf } from "./lib/accessObjects/expected";
 import { liveSessionOf } from "./lib/emailProof";
 import { getAuthUserId } from "./lib/signedIn";
 import { isDesktopShellClient } from "./lib/machineGrant";
@@ -74,7 +74,7 @@ export async function heldConnection(ctx: QueryCtx, grantId: Id<"oauthGrants">) 
     .query("oauthClients")
     .withIndex("by_clientId", (q) => q.eq("clientId", grant.clientId))
     .first();
-  return connectionRow(grant, { name: client?.clientName ?? null, machine: client !== null && isDesktopShellClient(client) }, Date.now());
+  return connectionRow(grant, { name: client?.clientName ?? null, machine: client !== null && isDesktopShellClient(client) }, await signInEndsOf(ctx, grant), Date.now());
 }
 
 /** Refuses a write behind for anyone whose connections are not decided in their object (the mint's own check). */

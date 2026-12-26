@@ -9,13 +9,16 @@ import { makeStyles } from "./appStyles";
 import { Bar } from "./Bits";
 import { TexFace } from "./Faces";
 import { useMailLook } from "./look";
+import { PhoneChatHead } from "./PhoneChatHead";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
 export function TexPane({ Tex, onOpen, back, status }: { Tex: ComponentType<TexBodyProps>; onOpen: (href: string) => void; back: ReactNode; status: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const inShell = usePhoneShell() !== null && look.compact;
   return (
     <View style={styles.middle}>
-      <Bar style={styles.middleBar}>
+      {inShell ? <PhoneChatHead back={back} name="Tex" status={status} /> : <Bar style={styles.middleBar}>
         {back}
         <View style={styles.who}>
           <TexFace size={look.face} />
@@ -23,7 +26,7 @@ export function TexPane({ Tex, onOpen, back, status }: { Tex: ComponentType<TexB
         </View>
         <View style={styles.grow} />
         {look.compact ? status : null}
-      </Bar>
+      </Bar>}
       <View style={styles.tex}><Tex active onOpen={onOpen} /></View>
     </View>
   );
