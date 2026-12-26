@@ -76,7 +76,7 @@ import { keepBotLogins } from "./workspaceStore/botLogins.js";
 import { sendBackoff } from "./workspaceStore/sendBackoff.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
-import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
+import { countNoteWrite, countObjectCall, countHeavyStatements, countLookups, countObjectCost, namesLookups, objectCaller } from "./observability/callCounts.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { dropSearchOutbox, searchOutbox, searchOutboxMode } from "./workspaceStore/searchOutbox.js";
@@ -163,9 +163,10 @@ export class WorkspaceStore {
   /** What one call cost this object, written as it ends (`countObjectCost`). Never throws. */
   costed(op, caller, started) {
     try {
-      const { read, written, heavy } = this.meter?.take() ?? { read: 0, written: 0, heavy: [] };
+      const { read, written, heavy, lookups } = this.meter?.take({ all: namesLookups(op) }) ?? { read: 0, written: 0, heavy: [] };
       countObjectCost(this.env, this.state.id?.toString?.(), op, caller, Date.now() - started, read, written);
       if (heavy.length > 0) countHeavyStatements(this.env, this.state.id?.toString?.(), op, heavy);
+      if (lookups) countLookups(this.env, this.state.id?.toString?.(), op, lookups);
     } catch {
       // Counting never fails a call.
     }

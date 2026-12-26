@@ -449,6 +449,36 @@ test("a take names the statements that read most, by code shape and never a valu
   assert.ok(!JSON.stringify(points).includes("secret-name"));
 });
 
+// Sabotage: pass no `all` to the take in `workspaceStore.js` `costed`, or drop its `countLookups` call → no `lookup` points.
+test("one check-in in ten names every lookup it made, with its rows and how often it ran, and other calls name none", async (t) => {
+  const { meteredSql, LOOKUP_ROWS } = await import("../src/observability/sqlMeter.js");
+  const { namesLookups } = await import("../src/observability/callCounts.js");
+  assert.deepEqual([0, 0.099, 0.1, 0.9].map((at) => namesLookups("ws.bots.check", () => at)), [true, true, false, false]);
+  assert.equal(namesLookups("ws.open", () => 0), false);
+
+  const reads = [LOOKUP_ROWS - 1, 1, LOOKUP_ROWS * 4, LOOKUP_ROWS - 1];
+  const take = () => {
+    const meter = meteredSql({ exec: () => ({ rowsRead: reads.shift(), rowsWritten: 0 }) });
+    for (const query of ["SELECT a FROM t WHERE n = 'secret-name'", "SELECT a FROM t WHERE n = 'other'", "SELECT b FROM t", "SELECT c FROM t"]) meter.sql.exec(query);
+    return meter;
+  };
+  const meter = take();
+  const { lookups, heavy } = meter.take({ all: true });
+  assert.deepEqual(heavy, []);
+  assert.deepEqual(lookups, [{ shape: "SELECT b FROM t", rows: LOOKUP_ROWS * 4, runs: 1 }, { shape: "SELECT a FROM t WHERE n = ?", rows: LOOKUP_ROWS, runs: 2 }]);
+
+  const CALL_COUNTS = dataset();
+  const object = new WorkspaceStore({ id: { toString: () => "object-id-3" } }, { CALL_COUNTS });
+  object.meter = { take: ({ all }) => ({ read: 1, written: 0, heavy: [], ...(all ? { lookups } : {}) }) };
+  t.mock.method(Math, "random", () => 0);
+  object.costed("ws.bots.check", "gateway", Date.now());
+  object.costed("ws.open", "gateway", Date.now());
+  assert.deepEqual(CALL_COUNTS.points.filter((point) => point.blobs[0] === "lookup"), [
+    { indexes: ["object-id-3"], blobs: ["lookup", "ws.bots.check", "SELECT b FROM t"], doubles: [1, LOOKUP_ROWS * 4, 1] },
+    { indexes: ["object-id-3"], blobs: ["lookup", "ws.bots.check", "SELECT a FROM t WHERE n = ?"], doubles: [1, LOOKUP_ROWS, 2] },
+  ]);
+});
+
 // Sabotage: drop the `step(...)` calls in `workspaceStore.js` `runAlarm` → no `alarm.<step>` points.
 // Only the steps that ran are counted: a job that is not due is skipped, and writes no point (`dueTimes.js`).
 test("an alarm writes a cost point for each step it ran, and none for a job that was not due", async () => {
