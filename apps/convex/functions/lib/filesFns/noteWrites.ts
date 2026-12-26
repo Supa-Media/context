@@ -26,6 +26,7 @@ export async function writeNoteHandler(
     path: string;
     text: string;
     expectedEtag?: string;
+    pressedAt?: number;
   },
 ): Promise<Extract<OperationResult, { kind: "written" }>> {
   const actorUserId = await callerId(ctx);
@@ -49,6 +50,9 @@ export async function writeNoteHandler(
       path: args.path,
       text: args.text,
       expectedEtag: args.expectedEtag,
+      // The path as sent, before a folder name is swapped for the workspace's own (`jobLens.ts`): the gateway's
+      // route derives a link's id from that too, so both send the same one.
+      ...(args.pressedAt === undefined ? {} : { pressedAt: args.pressedAt, sentPath: args.path }),
     },
   })) as Extract<OperationResult, { kind: "written" }>;
 

@@ -525,5 +525,25 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     };
   }
 
+  /**
+   * A link's new note, made by the workspace object alone (`workspaceStore/linkedCreate.js`). Present for every
+   * workspace with a door to its object; where the notes do not live there it answers `retry`, so a caller never
+   * falls back to a create that could make the note twice.
+   */
+  if (typeof client.collab?.createLinked === "function") {
+    wrapped.createLinked = async (fields) => {
+      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return { outcome: "retry", reason: "not_object" };
+      // Who is pressing, from the signed-in request (`actor` above), never from what was sent.
+      const who = writer();
+      if (who?.userId == null) return { outcome: "retry", reason: "no_actor" };
+      const answer = await client.collab.createLinked({ ...fields, actor: who.userId, ...withWriter() });
+      for (const write of Array.isArray(answer?.writes) ? answer.writes : []) {
+        if (typeof write?.key !== "string" || typeof write.body !== "string") continue;
+        await mirror("put", write.key, () => store.put(write.key, write.body, { httpMetadata: { contentType: "text/markdown; charset=utf-8" } }));
+      }
+      return answer;
+    };
+  }
+
   return wrapped;
 }

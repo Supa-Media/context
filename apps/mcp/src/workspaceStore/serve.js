@@ -39,6 +39,7 @@ import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
 import { readAhead, withReadClocks } from "./readBeside.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
+import { serveCreateLinked } from "./linkedCreate.js";
 import { withOpen } from "./sessionOpen.js";
 import { treeRows } from "./treeRows.js";
 import { absentHere, plainUnderHomes, texHomeOwner } from "./lookupMiss.js";
@@ -688,6 +689,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.create":
         // A new note's bytes and row in one call (`createNote.js`); `{served: false}` sends it back.
         return Response.json(await serveCreateNote(store, fields));
+      case "ws.createLinked":
+        // A link's new note, made once however often it is sent (`linkedCreate.js`).
+        return Response.json(await serveCreateLinked(store, fields));
       case "ws.backfilled":
         return Response.json({ backfilledAt: rows.markBackfilled(fields.at) });
       default:

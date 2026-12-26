@@ -12,7 +12,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { R2Store } from "../../../../mcp/src/store/r2.js";
 import { texBucket } from "../../../../mcp/src/texStore/wire.js";
-import { doorStub } from "./objectDoor";
+import { doorStub, objectDoor } from "./objectDoor";
 
 type Home = "bucket" | "dual" | "object";
 
@@ -25,7 +25,7 @@ export type ConsoleWorkspaceRouting = {
    */
   credential: <C extends object>(credential: C) => C & { workspaceId?: string; notesHome?: Home; notesBackfilledAt?: number };
   /** The factory's `workspaceStore` option, or absent for a bucket workspace. */
-  options: { workspaceStore?: (workspaceId: string) => { bodies: unknown } | null };
+  options: { workspaceStore?: (workspaceId: string) => { bodies: unknown; collab?: unknown } | null };
 };
 
 /** Where this workspace's note texts live now, and the store options that follow it. */
@@ -44,6 +44,10 @@ export async function consoleWorkspaceRouting(
   // bucket alone: refused rather than built.
   if (stub === null) throw new Error("this workspace's notes live in its object, and this deployment cannot reach it");
   const bodies = new R2Store(texBucket(stub));
+  // The one object op a console store makes itself: a link's new note, the same op the gateway's save reaches
+  // (`apps/mcp/src/workspaceStore/linkedCreate.js`, SUPA-416).
+  const call = objectDoor(ctx, workspaceId, options);
+  const collab = { createLinked: (fields: Record<string, unknown>) => call("ws.createLinked", { ...fields, workspaceId }) };
   return {
     credential: (credential) => ({
       ...credential,
@@ -52,6 +56,6 @@ export async function consoleWorkspaceRouting(
       // Read as the gateway reads: once the object holds everything, a key it lacks is not fetched from the bucket.
       ...(backfilledAt === null ? {} : { notesBackfilledAt: backfilledAt }),
     }),
-    options: { workspaceStore: (id: string) => (id === workspaceId ? { bodies } : null) },
+    options: { workspaceStore: (id: string) => (id === workspaceId ? { bodies, collab } : null) },
   };
 }
