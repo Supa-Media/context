@@ -74,7 +74,7 @@ export function OrgBar({ publishing, onPublish, onDrop, areasFailed }: { publish
         </View>
       </View>
       {publishing.said === null ? null : (
-        <UndoLine message={publishing.said} tone="crit" icon="bang" onUndo={onDrop} undoLabel="Drop the rest" style={styles.said} testID="org-publish-failed" />
+        <UndoLine message={publishing.said} tone="crit" icon="bang" onUndo={onDrop} undoLabel="Drop the rest" whole style={styles.said} testID="org-publish-failed" />
       )}
     </View>
   );
