@@ -1,3 +1,4 @@
+import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { LinkPagesFixture } from "./LinkPagesFixture";
 import { AgentGuideFixture } from "./AgentGuideFixture";
 import { StaffConsoleFixture } from "./StaffConsoleFixture";
@@ -126,6 +127,7 @@ export interface FixtureParams {
   warn?: string | string[];
   checkout?: string | string[];
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
+  fixes?: string | string[];
   tabs?: string | string[];
   /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
   meeting?: string | string[];
@@ -183,6 +185,12 @@ function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
     [path]: { path, folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: true },
   };
   return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
+}
+
+/** The visual frame as a member with no AI connected yet, so the welcome card is up. */
+function justJoined(data: ConsoleData, folder: boolean): ConsoleData {
+  const contexts = data.contexts.map((each) => (each.id === data.selectedContextId ? { ...each, role: "member", kind: "shared" as const } : each));
+  return { ...data, demo: false, clients: [], contexts, files: { ...data.files, ...(folder ? { selectedPath: "1-projects" } : {}) } };
 }
 
 /** The visual frame on a note the server never got to; `note-trying` is after Try again was pressed, `note-long-name` one with no space to break at. */
@@ -315,7 +323,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {
     const tabs = first(params.tabs);
-    return (
+    const visual = (
       <AppFrameVisualFixture
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
@@ -332,6 +340,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
               : first(params.at) === "note-didnt-open" || first(params.at) === "note-long-name" || first(params.at) === "note-trying"
                 ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
+              // Somebody who has just joined, over a folder's page or a note (`BrowseNotices`).
+              : first(params.at) === "welcome-folder" || first(params.at) === "welcome-note"
+                ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
               : first(params.at) === "working-now"
                 ? { data: workingNow }
               : first(params.at) === "activity"
@@ -342,6 +353,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         }}
       />
     );
+    if (first(params.fixes) !== "on") return visual;
+    const client = { watchQuery: () => ({ localQueryResult: () => ["mobile.small-page-fixes"], onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
+    return <ConvexProvider client={client}>{visual}</ConvexProvider>;
   }
 
   // Every surface that offers a stopped meeting back. See its own header.
