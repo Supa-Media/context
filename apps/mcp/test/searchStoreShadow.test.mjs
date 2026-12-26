@@ -253,8 +253,10 @@ test("shadow grep, word search answer only authorized rows; hidden matches chang
 
 test("authorize rounds spent with no visible row: grep, word and meaning answer busy, never no matches, no cursor", async (t) => {
   const w = world(t);
-  for (let n = 1; n <= 450; n += 1) await w.addNote(n, { path: `projects/h-${String(n).padStart(3, "0")}.md`, body: "needle hidden" });
+  // Notes pass the copied-rules pre-filter (under shared/), then ws.search.authorize rejects every one.
+  for (let n = 1; n <= 450; n += 1) await w.addNote(n, { path: `shared/h-${String(n).padStart(3, "0")}.md`, body: "needle hidden" });
   await w.ss("ss.sync");
+  w.hooks.authorizeAnswer = () => ({ served: true, authorized: [] });
   for (const mode of ["grep", "word"]) {
     const answer = (await w.ss("ss.shadow", { mode, query: "needle", reader: GUEST })).body;
     assert.equal(answer.busy, true, mode);
@@ -316,4 +318,281 @@ test("parity records counts only", async (t) => {
   const text = JSON.stringify(counts);
   assert.ok(!text.includes("shared/") && !text.includes("needle"));
   for (const row of counts) assert.equal(row.compared, 1);
+});
+
+test("oversized note (> 4 MiB) is copied in pieces, stays after incremental sync, and skips re-read when unchanged", async (t) => {
+  const w = world(t);
+  const PIECE = 1024 * 1024;
+  // Place a 4-byte UTF-8 emoji straddling the 1 MiB piece boundary so multi-byte decoding is verified across pieces.
+  const head = "# Giant Note\nGIANT_START_MARKER\n";
+  const headBytes = new TextEncoder().encode(head).byteLength;
+  const padToBoundary = "a".repeat(PIECE - 2 - headBytes);
+  const tail = "b".repeat(3.5 * 1024 * 1024) + "\nGIANT_END_MARKER\n";
+  const giantBody = head + padToBoundary + "🚀" + tail;
+  const giantBytes = new TextEncoder().encode(giantBody).byteLength;
+  assert.ok(giantBytes > 4 * 1024 * 1024, `expected > 4 MiB, got ${giantBytes}`);
+
+  const added = await w.addNote(1, { path: "shared/giant.md", body: giantBody });
+  w.wsCalls.length = 0;
+  const sync1 = (await w.ss("ss.sync")).body;
+  assert.equal(sync1.served, true);
+  assert.equal(sync1.caughtUp, true);
+
+  const pieceCalls = w.wsCalls.filter((c) => c.op === "ws.search.read.piece");
+  assert.ok(pieceCalls.length >= 5, `expected >= 5 piece calls, got ${pieceCalls.length}`);
+  const stored = w.rows("SELECT etag, encrypted, chunked, text FROM ss_notes WHERE row_id = 'r1'")[0];
+  assert.equal(stored.etag, added.textEtag);
+  assert.equal(Number(stored.encrypted), 0);
+  assert.equal(Number(stored.chunked), 1);
+  assert.equal(stored.text, null);
+  assert.ok(w.rows("SELECT COUNT(*) AS n FROM ss_note_chunks WHERE row_id = 'r1'")[0].n >= 5);
+  assert.equal((await w.ss("ss.drift")).body.clean, true);
+  assert.equal((await w.ss("ss.status")).body.grepNotes, 1);
+
+  // Verify the reconstructed copy holds the exact original bytes (including the split emoji and tail past 4 MiB).
+  const rebuilt = w.search.noteText("r1");
+  assert.equal(rebuilt.length, giantBody.length);
+  assert.ok(rebuilt.includes("GIANT_START_MARKER"));
+  assert.ok(rebuilt.includes("🚀"));
+  assert.ok(rebuilt.includes("GIANT_END_MARKER"));
+
+  // Subsequent incremental sync that does NOT name r1 leaves it intact in the copy and searchable at start & end.
+  await w.addNote(2, { path: "shared/small.md", body: "small sibling note" });
+  w.wsCalls.length = 0;
+  const sync2 = (await w.ss("ss.sync")).body;
+  assert.equal(sync2.resynced, false);
+  assert.equal(sync2.caughtUp, true);
+  assert.equal(w.wsCalls.filter((c) => c.op === "ws.search.read.piece").length, 0);
+
+  for (const marker of ["GIANT_START_MARKER", "GIANT_END_MARKER", "🚀"]) {
+    const found = (await w.ss("ss.shadow", { mode: "grep", query: marker, reader: GUEST })).body;
+    assert.equal(found.busy, false, marker);
+    assert.deepEqual(found.results.map((r) => r.path), ["shared/giant.md"], marker);
+  }
+
+  // Subsequent full resync (triggered by a seq gap past sync2's cursor) sends the held text etag and skips re-reading the oversized note.
+  await w.addNote(3, { path: "shared/third.md", body: "trimmed before sync" });
+  const headNow = await w.call("ws.search.outbox.head");
+  await w.call("ws.search.outbox.ack", { upToSeq: headNow.head, generation: headNow.generation });
+  await w.addNote(4, { path: "shared/fourth.md", body: "triggers seq gap" });
+  w.wsCalls.length = 0;
+  const sync3 = (await w.ss("ss.sync")).body;
+  assert.equal(sync3.resynced, true);
+  assert.equal(w.wsCalls.filter((c) => c.op === "ws.search.read.piece").length, 0);
+  assert.equal((await w.ss("ss.drift")).body.clean, true);
+
+  // Removing the oversized note deletes its chunks and grep index rows cleanly.
+  w.store.rows.remove(["r1"], w.nextAt());
+  await w.store.objects.delete?.(`notes/${ID(1)}.md`);
+  await w.ss("ss.sync");
+  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_note_chunks WHERE row_id = 'r1'")[0].n, 0);
+  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_grep_chunks WHERE row_id = 'r1'")[0].n, 0);
+  assert.equal((await w.ss("ss.drift")).body.clean, true);
+});
+
+test("encrypted oversized note (> 4 MiB) is refused on piece 0 without copying text or chunks", async (t) => {
+  const w = world(t);
+  const bigEnc = ENCRYPTED_BODY + "x".repeat(4.2 * 1024 * 1024);
+  const added = await w.addNote(1, { path: "shared/big-secret.md", body: bigEnc });
+  await w.ss("ss.sync");
+  const pieceCalls = w.wsCalls.filter((c) => c.op === "ws.search.read.piece");
+  assert.equal(pieceCalls.length, 1);
+  const row = w.rows("SELECT etag, encrypted, chunked, text FROM ss_notes WHERE row_id = 'r1'")[0];
+  assert.equal(row.etag, added.textEtag);
+  assert.equal(Number(row.encrypted), 1);
+  assert.equal(Number(row.chunked), 0);
+  assert.equal(row.text, null);
+  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_note_chunks")[0].n, 0);
+  assert.equal((await w.ss("ss.drift")).body.clean, true);
+});
+
+test("design §2.4 test 7: guest sees all 3 visible notes even when >400 hidden notes also match", async (t) => {
+  const w = world(t);
+  // Put 450 hidden notes alphabetically BEFORE shared/ so any pre-filter-after-LIMIT bug would drop the 3 visible notes.
+  for (let n = 1; n <= 450; n += 1) {
+    await w.addNote(n, { path: `projects/h-${String(n).padStart(3, "0")}.md`, body: "needle hidden note" });
+  }
+  await w.addNote(501, { path: "shared/a.md", body: "needle visible a" });
+  await w.addNote(502, { path: "shared/b.md", body: "needle visible b" });
+  await w.addNote(503, { path: "shared/c.md", body: "needle visible c" });
+  await w.ss("ss.sync");
+
+  const expectedPaths = ["shared/a.md", "shared/b.md", "shared/c.md"];
+  for (const mode of ["grep", "word"]) {
+    const answer = (await w.ss("ss.shadow", { mode, query: "needle", reader: GUEST })).body;
+    assert.equal(answer.served, true, mode);
+    assert.equal(answer.busy, false, mode);
+    assert.equal(answer.incomplete, false, mode);
+    assert.equal(answer.cursor, null, mode);
+    assert.equal(answer.total, 3, mode);
+    assert.deepEqual(answer.results.map((r) => r.path).sort(), expectedPaths, mode);
+  }
+});
+
+test("candidate cap hit with fewer than pageSize visible rows answers busy, never complete", async (t) => {
+  const w = world(t);
+  for (let n = 1; n <= 405; n += 1) {
+    await w.addNote(n, { path: `shared/n-${String(n).padStart(3, "0")}.md`, body: "needle shared" });
+  }
+  await w.ss("ss.sync");
+
+  // Authorize only the last 3 of the 400-candidate window (pageSize = 20).
+  const allowed = new Set(["shared/n-398.md", "shared/n-399.md", "shared/n-400.md"]);
+  w.hooks.authorizeAnswer = (fields) => ({
+    served: true,
+    authorized: fields.candidates
+      .map((c, index) => ({ ...c, index }))
+      .filter((c) => allowed.has(c.path)),
+  });
+
+  for (const mode of ["grep", "word"]) {
+    const answer = (await w.ss("ss.shadow", { mode, query: "needle", reader: GUEST, limit: 20 })).body;
+    assert.equal(answer.busy, true, mode);
+    assert.equal(answer.error, SEARCH_BUSY_MESSAGE, mode);
+    assert.deepEqual(answer.results, [], mode);
+    assert.equal(answer.cursor, null, mode);
+    assert.notEqual(answer.incomplete, false, mode);
+  }
+});
+
+test("candidate cap hit with exactly pageSize visible rows returns incomplete: true and authorized-only cursor", async (t) => {
+  const w = world(t);
+  for (let n = 1; n <= 405; n += 1) {
+    await w.addNote(n, { path: `shared/n-${String(n).padStart(3, "0")}.md`, body: "needle shared" });
+  }
+  await w.ss("ss.sync");
+
+  // Reject the first 380 candidates and authorize exactly the last 20 (indices 380..399) at the end of the capped list.
+  const allowed = new Set();
+  for (let n = 381; n <= 400; n += 1) allowed.add(`shared/n-${String(n).padStart(3, "0")}.md`);
+  w.hooks.authorizeAnswer = (fields) => ({
+    served: true,
+    authorized: fields.candidates
+      .map((c, index) => ({ ...c, index }))
+      .filter((c) => allowed.has(c.path)),
+  });
+
+  for (const mode of ["grep", "word"]) {
+    const answer = (await w.ss("ss.shadow", { mode, query: "needle", reader: GUEST, limit: 20 })).body;
+    assert.equal(answer.served, true, mode);
+    assert.equal(answer.busy, false, mode);
+    assert.equal(answer.incomplete, true, mode);
+    assert.equal(answer.results.length, 20, mode);
+    assert.equal(answer.total, 20, mode);
+    assert.ok(allowed.has(answer.cursor), `${mode} cursor must be an authorized path, got ${answer.cursor}`);
+    assert.equal(answer.cursor, answer.results.at(-1).path, mode);
+    assert.ok(answer.results.every((r) => allowed.has(r.path)), mode);
+  }
+});
+
+test("cursor never leaks an unauthorized path and rule changes refresh pre-filter immediately", async (t) => {
+  const w = world(t);
+  for (let n = 1; n <= 25; n += 1) {
+    await w.addNote(n, { path: `shared/n-${String(n).padStart(2, "0")}.md`, body: "needle cursor" });
+  }
+  await w.addNote(99, { path: "private/secret.md", body: "needle cursor" });
+  await w.ss("ss.sync");
+
+  // Authorize only even-numbered shared notes so unauthorized notes interleave and trail the page.
+  w.hooks.authorizeAnswer = (fields) => ({
+    served: true,
+    authorized: fields.candidates
+      .map((c, index) => ({ ...c, index }))
+      .filter((c) => {
+        const m = /n-(\d+)\.md$/.exec(c.path);
+        return m && Number(m[1]) % 2 === 0;
+      }),
+  });
+  const answer = (await w.ss("ss.shadow", { mode: "grep", query: "needle", reader: GUEST, limit: 5 })).body;
+  assert.equal(answer.busy, false);
+  assert.equal(answer.results.length, 5);
+  assert.ok(answer.cursor !== null);
+  const m = /n-(\d+)\.md$/.exec(answer.cursor);
+  assert.ok(m && Number(m[1]) % 2 === 0, `unauthorized cursor leaked: ${answer.cursor}`);
+  assert.equal(answer.cursor, answer.results.at(-1).path);
+  assert.ok(!JSON.stringify(answer).includes("private/secret.md"));
+
+  // Expanding guest rules to include private/ takes effect on the next shadow search without needing a note write.
+  w.hooks.authorizeAnswer = null;
+  w.store.rows.putRules(
+    { etag: "g.2", accessVersion: 2, folders: [{ prefix: "shared", visibility: "team" }, { prefix: "private", visibility: "team" }], notes: [] },
+    "guest",
+  );
+  const after = (await w.ss("ss.shadow", { mode: "grep", query: "needle", reader: GUEST, limit: 50 })).body;
+  assert.equal(after.busy, false);
+  assert.ok(after.results.some((r) => r.path === "private/secret.md"));
+});
+
+test("oversized note mid-copy edit restarts from offset 0 using expectedEtag", async (t) => {
+  const w = world(t);
+  const body1 = "V1_START\n" + "a".repeat(4.2 * 1024 * 1024) + "\nV1_END\n";
+  const body2 = "V2_START\n" + "b".repeat(4.2 * 1024 * 1024) + "\nV2_END\n";
+  await w.addNote(1, { path: "shared/changing.md", body: body1 });
+  let edited = false;
+  const real = w.search.workspaceCall;
+  w.search.workspaceCall = async (op, fields) => {
+    if (!edited && op === "ws.search.read.piece" && fields.offset > 0) {
+      edited = true;
+      await w.store.objects.put(`notes/${ID(1)}.md`, body2);
+    }
+    return real(op, fields);
+  };
+  const sync = (await w.ss("ss.sync")).body;
+  assert.equal(sync.served, true);
+  assert.equal(edited, true);
+  const text = w.search.noteText("r1");
+  assert.ok(text.includes("V2_START") && text.includes("V2_END") && !text.includes("V1_START"));
+  assert.equal((await w.ss("ss.drift")).body.clean, true);
+});
+
+test("copied-rules pre-filter enforces member (membersHome=object) and chat reader rules", async (t) => {
+  const w = world(t);
+  const { ACCESS_HOMES } = await import("../src/workspaceStore/access.js");
+  w.store.members.setHome(ACCESS_HOMES.OBJECT);
+  w.store.members.put("members", [
+    { userId: "u-alice", personalWorkspaceId: "p-alice", role: "member", groups: ["eng"], at: 10 },
+  ]);
+  w.store.rows.putRules(
+    {
+      etag: "m.2",
+      accessVersion: 2,
+      folders: [
+        { prefix: "shared", visibility: "team" },
+        { prefix: "eng", visibility: "@eng" },
+        { prefix: "private", visibility: "private" },
+      ],
+      notes: [],
+    },
+    "member",
+  );
+  w.store.rows.putRules(
+    {
+      etag: "g.2",
+      accessVersion: 2,
+      folders: [
+        { prefix: "shared", visibility: "team" },
+        { prefix: "chat-ok", visibility: "@#chat12345" },
+        { prefix: "chat-no", visibility: "@#other9999" },
+      ],
+      notes: [],
+    },
+    "guest",
+  );
+  await w.addNote(1, { path: "eng/spec.md", body: "needle eng" });
+  await w.addNote(2, { path: "private/p.md", body: "needle priv" });
+  await w.addNote(3, { path: "chat-ok/c.md", body: "needle chat ok" });
+  await w.addNote(4, { path: "chat-no/c.md", body: "needle chat no" });
+  await w.ss("ss.sync");
+
+  const alice = (await w.ss("ss.shadow", { mode: "grep", query: "needle", reader: { scope: "team", audience: "member", userId: "u-alice", groups: [] } })).body;
+  assert.equal(alice.busy, false);
+  assert.deepEqual(alice.results.map((r) => r.path), ["eng/spec.md"]);
+
+  const removed = (await w.ss("ss.shadow", { mode: "grep", query: "needle", reader: { scope: "team", audience: "member", userId: "u-gone", groups: ["@eng"] } })).body;
+  assert.equal(removed.busy, true);
+  assert.deepEqual(removed.results, []);
+
+  const chat = (await w.ss("ss.shadow", { mode: "grep", query: "needle", reader: { scope: "team", audience: "chat", chatNames: ["#chat12345"] } })).body;
+  assert.equal(chat.busy, false);
+  assert.deepEqual(chat.results.map((r) => r.path), ["chat-ok/c.md"]);
 });

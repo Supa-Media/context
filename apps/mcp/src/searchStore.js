@@ -2,10 +2,12 @@
  * `SearchStore` (`search:<workspaceId>`): one SQLite Durable Object per workspace for the search split
  * (SUPA-461 PR 2, design.md sections 2.2-2.5, rollout step 3 "SearchStore shadow").
  *
- * It keeps a full copy of the workspace's note text and the word, grep (trigram) and meaning index storage beside it,
- * pulled in order from `WorkspaceStore`'s trigger outbox (`searchOutbox.js`) and read back by `(rowId, text etag)`
- * (`searchAuthorize.js`). It never decides who may see a result: every candidate it finds is judged by
- * `WorkspaceStore`'s `ws.search.authorize` before a page, a cursor or a count is built (B1/R1).
+ * It keeps a full copy of the workspace's note text (chunked for notes over `NOTE_INLINE_BYTES`), a
+ * copied-rules snapshot for candidate pre-filtering (R1), and the word, grep (trigram) and meaning index
+ * storage beside it, pulled in order from `WorkspaceStore`'s trigger outbox (`searchOutbox.js`) and read
+ * back by `(rowId, text etag)` (`searchAuthorize.js`). Oversized notes (> 4 MiB) are copied in bounded
+ * pieces via `ws.search.read.piece`. It never decides who may see a result: every candidate it finds is
+ * judged by `WorkspaceStore`'s `ws.search.authorize` before a page, a cursor or a count is built (B1/R1).
  *
  * Shadow only: every op answers `served: false, shadow: false` unless `search.split-shadow` is on (off by default)
  * and `WorkspaceStore` keeps the outbox (`CONTEXT_SEARCH_OUTBOX = "on"`, off by default). Nothing routes a search
@@ -23,7 +25,16 @@ import { MAX_AUTHORIZE_CANDIDATES, MAX_READ_BACK_ITEMS, MAX_RESYNC_ROWS } from "
 import { projectNote } from "./search/d1/project.js";
 import { meaningPassages, passageHash } from "./search/meaning/project.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
-import { SCHEMA, trigramsOf, ftsPhrase, wordTerms, cosine, blobOf, vectorOf, busyAnswer } from "./searchStoreParts.js";
+import { collectCandidates, collectMeaningCandidates, readNoteText, readOversizedNote } from "./searchStoreOps.js";
+import {
+  ALL_TABLES,
+  NOTE_INLINE_BYTES,
+  SCHEMA,
+  blobOf,
+  busyAnswer,
+  grepChunksOf,
+  prefilterForReader,
+} from "./searchStoreParts.js";
 
 import flagsModule from "../../../packages/shared/src/flags.cjs";
 
@@ -41,13 +52,12 @@ export const AUTHORIZE_ROUND_SIZE = 100;
 export const MAX_SHADOW_CANDIDATES = AUTHORIZE_ROUNDS * AUTHORIZE_ROUND_SIZE;
 /** Default page size of a shadow answer. */
 export const DEFAULT_PAGE = 20;
-/** Grep lines kept per candidate note. */
-const GREP_LINES_PER_NOTE = 20;
 /** Meaning passages embedded in one model call. */
 const EMBED_GROUP = 32;
 
 export const SHADOW_MODES = Object.freeze(["grep", "word", "meaning"]);
 
+const encoder = new TextEncoder();
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 /** The one `SearchStore` name per workspace. */
@@ -74,7 +84,6 @@ export function searchShadowOn(env) {
   return flag && env?.CONTEXT_SEARCH_OUTBOX === "on";
 }
 
-
 export class SearchStore {
   constructor(state, env) {
     this.state = state;
@@ -100,6 +109,16 @@ export class SearchStore {
 
   cursor() {
     return { seq: Number(this.meta("seq") ?? 0), generation: this.meta("generation") };
+  }
+
+  copiedRules() {
+    const raw = this.meta("rules");
+    if (raw === null) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
   }
 
   /** Calls one `WorkspaceStore` search-split op for this workspace. */
@@ -160,37 +179,42 @@ export class SearchStore {
 
   // ---------------------------------------------------------------- storage
 
+  noteText(rowId, inlineText = undefined, chunked = undefined) {
+    return readNoteText(this.sql, rowId, inlineText, chunked);
+  }
+
   dropIndexed(rowId) {
     for (const { doc } of all(this.sql.exec("SELECT doc FROM ss_word_chunks WHERE row_id = ?", rowId))) {
       this.sql.exec("DELETE FROM ss_word WHERE rowid = ?", doc);
     }
     this.sql.exec("DELETE FROM ss_word_chunks WHERE row_id = ?", rowId);
-    const note = all(this.sql.exec("SELECT rowid AS rid FROM ss_notes WHERE row_id = ?", rowId))[0];
-    if (note) this.sql.exec("DELETE FROM ss_grep WHERE rowid = ?", note.rid);
+    for (const { doc } of all(this.sql.exec("SELECT doc FROM ss_grep_chunks WHERE row_id = ?", rowId))) {
+      this.sql.exec("DELETE FROM ss_grep WHERE rowid = ?", doc);
+    }
+    this.sql.exec("DELETE FROM ss_grep_chunks WHERE row_id = ?", rowId);
     this.sql.exec("DELETE FROM ss_meaning_passages WHERE row_id = ?", rowId);
   }
 
   removeNote(rowId) {
     this.dropIndexed(rowId);
+    this.sql.exec("DELETE FROM ss_note_chunks WHERE row_id = ?", rowId);
     this.sql.exec("DELETE FROM ss_notes WHERE row_id = ?", rowId);
     this.sql.exec("DELETE FROM ss_resync WHERE row_id = ?", rowId);
   }
 
-  /** Stores one read-back item: text copy plus word, grep and meaning index rows. Encrypted bodies keep no text. */
+  /** Stores one read-back item: text copy (chunked when large) plus word, grep and meaning index rows. */
   async storeItem(item) {
     const rowId = String(item.rowId);
     if (item.live !== true) {
       this.removeNote(rowId);
       return "removed";
     }
-    const held = all(this.sql.exec("SELECT path, etag, encrypted FROM ss_notes WHERE row_id = ?", rowId))[0];
+    const held = all(this.sql.exec("SELECT path, etag, encrypted, chunked FROM ss_notes WHERE row_id = ?", rowId))[0];
     if (item.unchanged === true) {
       if (held && held.path !== item.path) {
         // Moved with the same text: the path is part of the word index (file name words), so re-index from the copy.
-        const text = all(this.sql.exec("SELECT text FROM ss_notes WHERE row_id = ?", rowId))[0]?.text ?? null;
-        if (Number(held.encrypted) === 0 && typeof text === "string") {
-          await this.indexNote(rowId, String(item.path), text);
-        }
+        const text = Number(held.encrypted) === 0 ? this.noteText(rowId) : null;
+        if (typeof text === "string") await this.indexNote(rowId, String(item.path), text);
         this.sql.exec("UPDATE ss_notes SET path = ? WHERE row_id = ?", String(item.path), rowId);
         return "moved";
       }
@@ -198,18 +222,16 @@ export class SearchStore {
     }
     if (item.encrypted === true || (typeof item.text === "string" && isEncryptedNote(item.text))) {
       this.dropIndexed(rowId);
+      this.sql.exec("DELETE FROM ss_note_chunks WHERE row_id = ?", rowId);
       this.sql.exec(
-        "INSERT INTO ss_notes (row_id, path, etag, encrypted, text) VALUES (?, ?, ?, 1, NULL) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 1, text = NULL",
+        "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES (?, ?, ?, 1, 0, NULL) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 1, chunked = 0, text = NULL",
         rowId,
         String(item.path),
         String(item.etag),
       );
       return "encrypted";
     }
-    if (typeof item.text !== "string") {
-      // Oversized or deferred: not copied now; the next sync reads it again because its etag is not held.
-      return "skipped";
-    }
+    if (typeof item.text !== "string") return "skipped";
     await this.indexNote(rowId, String(item.path), item.text, String(item.etag));
     return "stored";
   }
@@ -219,13 +241,32 @@ export class SearchStore {
     if (etag === null) {
       this.sql.exec("UPDATE ss_notes SET path = ? WHERE row_id = ?", path, rowId);
     } else {
-      this.sql.exec(
-        "INSERT INTO ss_notes (row_id, path, etag, encrypted, text) VALUES (?, ?, ?, 0, ?) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 0, text = excluded.text",
-        rowId,
-        path,
-        etag,
-        text,
-      );
+      this.sql.exec("DELETE FROM ss_note_chunks WHERE row_id = ?", rowId);
+      const bytes = encoder.encode(text);
+      if (bytes.byteLength <= NOTE_INLINE_BYTES) {
+        this.sql.exec(
+          "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES (?, ?, ?, 0, 0, ?) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 0, chunked = 0, text = excluded.text",
+          rowId,
+          path,
+          etag,
+          text,
+        );
+      } else {
+        this.sql.exec(
+          "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES (?, ?, ?, 0, 1, NULL) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 0, chunked = 1, text = NULL",
+          rowId,
+          path,
+          etag,
+        );
+        for (let at = 0, ord = 0; at < bytes.byteLength; at += NOTE_INLINE_BYTES, ord += 1) {
+          this.sql.exec(
+            "INSERT INTO ss_note_chunks (row_id, ord, data) VALUES (?, ?, ?)",
+            rowId,
+            ord,
+            bytes.subarray(at, Math.min(bytes.byteLength, at + NOTE_INLINE_BYTES)),
+          );
+        }
+      }
     }
     const projected = projectNote(path, { version: etag ?? "", visibility: "team", content: text });
     for (const chunk of projected.chunks) {
@@ -241,8 +282,11 @@ export class SearchStore {
       const doc = Number(all(this.sql.exec("SELECT last_insert_rowid() AS id"))[0].id);
       this.sql.exec("INSERT INTO ss_word_chunks (row_id, doc) VALUES (?, ?)", rowId, doc);
     }
-    const rid = Number(all(this.sql.exec("SELECT rowid AS rid FROM ss_notes WHERE row_id = ?", rowId))[0].rid);
-    this.sql.exec("INSERT INTO ss_grep (rowid, text) VALUES (?, ?)", rid, text);
+    for (const part of grepChunksOf(text)) {
+      this.sql.exec("INSERT INTO ss_grep (text) VALUES (?)", part);
+      const doc = Number(all(this.sql.exec("SELECT last_insert_rowid() AS id"))[0].id);
+      this.sql.exec("INSERT INTO ss_grep_chunks (row_id, doc) VALUES (?, ?)", rowId, doc);
+    }
     const before = new Map(all(this.sql.exec("SELECT ord, hash, vector FROM ss_meaning_passages WHERE row_id = ?", rowId)).map((row) => [Number(row.ord), row]));
     this.sql.exec("DELETE FROM ss_meaning_passages WHERE row_id = ?", rowId);
     for (const [ord, passage] of meaningPassages(path, text).entries()) {
@@ -280,17 +324,15 @@ export class SearchStore {
     return Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_meaning_passages WHERE vector IS NULL"))[0]?.n ?? 0);
   }
 
-  /** Empties every table: the text copy, all three indexes, the cursor and the parity counts. */
+  /** Empties every table: the text copy, chunks, all three indexes, copied rules, cursor and parity counts. */
   wipe() {
     this.ensure();
-    for (const table of ["ss_word", "ss_word_chunks", "ss_grep", "ss_meaning_passages", "ss_notes", "ss_resync", "ss_meta", "ss_parity"]) {
-      this.sql.exec(`DELETE FROM ${table}`);
-    }
+    for (const table of ALL_TABLES) this.sql.exec(`DELETE FROM ${table}`);
     return { wiped: true, empty: this.isEmpty() };
   }
 
   isEmpty() {
-    for (const table of ["ss_notes", "ss_word_chunks", "ss_grep", "ss_meaning_passages"]) {
+    for (const table of ["ss_notes", "ss_note_chunks", "ss_word_chunks", "ss_grep_chunks", "ss_meaning_passages"]) {
       if (Number(all(this.sql.exec(`SELECT COUNT(*) AS n FROM ${table}`))[0]?.n ?? 0) !== 0) return false;
     }
     return true;
@@ -307,7 +349,7 @@ export class SearchStore {
       notes: count("ss_notes"),
       encrypted: Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_notes WHERE encrypted = 1"))[0]?.n ?? 0),
       wordChunks: count("ss_word_chunks"),
-      grepNotes: count("ss_grep"),
+      grepNotes: Number(all(this.sql.exec("SELECT COUNT(DISTINCT row_id) AS n FROM ss_grep_chunks"))[0]?.n ?? 0), // full-scan-ok: counts distinct indexed grep notes across one workspace via covering index ss_grep_chunks_row
       meaningPassages: count("ss_meaning_passages"),
       meaningPending: this.pendingEmbeddings(),
     };
@@ -320,10 +362,11 @@ export class SearchStore {
     return row ? String(row.etag) : null;
   }
 
-  /** Reads bodies back for `rowIds` in bounded batches, sending the held text etag so unchanged text is not read. */
+  /** Reads bodies back for `rowIds` in bounded batches, sending held text etags and paging oversized notes. */
   async readBack(workspaceId, rowIds) {
     const ids = [...new Set(rowIds)];
     const counts = { stored: 0, unchanged: 0, moved: 0, encrypted: 0, removed: 0, skipped: 0 };
+    const oversized = [];
     for (let at = 0; at < ids.length; at += MAX_READ_BACK_ITEMS) {
       const batch = ids.slice(at, at + MAX_READ_BACK_ITEMS);
       const items = batch.map((rowId) => {
@@ -338,16 +381,50 @@ export class SearchStore {
           deferred.push(item.rowId);
           continue;
         }
+        if (item.oversized === true) {
+          oversized.push(String(item.rowId));
+          continue;
+        }
         counts[await this.storeItem(item)] += 1;
       }
       // A batch cut by the byte cap: read the deferred rows one at a time.
       for (const rowId of deferred) {
         const one = await this.workspace(workspaceId, "ws.search.read", { items: [{ rowId }] });
         if (one?.served !== true || !Array.isArray(one.items)) throw new Error("read-back not served");
-        counts[await this.storeItem(one.items[0])] += 1;
+        const single = one.items[0];
+        if (single?.oversized === true) {
+          oversized.push(String(single.rowId));
+          continue;
+        }
+        counts[await this.storeItem(single)] += 1;
       }
     }
+    for (const rowId of oversized) {
+      counts[await readOversizedNote(this, workspaceId, rowId)] += 1;
+    }
     return counts;
+  }
+
+  /** Refreshes the copied access rules snapshot used for candidate pre-filtering (design.md R1). */
+  async syncRules(workspaceId) {
+    let answer;
+    try {
+      answer = await this.workspace(workspaceId, "ws.search.rules", {});
+    } catch {
+      return false;
+    }
+    if (answer?.served !== true) return false;
+    this.setMeta(
+      "rules",
+      JSON.stringify({
+        member: answer.member ?? null,
+        guest: answer.guest ?? null,
+        membersHome: answer.membersHome ?? null,
+        groupNames: Array.isArray(answer.groupNames) ? answer.groupNames : [],
+        members: Array.isArray(answer.members) ? answer.members : null,
+      }),
+    );
+    return true;
   }
 
   /**
@@ -377,6 +454,7 @@ export class SearchStore {
     this.sql.exec("DELETE FROM ss_resync");
     this.setMeta("seq", Number(head.head));
     this.setMeta("generation", String(head.generation));
+    await this.syncRules(workspaceId);
     return { resynced: true, listed: listed.length, removed, ...counts };
   }
 
@@ -429,10 +507,11 @@ export class SearchStore {
       cursor = { seq: Math.max(cursor.seq, nextAfter), generation: cursor.generation };
       if (pulled.more !== true) break;
     }
+    const rulesSynced = await this.syncRules(workspaceId);
     await this.embedPending();
     const head = await this.workspace(workspaceId, "ws.search.outbox.head", {});
     const now = this.cursor();
-    return { ...result, seq: now.seq, generation: now.generation, head: Number(head?.head ?? now.seq), caughtUp: head?.served === true && now.seq >= Number(head.head) && now.generation === head.generation };
+    return { ...result, rulesSynced, seq: now.seq, generation: now.generation, head: Number(head?.head ?? now.seq), caughtUp: head?.served === true && now.seq >= Number(head.head) && now.generation === head.generation };
   }
 
   /** Drift check: compares the copy with `WorkspaceStore`'s live rows; counts only. */
@@ -465,84 +544,22 @@ export class SearchStore {
     const orphanIndexRows =
       Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_word_chunks WHERE row_id NOT IN (SELECT row_id FROM ss_notes WHERE encrypted = 0)"))[0]?.n ?? 0) + // full-scan-ok: drift check over one workspace, run only when asked
       Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_meaning_passages WHERE row_id NOT IN (SELECT row_id FROM ss_notes WHERE encrypted = 0)"))[0]?.n ?? 0) + // full-scan-ok: drift check over one workspace, run only when asked
-      Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_grep WHERE rowid NOT IN (SELECT rowid FROM ss_notes WHERE encrypted = 0)"))[0]?.n ?? 0); // full-scan-ok: drift check over one workspace, run only when asked
-    const encryptedWithText = Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_notes WHERE encrypted = 1 AND text IS NOT NULL"))[0]?.n ?? 0);
+      Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_grep_chunks WHERE row_id NOT IN (SELECT row_id FROM ss_notes WHERE encrypted = 0)"))[0]?.n ?? 0) + // full-scan-ok: drift check over one workspace, run only when asked
+      Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_grep WHERE rowid NOT IN (SELECT doc FROM ss_grep_chunks)"))[0]?.n ?? 0) + // full-scan-ok: drift check over one workspace, run only when asked
+      Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_note_chunks WHERE row_id NOT IN (SELECT row_id FROM ss_notes WHERE encrypted = 0 AND chunked = 1)"))[0]?.n ?? 0); // full-scan-ok: drift check over one workspace, run only when asked
+    const encryptedWithText = Number(
+      all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_notes WHERE encrypted = 1 AND (text IS NOT NULL OR chunked = 1 OR row_id IN (SELECT row_id FROM ss_note_chunks))"))[0]?.n ?? 0,
+    );
     return { served: true, stale, behind, missing, orphanIndexRows, encryptedWithText, clean: stale === 0 && behind === 0 && missing === 0 && orphanIndexRows === 0 && encryptedWithText === 0 };
   }
 
   // ---------------------------------------------------------------- query
 
-  candidates(mode, query) {
-    const limit = MAX_SHADOW_CANDIDATES;
-    if (mode === "grep") {
-      const pattern = String(query ?? "");
-      if (pattern === "") return [];
-      let rows;
-      const grams = trigramsOf(pattern);
-      if (grams.length === 0) {
-        rows = all(this.sql.exec("SELECT row_id, path, etag, text FROM ss_notes WHERE encrypted = 0 AND text IS NOT NULL ORDER BY path LIMIT ?", limit * 4)); // full-scan-ok: short grep patterns (under 3 characters) cannot use trigrams; bounded by LIMIT
-      } else {
-        const match = grams.map(ftsPhrase).join(" AND ");
-        rows = all(
-          this.sql.exec(
-            "SELECT n.row_id, n.path, n.etag, n.text FROM ss_grep g JOIN ss_notes n ON n.rowid = g.rowid WHERE ss_grep MATCH ? AND n.encrypted = 0 ORDER BY n.path LIMIT ?",
-            match,
-            limit * 4,
-          ),
-        );
-      }
-      const found = [];
-      for (const row of rows) {
-        const lines = [];
-        String(row.text ?? "").split("\n").forEach((line, index) => {
-          if (lines.length < GREP_LINES_PER_NOTE && line.includes(pattern)) lines.push({ line: index + 1, text: line });
-        });
-        if (lines.length > 0) found.push({ rowId: String(row.row_id), path: String(row.path), etag: String(row.etag), lines });
-        if (found.length >= limit) break;
-      }
-      return found;
-    }
-    if (mode === "word") {
-      const terms = wordTerms(query);
-      if (terms.length === 0) return [];
-      const match = terms.map(ftsPhrase).join(" OR ");
-      const rows = all(
-        this.sql.exec(
-          "SELECT c.row_id AS row_id, n.path AS path, n.etag AS etag, MIN(rank) AS score FROM ss_word JOIN ss_word_chunks c ON c.doc = ss_word.rowid JOIN ss_notes n ON n.row_id = c.row_id WHERE ss_word MATCH ? AND n.encrypted = 0 GROUP BY c.row_id ORDER BY score ASC, n.path ASC LIMIT ?",
-          match,
-          limit,
-        ),
-      );
-      return rows.map((row) => ({ rowId: String(row.row_id), path: String(row.path), etag: String(row.etag) }));
-    }
-    return null;
-  }
-
-  async meaningCandidates(query) {
-    const embed = bindingEmbedder(this.env.AI);
-    if (!embed) return { unavailable: true, candidates: [] };
-    if (this.pendingEmbeddings() > 0) await this.embedPending();
-    if (this.pendingEmbeddings() > 0) return { unavailable: true, candidates: [] };
-    let vector;
-    try {
-      vector = (await embed([String(query ?? "")]))?.[0];
-    } catch {
-      return { unavailable: true, candidates: [] };
-    }
-    if (!vector) return { unavailable: true, candidates: [] };
-    const best = new Map();
-    for (const row of all(this.sql.exec("SELECT p.row_id, p.vector, n.path, n.etag FROM ss_meaning_passages p JOIN ss_notes n ON n.row_id = p.row_id WHERE p.vector IS NOT NULL AND n.encrypted = 0"))) { // full-scan-ok: meaning search scores every passage, as WorkspaceStore meaning search does
-      const score = cosine(vector, vectorOf(row.vector));
-      const held = best.get(String(row.row_id));
-      if (!held || score > held.score) best.set(String(row.row_id), { rowId: String(row.row_id), path: String(row.path), etag: String(row.etag), score });
-    }
-    const candidates = [...best.values()].sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : 1)).slice(0, MAX_SHADOW_CANDIDATES);
-    return { unavailable: false, candidates };
-  }
-
   /**
-   * One shadow search (design.md R1/R2): take the outbox head when the request starts, catch up to it, query, then
-   * authorize in bounded rounds BEFORE cutting the page. Page, cursor and counts come only from authorized rows.
+   * One shadow search (design.md R1/R2): take the outbox head when the request starts, catch up to it,
+   * refresh copied rules, pre-filter candidates BEFORE applying the 400 cap, then authorize in bounded
+   * rounds BEFORE cutting the page. Page, cursor and counts come only from authorized rows, and a capped
+   * candidate list never answers as complete.
    */
   async shadow(workspaceId, fields) {
     this.ensure();
@@ -553,18 +570,27 @@ export class SearchStore {
     const synced = await this.sync(workspaceId, { target: Number(head.head) });
     const now = this.cursor();
     if (now.generation !== head.generation || now.seq < Number(head.head)) return busyAnswer(mode, "behind");
-    void synced;
+    if (synced.rulesSynced !== true) return busyAnswer(mode, "rules_unavailable");
+
+    const rulesSnapshot = this.copiedRules();
+    if (rulesSnapshot === null) return busyAnswer(mode, "rules_unavailable");
+    const reader = fields.reader && typeof fields.reader === "object" ? fields.reader : {};
+    const prefilter = prefilterForReader(rulesSnapshot, reader);
+    if (!prefilter.ok) return busyAnswer(mode, prefilter.reason);
 
     let candidates;
+    let capped;
     if (mode === "meaning") {
-      const meaning = await this.meaningCandidates(fields.query);
+      const meaning = await collectMeaningCandidates(this, fields.query, MAX_SHADOW_CANDIDATES, prefilter.sees);
       if (meaning.unavailable) return busyAnswer(mode, "meaning_unavailable");
       candidates = meaning.candidates;
+      capped = meaning.capped;
     } else {
-      candidates = this.candidates(mode, fields.query);
+      const collected = collectCandidates(this.sql, mode, fields.query, MAX_SHADOW_CANDIDATES, prefilter.sees);
+      candidates = collected.candidates;
+      capped = collected.capped;
     }
 
-    const reader = fields.reader && typeof fields.reader === "object" ? fields.reader : {};
     const pageSize = Number.isSafeInteger(fields.limit) && fields.limit > 0 ? Math.min(fields.limit, 100) : DEFAULT_PAGE;
     const authorized = [];
     let rounds = 0;
@@ -597,14 +623,16 @@ export class SearchStore {
       at += slice.length;
     }
     const more = at < candidates.length;
-    // The candidate list itself is capped: a full cap with nothing visible found is a spent budget too.
-    const capped = candidates.length >= MAX_SHADOW_CANDIDATES && at >= candidates.length;
-    if (authorized.length === 0 && (exhausted || more || capped)) return busyAnswer(mode, "authorize_budget");
+    const incomplete = more || capped;
+    // A capped or exhausted candidate list never answers complete: if the page is not filled, answer busy.
+    if ((exhausted || incomplete) && authorized.length < pageSize) {
+      return busyAnswer(mode, "authorize_budget");
+    }
     const page = authorized.slice(0, pageSize);
     const results = page.map((candidate) => (mode === "grep" ? { rowId: candidate.rowId, path: candidate.path, etag: candidate.etag, lines: candidate.lines } : { rowId: candidate.rowId, path: candidate.path, etag: candidate.etag }));
-    // A grep cursor is a note path: only an authorized row's path may be one.
-    const cursor = authorized.length > pageSize || more ? (page.at(-1)?.path ?? null) : null;
-    return { served: true, busy: false, mode, results, total: authorized.length, cursor, incomplete: more, rounds, head: Number(head.head) };
+    // A cursor is a note path: only an authorized row's path may be one.
+    const cursor = authorized.length > pageSize || incomplete ? (page.at(-1)?.path ?? null) : null;
+    return { served: true, busy: false, mode, results, total: authorized.length, cursor, incomplete, rounds, head: Number(head.head) };
   }
 
   /**
