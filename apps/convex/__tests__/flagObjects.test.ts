@@ -18,7 +18,7 @@ vi.mock("@context/shared/src/flags.cjs", async (importOriginal) => {
     "tex.sample": { label: "Sample", description: "A flag for this test.", added: "2026-11-01", expires: "2099-01-01" },
     "tex.staff": { label: "Staff", description: "On for staff in code.", added: "2026-11-01", expires: "2099-01-01", staff: true },
   };
-  return { ...real, FLAGS, isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
+  return { ...real, FLAGS, LAUNCHED_FLAGS_OLD_APPS_ASK: [], isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
 });
 
 import { api, internal } from "../_generated/api";

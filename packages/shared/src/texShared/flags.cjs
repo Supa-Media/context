@@ -70,7 +70,6 @@ const FLAGS = Object.freeze({
   "mcp.handover-told-after": { guarded: true, label: "Handover notice kept until shown", description: "A bot is told its ask moved only once an answer has shown it, so a failed or lost check-in shows it next time. On for everyone; set its console row to off to mark it told as soon as it is read.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
   "mcp.tree-changes": { label: "App asks only for changed files", description: "An open app asks the workspace for the files that changed since it last asked, instead of the whole file list. Off: whole lists, for apps already holding a marker too.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
-  "mobile.message-alerts": { label: "Phone alerts for new messages", description: "A new message to a person shows on their iPhone, with who wrote it and never what it says. Off by default; the gateway also needs CONTEXT_PHONE_ALERTS on.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
   "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
@@ -373,6 +372,14 @@ const FLAGS = Object.freeze({
   },
 });
 
+/**
+ * Launched flags that iPhones still running an earlier update of the app ask about. Everybody is told they have them,
+ * so those phones keep the feature until they take the update without the question. No code here may read one.
+ *
+ * `mobile.message-alerts` (SUPA-376): take it out from 2027-01-14, two weeks after the app update that stopped asking.
+ */
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["mobile.message-alerts"]);
+
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 
 function isFlagId(value) {
@@ -427,4 +434,4 @@ function flagProblems(flags, today) {
   return problems;
 }
 
-module.exports = { FLAGS, FLAG_MODES, MAX_FLAG_DAYS, FLAG_DUE_DAYS, isFlagId, daysLeft, todayOf, flagProblems };
+module.exports = { FLAGS, LAUNCHED_FLAGS_OLD_APPS_ASK, FLAG_MODES, MAX_FLAG_DAYS, FLAG_DUE_DAYS, isFlagId, daysLeft, todayOf, flagProblems };

@@ -1,7 +1,7 @@
 /**
  * An alert sent to a person's phones, from their own object (SUPA-376). A workspace's object says who a message is for
  * and that they may open it (`phoneAlertWatch.js`); this object holds what only it knows: the person's phones, their
- * sign-ins, whether the feature is on for them, and whether they are still in that workspace.
+ * sign-ins, and whether they are still in that workspace.
  *
  * What leaves Context is the sender's name, a fixed line, and a random id. Never a message's words, a note's path or a
  * workspace's name.
@@ -15,7 +15,6 @@ import { phoneCode } from "./phoneIndex.js";
 
 const SEND_URL = "https://exp.host/--/api/v2/push/send";
 const RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
-export const PHONE_ALERTS_FLAG = "mobile.message-alerts";
 /** Apple's answer for a phone is ready about this long after a send. */
 export const RECEIPT_AFTER_MS = 15 * 60 * 1000;
 const MAX_RECEIPTS = 100;
@@ -95,7 +94,7 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
     /** `{sent, retry}`: how many phones it went to, and whether asking again could help. */
     async alert({ workspaceId, noteId, thread, kind, from = null, count = 1, seenAt = 0, personalWorkspaceId }, now = Date.now()) {
       const none = { sent: 0, retry: false };
-      const wanted = () => phoneAlertsOn(env) && person.flags.ids().includes(PHONE_ALERTS_FLAG) && person.live("reach").some((row) => row.workspaceId === workspaceId && !row.pinned);
+      const wanted = () => phoneAlertsOn(env) && person.live("reach").some((row) => row.workspaceId === workspaceId && !row.pinned);
       const about = { workspaceId, noteId, thread, kind, seenAt };
       phones.alertFor(about, now);
       if (!wanted() || phones.addresses(now).length === 0) return none;

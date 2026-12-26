@@ -1,8 +1,12 @@
 # A new message alerts the person's phone (2026-12-24)
 
 SUPA-376. Asked for by the owner, 2026-12-24: "let's start alerting on any new message that comes to the human". Built
-behind two switches, both off: `CONTEXT_PHONE_ALERTS` for the gateway and the flag `mobile.message-alerts` for each
-person.
+behind two switches: `CONTEXT_PHONE_ALERTS` for the gateway and a feature flag for each person.
+
+**Launched to everyone (2026-12-25).** The owner: "switched it on for everyone". The person's flag,
+`mobile.message-alerts`, is gone; `CONTEXT_PHONE_ALERTS` is the one switch left, and clearing it stops all sending.
+An iPhone that hasn't taken the app update yet still asks about the old id, so everybody is told they have it
+(`LAUNCHED_FLAGS_OLD_APPS_ASK` in `flags.cjs`) until that entry is removed, from 2027-01-14.
 
 - **Phones are kept in the person's object, by sign-in** (`apps/mcp/src/workspaceStore/personPhones.js`), not in Convex,
   where nothing new goes outside sign-in ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)). Whose a
@@ -59,8 +63,7 @@ person.
 - **On the phone** (`apps/mobile/features/notifications/alerts/`): the Settings row says On only when the iPhone allows
   alerts and the gateway keeps this phone for whoever is signed in, and says nothing until it knows: what the iPhone kept couldn't be read, or a change is still under way. A Turn off that
   fails keeps its button, because alerts are still coming. A tap opens `/alert/<id>`, under the sign-in gate, which is
-  replaced by the thread, or after ten seconds by a page with Try again. No banner shows for the mail thread on screen. With a person's flag off, the row is the one
-  before.
+  replaced by the thread, or after ten seconds by a page with Try again. No banner shows for the mail thread on screen.
 
 Production deploys Convex before the gateway, so for some minutes a sign-out asks the object for a call it does not know.
 Its tokens end at once all the same; forgetting the phone is tried again until the new gateway is out.

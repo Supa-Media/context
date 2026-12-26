@@ -24,7 +24,7 @@ vi.mock("@context/shared/src/flags.cjs", async (importOriginal) => {
     "app.staff-first": { label: "Staff first", description: "On for staff in code.", added: "2026-11-01", expires: "2099-01-01", staff: true },
     "app.default-on": { label: "Default on", description: "On for everyone by default.", added: "2026-12-17", expires: "2026-12-24", defaultOn: true },
   };
-  return { ...real, FLAGS, isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
+  return { ...real, FLAGS, LAUNCHED_FLAGS_OLD_APPS_ASK: [], isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
 });
 
 import { api } from "../_generated/api";

@@ -20,6 +20,8 @@ export interface FlagInfo {
 }
 
 export declare const FLAGS: Readonly<Record<string, FlagInfo>>;
+/** Launched flags an earlier app update still asks about: on for everybody, read by no code here. */
+export declare const LAUNCHED_FLAGS_OLD_APPS_ASK: readonly string[];
 export declare const FLAG_MODES: readonly FlagMode[];
 export declare const MAX_FLAG_DAYS: number;
 export declare const FLAG_DUE_DAYS: number;

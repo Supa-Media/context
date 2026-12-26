@@ -2,7 +2,6 @@
 // at the edge. Made-up people and mail only.
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
-import { PHONE_ALERTS_FLAG } from "../src/workspaceStore/phoneSend.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { seedSeats } from "./orgSeats.mjs";
 
@@ -13,7 +12,7 @@ export const phone = (name) => `ExponentPushToken[${name.padEnd(12, "0")}]`;
 export const noteOf = (lines, above = "Words.") => `# Mail\n\n${above}\n\n\`\`\`mail\n${lines.map((each) => `${each}\n`).join("")}\`\`\`\n`;
 export const DIRECT = "0199c000-0000-7000-8000-0000000000a1";
 
-export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) {
+export async function world(t, { on = true } = {}) {
   const real = { now: Date.now, fetch: globalThis.fetch, log: console.log };
   const clock = { now: NOW };
   const logs = [];
@@ -68,7 +67,6 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
       { workspaceId: "ws_team", slug: "team", kind: "shared", role: who === "ada" ? "owner" : "member", groups: [], at: 1 },
     ]);
     await access.setHome("object");
-    if (flags.includes(who)) await access.flags.put({ flags: [PHONE_ALERTS_FLAG], at: 1 });
   }
 
   const team = objectOf("workspace:ws_team");
