@@ -453,6 +453,44 @@ usually touches a widely shared module, so the nearest tests run here and the re
 left to the full checks on main, which run every suite whole. Since 2026-12-24 precheck is also the one check
 before a merge. The selection does not see a fixture read by computed path, which the full checks catch.
 
+## Bot machines leave full runs to GitHub
+
+_Decided 2026-12-24 (SUPA-403), from the container bill._ The bots' machines used
+681,223 processor seconds in the 24 hours to 7:00 PM ET that day, $13.62 at list
+price, against 138,951 the day before. GitHub runs the tests a change reaches before a
+merge and every suite on main before a deploy ([one check](#one-check-before-a-merge)),
+and this repository is public, so its standard runners cost nothing.
+
+Measured on one bot machine, in processor seconds: 100 gateway test files 160,
+10 files 14; the app typecheck 122 in a new worktree and 18 when repeated; the
+architecture check 3. Of 30 changes merged before the decision, 15 reached a
+gateway test and 14 of those reached over 100, so the cap was the usual size.
+
+On a bot's machine that opts in with `BOT_LEAVE_FULL_RUNS=1`, and nowhere else
+(`scripts/bot-machine.mjs`: the runner's `INBOX_BOT` and `/tmp/botrun`, never in
+CI). It is off by default; a machine turns it on by setting that variable:
+
+- `pnpm check` runs the branch's own changed tests and the ten nearest reached
+  ones per suite (`BOT_CAPS`), not 100, 150 and 60. The Convex credential
+  reachability guard is outside every cap for a change to any file it reads, on a
+  person's computer too. It skips the app typecheck
+  only when no changed file is on the `mobile` list in `.github/change-filters.yml`. The
+  fast guards, the architecture check and the gateway's integration suite run whole.
+- The build lock refuses a whole gateway, Convex or mobile suite, `pnpm test` at
+  the root, and `expo export`; `apps/mcp/test/run.mjs` refuses the first when it is
+  started directly. Named files, installs, typechecks and small packages' tests run.
+- `BOT_FULL_RUN="<why>"` in front runs any of them in full and prints the reason.
+  `build:e2e-web`, a whole export, is allowed: screenshots need it.
+- Without `BOT_LEAVE_FULL_RUNS=1` none of it runs. `HEAVY_LOCK=0` on the runner
+  turns it off on a machine that opted in. A revert reaches only branches that
+  take main afterwards, so that switch is the fast way back.
+
+No check left GitHub: `Merge check` runs the same command there with the caps of
+100, 150 and 60 and the typecheck always on, so a red test past the ten shows on
+the draft pull request instead of before the push. Removing the limits brings the bill back; the tests
+are in `scripts/precheck-tests.test.mjs` and
+`infra/bot-runner/test/heavySlots.test.mjs`.
+
 ## The mobile suite runs in six shards
 
 _Decided 2026-11-17._ `ci / Test Mobile App` was three shards. On the pull

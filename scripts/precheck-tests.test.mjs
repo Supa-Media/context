@@ -20,8 +20,9 @@ import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, re
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fullRun, onBotMachine } from "./bot-machine.mjs";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
-import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, changedFiles, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway } from "./precheck-tests.mjs";
+import { BOT_CAPS, BUNDLE_TESTS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, capsFor, changedFiles, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway, skipsTypecheck } from "./precheck-tests.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -111,7 +112,7 @@ test("a change that breaks the test it reaches fails, and only that test runs", 
     assert.match(output, /reached\.test\.mjs/);
     assert.doesNotMatch(output, /other\.test\.mjs/);
     assert.match(output, /precheck tests: gateway — 1 of 2 test files reached, running 1/);
-    assert.match(output, /# fail 1/);
+    assert.match(output, /(?:#|ℹ) fail 1/);
   }));
 
 test("a compatible change to a reached source passes, and runs one gateway file", () =>
@@ -121,8 +122,8 @@ test("a compatible change to a reached source passes, and runs one gateway file"
     const output = result.stdout + result.stderr;
     assert.equal(result.status, 0, output);
     assert.match(output, /precheck tests: gateway — 1 of 2 test files reached, running 1/);
-    assert.match(output, /# pass 1\b/);
-    assert.doesNotMatch(output, /# pass 2\b/);
+    assert.match(output, /(?:#|ℹ) pass 1\b/);
+    assert.doesNotMatch(output, /(?:#|ℹ) pass 2\b/);
     assert.match(output, /precheck tests: gateway passed/);
     assert.match(output, /precheck tests: mobile — skipped/);
     assert.match(output, /precheck tests: convex — skipped/);
@@ -149,7 +150,7 @@ test("a new gateway test left off unit.list fails and is named, and passes once 
     assert.notEqual(unlisted.status, 0, output);
     assert.match(output, /every node:test file is listed in test\/unit\.list/);
     assert.match(output, /test\/fresh\.test\.mjs/);
-    assert.match(output, /# fail 1\b/);
+    assert.match(output, /(?:#|ℹ) fail 1\b/);
 
     write(root, "apps/mcp/test/unit.list", `${readFileSync(join(root, "apps/mcp/test/unit.list"), "utf8")}test/fresh.test.mjs\n`);
     const listed = precheck(root, base);
@@ -325,11 +326,108 @@ test("mobileTestArgs: a test beside apps/mobile keeps its whole path from there"
   assert.deepEqual(mobileTestArgs(["apps/mobile/__tests__/a.test.ts", "packages/shared/__tests__/b.test.ts"]), ["__tests__/a.test.ts", "../../packages/shared/__tests__/b.test.ts"]);
 });
 
-test("convexStructureTests: a change to a Convex function module runs the credential reachability guard", () => {
-  assert.deepEqual(convexStructureTests(["apps/convex/functions/stagingStorage.ts"]), CONVEX_STRUCTURE_TESTS);
-  assert.deepEqual(convexStructureTests(["apps/convex/__tests__/stagingStorage.test.ts", "docs/staging.md"]), []);
+test("convexStructureTests: a change to any Convex file the credential reachability guard reads runs it", () => {
+  for (const file of ["functions/stagingStorage.ts", "functions/lib/storage/credentialOpening.ts", "http.ts", "auth.ts", "crons.ts", "schema.ts"]) {
+    assert.deepEqual(convexStructureTests([`apps/convex/${file}`]), CONVEX_STRUCTURE_TESTS, file);
+  }
+  for (const file of ["apps/convex/__tests__/stagingStorage.test.ts", "apps/convex/vitest.config.ts", "apps/convex/auth.config.ts", "apps/convex/test.setup.ts", "apps/mcp/src/http.ts", "docs/staging.md"]) {
+    assert.deepEqual(convexStructureTests([file]), [], file);
+  }
+  const helpers = readFileSync(join(REPO, "apps/convex/__tests__/structure/fixtures.helpers.ts"), "utf8");
+  const globbed = helpers.match(/RAW_SOURCES = import\.meta\.glob\(\s*\[([^\]]*)\]/)[1].match(/"[^"]+"/g).map((glob) => glob.slice(1, -1).replace("../../", ""));
+  assert.deepEqual(globbed, CONVEX_STRUCTURE_READS, "the guard reads another list now: change convexStructureTests with it");
   for (const file of CONVEX_STRUCTURE_TESTS) assert.ok(existsSync(join(dirname(fileURLToPath(import.meta.url)), "..", file)), `${file} exists`);
 });
+
+test("capsFor: only a bot's machine runs fewer tests, and a reason for a full run gives the larger caps back", () => {
+  assert.deepEqual(capsFor({}, false), CAPS);
+  assert.deepEqual(capsFor({}, true), BOT_CAPS);
+  assert.deepEqual(capsFor({ BOT_FULL_RUN: "  " }, true), BOT_CAPS, "a blank reason is no reason");
+  assert.deepEqual(capsFor({ BOT_FULL_RUN: "flaky on GitHub" }, true), CAPS);
+});
+
+test("skipsTypecheck: only a bot's machine does, and only for a change that can't reach the app", () => {
+  assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: true }), true);
+  for (const file of ["apps/mobile/app/index.tsx", "apps/convex/http.ts", "apps/mcp/src/forms.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+    assert.equal(skipsTypecheck([file], { bot: true }), false, file);
+  }
+  assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: false }), false, "a person's precheck always typechecks");
+});
+
+test("onBotMachine: off by default, on with BOT_LEAVE_FULL_RUNS=1 and the runner's folder, never in CI", () => {
+  assert.equal(onBotMachine({ INBOX_BOT: "x", BOT_LEAVE_FULL_RUNS: "1" }, REPO), true);
+  assert.equal(onBotMachine({ INBOX_BOT: "x" }, REPO), false, "off unless the machine opts in");
+  assert.equal(onBotMachine({ INBOX_BOT: "x", HEAVY_LOCK: "1" }, REPO), false, "the build lock alone does not turn it on");
+  assert.equal(onBotMachine({ INBOX_BOT: "x", BOT_LEAVE_FULL_RUNS: "1" }, join(REPO, "no-such-folder")), false);
+  assert.equal(onBotMachine({ BOT_LEAVE_FULL_RUNS: "1" }, REPO), false);
+  assert.equal(onBotMachine({ INBOX_BOT: "x", BOT_LEAVE_FULL_RUNS: "1", CI: "true" }, REPO), false);
+  assert.equal(onBotMachine({ INBOX_BOT: "x", BOT_LEAVE_FULL_RUNS: "1", HEAVY_LOCK: "0" }, REPO), false, "the runner's off switch turns this off too");
+});
+
+test("fullRun: a whole large suite or an export is one; named files, small packages and other commands are not", () => {
+  const at = (line, dir = "") => fullRun(line.split(" ")[0], line.split(" ").slice(1), join(REPO, dir), REPO);
+  for (const [line, dir] of [
+    ["pnpm test"], ["pnpm run test"], ["pnpm test", "apps/mcp"], ["pnpm test:unit", "apps/mcp"], ["npx jest", "apps/mobile"],
+    ["pnpm exec jest --maxWorkers 2", "apps/mobile"], ["vitest run", "apps/convex"], ["pnpm exec vitest run --reporter dot", "apps/convex"],
+    ["pnpm --dir apps/mobile test"], ["pnpm -C apps/convex exec vitest run"], ["pnpm --filter @context/mcp test"], ["pnpm --filter=@context/mobile exec jest"],
+    ["pnpm --filter ./apps/mobile test"], ["pnpm --filter mobile test"], ["pnpm turbo run test"], ["pnpm turbo run test --filter=@context/mcp"],
+    ["npm test --prefix apps/mobile"], ["pnpm test:watch", "apps/convex"],
+    ["pnpm exec expo export --platform web", "apps/mobile"], ["expo export", "apps/mobile"],
+  ]) assert.ok(at(line, dir), `${line} in ${dir || "."} is a full run`);
+  for (const [line, dir] of [
+    ["pnpm exec jest features/auth/signIn.test.ts", "apps/mobile"], ["pnpm exec jest --findRelatedTests a.ts", "apps/mobile"], ["pnpm exec vitest run __tests__/a.test.ts", "apps/convex"],
+    ["pnpm exec jest --testPathPattern=signIn", "apps/mobile"], ["pnpm exec jest -o", "apps/mobile"], ["pnpm exec jest --changedSince=main", "apps/mobile"],
+    ["pnpm exec jest --lastCommit", "apps/mobile"], ["pnpm run build:e2e-web", "apps/mobile"], ["pnpm turbo run test --filter=@context/meetings"],
+    ["pnpm exec vitest list --changed main", "apps/convex"], ["pnpm test", "packages/meetings"], ["pnpm --filter @context/bot-runner test"], ["pnpm install"], ["pnpm precheck"], ["pnpm check"],
+    ["pnpm typecheck", "apps/mobile"], ["pnpm --dir apps/mobile lint"], ["expo start", "apps/mobile"], ["tsc --noEmit", "apps/mobile"],
+  ]) assert.equal(at(line, dir), null, `${line} in ${dir || "."} is not a full run`);
+});
+
+/** The environment of a bot's machine (its run folder is `root`), or of a person's computer; never CI's. */
+const machine = (root, bot, extra = {}) => {
+  const env = { ...childEnv, BASE_SHA: "", ...(bot ? { INBOX_BOT: "x", BOT_RUN_DIR: root } : {}), ...extra };
+  for (const key of ["CI", "NODE_TEST_CONTEXT", ...(bot ? [] : ["INBOX_BOT"])]) delete env[key];
+  if (!("BOT_FULL_RUN" in extra)) delete env.BOT_FULL_RUN;
+  env.HEAVY_LOCK = "1";
+  if (bot) env.BOT_LEAVE_FULL_RUNS = "1";
+  else delete env.BOT_LEAVE_FULL_RUNS;
+  return env;
+};
+
+test("a bot's precheck runs the ten nearest of the tests a change reaches, and a person's runs them all", () =>
+  withFixture((root) => {
+    const names = Array.from({ length: 13 }, (_, i) => `test/reached${i}.test.mjs`);
+    for (const name of names) write(root, `apps/mcp/${name}`, REACHED_TEST);
+    write(root, "apps/mcp/test/unit.list", names.join("\n") + "\n");
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "thirteen tests");
+    write(root, "apps/mcp/src/value.js", "export const value = 1 + 0;\n");
+    const lines = (env) => spawnSync(process.execPath, [SCRIPT, "--root", root, "--base", "HEAD", "--dry-run"], { encoding: "utf8", env }).stdout;
+    assert.match(lines(machine(root, true)), /13 of 13 test files reached, running 10, 3 more reached are left to the full checks/);
+    assert.match(lines(machine(root, true, { BOT_FULL_RUN: "why" })), /reached, running 13$/m);
+    assert.match(lines(machine(root, false)), /reached, running 13$/m);
+  }));
+
+test("the gateway runner refuses a whole suite on a bot's machine only, and never named files", () =>
+  withFixture((root) => {
+    const run = (args, env) => spawnSync(process.execPath, ["test/run.mjs", ...args], { cwd: join(root, "apps/mcp"), encoding: "utf8", env });
+    const refused = run(["unit"], machine(root, true));
+    assert.equal(refused.status, 3, refused.stdout + refused.stderr);
+    assert.match(refused.stderr, /Not started: .*BOT_FULL_RUN/s);
+    assert.equal(run(["unit", "--only", "test/other.test.mjs"], machine(root, true)).status, 0);
+    assert.equal(run(["unit"], machine(root, true, { BOT_FULL_RUN: "why" })).status, 0);
+    assert.equal(run(["unit"], { ...machine(root, true), HEAVY_LOCK: "0" }).status, 0);
+    assert.equal(run(["unit"], machine(root, false)).status, 0);
+  }));
+
+test("rankAndCap: a Convex source change always runs the credential reachability guard, past any cap", () => {
+  const reached = [...Array.from({ length: 12 }, (_, i) => `apps/convex/__tests__/files/files${i}.test.ts`), ...CONVEX_STRUCTURE_TESTS];
+  for (const file of ["apps/convex/functions/files.ts", "apps/convex/http.ts"]) {
+    const picked = rankAndCap(reached, [file], BOT_CAPS.convex);
+    assert.ok(picked.run.includes(CONVEX_STRUCTURE_TESTS[0]), file);
+    assert.deepEqual([picked.run.length, picked.left], [11, 2], file);
+  }
+  });
 
 test("scanTests: a change to the app's source runs every test that scans it, whatever the cap, and any other change runs none", () => {
   const palette = "apps/mobile/__tests__/paletteDiscipline.test.ts";
@@ -393,6 +491,13 @@ test("a gateway change runs the integration suite whole, and a break there fails
     assert.match(output, /gateway integration — 1 changed file\(s\) reach it, running it whole/);
     assert.match(output, /FAIL privacy/);
     assert.match(output, /precheck tests: gateway integration failed/);
+  }));
+
+test("a bot's machine may run the integration suite, as its own pnpm check does", () =>
+  withIntegration((root) => {
+    const result = spawnSync(process.execPath, ["test/run.mjs", "integration"], { cwd: join(root, "apps/mcp"), encoding: "utf8", env: machine(root, true) });
+    assert.notEqual(result.status, 3, result.stderr);
+    assert.match(result.stdout, /ALL PASS/);
   }));
 
 test("a change nowhere near the gateway does not run it", () =>

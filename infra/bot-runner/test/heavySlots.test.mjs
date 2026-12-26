@@ -510,3 +510,28 @@ test("with helper classes off, tsc, vitest, jest and expo by name run straight t
   }
   holder.kill();
 });
+
+test("a repository can leave a heavy command to GitHub: exit 3 stops it before it takes a slot, and anything else runs it", async (t) => {
+  const b = box(t);
+  mkdirSync(join(b.repo, "scripts"));
+  const rule = (body) => writeFileSync(join(b.repo, "scripts", "bot-machine.mjs"), body);
+  const cwd = join(b.repo, "src", "deep");
+  // Node alone, not its folder: on a bot's machine that folder holds the installed lock too, and the two would start
+  // each other for good.
+  symlinkSync(process.execPath, join(b.root, "bin", "node"));
+  const env = { BOT_LEAVE_FULL_RUNS: "1" };
+  rule('if (process.argv.slice(2).join(" ") === "refuse jest --ci") { console.error("GitHub runs it"); process.exit(3); }');
+  const refused = await b.run(["jest", "--ci"], { ...env, FAKE_ID: "refused" }, cwd).done;
+  assert.deepEqual([refused.code, refused.stderr.trim()], [3, "GitHub runs it"]);
+  assert.equal(b.started("refused"), false);
+  assert.equal((await b.run(["jest"], { ...env, FAKE_ID: "allowed" }, cwd).done).code, 0);
+  assert.equal((await b.run(["jest", "--ci"], { ...env, HEAVY_LOCK_HELD: "1", FAKE_ID: "nested" }, cwd).done).code, 0, "a precheck's own runs are never asked");
+  rule("throw new Error('broken')");
+  assert.equal((await b.run(["jest", "--ci"], { ...env, FAKE_ID: "broken" }, cwd).done).code, 0, "a broken rule never blocks");
+  rule("setTimeout(() => process.exit(3), 5000)");
+  assert.equal((await b.run(["jest", "--ci"], { ...env, HEAVY_RULE_S: "0.3", FAKE_ID: "hung" }, cwd).done).code, 0, "a rule that hangs is given up on");
+  rule("process.exit(3)");
+  assert.equal((await b.run(["jest", "--ci"], { ...env, HEAVY_LOCK: "0", FAKE_ID: "off" }, cwd).done).code, 0, "HEAVY_LOCK=0 turns the rule off too");
+  assert.equal((await b.run(["jest", "--ci"], { FAKE_ID: "default" }, cwd).done).code, 0, "without BOT_LEAVE_FULL_RUNS=1 the rule is off by default");
+  for (const id of ["allowed", "nested", "broken", "hung", "off", "default"]) assert.ok(b.started(id), id);
+});
