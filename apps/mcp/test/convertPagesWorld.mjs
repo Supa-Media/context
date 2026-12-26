@@ -6,7 +6,8 @@
  */
 
 import assert from "node:assert/strict";
-import { indexByName, rewriteLinks } from "../../../packages/shared/src/links.ts";
+import { indexByName } from "../../../packages/shared/src/links.ts";
+import { rewriteLinks } from "../../../packages/shared/src/linkRewrite.ts";
 import { seedAccess } from "../src/benchWorld/access.js";
 import { actorFor } from "../src/context/identity.js";
 import { addForwarding } from "../src/forwarding.js";
