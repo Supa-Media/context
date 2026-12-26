@@ -444,7 +444,7 @@ export async function previewRunsWithDeployJobs(runs, branch, repository, token,
       });
       if (!response.ok) return run;
       const jobs = (await response.json()).jobs ?? [];
-      const deploy = jobs.find((job) => job.name === "deploy");
+      const deploy = jobs.find((job) => /^Deploy preview \d+$/.test(job.name));
       return { ...run, deploy_job: deploy ? { status: deploy.status, conclusion: deploy.conclusion } : undefined };
     } catch {
       // Missing job evidence must never turn a workflow success into a deployment base.

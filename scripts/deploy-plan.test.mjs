@@ -159,19 +159,19 @@ test("preview run inspection treats missing and skipped deploy jobs as non-deplo
   const sha = (letter) => letter.repeat(40);
   const requests = [];
   const runs = [
-    { id: 7, conclusion: "success", display_title: `Preview: feature/x ${sha("a")}` },
-    { id: 6, conclusion: "success", display_title: `Preview: feature/x ${sha("b")}` },
-    { id: 5, conclusion: "success", display_title: `Preview: feature/x ${sha("c")}` },
-    { id: 4, conclusion: "failure", display_title: `Preview: feature/x ${sha("d")}` },
+    { id: 7, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("a")}` },
+    { id: 6, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("b")}` },
+    { id: 5, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("c")}` },
+    { id: 4, status: "completed", conclusion: "failure", display_title: `Preview: feature/x ${sha("d")}` },
   ];
   const inspected = await previewRunsWithDeployJobs(runs, "feature/x", "owner/repo", "token", async (url, options) => {
     requests.push([String(url), options.headers.Authorization]);
     const id = Number(String(url).match(/runs\/(\d+)\/jobs/)[1]);
     const jobs = id === 7
-      ? [{ name: "deploy", status: "completed", conclusion: "skipped" }]
+      ? [{ name: "Deploy preview 2186", status: "completed", conclusion: "skipped" }]
       : id === 6
         ? []
-        : [{ name: "deploy", status: "completed", conclusion: "success" }];
+        : [{ name: "Find the pull request and choose what to deploy", status: "completed", conclusion: "success" }, { name: "Deploy preview 2186", status: "completed", conclusion: "success" }];
     return { ok: true, json: async () => ({ jobs }) };
   });
   assert.deepEqual(inspected.map((run) => run.deploy_job), [
@@ -179,6 +179,9 @@ test("preview run inspection treats missing and skipped deploy jobs as non-deplo
   ]);
   assert.equal(requests.length, 3, "failed workflow runs need no job lookup");
   assert.ok(requests.every(([url, authorization]) => url.includes("/owner/repo/actions/runs/") && authorization === "Bearer token"));
+  assert.deepEqual(baseCommits(inspected, 8, { requireDeployJob: true }), [sha("a"), sha("b"), sha("c")]);
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  assert.match(workflow, /name: Deploy preview \$\{\{ needs\.resolve\.outputs\.pr \}\}/);
 });
 
 const production = buildGraph("production");
