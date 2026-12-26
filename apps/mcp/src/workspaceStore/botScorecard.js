@@ -129,7 +129,8 @@ export function botScorecards(sql, { sees = () => true, at = Date.now(), zone = 
     return seen.get(path);
   };
   const byBot = new Map();
-  for (const row of all(sql.exec("SELECT bot, event, note_key, note, mail_kind, addressed, at FROM ws_bot_events WHERE at >= ? ORDER BY seq LIMIT ?", since, MAX_SCORECARD_EVENTS))) {
+  // `+seq` keeps SQLite on the index of times: in `seq` order it reads every older event first.
+  for (const row of all(sql.exec("SELECT bot, event, note_key, note, mail_kind, addressed, at FROM ws_bot_events WHERE at >= ? ORDER BY +seq LIMIT ?", since, MAX_SCORECARD_EVENTS))) {
     if (!visible(row.note)) continue;
     const events = byBot.get(row.bot) ?? [];
     events.push({ event: row.event, noteKey: row.note_key, mailKind: row.mail_kind ?? null, addressed: row.addressed ?? null, at: Number(row.at) });
