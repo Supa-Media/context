@@ -1,5 +1,5 @@
 // A made-up workspace two bots check into through the gateway's own check-in, with a wire that can lose calls.
-// Shared by `oneTripLostAnswer.test.mjs` and `handoverToldAfter.test.mjs`. Fake values only.
+// Shared by `checkInCost.test.mjs` and `handoverToldAfter.test.mjs`. Fake values only.
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
@@ -30,8 +30,7 @@ let worlds = 0;
 export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   const WS = `ws_lost_answer_${(worlds += 1)}`;
   const { sql: plain, transact } = durableSqlite();
-  let statements = 0;
-  const sql = { exec: (query, ...binds) => ((statements += 1), plain.exec(query, ...binds)) };
+  const sql = { exec: (query, ...binds) => plain.exec(query, ...binds) };
   const state = {
     id: { toString: () => WS },
     storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
@@ -79,11 +78,7 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
     for (const line of mail.parseMail(text).events) indexPositionLine(raw.sql, raw.areaRoutines.bots, noteId, line, { orgCore: { hold: [] }, path });
   };
   const ops = [];
-  const bodies = [];
-  /**
-   * What the wire does: "answer" loses the one trip once the object has recorded it, "call" before it gets there,
-   * "every" loses every check-in answer, "told" loses the call that marks notices told.
-   */
+  /** What the wire does: "every" loses every check-in answer, "told" loses the call that marks notices told. */
   let lose = null;
   const client = workspaceClient(
     {
@@ -93,10 +88,9 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
           async fetch(request) {
             const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call")));
             ops.push(op);
-            if (op.startsWith("ws.bots.check")) bodies.push(await request.clone().json());
-            if ((op === "ws.bots.checkin" && lose === "call") || (op === "ws.bots.told" && lose === "told")) throw new Error("Network connection lost.");
+            if (op === "ws.bots.told" && lose === "told") throw new Error("Network connection lost.");
             const answer = await object.fetch(request);
-            if ((op === "ws.bots.checkin" && lose === "answer") || (op.startsWith("ws.bots.check") && lose === "every")) throw new Error("Network connection lost.");
+            if (op.startsWith("ws.bots.check") && lose === "every") throw new Error("Network connection lost.");
             return answer;
           },
         }),
@@ -106,20 +100,14 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   );
   const reading = { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: "acct-ada" };
   /** One request from Ada's connection, as `botCheckAnswer` answers it; `full` stands for the full orient. */
-  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null, toldOnRead = false, failFull = false, session = null } = {}) => {
-    const took = [];
+  const checkIn = async ({ asked = "Forge", lost = null, hold = {}, timer = null, toldOnRead = false, failFull = false, session = null } = {}) => {
     ops.length = 0;
-    statements = 0;
-    bodies.length = 0;
     lose = lost;
     const store = {
       get: async () => ({ etag: "m.1", [PRE_PARSED_RULES]: { rules: [], overrides: new Map() } }),
-      ...(oneTrip ? { orientOneTripCheck: true } : {}),
-      ...(held ? { orientHeldBinding: true } : {}),
-      ...(cut ? { orientCheckOnce: true } : {}),
       ...(toldOnRead ? { orientToldOnRead: true } : {}),
-      phase: Object.assign((_name, run) => run(), { took: timer ?? ((name, ms) => Number.isFinite(ms) && took.push(name)) }),
-      actor: { name: "@ada", formerNames, workspaceId: WS, grantId: "g1", clientId },
+      phase: Object.assign((_name, run) => run(), { took: timer ?? (() => {}) }),
+      actor: { name: "@ada", workspaceId: WS, grantId: "g1", clientId: "claude" },
       objectReading: reading,
       objectBots: objectFirstBots({ ...reading, log: () => {} }),
       treeFacts: async (request) => await client.facts({ ...request, scope: "team", groups: [], audience: "member" }),
@@ -130,7 +118,7 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
       return { content: [{ type: "text", text: `FULL ORIENT since ${since === null ? "never" : "before"}` }] };
     }, Date.now(), undefined, hold);
     lose = null;
-    return { text: result.content[0].text.replace(/cursor: "\d+"/, "cursor"), isError: result.isError === true, ops: [...ops], bodies: [...bodies], took, statements };
+    return { text: result.content[0].text.replace(/cursor: "\d+"/, "cursor"), isError: result.isError === true, ops: [...ops] };
   };
   const handOver = (note = CHAT, thread = "t_paint") =>
     raw.sql.exec("INSERT INTO ws_bot_handovers (sender, from_bot, to_bot, note, note_key, thread, why, at) VALUES ('forge', 'anvil', 'quill', ?, ?, ?, 'offline', ?)", note, note, thread, Date.now());

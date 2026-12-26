@@ -201,14 +201,6 @@ export async function callTool(name, args, store, scope, options = {}) {
       oriented = Object.create(oriented);
       oriented.orientHeldBinding = true;
     }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-one-trip-check")) {
-      oriented = Object.create(oriented);
-      oriented.orientOneTripCheck = true;
-    }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-check-once")) {
-      oriented = Object.create(oriented);
-      oriented.orientCheckOnce = true;
-    }
     // On for everyone; only its rollback is marked, so a store nobody marked is judged the new way (`orient/boundAs.js`).
     if (name === "orient" && !flagOn(options.session, "mcp.orient-card-answer")) {
       oriented = Object.create(oriented);
