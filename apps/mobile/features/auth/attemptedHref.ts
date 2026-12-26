@@ -21,5 +21,6 @@ export function useAttemptedHref(): string {
   return attemptedHrefFrom(
     typeof window === "undefined" ? null : window.location,
     routerHref,
+    process.env.EXPO_PUBLIC_RECOVER_SIGN_IN_NOTE === "true",
   );
 }
