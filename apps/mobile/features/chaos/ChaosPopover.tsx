@@ -6,6 +6,7 @@ import { ChaosPanel } from "./ChaosPanel";
 import { scoreShown } from "./chaosModel";
 import { makeChaosStyles } from "./styles";
 import { densityFor } from "../app/frame";
+import { HOLDS } from "../design/components/holds";
 
 /**
  * The chaos panel, from a folder page's line or the phone's @name menu. A bottom
@@ -23,6 +24,7 @@ export function ChaosSheet() {
     <Modal aria-label="Chaos score" transparent animationType={wide ? "fade" : "slide"} visible onRequestClose={view.closePanel}>
       <Pressable
         tabIndex={-1}
+        accessible={HOLDS}
         style={[styles.scrim, wide && styles.scrimWide]}
         accessibilityLabel="Close chaos score"
         onPress={view.closePanel}
@@ -32,6 +34,8 @@ export function ChaosSheet() {
           tabIndex={-1}
           style={wide ? styles.sheetWide : [styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
+          accessible={HOLDS}
+          onAccessibilityEscape={view.closePanel}
           accessibilityLabel="Chaos score"
           testID="chaos-panel"
         >

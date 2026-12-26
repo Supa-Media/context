@@ -5,6 +5,7 @@ import { Text } from "../design/components/Text";
 import { fonts, pointerType as t, radii } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import type { Audience } from "./audience";
+import { HOLDS } from "../design/components/holds";
 
 /**
  * The question the microphone button asks, and the sentence it asks it beside.
@@ -94,6 +95,7 @@ export function VoiceSheet({
     <Modal aria-label={SHEET_TITLE} transparent animationType={compact ? "slide" : "none"} onRequestClose={onCancel} visible>
       <Pressable
         tabIndex={-1}
+        accessible={HOLDS}
         style={[styles.scrim, compact ? styles.scrimCompact : styles.scrimPointer]}
         accessibilityLabel="Not now"
         onPress={onCancel}
@@ -103,6 +105,8 @@ export function VoiceSheet({
           tabIndex={-1}
           style={[styles.card, compact ? styles.cardCompact : styles.cardPointer]}
           onPress={() => {}}
+          accessible={HOLDS}
+          onAccessibilityEscape={onCancel}
           accessibilityLabel={SHEET_TITLE}
           testID="voice-sheet"
         >

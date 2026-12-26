@@ -17,6 +17,7 @@ import { Text } from "../../design/components/Text";
 import { radii, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import { linkRows, type LinkRow, type LinkTarget } from "./linkMarkdown";
+import { HOLDS } from "../../design/components/holds";
 
 /**
  * The Link sheet: the selected words become a link to a web page, a note, or
@@ -85,12 +86,14 @@ export function LinkSheet({
         style={styles.fill}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close without linking" onPress={onCancel}>
+        <Pressable tabIndex={-1} accessible={HOLDS} style={styles.scrim} accessibilityLabel="Close without linking" onPress={onCancel}>
           {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
           <Pressable
             tabIndex={-1}
             style={[styles.sheet, { marginBottom: Math.max(insets.bottom, 8) }]}
             onPress={() => {}}
+            accessible={HOLDS}
+            onAccessibilityEscape={onCancel}
             accessibilityLabel="Link"
             testID="link-sheet"
           >

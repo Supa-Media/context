@@ -114,6 +114,7 @@ import type { PaletteSearch } from "./paletteSearch";
 
 export type { PaletteSearch } from "./paletteSearch";
 import { densityFor } from "../../app/frame";
+import { HOLDS } from "./holds";
 
 export { POINTER_ROW_HEIGHT, TOUCH_ROW_HEIGHT, highlightRuns, secondLine } from "./PaletteRow";
 
@@ -627,6 +628,7 @@ export function Palette({
       <FocusReturn wentSomewhere={wentSomewhere} />
       <Pressable
         tabIndex={-1}
+        accessible={HOLDS}
         style={[styles.scrim, { paddingTop: top }]}
         accessibilityLabel="Close"
         onPress={onDismiss}
@@ -637,6 +639,8 @@ export function Palette({
           tabIndex={-1}
           style={[styles.panel, wide && styles.panelWide]}
           onPress={() => {}}
+          accessible={HOLDS}
+          onAccessibilityEscape={onDismiss}
           accessibilityLabel={placeholder}
           testID="palette-panel"
         >
