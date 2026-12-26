@@ -5,8 +5,8 @@ import { pathToFileURL } from 'node:url';
 
 const require = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
 
-export async function measurePage(browser, { url, selector, device, storageState, observationMs = 8000, markerTimeoutMs = 15000 }) {
-  if (!['phone', 'desktop'].includes(device) || !url || !selector || observationMs <= 0) throw new Error('Invalid measurement configuration');
+export async function measurePage(browser, { url, selector, device, storageState, arrivalSelectors = [], observationMs = 8000, markerTimeoutMs = 15000 }) {
+  if (!['phone', 'desktop'].includes(device) || !url || !selector || !Array.isArray(arrivalSelectors) || arrivalSelectors.some(value => typeof value !== 'string' || !value) || observationMs <= 0) throw new Error('Invalid measurement configuration');
   const phone = device === 'phone';
   const context = await browser.newContext({
     viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
@@ -14,8 +14,8 @@ export async function measurePage(browser, { url, selector, device, storageState
   });
   try {
     const page = await context.newPage();
-    await page.addInitScript(({ selector }) => {
-      const sample = { firstContentMs: null, lastMovementMs: null, changes: [] };
+    await page.addInitScript(({ selector, arrivalSelectors }) => {
+      const sample = { firstContentMs: null, lastMovementMs: null, changes: [], arrivals: {} };
       window.__loadSpeed = sample;
       let previous;
       function tick() {
@@ -36,15 +36,32 @@ export async function measurePage(browser, { url, selector, device, storageState
             previous = current;
           }
         }
+        for (const arrivalSelector of arrivalSelectors) {
+          if (sample.arrivals[arrivalSelector] !== undefined) continue;
+          const arrival = document.querySelector(arrivalSelector);
+          if (!arrival) continue;
+          const rect = arrival.getBoundingClientRect();
+          const style = getComputedStyle(arrival);
+          if (rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && Number(style.opacity) > 0) {
+            sample.arrivals[arrivalSelector] = performance.now();
+          }
+        }
         requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
-    }, { selector });
+    }, { selector, arrivalSelectors });
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: markerTimeoutMs });
     if (!response?.ok()) throw new Error(`Navigation failed: HTTP ${response?.status() ?? 'unknown'}`);
     await page.waitForFunction(() => Number.isFinite(window.__loadSpeed?.firstContentMs), null, { timeout: markerTimeoutMs }).catch(() => { throw new Error('Visible content marker did not appear'); });
     await page.waitForTimeout(observationMs);
-    return await page.evaluate(() => window.__loadSpeed);
+    const result = await page.evaluate(() => window.__loadSpeed);
+    const missing = arrivalSelectors.filter(value => result.arrivals[value] === undefined);
+    if (missing.length) throw new Error(`Arrival markers did not appear: ${missing.join(', ')}`);
+    if (arrivalSelectors.length) {
+      const times = arrivalSelectors.map(value => result.arrivals[value]);
+      result.arrivalGapMs = Math.max(...times) - Math.min(...times);
+    }
+    return result;
   } finally { await context.close(); }
 }
 
@@ -60,7 +77,7 @@ async function main() {
   const median = values => [...values].sort((a, b) => a - b)[1];
   try {
     for (const page of ['project', 'bot', 'note']) {
-      if (!config.pages[page]?.url || !config.pages[page]?.selector) throw new Error(`Missing ${page} fixture`);
+      if (!config.pages[page]?.url || !config.pages[page]?.selector || !Array.isArray(config.pages[page]?.arrivalSelectors) || config.pages[page].arrivalSelectors.length < 2) throw new Error(`Missing ${page} fixture or arrival selectors`);
       output[page] = {};
       for (const device of ['phone', 'desktop']) {
         const runs = [];
@@ -70,6 +87,7 @@ async function main() {
         output[page][device] = {
           firstContentMs: median(runs.map(run => run.firstContentMs)),
           movementGapMs: median(runs.map(run => run.lastMovementMs - run.firstContentMs)),
+          arrivalGapMs: median(runs.map(run => run.arrivalGapMs)),
           runs,
         };
       }

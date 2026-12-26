@@ -36,3 +36,29 @@ test('a real browser measures a late movement and rejects a missing marker', asy
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('visible arrival markers measure a delayed element and fail closed when absent', async () => {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(`<!doctype html><main id="first">Synthetic content</main><div id="late" hidden>Later content</div>
+      <script>setTimeout(() => { document.querySelector('#late').hidden = false; }, 400)</script>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    const result = await measurePage(browser, { url, selector: '#first', arrivalSelectors: ['#first', '#late'], device: 'phone', observationMs: 900 });
+    assert.ok(result.arrivalGapMs > 100, JSON.stringify(result));
+    const baseline = Object.fromEntries(['project', 'bot', 'note'].map(page => [page,
+      Object.fromEntries(['phone', 'desktop'].map(device => [device, { firstContentMs: 100, arrivalGapMs: 20 }]))
+    ]));
+    assert.deepEqual(compare(baseline, baseline), []);
+    const delayed = structuredClone(baseline);
+    delayed.project.phone.arrivalGapMs = result.arrivalGapMs;
+    assert.match(compare(baseline, delayed)[0], /project\/phone\/arrivalGapMs/);
+    await assert.rejects(measurePage(browser, { url, selector: '#first', arrivalSelectors: ['#first', '#missing'], device: 'desktop', observationMs: 100 }), /Arrival markers did not appear/);
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

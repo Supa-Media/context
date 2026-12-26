@@ -18,9 +18,9 @@ if the browser is installed outside Playwright's usual location.
 {
   "storageState": "/private/path/state.json",
   "pages": {
-    "project": { "url": "https://preview.example/project", "selector": "#fictional-project-marker" },
-    "bot": { "url": "https://preview.example/bot", "selector": "#fictional-bot-marker" },
-    "note": { "url": "https://preview.example/note", "selector": "#fictional-note-marker" }
+    "project": { "url": "https://preview.example/project", "selector": "#fictional-project-marker", "arrivalSelectors": ["#first-project-element", "#last-project-element"] },
+    "bot": { "url": "https://preview.example/bot", "selector": "#fictional-bot-marker", "arrivalSelectors": ["#first-bot-element", "#last-bot-element"] },
+    "note": { "url": "https://preview.example/note", "selector": "#fictional-note-marker", "arrivalSelectors": ["#first-note-element", "#last-note-element"] }
   }
 }
 ```
@@ -31,3 +31,9 @@ fails the run instead of recording an apparent success. The diagnostic does
 not itself enforce the regression budget: after attribution, feed actual
 arrival-gap measurements into `load-speed-compare.mjs`. Do not rename the
 movement field to an arrival gap without that attribution.
+
+Choose arrival selectors after inspecting the actual layout-moving content in the
+healthy preview. Each configured selector must become visible in every run or
+the measurement fails. `arrivalGapMs` is the interval between the first and
+last configured elements becoming visible; it represents the brief's arrival
+gap only if the list captures the actual layout-moving arrivals.
