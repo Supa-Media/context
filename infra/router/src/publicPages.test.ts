@@ -198,7 +198,7 @@ describe("the homepage a crawler reads", () => {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
-      description: "Context does not charge for an account. Anyone can sign up at context.lc.",
+      description: "Context does not charge for an account. Anyone can sign up with an email or a phone number.",
     });
     const faq = graphNode(data, "FAQPage");
     const questions = (faq.mainEntity as { name: string; acceptedAnswer: { text: string } }[]).map((entry) => entry.name);
@@ -361,7 +361,7 @@ describe("/shared-ai-memory", () => {
     const html = await (await get("https://context.lc/shared-ai-memory", BROWSER)).text();
     expect(html).not.toMatch(FORBIDDEN);
     expect(html).not.toMatch(/\$\d|per month|\/mo\b|notes? limit|up to [\d,]+ notes/i);
-    expect(html).toContain("Context does not charge for an account. Anyone can sign up with an email or a phone number.");
+    expect(html).toContain("Context does not charge for an account. Anyone can sign up at context.lc.");
     expect(html).not.toMatch(/waitlist|invite only/i);
   });
 
