@@ -51,7 +51,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { pathLookup } from "./metricsLookup.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { serveBotCheck, withArrival } from "./serveBotCheck.js";
+import { serveBotCheck, withArrival, serveBotsTold } from "./serveBotCheck.js";
 import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 import { positionHistory } from "./positionMail.js";
@@ -382,6 +382,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
     }
+    if (op === "ws.bots.told") return Response.json(serveBotsTold(store, rows.home() === HOMES.OBJECT, fields));
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
       if (store.areaRoutines?.bots === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
