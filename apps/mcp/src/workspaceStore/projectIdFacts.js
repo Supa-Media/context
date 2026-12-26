@@ -238,7 +238,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
       const asked = typeof area === "string" && area.length <= PATH_LENGTH ? areaKey(area) : "";
       if (asked === "") return { served: false };
       const under = (said) => said === asked || said.startsWith(`${asked}/`) || said.startsWith(`${asked},`);
-      const rows = this.projectRows({ open: false, area: (said) => under(areaKey(said)) || under(areaKey(String(said ?? "").split(",")[0])) }, sees);
+      const rows = this.projectRows({ open: false, area: (said) => under(areaKey(said)) }, sees);
       return rows === null ? { served: false } : { served: true, paths: rows.map((row) => row.path) };
     },
 
