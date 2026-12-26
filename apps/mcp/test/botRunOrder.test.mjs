@@ -28,7 +28,7 @@ const google = { data: "sealed", models: [{ id: "gemini-4-neon-medium" }] };
 const BASE = ["holder: Ledger", "kind: agent", "bot: claude", 'belongs_to: "@nora"', "mail_name: ledger", "runs_on: cloudflare", "harness: claude-code", "billing: subscription", "model: claude-sonnet-5-5", "environment: web"];
 const cardOf = (...lines) => `---\n${[...BASE.filter((line) => !lines.some((own) => own.split(":")[0] === line.split(":")[0])), ...lines].join("\n")}\n---\n\n# Ledger\n\nKeeps the books.\n`;
 
-async function world({ card = cardOf("fallbacks: [codex, google]"), flags = ["bots.run-order"], own = true, shared = true, name = "@nora", bots = [] } = {}) {
+async function world({ card = cardOf("fallbacks: [codex, google]"), flags = [], own = true, shared = true, name = "@nora", bots = [] } = {}) {
   const base = createMemoryStore();
   await base.put(PATH, card);
   const store = withPrivacyAuthority(withServedTree(base), {
@@ -314,24 +314,6 @@ test("Codex is not offered to a bot that coordinates threads, and stays where a 
   assert.match((await app({ op: "order-save", bot: "ledger", backups: ["codex"], revision: body.revision })).body.message, /coordinates threads/);
   const has = await (await world({ card: cardOf("coordinator: on", "fallbacks: [codex]") })).app({ op: "order", bot: "ledger" });
   assert.deepEqual(has.body.backups.map((row) => row.id), ["codex"]);
-});
-
-test("the flag off refuses both operations, and every other bot_run ask still reaches the runner's handler", async () => {
-  const { app, call, text } = await world({ flags: [] });
-  // Off is what everyone has until somebody turns it on: no default, for staff either.
-  assert.deepEqual([FLAGS["bots.run-order"].defaultOn, FLAGS["bots.run-order"].staff ?? false], [false, false]);
-  const before = await text();
-  // The revision a switched-on reader has: the refusal is the flag's, not a stale save's.
-  const { revision } = (await (await world()).app({ op: "order", bot: "ledger" })).body;
-  for (const ask of [{ op: "order", bot: "ledger" }, { op: "order-save", bot: "ledger", backups: ["google"], revision }]) {
-    const refused = await app(ask);
-    assert.equal(refused.status, 409);
-    assert.match(refused.body.message, /isn't switched on/);
-    assert.match(said(await call(ask)), /isn't switched on/);
-  }
-  assert.equal(await text(), before);
-  assert.equal((await app({ op: "secrets", bot: "ledger", environment: "web" })).status, 200);
-  assert.equal((await app({ op: "nonsense", bot: "ledger" })).status, 400);
 });
 
 test("an agent on its person's own connection saves; the same connection signed in as a bot does not", async () => {

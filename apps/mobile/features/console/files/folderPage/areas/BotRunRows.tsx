@@ -6,7 +6,7 @@
  * row writes its card line (`runSetup.ts` `runEdit`); a key or a Claude sign-in goes straight to the gateway, which
  * seals it in the vault and answers only its last four characters.
  *
- * Run order (`RunOrderRow.tsx`, SUPA-359, behind `bots.run-order`) ranks the providers that back its main one up. v1
+ * Run order (`RunOrderRow.tsx`, SUPA-359) ranks the providers that back its main one up. v1
  * keeps one sealed credential per bot: the mock's shared subscriptions and Rename are left out.
  */
 
@@ -18,7 +18,6 @@ import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { densityFor } from "../../../../app/frame";
 import { layout, radii, space, touchType } from "../../../../design/tokens";
-import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { RowText, useRowVariant } from "./RowText";
 import { BILLINGS, BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
@@ -90,7 +89,7 @@ export interface BotRunRowsProps {
   onLogins?: () => void;
   /** Opens the Computers side panel from the Computer row's list; the rail's own way when absent. */
   onOpenComputers?: () => void;
-  /** Whether the Run order row is drawn: the person's `bots.run-order` flag when absent; the e2e fixture turns it on. */
+  /** `false` leaves the Run order row out (a bot the gateway keeps no order for). */
   runOrder?: boolean;
 }
 
@@ -118,9 +117,8 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
   const loginsNow = loginsWords(logins);
 
   const compact = densityFor(useWindowDimensions().width) === "compact";
-  const flagged = useFlagWhereConnected("bots.run-order");
   // A bot Context runs on a plan's sign-in: any other has no order to set (`botOrder/order.js`).
-  const ordered = (runOrder ?? flagged) && io.order !== undefined && run.runsOn === "cloudflare" && run.billing === "subscription";
+  const ordered = (runOrder ?? true) && io.order !== undefined && run.runsOn === "cloudflare" && run.billing === "subscription";
   const order = useRunOrder(io, slug, ordered && (only === undefined || only.includes("order")), `${run.harness} ${run.billing} ${environment ?? ""}`);
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);

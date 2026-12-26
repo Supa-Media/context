@@ -8,13 +8,12 @@
  * card has no `fallbacks:` line moves to the shared logins by its own button, with the cost said beside it.
  */
 
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let flags: string[] = ["bots.run-order"];
 jest.mock("../features/design/clipboard", () => ({ writeClipboard: async () => true }));
-const client = { watchQuery: () => ({ localQueryResult: () => flags, onUpdate: () => () => {} }) };
+const client = { watchQuery: () => ({ localQueryResult: () => [], onUpdate: () => () => {} }) };
 jest.mock("convex/react", () => ({
   useQuery: () => [],
   useAction: () => async () => ({ ok: true, status: 200 }),
@@ -36,10 +35,6 @@ import { runOrderOf } from "../features/console/files/folderPage/areas/runOrder"
 import type { FreshControl } from "../features/console/files/folderPage/areas/WorkspaceRow";
 import { CARD, fakeIO, panel, render, status } from "./botRunner/fixtures";
 import { one, press } from "./projectPage/fixtures";
-
-afterEach(() => {
-  flags = ["bots.run-order"];
-});
 
 const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: null, dailyLimit: 10, batchMinutes: 10, helperLimit: 2, warmMinutes: 0, system: "runner", onlyMyComputers: false, computer: "any" };
 const FRESH = { fresh: "no", freshProblem: null, startFresh: () => {}, undoFresh: () => {} } as unknown as FreshControl;
@@ -110,14 +105,11 @@ describe("the row", () => {
     expect(page.asks).toEqual([{ op: "order", bot: "ledger" }]);
   });
 
-  test("the flag off, an API key, a self-hosted bot: no row, and the gateway is never asked", async () => {
+  test("an API key, a self-hosted bot: no row, and the gateway is never asked", async () => {
     for (const run of [{ billing: "anthropic-key" as const }, { runsOn: "self-hosted" as const }]) {
       const page = await rows({ order: gateway(["codex"]), run });
       expect([page.find("bot-run-row-order"), page.asks]).toEqual([null, []]);
     }
-    flags = [];
-    const page = await rows({ order: gateway(["codex"]) });
-    expect([page.find("bot-run-row-order"), page.asks]).toEqual([null, []]);
   });
 
   test("somebody else's bot shows the names and opens nothing", async () => {
@@ -372,7 +364,6 @@ describe("the other states", () => {
   });
 
   test("a bot on Tex's system: only one whose card is on Cloudflare asks what an environment would lose", async () => {
-    flags = ["bots.run-order"];
     for (const [runsOn, asked] of [["computer", 0], ["cloudflare", 2]] as const) {
       const asks: unknown[] = [];
       // The gateway refuses a bot that isn't on Cloudflare (`botOrder/order.js`).

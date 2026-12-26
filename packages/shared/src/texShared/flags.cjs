@@ -359,14 +359,6 @@ const FLAGS = Object.freeze({
     expires: "2027-01-01",
     defaultOn: false,
   },
-  "bots.run-order": {
-    guarded: true,
-    label: "Bot run order",
-    description: "A bot's Setup has a Run order row, where its person picks which model providers back up its main one and in what order, and bot_run has order and order-save (SUPA-359). Off for everyone until its design and QA checks pass.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-    defaultOn: false,
-  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
