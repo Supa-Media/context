@@ -14,14 +14,18 @@ import { FACTS, keyPair } from "./machineWorld.mjs";
 import { WS, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
 
 const MINUTE = 60 * 1000;
+/** Noon in New York. A wait never passes the Eastern day's end, so on the real clock these failed from 11:45 PM ET to midnight. */
+const NOON = Date.parse("2026-12-25T17:00:00Z");
 const ON = ["bots.own-computers", "bots.turns-on-computers"];
 const LINES = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "srv", only_my_computers: "on" };
 const NOTE = (n) => `areas/mail/n${n}.md`;
 const line = (n, over = {}) => ({ bot: "ledger", note: NOTE(n), from: "@ada", thread: `t_${n}`, text: `words ${n}`, ...over });
 
 /** One such bot, and the computers of its workspace: `plug` connects one, `report` is its minute's word. */
-async function office(t, { lines = {}, ...options } = {}) {
+async function office(t, { lines = {}, at = NOON, ...options } = {}) {
   quiet(t);
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ["Date"], now: at });
   t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true, status: 200 }));
   const props = { ...LINES, ...lines };
   const sockets = [];
@@ -89,6 +93,17 @@ test("still off at the next look, it waits on, however often, and is never calle
     assert.ok(o.due() > Date.now() + 14 * MINUTE);
   }
   assert.deepEqual([o.told.length, o.waiting(), o.w.live.size, o.signs()], [0, 1, 0, []]);
+});
+
+test("just before midnight ET the next look is at the day's end, and it waits on from there", async (t) => {
+  const midnight = Date.parse("2026-12-26T05:00:00Z");
+  const o = await office(t, { at: midnight - 5 * MINUTE });
+  await o.say(line(1));
+  assert.equal(o.due(), midnight, "sooner than 15 minutes, never later");
+  t.mock.timers.setTime(midnight);
+  await o.run();
+  assert.equal(o.due(), midnight + 15 * MINUTE);
+  assert.deepEqual([o.told.length, o.waiting(), o.signs()], [0, 1, []]);
 });
 
 test("a computer that went away as the turn started: the message waits for it, unless the turn may have done something", async (t) => {
