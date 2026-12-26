@@ -96,6 +96,7 @@ mobile:
   - 'infra/router/src/cspReport.ts'
   - 'infra/router/src/download.ts'
   - 'infra/router/src/homeSite.ts'
+  - 'infra/router/src/preview/meta.ts'
   - 'infra/router/src/pluginSandbox.ts'
   - 'infra/router/src/shareSegment.fixtures.json'
   - 'infra/router/src/shortLinkSlug.fixtures.json'
