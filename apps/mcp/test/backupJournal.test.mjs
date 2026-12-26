@@ -39,3 +39,16 @@ test('mutation and journal entry roll back together', () => {
   assert.equal(sql.exec('SELECT * FROM data').toArray().length, 0);
   assert.deepEqual(journal.pending('w'), []);
 });
+
+test('replay generations increase durably and fence older holders from advancing', () => {
+  const { sql } = durableSqlite();
+  const journal = backupJournal(sql);
+  journal.append('w', 'a', { value: 1 });
+  const first = journal.acquire('w');
+  assert.equal(backupJournal(sql).acquire('w'), first + 1);
+  assert.equal(journal.current('w'), first + 1);
+  assert.throws(() => journal.advance('w', 1, first), /fenced/);
+  assert.deepEqual(journal.pending('w').map(x => x.sequence), [1]);
+  journal.advance('w', 1, first + 1);
+  assert.deepEqual(journal.pending('w'), []);
+});
