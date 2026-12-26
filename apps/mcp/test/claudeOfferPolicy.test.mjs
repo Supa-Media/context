@@ -23,3 +23,10 @@ assert.deepEqual(countClaudeOffers([row, { offeredAt: 10, connectedAt: 10 + 7 * 
 assert.throws(() => recordClaudeOfferEvent(row, "bad", 100), TypeError);
 assert.throws(() => recordClaudeOfferEvent(row, "offered", NaN), TypeError);
 console.log("Claude offer policy checks passed");
+
+// The control is registered for the console and cannot turn on by default.
+const { FLAGS, flagProblems } = await import("../../../packages/shared/src/texShared/flags.cjs").then((mod) => mod.default);
+const flag = FLAGS["tex.claude-offer"];
+assert.equal(flag.defaultOn, false);
+assert.equal(flag.guarded, true);
+assert.deepEqual(flagProblems({ "tex.claude-offer": flag }, "2026-12-26"), []);
