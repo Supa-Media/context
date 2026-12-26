@@ -56,6 +56,20 @@ test("a block on a person with a mailbox is refused, by handle, card name or pos
   assert.match(handOverLine("@nora"), /^Hand it over: .*set assignee: nora and ask:/);
 });
 
+test("a block on a bot written as a person is refused as one on the bot, unless a person here has that name", () => {
+  const { sql } = durableSqlite();
+  const cards = new Map(["Lead", "Ben"].map((name) => [name.toLowerCase(), { path: `bots/nora/${name.toLowerCase()}/about.md`, props: { bot: name, mail_name: name.toLowerCase() } }]));
+  const cardOf = (name) => cards.get(String(name).toLowerCase()) ?? null;
+  const store = {
+    sql, projectHandoff: true, areasRootNow: () => "areas", areaRoutines: { bots: { cardOf, cardOfMail: cardOf } },
+    facts: factsOf({ "areas/people/ben.md": { kind: "person" } }), rows: { filesUnder: () => [{ path: "areas/people/ben.md" }] },
+    lifecycleAsks: { unreached: (names) => names },
+  };
+  assert.deepEqual(["lead", "@lead", "@Lead", "@ben", "@nobody"].map((on) => refusedFor(store, "worker", on)), ["lead", "lead", "lead", null, null]);
+  assert.equal(refusedFor(store, "lead", "@lead"), null, "itself");
+  assert.equal(refusedFor({ ...store, areasRootNow: () => null }, "worker", "@lead"), null, "the people here can't be read");
+});
+
 test("a person's project comes back to the bot that passed it once they answer, with their words", () => {
   const w = world();
   w.save("nora");

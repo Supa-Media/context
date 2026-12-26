@@ -51,6 +51,17 @@ export function botNamed(words, { bots, seats = () => [] }) {
   return null;
 }
 
+/**
+ * The bot a handle names when no person here has that name ("@steve-jobs"), or null. Without this, a bot refused a block on
+ * another bot wrote it as a person and the block stood (2026-12-26). Null too when the people here can't be read.
+ */
+function botByHandle(store, words) {
+  const [name] = namesIn(words);
+  if (!String(words).trim().startsWith("@") || name === undefined || typeof store.areasRootNow !== "function" || !store.areasRootNow()) return null;
+  if (personNamed({ facts: store.facts, rows: store.rows, areasRoot: store.areasRootNow }, name) !== null) return null;
+  return botNamed(name, { bots: store.areaRoutines?.bots });
+}
+
 /** The person with a mailbox `words` name, by handle, card or the position they hold, as `@handle`, or null. */
 function reachedPerson(store, words, seats) {
   const [name] = namesIn(words);
@@ -65,7 +76,7 @@ function reachedPerson(store, words, seats) {
 export function refusedFor(store, bot, on) {
   if (store.projectHandoff !== true) return null;
   const seats = () => seatsFromNotes(store.sql);
-  const next = botNamed(on, { bots: store.areaRoutines?.bots, seats });
+  const next = botNamed(on, { bots: store.areaRoutines?.bots, seats }) ?? botByHandle(store, on);
   if (next === null) return reachedPerson(store, on, seats);
   return next === mailJoinName(bot) ? null : next;
 }
