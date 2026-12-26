@@ -114,13 +114,15 @@ pub fn args(p: &ClaudePlan) -> Vec<String> {
 }
 
 /// `--settings` for a run with no network: Claude Code's own sandbox, with
-/// only the Context endpoint reachable. Commands may not leave the sandbox.
+/// only the Context endpoint reachable. Commands may not leave the sandbox, and
+/// `strictAllowlist` keeps the list closed under `bypassPermissions` too.
 pub fn sandbox_settings(endpoint_host: &str) -> Value {
     json!({
         "sandbox": {
             "enabled": true,
+            "failIfUnavailable": true,
             "allowUnsandboxedCommands": false,
-            "network": { "allowedDomains": [endpoint_host] }
+            "network": { "allowedDomains": [endpoint_host], "strictAllowlist": true }
         }
     })
 }
@@ -172,10 +174,9 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
                 match block.get("type").and_then(|t| t.as_str()) {
                     Some("tool_use") => {
                         let name = s(block, "name").unwrap_or_default();
-                        out.push(CliEvent::Step(step_for(
-                            &name,
-                            block.get("input").unwrap_or(&Value::Null),
-                        )));
+                        let input = block.get("input").unwrap_or(&Value::Null);
+                        let id = s(block, "id").unwrap_or_default();
+                        out.push(CliEvent::Step(step_for(&name, input).called(&id)));
                     }
                     Some("text") => {
                         if let Some(t) = s(block, "text") {
@@ -192,6 +193,16 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
             }
             out
         }
+        // What the tools answered. A refusal, a time-out and a lost connection are all marked alike.
+        Some("user") => v
+            .pointer("/message/content")
+            .and_then(|c| c.as_array())
+            .into_iter()
+            .flatten()
+            .filter(|b| b["type"] == "tool_result" && b["is_error"] == true)
+            .filter_map(|b| s(b, "tool_use_id"))
+            .map(CliEvent::CallFailed)
+            .collect(),
         Some("rate_limit_event") => {
             let info = v.get("rate_limit_info").cloned().unwrap_or(Value::Null);
             let status = match info.get("status").and_then(|x| x.as_str()) {
@@ -214,7 +225,16 @@ pub fn parse(line: &str) -> Vec<CliEvent> {
             let subtype = s(&v, "subtype").unwrap_or_default();
             let is_error = v.get("is_error").and_then(|x| x.as_bool()).unwrap_or(false);
             let ok = subtype == "success" && !is_error;
-            let error = (!ok).then(|| classify_error(&subtype, &text));
+            let gone = v.get("startup_failure_reason").and_then(|x| x.as_str())
+                == Some("resume_target_not_found");
+            let error = (!ok).then(|| {
+                if gone {
+                    // Asked to resume a session this computer does not have.
+                    "sessionGone".into()
+                } else {
+                    classify_error(&subtype, &text)
+                }
+            });
             vec![
                 CliEvent::Usage {
                     input: n("input_tokens"),

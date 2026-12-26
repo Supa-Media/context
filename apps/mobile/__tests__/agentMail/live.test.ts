@@ -204,19 +204,34 @@ describe("asking the gateway", () => {
     await mail.threads("c", { closed: true });
     expect((await mail.search(" oak ")).found.map((each) => each.name)).toEqual(["Marlow"]);
     await mail.seen("n1:t_1", new Date(AT).toISOString());
+    expect(await mail.unread("n1:t_1")).toBeNull();
+    expect(await mail.mute({ chat: "c", thread: "n1:t_1" }, true)).toBeNull();
+    expect(await mail.mute({ chat: newChatWith("pos-3") }, false)).toBeNull();
     expect(await mail.start({ chat: "c", topic: "Oars", text: "Two?" })).toMatchObject({ ok: true, thread: "n1:t_1" });
     await mail.start({ chat: newChatWith("pos-3"), topic: "Oars", text: "Two?" });
     await mail.reply({ thread: "n1:t_1", text: "Yes" });
     expect(await mail.close("n1:t_1")).toBeNull();
+    expect(await mail.hand({ thread: "n1:t_1", chat: newChatWith("pos-3"), name: "Marlow" })).not.toHaveProperty("open");
+    answer = { ...answer, body: { ...(answer.body as object), open: true } };
+    expect(await mail.hand({ thread: "n1:t_1", chat: "c", name: "Marlow" })).toMatchObject({ ok: true, open: true });
+    // Saved, and the server can't say where: it is handed over all the same.
+    answer = { status: 200, body: { ok: true, thread: null, chat: null, at: AT } };
+    expect(await mail.hand({ thread: "n1:t_1", chat: "c", name: "Marlow" })).toEqual({ ok: true, chat: null });
+    sent.pop();
     expect(sent).toEqual([
       { ask: "chats", view: "team", next: "n2" },
       { ask: "threads", chat: "c", closed: true },
       { ask: "search", q: "oak" },
       { seen: "n1:t_1", at: AT },
+      { seen: "n1:t_1", unread: true },
+      { mute: { thread: "n1:t_1", on: true } },
+      { mute: { chat: "pos-3", on: false } },
       { start: { chat: "c", topic: "Oars", text: "Two?" } },
       { start: { to: "pos-3", topic: "Oars", text: "Two?" } },
       { reply: { thread: "n1:t_1", text: "Yes" } },
       { close: "n1:t_1" },
+      { hand: { thread: "n1:t_1", to: "pos-3", name: "Marlow" } },
+      { hand: { thread: "n1:t_1", chat: "c", name: "Marlow" } },
     ]);
   });
 

@@ -30,7 +30,7 @@ import { WriteOpRefused } from "./writeRefusal.js";
 import { handleKey } from "./handleCache.js";
 import { texFolderOf } from "./lookupMiss.js";
 import { texEditRefused, texTeamRefused } from "../../../../packages/shared/src/texFolderEdit.cjs";
-import { visibilityOf } from "../privacy/engine.js";
+import { effectiveVisibility, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
 import { accessRowFingerprint, isAccessRowFingerprint } from "../../../../packages/shared/src/accessRowFingerprint.cjs";
 
 /** The client the chat homes are kept under (`lib/nodes/sealedChats.ts` `CHAT_HOMES_CLIENT_ID`). */
@@ -111,27 +111,40 @@ export const isBuiltIn = (grantee) => grantee.kind === "members" || grantee.kind
 function tierChange(ctx, row, heldList, tier, actor) {
   const list = tier === "team" && actor.role !== "owner" ? heldList : heldList.filter((grantee) => !isBuiltIn(grantee));
   if (row.kind === "folder" || list.length > 0) return { base: tier, list };
-  const folders = ctx.access.render("member", undefined, ctx.now)?.folders ?? [];
-  const inherited = visibilityOf(row.path, folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })));
-  return { base: tier === inherited ? null : tier, list };
+  return { base: folderTiers(ctx, row.path).every((inherited) => tier === inherited) ? null : tier, list };
 }
 
-/** A grantee as the mirror and the share list take it: who it is and the role, never who wrote it. */
+/** What the folders above `path` give it, now and once no record closes any of them (`accessRows.js` `memberRules`). */
+export function folderTiers(ctx, path) {
+  const member = ctx.access.memberRules(ctx.now);
+  return [member?.rules, member?.lasting].map((rules) => visibilityOf(path, (rules?.folders ?? []).map((folder) => ({ prefix: folder.prefix, vis: folder.visibility }))));
+}
+
+/** What a member reads `path` as in the access set held: its own setting, or the nearest folder's. */
+function readsAs(ctx, path) {
+  const rules = ctx.access.render("member", undefined, ctx.now);
+  const overrides = new PrivacyOverrides();
+  for (const note of rules?.notes ?? []) overrides.set(note.path, note.visibility);
+  return effectiveVisibility(path, (rules?.folders ?? []).map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides);
+}
+
+/** A grantee as the share list takes it: who it is and the role, never who wrote it or when. */
 export const bareGrantee = (grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role });
 
 /**
- * `list` as the object keeps it, with who wrote each `user` and `email` grant (`accessRows.js` `grantedBy`, SUPA-93
- * step 2): a grantee still held with the same role keeps its writer; one added, or given another role, was written by
- * this actor, as `lib/nodes/setAccess.ts` records `grantedBy` for the grants it inserts. No actor account, no writer.
+ * `list` as the object keeps it, with who wrote each `user` and `email` grant and when (`accessRows.js` `grantedBy`,
+ * `grantedAt`, SUPA-93 step 2): a grantee still held with the same role keeps both; one added, or given another role,
+ * was written by this actor now, as `lib/nodes/setAccess.ts` records them. No actor account, no writer. A grant held
+ * without a date stays without one: none is made up for it.
  */
-export function withGranters(list, heldList, actorUserId) {
+export function withGranters(list, heldList, actorUserId, now) {
   const held = new Map(heldList.map((grantee) => [keyOf(grantee), grantee]));
   return list.map((grantee) => {
     const bare = bareGrantee(grantee);
     if (grantee.kind !== "user" && grantee.kind !== "email") return bare;
     const was = held.get(keyOf(grantee));
-    const by = was !== undefined && was.role === grantee.role ? was.grantedBy : actorUserId;
-    return typeof by === "string" && by !== "" ? { ...bare, grantedBy: by } : bare;
+    const { grantedBy: by, grantedAt: at } = was !== undefined && was.role === grantee.role ? was : { grantedBy: actorUserId, grantedAt: now };
+    return { ...bare, ...(typeof by === "string" && by !== "" ? { grantedBy: by } : {}), ...(at !== undefined ? { grantedAt: at } : {}) };
   });
 }
 
@@ -145,6 +158,8 @@ export function withGranters(list, heldList, actorUserId) {
  * `expectedRow` (`accessRowFingerprint.cjs`) is the fingerprint of the row the caller read: when given, the write is
  * judged against that row alone, and `expectedVersion` is not asked. A caller that sends only `expectedVersion` is
  * judged against the whole workspace's version, as before.
+ *
+ * `saw` (`team`) is the tier the caller read the path at. It is asked whether a version came or not.
  */
 export function writeAccess(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("an access write names its path");
@@ -156,6 +171,7 @@ export function writeAccess(ctx, body) {
   if (body.expectedVersion !== undefined && !Number.isFinite(body.expectedVersion)) throw new WriteOpRefused("a version is a number");
   if (body.expectedRow !== undefined && !isAccessRowFingerprint(body.expectedRow)) throw new WriteOpRefused("not a row fingerprint");
   if (body.workspaceKind !== undefined && body.workspaceKind !== "personal" && body.workspaceKind !== "shared") throw new WriteOpRefused("a workspace is personal or shared");
+  if (body.saw !== undefined && body.saw !== "team") throw new WriteOpRefused("a caller saw team, or says nothing");
   const actor = body.actor ?? {};
   if (!ACTOR_ROLES.has(actor.role)) throw new WriteOpRefused("an access write names its actor's role");
   if (actor.userId !== undefined && !text(actor.userId, 64)) throw new WriteOpRefused("not an account id");
@@ -182,6 +198,8 @@ export function writeAccess(ctx, body) {
   // A path that differs from a live row's only by case is that row (Sayo's chat, 2026-11-16: `projects/…` for the row
   // `Projects/…` was kept as pending access, answered ok, and the note stayed private).
   const row = ctx.rows.byPath(body.path) ?? ctx.rows.byFoldedPath?.(body.path) ?? null;
+  // The caller read this path as `team`: written only while it still reads so, in the same step as the write.
+  if (body.saw === "team" && readsAs(ctx, row?.path ?? body.path) !== "team") return refusal("CONFLICT", { version: set.version });
   if (row === null) return writePending(ctx, body, set, actor, asked);
   if (body.kind !== undefined && row.kind !== body.kind) return refusal("NO_ROW");
 
@@ -211,14 +229,30 @@ export function writeAccess(ctx, body) {
   else nextList = asked ?? (body.base === "inherit" ? [] : heldList);
   if (nextList.length > MAX_GRANTEES) return refusal("INVALID");
 
+  // Who this write says is on the row or off it, whoever a push left out (`pushBehind.js`): everybody where a list is
+  // given, those named where some are added, and only the built-in grants where an owner sets a whole `tier`, which
+  // keeps the people named.
+  const says = (grantee) => {
+    if (mode === "add") return asked.some((named) => keyOf(named) === keyOf(grantee));
+    return body.tier === undefined ? listChanges : actor.role === "owner" && (grantee.kind === "members" || grantee.kind === "accounts");
+  };
+  ctx.access.forgetLeftOut((entry) => entry.token === token && says(entry));
+
+  // Who this object last put on the row, where the set held says otherwise: the control plane is told of them too.
+  const nextRoles = new Map(nextList.map((grantee) => [keyOf(grantee), grantee.role]));
+  const differs = [...(ctx.lastList?.(token, row.kind) ?? new Map()).values()].filter((grantee) => says(grantee) && nextRoles.get(keyOf(grantee)) !== grantee.role);
+
   // Already so. A retry of a change still on its way to the mirror (a `MIRROR_PENDING` answer, retried) waits for it
   // like the change did, so a narrowing is never reported done before Convex has it.
-  if (nextBase === heldBase && sameList(heldList, nextList)) {
+  if (nextBase === heldBase && differs.length === 0 && sameList(heldList, nextList)) {
     return { answer: { ok: true, version: set.version }, change: null, narrows: WAIT_FOR_MIRROR && ctx.mirrorPending?.() === true };
   }
 
   const version = Math.max(ctx.now, set.version + 1);
-  ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: nextBase, grantees: withGranters(nextList, heldList, actor.userId) }, version);
+  const told = new Set(differs.map(keyOf));
+  // Somebody a push left otherwise than this object last said is given their grant again here, by this actor and now.
+  const written = withGranters(nextList, heldList.filter((grantee) => !told.has(keyOf(grantee))), actor.userId, ctx.now);
+  ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: nextBase, grantees: written }, version);
   keepRules(ctx, version);
   // Whether this may hide something from someone: anything but a base made `team` (or kept) with nobody's grant taken
   // or lowered. Every gateway read is judged by this object, which already has it. Whether the answer also waits for
@@ -228,15 +262,14 @@ export function writeAccess(ctx, body) {
   // What changed, as well as where it ended: the mirror applies the change onto Convex's row as Convex holds it, so a
   // list change Convex took that this object has not seen yet is kept, never overwritten by this object's older list.
   const heldRoles = new Map(heldList.map((grantee) => [keyOf(grantee), grantee.role]));
-  const nextKeys = new Set(nextList.map(keyOf));
-  const added = nextList.filter((grantee) => heldRoles.get(keyOf(grantee)) !== grantee.role);
-  const removed = heldList.filter((grantee) => !nextKeys.has(keyOf(grantee)));
+  const added = written.filter((grantee) => heldRoles.get(keyOf(grantee)) !== grantee.role || told.has(keyOf(grantee)));
+  const removed = [...heldList, ...differs.filter((grantee) => !heldRoles.has(keyOf(grantee)))].filter((grantee) => !nextRoles.has(keyOf(grantee)));
   const record = {
     rowId: row.id,
     baseChanged: nextBase !== heldBase,
     listChanged: added.length > 0 || removed.length > 0,
-    // Bare: the mirror's validator takes who and the role (`objectAccessMirror.ts` `accessGranteeValidator`).
-    added: added.map(bareGrantee),
+    // Each with who gave it and when, so Convex records the same (`objectAccessMirror.ts` `accessGranteeValidator`).
+    added,
     removed: removed.map(bareGrantee),
     noteId: row.noteId ?? null,
     path: row.path,

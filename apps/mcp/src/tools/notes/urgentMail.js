@@ -2,6 +2,7 @@ import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
 import { runnerOn, unboundOwner } from "../../botRunner/appRoute.js";
 import { runnerCard } from "../../botRunner/cards.js";
 import { unifiedInbox } from "../../botRunner/unified.js";
+import { computersOn } from "../../botRunner/machineRun.js";
 import { speakerOf } from "./botCards.js";
 import { MACHINE_RUN_CLIENT_ID } from "../machineRun.js";
 import { isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
@@ -10,14 +11,17 @@ import { isTexOwnClient } from "../../../../../packages/shared/src/texContract/t
 // path as the panel. Derive both identities and the path before making a note.
 export async function ownerWakeSender(store, session, args) {
   const request = args.mail;
-  if (!session || !runnerOn(store.env) || !unifiedInbox(store.env, session.workspaceSlug)) return null;
+  // A bot Context runs in its cloud (the unified fleet), or one on a lent computer (`runs_on: computer`).
+  const cloud = Boolean(session) && runnerOn(store.env) && unifiedInbox(store.env, session.workspaceSlug);
+  if (!session || (!cloud && !computersOn(store.env))) return null;
   if (request.kind !== "ask" || typeof request.to !== "string" || !/^[a-z0-9][a-z0-9-]{0,23}$/.test(request.to) || request.to === "everyone") return null;
   if (args.mailbox !== undefined || ["sender", "from", "human", "as", "urgentFrom", "join"].some((key) => request[key] !== undefined)) return null;
   const sender = speakerOf(store).toLowerCase();
   if (!/^@[a-z0-9][a-z0-9-]{0,63}$/.test(sender)) return null;
   // A card that could not be read makes this ordinary mail; it never fails the person's send.
   const card = await runnerCard(store, request.to).catch(() => null);
-  if (!card?.path?.endsWith("/about.md") || !botRunner.runsOnCloudflare(card.props)) return null;
+  const managed = (cloud && botRunner.runsOnCloudflare(card?.props)) || (computersOn(store.env) && botRunner.runsOnComputer(card?.props));
+  if (!card?.path?.endsWith("/about.md") || !managed) return null;
   const expected = card.path.slice(0, -"/about.md".length) + "/mail/" + sender.slice(1) + ".md";
   if (expected !== args.path || !(await unboundOwner(store, session, card))) return null;
   return sender;

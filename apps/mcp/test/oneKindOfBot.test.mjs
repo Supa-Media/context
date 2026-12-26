@@ -25,19 +25,33 @@ const { DEFAULT_ENGINE_CHOICE, engineLinesOf, isEngineChoice } = engineChoice;
 const card = (...lines) => noteProperties(["---", ...lines, "---", "# Worker"].join("\n"));
 const read = (...lines) => engineLinesOf(card(...lines), "bot");
 
-test("the flags are on for staff only, and nobody gets one by default", () => {
-  const mine = ["bots.engine-choice", "bots.own-computers", "bots.one-home", "bots.on-tex", "bots.work-list", "tex.no-group-lending"];
+test("what only bots see is on for everyone, and what a person texting Tex could notice is on for staff", () => {
+  const everyone = ["bots.grant-per-run", "bots.on-tex", "bots.one-home"];
+  for (const id of everyone.filter(flags.isFlagId)) assert.equal(flags.FLAGS[id].defaultOn, true, id);
+  const staff = ["bots.engine-choice", "bots.helpers-box", "bots.own-computers", "bots.turns-on-computers", "bots.work-list", "tex.no-group-lending"];
   // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
-  for (const id of mine.filter(flags.isFlagId)) {
+  for (const id of staff.filter(flags.isFlagId)) {
     assert.equal(flags.FLAGS[id].staff, true, id);
     assert.equal(flags.FLAGS[id].defaultOn, undefined, id);
     assert.equal(flags.FLAGS[id].longLived, undefined, id);
   }
 });
 
+test("a bot on our own models has its helpers on a computer only when its card names one", () => {
+  const helpers = (...lines) => read("system: tex", ...lines).helperComputer;
+  assert.deepEqual([helpers("harness: pi", "computer: any"), helpers("harness: pi", "computer: Mac_1")], ["any", "Mac_1"]);
+  // No line, a line that can't be read, and any other card: none, never "any".
+  for (const lines of [["harness: pi"], ["harness: pi", "computer:"], ["harness: pi", "computer: my mac!"], ["computer: any"], ["harness: codex", "runs_on: computer", "computer: any"], ["harness: pi", "runs_on: computer", "computer: any"], ["harness: pi", "computer: any", "only_my_computers: on"]]) {
+    assert.equal(helpers(...lines), null, lines.join(", "));
+  }
+  // The bot itself still runs on our models, on Tex.
+  assert.deepEqual(read("harness: pi", "computer: any").choice, { ...DEFAULT_ENGINE_CHOICE, source: "bot" });
+  assert.equal(engineLinesOf({ harness: "pi", computer: "any" }, "person").helperComputer, null);
+});
+
 test("a card's lines choose an engine, a place and a computer", () => {
   const chosen = (engine, place, computer = null, onlyMine = false) => ({ engine, place, computer, onlyMine, source: "bot" });
-  assert.deepEqual(read("system: tex", "harness: claude-code", "runs_on: cloudflare"), { system: "tex", onlyMine: false, choice: chosen("claude-code", "box"), problems: [] });
+  assert.deepEqual(read("system: tex", "harness: claude-code", "runs_on: cloudflare"), { system: "tex", onlyMine: false, choice: chosen("claude-code", "box"), problems: [], helperComputer: null });
   assert.deepEqual(read("harness: codex", "runs_on: computer").choice, chosen("codex", "computer", "any"));
   assert.deepEqual(read("harness: antigravity", "runs_on: computer", "computer: Mac_1", "only_my_computers: on").choice, chosen("antigravity", "computer", "Mac_1", true));
   assert.deepEqual(read("harness: pi").choice, chosen("pi", "worker"));
@@ -47,7 +61,7 @@ test("a card's lines choose an engine, a place and a computer", () => {
 
 test("missing or bad lines choose nothing, which is today's path", () => {
   for (const props of [null, undefined, "x", {}, card("harness: codex"), card("harness: codex", "runs_on: self-hosted")]) {
-    assert.deepEqual(engineLinesOf(props, "bot"), { system: "runner", onlyMine: false, choice: null, problems: [] });
+    assert.deepEqual(engineLinesOf(props, "bot"), { system: "runner", onlyMine: false, choice: null, problems: [], helperComputer: null });
   }
   const bad = (problems, ...lines) => {
     const { choice, problems: found } = read(...lines);
@@ -90,16 +104,18 @@ test("the new lines change nothing a card does today", () => {
     { runs_on: "cloudflare", harness: "pi" },
   ];
   for (const props of cards) {
-    const { system, onlyMyComputers, ...today } = botRunner.runSettings(props);
-    assert.deepEqual([system, onlyMyComputers], ["runner", false]);
-    const { system: moved, onlyMyComputers: mine, ...after } = botRunner.runSettings({ ...props, ...NEW });
-    assert.deepEqual([moved, mine], ["tex", true]);
+    // `computer` is read today too (context#1766): it names the computer, and changes nothing else.
+    const { system, onlyMyComputers, computer, ...today } = botRunner.runSettings(props);
+    assert.deepEqual([system, onlyMyComputers, computer], ["runner", false, "any"]);
+    const { system: moved, onlyMyComputers: mine, computer: named, ...after } = botRunner.runSettings({ ...props, ...NEW });
+    assert.deepEqual([moved, mine, named], ["tex", true, "Mac_1"]);
     assert.deepEqual(after, today);
     assert.equal(botRunner.runsOnCloudflare({ ...props, ...NEW }), botRunner.runsOnCloudflare(props));
     assert.deepEqual(botRunner.fallbacksOf({ ...props, ...NEW }).map((each) => [each.harness, each.model]), botRunner.fallbacksOf(props).map((each) => [each.harness, each.model]));
   }
-  // What these words meant before SUPA-367, still: no computer runs on this path, and pi never starts Claude in its place.
-  assert.equal(botRunner.runSettings({ runs_on: "computer" }).runsOn, "self-hosted");
+  // A computer is never our cloud (context#1766 gives it a path of its own), and pi never starts Claude in its place.
+  assert.equal(botRunner.runSettings({ runs_on: "computer" }).runsOn, "computer");
+  assert.equal(botRunner.runsOnCloudflare({ runs_on: "computer", harness: "claude-code" }), false);
   assert.equal(botRunner.runsOnCloudflare({ runs_on: "cloudflare", harness: "pi" }), false);
 });
 
@@ -149,7 +165,7 @@ test("a bot's store is an object of its own, never a person's, a chat's or a wor
   assert.deepEqual(seen, [["bot", "enam:bot:w1:b1", "bot:w1:b1"]]);
 });
 
-test("a bot's key is hidden plumbing, and no workspace's store opens it, its own included", async () => {
+test("a bot's key is hidden plumbing, and no store opens it, its own workspace's included", async () => {
   assert.deepEqual(texKeys.splitTexKey(BOT_KEY), { owner: "bot:w1:b1", key: `notes/${NOTE}.md` });
   assert.equal(texKeys.texKeyFor("bot:w1:b1", `notes/${NOTE}.md`), BOT_KEY);
   assert.equal(isPlumbing(BOT_KEY), true);
@@ -160,12 +176,20 @@ test("a bot's key is hidden plumbing, and no workspace's store opens it, its own
   const reached = [];
   const bucket = Object.fromEntries(["get", "head", "put", "delete", "list"].map((name) => [name, async () => (reached.push(name), null)]));
   const opened = [];
-  for (const workspaceId of ["w1", "w2"]) {
-    const store = withTexRouting(bucket, { workspaceId, homeChat: async () => true, texStore: (owner) => (opened.push(owner), bucket) });
-    for (const name of ["get", "head", "put", "delete"]) await assert.rejects(store[name](BOT_KEY, "x"), TexStoreUnavailable, `${workspaceId} ${name}`);
-    await assert.rejects(store.list({ prefix: "tex/bot:w1:b1/" }), TexStoreUnavailable, `${workspaceId} list`);
+  const over = (options) => withTexRouting(bucket, { homeChat: async () => true, texStore: (owner) => (opened.push(owner), { ...bucket, ledger: owner }), ...options });
+  // Its own workspace's, another workspace's store, a workspace whose id only begins the same, one with no id, and a group chat's own turn.
+  for (const options of [{ workspaceId: "w1" }, { workspaceId: "w2" }, { workspaceId: "w" }, { workspaceId: "w1:b1" }, { workspaceId: "" }, {}, { workspaceId: "w1", chats: ["c1"] }]) {
+    const store = over(options);
+    for (const name of ["get", "head", "put", "delete"]) await assert.rejects(store[name](BOT_KEY, "x"), TexStoreUnavailable, `${JSON.stringify(options)} ${name}`);
+    await assert.rejects(store.list({ prefix: "tex/bot:w1:b1/" }), TexStoreUnavailable, `${JSON.stringify(options)} list`);
+    if (options.workspaceId !== "w1" || options.chats) assert.notEqual(store.botLedger("b1"), "bot:w1:b1", `${JSON.stringify(options)} ledger`);
   }
-  assert.deepEqual([reached, opened], [[], []]);
+  for (const id of ["", "b1:c1", "../b1", "w1:b1", undefined]) assert.equal(over({ workspaceId: "w1" }).botLedger(id === undefined ? "b/1" : id), null, String(id));
+  assert.deepEqual([reached, opened.filter((owner) => owner.startsWith("bot:w1:"))], [[], []]);
+
+  // The one way in: its ledger, from its own workspace's store.
+  assert.equal(over({ workspaceId: "w1" }).botLedger("b1"), "bot:w1:b1");
+  assert.deepEqual([reached, opened.at(-1)], [[], "bot:w1:b1"]);
 });
 
 test("the store's outside door refuses a bot's owner, whatever the ticket says", async () => {
@@ -185,6 +209,10 @@ test("the work list keeps the ids, states and limits of the runner's threads", (
   const { steps } = applySteps({ steps: [], state: "working" }, ["set", "Read the brief", "Write the fix"]);
   const row = { id: "t-3", name: "Card lookup", task: "projects/card/about.md", state: "review", model: "claude-opus-5-6", startedAt: 5, lastProgressAt: 9, endedAt: 9, pr: "ada/repo#12", steps };
   assert.deepEqual(workList.threadOf(row), { ...row, engine: "", place: "", computer: null, session: "", reason: null });
+  const waiting = workList.threadOf({ ...row, state: "waiting", say: ` Which\none?${"x".repeat(1500)}`, options: ["Yes", "Yes", "", 4, "c".repeat(81), "d".repeat(80), "e", "f", "g"] });
+  assert.deepEqual([waiting.say.length, waiting.say.slice(0, 10), waiting.options], [workList.MAX_SAY, "Which one?", ["Yes", "d".repeat(workList.MAX_OPTION), "e", "f"]]);
+  const empty = workList.threadOf({ ...row, say: " ", options: ["Yes"] });
+  assert.deepEqual(["say" in empty, "options" in empty], [false, false], "nothing said, and answers only while it waits");
   const list = workList.workListOf({ threads: [row, { ...row, state: "done" }, { ...row, id: "3" }, { ...row, id: "t-4", state: "lost" }, null, { id: "t-5", state: "working", steps: Array(20).fill({ text: "a\nb", state: "todo" }) }] });
   assert.deepEqual(list.threads.map((each) => [each.id, each.state, each.steps.length]), [["t-3", "review", 2], ["t-5", "working", MAX_STEPS]]);
   assert.equal(list.threads[1].steps[0].text, "a b");

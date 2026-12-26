@@ -60,7 +60,6 @@ import {
 } from "./seat";
 import { mailNotesOf } from "./areaMail";
 import { BotsPage } from "./BotsPage";
-import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { BotLookupsScope, botLookups, type BotLookups } from "./botHealth";
@@ -72,6 +71,7 @@ import { useAreaRoutineTools } from "./useAreaRoutineTools";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
 import { noteAvatar, themedCardKey } from "../../../faces/botPictures";
 import { botIdentityFor, shownAgentName } from "../../../faces/botIdentity";
+import { useQueryWhileSignedIn } from "../../../useQueryWhileSignedIn";
 
 export type AreasPageView = "list" | "chart" | "bots";
 
@@ -116,6 +116,8 @@ export interface AreasViewProps {
   host?: FolderPageHost;
   /** On a bot's own folder page (`bots/<bot>/`), that bot's slug: the page is that bot. */
   bot?: string;
+  /** Whether every note of the folder has been read. */
+  complete?: boolean;
 }
 
 const NO_METRICS: ReadonlySet<string> = new Set();
@@ -126,7 +128,7 @@ export const DOUBLE_PRESS_MS = 400;
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 export function AreasView(props: AreasViewProps) {
-  const { folder, root, rootName, notes, view, compact, canEdit, faceOf: plainFace, label, isAgent, people, agents, addAgent, workspace: handle, chooseMany, onSelect, readBody, onPanel, listings, host, bot } = props;
+  const { folder, root, rootName, notes, view, compact, canEdit, faceOf: plainFace, label, isAgent, people, agents, addAgent, workspace: handle, chooseMany, onSelect, readBody, onPanel, listings, host, bot, complete = false } = props;
   const tree = useMemo(() => areaTree(folder, root, notes), [folder, root, notes]);
   // The bots folder's page draws bots, never an area's reading or projects: it reads none of them.
   const onBots = view === "bots";
@@ -436,6 +438,8 @@ export function AreasView(props: AreasViewProps) {
           {...(handle === undefined ? {} : { workspace: handle })}
           {...(hooks === undefined ? {} : { hooks })}
           routineState={routineState}
+          complete={complete}
+          {...(host?.botsOnTex === undefined ? {} : { onTex: host.botsOnTex })}
           {...(host?.seat === undefined ? {} : { seat: host.seat })}
           {...(host?.botRun === undefined ? {} : { run: host.botRun })}
           {...(canEdit && host?.source.storePicture !== undefined ? { storePicture: host.source.storePicture } : {})}
@@ -558,7 +562,7 @@ function panelSlot() {
 
 /** Reads the workspace's saved webhooks and hands them up; drawn only where the page names its workspace. */
 function HookRows({ workspaceId, onRows }: { workspaceId: string; onRows: (rows: readonly HookRow[] | undefined) => void }) {
-  const rows = useQuery(api.functions.botHooks.botHookList, { workspaceId: workspaceId as Id<"workspaces"> });
+  const rows = useQueryWhileSignedIn(api.functions.botHooks.botHookList, { workspaceId: workspaceId as Id<"workspaces"> });
   // Handed up only when what they say changes: a new array with the same rows would draw the page again for nothing.
   const said = rows === undefined ? "" : JSON.stringify(rows);
   // eslint-disable-next-line react-hooks/exhaustive-deps

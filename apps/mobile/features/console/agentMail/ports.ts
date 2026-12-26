@@ -8,6 +8,7 @@ import type { BotRunRowsProps } from "../files/folderPage/areas/BotRunRows";
 import type { Helper } from "../files/folderPage/areas/botHelpers";
 import type { RunNow } from "../files/folderPage/areas/runSetup";
 import type { StatusTone } from "../../design/components/StatusWords";
+import type { SpeechPort } from "../../voice/phone/speech";
 import type { FilesPort } from "./data/attachments";
 import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } from "./data/types";
 import type { AddressPort } from "./data/useMailAddress";
@@ -40,7 +41,8 @@ export interface BotFile {
 
 /** One bot's settings, as the panel draws them. */
 export interface BotView {
-  status: { tone: StatusTone; words: string; more?: string } | null;
+  /** `first`: said before what its chat says it is doing (which computer it is on, or waits for). */
+  status: { tone: StatusTone; words: string; more?: string; first?: true } | null;
   /** What is wrong and its fix, in place of the status, where the panel can fix it. */
   trouble?: ReactNode;
   /** Its mail waits until it is resumed. */
@@ -54,6 +56,10 @@ export interface BotView {
   onPause?: () => Promise<string | null>;
   /** The sessions it started for deep work, each with a thread of its own. */
   helpers?: readonly Helper[];
+  /** What a bot on Tex's system is working on, with its own heading (`areas/TexBotView.tsx`). */
+  work?: ReactNode;
+  /** How that bot runs, in place of Settings and Limits. */
+  settings?: ReactNode;
   /** The position's files, then the bot's own. */
   files: { of: string; what: "the position" | "the bot"; rows: BotFile[] }[];
   /** How it runs, in the Bots page's own rows; absent for a bot that runs outside Context. */
@@ -79,6 +85,8 @@ export interface MailPorts {
   outbox: OutboxPort | null;
   /** Where the files a message carries are kept, or absent where this page can keep none. */
   files?: FilesPort | null;
+  /** How the phone app turns speech into words, or absent where it can't, or a browser does its own. */
+  speech?: SpeechPort | null;
   /** The key of the chat between the reader and someone. */
   chatWith: (id: string) => string;
   /** Who a chat is with: everyone in it but the reader. */
@@ -90,6 +98,10 @@ export interface MailPorts {
   links?: NoteLinks;
   /** Opens a page in the note's place, leaving mail. */
   openFull: (page: { path: string; href?: string }) => void;
+  /** Where a bot is added, or absent where the reader may not. */
+  addBot?: () => void;
+  /** Where people are invited, or absent where the reader may not. */
+  invite?: () => void;
   /** A hook: one bot's settings. Undefined while they are read, null where there are none to show. */
   useBot: (party: MailParty | null) => BotView | null | undefined;
   /** Tex's chat, or null where this workspace has none. */

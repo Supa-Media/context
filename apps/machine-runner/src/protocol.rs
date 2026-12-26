@@ -31,6 +31,10 @@ pub fn pair_signing_text(pairing_id: &str) -> String {
 pub enum Tool {
     Claude,
     Codex,
+    /// Named for the engine choice both sides share; no runner starts it yet.
+    Antigravity,
+    /// Our own models, whose key goes to no computer: always refused here.
+    Pi,
 }
 
 impl Tool {
@@ -38,6 +42,8 @@ impl Tool {
         match self {
             Tool::Claude => "claude",
             Tool::Codex => "codex",
+            Tool::Antigravity => "antigravity",
+            Tool::Pi => "pi",
         }
     }
 }
@@ -72,6 +78,41 @@ pub enum RefusalCode {
     Rule,
     UnknownRun,
     BadMessage,
+    /// The owner said "when I'm away" and the computer is being used, or is on battery.
+    #[serde(rename = "inUse")]
+    InUse,
+}
+
+/// When work the owner did not ask for themselves may start on this computer
+/// (`Rules.when`). Absent means `always`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    Never,
+    Away,
+    Always,
+}
+
+impl When {
+    pub fn name(self) -> &'static str {
+        match self {
+            When::Never => "never",
+            When::Away => "away",
+            When::Always => "always",
+        }
+    }
+}
+
+/// What an assignment is (`Assign.kind`): a part of one of Tex's jobs, a run
+/// of one of the workspace's bots, one attempt at a message of the owner's own
+/// chat, or one run of an orchestrator's helper. Absent means `job`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssignKind {
+    Job,
+    Bot,
+    Turn,
+    Helper,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +170,33 @@ pub struct MachineFacts {
     /// This runner takes an assignment's `settings`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_settings: Option<bool>,
+    /// This runner enforces `Rules.when`, so the gateway may send `away`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when_rule: Option<bool>,
+    /// This runner takes an assignment's `kind`, so it can run a bot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot_runs: Option<bool>,
+    /// This runner takes a `turn` (`Assign.kind`) and its `system`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_runs: Option<bool>,
+    /// This runner takes a `helper` (`Assign.kind`), its `forBot` and its `system`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helper_runs: Option<bool>,
+    /// This runner answers a message that carries `ack` with `delivered`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_acks: Option<bool>,
+    /// This runner answers `checkRun` with `runState`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_checks: Option<bool>,
+    /// This runner takes an assignment's `logins`: it has a forwarder that never holds one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_forwarder: Option<bool>,
+    /// This runner keeps each run to its `memory_mb` and works out its own room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sized_runs: Option<bool>,
+    /// This runner puts a run's `environment` in its box, and holds the run to its network rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environments: Option<bool>,
 }
 
 /// How a run's tool runs, from the gateway's production note, so it changes
@@ -200,6 +268,15 @@ pub struct Rules {
     pub computer_use: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trusted_repos: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<When>,
+}
+
+impl Rules {
+    /// The `when` rule in effect: absent reads as `always`.
+    pub fn when(&self) -> When {
+        self.when.unwrap_or(When::Always)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,6 +318,102 @@ pub struct Assign {
     pub network: bool,
     pub helpers: bool,
     pub computer_use: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<AssignKind>,
+    /// Only on a helper: the work is a workspace bot's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_bot: Option<bool>,
+    /// The most memory the run may use. Without it, it is run as heavy work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
+    /// Only on a turn or a helper: the whole system prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
+    /// The environment's logins this run may use, through its forwarder (`forwarder.rs`). Never a login itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logins: Option<Logins>,
+    /// What to put in the run's box (`boxes/environment.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<RunEnvironment>,
+}
+
+/// What a bot's environment asks for: only for a run in a box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunEnvironment {
+    pub network: NetworkRule,
+    /// The websites `allowlist` lets through, each a name or `*.` and a name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub setup: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<Variable>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NetworkRule {
+    None,
+    Allowlist,
+    Full,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Variable {
+    pub name: String,
+    pub value: String,
+}
+
+impl RunEnvironment {
+    /// The only websites the run may reach besides its logins' and Context; None is all of them.
+    pub fn only(&self) -> Option<Vec<String>> {
+        match self.network {
+            NetworkRule::Full => None,
+            NetworkRule::Allowlist => Some(self.hosts.clone()),
+            NetworkRule::None => Some(vec![]),
+        }
+    }
+}
+
+/// Which of the environment's logins a run may use, and where Context adds them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Logins {
+    pub url: String,
+    /// The websites whose requests go to Context.
+    pub hosts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude: Option<LoginKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex: Option<LoginKind>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LoginKind {
+    SignIn,
+    Key,
+}
+
+impl Assign {
+    /// A workspace bot's work, its helpers' too: everything that holds a bot's
+    /// run (`rules::check`, `confine::needed`) asks this.
+    pub fn is_bot(&self) -> bool {
+        match self.kind {
+            Some(AssignKind::Bot) => true,
+            Some(AssignKind::Helper) => self.for_bot == Some(true),
+            _ => false,
+        }
+    }
+
+    /// A run an orchestrator in the cloud drives: a turn or a helper.
+    pub fn is_node(&self) -> bool {
+        matches!(self.kind, Some(AssignKind::Turn | AssignKind::Helper))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -257,6 +430,9 @@ pub struct Deliver {
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<u64>,
+    /// Answer with `delivered`, and take the id once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack: Option<bool>,
 }
 
 /// Mail for the machine itself, not one run: a session on it joined a note's
@@ -285,6 +461,8 @@ pub struct Interrupt {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -302,6 +480,57 @@ pub enum CancelReason {
 pub struct Cancel {
     pub run_id: String,
     pub reason: CancelReason,
+}
+
+/// Asks how one run is, of the runner itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CheckRun {
+    pub run_id: String,
+    pub ask_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunPhase {
+    /// Its loop answered just now.
+    Running,
+    /// Over; its result is sent again.
+    Ended,
+    /// This runner holds no such run.
+    Unknown,
+}
+
+/// The answer to `checkRun`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunState {
+    pub ask_id: String,
+    pub run_id: String,
+    pub state: RunPhase,
+    /// How long the tool has said nothing, while running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeliveredState {
+    /// In the tool's session, which does not say the model has read it.
+    Written,
+    /// Held until the tool's turn, or the step it interrupts, ends.
+    Queued,
+    /// The run ended first; nobody will read it.
+    Gone,
+}
+
+/// What became of a message that asked for an `ack`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Delivered {
+    pub run_id: String,
+    pub message_id: String,
+    pub state: DeliveredState,
 }
 
 /// The owner signs a coding tool in from the app: without a code, start the
@@ -444,6 +673,7 @@ pub enum ServerMsg {
     Mail(Mail),
     Interrupt(Interrupt),
     Cancel(Cancel),
+    CheckRun(CheckRun),
     SignIn(SignIn),
     Install(Install),
     Goodbye(Goodbye),
@@ -546,6 +776,8 @@ pub struct Usage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<TokenUsage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_limited: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_resets_at: Option<u64>,
@@ -571,6 +803,20 @@ pub struct RunResult {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
+    /// A turn's or a helper's steps that came back marked as failed, the newest 200.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_steps: Option<Vec<u64>>,
+    /// Each tool and action whose every call failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_calls: Option<Vec<CallName>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CallName {
+    pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -611,6 +857,8 @@ pub enum RunnerMsg {
     Status(Status),
     SignInState(SignInState),
     InstallState(InstallState),
+    Delivered(Delivered),
+    RunState(RunState),
 }
 
 // Pairing, over HTTPS.
@@ -621,6 +869,10 @@ pub struct PairStart {
     pub public_key: String,
     pub name: String,
     pub facts: MachineFacts,
+    /// Only the system service's own pairing says it (`guard::install`). Without it Context sends this computer no bot's
+    /// run, turn or helper and no login.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -702,6 +954,40 @@ mod tests {
             pair_signing_text("pair_1"),
             "context-machine-pair:v1:pair_1"
         );
+    }
+
+    /// The names `docs/decisions/app-and-console/computers.md` fixes, exactly.
+    #[test]
+    fn the_computers_contract_names() {
+        let r: Rules = serde_json::from_value(serde_json::json!({
+            "folders": [], "tools": [], "limits": Limits::default(), "computerUse": false, "when": "away"
+        }))
+        .unwrap();
+        assert_eq!(r.when, Some(When::Away));
+        assert_eq!(serde_json::to_value(&r).unwrap()["when"], "away");
+        for (word, when) in [("never", When::Never), ("always", When::Always)] {
+            assert_eq!(serde_json::from_value::<When>(word.into()).unwrap(), when);
+        }
+        assert!(serde_json::from_value::<When>("sometimes".into()).is_err());
+        // Absent stays absent on the wire and reads as always.
+        let plain = Rules::default();
+        assert_eq!(plain.when(), When::Always);
+        assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
+
+        assert_eq!(
+            serde_json::to_value(RefusalCode::InUse).unwrap(),
+            "inUse",
+            "the refusal code is camelCase, unlike the older ones"
+        );
+        assert_eq!(
+            serde_json::to_value(AssignKind::Bot).unwrap(),
+            serde_json::json!("bot")
+        );
+        assert_eq!(
+            serde_json::from_value::<AssignKind>("job".into()).unwrap(),
+            AssignKind::Job
+        );
+        assert!(serde_json::from_value::<AssignKind>("shell".into()).is_err());
     }
 
     #[test]

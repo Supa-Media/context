@@ -13,18 +13,20 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { makeSigningKey } from "@context/shared/src/botHooks.cjs";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Button } from "../../../../design/components/Button";
+import { SolidButton } from "../../../../design/components/SolidButton";
 import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
 import { Text } from "../../../../design/components/Text";
 import { fonts, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { useQueryWhileSignedIn } from "../../../useQueryWhileSignedIn";
 
 /** One saved webhook as the list answers it: never the address or a secret. */
 export interface HookRow {
@@ -197,7 +199,7 @@ export function BotHookView({
             testID="area-panel-hook-header"
           />
           <Text variant="treeMeta" style={styles.muted}>Saved sealed. Nobody can read it back, you included.</Text>
-          <Button label={row === null ? "Save webhook" : "Replace webhook"} kind="primary" size="sm" onPress={() => void onSave()} disabled={busy || address.trim() === ""} testID="area-panel-hook-save" />
+          <SolidButton label={row === null ? "Save webhook" : "Replace webhook"} size="sm" onPress={() => void onSave()} disabled={busy || address.trim() === ""} testID="area-panel-hook-save" />
         </View>
       ) : null}
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
@@ -225,7 +227,7 @@ export function BotHookView({
 /** The webhook of one bot in one workspace, read and saved through the account server. */
 export function BotHookFields({ workspaceId, bot, label = bot, canEdit, extra, compact = false }: { workspaceId: string; bot: string; label?: string; canEdit: boolean; extra?: React.ReactNode; compact?: boolean }) {
   const id = workspaceId as Id<"workspaces">;
-  const rows = useQuery(api.functions.botHooks.botHookList, { workspaceId: id });
+  const rows = useQueryWhileSignedIn(api.functions.botHooks.botHookList, { workspaceId: id });
   const setHook = useAction(api.functions.botHooks.setBotHook);
   const testHook = useAction(api.functions.botHooks.testBotHook);
   const removeHook = useMutation(api.functions.botHooks.removeBotHook);

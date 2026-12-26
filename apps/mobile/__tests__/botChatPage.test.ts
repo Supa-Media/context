@@ -19,6 +19,7 @@ import { act, createElement, useState, type ReactNode } from "react";
 import { parseMail } from "@context/shared/src/mail.cjs";
 import { BotsPage, type BotsPageProps } from "../features/console/files/folderPage/areas/BotsPage";
 import { botStatusNow } from "../features/console/files/folderPage/areas/botHealth";
+import { BotsOnTexPreview } from "../features/console/files/folderPage/areas/botsOnTex";
 import { CARD, fakeIO, notesWith, page, render, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 
@@ -220,5 +221,39 @@ describe("the side panel on a computer (Dev, 2026-12-24: \"why are we not showin
     expect(botStatusNow(undefined, "running")).toEqual({ word: "Working", tone: "track" });
     expect(botStatusNow(undefined, "paused")).toEqual({ word: "Paused", tone: "waiting" });
     expect(botStatusNow(undefined, "idle")).toBeNull();
+  });
+});
+
+/** SUPA-367: its panel said "Answers on Ada's Mac" while its chat said "Not set up" and offered to set it up. */
+describe("the chat with a bot on Tex's system", () => {
+  const TEX = { ...CARD, system: "tex", harness: "claude-code", runs_on: "computer", computer: "any" };
+  const open = async (props: Record<string, string>, on = true, computers: { id: string; name: string; state: "online" | "offline"; mine: boolean }[] = []) => {
+    const { io } = withMail({});
+    const lone = { ...props };
+    delete (lone as { reach?: string }).reach;
+    const element = createElement(BotsOnTexPreview.Provider, { value: on, children: createElement(BotsPage, { root: "areas", notes: notesWith(lone), compact: true, canEdit: true, me: "@nora", faceOf: () => ({ kind: "person" as const, name: "Nora" }), label: (owner: string) => owner, chooseMany: async () => null, open: () => undefined, run: { ...io, computers: async () => computers }, create: async () => undefined } as unknown as BotsPageProps) });
+    const container = await render(element);
+    await press(one("areas-bot-Steve Jobs", container));
+    await settle();
+  };
+
+  test("says what its panel says, and can be written to", async () => {
+    await open(TEX);
+    expect(strip(one("bot-chat-status").textContent)).toBe("Answers on any of your computers");
+    expect(all("bot-chat-setup")).toHaveLength(0);
+    await press(one("bot-chat-header"));
+    await settle();
+    expect(strip(one("agent-mail-bot-status").textContent)).toBe("StatusAnswers on any of your computers");
+  });
+
+  test("promises nothing right away while it is paused or may only use a computer that is off", async () => {
+    await open({ ...TEX, paused: "true" });
+    expect(strip(one("bot-chat-status").textContent)).toBe("Paused");
+    expect(document.body.textContent).not.toContain("right away");
+  });
+
+  test("without the flag its chat is today's", async () => {
+    await open(TEX, false);
+    expect(document.body.textContent).not.toContain("Answers on");
   });
 });

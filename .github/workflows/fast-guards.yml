@@ -1,21 +1,15 @@
 name: Fast repository guards
 
+# The one list of fast guards. `pnpm check` runs every `run:` step here, on a
+# builder's machine and in merge-check.yml, which is the one check a pull request
+# waits for; full-checks.yml calls this file on main after merges
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
+#
+# Precheck runs only the `run:` bodies, so a step's `if:` and `env:` do not reach
+# it. A name a step here reads from `env:` must also be set in merge-check.yml's
+# precheck step; `node scripts/precheck.mjs --self-test` fails when one is not.
 on:
-  pull_request:
-    # Not `edited`. A description edit re-ran every guard and cancelled an
-    # in-progress run. pr-description.yml re-runs this workflow only when the
-    # owner's skip line changed, and the steps below read the live description
-    # so that re-run sees the new line. Any other line the guards read is read
-    # on the next push, and on that re-run.
-    # labeled/unlabeled: the project-link check lets a trivial or hotfix label through.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
-  # The merge queue asks for the required checks on its trial commit. The
-  # guards that grade a diff or read the description grade the merge group's
-  # diff and the description of the pull request it was built for.
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
@@ -24,13 +18,6 @@ permissions:
   # this branch's earlier refusals (the annotations of its failed runs).
   actions: read
   checks: read
-
-# A newer push to a pull request supersedes the run for the older commit, so
-# that run is cancelled rather than holding runners (a free account gets 20
-# at once). Pushes to main are each kept: the group is the commit there.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   guards:
@@ -102,6 +89,9 @@ jobs:
           node scripts/check-workflow-triggers.mjs
           node scripts/pr-description.mjs --self-test
           node scripts/merge-group.mjs --self-test
+          node scripts/check-hold-label.mjs --self-test
+          # An old run that finishes after an edit or a new label can't let a merge through.
+          node scripts/check-pr-unchanged.mjs --self-test
           node scripts/check-workflow-interpolation.mjs --self-test
           node scripts/tex-preview-ref.mjs --self-test
           node scripts/check-workflow-interpolation.mjs
@@ -118,8 +108,6 @@ jobs:
           node scripts/check-convex-run-stderr.mjs --self-test
           node scripts/check-convex-run-stderr.mjs
           node scripts/tex-tool-catalog.mjs
-          node scripts/tex-contract.mjs --self-test
-          node scripts/tex-contract.mjs
           node scripts/check-public-values.mjs --self-test
           node scripts/check-public-values.mjs
 
@@ -251,6 +239,9 @@ jobs:
           node --test scripts/staging-sign-in-alerts-live.test.mjs
           node --test scripts/staging-about-you-live.test.mjs
           node --test scripts/first-five-live.test.mjs
+          node --test scripts/day-two-live.test.mjs
+          # Deletes made-up people on one preview: who it refuses, that it only reads Cloudflare, that its log is counts.
+          node --test scripts/preview-people-cleanup.test.mjs
           # What a manual job prints into its own public log is the same rule:
           # the image probe repeats a provider's prose, and prose quotes ids.
           node --test scripts/image-model-probe.test.mjs
@@ -263,6 +254,9 @@ jobs:
           # The reach-based test selection precheck runs before a push (scripts/precheck-tests.mjs), proved on a
           # throwaway repository: a break in a reached file fails, and an unrelated change runs nothing.
           node --test scripts/precheck-tests.test.mjs
+          # What stops a deploy after a merge, and what merges: a break here would only show on main, where nothing
+          # would stop it.
+          node --test scripts/full-checks.test.mjs scripts/promote-production.test.mjs scripts/production-release.test.mjs scripts/auto-merge-sweep.test.mjs scripts/revert-red-main.test.mjs
           node --test scripts/cloudflare-retry.test.mjs
           node --test scripts/apple-alert-key.test.mjs
           node scripts/check-secrets-allowlist.mjs
@@ -295,6 +289,7 @@ jobs:
       - name: Tex contract parity
         run: |
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tex-contract/parity.test.mjs
+          node --test scripts/tex-contract/version.test.mjs
           node --experimental-strip-types --disable-warning=ExperimentalWarning --test scripts/tex-contract/githubOidc.test.mjs
 
       # Every pull request says what it follows up, so the follow-up fix rate can be counted (docs/decisions/observability/follow-up-rate.md, Dev2 2026-11-27),
@@ -354,10 +349,17 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           TEX_PR_BODY: ${{ github.event.pull_request.body }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ -f "$RUNNER_TEMP/pr-body" ]; then TEX_PR_BODY="$(cat "$RUNNER_TEMP/pr-body")"; export TEX_PR_BODY; fi
           if [ -n "${BASE_SHA:-}" ]; then
             git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          # The event's base can be older than the main in this test merge, and then main's own workflows read as this
+          # pull request's. The merge's first parent is the base it was really tested on, as in the step above.
+          if [ -n "${PR_HEAD:-}" ]; then
+            test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
+            export BASE_SHA="$(git rev-parse HEAD^1)"
           fi
           node scripts/check-workflow-step-tests.mjs --self-test
           node scripts/check-workflow-step-tests.mjs

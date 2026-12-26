@@ -17,11 +17,12 @@ import { createPortal } from "react-dom";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { pointerType, radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../../../design/theme";
 import { CHOICE_BLUR_MS } from "./CellEditor";
 import { addOption, chosenOf, draftOf, optionFor, pickerList } from "./multiSelect";
 import { useFieldFont } from "../../../design/fieldFont";
 import { OptionChip, type MultiSelectEditorProps } from "./multiSelectParts";
+import { isComposing } from "../../../engine/composing";
 
 const PANEL_MIN = 300;
 const LIST_MAX = 248;
@@ -95,6 +96,7 @@ export function MultiSelectPanel({ label, draft, options, anchor, initialTyped =
 
   const rowCount = list.rows.length + (list.create === null ? 0 : 1);
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isComposing(event)) return;
     const k = event.key;
     if (k === "ArrowDown" || k === "ArrowUp") {
       event.preventDefault();
@@ -223,16 +225,16 @@ export function MultiSelectPanel({ label, draft, options, anchor, initialTyped =
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
     panel: {
       position: "fixed" as "absolute",
       zIndex: 1000,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.xl,
-      backgroundColor: colors.ground,
-      boxShadow: "0 24px 60px -18px rgba(0,0,0,.45)",
+      // Square along the top, where it lies on the cell: round there, the cell's own edge showed behind it.
+      borderBottomLeftRadius: radii.popup,
+      borderBottomRightRadius: radii.popup,
+      backgroundColor: colors.menuSurface,
+      boxShadow: shadows.popup,
       overflow: "hidden",
     } as object,
     top: {
@@ -243,9 +245,7 @@ const makeStyles = (colors: Colors) =>
       minHeight: 34,
       padding: 4,
       paddingLeft: space.x1,
-      borderWidth: 2,
-      borderTopLeftRadius: radii.xl,
-      borderTopRightRadius: radii.xl,
+      borderWidth: 1,
     },
     remove: { width: 16, height: 16, alignItems: "center", justifyContent: "center", marginRight: -4 },
     field: {
@@ -260,8 +260,8 @@ const makeStyles = (colors: Colors) =>
       outlineStyle: "none",
     } as object,
     list: { maxHeight: LIST_MAX, padding: space.x1 },
-    row: { height: 30, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x1, borderRadius: radii.sm },
-    rowOn: { backgroundColor: colors.surface3 },
+    row: { height: 30, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x1, borderRadius: radii.control },
+    rowOn: { backgroundColor: colors.line },
     muted: { color: colors.muted },
     enter: { marginLeft: "auto" },
   });

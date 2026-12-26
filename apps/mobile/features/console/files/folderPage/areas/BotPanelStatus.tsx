@@ -10,13 +10,14 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
-import { Button } from "../../../../design/components/Button";
+import { StandingButton } from "../../../../design/components/SolidButton";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { appKey, appOf, reachOf, relays } from "@context/shared/src/botApps.cjs";
 import { agoLabel, timeLabel } from "../../mail/model";
+import { placeStatus } from "./botComputers";
 import { botStatusNow, healthWordsTone, type BotHealth } from "./botHealth";
 import type { Bot } from "./bots";
 import { RowText, useRowLink, useRowVariant } from "./RowText";
@@ -43,6 +44,8 @@ export interface BotPanelStatusProps {
   showSetup: () => void;
   /** Opens the Setup tab with its numbered steps (Set it up again, Show it); Setup alone where absent. */
   showSteps?: () => void;
+  /** Opens the Logins row, for a bot that waits for its person's approval; absent for anybody else. */
+  onLogins?: () => void;
   /** When its saved webhook last took a call, for a short reason; null for none. */
   lastCallAt?: number | null;
   /**
@@ -52,7 +55,7 @@ export interface BotPanelStatusProps {
   managedCard?: boolean;
 }
 
-export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup }: BotPanelStatusProps) {
+export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup, onLogins }: BotPanelStatusProps) {
   const styles = useThemedStyles(makeStyles);
   const [copied, setCopied] = useState<string | null>(null);
   const variant = useRowVariant();
@@ -66,6 +69,8 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   }
   if (live !== null) {
     const paused = live.run.state === "paused";
+    // On a computer: that it waits for one and why (amber, it may need its person), or the one its run is on.
+    const where = paused || !live.run.health.ok ? null : placeStatus(live.place, live.run.state === "running");
     const now = botStatusNow(health, live.run.state) ?? { word: "Online", tone: "ok" as const };
     const last = live.run.lastRunAt === null ? `${live.run.runsToday} ${live.run.runsToday === 1 ? "run" : "runs"} today` : `last run ${agoLabel(new Date(live.run.lastRunAt).toISOString())}`;
     return (
@@ -79,7 +84,18 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
           </RowText>
         ) : null}
         <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} />
-        {paused || !live.run.health.ok ? null : (
+        {where === null ? null : (
+          <View testID="bot-panel-status">
+            <StatusWords tone={where.tone} variant={variant} testID="bot-panel-place">
+              {where.words}
+            </StatusWords>
+            {where.more === undefined ? null : (
+              <RowText style={styles.muted} testID="bot-panel-place-why">{`${where.more}.`}</RowText>
+            )}
+            {live.place?.waiting?.reason !== "loginApproval" || onLogins === undefined ? null : <TextLink style={link} label="Review and approve" onPress={onLogins} testID="bot-panel-approve-logins" />}
+          </View>
+        )}
+        {paused || !live.run.health.ok || where !== null ? null : (
           // A bad health says why (mail it missed, a routine unanswered); a good one, when it last ran.
           <StatusWords tone={now.tone} variant={variant} testID="bot-panel-status">
             {`${now.word}, ${health?.bad === true && live.run.state !== "running" ? shortWhy(health, null) : last}`}
@@ -132,11 +148,11 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
         <RowText style={styles.muted}>{`${bot.whose || "Its person"} sets it up.`}</RowText>
       ) : poke ? (
         <View style={styles.actions}>
-          <Button label="Add Poke key" kind="primary" size={variant === "treeTouch" ? "lg" : "sm"} onPress={showSetup} testID="bot-panel-add-key" />
+          <StandingButton label="Add Poke key" size={variant === "treeTouch" ? "lg" : "sm"} onPress={showSetup} testID="bot-panel-add-key" />
         </View>
       ) : (
         <View style={styles.actions}>
-          <Button label={copied ?? "Copy setup prompt"} kind="primary" size={variant === "treeTouch" ? "lg" : "sm"} onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="bot-panel-copy-prompt" />
+          <StandingButton label={copied ?? "Copy setup prompt"} size={variant === "treeTouch" ? "lg" : "sm"} onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="bot-panel-copy-prompt" />
           <TextLink style={link} label="Show it" onPress={showSteps} testID="bot-panel-show-steps" />
         </View>
       )}

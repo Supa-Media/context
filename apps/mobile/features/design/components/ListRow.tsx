@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { pointerType, radii, space, touchType } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
+import { useTurnedOn } from "../useEased";
 import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons/names";
@@ -22,6 +23,8 @@ const REACH = 12;
 const GAP = 14;
 /** A person's or a workspace's round picture at the start of a row. */
 export const ROW_FACE = 26;
+/** Where a row with a face or an icon starts its words, for a line of the list that is not a row. */
+export const ROW_WORDS = ROW_FACE + GAP;
 /** An icon's column is a face's, so the names in a list line up whichever a row has. */
 const ROW_ICON = ROW_FACE;
 
@@ -35,14 +38,18 @@ export interface ListRowProps {
   /** The round picture, `ROW_FACE` across. A row has a face, an icon, or neither. */
   face?: ReactNode;
   icon?: IconName;
-  /** On the right: a time, a count, a status, or one button. */
+  /** On the right: a time, a count or a status. Never a button: it would sit inside the row's press. */
   side?: ReactNode;
+  /** A button of the row's own ("Restore"), after `side`. It sits beside the row's press, so each has its own click, focus and name. */
+  button?: ReactNode;
   /** Not seen yet: the name in bold. */
   fresh?: boolean;
   /** The row that is open or chosen: the highlighter behind its name. */
   picked?: boolean;
   /** A row that opens in place: whether it is open. Draws the arrow at its end. */
   expanded?: boolean;
+  /** A name, never a title: one line with an ellipsis (UI guide section 7, Long words). Two lines when absent. */
+  oneLine?: boolean;
   /** Greyed: kept, and does nothing now. */
   idle?: boolean;
   onPress?: () => void;
@@ -58,21 +65,23 @@ export interface ListRowProps {
  * two rows starts at the words. Rows go in a `ListGroup`, which hides the first
  * one's line. A list somebody sorts by its columns is a `Table`.
  */
-export function ListRow({ title, sub, face, icon, side, fresh = false, picked = false, expanded, idle = false, onPress, label, role = "button", testID }: ListRowProps) {
+export function ListRow({ title, sub, face, icon, side, button, fresh = false, picked = false, expanded, oneLine = false, idle = false, onPress, label, role = "button", testID }: ListRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const touch = densityFor(useWindowDimensions().width) === "compact";
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const start = face !== undefined ? ROW_FACE + GAP : icon !== undefined ? ROW_ICON + GAP : 0;
+  const start = face !== undefined || icon !== undefined ? ROW_WORDS : 0;
+  const justPicked = useTurnedOn(picked);
   const name = (
-    <Text numberOfLines={2} style={[styles.name, touch && styles.nameTouch, fresh && styles.fresh, picked && styles.picked]}>
+    <Text numberOfLines={oneLine ? 1 : 2} style={[styles.name, touch && styles.nameTouch, fresh && styles.fresh, picked && styles.picked]}>
       {title}
     </Text>
   );
+  const line = <View style={[styles.line, { left: REACH + start }]} pointerEvents="none" />;
   const body = (
     <StatusSizeContext.Provider value={FACT}>
-      <View style={[styles.line, { left: REACH + start }]} pointerEvents="none" />
+      {button === undefined ? line : null}
       {face !== undefined ? (
         <View style={styles.face} aria-hidden>
           {face}
@@ -84,7 +93,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       ) : null}
       <View style={[styles.words, idle && styles.idle]}>
         {picked ? (
-          <SketchBox look="pick" color={colors.pickWash} seed={`list:${title}`} style={styles.pick}>
+          <SketchBox look="pick" color={colors.pickWash} seed={`list:${title}`} arrives={justPicked} style={[styles.pick, oneLine && styles.pickFits]}>
             {name}
           </SketchBox>
         ) : (
@@ -97,15 +106,12 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
     </StatusSizeContext.Provider>
   );
   const short = sub === undefined || sub === null;
-  const shape = [styles.row, touch && styles.rowTouch, short && (touch ? styles.shortTouch : styles.short)];
-  if (onPress === undefined) {
-    return (
-      <View style={shape} testID={testID}>
-        {body}
-      </View>
-    );
-  }
-  return (
+  const shape = [styles.row, touch && styles.rowTouch, short && (touch ? styles.shortTouch : styles.short), button !== undefined && styles.beside];
+  const row = onPress === undefined ? (
+    <View style={shape} testID={testID}>
+      {body}
+    </View>
+  ) : (
     <Pressable
       role={role}
       accessibilityLabel={label ?? [title, wordsOf(sub), wordsOf(side)].filter((each) => each !== "").join(", ")}
@@ -116,12 +122,22 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={({ pressed }) => [shape, hovered && !touch && styles.hover, pressed && styles.pressed]}
+      style={({ pressed }) => [shape, hovered && !touch && button === undefined && styles.hover, pressed && styles.pressed]}
       testID={testID}
     >
       {body}
-      <FocusRing visible={focused} radius={radii.control} />
+      {/* Inside: a `ListGroup` cuts at its rows' edges, and showed only the ring's foot. */}
+      <FocusRing visible={focused} radius={radii.control} inside />
     </Pressable>
+  );
+  if (button === undefined) return row;
+  // The line and the hover fill are the whole row's, so they reach under the button too.
+  return (
+    <View style={[styles.withButton, hovered && !touch && styles.hover]}>
+      {line}
+      {row}
+      <View style={styles.button}>{button}</View>
+    </View>
   );
 }
 
@@ -168,6 +184,9 @@ const makeStyles = (colors: Colors) =>
     clip: { overflow: "hidden", marginHorizontal: -REACH },
     up: { marginTop: -1 },
     row: { flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 52, paddingVertical: 6, paddingHorizontal: REACH, borderRadius: radii.control, outlineStyle: "none" } as never,
+    beside: { flex: 1, minWidth: 0 },
+    withButton: { flexDirection: "row", alignItems: "center", borderRadius: radii.control },
+    button: { flexShrink: 0, paddingRight: REACH },
     short: { minHeight: 40 },
     rowTouch: { minHeight: 60 },
     shortTouch: { minHeight: 48 },
@@ -184,6 +203,8 @@ const makeStyles = (colors: Colors) =>
     picked: { fontWeight: "600", color: colors.pickInk },
     // The swipe reaches a little past the word on each side, and the word stays in the column.
     pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
+    // A one-line name is cut to the row, and the swipe with it.
+    pickFits: { maxWidth: "100%" },
     fact: { ...FACT, color: colors.muted, fontVariant: ["tabular-nums"] },
     end: { flexShrink: 0, maxWidth: "45%", alignItems: "flex-end", gap: 1 },
     heading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.x3, marginBottom: space.x1 },

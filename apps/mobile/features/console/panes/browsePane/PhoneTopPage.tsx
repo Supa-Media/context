@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { ConsoleData, selectedContext } from "../../types";
 import type { FileBrowser } from "../../files/browser";
 import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
@@ -10,8 +10,9 @@ import { atName } from "../../format";
 import type { HoldPoint } from "../../home/homeRows";
 import type { HomeView } from "../../home/homeView";
 import type { InboxActivity } from "../../home/inboxModel";
-import { PhoneHome } from "../../home/PhoneHome";
-import { PhoneInbox } from "../../home/PhoneInbox";
+import { PhoneHome, PhoneInbox } from "../../home/HomeViewsEntry";
+import { PhoneNotes } from "../../phoneShell/PhoneNotes";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import type { HomeSource } from "../../home/useHomeSource";
 import { ownPersonalContext } from "../../identity";
 import { downloadedLine } from "../../../offline/downloadSummary";
@@ -70,6 +71,28 @@ export function PhoneTopPage({
   // How much of this workspace is on the device, under the Notes title (2026-10-18).
   const downloadRows = useDownloadRows(data.contexts);
   const downloadRow = useSteadyDownloadRow(downloadRows.find((row) => row.workspaceId === data.selectedContextId));
+  const entryOf = useCallback((path: string) => findEntry(files.listings, path), [files.listings]);
+  const { bulk } = useMemo(() => folderMenuFor(""), [folderMenuFor]);
+  const inShell = usePhoneShell() !== null;
+  // The phone's tabs have their own Notes: names and times, by day.
+  if (inShell && data.visitor === undefined) {
+    return (
+      <PhoneNotes
+        source={homeSource}
+        pins={places.pins}
+        recents={places.recents}
+        opened={places.opened}
+        entries={data.activity?.entries ?? NO_ENTRIES}
+        isMe={isMe}
+        ready={(data.activity?.loaded ?? true) && (homeSource.notes.length > 0 || landing !== null)}
+        opening={holding ? files.selectedPath : null}
+        onOpen={files.select}
+        onShownNotes={files.prefetchShown}
+        entryOf={entryOf}
+        bulk={bulk}
+      />
+    );
+  }
   if (data.visitor === undefined && view === "inbox") {
     return (
       <PhoneInbox

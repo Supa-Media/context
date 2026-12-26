@@ -98,11 +98,25 @@ A preview is a separate world, not a view onto staging or production.
   `packages/sandbox/src/convex-env.mjs` derives `MANAGED_R2_ACCOUNT_ID` from it and
   refuses an id on the deny list, and the seed stores the preview environment's
   `PREVIEW_R2_API_TOKEN` (falling back to `CLOUDFLARE_API_TOKEN`) as the
-  deployment's `MANAGED_R2_API_TOKEN` integration secret. Provisioning mints a
-  bucket-scoped key per workspace, so that token needs **Workers R2 Storage
-  Edit** and **Account API Tokens Edit** on the preview's account; an
-  account-owned token with just those two keeps token minting off the deploy
-  token. Cleanup already deletes the `pr<N>-` buckets in that account.
+  deployment's `MANAGED_R2_API_TOKEN` integration secret. That token makes buckets and
+  mints keys, so it needs **Workers R2 Storage Edit** and **Account API Tokens
+  Edit** on the preview's account; an account-owned token with just those two
+  keeps token minting off the deploy token. Cleanup already deletes the
+  `pr<N>-` buckets in that account.
+- **A preview's seeded workspaces share one storage key** (2026-12-24,
+  SUPA-225). Cloudflare allows 500 account API tokens per account and a key per
+  workspace made eight for each preview, so 37 previews held about 296, and
+  Cloudflare began refusing previews while they seeded. The seed now makes the
+  buckets of every workspace that has none, then mints one key naming exactly
+  those buckets, before anything provisions them
+  (`apps/convex/functions/lib/managedProvisioningFns/previewSharedKey.ts`). Each
+  workspace still has a bucket of its own. A workspace made on the preview
+  later gets its own key. Production and staging keep one key per workspace,
+  since there the key is a boundary between customers; both halves ask
+  `isIsolatedPreview`, and `previewSharedKey.test.ts` fails if either stops.
+  What it costs: a preview cannot show a bug where one workspace's key is used
+  on another's bucket, because there it works. When Cloudflare refuses, the
+  deploy log names the call, Cloudflare's codes and its message, scrubbed.
 - **Analytics Engine datasets end in `_preview`.** Each is the staging name
   with `_preview` in place of `_staging`.
 - **Workflows end in `-pr<N>`**, such as `job-run-pr<N>`.
@@ -172,6 +186,17 @@ and resource names), and neither may name the staging deployment.
 `tex.lc` host, a service binding to any Worker other than the preview's own or
 the staging Workers named above, a Vectorize, D1 or R2 binding, or
 a dataset or workflow name with the wrong suffix.
+
+**The one `context.lc` address a preview's gateway accepts (2026-12-25).** The
+router also answers at `https://pr<N>.preview.context.lc`, where dev sign-in
+is, so the app there has to reach the gateway. `config.mjs render` checks the
+branch's config first, with no exception, and then adds that address to
+`ALLOWED_ORIGINS` itself, only when the list is exactly the preview's own
+workers.dev address. Code that reads the finished file (`config.mjs check` and
+the shared-host step, `pool/config.mjs`) allows that one whole line for that
+one pull request, and nothing else. The check on a branch's config must never
+get this exception: a branch can write the same line, and the text can't show
+who wrote it.
 
 ## Seed and smoke check
 
@@ -264,7 +289,12 @@ ours to leave stuck. `queue: max` keeps up to 100 runs waiting in order; the
 default keeps one and cancels the rest. `scripts/preview-room.mjs` decides who
 takes it: a new, recreated or half-made preview, one adding Tex, one leaving the
 shared host, and any it cannot answer for. A push to a finished preview does not
-wait. If a run would add namespaces without the place, `namespaces.mjs check`
+wait. That includes one made before `BotStore` (#1780) with a namespace per
+class or four classes in one: it comes out two short of the budget, not one, so
+`headroomFor` allows an existing preview in those layouts a slack of two. It may
+then add that one namespace, once, without the place, and still only while the
+20 stay free on its count. A preview with every class in one keeps a slack of
+one, since two short there is half made. If a run would add namespaces without the place, `namespaces.mjs check`
 stops it. A cancelled, failed or pending run also stops the Tex deploy it
 started, which would otherwise go on adding namespaces after the next run had
 counted. While GitHub's rate limit is spent that stop cannot get through either,
@@ -280,13 +310,30 @@ revoked a token). `deletePreview` deletes, in order, the Workers (their Durable
 Object namespaces and secrets go with them), the Workflows, the Convex preview
 deployment (found by its `pr<N>` name with the preview deploy key, so its data,
 env vars and stored storage token go too, instead of waiting for Convex's 5 to
-14 day expiry), the `pr<N>-` buckets after emptying them through the R2 REST
-API, the search databases and indexes, and the bucket-scoped R2 tokens named
-exactly `Context — pr<N>-ctx-<id>`. `verifyGone`
+14 day expiry), the bucket-scoped R2 tokens named exactly
+`Context — pr<N>-ctx-<id>`, the shared `pr<N>-ctx-shared` among them, the
+`pr<N>-` buckets after emptying them through the R2 REST API, and the search
+databases and indexes. Tokens go before storage, and the sweep empties one
+preview's buckets for 5 minutes at most (2026-12-25: one large preview took
+runs past their 30 minutes, so later closed previews kept their keys). A bucket
+not emptied in time is a warning, and the next sweep carries on. `verifyGone`
 (`packages/sandbox/src/teardown.mjs`) then lists every one of those kinds and fails
 the run on anything left. A preview deploy that finishes after its pull request
 closed deletes the preview again at its last step, so a sweep that ran mid
 deploy cannot be undone by it.
+
+**A refused storage key says why (2026-12-24, SUPA-225).** That day several
+previews had room but failed because Cloudflare refused them a storage key, and
+the code kept only "refused". A cap on keys per account is suspected, not
+confirmed. So a preview records Cloudflare's status, code and message after our
+own code, in the error field it already had, and the shared key's step answers it too (no new Convex function or field;
+`lib/managedProvisioningFns/refusal.ts`), the setup step prints them,
+and each cleanup prints how many keys the account holds. Production and staging
+keep our own code only, because Cloudflare's text can name an account. The
+workflow log is public, so `publicRefusal` in `packages/sandbox/src/seed.mjs`,
+which is main's copy, removes names, ids and key-like text whatever the branch's
+code answers. Tests: `previewRefusal.test.ts`, `seed.test.mjs` and
+`teardown.test.mjs`.
 
 **The ceiling is 45 because of Durable Object classes.** Each preview brings its
 own set of Durable Object classes, and the account allows about 500 of them. At
@@ -331,9 +378,9 @@ and the host is deliberately built with no access to workspace storage. Their co
 merges this checkout could see, 15 touched WorkspaceStore's import graph, 14 DataSync's, 15 SearchBench's and 1
 TexStore's (18 touched at least one), and each such pull request would fall back to dedicated namespaces anyway.
 
-**What was built instead.** The preview's own Worker exports one class, `PreviewAllObjects`, that holds all ten kinds
+**What was built instead.** The preview's own Worker exports one class, `PreviewAllObjects`, that holds all eleven kinds (`BotStore` joined on 2026-12-24)
 (`packages/sandbox/src/pool/objects.mjs`, the mechanism Tex's preview Worker uses for its own classes). An object's
-name carries its kind, and the object runs that kind's class unchanged. Ten namespaces become one per preview, and
+name carries its kind, and the object runs that kind's class unchanged. Eleven namespaces become one per preview, and
 nothing crosses a preview: the namespace, its environment, its alarms and its code are that Worker's. The branch's
 own object code runs inside it, so no classifier is involved, and teardown is unchanged: deleting the Worker deletes
 the namespace.
@@ -472,7 +519,9 @@ A bot working on a branch uses a preview like this.
 
 A bot must never set a texting-line key, mail key, SMS key or payment key on a
 preview. It must never point anything at a production or staging origin, or
-use a production deploy key, a production identifier or a `context.lc` host. A
+use a production deploy key, a production identifier or a `context.lc` host. The
+one exception is the preview's own `https://pr<N>.preview.context.lc`, which the
+deploy adds itself: a bot may open it, but never writes it in a config. A
 preview that fails a guard is reported as failed, and is not worked around by
 removing the guard.
 

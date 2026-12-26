@@ -59,10 +59,13 @@ const originalSocket = globalThis.WebSocket;
 const freshGrant = (): ConsoleGrant => ({ accessToken: `grant-${mockIssue.mock.calls.length}`,
   expiresAt: Date.now() + 3_600_000, scopes: ["read", "write"] });
 
+/** What the header said on the last render. */
+let said: string;
 function Probe({ path }: { path: string }) {
-  usePresence({ workspaceId: "workspace", endpoint: "https://gateway.example/mcp",
+  const presence = usePresence({ workspaceId: "workspace", endpoint: "https://gateway.example/mcp",
     notePath: path, enabled: true, textForSeed: () => "", mode: "presence",
     durable: true, documentId: `doc-${path}` });
+  said = presence.summary;
   return null;
 }
 async function mount(path = "notes/a.md") {
@@ -157,6 +160,84 @@ describe("presence recovers from stalled connections", () => {
   });
 });
 
+/*
+  M10 (SUPA-343): a note's first connection said "Reconnecting" the moment one
+  attempt failed, before it had ever been connected.
+
+  SABOTAGE: making every drop "reconnecting" fails the first test; leaving a
+  drop "connecting" however often it fails fails the second; doing so after a
+  welcome fails the third. Never sending `slow` from the room fails the two
+  about a connection that hangs.
+*/
+describe("what the header says while a connection opens, fails or is lost", () => {
+  test("nothing while the first connection is still opening, a failed attempt included", async () => {
+    await mount();
+    expect(said).toBe("");
+    await event(() => sockets[0].drop());
+    expect(said).toBe("");
+    await advance(300);
+    expect(sockets).toHaveLength(2);
+    await event(() => sockets[1].welcome());
+    expect(said).toBe("");
+  });
+
+  test("Reconnecting once a connection has failed to open three times", async () => {
+    await mount();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect(said).toBe("");
+      await event(() => sockets[sockets.length - 1].drop());
+      if (attempt < 2) await advance(1_000);
+    }
+    expect(said).toBe("Reconnecting");
+  });
+
+  test("Reconnecting after ten seconds when the first connection hangs, and nothing before", async () => {
+    await mount();
+    await advance(9_900);
+    expect(said).toBe("");
+    await advance(200);
+    expect(said).toBe("Reconnecting");
+    // Only the word: the attempt it is about is still running, and can still succeed.
+    expect(sockets).toHaveLength(1);
+    await event(() => sockets[0].welcome());
+    expect(said).toBe("");
+    await advance(60_000);
+    expect(sockets[0].sent.length).toBeGreaterThan(0);
+  });
+
+  test("the same when the socket opens and the room never answers", async () => {
+    await mount();
+    await event(() => { sockets[0].readyState = Socket.OPEN; sockets[0].onopen?.(); });
+    expect(said).toBe("");
+    await advance(10_100);
+    expect(said).toBe("Reconnecting");
+  });
+
+  test("nothing at ten seconds on a connection that opened in time, or for a note since closed", async () => {
+    await mount();
+    await advance(9_000);
+    await event(() => sockets[0].welcome());
+    await advance(2_000);
+    expect(said).toBe("");
+    await mount("notes/b.md");
+    await advance(9_000);
+    await mount("notes/c.md");
+    await advance(2_000);
+    expect(said).toBe("");
+  });
+
+  test("Reconnecting at once when an open connection is lost, until it is back", async () => {
+    await mount();
+    await event(() => sockets[0].welcome());
+    await event(() => sockets[0].drop());
+    expect(said).toBe("Reconnecting");
+    await advance(300);
+    expect(said).toBe("Reconnecting");
+    await event(() => sockets[1].welcome());
+    expect(said).toBe("");
+  });
+});
+
 describe("recovery must preserve healthy connections and lifecycle cleanup", () => {
   test("keeps a responsive socket rather than reconnecting on every heartbeat", async () => {
     await mount();
@@ -214,6 +295,27 @@ describe("late answers and stale callbacks change nothing", () => {
     await mount();
     await advance(1_000);
     expect(sockets).toHaveLength(1);
+  });
+
+  test("a reconnect names the note its first welcome was for, and a note opened next does not", async () => {
+    await mount();
+    const held = (socket: Socket) => new URL(socket.url).searchParams.get("held");
+    const welcome = (socket: Socket, note: string) => event(() => {
+      socket.welcome();
+      socket.receive({ t: "welcome", v: 1, you: "self", members: [], note });
+    });
+    expect(held(sockets[0])).toBeNull();
+    await welcome(sockets[0], "note-1");
+    await event(() => sockets[0].drop());
+    await advance(1_000);
+    expect(held(sockets[1])).toBe("note-1");
+    // Whatever a later welcome says, the document is still the first note's.
+    await welcome(sockets[1], "note-2");
+    await event(() => sockets[1].drop());
+    await advance(1_000);
+    expect(held(sockets[2])).toBe("note-1");
+    await mount("notes/b.md");
+    expect(held(sockets[sockets.length - 1])).toBeNull();
   });
 
   test("the gateway's refusal close code is final", async () => {

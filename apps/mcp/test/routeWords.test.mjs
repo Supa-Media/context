@@ -16,6 +16,8 @@ import { readFileSync } from "node:fs";
 
 import { RESERVED_FIRST_SEGMENTS, splitWorkspacePath } from "../src/workspacePath.js";
 import { MACHINE_PATHS } from "../src/machines/routes.js";
+import { LOGIN_OUT_PATH } from "../src/http/loginOut.js";
+import { MAC_SOCKET_PATH } from "../src/communications/macLink.js";
 import { MACHINE_JOB_PATHS } from "../src/machines/jobRoutes.js";
 import { MACHINE_APP_PATHS } from "../src/machines/appRoutes.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
@@ -46,15 +48,19 @@ import { NOTE_VISIBILITY_PATH } from "../src/live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH } from "../src/live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH } from "../src/live/projectListRoute.js";
 import { TRASH_LIST_PATH } from "../src/live/trashListRoute.js";
+import { BOT_STORES_PATH } from "../src/live/botStoresRoute.js";
 import { TREE_MANIFEST_PATH } from "../src/live/treeManifestRoute.js";
 import { MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
 import { ATTACHMENT_PATH } from "../src/live/attachmentRoute.js";
 import { METRICS_PATH } from "../src/live/metricsRoute.js";
 import { SEAT_PATH } from "../src/live/seatRoute.js";
+import { PHONES_PATH } from "../src/live/phonesRoute.js";
 
 /** Every route set `http/route.js` dispatches on by exact path, by name. */
 const ROUTE_SETS = {
   MACHINE_PATHS,
+  LOGIN_OUT_PATH: [LOGIN_OUT_PATH],
+  MAC_SOCKET_PATH: [MAC_SOCKET_PATH],
   MACHINE_JOB_PATHS,
   MACHINE_APP_PATHS,
   APP_ROUTES: [...APP_ROUTES.keys()],
@@ -88,11 +94,13 @@ const ROUTE_SETS = {
   FOLDER_NOTES_PATH: [FOLDER_NOTES_PATH],
   PROJECT_LIST_PATH: [PROJECT_LIST_PATH],
   TRASH_LIST_PATH: [TRASH_LIST_PATH],
+  BOT_STORES_PATH: [BOT_STORES_PATH],
   TREE_MANIFEST_PATH: [TREE_MANIFEST_PATH],
   MAIL_NOTES_PATH: [MAIL_NOTES_PATH],
   ATTACHMENT_PATH: [ATTACHMENT_PATH],
   METRICS_PATH: [METRICS_PATH],
   SEAT_PATH: [SEAT_PATH],
+  PHONES_PATH: [PHONES_PATH],
   // Exact paths `route.js` names inline.
   INLINE: ["/mcp", "/mcp/chatgpt", "/mcp/chatgpt/v2", "/inbox", "/agent", "/presence", "/collaboration", "/agent-activity", "/approvals"],
 };

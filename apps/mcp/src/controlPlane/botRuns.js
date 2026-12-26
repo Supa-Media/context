@@ -16,10 +16,13 @@ export function createBotRunMethods({ post }) {
     /**
      * `{ grant: { accessToken, grantId, expiresAt } | null }`, or null for an empty answer. `owner` is
      * the bot's person as a handle (`@seyi` or `seyi`), `bot` its mail name, `botName` its display name. A null grant
-     * is every reason the person may not be acted for there; a malformed body throws (status 400).
+     * is every reason the person may not be acted for there; a malformed body throws (status 400). `onTex` asks for a run
+     * on Tex's system: `{ grant: null, off: true }`, with nothing minted, while that is off for the bot's person. `helper` marks it a helper's (`botRunner/runClient.js`).
+     * `long` asks for two hours instead of one, for a run on a computer kept for its person's bots; one that is not given
+     * it gets the hour.
      */
-    async botRunGrant(workspaceId, { owner, bot, botName }) {
-      return objectOrNull(await post("/gateway/bots/run-grant", { workspaceId, owner, bot, botName }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
+    async botRunGrant(workspaceId, { owner, bot, botName, onTex, helper, long }) {
+      return objectOrNull(await post("/gateway/bots/run-grant", { workspaceId, owner, bot, botName, ...(onTex === true ? { onTex } : {}), ...(helper === true ? { helper } : {}), ...(long === true ? { long } : {}) }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
     },
 
     /**

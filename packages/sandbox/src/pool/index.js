@@ -29,12 +29,15 @@ export const TexMcp = wrap(gateway.TexMcp);
 export const TexTextsStaging = wrap(gateway.TexTextsStaging);
 export const TexMcpStaging = wrap(gateway.TexMcpStaging);
 export const GatewayStaging = wrap(gateway.GatewayStaging);
+// The workspace object finds this one on its own Worker's exports: without the line, no message reaches a bot on Tex.
+export const TexBotGate = wrap(gateway.TexBotGate);
 export const BotRunnerGate = wrap(gateway.BotRunnerGate);
 export const PresenceRoom = local(gateway.PresenceRoom);
 export const WorkspaceStore = local(gateway.WorkspaceStore);
 export const SearchBench = local(gateway.SearchBench);
 export const DataSync = local(gateway.DataSync);
 export const TexStore = local(gateway.TexStore);
+export const BotStore = local(gateway.BotStore);
 // The one class a new preview binds instead of every class here. A preview made before keeps what it was made
 // with (the four in PreviewObjects, or a class each): the same bundle serves all three, and which one runs is the
 // trusted deploy's config, never this file.

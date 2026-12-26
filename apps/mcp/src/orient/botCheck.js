@@ -26,6 +26,7 @@ import { settleComment } from "./settleComment.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import { phase, phaseTook } from "../mcp/phase.js";
 import { boundAs } from "./boundAs.js";
+import { wordAsked } from "./judgeBotCard.js";
 import { orgCheckIn } from "./orgGuide.js";
 import { forPeopleLines, unansweredLines } from "./forPeople.js";
 
@@ -49,11 +50,24 @@ function handoverLine(notice) {
 /** The handovers a check-in told this bot of, as lines, or none. */
 const handoverLines = (answer) => (Array.isArray(answer?.handovers) ? answer.handovers : []).filter((notice) => notice && typeof notice.note === "string").map(handoverLine);
 
-/**
- * The full orient with the handover lines the check-in behind it read. Reading a notice marks it told
- * (`botHandover.js` `noticesFor`), so an answer that leaves it out loses it for good.
- */
+/** The full orient with the handover lines the check-in behind it read. */
 export const withHandovers = (result, lines) => withLine(result, lines.length > 0 ? ["Asks of yours handed to another bot:", ...lines].join("\n") : null);
+
+/**
+ * Marks the notices in `answer` told, once the reply that shows them is built (SUPA-380): a call that fails, or a
+ * reply that never shows them, leaves them for the next check-in. With flag `mcp.handover-told-after` off they carry
+ * no id, the read having marked them, and nothing is asked.
+ */
+async function markShown(store, bot, answer) {
+  const ids = (Array.isArray(answer?.handovers) ? answer.handovers : []).map((notice) => notice?.id).filter(Number.isSafeInteger);
+  if (ids.length > 0) await store.objectBots.told?.(bot, ids);
+}
+
+/** `result`, with the notices it shows marked told unless it is an error. */
+async function shown(store, bot, answer, result) {
+  if (result?.isError !== true) await markShown(store, bot, answer);
+  return result;
+}
 
 /** One item as a line: paths, names and times only, whatever else the item carries. */
 function itemLine(item, now = Date.now()) {
@@ -296,7 +310,7 @@ function missedLines(missed) {
 const cursorLine = (cursor) => (Number.isSafeInteger(cursor) ? `cursor: ${quoted(String(cursor))} (pass it back as cursor on your next check-in to catch up on anything you miss)` : null);
 
 /** `result` with `line` added to its last text, for the full answer a first check-in gets. */
-function withLine(result, line) {
+export function withLine(result, line) {
   if (line === null || !Array.isArray(result?.content)) return result;
   const last = result.content.length - 1;
   if (last < 0 || result.content[last]?.type !== "text") return result;
@@ -336,13 +350,16 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const once = inOneTrip ? { id: crypto.randomUUID() } : {};
   // With flag `mcp.orient-check-once` the object looks each thing up once, in either kind of check-in (`readOnce.js`).
   const lookOnce = store.orientCheckOnce === true ? { once: true } : {};
+  // Handover notices are left untold until the reply shows them, unless `mcp.handover-told-after` is off.
+  const keep = store.orientToldOnRead === true ? {} : { keepNotices: true };
   const early = inOneTrip && work ? earlyReviews(store) : null;
   const oneTrip = inOneTrip
-    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...(work ? { work } : {}) }))
+    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...keep, ...(store.orientCardAnswerOff === true ? { cardAnswerOff: true } : {}), ...(work ? { work } : {}) }))
     : null;
   const bound = typeof oneTrip?.bot === "string" ? oneTrip.bot : checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundOf)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
+  if (bound?.refused) return toolError(bound.refused);
   const boundMail = typeof bound === "string" ? bound : null;
   if (work && boundMail === null) return toolError("Only the bound bot can request its work list.");
   if (checkable && boundMail === null) {
@@ -356,7 +373,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   let answer = oneTrip?.answer ?? null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    if (answer === null) answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...(work ? { work } : {}) })) : null;
+    if (answer === null) answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...keep, ...(work ? { work } : {}) })) : null;
   } catch {
     answer = null;
   }
@@ -382,7 +399,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     }
     // This identity comes from the grant, after the same bound-bot check as ordinary work reads.
     const managed = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
-    if (hold.block?.done === true) return await settleComment(store, boundMail, answer, hold.block, { work, reviews, managed });
+    if (hold.block?.done === true) return await settleComment(store, boundMail, answer, hold.block, { work, reviews, managed, keep });
     if (hold.block != null) {
       // A blocker on one of its asks (`askBlockers.js`): the task it names, at the version it saw, is found in this
       // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
@@ -397,14 +414,15 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       if (target === null) return toolError("Stale: that task isn't in your work list at that version. Run overview again.");
       let after = null;
       try {
-        after = await store.objectBots.check(boundMail, { work, block: { ...target, on, until: Number(until) } });
+        after = await store.objectBots.check(boundMail, { work, ...keep, block: { ...target, on, until: Number(until) } });
       } catch {
         after = null;
       }
       if (after === null) return toolError("Work list unavailable. The blocker wasn't saved; try again.");
       return workList(boundMail, after, { reviews, managed, blocked: after.blocked === true });
     }
-    return workList(boundMail, answer, { ...hold, reviews, managed });
+    // Only the list's last page marks them: marking sooner changes the list under the pages still to come.
+    return workList(boundMail, answer, { ...hold, reviews, managed, onLastPage: () => markShown(store, boundMail, answer) });
   }
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
@@ -413,7 +431,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const owned = [...forPeople, ...unansweredLines(answer), ...ownedLines(answer, now)];
   // A handed-over ask is told in whichever answer this is (`withHandovers`).
   const handovers = handoverLines(answer);
-  const inFull = async () => withLine(withHandovers(await full(answer.previousAt ?? null), handovers), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
+  const inFull = async () => await shown(store, boundMail, answer, withLine(withHandovers(await full(answer.previousAt ?? null), handovers), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null));
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return await inFull();
   // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
   const org = await phase(store, "check_org", () => orgCheckIn(store, boundMail, answer.previousAt ?? null, everything));
@@ -429,7 +447,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : forPeople.length > 0 ? "Nothing new of your own. Check again in 15 minutes." : "Nothing new. Check again in 15 minutes.";
     return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));
   }
-  return toolText(
+  const reply = toolText(
     [
       ...(items.length + handovers.length ? [`${items.length + handovers.length} new for ${bot}:`, ...handovers, ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
       ...missed,
@@ -442,6 +460,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       ...(cursor ? [cursor] : []),
     ].join("\n"),
   );
+  return await shown(store, boundMail, answer, reply);
 }
 
 /**
@@ -456,17 +475,17 @@ export async function recordCheckIn(store, rawBot, boundOf = boundBotsOf) {
 /**
  * `recordCheckIn`, also saying when the bot last checked in before this one (`previousAt`, ms, or null for never or
  * unknown), so its full orient can say what changed in the org since then (`orgGuide.js`), and the `handovers` it was told
- * of, as lines that orient must show (`withHandovers`).
+ * of, as lines that orient must show (`withHandovers`) before it calls `told`, which marks them. `refused` is the line for a bot whose card did not settle it.
  */
 export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
-  const none = { recorded: false, previousAt: null, handovers: [] };
+  const none = { recorded: false, previousAt: null, handovers: [], told: async () => {} };
   if (typeof store?.objectBots?.check !== "function") return none;
   const boundMail = await boundAs(store, rawBot, boundOf);
-  if (typeof boundMail !== "string") return none;
+  if (typeof boundMail !== "string") return typeof boundMail?.refused === "string" ? { ...none, refused: boundMail.refused } : none;
   try {
-    const answer = await store.objectBots.check(boundMail);
+    const answer = await store.objectBots.check(boundMail, store.orientToldOnRead === true ? {} : { keepNotices: true });
     const previousAt = typeof answer?.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
-    return { recorded: true, previousAt, handovers: handoverLines(answer) };
+    return { recorded: true, previousAt, handovers: handoverLines(answer), told: () => markShown(store, boundMail, answer) };
   } catch {
     return none;
   }
@@ -474,5 +493,5 @@ export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
 
 /** What a bot bound under a name its card no longer signs is told: the one call that fixes it. */
 function staleLine(bot, { bound, card, mail }) {
-  return `not checked in: this connection is bound as ${bound.join(", ")}, but ${card} signs its mail ${quoted(mail)}, so ${bound.length === 1 ? "that name is" : "those names are"} not this bot's mail. Run manage area { setup_bot: ${quoted(bot)} } from this chat once to bind it as ${quoted(mail)}, then check in again; another person's bot checks in by its folder (for: "bots/<owner>/<bot>").`;
+  return `not checked in: this connection is bound as ${bound.join(", ")}, but ${card} signs its mail ${quoted(mail)}, so ${bound.length === 1 ? "that name is" : "those names are"} not this bot's mail. Run manage area { setup_bot: ${quoted(wordAsked(bot))} } from this chat once to bind it as ${quoted(mail)}, then check in again; another person's bot checks in by its folder (for: "bots/<owner>/<bot>").`;
 }

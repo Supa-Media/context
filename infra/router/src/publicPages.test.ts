@@ -86,6 +86,12 @@ describe("/sitemap.xml", () => {
         "https://context.lc/shared-ai-memory",
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",
+        "https://context.lc/guides/claude-code",
+        "https://context.lc/guides/claude-code.md",
+        "https://context.lc/guides/mcp-configuration",
+        "https://context.lc/guides/mcp-configuration.md",
+        "https://context.lc/guides/zero-curation",
+        "https://context.lc/guides/zero-curation.md",
       ]);
     }
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -162,6 +168,9 @@ describe("/llms.txt", () => {
         "https://context.lc/claude.md",
         "https://context.lc/grokbot",
         "https://context.lc/grokbot.md",
+        "https://context.lc/guides/claude-code.md",
+        "https://context.lc/guides/mcp-configuration.md",
+        "https://context.lc/guides/zero-curation.md",
         "https://context.lc/llms-full.txt",
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",

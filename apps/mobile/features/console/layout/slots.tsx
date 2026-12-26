@@ -1,5 +1,6 @@
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { AsidePanel } from "../aside/AsidePanel";
+import type { ComputersTarget } from "../computers/ComputersTab";
 import { ownPersonalContext } from "../identity";
 import { ConsoleBottomBar } from "../ConsoleBottomBar";
 import { Explorer, type Dialog } from "../files/Explorer";
@@ -49,7 +50,7 @@ export function consoleSyncSlot({
     that opens a sheet naming the notes. `SyncPill` renders nothing when
     there is nothing to say, which is almost always.
 
-    `browsing`, as the Recent sheet is: the sheet's rows open notes, and
+    `browsing`, because the sheet's rows open notes, and
     Browse is where a note is opened. `AppFrame` refuses the slot at a
     pointer density on its own, where the strip and `SaveMark` say it.
   */
@@ -212,6 +213,7 @@ export function consoleAsidePanel({
         warmTex={warmTex}
         vault={vaultIn === null || data.demo ? null : { workspaceId: vaultIn }}
         vaultAt={vaultAt}
+        computers={computersTarget(data, (href) => router.push(href))}
         texAt={texAt}
         /*
           The homepage's visitor and the demo get the Meetings tab alone:
@@ -371,6 +373,37 @@ export function consoleBottomBar({
       />
     ) : undefined
   );
+}
+
+/** What the phone shell's drawer beside a note needs to hold that chat; `null` where there is none. */
+export function texBeside({
+  data,
+  approvals,
+  router,
+  texSeen,
+}: {
+  data: ConsoleData;
+  approvals: ConsoleAside["approvals"];
+  router: ConsoleRouter;
+  texSeen: () => SeenBody | null;
+}) {
+  const target = texChatTarget(data);
+  return target === null ? null : { ...target, approvals, seen: texSeen, onOpenNote: (href: string) => router.push(href) };
+}
+
+/**
+ * Whose computers the rail's Computers panel lists and adds to, offered exactly where the person's Tex chat is
+ * (`texChatTarget`): the shared workspace that is open, where its role may add one (`mayOwnTexMachine` in the control
+ * plane), because a computer works only for the workspace it was added to; anywhere else, their own personal one.
+ * `handle` is always their own, which their computers' full pages are addressed by.
+ */
+export function computersTarget(data: Pick<ConsoleData, "demo" | "contexts" | "endpoint" | "selectedContextId">, open: (href: string) => void): ComputersTarget | null {
+  const tex = texChatTarget(data);
+  const own = ownPersonalContext(data.contexts);
+  if (tex === null || own === null) return null;
+  const here = data.contexts.find((c) => c.id === data.selectedContextId);
+  if (here?.kind !== "shared" || (here.role !== "owner" && here.role !== "editor")) return { ...tex, handle: own.slug, open };
+  return { ...tex, workspaceId: here.id, handle: own.slug, sharedName: here.displayName, open };
 }
 
 /** The person's own Tex chat, whichever workspace is open; null on the demo or with no personal workspace. */

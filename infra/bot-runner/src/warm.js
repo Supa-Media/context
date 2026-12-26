@@ -56,7 +56,7 @@ async function exitOf(container, command) {
  * then destroys it as before, and logs why). `kept` is `keepWorkspace`'s answer: a workspace that wasn't swept clean
  * is never kept warm.
  */
-export async function park(container, storage, exports, run, kept, now = Date.now()) {
+export async function park(container, storage, run, kept, now = Date.now()) {
   const minutes = warmMinutesOf(run?.warmMinutes);
   const no = (why) => ({ parked: false, why });
   if (minutes === 0) return no("off");
@@ -65,7 +65,7 @@ export async function park(container, storage, exports, run, kept, now = Date.no
   try {
     if ((await exitOf(container, killCommand())) !== 0) return no("processes_left");
     for (const host of Array.isArray(run.injectHosts) ? run.injectHosts : []) {
-      container.interceptOutboundHttps(host, exports.AllowHost({ props: { host, protocol: "https" } }));
+      container.route({ kind: "allow", protocol: "https", host, props: { host, protocol: "https" } });
     }
     const id = crypto.randomUUID();
     if ((await exitOf(container, markerCommand(id))) !== 0) return no("marker");
@@ -82,13 +82,13 @@ export async function park(container, storage, exports, run, kept, now = Date.no
  * Opens the run's box: the warm one when it may take this run, otherwise as a cold run does (any running box
  * destroyed first, since intercepts are registered before a start). `{restored, warm, note}`.
  */
-export async function openBox(container, storage, exports, plan, instance, now = Date.now()) {
+export async function openBox(container, storage, plan, instance, now = Date.now()) {
   const warm = (await storage.get("warm")) ?? null;
   await storage.delete("warm");
   if (container.running && warm !== null && warm.until > now && warm.shape === shapeOf(plan, instance) && (await boxIsCurrent(container, storage))) {
     try {
       if ((await exitOf(container, checkCommand(warm.id))) === 0) {
-        registerEgress(container, exports, plan);
+        registerEgress(container, plan);
         return { restored: true, warm: true, note: null };
       }
     } catch {
@@ -97,7 +97,7 @@ export async function openBox(container, storage, exports, plan, instance, now =
   }
   if (container.running) await container.destroy().catch(() => null);
   if (container.running) throw Error("Previous container still running");
-  const opened = await openWorkspace(container, storage, { enableInternet: plan.enableInternet, instance, beforeStart: async () => registerEgress(container, exports, plan) });
+  const opened = await openWorkspace(container, storage, { enableInternet: plan.enableInternet, instance, beforeStart: async () => registerEgress(container, plan) });
   return { ...opened, warm: false };
 }
 

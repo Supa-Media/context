@@ -1,4 +1,4 @@
-// One namespace for a preview gateway's own ten object classes (packages/sandbox/src/pool/objects.mjs), held in
+// One namespace for a preview gateway's own eleven object classes (packages/sandbox/src/pool/objects.mjs), held in
 // workerd itself with the gateway's real classes. Run with the workspace dependencies installed:
 //   node scripts/preview-objects-workerd.mjs
 import { strict as assert } from "node:assert";
@@ -20,6 +20,7 @@ const entry = `
 import { OBJECTS_VERSIONS, objectsEnv, previewObjectsClass } from "./packages/sandbox/src/pool/objects.mjs";
 import { WorkspaceStore } from "./apps/mcp/src/workspaceStore.js";
 import { TexStore } from "./apps/mcp/src/texStore.js";
+import { BotStore } from "./apps/mcp/src/botStore.js";
 import { BenchStore } from "./apps/mcp/src/searchBench/store.js";
 import { dataSyncClass, dataSyncStub, callDataSync } from "./apps/mcp/src/data/sync/object.js";
 import { workspaceClient, workspaceStub } from "./apps/mcp/src/workspaceStore/api.js";
@@ -30,6 +31,7 @@ import { SearchQualityKeyObject, fetchSearchQualityRoot } from "./apps/mcp/src/s
 import { GmailPushMailboxObject, mailboxFor } from "./apps/mcp/src/gmailPush/mailbox.js";
 import { SearchTestSetObject, SEARCH_TEST_SET_OBJECT } from "./apps/mcp/src/search/testSet/store.js";
 import creditRest from "./packages/shared/src/models/creditRest.cjs";
+import texStoreWire from "./packages/shared/src/texContract/texStoreWire.cjs";
 
 let born = 0;
 class Probe {
@@ -60,7 +62,7 @@ class Probe {
 const BINDINGS = { ...OBJECTS_VERSIONS.v2.kinds, PROBE: "Probe" };
 const previewEnv = (env) => objectsEnv(env, BINDINGS);
 export const PreviewAllObjects = previewObjectsClass({
-  WorkspaceStore, TexStore, DataSync: dataSyncClass(), SearchBench: BenchStore, PresenceRoom, LiveTicket: LiveTicketObject, Probe,
+  WorkspaceStore, TexStore, BotStore, DataSync: dataSyncClass(), SearchBench: BenchStore, PresenceRoom, LiveTicket: LiveTicketObject, Probe,
   SearchQualityKey: SearchQualityKeyObject, CreditRest: creditRest.CreditRestObject, GmailPushMailbox: GmailPushMailboxObject, SearchTestSet: SearchTestSetObject,
 }, previewEnv);
 
@@ -76,6 +78,7 @@ export default {
       if (url.pathname === "/data") return Response.json(await callDataSync(dataSyncStub(env, w), "status", { workspaceId: w }).catch((error) => ({ threw: String(error?.message ?? error) })));
       if (url.pathname === "/bench") return new Response(await (await objectByName(env.SEARCH_BENCH, "workspace:" + w).fetch("https://bench.internal/bench/status")).text());
       if (url.pathname === "/tex") return new Response(await (await objectByName(env.TEX_STORE, "workspace:" + w).fetch("https://tex-store.internal/get", { method: "POST" })).text());
+      if (url.pathname === "/bot") return new Response(await (await objectByName(env.BOT_STORE, texStoreWire.placedName("bot:" + w + ":b1")).fetch("https://bot-store.internal/get", { method: "POST", headers: { [texStoreWire.OWNER_HEADER]: url.searchParams.get("owner") } })).text());
       if (url.pathname === "/ticket") return Response.json({ first: await spendNonce(env, w, Date.now() + 60_000) });
       if (url.pathname === "/root") return Response.json({ root: await fetchSearchQualityRoot(env) });
       if (url.pathname === "/mailbox") {
@@ -170,6 +173,9 @@ try {
   const bench = await get("pr11", "/bench");
   assert.deepEqual({ set: bench.set, notes: bench.notes }, { set: false, notes: 0 }, JSON.stringify(bench));
   assert.deepEqual(await get("pr11", "/tex"), { error: "not_arrived" });
+  // A store that checks its own name answers its owner and no other: it never sees the kind in front.
+  assert.notDeepEqual(await get("pr11", "/bot?owner=bot:w1:b1"), { error: "not_this_object" });
+  assert.deepEqual(await get("pr11", "/bot?owner=bot:w1:b2"), { error: "not_this_object" });
   assert.equal((await get("pr11", "/ws/state")).home, "dual");
   assert.equal((await get("pr11", "/ws/state?w=w2")).home, "bucket", "another workspace is another object");
 
@@ -232,7 +238,7 @@ try {
     await sleep(100);
     alarmed = (await get("pr11", "/probe/read?name=alarmed")).alarm;
   }
-  assert.equal(alarmed?.name, sharedName("Probe", "alarmed"));
+  assert.equal(alarmed?.name, "alarmed");
   assert.ok(alarmed.n > armed.n, "the alarm ran in an instance made after the drop");
 
   // 7. A hibernated socket wakes the object with its name: the kind's own handler answers.
@@ -247,12 +253,12 @@ try {
   let answer = next();
   socket.send("one");
   const first = await answer;
-  assert.equal(first.name, sharedName("Probe", "socket"));
+  assert.equal(first.name, "socket");
   await sleep(12_000);
   answer = next();
   socket.send("two");
   const second = await answer;
-  assert.equal(second.name, sharedName("Probe", "socket"));
+  assert.equal(second.name, "socket");
   assert.equal(second.raw, "two");
   assert.ok(second.n > first.n, "the object hibernated and was made again for the message");
   socket.close(1000, "done");
@@ -278,4 +284,4 @@ try {
 } finally {
   await mf.dispose();
 }
-console.log("workerd: ten kinds in one namespace, each its own objects; no kind without a name; alarm and hibernated socket wake by name");
+console.log("workerd: eleven kinds in one namespace, each its own objects; no kind without a name; alarm and hibernated socket wake by name");

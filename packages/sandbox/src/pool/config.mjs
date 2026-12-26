@@ -34,7 +34,7 @@ function gatewayConfig(text, pr, keepBindings) {
   const number = String(pr);
   if (!PR_PATTERN.test(number)) throw new Error("invalid preview PR number");
   const tenant = `pr${number}`;
-  if (renderedProblems(text, "toml", { pr: number }).length) throw new Error("expected a sanitized preview gateway config");
+  if (renderedProblems(text, "toml", { pr: number, finished: true }).length) throw new Error("expected a sanitized preview gateway config");
   const blocks = text.replace(/\r\n/g, "\n").split(/(?=^\[)/m);
   const table = (block) => block.split("\n").filter((line) => line.trim() && !line.trimStart().startsWith("#"));
   const preview = blocks.map(table).filter(([header]) => header === "[env.preview]");
@@ -114,11 +114,12 @@ const OWN_CLASSES = [
   ["GMAIL_PUSH_MAILBOX", "GmailPushMailbox", "v13-gmail-push"],
   ["SEARCH_TEST_SET", "SearchTestSet", "v15-search-test-set"],
   ["SEARCH_BENCH", "SearchBench", "v16-search-bench"],
+  ["BOT_STORE", "BotStore", "v18-bot-store"],
 ];
 const RESERVED = new RegExp(`\\b(?:${[OBJECTS_MARKER, ...Object.entries(OBJECTS_VERSIONS).flatMap(([version, { className }]) => [className, `preview-objects-${version}`])].join("|")})\\b`);
 
 /**
- * Bind a preview gateway's own classes (`v2` all ten, `v1` four of them) to the one class its bundle exports, in a
+ * Bind a preview gateway's own classes (`v2` all eleven, `v1` four of them) to the one class its bundle exports, in a
  * namespace of that preview's Worker alone. For a fresh preview, or one already deployed this way: a preview whose
  * classes exist keeps its config, since no migration moves an object from one namespace to another. Runs last, on
  * the config the pool transforms left (`v2` never follows one), and puts its one migration where the first of the

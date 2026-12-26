@@ -266,6 +266,11 @@ commit whose CI succeeded. `Deploy to Production` no longer requires a
 staging run, on the automatic path or the manual press. `Deploy Staging`
 keeps running on its own. A red CI run still does not deploy.
 
+**Amended 2026-12-24 (Dev2): "CI" above is now the full set.** `Promote to
+Production` and `Deploy to Production` read `full-checks.yml`, which runs every
+suite on main, where they used to read `ci.yml` alone. A pull request waits for
+one check ([one check](./testing/ci-pipelines.md#one-check-before-a-merge)).
+
 A queued deploy of an older commit is cancelled when a newer one is green.
 `concurrency: deploy-production` already drops a pending run, and
 `promote-production.mjs` cancels one too, so the replacement does not depend
@@ -309,7 +314,13 @@ locally and as `ci / Architecture check` on every pull request.
   baseline entry (including a big file renamed to a new path), a raised
   number or threshold, a new `exclude` pattern, or a new `generated` entry
   fails. Adding a generated exception is a deliberate separate change run
-  with `--allow-generated-change`, never in CI.
+  with `--allow-generated-change`, never in CI, with one exception below.
+- A new `generated` entry for a `Cargo.lock` beside its `Cargo.toml` passes
+  `pnpm check`, so a new Rust app can merge. Cargo writes that file, and the
+  required check can't be overridden, even by an admin. The tool's flag accepts
+  every new `generated` entry and `exclude` pattern at once, so
+  `scripts/precheck-architecture.mjs` passes it only when nothing else is new.
+  (Torvalds, CTO, 2026-12-25.)
 - `generated` lists machine-written files with the command that writes them:
   the lockfile, the editor bundle, the reserved-name list and the design
   snapshot HTML under `docs/design/`. Those are regenerated, so splitting them
@@ -406,6 +417,12 @@ it lapses), or when anyone switched auto-merge off on it before. That last
 event is how a person says "not yet", and the workflow never overrides it.
 Removing the hold label turns auto-merge on.
 
+**When a hold must be certain, turn the pull request back into a draft as well;
+a label alone isn't enough** (Steve Jobs, 2026-12-25, SUPA-412). For a few
+seconds after a label is added, a `Merge check` that already passed still counts,
+until GitHub starts the new one, so the pull request could merge. GitHub never
+merges a draft.
+
 Auto-merge that is on but never fires is merged by the same sweep (Bug
 Basher, 2026-12-06, after context#306 and tex#517 sat clean and green with
 auto-merge on, and re-enabling it answered 422 "clean status"). A pull
@@ -463,6 +480,10 @@ This adds no approval: which changes need one is decided elsewhere
 ([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
 
 ## Required checks fail closed on a skip
+
+_Superseded 2026-12-24 for all but `browser.yml`: one job is required, `Merge
+check`, which cannot skip, and the full set's last job does the gates' work on
+main ([one check](./testing/ci-pipelines.md#one-check-before-a-merge))._
 
 Patrick, 2026-11-30. GitHub counts a skipped required check as passing, and
 neither branch protection nor a ruleset can change that. So each workflow that
@@ -522,3 +543,38 @@ needed a brief and two approvals whatever its size. The lane comes from what a c
 
 `node scripts/pr-size.mjs --self-test` fails when a guarded path stops tripping, a faster lane passes, or the trial
 does not end. Loosening the list to make a pull request small removes the only review it would have had.
+
+## Stack pull requests that build on each other
+
+Asked for by the owner (Seyi, 2026-12-25): the team stacks changes that build on
+each other, using [GitHub's stacked pull requests](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs).
+This changes no approval rule, required check or setting.
+
+**When.** Stack a change that needs an earlier, still open pull request. Keep
+unrelated changes as separate pull requests into `main`. All of a stack lives in
+one repository and is a single line, with no two branches on the same layer.
+
+**Steps.**
+
+1. Open the first pull request into `main` as usual.
+2. Branch the next one from the first one's branch and open it against that
+   branch: `gh pr create --draft --base <lower-branch>`.
+3. Link them, listed from bottom to top:
+   `gh api -X POST repos/<owner>/<repo>/stacks -F 'pull_requests[]=<bottom>' -F 'pull_requests[]=<top>'`.
+4. Review and approve each layer on its own exact commit, as its size asks.
+   Each layer runs its own checks.
+5. Settle the lower layers before asking for approval higher up. A push to a
+   lower layer means the layers above need rebasing, and a new commit needs its
+   checks and approvals again. GitHub keeps its own review approvals through a
+   rebase that leaves a diff unchanged, but ours name a commit.
+6. Merge bottom-up, only when every layer being merged is approved, green and
+   unheld. Merging a layer merges everything under it:
+   `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash`.
+   Then confirm each layer shows as merged.
+
+**What the usual tooling does not do.** The auto-merge sweep
+(`auto-merge-on-ready.yml`) reads only pull requests into `main`, and its stalled
+merge call cannot merge a stack. Do not rely on it for upper layers.
+
+**Not yet known.** Whether stacking saves any checks or re-reviews. The first
+trial is context#1621 with context#1762, compared against separate pull requests.

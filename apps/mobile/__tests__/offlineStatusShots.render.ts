@@ -40,8 +40,6 @@ const { FolderView } =
   require("../features/console/files/FolderView") as typeof import("../features/console/files/FolderView");
 const { FileTree } =
   require("../features/console/files/FileTree") as typeof import("../features/console/files/FileTree");
-const { RecentSheet } =
-  require("../features/console/files/RecentSheet") as typeof import("../features/console/files/RecentSheet");
 const { pendingMarks } =
   require("../features/console/files/pendingMarks") as typeof import("../features/console/files/pendingMarks");
 const { saveChip } =
@@ -264,20 +262,6 @@ describe("offline status shots", () => {
         }),
         390,
         700,
-      );
-      render(
-        `phone-recent-${scheme}`,
-        "Phone, Recent marks the same notes",
-        scheme,
-        createElement(RecentSheet, {
-          paths: [PATHS.notes, PATHS.budget, PATHS.pilot, PATHS.plan],
-          currentPath: PATHS.notes,
-          onOpen: () => {},
-          onDismiss: () => {},
-          pendingStateFor: MARKS.stateFor,
-        }),
-        390,
-        480,
       );
       render(
         `desktop-tree-${scheme}`,

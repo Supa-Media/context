@@ -102,3 +102,16 @@ export function giveFocusBack(control: HTMLElement | null, menus: readonly (HTML
   const lost = at === null || at === document.body || menus.some((menu) => menu?.contains(at) === true);
   if (lost) control.focus({ preventScroll: true });
 }
+
+/**
+ * Tab inside a phone-width menu, for a keyboard joined to a narrow window: to
+ * the next of its rows, or the one before, and round at the ends. The browser's
+ * own Tab goes to the page behind, because the menu is drawn after all of it.
+ */
+export function tabWithin(menu: HTMLElement | null, back: boolean): void {
+  const stops = [...(menu?.querySelectorAll<HTMLElement>('[tabindex="0"], button, a[href], input') ?? [])];
+  if (stops.length === 0) return;
+  const at = stops.indexOf(document.activeElement as HTMLElement);
+  const next = at === -1 ? (back ? stops.length - 1 : 0) : (at + (back ? -1 : 1) + stops.length) % stops.length;
+  stops[next]!.focus();
+}

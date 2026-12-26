@@ -19,7 +19,7 @@ import { createRoot } from "react-dom/client";
  * and a switcher sheet were tested in this file against a state no phone could
  * ever reach — nothing at that density can open a second tab — so the count was
  * asserted at "3" in jsdom and read "1" for the whole life of the app. A phone
- * gets `RecentSheet` now; `recentSheet.test.ts` is its render test.
+ * has search's recent list instead.
  *
  * Four of the assertions here are about things that cannot be checked by reading
  * the source, because each one is a claim about the *result* of a style cascade

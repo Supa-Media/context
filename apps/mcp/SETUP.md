@@ -290,6 +290,30 @@ CLI, Claude Code and the MCP SDKs are not browsers and send no `Origin` at all;
 a request without one is always served. The setting only decides which *browser*
 origins may connect, so an unset allowlist means "non-browser clients only".
 
+#### `SEARCH_SUBREQUEST_BUDGET`
+
+Store operations one search may spend: index sync, conditional write and snippet
+reads. Set it only on a worker verifiably on the paid plan. The code's default
+of 40 fits the free tier's ceiling of 50 subrequests, and a raised value on a
+free-tier worker makes every search die with "Too many subrequests" (measured
+live when 600 was set on an assumed-paid worker that was not). It is clamped in
+code to 15 to 900; unset or unparseable falls back to 40.
+
+Raising it does not lengthen a search. An interactive search spends
+`INTERACTIVE_BACKFILL_OPS` note reads and continues the same index sync after
+its response has been sent, so the number buys how much of the index one
+invocation finishes, not how long the caller waits. The whole invocation,
+deferred half included, stays inside it.
+
+#### Presence
+
+`PRESENCE_ROOM` is one Durable Object per note, addressed by the workspace id
+and path: one binding covers unlimited instances. The object holds no credential
+and writes no rows; the roster is rebuilt from the live sockets on every wake, so
+there is nothing to migrate or to delete when the last person leaves, and nothing
+of one tenant that can outlive a request into another. Its storage is touched only
+for the sweep alarm.
+
 ---
 
 ## Obsidian (desktop + phone)

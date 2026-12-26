@@ -9,6 +9,7 @@ import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
+import { noCard } from "./cardRead.mjs";
 
 let durableSqlite = null;
 try {
@@ -75,7 +76,7 @@ async function world({ cardText = card("holder: Forge"), sheet = false, visibili
       treeFacts: async (request) => await client.facts({ ...request, scope: "team", groups: [], audience: "member" }),
       get: async () => ({ etag: "s1", text: async () => "id,step,type,owner,approvers,due,state,by,at,link,approved\nbrief,Write the brief,blocking,Forge,,,active,,,,\n" }),
     };
-    if (unserved) raw.facts.props = () => ({ served: false });
+    if (unserved) raw.facts.botCard = () => ({ served: false });
     const result = await botCheckAnswer(store, asked, null);
     return { text: result.content[0].text.replace(/cursor: "\d+"/, "cursor"), isError: result.isError === true, ops: [...ops] };
   };
@@ -156,18 +157,19 @@ test("an unread lifecycle sheet is handed over before the queue is read, so its 
   assert.equal(answers[1], answers[0]);
 });
 
-test("a name only the tree settles, or facts the object cannot answer, go back to the gateway unrecorded", { skip }, async () => {
-  for (const request of [{ asked: "bots/ada/forge" }, { unserved: true }]) {
-    const w = await world();
-    await w.bind("forge", "Forge");
-    if (request.unserved) w.raw.facts.props = () => ({ served: false });
-    const answer = await w.client.botsCheckIn({ asked: request.asked ?? "Forge", grantId: "g1", names: ["@ada"], scope: "team" });
-    assert.deepEqual(answer, { served: true });
-    assert.deepEqual(w.checks(), []);
-    const fallen = await w.checkIn(true, request);
-    assert.ok(fallen.ops.includes("ws.mail.bound"));
-    assert.deepEqual(w.checks(), ["forge"], "the gateway's own path still lets it in");
-  }
+test("facts the object cannot answer go back to the gateway unrecorded, and it asks for another try", { skip }, async () => {
+  const w = await world();
+  await w.bind("forge", "Forge");
+  // A card's folder is settled here too, in the one trip.
+  assert.equal((await w.client.botsCheckIn({ asked: "bots/ada/forge", grantId: "g1", names: ["@ada"], scope: "team" })).bot, "forge");
+  const unread = await world();
+  await unread.bind("forge", "Forge");
+  unread.raw.facts.botCard = () => ({ served: false });
+  assert.deepEqual(await unread.client.botsCheckIn({ asked: "Forge", grantId: "g1", names: ["@ada"], scope: "team" }), { served: true });
+  const fallen = await unread.checkIn(true, { unserved: true });
+  assert.ok(fallen.ops.includes("ws.mail.bound"));
+  assert.match(fallen.text, /^Couldn't read this bot's card/);
+  assert.deepEqual(unread.checks(), []);
 });
 
 test("a card this reader may not see is never told to it", { skip }, async () => {
@@ -187,7 +189,7 @@ function runner({ oneTrip = true, clientId = "context_bot_runner_forge", bot = "
     ...(oneTrip ? { orientOneTripCheck: true } : {}),
     actor: { name: "@ada", workspaceId: "ws_runner", grantId: "g1", clientId },
     objectReading: { client: { mail: { bound: async () => (seen.push("bound"), await gate, { served: true, bots: [{ bot, name: "Forge" }] }) } }, home: "object", scope: "team", names: [], workspaceId: "ws_runner" },
-    treeFacts: async () => ({ served: false }),
+    treeFacts: noCard,
     objectBots: { check: async () => (seen.push("check"), empty), checkIn: async () => (seen.push("checkin"), await gate, { bot, answer: empty }) },
     projectDecisionReviews: async (name) => (seen.push(`reviews:${name}`), []),
   };
@@ -236,10 +238,10 @@ test("a change to access still on its way is waited for, then judged; one that n
     },
     count: () => 0,
   };
-  // Judged by the new rules, the card that made this name stale is hidden, so the binding's own name stands.
+  // Judged by the new rules, the card is hidden, so this connection is not checked in, and the sheet is not named.
   const answer = await w.client.botsCheckIn(fields);
-  assert.equal(answer.bot, "forge");
-  assert.equal(answer.stale, undefined, "the sheet made private while it waited is not named");
+  assert.deepEqual(answer, { served: true });
+  assert.deepEqual(w.checks(), []);
   assert.equal(looks >= 3, true);
   const stuck = await world();
   await stuck.bind("forge", "Forge");

@@ -49,6 +49,11 @@ export const MAIL_READER_HEADER = "x-mail-reader";
 export const MAIL_GATHER_MS = 25;
 /** Asks are counted on a slower gather than changes are told: a count reads every open ask. */
 export const ASKS_GATHER_MS = 1_000;
+/**
+ * And this long after the last count, however much changes. Each open page is counted for on its own, in front or not,
+ * and one count a second took 7 to 8% of a busy workspace's computing (production, 2026-12-24, two profiles).
+ */
+export const ASKS_REST_MS = 10_000;
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS ws_mail_sockets (id TEXT PRIMARY KEY, reader TEXT NOT NULL, watching INTEGER NOT NULL DEFAULT 0, asks TEXT NOT NULL DEFAULT '')`;
 
@@ -85,6 +90,8 @@ export function mailSockets(state, sql, store, deps = {}) {
   /** Changes waiting to be told, the newest of each kind per thread (and per person, for `seen`). */
   let pending = new Map();
   let asksPending = false;
+  /** When asks were last counted for every page. */
+  let asksCounted = Number.NEGATIVE_INFINITY;
   /** Who pinned or unpinned a chat since the last pass. */
   let pinned = new Set();
   /** Bots that changed, by mail name, and cards that were saved, by path; and what each socket was last told of a bot. */
@@ -164,7 +171,7 @@ export function mailSockets(state, sql, store, deps = {}) {
       const notes = store.mailRows.visible(socket.judge);
       const own = (socket.reader.handles ?? []).map((handle) => ({ handle, account: socket.reader.userId }));
       // Named as this reader's own reads name it, or the page would not know the chat it has open.
-      const chats = sameChats(store, { people: [...handlesKept(sql), ...own] });
+      const chats = sameChats(store, { person: socket.reader.userId ?? null, people: [...handlesKept(sql), ...own] });
       for (const change of changes) {
         if (change.person !== null && change.person !== socket.reader.userId) continue;
         if (notes.sees(change.noteId)) send(ws, mailChangeFrame({ ...change.said, chat: chats.of(change.noteId, change.said.chat) }));
@@ -200,6 +207,7 @@ export function mailSockets(state, sql, store, deps = {}) {
 
   const flushAsks = () => {
     asksPending = false;
+    asksCounted = now();
     for (const ws of openSockets()) {
       const socket = standing(ws);
       if (socket !== null && socket.watching) sendAsks(ws, socket);
@@ -209,7 +217,7 @@ export function mailSockets(state, sql, store, deps = {}) {
   const countAsksSoon = () => {
     if (asksPending || openSockets().length === 0) return;
     asksPending = true;
-    schedule(flushAsks, ASKS_GATHER_MS);
+    schedule(flushAsks, Math.max(ASKS_GATHER_MS, Math.min(ASKS_REST_MS, asksCounted + ASKS_REST_MS - now())));
   };
 
   return {

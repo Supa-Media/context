@@ -13,6 +13,7 @@ import { Button } from "../../../design/components/Button";
 import { Loading } from "../../../design/components/Loading";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
+import { OneSolid, StandingButton } from "../../../design/components/SolidButton";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -79,7 +80,7 @@ export function BotDetails({
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   return (
-    <>
+    <OneSolid>
       <View style={styles.who}>
         {face}
         {name === null ? null : <Text role="heading" aria-level={2} style={styles.name}>{name}</Text>}
@@ -88,7 +89,7 @@ export function BotDetails({
       {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? <BotNow sign={sign} known={null} /> : <Body name={name} sign={sign} bot={bot} file={file} onFile={onFile} onHelper={onHelper} />}
       {children}
       <OpenLinks links={links} />
-    </>
+    </OneSolid>
   );
 }
 
@@ -135,20 +136,25 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
     if (what === "pause") setWoken(false);
   };
   const size = look.compact ? "lg" : "md";
+  const known = bot.status === null ? null : [bot.status.words, bot.status.more].filter(Boolean).join(bot.status.first === true ? ". " : ", ");
   const { run } = bot;
+  // On a computer there is no spend to limit, no mail batch and no key: its model use is the computer owner's own plan.
+  const onComputer = run?.rows.run.runsOn === "computer";
   const words = { fontSize: look.compact ? look.row : look.sub };
   return (
     <>
-      <BotNow sign={sign} known={bot.status === null ? null : [bot.status.words, bot.status.more].filter(Boolean).join(", ")} trouble={bot.trouble}>
+      {/* What the runner last knew of a bot on Tex's system is not how it is doing now. */}
+      <BotNow sign={bot.settings === undefined ? sign : undefined} known={known} where={bot.status?.first === true ? known : null} tone={bot.settings !== undefined && bot.status?.tone === "waiting" ? "waiting" : undefined} trouble={bot.trouble}>
         {bot.onChat === undefined && bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
           <View style={styles.acts}>
-            {bot.onChat === undefined ? null : <Button kind="primary" size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
+            {bot.onChat === undefined ? null : <StandingButton size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
             {bot.onWake === undefined || bot.paused ? null : <Button kind="quiet" size={size} label={busy === "wake" || woken ? "Waking up" : "Wake now"} disabled={busy !== null || woken} onPress={() => void act("wake", bot.onWake!)} testID="bot-panel-wake" />}
             {bot.onPause === undefined ? null : <Button kind="quiet" size={size} label={bot.paused ? "Resume" : "Pause"} disabled={busy !== null} onPress={() => void act("pause", bot.onPause!)} testID="bot-panel-pause" />}
           </View>
         )}
         {problem === null ? null : <Text role="alert" style={[styles.problem, { fontSize: look.sub }]}>{problem}</Text>}
       </BotNow>
+      {bot.work}
       {bot.helpers === undefined || bot.helpers.length === 0 ? null : (
         <Section head="Helpers" testID="bot-panel-helpers">
           <BotHelpers helpers={bot.helpers} now={Date.now()} open={(helper) => (onHelper === undefined ? onFile({ who: helper.task, label: "Helper", path: helper.path }) : onHelper(helper.path))} selected={file} />
@@ -171,18 +177,21 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
           )}
         </Section>
       ))}
+      {bot.settings}
       {run === undefined ? null : (
         <>
           <Section head="Settings">
-            <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "model"]} names={{ model: "Model set" }} /></View>
+            <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "order", "model"]} names={{ model: "Model set" }} /></View>
           </Section>
-          <Section head="Limits">
-            <View style={styles.pad}>
-              {run.onRaise === undefined ? null : <BotSpend run={run.rows.run} now={run.now} editable={run.editable} onRaise={run.onRaise} />}
-              <BotLimit run={run.rows.run} now={run.now} editable={run.editable} onLimit={run.onLimit} />
-              <BotRunRows {...run.rows} only={["batch"]} />
-            </View>
-          </Section>
+          {onComputer ? null : (
+            <Section head="Limits">
+              <View style={styles.pad}>
+                {run.onRaise === undefined ? null : <BotSpend run={run.rows.run} now={run.now} editable={run.editable} onRaise={run.onRaise} />}
+                <BotLimit run={run.rows.run} now={run.now} editable={run.editable} onLimit={run.onLimit} />
+                <BotRunRows {...run.rows} only={["batch"]} />
+              </View>
+            </Section>
+          )}
         </>
       )}
       {bot.facts.length === 0 ? null : (
@@ -196,7 +205,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
             // A key's last characters are for its own person, so nobody else gets the row.
             <Section head="More" testID="bot-panel-more-rows">
               <View style={styles.pad}>
-                {run === undefined ? null : <BotRunRows {...run.rows} only={["box", "helpers", "billing", ...(run.rows.readOnly === true ? [] : (["keys"] as const)), "runs_on", "environment", "workspace"]} names={{ runs_on: "Hosting" }} />}
+                {run === undefined ? null : <BotRunRows {...run.rows} only={["box", "helpers", "billing", ...(run.rows.readOnly === true || onComputer ? [] : (["keys"] as const)), "runs_on", "computer", "environment", "workspace", "logins"]} names={{ runs_on: "Hosting" }} />}
                 {bot.more}
               </View>
             </Section>

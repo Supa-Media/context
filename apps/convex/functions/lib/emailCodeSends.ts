@@ -3,6 +3,7 @@ import { internal } from "../../_generated/api";
 import { getAuthSessionId } from "@convex-dev/auth/server";
 import type { Doc } from "../../_generated/dataModel";
 import { type MutationCtx } from "../../_generated/server";
+import { addressesHeld } from "./accessHandOff/flush";
 import { endSessionGrants } from "./accessHandOff/signedOut";
 import { internalMutation } from "./rowWatch/mutations";
 import { tryConsumeRateLimit, windowEndsAt, type RateLimitPolicy } from "./rateLimit";
@@ -80,7 +81,14 @@ async function callersSession(ctx: MutationCtx): Promise<Doc<"authSessions"> | n
   return id === null ? null : await ctx.db.get(id);
 }
 
-type StoreArgs = { type?: unknown; provider?: unknown; email?: unknown };
+/** The session a renewal is for: named by its token, since the app renews with no caller. The library deletes it on refusing. */
+async function renewedSession(ctx: MutationCtx, call: StoreArgs): Promise<Doc<"authSessions"> | null> {
+  if (call?.type !== "refreshSession" || typeof call.refreshToken !== "string") return null;
+  const id = ctx.db.normalizeId("authSessions", call.refreshToken.split("|")[1] ?? "");
+  return id === null ? null : await ctx.db.get(id);
+}
+
+type StoreArgs = { type?: unknown; provider?: unknown; email?: unknown; refreshToken?: unknown };
 
 /**
  * `auth:store`, with the send budget spent before a new email code is written.
@@ -113,11 +121,13 @@ export function limitEmailCodeSends() {
       // codes issued with the former multi-day lifetime. Returning null commits
       // deletion of the expired verifier and follows the library's failure path.
       if (!await beforeVerification(ctx, args as never)) return null;
-      const session = await callersSession(ctx);
+      const session = (await renewedSession(ctx, call)) ?? (await callersSession(ctx));
       const result = await ctx.runMutation(internal.auth.libraryStore, { args });
-      // The library ends the caller's session when they sign out, and when they sign in again over it. It has no hook
-      // for either, so the row is looked for after (`lib/accessHandOff/signedOut.ts`).
+      // The library ends the caller's session when they sign out, and when they sign in again over it, and a
+      // session whose renewal it refuses, as when its 30 days are over. It has no hook for any of them, so the row is looked for after (`lib/accessHandOff/signedOut.ts`).
       if (session !== null && (await ctx.db.get(session._id)) === null) await endSessionGrants(ctx, session.userId, session._id);
+      const signedIn = call?.type === "verifyCodeAndSignIn" ? ctx.db.normalizeId("users", String((result as { userId?: unknown } | null)?.userId ?? "")) : null;
+      if (signedIn !== null) await addressesHeld(ctx, signedIn);
       // An issued code's own attempt limit (`lib/issuedSignInCodes.ts`).
       await afterVerification(ctx, args as never, result);
       return result;

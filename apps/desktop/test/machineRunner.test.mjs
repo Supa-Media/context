@@ -65,7 +65,7 @@ function fakeChild() {
   return child;
 }
 
-async function harness({ registerStatus = 200, registerBody, onBattery = false, binary = "/app/machine-runner/context-machine", ready } = {}) {
+async function harness({ registerStatus = 200, registerBody, onBattery = false, binary = "/app/machine-runner/context-machine", ready, serviceHere } = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), "machine-runner-test-"));
   const spawned = [];
   const posts = [];
@@ -75,6 +75,7 @@ async function harness({ registerStatus = 200, registerBody, onBattery = false, 
   const statuses = [];
   const runner = createMachineRunner({
     binary,
+    serviceHere,
     dataDir,
     consoleToken: async () => "console-token",
     endpoint: () => ENDPOINT,
@@ -129,6 +130,15 @@ export async function runMachineRunnerChecks(check) {
     answer();
     await on;
     check("turned off while waiting for the PATH, it never starts", h.spawned.length === 0 && h.runner.status().state === "off");
+  }
+
+  // ---- the runner's own system service on this Mac ----
+  {
+    const h = await harness({ serviceHere: () => true });
+    await h.runner.setEnabled(true);
+    check("with the system service here, the app starts no second runner and registers no second computer", h.spawned.length === 0 && h.posts.length === 0);
+    check("...and says why", /already set up for Tex and bots/.test(h.runner.status().message ?? ""));
+    await h.runner.shutdown();
   }
 
   // ---- pure decisions ----

@@ -11,6 +11,8 @@
 
 import { forgetCardsLeft } from "./actorLinks.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
+import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
+import { rowsWithin } from "./levelRows.js";
 import { once } from "./readOnce.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
@@ -70,6 +72,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS ws_rows_live_files ON ws_rows (path, gone, kind) WHERE gone = 0 AND kind = 'file'`,
   `CREATE INDEX IF NOT EXISTS ws_rows_abouts ON ws_rows (path, gone, kind) WHERE gone = 0 AND kind = 'file' AND ${IS_ABOUT}`,
   `CREATE INDEX IF NOT EXISTS ws_rows_live_files_at ON ws_rows (at) WHERE gone = 0 AND kind = 'file'`,
+  // The live files in id order, so the search split's resync listing (`searchAuthorize.js` `readSearchRows`) walks
+  // only live files and stops at its page limit, instead of walking every row by id (SUPA-461).
+  `CREATE INDEX IF NOT EXISTS ws_rows_live_files_id ON ws_rows (id) WHERE gone = 0 AND kind = 'file'`,
   `CREATE TABLE IF NOT EXISTS ws_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ws_stage (epoch TEXT NOT NULL, id TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (epoch, id))`,
 ];
@@ -253,6 +258,8 @@ function addOwnershipColumns(sql) {
 export function workspaceRows(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
   addOwnershipColumns(sql);
+  for (const statement of HELD_FILES_SCHEMA) sql.exec(statement);
+  const files = heldFiles(sql);
   const meta = (name) => all(sql.exec("SELECT value FROM ws_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
   /**
@@ -566,9 +573,25 @@ export function workspaceRows(sql) {
       const end = prefix === "" ? null : `${prefix.slice(0, -1)}0`;
       // With `limit`: one page in path order, so a caller can read a big tree a page at a time (`grepHere.js`).
       const page = Number.isInteger(limit) && limit > 0 ? limit : null;
+      // A walk of the whole index is answered from memory once it is held (`heldFiles.js`); the `about.md` notes have
+      // a small index of their own.
+      if (shape === FILE_SHAPES.LISTED || shape === FILE_SHAPES.PATHS) {
+        const kept = files.under(prefix, from, inclusive, page);
+        if (kept !== null) return kept;
+      }
       const query = `SELECT ${shape.columns} FROM ws_rows INDEXED BY ${shape.index ?? "ws_rows_live_files"} WHERE gone = 0 AND kind = 'file'${shape.only ?? ""} AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}${page === null ? "" : " ORDER BY path LIMIT ?"}`;
       const binds = [from, ...(end === null ? [] : [end]), ...(page === null ? [] : [page])];
       return all(sql.exec(query, ...binds)).map(shape.out);
+    },
+    /**
+     * The live file rows within `depth` levels of `prefix`, and the front notes one level below them (`manifest.js`
+     * `withinDepth`), jumping over what is deeper (`levelRows.js`), in no order and from `after` on. The caller judges and orders them.
+     */
+    filesWithin(prefix, depth, after = null) {
+      const { columns, out } = FILE_SHAPES.LISTED;
+      const named = (paths) =>
+        all(sql.exec(`SELECT ${columns} FROM ws_rows INDEXED BY ws_rows_live_files WHERE gone = 0 AND kind = 'file' AND path IN (SELECT value FROM json_each(?))`, JSON.stringify(paths))).map(out);
+      return rowsWithin((from, limit, fromHere) => this.filesUnder(prefix, from, limit, FILE_SHAPES.LISTED, fromHere), named, prefix, depth, after);
     },
     /** The live folders doing a job (`role`), oldest path first. */
     foldersByRole(role) {
