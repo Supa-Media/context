@@ -37,6 +37,24 @@ describe("a new note's title line", () => {
     expect(view.state.doc.toString()).toBe("# \n\n");
   });
 
+  // The tap itself is tried in real browsers, in `e2e/webkit/pasting.spec.ts`: jsdom has no caret of its own.
+  test("a tap on the word puts the caret in the title, and a mouse is left to CodeMirror (SUPA-444)", () => {
+    const view = mount("# \n\n");
+    const word = view.contentDOM.querySelector<HTMLElement>(".cm-untitled-title")!;
+    const press = () => {
+      const event = new MouseEvent("mousedown", { bubbles: false, cancelable: true });
+      word.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    view.dispatch({ selection: { anchor: 4 } });
+    expect(press()).toBe(false);
+    expect(view.state.selection.main.head).toBe(4);
+    word.dispatchEvent(new Event("touchend"));
+    expect(press()).toBe(true);
+    expect(view.state.selection.main.head).toBe(2);
+    expect(word.style.userSelect).toBe("none");
+  });
+
   test("behind frontmatter too", () => {
     expect(emptyTitle(mount("---\na: b\n---\n# \n").state)).not.toBeNull();
   });
