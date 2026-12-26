@@ -12,15 +12,18 @@ import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { fonts, layout, leading, pointerType, space, touchType, tracking } from "../../design/tokens";
 import { useEscape } from "../agentMail/data/useEscape";
-import { useOrg } from "./orgUi";
+import { Still, useStillOrg } from "./chart/still";
 import { ShowOnChart } from "./side/ShowOnChart";
 import { NeedsALook, OpenWhole, SearchResults, Teams } from "./side/SideSections";
 
 /** In a window this wide or less the list gives some of its width to the chart. */
 const NARROW = 1160;
 
-export function OrgSide() {
-  const ui = useOrg();
+/** Drawn again when what it lists changes, not with every key pressed or paper moved. */
+export const OrgSide = () => <Still>{LIST}</Still>;
+
+function List() {
+  const ui = useStillOrg();
   const styles = useThemedStyles(makeStyles);
   const [query, setQuery] = useState<string | null>(null);
   const field = useRef<TextInput>(null);
@@ -81,6 +84,8 @@ export function OrgSide() {
     </View>
   );
 }
+
+const LIST = <List />;
 
 function SearchButton({ at, touch, onPress }: { at: React.RefObject<View | null>; touch: boolean; onPress: () => void }) {
   // `Button` keeps its own element, so the box round it is what is measured and its first control what is focused.

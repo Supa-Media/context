@@ -199,6 +199,26 @@ describe("the Logins row", () => {
     expect(all("bot-run-logins-approve", container)).toHaveLength(1);
   });
 
+  test("a bot on Tex's system that answers on a computer has the row, and is approved there", async () => {
+    const TEX = { ...ON_COMPUTER, system: "tex", harness: "codex", computer: "srv-1" };
+    for (const only_my_computers of ["on", "off"]) {
+      const { run } = gateway();
+      const { container } = await panel({ run, props: { ...TEX, only_my_computers } });
+      expect(row(container)).toBe("Needs your approval");
+      expect(all("bot-run-row-environment", container)).toHaveLength(1);
+      await press(one("bot-run-row-logins", container));
+      await press(one("bot-run-logins-approve", container));
+      expect(asked(run, "approve")).toEqual([["approve", "steve-jobs", LOGINS.version]]);
+      expect(row(container)).toBe("Approved");
+    }
+    const cloud = gateway();
+    await panel({ run: cloud.run, props: { ...TEX, runs_on: "cloudflare" } });
+    const theirs = gateway();
+    const other = await panel({ run: theirs.run, props: TEX, me: "@ade" });
+    expect(all("bot-run-row-logins", other.container)).toHaveLength(0);
+    expect([...asked(cloud.run, "logins"), ...asked(theirs.run, "logins")]).toEqual([]);
+  });
+
   test("a bot waiting for the approval says so, and its fix opens the row", async () => {
     const { container } = await panel({ run: gateway(LOGINS, WAITING).run, props: ON_COMPUTER });
     expect(strip(one("bot-panel-place", container).textContent)).toBe("Waiting for your approval");

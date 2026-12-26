@@ -253,6 +253,17 @@ test("both deploys leave new classes out before the gateway and add them after i
   }
 });
 
+test("production tells the objects that the bots' GitHub App is there, both times, and never gives them its key", () => {
+  const workflow = readFileSync(join(ROOT, ".github/workflows/deploy-mcp.yml"), "utf8");
+  const steps = workflow.split(/^      - name: /m).filter((step) => step.includes("workspace-store-worker.mjs deploy production"));
+  assert.equal(steps.length, 2);
+  for (const step of steps) {
+    assert.match(step, /deploy production .*'\?BOT_GITHUB_ON' '\?BOT_GITHUB_APP_SLUG' '\?BOT_GITHUB_BOT_USER_ID'/);
+    assert.match(step, /^ +BOT_GITHUB_ON: \$\{\{ secrets\.BOT_GITHUB_APP_ID != '' && secrets\.BOT_GITHUB_INSTALLATION_ID != '' && secrets\.BOT_GITHUB_APP_KEY != '' && 'yes' \|\| '' \}\}$/m);
+    assert.doesNotMatch(step, /^ +BOT_GITHUB_(APP_KEY|APP_ID|INSTALLATION_ID):/m);
+  }
+});
+
 test("production's objects hand their call records to the receiver, and no other environment's do", () => {
   assert.deepEqual(storeConfig(fakeGateway({ name: "context-mcp" })).tail_consumers, [{ service: RECEIVER }]);
   assert.equal(storeConfig(fakeGateway()).tail_consumers, undefined);

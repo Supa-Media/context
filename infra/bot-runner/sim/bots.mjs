@@ -110,7 +110,7 @@ export function stagehands(world) {
         const recorded = status === "done" ? await box.work("verified", claim, "checked the helper's evidence") : null;
         if (recorded && !recorded.error) continue;
         if ((tries.get(claim) ?? 0) < 3 || recorded?.error) await box.work("retry", claim, "the helper stopped before it finished; carry on from its worktree");
-        else await box.work("blocked", claim, "owner", "the work can be finished", context.dayAfter(), "three helpers stopped on it");
+        else await box.work("blocked", claim, "person", "@owner", context.dayAfter(), "three helpers stopped on it");
       }
     }
     return groups.filter((group) => group.status === "running").length;
@@ -327,7 +327,7 @@ export function stagehands(world) {
       else if (keys.every((key) => (tries.get(key) ?? 0) < 3)) {
         for (const key of keys) tries.set(key, (tries.get(key) ?? 0) + 1);
         await tool("restart_thread", { thread: id, change: "The last thread stopped before it finished; carry on from its worktree." });
-      } else for (const key of keys) await tool("settle_work", { key, outcome: "blocked", evidence: "three threads stopped on it", waits_on: "owner", until: "the work can be finished", deadline: context.dayAfter() });
+      } else for (const key of keys) await tool("settle_work", { key, outcome: "blocked", evidence: "three threads stopped on it", waits_on: "person", which: "@owner", deadline: context.dayAfter() });
     }
     const job = jobOf;
     // With `starts` under 1 it takes only that share of the work by itself, however often it is shown the rest.

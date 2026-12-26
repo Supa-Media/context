@@ -53,6 +53,10 @@ event stream ends with an error event, and an answer of a known length comes up 
 their own (`forwarder/pieces.rs`, from runner 0.3.1), and one without that end is an error to the program. **Stop ends the
 logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
+When one of these checks doesn't answer, it is made twice more, after 1 and 3 seconds, before the request is refused as
+busy (2026-12-26). git never asks again by itself, so a workspace too busy for a few seconds left runs without a
+repository. Nothing has gone to the website by then, and a request the object already took is never sent.
+
 ## Where a login may go, and what comes back
 
 - The exact website it was saved for, over https, and nowhere a redirect points: redirects are handed back.
@@ -83,6 +87,8 @@ memory for ten minutes and never sends it to the computer. The list is the one i
 a changed one needs approving again. Whether GitHub is offered at all is part of what they approve (the hash is `v2` since), so a
 yes from before a workspace had it doesn't cover it. Whether the App is for the workspace is also asked on every request, before a
 kept token is used.
+The workspace objects' own Worker decides whether a run starts, so it has to read the same answer: it is told that the App is
+there (`BOT_GITHUB_ON`) and never given its key.
 
 - github.com: git's own three addresses of those repositories get the token. Any other page may be read as a stranger reads it,
   with no login, so a public repository can still be cloned and a release downloaded.

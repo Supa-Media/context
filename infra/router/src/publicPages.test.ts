@@ -21,6 +21,7 @@ import {
   SHARED_MEMORY_H1,
   SHARED_MEMORY_TITLE,
   SITEMAP_PATHS,
+  renderGuidesIndexHtml,
 } from "./publicPages";
 
 const ENV = { EXPO_ORIGIN: "https://context.expo.app", CONVEX_ORIGIN: "https://example-deployment.convex.site" };
@@ -86,6 +87,7 @@ describe("/sitemap.xml", () => {
         "https://context.lc/shared-ai-memory",
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",
+        "https://context.lc/guides",
         "https://context.lc/guides/claude-code",
         "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration",
@@ -364,6 +366,14 @@ describe("/shared-ai-memory", () => {
 
   it("refuses writes", async () => {
     expect((await get("https://context.lc/shared-ai-memory", BROWSER, "POST")).status).toBe(405);
+  });
+});
+
+describe("guide link spacing on narrow screens", () => {
+  it("keeps paragraph links in normal text flow", () => {
+    const html = renderGuidesIndexHtml();
+    expect(html).toContain("main a{padding:9px 0}");
+    expect(html).not.toContain("main a{display:inline-block");
   });
 });
 

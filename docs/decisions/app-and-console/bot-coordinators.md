@@ -72,7 +72,7 @@ that asks nothing gets no reply and no thread: two bots had been waking each oth
 
 **Work it could start is never left while a thread is free** (SUPA-473; Dev, 2026-12-26: "bots arent using their helpers",
 "ideally all helpers are running at all hours"). The standing rules always said to fill every slot, and nothing made it:
-on the afternoon of 2026-12-25 about 12% of the helpers the bots may run were running. Two rules now hold it
+on the afternoon of 2026-12-25 about 12% of the helpers the bots may run were running. These rules now hold it
 (`infra/bot-runner/src/keepBusy.mjs`):
 
 - **What it leaves is started for it.** Before the loop would rest or end, a row it can act on and hasn't started is named
@@ -84,13 +84,22 @@ on the afternoon of 2026-12-25 about 12% of the helpers the bots may run were ru
   the row looks the same after a change as before it, so the next change waited for another run, hours later. While the
   bot holds the project, its row now comes back when a thread on it ends. Each new pull request earns another return, up
   to 12 in a run. Work that opened none earns one, to be passed on, blocked or finished.
+- **What blocked work waits on is picked from a list** (`blockers.mjs`): a person, a bot, a date, a pull request or a
+  check, and which one. On 2026-12-26 two bots recorded work as blocked "until a helper is available": their box had
+  refused a start while heavy commands ran, and a blocked row is hidden for up to a day. The first fix matched those words
+  in the bot's own reason, and Seyi turned that down the same night: "we have to limit the options and make the llm
+  choose from a list of valid options". No free helper isn't on the list, so there is no wording to get past. Naming
+  itself, a date gone by, or a pull request or run that is over is refused too. A name's form is checked, not that
+  somebody has it.
+- **A wake says how many threads the box has room for** (`room`) when that is fewer than the limit leaves free. With none,
+  the loop spends no turn asking for starts: it tries again every minute and when a thread ends.
 
 Every limit stands: the loop starts threads with the same `work thread` command, so slots, the box's memory and the end of
 a run refuse it as they refuse the bot, and a bot told it is close to its daily limit is started on nothing. It fills no
 slot for its own sake: with no work left, threads stay free. In the simulator, bots that start half their work by
 themselves went from 8% to 50% of helpers used (`--starts 0.5 --projects 12 --hours 6`, seeds 1 to 3); a real bot's
 reports can still be wrong about what is done, which no simulated day shows. Off switch: `KEEP_BUSY` set to `0` on the
-runner Worker. `test/keepBusy.test.mjs` and `test/sim.test.mjs` fail if either rule is reversed.
+runner Worker. `test/keepBusy.test.mjs`, `test/blockers.test.mjs` and `test/sim.test.mjs` fail if one of these rules is reversed.
 
 **One run is one connection to Context.** Every turn is a new model process, and each opened its own connection and asked
 for the same instructions and tools: one bot opened 118 in 30 minutes on 2026-12-24, a load everyone in its workspace

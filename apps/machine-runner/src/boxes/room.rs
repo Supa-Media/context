@@ -2,12 +2,21 @@
 //!
 //! From 590 real runs (2026-12-24): nine in ten quick turns stayed under 1.8 GB,
 //! and nine in ten of the largest helpers under 4.9. So a quick turn's box is
-//! 2 GB and any other 6. Context counts the same way before it sends a run; this
-//! is the computer's own count, and the one that holds.
+//! 2 GB and any other 6, which the kernel holds it to.
+//!
+//! Most use far less: over a day of ten bots, 41 tasks at once used 45 GB between
+//! them and 67 used 61. So a box doesn't have its whole size kept for it. Each is
+//! counted as `KEEPS_MB`, about twice what one uses, and long work starts only
+//! while its whole size is really free and the system's share is too. Context
+//! counts the same way before it sends a run; this is the computer's own count,
+//! and the one that holds.
 
 use crate::protocol::Assign;
 
 const GB: u64 = 1024;
+
+/// The memory kept for one box, whatever its size. Said in `hello`, so Context counts with the same number.
+pub const KEEPS_MB: u64 = 2 * GB;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Size {
@@ -41,6 +50,14 @@ impl Size {
         }
     }
 
+    /// Which goes first if the server itself runs out: long work before a turn, and either before the runner.
+    pub fn first_to_go(self) -> u32 {
+        match self {
+            Size::Quick => 300,
+            Size::Long => 600,
+        }
+    }
+
     /// When every core is wanted, a turn somebody waits for goes first.
     pub fn cpu_shares(self) -> u32 {
         match self {
@@ -57,6 +74,8 @@ pub struct Room {
     boxes: u64,
     /// Of that, only for quick turns.
     quick: u64,
+    /// The system's own share.
+    system: u64,
 }
 
 impl Room {
@@ -64,10 +83,12 @@ impl Room {
         // The kernel keeps a little of what was bought: 64 GB reads as 62.
         let total = memory_mb.div_ceil(4 * GB) * 4 * GB;
         let turns = (total / (16 * GB)).clamp(1, 8);
-        let boxes = total - (8 * GB).min(total / 4);
+        let system = (8 * GB).min(total / 4);
+        let boxes = total - system;
         Room {
             boxes,
-            quick: (turns * Size::Quick.mb()).min(boxes),
+            quick: (turns * KEEPS_MB).min(boxes),
+            system,
         }
     }
 
@@ -77,23 +98,21 @@ impl Room {
         if running.is_empty() {
             return true;
         }
-        let used = |of: &[Size]| {
-            running
-                .iter()
-                .filter(|s| of.contains(s))
-                .map(|s| s.mb())
-                .sum::<u64>()
-        };
-        let all = used(&[Size::Quick, Size::Long]) + size.mb() <= self.boxes;
-        let long = size == Size::Quick
-            || used(&[Size::Long]) + size.mb() <= self.boxes.saturating_sub(self.quick);
-        all && long && size.mb() <= free_mb
+        let long = running.iter().filter(|s| **s == Size::Long).count() as u64;
+        let all = (running.len() as u64 + 1) * KEEPS_MB <= self.boxes;
+        all && match size {
+            Size::Quick => size.mb() <= free_mb,
+            Size::Long => {
+                (long + 1) * KEEPS_MB <= self.boxes.saturating_sub(self.quick)
+                    && size.mb() + self.system <= free_mb
+            }
+        }
     }
 
     #[cfg(test)]
     /// The most boxes there could be at once, all of them quick.
     pub fn most(&self) -> u32 {
-        (self.boxes / Size::Quick.mb()).max(1) as u32
+        (self.boxes / KEEPS_MB).max(1) as u32
     }
 }
 
@@ -112,10 +131,10 @@ mod tests {
     fn a_server_holds_the_long_work_it_should_and_keeps_room_for_turns() {
         // What each size of server reports of itself, then long boxes, then the turns that still fit.
         for (reads, long, quick) in [
-            (63_500, 8, 4),
-            (127_800, 17, 9),
-            (193_300, 28, 8),
-            (257_600, 38, 8),
+            (63_500, 24, 4),
+            (127_800, 52, 8),
+            (193_300, 84, 8),
+            (257_600, 114, 8),
         ] {
             let room = Room::of(reads);
             let held = fill(room, Size::Long, vec![]);
@@ -137,16 +156,18 @@ mod tests {
     #[test]
     fn memory_that_is_not_really_free_takes_nothing() {
         let room = Room::of(63_500);
-        assert!(!room.fits(&[Size::Quick], Size::Long, 6_143));
-        assert!(room.fits(&[Size::Quick], Size::Long, 6_144));
+        // Its own 6 GB and the 8 the system keeps.
+        assert!(!room.fits(&[Size::Quick], Size::Long, 14_335));
+        assert!(room.fits(&[Size::Quick], Size::Long, 14_336));
+        assert!(room.fits(&[Size::Quick], Size::Quick, 2_048));
         assert!(!room.fits(&[Size::Quick], Size::Quick, 2_047));
     }
 
     #[test]
-    fn a_small_computer_does_one_thing_at_a_time() {
+    fn a_small_computer_does_one_long_thing_at_a_time() {
         let room = Room::of(7_900);
         assert!(room.fits(&[], Size::Long, 1));
-        assert!(!room.fits(&[Size::Long], Size::Quick, u64::MAX));
-        assert!(!room.fits(&[Size::Long], Size::Long, u64::MAX));
+        assert!(!room.fits(&[Size::Long], Size::Long, 7_900));
+        assert!(!room.fits(&[Size::Long], Size::Quick, 1_800));
     }
 }

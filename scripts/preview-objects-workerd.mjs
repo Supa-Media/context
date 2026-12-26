@@ -21,6 +21,7 @@ import { OBJECTS_VERSIONS, objectsEnv, previewObjectsClass } from "./packages/sa
 import { WorkspaceStore } from "./apps/mcp/src/workspaceStore.js";
 import { TexStore } from "./apps/mcp/src/texStore.js";
 import { BotStore } from "./apps/mcp/src/botStore.js";
+import { SearchStore } from "./apps/mcp/src/searchStore.js";
 import { BenchStore } from "./apps/mcp/src/searchBench/store.js";
 import { dataSyncClass, dataSyncStub, callDataSync } from "./apps/mcp/src/data/sync/object.js";
 import { workspaceClient, workspaceStub } from "./apps/mcp/src/workspaceStore/api.js";
@@ -62,7 +63,7 @@ class Probe {
 const BINDINGS = { ...OBJECTS_VERSIONS.v2.kinds, PROBE: "Probe" };
 const previewEnv = (env) => objectsEnv(env, BINDINGS);
 export const PreviewAllObjects = previewObjectsClass({
-  WorkspaceStore, TexStore, BotStore, DataSync: dataSyncClass(), SearchBench: BenchStore, PresenceRoom, LiveTicket: LiveTicketObject, Probe,
+  WorkspaceStore, TexStore, BotStore, SearchStore, DataSync: dataSyncClass(), SearchBench: BenchStore, PresenceRoom, LiveTicket: LiveTicketObject, Probe,
   SearchQualityKey: SearchQualityKeyObject, CreditRest: creditRest.CreditRestObject, GmailPushMailbox: GmailPushMailboxObject, SearchTestSet: SearchTestSetObject,
 }, previewEnv);
 

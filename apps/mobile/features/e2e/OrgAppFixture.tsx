@@ -6,12 +6,13 @@ import { OrgAppView } from "../console/orgApp/OrgApp";
 import { ORG_HOME, orgAddressFrom, type OrgAddress } from "../console/orgApp/orgAddress";
 import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
 import { useColors } from "../design/theme";
-import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "./orgAppCompany";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading, companyReplay } from "./orgAppCompany";
 
 /**
  * `screen=org-app`: the Organization app beside the right rail, on a made-up company (`orgAppCompany.ts`). `view`, `team`,
  * `seat` and `area` are the app's own address (`orgApp/orgAddress.ts`). Publish succeeds and keeps what was published;
- * `at=stuck` makes it fail half way, and `at=reader` is somebody who can only look. Nothing here reaches a gateway.
+ * `at=stuck` makes it fail half way, and `at=reader` is somebody who can only look. `at=day-waits` and `at=day-fails` are
+ * a replay whose day never comes, and one that can't be read. Nothing here reaches a gateway.
  */
 export function OrgAppFixture({ at, address: first = {} }: { at?: string; address?: Record<string, string | undefined> }) {
   const colors = useColors();
@@ -29,6 +30,7 @@ export function OrgAppFixture({ at, address: first = {} }: { at?: string; addres
             <OrgAppView
               model={model}
               live={COMPANY_LIVE}
+              replay={at === "day-waits" ? waits : at === "day-fails" ? fails : companyReplay}
               holders={COMPANY_HOLDERS}
               reading={companyReading}
               metricNames={COMPANY.areas.flatMap((area) => area.metrics.map((metric) => metric.name))}
@@ -59,4 +61,6 @@ export function OrgAppFixture({ at, address: first = {} }: { at?: string; addres
   );
 }
 
+const waits = () => new Promise<null>(() => undefined);
+const fails = async () => null;
 const styles = StyleSheet.create({ page: { flex: 1, flexDirection: "row" }, app: { flex: 1, minWidth: 0 } });

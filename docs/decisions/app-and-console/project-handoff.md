@@ -14,13 +14,28 @@ its next hourly look.
   of the area owner, if no area , to org owner". So the backlog and projects with no status are held too, by the first
   bot of the project's ladder (`projectLadder.js`), asked to name whoever does its open lifecycle step (`ownedProjects.js`
   `triageAsk`). Idle bots do not take projects themselves. One put off
-  (paused, parked, on hold, deferred, an idea) is asked about by nobody, and `look_again:` still quiets a backlog one.
+  (paused, parked, on hold, deferred, an idea) is asked about by nobody. One that can't
+  start yet is kept by its owner, whose `ask:` says what it waits on, with no date: Seyi, 2026-12-25, ruled out snoozing
+  a backlog item. A `look_again:` already on a page still quiets it.
 - **A bot holds at most 1.5 projects per helper** (Seyi, 2026-12-25: "lets limit to 1.5x helper count"). Whoever assigns
   is shown each bot's room, most first (`projectRoom.js`), beside the row and not in its version, so it changing wakes
   nobody. It is shown, not enforced: a save past the limit lands, because a full bot is better than no holder.
 - **Waiting on another bot is a handoff, not a block** (`projectHandoff.js` `refusedFor`). The holder's block is refused,
   with the bot to pass it to, found by its name or the position it holds. The runner keeps the claim and shows those
-  words. A wait on a person, a date or a check is still a block, because no bot could go on.
+  words. A wait on a date, a check or somebody outside is still a block, because nobody here could go on.
+- **Waiting on a person with a mailbox gives them the project** (2026-12-26; Seyi: "if its a person, why isnt the person
+  the assignee and therefore in that persons mail"). The holder's block is refused with their handle, found by handle,
+  the name on their card or their position. `assignee:` naming them is an ask on them, shown as the project's title and
+  its `ask:` line; for one with an assistant, the assistant sees it first. It comes back to the bot that passed it
+  (`projectHolders.js` `passedBy`), which is woken, when the ask is settled, with the words they settled it with, or
+  after a day with nothing saved, so that bot follows up. Only then does it go up the ladder.
+- **A project goes only to somebody with a mailbox** (`apps/mcp/src/projects/assigneeInbox.js`; Seyi, 2026-12-26: "we
+  have to make sure they can only choose assignees with a mailbox"). A bot had passed one back to a Claude project's
+  thread, which no mail reaches. A save through a tool that gives a project to a name with no inbox is refused, with who
+  to name instead. A bot with a card has one, and so has a person with an assistant: the project is an ask in that
+  assistant's queue, or on the person where it is Tex (`assigneeRoutes.js`). The judge is the one a lifecycle step's
+  owner has. A project that already named somebody with none still saves, a finished one too, and `open_project` leaves
+  the line out for a builder with none, so its lowest owner is asked. The app's own editor refuses nothing.
 - **`ask:` says what the holder is to do next,** one line beside `assignee:`, shown to the holder alone.
 - **The bot it is passed to is looked at now** (`workWake.js` `soon`), if it is idle and under its limit.
 - **Lifecycle steps are unchanged:** a step still reads its project's written `assignee:` only, because a step has an
@@ -30,7 +45,7 @@ its next hourly look.
   lowest owner"). Above the assignee: the project's owners, then whoever holds the seat of its area and of each area
   above that, then the org lead, then whoever stands in for the lead: the bot their person card names in `dead_letter:`,
   and the bots that report to them, so one the lead's assistant can't take still moves. It is read from the project, the areas and the org chart, with no rule for one role. A
-  person's step is the bot acting for them there, or their executive assistant, so a person is never given a project.
+  person's step is the bot acting for them there, or their executive assistant, so nothing goes up to a person.
 - **One nobody moves goes up it** (`projectLimits.js`), to the first bot that is online. It goes up when its holder has
   not checked in for 2 hours, when the holder was started for it twice and left it (`workWake.js` comes to rest), or when
   it went back and forth between the same two bots three times in a day; then neither of the two gets it. The note is not
@@ -38,8 +53,8 @@ its next hourly look.
   with the same holder or another.
   A manager that goes offline or leaves it twice as well passes it on up.
 - **A holder that never checks in is judged by what is saved** (2026-12-26). A person, a Claude project's thread or a
-  name that is nobody has no inbox here. While anything in the project's folder is saved it stays theirs; after a day of
-  nothing it goes up the ladder, and the bot it reaches first finds out if they are still on it. A save of the note
+  name that is nobody never checks in here. While anything in the project's folder is saved it stays theirs; after a day of
+  nothing it goes up the ladder (from a person, first to the bot that passed it), and the bot it reaches first finds out if they are still on it. A save of the note
   gives it back.
 - **What waits to be assigned or started goes up too,** when the one it waits on is offline or away, but never because
   it was left: a full list is no reason to hand it to the next owner. One put off, or with a later `look_again:`, stays.
@@ -63,5 +78,5 @@ its next hourly look.
 On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look, the move up and the
 asking of a lowest owner, and the sharing too; `CONTEXT_SHARE_WORK=off` stops the sharing alone.
 `projectHandoff.test.mjs`, `projectLadder.test.mjs`, `projectLimits.test.mjs`,
-`projectTriage.test.mjs` and `shareWork.test.mjs` in `apps/mcp/test/`, and
+`projectTriage.test.mjs`, `assigneeInbox.test.mjs`, `personHolds.test.mjs` and `shareWork.test.mjs` in `apps/mcp/test/`, and
 `infra/bot-runner/test/workReconcile.test.mjs`, fail if any of it is reversed.

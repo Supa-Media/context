@@ -130,13 +130,11 @@ test("the redesign's List is grouped P0 to P4, then No priority", async ({ page 
   await expect(heads.first()).toContainText("P0 · 2");
   await expect(heads.nth(4)).toContainText("P4 · 1");
   await expect(heads.nth(5)).toContainText("No priority");
-  // A stalled project says it is blocked and why (#674), and a risk says so; a project changed six days ago says when: "6d" on the row,
-  // "Updated 6 days ago" to a screen reader (the column is short; the words are in its label).
+  // A stalled project says it is blocked and why (#674), and a risk says so.
   await expect(page.getByTestId("projects-health").filter({ hasText: "Blocked: no reason written" })).toHaveCount(1);
   await expect(page.getByTestId("projects-health").filter({ hasText: "At risk" })).toHaveCount(1);
-  const sixDays = page.getByTestId("projects-updated").filter({ hasText: /^6d$/ });
-  await expect(sixDays).toHaveCount(1);
-  await expect(sixDays).toHaveAttribute("aria-label", "Updated 6 days ago");
+  // Whose turn it is, beside the owner (Dev2, 2026-12-26: in place of when it last changed).
+  await expect(page.getByTestId("projects-assignee").filter({ hasText: "Lint Bot" })).toHaveCount(1);
   // The owners are people and bots by their names, never a handle in lower case.
   await expect(page.getByTestId("projects-owner").filter({ hasText: "Lint Bot" })).toHaveCount(1);
   // Mail Bot owns two in the fixture: the newsletter and the till training.

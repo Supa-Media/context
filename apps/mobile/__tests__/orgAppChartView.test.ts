@@ -22,11 +22,13 @@ import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } f
 let host: HTMLElement;
 let root: Root;
 let ui: OrgUi;
+/** Every card asks for its numbers when it is drawn, so this counts how much is. */
+const reading = jest.fn(companyReading);
 
 function Chart({ canEdit, compact }: { canEdit: boolean; compact: boolean }) {
   const [address, go] = useState<OrgAddress>(ORG_HOME);
   ui = useOrgUi({
-    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
+    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
     address, go, canEdit, compact, now: COMPANY_NOW,
   });
   return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgChart));
@@ -109,6 +111,18 @@ test("the second of two presses is kept from the panel that opened under it, and
   press(under, 760);
   expect(took).toHaveBeenCalledTimes(1);
   under.remove();
+});
+
+test("a press draws the card it is on again, and not the others", async () => {
+  await draw();
+  // Every card and the list have asked by now.
+  expect(reading.mock.calls.length).toBeGreaterThan(12);
+  reading.mockClear();
+  act(() => at("org-seat-pos-3")!.click());
+  act(() => at("org-seat-pos-18")!.click());
+  // CTO runs one area and Product & Growth two: CTO is drawn as it opens and as it shuts.
+  expect(reading.mock.calls.length).toBeLessThanOrEqual(8);
+  expect(new Set(reading.mock.calls.map(([metric]) => metric.id.split("#")[0]))).toEqual(new Set(["areas/architecture", "areas/growth", "areas/product"]));
 });
 
 test("folding a team keeps its card where it was pressed", async () => {

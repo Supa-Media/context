@@ -21,7 +21,7 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   for its metrics, so the setup form has no "Held by". Nor has
   it "When it is off target": nothing reads such a line yet, and what waits is asked of the holder from the panel.
 - **The notes stay the source of truth** ([org-chart-is-the-notes](../identity-and-access/org-chart-is-the-notes.md)).
-  Nothing about the chart is stored anywhere else. A change is kept back in the page, shown at once and undoable, until
+  The tables the chart is answered from are a copy that changes with the notes. A change is kept back in the page, shown at once and undoable, until
   Publish writes the difference, one write for each note (`orgApp/publishPlan.ts`). Every write is one an agent can make
   the same way: a line of a position's, an area's or a metric's note, or a folder moved.
 - **Deleting an area never deletes a note.** Its `about.md` says `area: false` and gives up its position. What was inside
@@ -41,6 +41,11 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   clicking on roles and thats jarring"). It used to glide sideways to bring the pressed card out from behind the panel.
   Only a position asked for from the list or a search, or one being renamed, is brought into sight. Folding a team keeps
   its card where it was pressed and at the same size while the chart still fits, and in its own place in the row.
+- **A press draws one card, not the chart** (Seyi, 2026-12-25: "this page is super slow now, slow to move around and
+  click through"). The app shares one context, which changes with every press, so all the cards and the list on the left
+  were drawn again each time, and each worked its numbers out again. They now read a context of their own that changes
+  only with what they show (`chart/still.tsx`), and a reading is worked out once for what was read. While the paper
+  moves it is a layer of its own. `orgAppChartView.test.ts` counts what a press draws.
 - **Numbers are drawn from the last readings while new ones are asked for**, and asked for again every five minutes while
   the page is looked at (Seyi, 2026-12-25; `areas/keptReadings.ts`, `useReadAgain.ts`, which the Areas page shares). They
   are kept in memory only, for each workspace, and signing out forgets them. Most sheets are synced once an hour, so a
@@ -51,6 +56,23 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
 - **What waits** is the live office's read, added up per holder: a holder has one pile, whichever of their positions it came
   through. `oldestAt`, when the oldest open ask was asked, counts only asks in notes the reader may open, as every count
   there does. Busy is twice what is usual here.
+- **What waits is every open ask, not only what was asked of a position** (Seyi, 2026-12-26: "are we showing properly the
+  number of asks/obligations?"). The read counted `ws_obligations` alone, so a bot asked by its own name, or given a
+  project, looked free: one with 19 asks sat in the break room. It now adds the obligation log's open asks, each once
+  (`apps/mcp/src/workspaceStore/orgOwed.js`, `orgLive.test.mjs`). The break room is for whoever has nothing waiting and
+  is not at work: a bot that read, answered or closed something in the last half hour stays at its desk.
+- **An envelope is one message, flown once, a minute after it was sent** (Seyi, 2026-12-26: "are the mail animations here
+  realtime/legit? can I replay?"). The office is read once a minute, so it plays the minute before. It used to loop the
+  day's newest few, which looked live and was not. **Replay** plays the last 24 hours, or any of the last 29 days, from
+  the same read with a window: piles grow and shrink as asks were opened and answered, and everyone
+  stays where they sit now. The chart, the cards and the list on the left stay today's, and the strip says so. At most ten envelopes are in
+  the air at once, so a busy hour of a replay does not draw them all; the piles count every ask.
+- **The office reads little, and writes nothing** (Seyi, 2026-12-26: "make sure you arent blowing up the DO with a crazy
+  amount of row reads or writes"). A refresh read about 70,000 rows, most of them every line ever written about a bot, to
+  find when each last did something. Each bot's last act is now one look at an index, the week's answered count is kept for
+  ten minutes, and a tab nobody is looking at does not ask. A replay steps through check-ins a row at a time, and a day is
+  asked for once it has stayed picked. `apps/mcp/test/requestRows.workerd.test.mjs` holds both to a number of rows in a
+  workspace as big as a busy real one.
 
 **What a simplification would cost:** saving each drag as it happens would move people between teams, in notes every bot
 reads, by accident. Trashing a deleted area's folder would delete the work inside it.
@@ -58,5 +80,5 @@ reads, by accident. Trashing a deleted area's folder would delete the work insid
 **The tests that fail:** `apps/mobile/__tests__/orgAppModel.test.ts` (what each change does, and exactly what Publish
 writes), `orgAppPublish.test.ts` (the same writes run over notes in
 memory, with other people's changes and lost answers), `orgAppChartPlan.test.ts` (nothing overlaps, nobody is missing), `orgAppPanel.test.ts`, `orgAppSide.test.ts`,
-`orgAppOfficePlan.test.ts`, `orgAppAreasRoot.test.ts` (Areas inside another folder),
+`orgAppOfficePlan.test.ts`, `orgAppOfficeView.test.ts`, `orgAppAreasRoot.test.ts` (Areas inside another folder),
 `keptMetricReadings.test.ts`, and `apps/mcp/test/orgLive.test.mjs`.
