@@ -22,6 +22,7 @@ import {
   canSee,
   effectiveVisibility,
   isPlumbing,
+  ownFoldersOf,
   PRIVACY_KEY,
   readsAsGuest,
   sealedCovers,
@@ -66,6 +67,13 @@ export function folderVisibleAtScope(folderPath, clearance, rules, overrides) {
   const team = !readsAsGuest(clearance.names) && !sealed;
   const reaches = (visibility) => (visibility === "team" && team) || clearance.names.has(visibility);
   if (reaches(visibilityOf(folderPath, rules))) return true;
+  // A bot's own run sees the way to its own folder, that folder, and the private folders inside it (`ownFolderName`).
+  // Nothing beside it shows: each of those is judged by the lines above and below.
+  for (const own of sealed ? [] : ownFoldersOf(clearance.names)) {
+    const folded = folderPath.normalize("NFC").toLowerCase();
+    if (folded === own || own.startsWith(`${folded}/`)) return true;
+    if (folded.startsWith(`${own}/`) && visibilityOf(folderPath, rules) === "private") return true;
+  }
   for (const [path, visibility] of overrides) {
     if (reaches(visibility) && path.startsWith(`${folderPath}/`)) return true;
   }

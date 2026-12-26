@@ -337,6 +337,11 @@ test("Tex sets when bots may use their computer and whose, as its own owner", as
   assert.equal(w.machines.get("mch_1").bots, "mine");
   // The note follows an agent's change as it does the panel's.
   assert.match(notes.files.get("computers/studio-mac.md"), /^bots: mine$/m);
+  // Told what to do only on a computer that isn't set up for bots.
+  assert.doesNotMatch(set.said, /set up for bots/);
+  await w.connect(machine, { hello: { facts: { ...FACTS, whenRule: true } } });
+  const notYet = await run(ownTexts(), "let my bots use my computer", { do: "bots", bots: "mine" });
+  assert.match(notYet.said, /isn't set up for bots yet: the command under Add a computer, in the Computers panel, does that\.$/);
   // One of the two alone, and a word that is not one of them.
   assert.equal((await run(ownTexts(), "every bot here can use my computer", { do: "bots", bots: "workspace" })).error, false);
   assert.equal(w.machines.get("mch_1").bots, "workspace");
@@ -368,7 +373,7 @@ test("Tex's rename and disconnect carry the note with them", async () => {
 test("switched off, a computer gets no note, and Tex neither says nor changes whose bots may use it", async () => {
   const { w, env, controlPlane, notes, syncNotes, app, ask } = await setup();
   await w.add("mch_1", { name: "Studio Mac" });
-  const off = { ...app(), flags: ["bots.grant-per-run"] };
+  const off = { ...app(), flags: [] };
   assert.equal((await ask("/machines/app/list", {}, off)).body.machines.length, 1);
   assert.equal((await ask("/machines/app/set", { machineId: "mch_1", patch: { name: "Mini" } }, off)).body.ok, true);
   const run = (words, args) => computerTools({ env, session: { ...ownTexts(), flags: [] }, controlPlane, group: null, words, syncNotes })[0].call(args);

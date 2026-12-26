@@ -22,3 +22,11 @@ export function rememberAdd(root: string, change: Partial<AddMemory>): void {
   if (!next.open) memory.delete(root);
   else memory.set(root, next);
 }
+
+/** The workspace another page sent the reader to add a bot in. */
+let asked: string | null = null;
+
+/** Another page sends the reader to add a bot: that workspace's bots page opens on it, once. */
+export const askToAddBot = (workspaceId: string): void => void (asked = workspaceId);
+export const addBotAsked = (workspaceId: string | undefined): boolean => asked !== null && asked === workspaceId;
+export const addBotAnswered = (): void => void (asked = null);

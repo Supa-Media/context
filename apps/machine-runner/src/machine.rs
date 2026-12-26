@@ -145,6 +145,7 @@ impl Machine {
         let takes = Some(self.key_apart).filter(|apart| *apart);
         (facts.bot_runs, facts.turn_runs, facts.helper_runs) = (takes, takes, takes);
         facts.sized_runs = self.room.map(|_| true);
+        facts.environments = facts.sized_runs;
         Ok(RunnerMsg::Hello(Box::new(Hello {
             protocol: PROTOCOL_VERSION,
             machine_id: machine_id.to_string(),
@@ -535,7 +536,7 @@ impl Machine {
             }
             let refused = |code| Refused { code, until: None };
             if crate::logins::refused(&a, logins.as_ref())
-                || (self.room.is_some() && boxes::refused(&a))
+                || boxes::turned_away(&a, self.room.is_some())
             {
                 return Err(refused(RefusalCode::NotReady));
             }

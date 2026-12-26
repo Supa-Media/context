@@ -19,6 +19,7 @@ import {
   MAX_ROUTINES_PER_WORKSPACE,
   MAX_SIGNAL_PATHS,
   RECONCILE_AFTER_SIGNAL_MS,
+  RECONCILE_RETRY_MS,
   RECONCILE_STALE_MS,
   ROUTINE_SCAN_ROOTS,
   WRITER_GONE,
@@ -37,8 +38,13 @@ import { mayWriteRoutine } from "./homes";
 import { texPropsAt } from "./texFacts";
 import { PROPS_AT_PATHS } from "../nodes/facts";
 import { TEX_FOLDER } from "@context/shared/src/folderRoles.cjs";
+import { homeRoutineOf } from "@context/shared/src/routines.cjs";
 
-type Writer = { path: string; userId: Id<"users"> };
+/** Who saved a routine. `tries`: how many retries its scans have used, and `retryAt`: when the last one asked for is due. */
+type Writer = { path: string; userId: Id<"users">; tries?: number; retryAt?: number };
+
+/** A routine a scan was asked about and has a row for: when it next runs (null: it won't as it stands), and in which zone. */
+export type RoutineTaken = { path: string; nextRunAt: number | null; timeZone: string };
 
 /** The paths a signal may name: strings under a routine root (or `tex` itself), bounded. */
 export function routinePathsOf(value: unknown): string[] | null {
@@ -94,13 +100,13 @@ export async function scheduleReconcile(
   if (pending === null) {
     await ctx.db.insert("routineReconciles", { workspaceId, writers, scheduledAt: now });
   } else {
-    // Later signals win for a path: the writer is whoever wrote it last.
-    const merged = new Map(pending.writers.map((entry) => [entry.path, entry.userId]));
+    // Later signals win for a path: the writer is whoever wrote it last, with every retry still to come.
+    const merged = new Map(pending.writers.map((entry) => [entry.path, entry]));
     for (const entry of writers) {
       merged.delete(entry.path);
-      merged.set(entry.path, entry.userId);
+      merged.set(entry.path, entry);
     }
-    const kept = [...merged].slice(-MAX_ROUTINES_PER_WORKSPACE).map(([path, userId]) => ({ path, userId }));
+    const kept = [...merged.values()].slice(-MAX_ROUTINES_PER_WORKSPACE);
     const stale = now - pending.scheduledAt > RECONCILE_STALE_MS;
     await ctx.db.patch(pending._id, { writers: kept, ...(stale ? { scheduledAt: now } : {}) });
     if (!stale) return;
@@ -136,8 +142,8 @@ export async function restoreRoutineWritersHandler(
     .first();
   if (pending === null) {
     // Not rescheduled here: stamped as never scheduled, so the next signal
-    // (or the props it waits on landing) schedules a scan, and the
-    // safety-net sweep picks it up otherwise.
+    // (or the props it waits on landing) schedules a scan. Its caller asks
+    // for the retries (`reconcileRoutinesHandler`), and the sweep comes after them.
     await ctx.db.insert("routineReconciles", {
       workspaceId: args.workspaceId,
       writers: args.writers,
@@ -272,10 +278,13 @@ export async function commitRoutinesHandler(
     schedules: RoutineSchedule[];
     complete: boolean;
     writers: Writer[];
+    ask?: string[];
   },
-): Promise<{ upserted: number; deleted: number }> {
+): Promise<{ upserted: number; deleted: number; taken: RoutineTaken[] }> {
   const workspace = await ctx.db.get(args.workspaceId);
-  if (workspace === null) return { upserted: 0, deleted: 0 };
+  if (workspace === null) return { upserted: 0, deleted: 0, taken: [] };
+  const asked = new Set(args.ask ?? []);
+  const taken: RoutineTaken[] = [];
   // A shared workspace's routine without a chat never runs; a personal one's `chat:` means nothing.
   const schedules = args.schedules
     .filter((schedule) => runsRoutine(workspace, schedule))
@@ -321,6 +330,7 @@ export async function commitRoutinesHandler(
     const waits = writerSource === "fallback" && !(await fallsBackToOwner(ctx.db, workspace));
     const zone = effectiveTimeZone(schedule.timeZone, await accountTimeZone(ctx, writer));
     const nextRunAt = waits ? null : nextRunFor(schedule, zone, now);
+    if (asked.has(schedule.path)) taken.push({ path: schedule.path, nextRunAt, timeZone: zone });
     const outcome = waits
       ? { lastOutcome: WRITER_UNKNOWN }
       : row !== undefined && (row.lastOutcome === WRITER_GONE || row.lastOutcome === WRITER_UNKNOWN)
@@ -357,7 +367,7 @@ export async function commitRoutinesHandler(
       deleted += 1;
     }
   }
-  return { upserted, deleted };
+  return { upserted, deleted, taken };
 }
 
 /**
@@ -419,33 +429,82 @@ function scheduleFields(schedule: RoutineSchedule): Omit<
   };
 }
 
-/** The scan and the commit, for one workspace. Never throws: a failed scan waits for the next. */
+/**
+ * The scan and the commit, for one workspace. Never throws: a failed scan waits for the next.
+ *
+ * A signalled routine the scan could not schedule keeps its writer and is scanned again (`RECONCILE_RETRY_MS`). A chat's
+ * home routine is found by its row in the tree, which the workspace's object writes behind the save: a scan that came
+ * first found no file, dropped the writer, and a later scan made the row with nobody to run it as (`writer_unknown`),
+ * so the reminder never ran (2026-12-25). The retries are counted on each writer, not on the scan, so one saved while
+ * an older one is on its last retry still gets all of its own. `ask` names routines to answer about, for a
+ * caller that is itself asking again soon (`confirmRoutines`), so it schedules none unless `last`.
+ */
 export async function reconcileRoutinesHandler(
   ctx: ActionCtx,
-  args: { workspaceId: Id<"workspaces"> },
-): Promise<null> {
-  const writers: Writer[] = await ctx.runMutation(internal.functions.routines.takeRoutineWriters, args);
+  args: { workspaceId: Id<"workspaces">; ask?: string[]; last?: boolean },
+): Promise<RoutineTaken[]> {
+  const { workspaceId, ask } = args;
+  const now = Date.now();
+  const writers: Writer[] = await ctx.runMutation(internal.functions.routines.takeRoutineWriters, { workspaceId });
+  const due = (writer: Writer) => writer.retryAt === undefined || now >= writer.retryAt;
+  const holdForRetry = async (held: Writer[]) => {
+    if (held.length === 0) return;
+    const delays = new Set<number>();
+    const writers = held.map((writer) => {
+      const delay = RECONCILE_RETRY_MS[writer.tries ?? 0];
+      // Its own retry is still to come, it has had them all, or the caller asks again in a moment.
+      if (!due(writer) || delay === undefined || (ask !== undefined && args.last !== true)) return writer;
+      delays.add(delay);
+      return { ...writer, tries: (writer.tries ?? 0) + 1, retryAt: now + delay };
+    });
+    await ctx.runMutation(internal.functions.routines.restoreRoutineWriters, { workspaceId, writers });
+    for (const delay of delays) await ctx.scheduler.runAfter(delay, internal.functions.routines.reconcileRoutines, { workspaceId });
+  };
   let scan: RoutineScan;
   try {
-    scan = await scanRoutines(ctx, args.workspaceId);
+    scan = await scanRoutines(ctx, workspaceId);
   } catch {
     // No bucket, an unreachable one, a listing that went wrong: change nothing.
-    await ctx.runMutation(internal.functions.routines.restoreRoutineWriters, { ...args, writers });
-    return null;
+    await holdForRetry(writers);
+    return [];
   }
   // A routine still waiting on its props keeps its writer for the scan they start.
   const waiting = new Set(scan.waiting);
-  await ctx.runMutation(internal.functions.routines.commitRoutines, {
-    workspaceId: args.workspaceId,
+  const found = new Set(scan.schedules.map((schedule) => schedule.path));
+  // One archived or moved away is missing too, so a missing one is let go after its last retry.
+  const unseen = (writer: Writer) =>
+    (!due(writer) || (writer.tries ?? 0) < RECONCILE_RETRY_MS.length) && homeRoutineOf(writer.path) !== null && !found.has(writer.path);
+  const held = writers.filter((writer) => waiting.has(writer.path) || unseen(writer));
+  const { taken } = await ctx.runMutation(internal.functions.routines.commitRoutines, {
+    workspaceId,
     schedules: scan.schedules,
     complete: scan.complete,
-    writers: writers.filter((writer) => !waiting.has(writer.path)),
+    writers: writers.filter((writer) => !held.includes(writer)),
+    ...(ask === undefined ? {} : { ask }),
   });
-  const held = writers.filter((writer) => waiting.has(writer.path));
-  if (held.length > 0) {
-    await ctx.runMutation(internal.functions.routines.restoreRoutineWriters, { ...args, writers: held });
+  await holdForRetry(held);
+  return taken;
+}
+
+/** How long a save waits between asking whether its routine is scheduled: the tree's row lands behind the save. */
+const CONFIRM_WAITS_MS = [0, 700, 1_500];
+
+/**
+ * Scan now for routines just signalled, and answer the ones the scheduler has taken, so whoever saved one can say
+ * whether it will run. One it has not taken yet is absent, and its retries go on.
+ */
+export async function confirmRoutines(ctx: ActionCtx, workspaceId: Id<"workspaces">, paths: string[]): Promise<RoutineTaken[]> {
+  let taken: RoutineTaken[] = [];
+  for (const [index, wait] of CONFIRM_WAITS_MS.entries()) {
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    taken = await ctx.runAction(internal.functions.routines.reconcileRoutines, {
+      workspaceId,
+      ask: paths,
+      last: index === CONFIRM_WAITS_MS.length - 1,
+    });
+    if (taken.length >= paths.length) break;
   }
-  return null;
+  return taken;
 }
 
 /** The safety net: re-scan every workspace that has a routine or a pending scan. */

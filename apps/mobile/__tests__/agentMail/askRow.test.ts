@@ -507,6 +507,12 @@ describe("Later", () => {
     const [one] = mine as [FakeThread];
     await press(`agent-mail-chat-${MARLOW}`);
     expect(find(`agent-mail-later-${other.thread}`)).toBeNull();
+    // Mark done is last on both, and nothing keeps the place of a key a topic can't take.
+    const keys = (thread: string) => [...find(`agent-mail-done-${thread}`)!.parentElement!.children].map((each) => (each as HTMLElement).dataset.testid?.replace(`-${thread}`, "").replace("agent-mail-", ""));
+    expect(keys(one.thread).at(-1)).toBe("done");
+    expect(keys(one.thread)).toContain("later");
+    expect([...keys(one.thread), ...keys(other.thread)]).not.toContain(undefined);
+    expect(keys(other.thread).at(-1)).toBe("done");
     await press(`agent-mail-later-${one.thread}`);
     const item = find("menu-item-later:tomorrow")!;
     await act(async () => void item.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));

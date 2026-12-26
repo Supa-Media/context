@@ -113,7 +113,8 @@ fn helper(dir: &std::path::Path, run_id: &str, more: serde_json::Value) -> Serve
         "brief": "b", "doneWhen": "", "grant": { "token": "t", "expiresAt": 1, "mcpUrl": "https://context.example/mcp" },
         "deadline": now_ms() + 600_000, "fromOwner": true, "network": true, "helpers": false, "computerUse": false,
         "kind": "helper", "system": "You are a helper.",
-        "logins": { "url": "https://mcp.example.com/machines/out", "hosts": ["api.example.com"], "claude": "sign-in", "codex": "key" }
+        "logins": { "url": "https://mcp.example.com/machines/out", "hosts": ["api.example.com"], "claude": "sign-in", "codex": "key" },
+        "environment": { "network": "full" }
     });
     for (name, value) in more.as_object().unwrap() {
         a[name] = value.clone();

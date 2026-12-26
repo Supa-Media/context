@@ -25,14 +25,27 @@ fn state() -> (tempfile::TempDir, State) {
 fn opened(state: &State, more: serde_json::Value) -> Boxed {
     let exe = std::env::current_exe().unwrap();
     let a = assign(more);
-    // A dropped box keeps its folder until podman has ended it, a moment later.
-    for _ in 0..200 {
+    // A dropped box keeps its folder until podman has ended it: a moment later, or over ten seconds on a busy machine.
+    for _ in 0..1200 {
         if let Some(open) = Boxed::open(state, &a, &exe, 0).unwrap() {
             return open;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     panic!("its folder is still in use");
+}
+
+// Threat: "a script from Context runs on somebody's own computer".
+#[test]
+fn an_environment_is_only_taken_in_a_box() {
+    let with = assign(json!({ "environment": { "network": "full", "setup": "echo hi" } }));
+    assert!(!turned_away(&with, true));
+    assert!(turned_away(&with, false));
+    let nearly_none = assign(json!({ "environment": { "network": "full" } }));
+    assert!(turned_away(&nearly_none, false));
+    assert!(!turned_away(&assign(json!({})), false));
+    // Threat: "a run comes without its network rule, and reaches everything".
+    assert!(turned_away(&assign(json!({})), true));
 }
 
 #[test]
@@ -203,4 +216,125 @@ fn a_conversation_is_forgotten_a_week_after_its_last_box() {
     assert!(home_of(&state, "s-1").is_none() && !homes.join("run_1").exists());
     assert!(home_of(&state, "s-2").is_some());
     assert!(!homes.join("run_3").exists());
+}
+
+// Seen on the first server: podman made it for an account that is only in the box, and half a gigabyte stayed.
+#[test]
+fn codexs_folder_is_the_runs_own_whatever_tool_it_starts_with() {
+    let (_d, state) = state();
+    let with = |kind: &str| json!({ "url": "https://x/machines/out", "hosts": ["chatgpt.com"], "claude": "sign-in", "codex": kind });
+    for (run, tool, kind, there) in [
+        ("run_1", "claude", "sign-in", true),
+        ("run_2", "codex", "sign-in", true),
+        ("run_3", "claude", "key", false),
+    ] {
+        let one = opened(
+            &state,
+            json!({ "runId": run, "tool": tool, "logins": with(kind) }),
+        );
+        assert_eq!(one.folder.join("home/.codex").is_dir(), there, "{run}");
+    }
+}
+
+#[test]
+fn what_only_podman_may_delete_is_deleted_by_podman() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let d = tempfile::tempdir().unwrap();
+    // Nothing in a folder nobody may write can be deleted, as nothing of another account's can.
+    let shut = d.path().join("shut");
+    let folder = shut.join("run_1");
+    std::fs::create_dir_all(folder.join("home")).unwrap();
+    mode(&shut, 0o500);
+    let podman = d.path().join("podman");
+    let does = "[ \"$1 $2 $3 $4\" = 'unshare rm -rf --' ] || exit 1\nchmod u+w \"$(dirname \"$5\")\" && rm -rf -- \"$5\"";
+    std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
+    mode(&podman, 0o755);
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
+    delete(&folder);
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+    assert!(!folder.exists());
+}
+
+// Seen on the first server: after a restart mid-run, all the run had written stayed for a week.
+#[test]
+fn a_start_deletes_what_a_run_cut_off_by_a_restart_left() {
+    let (_d, state) = state();
+    let homes = homes(&state);
+    for (run, session) in [("run_1", "s-1"), ("run_2", "s-2"), ("run_3", "s-3")] {
+        let one = opened(&state, json!({ "runId": run }));
+        std::fs::create_dir_all(one.folder.join("home/.claude/projects")).unwrap();
+        std::fs::write(one.folder.join("home/work/code"), "x").unwrap();
+        std::fs::write(one.folder.join("tmp/notes"), "x").unwrap();
+        one.keep(session);
+        if run == "run_2" {
+            only_the_conversation(&one.folder);
+        }
+    }
+    let going = opened(&state, json!({ "runId": "run_4", "resumeSession": "s-3" }));
+    std::fs::write(going.folder.join("home/work/new"), "x").unwrap();
+    let closed = std::fs::metadata(homes.join("run_2")).unwrap();
+    // A dropped box's folder stays taken until podman has answered, which can take seconds on a busy computer.
+    for _ in 0..1200 {
+        finish_closing(&homes);
+        if !homes.join("run_1/tmp").exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    assert!(!homes.join("run_1/tmp").exists());
+    assert!(!homes.join("run_1/home/work").exists());
+    let home = home_of(&state, "s-1").expect("its conversation is still found");
+    assert!(home.join("home/.claude/projects").is_dir());
+    // A closed one keeps its age, and one in use keeps its files.
+    let after = std::fs::metadata(homes.join("run_2")).unwrap();
+    assert_eq!(after.modified().unwrap(), closed.modified().unwrap());
+    assert!(going.folder.join("home/work/new").exists());
+    assert!(homes.join("sessions/s-1").is_file());
+}
+
+// Threat: "podman can't end an old box, and its files are deleted under it".
+#[tokio::test]
+async fn nothing_is_deleted_while_an_old_box_may_still_be_there() {
+    let (d, state) = state();
+    let one = opened(&state, json!({}));
+    std::fs::write(one.folder.join("home/work/code"), "x").unwrap();
+    let code = one.folder.join("home/work/code");
+    let podman = d.path().join("podman");
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman.clone()));
+    drop(one);
+    for (what, does, stays) in [
+        ("no podman at all", None, true),
+        ("it fails", Some("exit 1"), true),
+        (
+            "one is left",
+            Some("[ $1 = ps ] && echo 0123abcd; exit 0"),
+            true,
+        ),
+        (
+            "one is left after an error",
+            Some("[ $1 = ps ] && echo 0123abcd || exit 1"),
+            true,
+        ),
+        ("it can't list them", Some("[ $1 != ps ]"), true),
+        ("none is left", Some("exit 0"), false),
+    ] {
+        if let Some(does) = does {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
+            std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        sweep(&state, true).await;
+        assert_eq!(code.exists(), stays, "{what}");
+    }
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+}
+
+#[test]
+fn a_build_that_keeps_failing_is_tried_less_and_less_often() {
+    let minutes = [0, 1, 2, 3, 4, 5, 6, 7, 99].map(|failed| until_next_try(failed).as_secs() / 60);
+    assert_eq!(minutes, [1, 1, 2, 4, 8, 16, 32, 60, 60]);
 }

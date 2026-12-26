@@ -82,6 +82,10 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   opened one for mail sent by handle, to a position with no assistant to route it, or from before it was kept. Each ask is
   listed once, and a wait that ended by itself is out. The page, the rail's number and the live count are one set. The
   counts walk one narrow index of open asks and one of open waits, never what was answered.
+- **Rows an older reading left waiting are read again once** (SUPA-459, 2026-12-25). A save rewrites a thread's row only
+  when it changes it, so when settled notes stopped making a thread wait, each live note with a waiting thread is read
+  once more, in the fill's shares (`rule:settled` in `ws_mail_fill`), and nobody is told. Without it those asks stay
+  listed until someone writes in the thread. Tested by `mailRowsWriter.test.mjs`.
 - **A chat is with its parties, not with everyone who ever signed a line** (`mailRows/chats.js`). A pair is its two named
   sides. In any other note an app or a one-off helper (no card, no position) is marked `kind: "app"` and counted as
   nobody, and whoever left the note's mail (`gone` on the note's row) is dropped. A bot is called by the name on its card.
@@ -159,6 +163,9 @@ built field by field so a caller cannot slip words in.
   then is back by itself: nothing runs, the row has only passed. One asked again since is back at once. Only an ask that
   waits on them now can be put off, a year at most, and nobody else is told. An agent's list still has it, so no bot
   reads a put-off ask as settled. The page sends `{ later: { asks, until } }`; an assistant uses `manage asks` op `later`.
+- **A chat's done topics can be searched** (the approved drawing, 2026-12-24): `threads { chat, closed, q }` keeps to the
+  threads whose topic or messages hold the words, as search finds them (`threadsWith`). A message moved to a copy the reader may not
+  see finds nothing. Reversing it fails `apps/mcp/test/mailRowsReads.test.mjs`.
 - **A chat says how many of its open threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing

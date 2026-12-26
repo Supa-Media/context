@@ -17,7 +17,7 @@ import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { judgedReader } from "./members.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
-import { pathsTouched, renamedBy } from "./treeChanged.js";
+import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
 import { isIndexCall, serveIndex } from "./serveIndexes.js";
@@ -43,6 +43,7 @@ import { withOpen } from "./sessionOpen.js";
 import { treeRows } from "./treeRows.js";
 import { absentHere, plainUnderHomes, texHomeOwner } from "./lookupMiss.js";
 import { namesTaken } from "./namesTaken.js";
+import { isSearchSplitOp, serveSearchSplit } from "./serveSearchSplit.js";
 import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
@@ -50,16 +51,16 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { pathLookup } from "./metricsLookup.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { serveBotCheck, withArrival } from "./serveBotCheck.js";
+import { serveBotCheck, withArrival, serveBotsTold } from "./serveBotCheck.js";
 import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 import { positionHistory } from "./positionMail.js";
 import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
 import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "./orgLive.js";
+import { isRunFolderOp, serveRunFolder } from "./runFolders.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { rememberedSees } from "./rememberedSees.js";
-import { changed } from "./treeChanged.js";
 
 export { parsedRules };
 
@@ -363,6 +364,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
     if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
     if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
+    if (isRunFolderOp(op)) return Response.json(serveRunFolder(store, op, fields));
     if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
@@ -379,6 +381,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
     }
+    if (op === "ws.bots.told") return Response.json(serveBotsTold(store, rows.home() === HOMES.OBJECT, fields));
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
       if (store.areaRoutines?.bots === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -471,6 +474,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     // Where the red-main mail reaches each position's bot (`redMainBoxes.js`).
     if (op === "ws.redmain.boxes") return serveRedMainBoxes(store, fields.positions);
+    // The search split's outbox, resync listing, read-back and access judge (SUPA-461, `serveSearchSplit.js`).
+    if (isSearchSplitOp(op)) return await serveSearchSplit(store, op, fields, rows, { settledAnswer, judge: () => judgeFor(rows, fields, store.members ?? null, store.access ?? null) });
     switch (op) {
       case "ws.read": {
         const behind = await waitForMarks(store.marks ?? null);

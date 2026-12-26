@@ -9,7 +9,7 @@
 
 import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
 import { botMachineOrder, botOf, dedicatedTo, loginAsk, WORK_FOLDER } from "./machines.js";
-import { heldByMemoryAlone, memoryRoom } from "./machineRoom.js";
+import { heldByMemoryAlone, memoryRoom, worksAsOwn } from "./machineRoom.js";
 import { takesNode } from "./nodeRuns.js";
 
 const { runnerId } = nodeRunner;
@@ -25,7 +25,7 @@ const ELSEWHERE = new Set(["offline", "busy", "tool"]);
  * Context adds the login there, and nothing is signed in (computer-logins.md). A stranger's bot gets Claude Code alone (`admit`).
  */
 function toolsOf(machine, bot, loginTools) {
-  const own = machine.ownerId === bot.ownerId;
+  const own = worksAsOwn(machine, bot.ownerId);
   const known = machine.status?.tools ?? machine.facts?.tools ?? [];
   const given = dedicatedTo(machine, bot.ownerId) && machine.facts?.loginForwarder === true ? loginTools : [];
   const ready = (name) => known.some((tool) => tool.name === name && tool.installed === true && (tool.signedIn === true || given.includes(name)));
@@ -43,7 +43,7 @@ function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
   const reached = online ? held : machines.admit(machine.id, ask, true);
   const closed = reached !== null && !ELSEWHERE.has(reached.code) ? reached.code : takesNode(machine, "helper") ? null : "runnerTooOld";
   const live = machines.liveRuns(machine.id);
-  const kept = !own && machine.limits.keepOneForOwner ? 1 : 0;
+  const kept = !worksAsOwn(machine, bot.ownerId) && machine.limits.keepOneForOwner ? 1 : 0;
   return {
     id: runnerId("computer", machine.id),
     place: "computer",

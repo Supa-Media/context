@@ -30,6 +30,7 @@ export function resting(state: MailState): MailState {
     threads: each(state.threads, (one) => ({ ...one, open: still(one.open), closed: still(one.closed) })),
     mail: each(state.mail, (one) => ({ ...still(one), fresh: null })),
     updating: false,
+    answered: false,
   };
 }
 

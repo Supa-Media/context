@@ -567,9 +567,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         write_private(&d.path().join("grant"), b"g").unwrap();
         write_private(&d.path().join("mcp.json"), b"g").unwrap();
+        // The bot's own setup script and variables (`boxes/environment.rs`).
+        write_private(&d.path().join("environment.json"), b"g").unwrap();
         std::fs::write(d.path().join("state.json"), "{}").unwrap();
         drop(SecretGuard(d.path().to_path_buf()));
         assert!(!d.path().join("grant").exists() && !d.path().join("mcp.json").exists());
+        assert!(!d.path().join("environment.json").exists());
         assert!(d.path().join("state.json").exists());
     }
 

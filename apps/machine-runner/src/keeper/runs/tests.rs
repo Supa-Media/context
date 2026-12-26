@@ -162,7 +162,11 @@ fn a_server_says_so_to_every_forwarder_and_the_rest_is_the_keepers_and_contexts(
         let ServerMsg::Assign(a) = assign("run_1", json!({})) else {
             unreachable!()
         };
-        let spec = t.spec("run_1", a.logins.unwrap(), a.grant.token, a.deadline);
+        let spec = t.spec(
+            "run_1",
+            (a.logins.unwrap(), a.grant.token, None),
+            a.deadline,
+        );
         assert_eq!(spec.server, server);
         assert_eq!(
             [&spec.machine_id, &spec.machine_grant, &spec.endpoint],
@@ -188,4 +192,39 @@ async fn a_newer_assignment_takes_back_the_one_before() {
         t.context_said(&assign("run_1", newer.clone()));
         assert_eq!(t.open("run_1").await, None, "{newer}");
     }
+}
+
+// Threat: "the worker, or an assignment read loosely, leaves out the environment's network rule".
+#[test]
+fn a_forwarder_is_held_to_the_assignments_network_rule() {
+    let rules = [
+        (json!({ "network": "full", "hosts": ["a.example"] }), None),
+        (
+            json!({ "network": "none", "hosts": ["a.example"] }),
+            Some(vec![]),
+        ),
+        (
+            json!({ "network": "allowlist", "hosts": ["a.example"] }),
+            Some(vec!["a.example".to_string()]),
+        ),
+        (json!({ "network": "allowlist" }), Some(vec![])),
+    ];
+    for (environment, wanted) in rules {
+        let (mut t, _d) = table(true);
+        t.context_said(&assign("run_1", json!({ "environment": environment })));
+        let Is::Assigned { only, .. } = &t.runs["run_1"].is else {
+            panic!("not assigned");
+        };
+        assert_eq!(*only, wanted, "{environment}");
+    }
+    // Without one a server opens nothing. A person's own computer is sent none, and holds no run to a rule.
+    let (mut t, _d) = table(true);
+    t.context_said(&assign("run_1", json!({})));
+    assert!(!t.runs.contains_key("run_1"));
+    let (mut t, _d) = table(false);
+    t.context_said(&assign("run_1", json!({})));
+    assert!(matches!(
+        &t.runs["run_1"].is,
+        Is::Assigned { only: None, .. }
+    ));
 }

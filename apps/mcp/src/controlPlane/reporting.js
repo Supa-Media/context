@@ -1,5 +1,7 @@
 /** Names one tree touch carries per kind; more is sent as `dirty`. */
 const TREE_TOUCH_NAMES = 50;
+/** A save waits this long to hear its reminder is scheduled: the scan and its two short waits (`confirmRoutines`). */
+const ROUTINE_CONFIRM_TIMEOUT_MS = 10_000;
 
 /**
  * Fire-and-forget reporting calls: usage counters, search-index progress,
@@ -270,15 +272,17 @@ export function createReportingMethods({ post }) {
      * @param {string} workspaceId
      * @param {string | null} userId
      * @param {string[]} paths
+     * @param {{confirm?: boolean}} [options] `confirm`: scan before answering, and answer `taken`, when each next runs.
      */
-    async reportRoutineChange(workspaceId, userId, paths) {
+    async reportRoutineChange(workspaceId, userId, paths, { confirm = false } = {}) {
       if (typeof workspaceId !== "string" || !workspaceId) return null;
       if (!Array.isArray(paths) || paths.length === 0) return null;
       return await post("/gateway/routines", {
         workspaceId,
         ...(typeof userId === "string" && userId ? { userId } : {}),
         paths,
-      });
+        ...(confirm ? { confirm: true } : {}),
+      }, confirm ? { timeoutMs: ROUTINE_CONFIRM_TIMEOUT_MS } : {});
     },
 
     /**

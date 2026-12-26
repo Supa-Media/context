@@ -10,6 +10,7 @@ import {
   RUNNER_BIN,
   SERVICE_COMMAND,
   STATUS_COMMAND,
+  SYSTEM_INSTALL_COMMAND,
   agentInstructions,
 } from "../features/install/installGuide";
 import { setupPrompt } from "../../mcp/src/machines/setupPrompt.js";
@@ -108,6 +109,13 @@ describe("the instructions for an agent", () => {
   test("linger is a Linux step, so the Mac's instructions leave it out", () => {
     expect(agentInstructions("headless")).toContain(LINGER_COMMAND);
     expect(agentInstructions("mac")).not.toContain(LINGER_COMMAND);
+  });
+});
+
+describe("the command for a computer that runs bots", () => {
+  test("is the one the runner documents and prints", () => {
+    expect(README).toContain(SYSTEM_INSTALL_COMMAND);
+    expect(read("apps/machine-runner/src/guard.rs")).toContain(`"${SYSTEM_INSTALL_COMMAND}"`);
   });
 });
 

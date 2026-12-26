@@ -36,6 +36,7 @@
  * `canSee` still filters every result before it leaves.
  */
 
+import { CODE_RESULT_TAG, isCodeResult } from "../../privacy/strangerNotes.js";
 import { extractFields } from "../indexer.js";
 
 /**
@@ -87,7 +88,9 @@ export function projectNote(path, note) {
   // hit deep in a long note still carry the note's title into the ranking, and
   // costs a few hundred bytes per chunk to do it.
   const bodies = chunkText(fields.body);
-  const tags = fields.tags.join(" ");
+  // A saved code result is a stranger's words, and a row of the index is all some answers see of it: the tag says so on
+  // every chunk, wherever the note is moved and whatever it is called (`privacy/strangerNotes.js`).
+  const tags = [...fields.tags, ...(isCodeResult(path, content) ? [CODE_RESULT_TAG] : [])].join(" ");
   // The file's own name is a heading too, so "llc formation" finds `llc-formation.md` whose first heading says
   // something else (the search revamp, 2026-11-04). The title is the first heading where there is one; the name
   // is otherwise nowhere in the index, since `path` is UNINDEXED.

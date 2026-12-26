@@ -459,3 +459,37 @@ test("adopting some threads moves only their rows, and the note's own pair takes
   assert.deepEqual(rows(), [["muse", PAIR_ID, "t_pair"], ["quill", GROUP_ID, "t_group"]]);
   assert.equal(sql.exec("SELECT note_key FROM ws_bot_events").toArray()[0].note_key, PAIR_ID);
 });
+
+// SUPA-459: the live send wakes joined sessions, machines and Tex by `store.mail.deliver`, and an archived thread's reply
+// opens a new thread. A bot's settled note does neither.
+test("a bot's settled note is not delivered to sessions, and one on an archived thread waits on nobody", async () => {
+  const { store, text } = await world([{ bot: "grok-bot", name: "Grok" }]);
+  const delivered = [];
+  store.mail = { deliver: async (line) => (delivered.push(line.mailKind), []) };
+  const asMuse = Object.assign(Object.create(Object.getPrototypeOf(store)), store, { actor: { ...store.actor, client: "Muse · @nora", grantId: "grant-2" } });
+  const send = async (more, as = store) => {
+    store.objectReading.client.mail.bound = async () => ({ served: true, bots: [as === store ? { bot: "grok-bot", name: "Grok" } : { bot: "muse", name: "Muse" }] });
+    const result = await toolMailNote(as, store.env?.CONTEXT_MAIL_ROWS ? "private" : "team", RULES, new PrivacyOverrides(), { path: PAIR, mail: { to: "muse", used: 0, ...more } });
+    assert.equal(result.isError, undefined, said(result));
+  };
+  await send({ topic: "Budget", text: "How much is left?", kind: "ask" });
+  const [opener] = await linesIn(text, PAIR);
+  await send({ to: "grok-bot", text: "About 40%.", reply_to: opener.thread }, asMuse);
+  assert.deepEqual((await linesIn(text, PAIR)).map((line) => line.from), ["grok-bot", "muse"]);
+  delivered.length = 0;
+  await send({ text: "Merged.", reply_to: opener.thread });
+  assert.deepEqual(delivered, []);
+  await send({ text: "And the rest?", kind: "ask", reply_to: opener.thread });
+  assert.deepEqual(delivered, ["ask"]);
+
+  const live = await text(PAIR);
+  const month = new Date().toISOString().slice(0, 7);
+  await store.put(`archive/mail-${month}/${PAIR}`, live);
+  await store.put(PAIR, "# Mail\n");
+  store.env = { ...store.env, CONTEXT_MAIL_ROWS: "on" };
+  delivered.length = 0;
+  await send({ text: "Merged.", reply_to: opener.thread });
+  const [moved] = await linesIn(text, PAIR);
+  assert.equal(moved.to, "everyone");
+  assert.deepEqual(delivered, []);
+});

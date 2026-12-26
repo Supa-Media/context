@@ -7,6 +7,9 @@
  * `test/chatgptParity.test.mjs` fails on any that is left. Other clients' text is untouched.
  */
 
+const SITE_STATUS = "a site status returned";
+const SITE_CHECK = "run a site check";
+
 const READ_WHOLE = "Read the whole note, change it there, and save all of it.";
 const KEEP_MOST = "Save the whole note with your change in it, keeping the rest. A save here cannot take out more than half of a note: the person does that in the Context app.";
 
@@ -16,6 +19,9 @@ const PHRASES = [
   // Saving a login is not offered here (`operations.js`, manage.vault_add), so the person does it in the app.
   ["the person saves it in the shared workspace first (vault_add_link with context set to it)", "the person saves it in the shared workspace first, in the Context app"],
   ["the person saves it in the shared workspace first (vault_add_link with context set to that workspace)", "the person saves it in the shared workspace first, in the Context app"],
+  // `create_note` takes no etag, so a read's etag goes back to `update_note` alone.
+  ["pass that etag back to write_note", "pass that etag back to update_note"],
+  [" and its description carries the grammar", ""],
   ["app_read with no app lists the apps", "list_connected_apps lists the apps"],
   ["google_chat action spaces", "list_google_chat_spaces"],
   ["id from action spaces", "id from list_google_chat_spaces"],
@@ -70,9 +76,23 @@ const PHRASES = [
   ['Add topic: "<what this is about>", or answer a thread with reply_to: "<thread id>", then send again', "This connection cannot give one: the person writes this in Agent Mail in the Context app"],
   [' line answers a thread: pass reply_to: "<thread id>", then send again', ' line answers a thread, which this connection cannot name: send it as a "note" instead'],
   // `fetch` has no date, so `calendar:` alone is refused.
+  ["Fetch calendar: for that day, then", "Read that day with read_calendar, then"],
   [" (fetch calendar: names each)", ""],
   ["(fetch calendar:)", "(read_calendar)"],
   [" Leave it out to see the connected one.", ""],
+  // Each website operation is its own tool here: no `action`, and `status` and `check` are tools.
+  [SITE_STATUS, "get_website_status returned"],
+  ["call status first", "call get_website_status first"],
+  [SITE_CHECK, "run check_website"],
+  ["a site check lists it", "check_website lists it"],
+  ['page goes with action "screenshot" and is', "page is"],
+  ['sizes goes with action "screenshot" and lists', "sizes lists"],
+  ['hostname goes with action "domain" and is', "hostname is"],
+  // Nor do the other tools' answers send anyone back to `fetch`, which takes an id and nothing else.
+  ["fetch this id again with args { attachment: <its number> }", "call read_email with this id and attachment: its number"],
+  ["fetch chat: lists their spaces", "list_google_chat_spaces lists their spaces"],
+  ["answer or fetch chat:)", "answer or list_google_chat_spaces)"],
+  ['fetch the note\'s path with args { image: "<name>" }', "call read_image with the note's path as note and the picture's name as image"],
   ['Check with site: { action: "history" } before', "Check with read_website_history before"],
   ['Check with manage { action: "website", args: { action: "history" } } before', "Check with read_website_history before"],
   ["Check it again with site status before", "Check it again with check_website before"],
@@ -189,11 +209,36 @@ export const REFUSAL_WORDS = [
   "a sheet's comment names its cell: pass row and column",
   "fetch the sheet with args { comments: true }, which lists each thread's id",
   "read their calendar for that day first (fetch calendar:)",
+  "Fetch calendar: for that day, then",
   'Check with site: { action: "history" } before publishing again.',
   'Check with manage { action: "website", args: { action: "history" } } before publishing again.',
   "Check it again with site status before publishing",
+  SITE_STATUS,
+  "call status first",
+  SITE_CHECK,
+  'page goes with action "screenshot" and is',
+  'sizes goes with action "screenshot" and lists',
+  'hostname goes with action "domain" and is',
+  // What the other reads say about where to look next.
+  "fetch chat: lists their spaces",
+  "answer or fetch chat:)",
+  'fetch the note\'s path with args { image: "<name>" }',
   "then save the row (write action rows, update { match: { id }, set: { state, link, by, at } })",
 ];
+
+/**
+ * Refusals Context words for one tool with actions, where each operation here needs its own sentence: by operation,
+ * the words as their source says them and what this one says instead.
+ */
+const INSPECT_WORDS = 'inspect goes with action "check" and names a note under website/, e.g. "website/layout.html.md", or with "history" and a revision, naming one page of that version; drop inspect otherwise';
+const REVISION_WORDS = 'revision goes with action "history" and is a revision number a history listed, e.g. 12; call history first to list them';
+export const OPERATION_WORDS = {
+  check_website: [[INSPECT_WORDS, 'inspect names a note under website/, e.g. "website/layout.html.md"; pass one like that, or leave inspect out']],
+  read_website_history: [
+    [INSPECT_WORDS, "inspect names one page of a version and needs revision: pass both, or leave inspect out"],
+    [REVISION_WORDS, "revision is a revision number read_website_history lists, e.g. 12; call it without revision first to list them"],
+  ],
+};
 
 /** The next call an answer that worked gives, in the sentence Context wrote it in. */
 export const ANSWER_WORDS = [
@@ -212,22 +257,57 @@ const nextCalls = (text) => text.replace(/^(?:to publish: |to see |no domain is 
 function refusalInChatgptNames(text, op, offered) {
   // "mail.used is required": the nested call's own field, which here is the operation's.
   const own = op.nested && op.fields ? text.replace(new RegExp(`^${op.nested}\\.(?=(?:${op.fields.join("|")}) )`), "") : text;
+  const forOperation = (OPERATION_WORDS[op.name] ?? []).reduce((out, [from, to]) => out.replaceAll(from, () => to), own);
   return REFUSAL_WORDS.reduce((out, words) => out.replaceAll(words, () => {
     const named = inChatgptNames(words);
     return op.target && !offered.has(op.target) ? swapName(named, op.target, op.name) : named;
-  }), own);
+  }), forOperation);
+}
+
+/** An empty vault's offer, and an entry's "usable through fetch": `vault_api`, which is not offered here. */
+const savedCredentials = (text) =>
+  text
+    .replace("Nothing saved here yet. vault_add_link gives the person a private link to save a login, a secret or a card.", "Nothing saved here yet.")
+    .replace(/^(- .*), usable through fetch on ([^\s),]+)\)/gm, "$1, its key is only for $2)");
+
+/** How an email's own answers say to read an attachment: Context's last line, and where a long one reads on. */
+const emailAnswer = (text) =>
+  text
+    .replace(/(^Attachments: .*)To read one, fetch this id again with args \{ attachment: <its number> \}\./m, "$1To read one, call read_email with this id and attachment: its number.")
+    .replace(/fetch id "(email:[^"\n]+)" with args \{ attachment: (\d+), start: (\d+) \}/g, 'read_email { id: "$1", attachment: $2, start: $3 }');
+
+/** Where a long note reads on, above its text: `fetch` takes none of these, `read_note` does. */
+function longNote(text) {
+  const end = text.indexOf("\n\n");
+  const head = end === -1 ? text : text.slice(0, end);
+  let rest = end === -1 ? "" : text.slice(end);
+  if (/^part: outline of /m.test(head)) rest = rest.replace(/^Read one: section: (?=.*full: true for all of it\.$)/m, "Read one with read_note: section: ");
+  return `${head.replace(/^more: lines: /m, "more: read_note with this path and lines: ")}${rest}`;
+}
+
+/**
+ * What `fetch` answered, in this endpoint's names. It is the one operation whose id picks the read, so it takes each
+ * such answer's sentences. Only Context's own lines change; a note's text is passed on as written.
+ */
+export function fetchedInChatgptNames(id, text) {
+  if (id === "vault:") return savedCredentials(text);
+  if (id.startsWith("email:")) return emailAnswer(text);
+  return /^(?:etag|path): /.test(text) ? longNote(text) : text;
 }
 
 /** Answers that are not refusals but are wholly Context's words, by the operation that gives them. */
 const FIXED_ANSWERS = {
   create_form: (text) => text.replace(", or — if create_link is not in your tool list — write_note with share=collect. Without one", ". Without one"),
-  list_saved_credentials: (text) => text.replace("Nothing saved here yet. vault_add_link gives the person a private link to save a login, a secret or a card.", "Nothing saved here yet."),
+  list_saved_credentials: savedCredentials,
+  read_email: emailAnswer,
+  // Only the first line, Context's own: the version's files follow it as written.
+  read_website_history: (text) => nextCalls(text).replace(/^(revision [^\n]*, as it was published\. )To roll back, write each file below with write /, "$1To roll back, save each file below with update_note, or create_note where it is gone "),
   list_connected_apps: (text) =>
     text
       .replace(/ \(its own API: send [\w-]+, or [\w-]+_api\)/g, "")
       .replace(/^A connected app: fetch apps:<app>[\s\S]*$/m, "An app listed here but not connected: send them the link from connect_app, never its sign-in page in a browser.")
       .replaceAll("manage connect", "connect_app"),
-  ...Object.fromEntries(["create_note", "update_note", "create_workspace", "join_workspace", "get_website_status", "check_website", "publish_website", "screenshot_website", "read_website_history", "get_website_domain", "connect_website_domain"].map((name) => [name, nextCalls])),
+  ...Object.fromEntries(["create_note", "update_note", "create_workspace", "join_workspace", "get_website_status", "check_website", "publish_website", "screenshot_website", "get_website_domain", "connect_website_domain"].map((name) => [name, nextCalls])),
   // Each note's own refusal, cut to one line of JSON (`v2/saveMany.js`).
   save_notes: (text) =>
     text
@@ -236,7 +316,7 @@ const FIXED_ANSWERS = {
       .replaceAll("pass the matching visibility argument", "change that line to match, or leave it out"),
   // A note's versions, and only that answer: a note's own text may say the same words.
   read_note: (text) => (/^path: .*\nversions: \d+, newest first\n/.test(text) ? text.replace(/; put one back with write_note \{ path, restore: "<etag>" \}\./, "; put one back by saving its text with update_note.") : text),
-  orient: (text) => text.replace("`manage` action `folder_job` with `job` and `path`", "`set_folder_job` with `job` and `path`"),
+  orient: (text) => text.replaceAll("`manage` action `folder_job` with `job` and `path`", "`set_folder_job` with `job` and `path`"),
 };
 
 /**

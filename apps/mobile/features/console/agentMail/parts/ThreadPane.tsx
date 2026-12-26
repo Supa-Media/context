@@ -20,6 +20,7 @@ import { Composer, type Draft } from "./Composer";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { ChatFace } from "./Faces";
 import { NoteContext } from "./filesPort";
+import { ThreadPictures } from "./PictureShow";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 import { PagePane } from "./PagePane";
@@ -57,6 +58,7 @@ export function ThreadPane({
   onUnsent,
   back = null,
   menu = null,
+  chatMuted = false,
   foot = null,
 }: {
   held: HeldThread | undefined;
@@ -89,8 +91,10 @@ export function ThreadPane({
   /** Null for a thread begun offline: it takes a reply once it has gone. */
   onSend: ((draft: Draft) => Promise<string | null>) | null;
   offline: boolean;
-  /** What else can be done to it, in its •••. Not on a phone yet, whose own head is drawn apart. */
+  /** What else can be done to it, in its •••. */
   menu?: ReactNode;
+  /** The whole chat is muted, which a phone's head says as it does for the topic. */
+  chatMuted?: boolean;
   /** What was just done in it, with its Undo, over the box to write in. */
   foot?: ReactNode;
   /** When its ask is back, where the reader put it off. */
@@ -130,7 +134,7 @@ export function ThreadPane({
       */}
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
         {inShell ? (
-          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={mayClose ? onClose : undefined} status={status} />
+          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={mayClose ? onClose : undefined} more={mayClose ? menu : null} muted={thread?.muted === true || chatMuted} status={status} />
         ) : (
         <View style={[styles.head, alone && styles.headTouch]}>
           {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
@@ -153,9 +157,11 @@ export function ThreadPane({
         </View>
         )}
         <NoteContext.Provider value={thread?.note ?? null}>
-          <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
-            <ThreadLog held={held} back={back} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
-          </QuoteLayer>
+          <ThreadPictures rows={held?.rows ?? held?.unsent}>
+            <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
+              <ThreadLog held={held} back={back} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+            </QuoteLayer>
+          </ThreadPictures>
         </NoteContext.Provider>
       </View>
       {page === null ? null : (

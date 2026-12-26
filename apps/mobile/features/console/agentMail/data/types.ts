@@ -258,7 +258,7 @@ export type AsksDone = { ok: true; results: AskResult[] } | { ok: false; problem
 /** The five reads and the actions. A read that fails rejects. */
 export interface MailApi {
   chats(view: MailView, next?: string | null): Promise<ChatsPage>;
-  threads(chat: string, options?: { closed?: boolean; next?: string | null }): Promise<ThreadsPage>;
+  threads(chat: string, options?: { closed?: boolean; /** Only those whose topic or messages hold these words. */ q?: string; next?: string | null }): Promise<ThreadsPage>;
   /** The first threads of several chats in one read, by chat; one left out has to be asked for alone. */
   several(chats: readonly string[]): Promise<Readonly<Record<string, ThreadsPage>>>;
   thread(thread: string, next?: string | null): Promise<ThreadPage>;

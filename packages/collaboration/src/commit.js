@@ -66,18 +66,25 @@ export async function readDocumentIfStarted(store, path) {
   return readDocument(store, path, head);
 }
 
-export async function commitSnapshot(store, path, loaded, documentId, nextDoc) {
+/** `sends`, when a replacement is being applied, is what the state remembers of them (`replace.js`). */
+export async function commitSnapshot(store, path, loaded, documentId, nextDoc, sends) {
   if (documentId !== loaded.state.documentId) throw fail("GENERATION_MISMATCH", "document generation does not match");
   const nextText = nextDoc.getText("note").toString();
   assertTextSize(nextText);
   const nextSnapshot = snapshotOf(nextDoc);
-  if (nextSnapshot === loaded.revision.value.snapshot) return makeResult(loaded.state, loaded.revision);
+  if (nextSnapshot === loaded.revision.value.snapshot) {
+    if (sends === undefined) return makeResult(loaded.state, loaded.revision);
+    const kept = { ...loaded.state, sends };
+    const stored = await put(store, loaded.head.stateKey, JSON.stringify(kept), { etagMatches: loaded.stateEtag });
+    return stored ? makeResult(kept, loaded.revision) : null;
+  }
   const now = Date.now();
   const nextRevision = randomId("r");
   // No revision file: the state carries the snapshot, and a marker finds this revision again as a merge base
   // (`versions.js`). A version file is kept only when the person goes idle, below.
   const next = {
     ...loaded.state,
+    ...(sends === undefined ? {} : { sends }),
     revision: nextRevision,
     text: nextText,
     pending: { revision: nextRevision, previousRevision: loaded.state.revision, previousRawEtag: loaded.state.rawMarkdownEtag, text: nextText },

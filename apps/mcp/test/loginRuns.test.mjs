@@ -41,7 +41,7 @@ test("an API key is said as one, and a sign-in goes before it", async () => {
 });
 
 test("with the switch off nothing changes: no logins, no approval asked, nothing written", async () => {
-  const w = await loginWorld({ flags: FLAGS.slice(0, 3), approved: false });
+  const w = await loginWorld({ flags: FLAGS.slice(0, 2), approved: false });
   const assign = await w.start();
   assert.equal(assign.logins, undefined);
   assert.equal(w.machines.get("mch_nora").loginEnvironment, undefined);
@@ -88,7 +88,11 @@ test("the words that were approved are the words that run, whatever a listing sa
 test("only the person approves, in the app, and only what they were shown", async () => {
   const w = await loginWorld({ approved: false });
   const [status] = await w.app({ op: "logins-status" });
-  assert.deepEqual(status, { on: true, version: status.version, approved: false, environment: "prod" });
+  assert.deepEqual(status, { on: true, version: status.version, approved: false, changed: null, approvedAt: null, environment: "prod", hosts: ["api.anthropic.com", "api.example.org"], repos: [] });
+  // Every repository of the environment is named, whether or not Context can reach GitHub yet.
+  const other = await loginWorld({ approved: false });
+  other.notes[PROD] = other.notes[PROD].replace("---\n\n", 'repos: ["acme/site", "acme/app"]\n---\n\n');
+  assert.deepEqual((await other.app({ op: "logins-status" }))[0].repos, ["acme/site", "acme/app"]);
   const refused = async (options, over = {}) => assert.equal((await w.app({ op: "logins-approve", version: status.version, ...over }, options))[1], 409);
   await refused({ person: false });
   await refused({}, { version: "0".repeat(64) });
@@ -108,6 +112,73 @@ test("only the person approves, in the app, and only what they were shown", asyn
     const [, code] = await runAct({ op: "logins-approve", bot: "ledger", version: status.version }, store, { actorUserId: "user_nora", actorClientId: client, workspaceId: "ws_team", scopes: ["context:read", "context:write"], scope: "team", flags: FLAGS }, { WORKSPACE_STORE: {} }, { consoleDoor });
     assert.notEqual(code, 200, client);
   }
+});
+
+test("the person takes their yes back: nothing starts, and a run that has logins loses them", async () => {
+  const w = await loginWorld();
+  const assign = await w.start();
+  assert.equal((await w.out(assign)).response.status, 200);
+  // Ade's is about Ade's bots.
+  assert.deepEqual(await w.app({ op: "logins-withdraw" }, { handle: "ade" }), [{ ok: true }, 200]);
+  assert.equal((await w.app({ op: "logins-status" }))[0].approved, true);
+  // Never a bot's or a connected app's to take back, any more than to give.
+  assert.equal((await w.app({ op: "logins-withdraw" }, { person: false }))[1], 409);
+  assert.equal((await w.out(assign)).response.status, 200);
+  // A card that can't be read, or is gone, doesn't keep its logins, and neither does the switch being off.
+  const words = w.notes[CARD];
+  delete w.notes[CARD];
+  assert.deepEqual(await w.app({ op: "logins-withdraw" }, { flags: [], card: null }), [{ ok: true }, 200]);
+  w.notes[CARD] = words;
+  assert.equal((await w.out(assign)).response.status, 403);
+  const [status] = await w.app({ op: "logins-status" });
+  assert.deepEqual([status.approved, status.changed, status.approvedAt], [false, null, null]);
+  assert.ok(askOfBody({ op: "logins-withdraw", bot: "ledger" }));
+  assert.equal(askOfBody({ op: "logins-withdraw", bot: "ledger", version: status.version }), null);
+});
+
+test("the yes is taken back while the workspace's cards can't be read, and nothing else runs on an unread card", async () => {
+  const sent = [];
+  const stub = { fetch: async (...args) => (sent.push(args), Response.json({ ok: true })) };
+  const env = { WORKSPACE_STORE: { idFromName: (name) => name, get: () => stub } };
+  const down = async () => { throw new Error("the listing failed"); };
+  const store = { actor: { userId: "user_nora", workspaceId: "ws_team", name: "@nora" }, treeEntries: down, list: down };
+  const session = { actorUserId: "user_nora", actorClientId: "context_console", workspaceId: "ws_team", scopes: ["context:read", "context:write"], scope: "team", flags: FLAGS };
+  const ask = (op, over = {}) => runAct({ op, bot: "ledger" }, store, { ...session, ...over }, env, { consoleDoor: true });
+  assert.deepEqual(await ask("logins-withdraw"), [{ ok: true }, 200]);
+  assert.equal(sent.length, 1);
+  assert.equal((await ask("logins-withdraw", { actorClientId: "some_app" }))[1], 409);
+  // Nor does a sign-in that may only read.
+  assert.equal((await ask("logins-withdraw", { scopes: ["context:read"] }))[1], 403);
+  for (const op of ["logins-status", "logins-approve"]) assert.equal((await ask(op))[1], 409, op);
+  assert.equal(sent.length, 1);
+});
+
+test("the approval says when it was given and which note changed since, and never names a colleague's login", async () => {
+  const w = await loginWorld();
+  const status = async () => (await w.app({ op: "logins-status" }))[0];
+  const given = await status();
+  assert.deepEqual([given.approved, given.changed, Number.isSafeInteger(given.approvedAt)], [true, null, true]);
+  const [card, environment] = [w.notes[CARD], w.notes[PROD]];
+  w.notes[CARD] += "\nOne more line.\n";
+  const changed = await status();
+  assert.deepEqual([changed.approved, changed.changed, changed.approvedAt], [false, "card", given.approvedAt]);
+  w.notes[PROD] += "\nOne more line.\n";
+  assert.equal((await status()).changed, "both");
+  w.notes[CARD] = card;
+  assert.equal((await status()).changed, "environment");
+  w.notes[PROD] = environment;
+  assert.equal((await status()).approved, true);
+  assert.equal(JSON.stringify(changed).includes("ades.example"), false);
+  assert.equal(JSON.stringify(changed).includes("site-key"), false);
+});
+
+test("an approval kept before the two parts were is said as both changed, and still holds", async () => {
+  const w = await loginWorld();
+  const { version } = (await w.app({ op: "logins-status" }))[0];
+  w.machines.logins.approve("user_nora", "ledger", version);
+  assert.equal((await w.app({ op: "logins-status" }))[0].approved, true);
+  w.notes[CARD] += "\nOne more line.\n";
+  assert.equal((await w.app({ op: "logins-status" }))[0].changed, "both");
 });
 
 test("a runner that doesn't take logins, and a computer not kept for its person's bots, get none", async () => {
@@ -163,7 +234,7 @@ test("a computer can't be lent while such a run is on it, marked or just unmarke
 test("a login is sent only to a website it was saved for, and never where logins are made", () => {
   const hosts = ["api.anthropic.com", "api.openai.com", "api.example.org"];
   const ok = (address, method = "GET") => allowedAddress(address, method, hosts) !== null;
-  for (const [address, method] of [["https://api.anthropic.com/v1/messages", "POST"], ["https://api.anthropic.com/v1/messages?beta=true", "POST"], ["https://api.anthropic.com/v1/messages/count_tokens?beta=true", "POST"], ["https://api.openai.com/v1/responses", "POST"], ["https://api.openai.com/v1/models?client_version=0.99.0", "GET"], ["https://api.example.org/", "GET"], ["https://api.example.org/v2/items/7?page=2", "DELETE"], ["https://api.example.org/tokenizer/monkeys", "GET"], ["https://api.example.org/v1/authors/keyboard-layouts/secretary.json", "GET"], ["https://api.example.org/v1/projects/7/issues:search", "POST"]]) assert.ok(ok(address, method), address);
+  for (const [address, method] of [["https://api.anthropic.com/v1/messages", "POST"], ["https://api.anthropic.com/v1/messages?beta=true", "POST"], ["https://api.anthropic.com/v1/messages/count_tokens?beta=true", "POST"], ["https://api.openai.com/v1/responses", "POST"], ["https://api.openai.com/v1/models?client_version=0.99.0", "GET"], ["https://api.example.org/", "GET"], ["https://api.example.org/v2/items/7?page=2", "DELETE"], ["https://api.example.org/tokenizer/monkeys", "GET"], ["https://api.example.org/v1/authors/keyboard-layouts/secretary.json", "GET"], ["https://api.example.org/v1/projects/7/issues:search", "POST"], ["https://api.example.org/-/npm/v1/user", "GET"], ["https://api.example.org/-/user/ade/package", "GET"], ["https://api.example.org/npm/v1/users", "POST"], ["https://api.example.org/@ade%2Fthing", "PUT"]]) assert.ok(ok(address, method), address);
   // What is checked is what is sent.
   assert.equal(allowedAddress("https://API.example.org/a/../b?q=1#top", "GET", hosts).href, "https://api.example.org/b?q=1");
   const no = [
@@ -172,6 +243,8 @@ test("a login is sent only to a website it was saved for, and never where logins
     ["https://evil.example/", "GET"], ["https://api.example.org.evil.example/", "GET"], ["https://sub.api.example.org/", "GET"], ["http://api.example.org/", "GET"], ["https://api.example.org:8443/", "GET"], ["https://api.example.org@evil.example/", "GET"], ["https://a:b@api.example.org/", "GET"], ["https://api.example.org/v1/../tokens", "GET"], ["https://api.example.org/v1/%2e%2e/tokens", "GET"],
     ["https://api.example.org/oauth/token", "POST"], ["https://api.example.org/user/tokens", "POST"], ["https://api.example.org/v1/api-keys", "POST"], ["https://api.example.org/v1/Access_Tokens/1", "GET"], ["https://api.example.org/v1/%74okens", "GET"], ["https://api.example.org/v1/%2574okens", "GET"], ["https://api.example.org/v1/x%2Ftokens", "GET"], ["https://api.example.org/v1/%zz", "GET"], ["https://api.example.org/tokens;x=1", "GET"],
     ...["personal_access_tokens", "api_tokens", "admin_api_keys", "deploy_keys", "ephemeral_keys", "client_secrets", "app-passwords", "createToken", "x:generateAccessToken", "tokens:create", "tokens.json", "createAPIKey", "APIKeys", "toKens", "api_KeYs", "createtoken", "accesskeys", "service_accounts", "serviceAccounts", "sign-in", "log_in", "x%3AcreateToken", "x~tokens", "oauth2.token", "keys/1"].map((part) => [`https://api.example.org/v1/${part}`, "POST"]),
+    // A package registry's sign-in and its account, wherever the registry is.
+    ...["-/user/org.couchdb.user:ade", "-/user/org.couchdb.user:ade/-rev/1-a", "-/user/org.couchdb.user%3Aade", "-/user/ORG.CouchDB.User:ade", "-/user/%6frg.couchdb.user:ade", "repository/npm/-/user/org.couchdb.user:ade", "_users/org.couchdb.user:ade", "-/npm/v1/user", "-//npm/v1//user", "-/npm%2Fv1/user", "-/NPM/v1/user/"].flatMap((path) => ["PUT", "POST"].map((method) => [`https://api.example.org/${path}`, method])),
     ["https://api.example.org/", "TRACE"], ["https://api.example.org/", "CONNECT"],
   ];
   for (const [address, method] of no) assert.equal(ok(address, method), false, `${method} ${address}`);
