@@ -11,5 +11,6 @@ export const ConsolePalette: ComponentType<ConsolePaletteProps> =
       require("./palette").ConsolePalette;
 
 function NoPlaceholder() {
+  // Keep the closed console unobstructed while the search chunk loads.
   return null;
 }
