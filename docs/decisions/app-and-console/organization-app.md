@@ -21,7 +21,7 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   for its metrics, so the setup form has no "Held by". Nor has
   it "When it is off target": nothing reads such a line yet, and what waits is asked of the holder from the panel.
 - **The notes stay the source of truth** ([org-chart-is-the-notes](../identity-and-access/org-chart-is-the-notes.md)).
-  Nothing about the chart is stored anywhere else. A change is kept back in the page, shown at once and undoable, until
+  The tables the chart is answered from are a copy that changes with the notes. A change is kept back in the page, shown at once and undoable, until
   Publish writes the difference, one write for each note (`orgApp/publishPlan.ts`). Every write is one an agent can make
   the same way: a line of a position's, an area's or a metric's note, or a folder moved.
 - **Deleting an area never deletes a note.** Its `about.md` says `area: false` and gives up its position. What was inside
