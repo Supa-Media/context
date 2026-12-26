@@ -78,6 +78,7 @@ export function loginApprovals(sql, now) {
 /**
  * The run `runId`'s logins, when it may use them on `machineId` at this moment; null otherwise. A run told to stop has
  * none from then on, though its row stays live until its computer says it is over: a computer may never say so.
+ * `own`: the bot's own work and not a helper's. A bot's turn on Tex is kept as a helper with the turn it answers.
  */
 function standing(machines, { machineId, runId }) {
   const machine = machines.get(machineId);
@@ -87,7 +88,7 @@ function standing(machines, { machineId, runId }) {
   if (!Number.isSafeInteger(run.deadline) || run.deadline <= machines.now()) return null;
   if (!dedicatedTo(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version) return null;
-  return { ...logins, deadline: run.deadline };
+  return { ...logins, deadline: run.deadline, own: run.kind !== "helper" || run.turn !== undefined };
 }
 
 const refused = (code) => ({ ok: false, code });

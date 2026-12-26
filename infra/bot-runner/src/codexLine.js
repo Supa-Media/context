@@ -5,7 +5,9 @@
  * line they all come back in the same second, a few get in by luck, and the rest use up their tries and fail.
  *
  * A request that starts a turn waits here; the rest pass at once, untouched. Bots take turns, so one with ten helpers
- * holds nobody back, and a bot's own turn goes before its helpers. A refused one keeps its place, and nothing is sent
+ * holds nobody back. A bot's own turn, which has minutes where a helper has hours, goes before every bot's helpers, but
+ * never more than two before one of the rest. A cloud box doesn't say which of the two it asks for, so all of its requests
+ * are among the rest: look at this again when more bots run on computers. A refused one keeps its place, and nothing is sent
  * until the time ChatGPT named. Nothing gets round the limit: fewer requests are sent than before, not more. After
  * `HOLD_MS` a request is handed ChatGPT's own refusal, and its conversation keeps its place for a while, since Codex asks
  * again by itself. One whose caller has gone leaves the line and never reaches ChatGPT.
@@ -31,6 +33,8 @@ const WARY_MS = 180_000;
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_HELD = 48 * 1024 * 1024;
 const MAX_BOTS = 500;
+/** How many bots' own turns go before one of the rest does, while any of those waits. */
+const OWN_FIRST = 2;
 /** How long a bot's last turn counts against it. After that only who came first does. */
 const SERVED_MS = 180_000;
 /** On a refusal handed back after waiting here, so the gateway doesn't wait a second time (`codexSignIn.js`). */
@@ -61,6 +65,8 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
   const places = new Map();
   /** A bot → its last turn sent: `count`, the order of sending, and `at`, when. A refused one is taken back. */
   const served = new Map();
+  /** How many own turns were sent since one of the rest was. */
+  let ownSent = 0;
   let nextPlace = 1;
   let nextServed = 1;
   let openAt = 0;
@@ -70,10 +76,17 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
   const held = new Set();
   let armed = false;
 
-  /** Whether `one` goes before `other`: the bot that has waited longest since its last turn, its own turn, its oldest. */
+  /** Whether `one` goes before `other`: the bot that has waited longest since its last turn, and its oldest. */
   const countOf = (bot) => served.get(bot)?.count ?? 0;
   const before = (one, other) =>
-    (countOf(one.bot) - countOf(other.bot) || (one.bot === other.bot ? Number(other.own) - Number(one.own) : 0) || one.place - other.place) < 0;
+    (countOf(one.bot) - countOf(other.bot) || one.place - other.place) < 0;
+
+  /** Who may go next: the bots' own turns, or the rest once enough of those went, and whoever there is when one is missing. */
+  function mayGo() {
+    const own = waiting.filter((each) => each.own);
+    const rest = waiting.filter((each) => !each.own);
+    return own.length > 0 && (ownSent < OWN_FIRST || rest.length === 0) ? own : rest;
+  }
 
   /** Lets the next one go when it may, and looks again for the one after. */
   function pump() {
@@ -88,15 +101,18 @@ export function turnLine({ now = Date.now, setTimer = setTimeout, clearTimer = c
         return;
       }
       for (const [bot, last] of served) if (last.at + SERVED_MS <= now()) served.delete(bot);
-      const next = waiting.reduce((best, each) => (before(each, best) ? each : best));
+      const next = mayGo().reduce((best, each) => (before(each, best) ? each : best));
       waiting.splice(waiting.indexOf(next), 1);
       const earlier = served.get(next.bot);
       const mine = { count: nextServed++, at: now() };
       served.delete(next.bot);
       served.set(next.bot, mine);
+      const ownBefore = ownSent;
+      ownSent = next.own ? ownSent + 1 : 0;
       if (served.size > MAX_BOTS) served.delete(served.keys().next().value);
       sentAt = now();
       next.go(() => {
+        ownSent = next.own ? Math.max(0, ownSent - 1) : Math.max(ownSent, ownBefore);
         if (served.get(next.bot) !== mine) return;
         if (earlier === undefined) served.delete(next.bot);
         else served.set(next.bot, earlier);
