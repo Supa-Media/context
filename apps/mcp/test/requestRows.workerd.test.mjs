@@ -34,7 +34,7 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
 const MOST_ROWS = {
   "a bot checks in": 30_000,
   "a bot checks in, nothing looked up once": 40_000,
-  "what waits for a bot": 1_000,
+  "what waits for a bot": 1_400,
   "opening the workspace": 50,
   "opening a note": 50,
   "opening a folder": 500,
@@ -44,7 +44,7 @@ const MOST_ROWS = {
   "one note's facts": 50,
   "the lifecycle check": 50,
   "a search": 1_000,
-  "the bots page": 1_000,
+  "the bots page": 1_300,
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
   "the bots' work log": 13_000,
   "the list of asks": 11_000,
@@ -67,7 +67,10 @@ import { commentPings } from "./src/workspaceStore/commentPings.js";
 
 const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, AREAS = 400, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
 const DAY = 86_400_000, OFFICE_DAYS = 30, BOT_LINES = 45_000, ASK_LINES = 40_000;
-let seen = null, later = 0;
+let seen = null, later = 0, ahead = 0;
+// What the object keeps for a moment (the bots' cards, 2 seconds) is past it at every count, never only on a slow machine.
+const clock = Date.now;
+Date.now = () => clock() + ahead;
 const over = (target, own) => new Proxy(target, {
   get(of, key) {
     if (key in own) return own[key];
@@ -135,6 +138,7 @@ export class WorkspaceStore extends Real {
       await ask();
       // Something is always being saved in a busy workspace, so nothing kept from the last call may be counted on.
       await this.put("projects/p" + (PROJECTS - 1) + "/about.md", "title: Saved before " + name, "status: in progress", "owner: bot1", "assignee: bot2");
+      ahead += 3_000;
       seen = [];
       const answer = await ask();
       const heaviest = new Map();
