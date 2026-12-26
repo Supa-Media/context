@@ -296,6 +296,17 @@ async function settlePayment(env: BrowserUseEnv, owner: string, payment: string 
     return onlyLooks(steps) ? null : notRun("browser record unreadable");
   }
   if (session?.charged) session = null;
+  // A browser signed out (retired) is never claimed for a card: it is ended, and the call answers with no page open.
+  if (claims && session?.retired) {
+    if (!(await endBrowserUseSession(env, session, fetcher))) return notRun("the last page could not be closed");
+    try {
+      await stub.forget(owner);
+    } catch {
+      return notRun("the last page could not be closed");
+    }
+    console.log(JSON.stringify({ event: "site_shots_payment_retired_page_ended" }));
+    return notRun("no page open");
+  }
   if (session?.payment !== undefined && session.payment !== payment) {
     if (!(await endBrowserUseSession(env, session, fetcher))) return notRun("the last page could not be closed");
     try {

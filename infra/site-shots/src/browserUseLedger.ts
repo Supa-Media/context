@@ -248,7 +248,7 @@ export class BrowseLedger {
   async claimPayment(owner: string, id: string, payment: string): Promise<boolean> {
     const sessions = (await this.kv.get<Record<string, OwnedSession>>("sessions")) ?? {};
     const session = sessions[owner];
-    if (!session || session.id !== id || session.charged) return false;
+    if (!session || session.id !== id || session.charged || session.retired) return false;
     if (session.payment !== undefined) return session.payment === payment;
     sessions[owner] = { ...session, payment };
     await this.kv.put("sessions", sessions);
