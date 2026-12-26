@@ -67,6 +67,8 @@ export interface MeaningPassResult {
   priorities?: IndexingPriorities;
   ready: boolean;
   moved: boolean;
+  /** The last pass left as much as it found: listing again at once would find the same notes it could not finish. */
+  stuck?: boolean;
   /** One of our closed codes, never a provider's words. */
   failure: string | null;
   /** Which call failed, from our closed set (`http_400`, `timeout`, `internal`…). */
@@ -146,6 +148,7 @@ export async function projectMeaningIndex(
   const until = now() + MEANING_CENSUS_MS;
   let pass = await once(await rules());
   const done = { embedded: pass.embedded, repathed: pass.repathed, deleted: pass.deleted };
+  let stuck = false;
   // Again from the same census while it gets somewhere: what is left is what the last one's cap held back.
   while (pass.failure === null && pass.moved && !pass.ready && now() < until) {
     const left = pass.notesPending;
@@ -156,7 +159,8 @@ export async function projectMeaningIndex(
     done.embedded += pass.embedded;
     done.repathed += pass.repathed;
     done.deleted += pass.deleted;
-    if (pass.notesPending >= left) break;
+    stuck = pass.notesPending >= left;
+    if (stuck) break;
   }
-  return { ...pass, ...done, moved: done.embedded + done.repathed + done.deleted > 0 };
+  return { ...pass, ...done, stuck, moved: done.embedded + done.repathed + done.deleted > 0 };
 }
