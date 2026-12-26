@@ -1,0 +1,37 @@
+# Ask production how many link repairs are waiting after notes moved
+# (`apps/convex/functions/linkRepairs.ts`, `report`). Read it before a change
+# to how moved notes' links are followed merges.
+#
+# Manual only, and it writes nothing. `report` answers with counts and fixed
+# labels, never a workspace or a path: this repository is public, and so is
+# this job's log.
+name: Link repair queue
+
+on:
+  workflow_dispatch:
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      # stderr is dropped: `convex run` prints the function's own log lines
+      # there (`scripts/check-convex-run-stderr.mjs`).
+      - name: Report
+        run: npx convex run functions/linkRepairs:report '{}' 2>/dev/null
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
