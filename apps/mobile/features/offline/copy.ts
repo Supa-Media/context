@@ -36,6 +36,7 @@ export interface SyncFacts {
   reachability: Reachability;
   counts: OutboxCounts;
   ownCounts?: OutboxCounts;
+  older?: number;
   /**
    * The notes waiting for a person, so the strip can name them.
    *

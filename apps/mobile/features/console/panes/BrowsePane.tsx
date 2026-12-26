@@ -22,6 +22,7 @@ import { didntOpenOnScreen } from "./browsePane/DidntOpenNote";
 import { BrowseDocument } from "./browsePane/BrowseDocument";
 import { PhoneTopPage } from "./browsePane/PhoneTopPage";
 import { notFoundOnScreen } from "../files/notFound";
+import { OlderEditPage } from "../files/olderEdits/OlderEditPage";
 import { BrowseNoteHead } from "./browsePane/BrowseNoteHead";
 import { NoteBar } from "./browsePane/NoteBar";
 import { NoteBarExtra } from "./browsePane/NoteBarExtra";
@@ -305,6 +306,7 @@ export function BrowsePane({
     padded down past the chrome and the note began underneath it.
   */
   const padding = useSurfacePadding();
+  const olderEdits = files.olderEdits?.open == null ? null : files.olderEdits;
 
   const {
     noBucket,
@@ -586,7 +588,8 @@ export function BrowsePane({
         />
       ) : null}
 
-      <DocumentSurface
+      {olderEdits != null && compact ? <OlderEditPage older={olderEdits} compact /> : null}
+      {olderEdits != null && !compact ? <OlderEditPage older={olderEdits} compact={false} /> : <DocumentSurface
         selected={selected}
         compact={compact}
         commsRoute={commsRoute}
@@ -615,7 +618,7 @@ export function BrowsePane({
           />
         }
         onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
-      />
+      />}
 
       {/*
         The listing's menu and the questions it leads to.

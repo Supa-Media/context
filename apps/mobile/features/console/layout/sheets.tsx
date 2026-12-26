@@ -62,7 +62,11 @@ export function consoleSyncSheet({
           setSyncOpen(false);
         }}
         onAnswer={data.files.answerOp}
-        onDismiss={closeSync}
+        older={data.files.olderEdits}
+        onDismiss={() => {
+          data.files.olderEdits?.forgetLost();
+          closeSync();
+        }}
       />
     ) : null
   );

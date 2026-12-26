@@ -58,6 +58,7 @@ import { ActionsFixture } from "./ActionsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { SheetFixture } from "./SheetFixture";
+import { OlderEditsFixture } from "./OlderEditsFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
@@ -264,6 +265,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "switches") return <SwitchesFixture />;
   // A sheet with its column menu, filters and choice cells. See its own header.
   if (first(params.screen) === "sheet") return <SheetFixture />;
+  if (first(params.screen) === "older-edits") return <OlderEditsFixture at={first(params.at)} />;
   // The shared Banner and its callers. See its own header.
   if (first(params.screen) === "trash") return <TrashFixture />;
   if (first(params.screen) === "banner") return <BannerFixture />;
