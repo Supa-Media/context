@@ -6,7 +6,7 @@ import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { shown } from "./PluginSettingsPane";
+import { shown } from "./shown";
 import { pluginWorkNote, type RuntimeView } from "./runtime";
 
 /**

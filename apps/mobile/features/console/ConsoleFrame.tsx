@@ -25,7 +25,7 @@ import { ChatHomeTitlesProvider } from "./files/chatHomeTitles";
 import { ConsoleNavProvider } from "./ConsoleNavContext";
 import { PluginSuggestDialog } from "./plugins/PluginSuggestDialog";
 import { PluginTextDialog } from "./plugins/PluginTextDialog";
-import { PluginSettingsPane } from "./plugins/PluginSettingsPane";
+import { PluginSettingsPane } from "./plugins/PluginSettingsPaneEntry";
 import { EditorRegion } from "./EditorRegion";
 import { type Dialog } from "./files/Explorer";
 import { useSignOutFlow } from "./useSignOutFlow";
@@ -508,7 +508,7 @@ export function ConsoleFrame({
       {data.routines === true && visitor === undefined && !data.demo ? <QuietBoundary><TimeZoneSync /></QuietBoundary> : null}
       <PluginSuggestDialog runtime={data.pluginRuntime} />
       <PluginTextDialog runtime={data.pluginRuntime} />
-      <PluginSettingsPane runtime={data.pluginRuntime} />
+      {data.pluginRuntime?.settingsPane != null && <PluginSettingsPane runtime={data.pluginRuntime} />}
       <PhoneShell
         shell={shell}
         data={data}

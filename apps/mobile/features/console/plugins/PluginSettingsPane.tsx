@@ -9,6 +9,8 @@ import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { PluginSettingControl, PluginSettingRow, RuntimeView } from "./runtime";
+import { shown } from "./shown";
+export { shown } from "./shown";
 
 /**
  * A plugin's own settings pane, drawn by the console.
@@ -314,7 +316,3 @@ const makeStyles = (colors: Colors) =>
   Shown as words starting with a capital, like every other label in the
   app; the plugin still reads and writes by its own key.
 */
-export function shown(words: string | undefined | null): string {
-  const text = String(words ?? "");
-  return text === "" ? text : text[0].toUpperCase() + text.slice(1);
-}
