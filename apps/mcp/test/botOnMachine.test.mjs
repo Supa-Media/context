@@ -81,7 +81,7 @@ test("mail text never reaches the pending row or the frame; only the item's kind
   const kept = JSON.stringify(w.sql.exec("SELECT * FROM ws_bot_computer").toArray());
   assert.equal(kept.includes(MAIL_TEXT), false);
   assert.equal(kept.includes("payroll"), false, "not even its topic");
-  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "bot", "cut", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
+  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "asks", "bot", "cut", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
   assert.equal(w.row().kind, "ask");
   assert.equal(w.row().note, "bots/nora/ledger/mail/nora.md");
   // An ask waits for its batch; once that is over, the computer that connects takes it.

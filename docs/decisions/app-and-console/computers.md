@@ -171,8 +171,8 @@ the bot's own, a program that outlives the run. CI runs both on Linux and on a M
 ### When no computer can take it
 
 There is no queue inside a machine. The workspace object keeps one pending item per bot
-(`ws_bot_computer`: the bot, its owner, the item's kind and note path, times; a row nothing
-took in seven days is dropped) and tries again when a machine connects, reports ready, or
+(`ws_bot_computer`: the bot, its owner, the item's kind and note path, the ids of the
+threads its people wait in, times; a row nothing took in seven days is dropped) and tries again when a machine connects, reports ready, or
 finishes a run, and on an alarm. The mail itself never leaves the bot's mailbox, so nothing is lost if the pending
 row is. A bot that waited ten minutes says so in its status ("Waiting for a computer").
 
