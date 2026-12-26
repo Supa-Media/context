@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { alarm, baselineQuery, fileIssue, jumps, recentQuery, statementsQuery } from "./row-read-alarm.mjs";
@@ -44,6 +45,18 @@ test("an op never seen before is judged against nothing", () => {
   const jumped = jumps([now("ws.new", 30_000_000, 10)], []);
   assert.equal(jumped.length, 1);
   assert.match(alarm({ jumped, statements: [], where: () => "" }), /usually none[\s\S]*No single statement/);
+});
+
+test("the report names the commit that was deployed, never the one this check ran at", () => {
+  const jumped = jumps([now("ws.new", 30_000_000, 10)], []);
+  const said = (commit) => alarm({ jumped, statements: [], where: () => "", commit, repo: "o/r" });
+  assert.match(said("a".repeat(40)), /The deploy it checked put \[aaaaaaaa\]\(https:\/\/github\.com\/o\/r\/commit\/a{40}\) live\./);
+  assert.doesNotMatch(said(null), /deploy it checked/);
+  // The run is always of main, so its own commit is only main's newest: the deploy hands its commit over.
+  const file = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  assert.match(file(".github/workflows/deploy-production.yml"), /row-read-alarm\.yml .*-f commit="\$DEPLOY_SHA"/);
+  assert.match(file(".github/workflows/row-read-alarm.yml"), /DEPLOYED_COMMIT: \$\{\{ inputs\.commit \}\}/);
+  assert.doesNotMatch(file("scripts/row-read-alarm.mjs"), /GITHUB_SHA/);
 });
 
 test("nothing jumped says nothing, and the queries take only known names", () => {

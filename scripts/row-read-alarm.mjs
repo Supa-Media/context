@@ -92,7 +92,7 @@ export function alarm({ jumped, statements, where, commit, repo }) {
   if (jumped.length === 0) return "";
   const perCall = (rows, calls) => (calls > 0 ? count(rows / calls) : "none");
   const lines = [`Rows read in the ${WINDOW_MINUTES} minutes before this check, against the same op's usual ${WINDOW_MINUTES} minutes over the last ${BASELINE_DAYS} days.`, ""];
-  if (commit) lines.push(`Production was started from a commit at or before ${repo ? `[${commit.slice(0, 8)}](https://github.com/${repo}/commits/${commit})` : commit.slice(0, 8)}.`, "");
+  if (commit) lines.push(`The deploy it checked put ${repo ? `[${commit.slice(0, 8)}](https://github.com/${repo}/commit/${commit})` : commit.slice(0, 8)} live.`, "");
   for (const each of jumped) {
     lines.push(
       `### \`${cell(each.op)}\` read ${count(each.rows)} rows, usually ${count(each.usualRows)}`,
@@ -140,7 +140,7 @@ async function main() {
       ask(account, token, statementsQuery(dataset, ops)),
     ]);
     const { sqlStatements } = await import("./check-do-sqlite-scans.mjs");
-    words = alarm({ jumped: jumps(now, baseline), statements, where: locator(sqlStatements()), commit: process.env.GITHUB_SHA, repo: process.env.GITHUB_REPOSITORY });
+    words = alarm({ jumped: jumps(now, baseline), statements, where: locator(sqlStatements()), commit: /^[0-9a-f]{40}$/.test(process.env.DEPLOYED_COMMIT ?? "") ? process.env.DEPLOYED_COMMIT : null, repo: process.env.GITHUB_REPOSITORY });
   }
   const said = words || `No op jumped: none read ${count(EXTRA_ROWS)} rows more than its usual and ${TIMES} times it.`;
   console.log(said);

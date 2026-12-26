@@ -13,6 +13,10 @@ on:
         description: "Seconds to wait for the new version's traffic first."
         required: false
         default: "1200"
+      commit:
+        description: "The commit the deploy put live, for the report. This run itself is of main."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -44,6 +48,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           REPORT: report.md
+          DEPLOYED_COMMIT: ${{ inputs.commit }}
         run: node scripts/row-read-alarm.mjs
       - name: Open, add to or close the alarm issue
         env:

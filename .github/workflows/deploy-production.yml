@@ -245,9 +245,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          DEPLOY_SHA: ${{ github.sha }}
         run: |
           for try in 1 2 3; do
-            gh workflow run row-read-alarm.yml --repo "$GH_REPO" --ref main && exit 0
+            gh workflow run row-read-alarm.yml --repo "$GH_REPO" --ref main -f commit="$DEPLOY_SHA" && exit 0
             sleep $((try * 5))
           done
           echo "::warning::GitHub refused the row read alarm dispatch 3 times"
