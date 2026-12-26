@@ -86,7 +86,7 @@ import {
 import { consoleBarDialogs } from "./layout/barDialogs";
 import { consolePalette } from "./layout/palette";
 import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
-import { ChaosSheet } from "../chaos/ChaosPopover";
+import { ChaosSheet } from "../chaos/ChaosSheetEntry";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
 import { drawsArrivedViewsAtOnce } from "./files/workspaceViewsNow";
