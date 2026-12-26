@@ -78,6 +78,7 @@
     }
   ],
   "reviewed": {
+    "apps/mcp/src/search/visible.js": "The search's index half, at 809 lines on main before this change; it grew by three lines only (the refresh outcome on each return of searchIndexedNotes) so the search trace can tell a miss that listed the bucket from one that did not. Splitting it is a separate change.",
     "apps/mcp/src/workspaceStore.js": "The workspace object's one composition, at 696 lines before this change; it grew by five lines only (an import, the save's mark, the alarm's due kind, one build call and one alarm step) so a new ask on a person wakes their executive assistant (SUPA-254), with the work in workspaceStore/asks/personWake.js.",
     "apps/mcp/test/unit.list": "One line for each test file the gateway runs, nothing else; it grows by a line with each and has no parts to split into.",
     "apps/mobile/features/console/ConsoleFrame.tsx": "The console's one composition, at 700 lines before this change; it grew by ten (one hook, one state, the button ref and its rect passed through) so the note's ••• menu opens from its button (UI guide 3-components, Menu). The menu itself is the shared Menu; nothing of it lives here.",
