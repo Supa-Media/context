@@ -10,7 +10,7 @@ const COLLABORATION_REQUEST_TIMEOUT_MS = 30_000;
 export function collaborationTransport(origin: string, mint: (rejected?: string) => Promise<string>): CollaborationTransport {
   return {
     mint,
-    request: async (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string } }): Promise<CollaborationResponse> => {
+    request: async (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } }): Promise<CollaborationResponse> => {
       // A request with no deadline holds the controller's single flush slot
       // for as long as the connection hangs, and every later edit queues
       // behind it with "Syncing" on screen. A timeout is a network failure:

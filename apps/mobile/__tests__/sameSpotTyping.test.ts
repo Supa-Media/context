@@ -40,7 +40,7 @@ function bucket() {
 }
 
 /** A note, and what `writer` had already put in it before this person opened it. */
-async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) => void) {
+async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) => void, legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null }) {
   const server = bucket() as any;
   await server.put(PATH, start);
   const write = async (own: Y.Doc, change: (text: Y.Text) => void) => {
@@ -55,6 +55,8 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
   const base = first.text as string;
   const device = new Map<string, string>();
   let refusal: Refusal = "none";
+  let connected = true;
+  const requests: any[] = [];
   let shown = base;
   let controller: DurableCollaborationController;
   const answer = async (request: any) => {
@@ -71,10 +73,11 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
   const open = async () => {
     controller = new DurableCollaborationController({
       workspaceId: "w", path: PATH, scope: { userId: "u", accountId: "u" }, initialText: base,
-      base: () => ({ text: base, etag: first.etag }), draftWaitMs: 0, online: () => true, canWrite: () => true,
+      base: () => ({ text: base, etag: first.etag }), draftWaitMs: 0, online: () => connected, canWrite: () => true,
+      legacyDraft,
       transport: {
         mint: async () => { if (refusal === "limit") throw new Error("429"); return "t"; },
-        request: async (_token: string, request: unknown) => answer(request),
+        request: async (_token: string, request: unknown) => { requests.push(request); return answer(request); },
       },
       store: {
         get: async (key: string) => device.get(key) ?? null,
@@ -89,6 +92,8 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
   return {
     open,
     refuse: (how: Refusal) => { refusal = how; },
+    connection: (value: boolean) => { connected = value; },
+    requests,
     reload: async () => { controller.stop(); shown = base; await open(); },
     /** Types `words` after `after`, a letter every 40 ms; or puts them in at once. */
     type: async (after: string, words: string, pasted = false) => {
@@ -123,6 +128,23 @@ beforeEach(() => { jest.useFakeTimers(); });
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 
 const HEAD = "# T\n\nSome text here.";
+
+test("offline-started replacement is marked unseen, while a legacy adopted draft is not", async () => {
+  const note = await noteWith(HEAD);
+  note.connection(false);
+  await note.open();
+  await note.type(HEAD, " same line", true);
+  note.connection(true);
+  note.sync();
+  await wait(200);
+  expect(note.requests.find((request) => request.replacement)?.replacement.unseen).toBe(true);
+
+  const legacy = await noteWith(HEAD, undefined, undefined, { baseline: HEAD, desired: `${HEAD} old draft`, baseEtag: "e1" });
+  await legacy.open();
+  await wait(200);
+  expect(legacy.requests.find((request) => request.replacement)?.replacement.unseen).toBeUndefined();
+});
+
 const PAIRS: [string, string][] = [
   [" Monday works for me.", " Can Ola bring chairs?"],
   [" Call Bob today.", " Call Ann today."],
