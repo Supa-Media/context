@@ -414,13 +414,14 @@ test("a row the coordinator looked at twice and left doesn't wake it again until
   assert.deepEqual([...leftOf({ left: new Set(), before: state("b", ["r:1"]), snapshot: state("b", ["r:1", "n:1"]), idle: 1 })], ["r:1"], "a row that came during the turn was not looked at");
 });
 
+// With KEEP_BUSY on, what it leaves is started for it instead (`keepBusy.test.mjs`).
 test("work left alone is looked at twice, then no longer wakes it", linux, async (t) => {
   const b = await box(t, [mail("a", "bot-x"), mail("b", "bot-y")], `
     const first = !fs.existsSync(base + "/first");
     fs.writeFileSync(base + "/first", "");
     if (first) await tool("start_thread", { name: "Look", brief: "Look at it.", size: "small", keys: ["a:1"] });
     if (input.includes("Ended: settle it now")) { await context({ answer: "a" }); await tool("finish_thread", { thread: "t-1", evidence: "the reply is there" }); }`);
-  b.shell(runCommand());
+  b.shell(runCommand(), { KEEP_BUSY: "0" });
   await until(() => b.wakes().length === 3, "the two looks after the first turn");
   await sleep(600);
   assert.equal(b.wakes().length, 3);

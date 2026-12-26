@@ -12,11 +12,18 @@ pnpm sim --scenario after-main    one known failure
 pnpm sim --against ../main        the same days on another checkout too ("was" is that one)
 pnpm sim --var HUMAN_REPLY_SLOT=0 one of the runner Worker's settings changed
 pnpm sim --card coordinator=on    one line changed on every bot's card
+pnpm sim --starts 0.5 --projects 12  bots that leave their helpers idle, each builder with 12 projects to go on with
 pnpm sim --orchestrator <file>    an orchestrator that runs outside the box, beside the box coordinator
 ```
 
 `--against` takes a checkout with its own `pnpm install`. `--days`, `--hours`, `--calm` (no trouble) and `--json` also
 work. A pull request that changes the runner gets this beside its base in the Workers job's summary.
+
+**Bots that leave their helpers idle.** The scripted bots start everything they can, which real ones don't: about 12% of
+their helpers were running on the afternoon of Dec 25, 2026. `--starts 0.5` has a coordinator start only half its work by
+itself, however often it is shown the rest (it turns `coordinator: on` for every bot). `--projects 12` gives each builder 12
+projects it holds, a row on its list with no mail, one change after another. Add `--var KEEP_BUSY=0` for the runner without
+the rules that start the rest (`keepBusy.mjs`). `--scenario left-slots` and `next-change` play each rule alone.
 
 `pnpm sim` and `pnpm sim:org` each take under a minute on 4 processors (41 and 43 seconds on Dec 25, 2026). If one
 gets slower, profile a single day: `node --cpu-prof infra/bot-runner/sim/run.mjs --seed 1`. A simulated box must never
