@@ -134,7 +134,7 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
               void enqueue(draft()).then(onClose);
             }}
             onDelete={() => {
-              void discard(clientReportId).then(onClose);
+              void discard(clientReportId, report.writerId).then(onClose);
             }}
           />
         )}

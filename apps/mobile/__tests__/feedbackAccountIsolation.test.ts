@@ -118,6 +118,26 @@ describe("counts and clears stay with their account", () => {
   });
 });
 
+describe("deleting a waiting report reaches its writer's queue", () => {
+  test("Delete after an account switch removes the writer's report, not nothing", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    account.setCurrentAccount("acct-b");
+    await queue.discard("a1", "acct-a");
+    account.setCurrentAccount("acct-a");
+    expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("Delete never touches another account's report with the same id", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    account.setCurrentAccount("acct-b");
+    await queue.submit(draft("b1", "acct-b"), OFFLINE);
+    await queue.discard("b1", "acct-a");
+    expect(await queue.queuedCount()).toBe(1);
+    account.setCurrentAccount("acct-a");
+    expect(await queue.queuedCount()).toBe(1);
+  });
+});
+
 describe("a report goes only as its writer", () => {
   test("a report waiting for A is not sent while B is signed in", async () => {
     await queue.submit(draft("a1", "acct-a"), OFFLINE);

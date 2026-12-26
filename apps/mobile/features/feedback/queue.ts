@@ -184,9 +184,14 @@ async function keep(draft: FeedbackDraft): Promise<void> {
   ]);
 }
 
-/** Removes a report from the signed-in account's queue. */
-export async function discard(clientReportId: string): Promise<void> {
-  const account = signedIn();
+/**
+ * Removes a report from its writer's queue. The writer is the account the
+ * report was written under, which may no longer be the signed-in one when the
+ * dialog was opened before an account switch. Without a writer it falls back
+ * to the signed-in account.
+ */
+export async function discard(clientReportId: string, writerId?: string): Promise<void> {
+  const account = writerId ? ownerOf({ writerId }) : signedIn();
   if (account === null) return;
   const under = await queueSession(account);
   await change(account, under, (queue) => queue.filter((item) => item.clientReportId !== clientReportId));
