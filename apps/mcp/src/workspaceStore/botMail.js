@@ -194,7 +194,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
   for (const statement of SCHEMA) sql.exec(statement);
   // The seat each sender writes from, so a reply reaches whoever holds the asking seat now (`mailRoute.js`).
   // The bot cards, so a holder line reaches the mail name its card says (`botDirectory.js`).
-  const bots = routines?.bots ?? botDirectory({ rows, facts, areasRoot: findAreasRoot, seats, now });
+  const bots = routines?.bots ?? botDirectory({ sql, rows, facts, areasRoot: findAreasRoot, seats, now });
   const route = mailRoute(sql, { rows, facts, areasRoot: findAreasRoot, holderOf: (props) => botOfArea(props, bots), mailOf: bots.mailOf, isBotMail: (name) => bots.cardOfMail(name) !== null });
   // An ask that links a task note closes when that note is saved finished (`askUntil.js`).
   const until = askUntil(sql, { facts, inbox: () => routines?.inbox ?? null, now });

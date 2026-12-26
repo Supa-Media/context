@@ -21,6 +21,7 @@ import { workspaceFacts } from "./facts.js";
 import { once } from "./readOnce.js";
 import { IS_ABOUT } from "./rows.js";
 import { hasTable } from "./hasTable.js";
+import { botCardsSaved } from "./botCards.js";
 import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -96,8 +97,9 @@ export function seatsFromNotes(sql) {
   return hasTable(sql, "ws_rows") ? readSeats(sql, source).seats : [];
 }
 
-/** A note was saved, moved or deleted: where the chart is read from it, its rows are written again now, in the same step. */
+/** A note was saved, moved or deleted: where the chart or a bot's card (`botCards.js`) is read from it, its rows are written again now, in the same step. */
 export function orgSaved(sql) {
+  botCardsSaved(sql);
   if (orgStale(sql)) seatsFromNotes(sql);
 }
 
