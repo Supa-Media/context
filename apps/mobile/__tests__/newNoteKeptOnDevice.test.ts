@@ -307,6 +307,121 @@ describe("a new note closed before its first save", () => {
   });
 });
 
+describe("words stay on the device through a move", () => {
+  const WORDS = "# \n\nMilk.\n";
+  /** The device keys and values that hold `text`. */
+  const holding = (text: string) =>
+    Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)
+      .map((key) => [key, localStorage.getItem(key)!] as const)
+      .filter(([, value]) => value.includes(text));
+
+  /** The first save is refused as taken, and the one at the next name never answers. */
+  async function retryThatHangs() {
+    await openFolder();
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle(10);
+    await act(async () => browser.setDraft(WORDS));
+    await settle(1100);
+    files.set(NAME, "# \n\nTheirs.\n");
+    let writes = 0;
+    actions[fn("writeNote")] = async () => {
+      writes += 1;
+      if (writes === 1) throw new ConvexError({ code: "CONFLICT", message: "taken" });
+      return new Promise(() => {});
+    };
+    await settle(1000);
+    await settle(10);
+    expect(browser.editor.path).toBe(SECOND);
+  }
+
+  test("a name-taken retry has the words on the device at once", async () => {
+    await retryThatHangs();
+    expect(holding("Milk").map(([key]) => key.endsWith(SECOND))).toEqual([true]);
+  });
+
+  test("and typing in another note straight after does not drop them", async () => {
+    await retryThatHangs();
+    // Within the second the old copy waited, so not `open`, which waits two.
+    await act(async () => { browser.select("index.md"); });
+    await settle(10);
+    expect(browser.editor.path).toBe("index.md");
+    await act(async () => browser.setDraft("# index\nmore\n"));
+    await settle(5000);
+    expect(holding("Milk").length).toBeGreaterThan(0);
+  });
+
+  test("typing in a second note within a second keeps the first note's last words", async () => {
+    await openFolder();
+    held = true;
+    await open("index.md");
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle(10);
+    await act(async () => browser.setDraft(WORDS));
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle(10);
+    await act(async () => browser.setDraft("# \n\nEggs.\n"));
+    await settle(1100);
+    expect(holding("Milk").length).toBeGreaterThan(0);
+    expect(holding("Eggs").length).toBeGreaterThan(0);
+  });
+
+  /** A stored note's unsaved edit under `path`, filed as this browser files one. */
+  async function withStoredNoteDraft(path: string) {
+    await openFolder();
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle(10);
+    await act(async () => browser.setDraft(WORDS));
+    await settle(1400);
+    unmount();
+    const [key, value] = holding("Milk")[0]!;
+    const draft = JSON.parse(value) as object;
+    localStorage.setItem(key.replace(NAME, path), JSON.stringify({ ...draft, path, text: "# \n\nUnsaved edit.\n", baseEtag: "c2.old" }));
+    return key;
+  }
+  const folderUnlisted = async () => {
+    held = false;
+    unmount = mount();
+    await settle(5000);
+    expect(browser.listings[FOLDER]?.entries.some((entry) => entry.path === "index.md") ?? false).toBe(false);
+  };
+
+  test("a move never takes a stored note's unsaved draft, listed or not", async () => {
+    const key = await withStoredNoteDraft(SECOND);
+    files.set(NAME, "# \n\nTheirs.\n");
+    files.set(SECOND, "# \n\nStored.\n");
+    await folderUnlisted();
+    expect(localStorage.getItem(key.replace(NAME, SECOND))).toContain("Unsaved edit.");
+    expect(holding("Milk").map(([at]) => at.endsWith("-3.md"))).toEqual([true]);
+  });
+
+  test("and keeps both copies when the name turns out to be taken", async () => {
+    const key = await withStoredNoteDraft(SECOND);
+    files.set(NAME, "# \n\nTheirs.\n");
+    files.set(SECOND, "# \n\nStored.\n");
+    // As if the draft were written after the names were last read.
+    const real = deviceDrafts.draftsWithWords;
+    const stale = jest.spyOn(deviceDrafts, "draftsWithWords").mockImplementation(async (store, id) => (await real(store, id)).filter((draft) => draft.baseEtag === null));
+    try {
+      await folderUnlisted();
+      expect(localStorage.getItem(key.replace(NAME, SECOND))).toContain("Unsaved edit.");
+      expect(holding("Milk").length).toBe(1);
+    } finally {
+      stale.mockRestore();
+    }
+  });
+
+  test("a new note in an unlisted folder skips a stored note's unsaved draft", async () => {
+    const key = await withStoredNoteDraft(NAME);
+    files.set(NAME, "# \n\nStored.\n");
+    await folderUnlisted();
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    expect(browser.editor.path).toBe(SECOND);
+    await act(async () => browser.setDraft("# \n\nNew.\n"));
+    await settle(1100);
+    expect(localStorage.getItem(key)).toContain("Unsaved edit.");
+  });
+});
+
 describe("a new note opens on the press", () => {
   const press = () => act(() => { browser.createUntitled(FOLDER, "note"); });
 

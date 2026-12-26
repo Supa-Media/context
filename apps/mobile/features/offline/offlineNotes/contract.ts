@@ -96,6 +96,8 @@ export interface OfflineNotes {
   savedDraft: (path: string) => Promise<Draft | null>;
   /** Untitled notes whose words are on this device and whose first save nothing has confirmed. */
   keptNewNotes: () => Promise<Draft[]>;
+  /** Every path words on this device are filed under (drafts and the queue): no new or moved note may take one. */
+  draftPaths: () => Promise<string[]>;
   /**
    * The words this device's sync record holds for a shared note and the server has not confirmed
    * (`collaboration/record.ts`): the third place waiting work can be, beside the queue and the draft.
@@ -106,7 +108,7 @@ export interface OfflineNotes {
   rememberDraft: (draft: Draft) => void;
   /**
    * Write a draft now and answer once it is on the device. For a copy that replaces another: `rememberDraft`
-   * waits, and holds one note at a time, so the next one would take this one's place.
+   * waits for the typing to pause. Refused where other words are already filed under that path.
    */
   storeDraft: (draft: Draft) => Promise<void>;
   forgetDraft: (path: string) => void;

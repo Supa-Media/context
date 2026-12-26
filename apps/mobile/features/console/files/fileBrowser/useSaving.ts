@@ -460,8 +460,12 @@ export function useSaving(deps: SavingDeps) {
               dispatch({ type: "renamed", from: path, to });
               setSelectedPath(to);
               // The device's copy moves with the name, so none is left under the taken one.
-              offlineRef.current.forgetDraft(path);
-              offlineRef.current.rememberDraft({ path: to, text: shown.draft, baseEtag: null, savedAt: Date.now() });
+              // Written there before this one goes, so the words are on the device throughout.
+              const device = offlineRef.current;
+              void device
+                .storeDraft({ path: to, text: shown.draft, baseEtag: null, savedAt: Date.now() })
+                .then(() => device.forgetDraft(path))
+                .catch(() => {});
               performSaveRef.current(to, shown.draft, null);
               return;
             }

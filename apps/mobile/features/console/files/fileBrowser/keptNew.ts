@@ -14,8 +14,8 @@ type Listings = Readonly<Record<string, FolderListing | undefined>>;
 
 /** The names in `folder` that words on this device, or another tab's new note, already have. */
 export async function keptNames(offline: OfflineNotes, workspaceId: string, folder: string): Promise<string[]> {
-  const [drafts, held] = await Promise.all([offline.keptNewNotes(), heldElsewhere(workspaceId)]);
-  return [...drafts.map((draft) => draft.path), ...held].filter((path) => parentPath(path) === folder).map(baseName);
+  const [drafts, held] = await Promise.all([offline.draftPaths(), heldElsewhere(workspaceId)]);
+  return [...drafts, ...held].filter((path) => parentPath(path) === folder).map(baseName);
 }
 
 export interface KeptDeps {

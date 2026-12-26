@@ -13,13 +13,24 @@ import { parseKey } from "./keys";
 import type { KeyValueStore } from "./memory";
 
 export async function neverStoredDrafts(store: KeyValueStore, workspaceId: string): Promise<Draft[]> {
+  const drafts = await draftsWithWords(store, workspaceId);
+  return drafts.filter((draft) => draft.baseEtag === null && keepable(draft.path, draft.text));
+}
+
+/** Words a name must not be given over: any draft of a stored note, or a new one with something written. */
+export function holdsWords(draft: Draft): boolean {
+  return draft.baseEtag !== null || !isBlankNewNote(draft.path, draft.text);
+}
+
+/** Every draft on this device whose name is taken, stored note or not. */
+export async function draftsWithWords(store: KeyValueStore, workspaceId: string): Promise<Draft[]> {
   const found: Draft[] = [];
   // A store that cannot list has nothing to offer; a new note is still made.
   for (const key of await store.keys().catch(() => [] as string[])) {
     const parsed = parseKey(key);
     if (parsed === null || parsed.kind !== "draft" || parsed.workspaceId !== workspaceId) continue;
     const draft = await getDraft(store, workspaceId, parsed.path);
-    if (draft !== null && draft.baseEtag === null && keepable(draft.path, draft.text)) found.push(draft);
+    if (draft !== null && holdsWords(draft)) found.push(draft);
   }
   return found;
 }
