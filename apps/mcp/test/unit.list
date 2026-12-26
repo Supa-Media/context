@@ -258,6 +258,7 @@ test/saveContextTier.test.mjs
 test/workspaceStore.test.mjs
 test/mirrorOutbox.test.mjs
 test/mirrorFlush.test.mjs
+test/mirrorSchedule.test.mjs
 test/writeOps.test.mjs
 test/serveWrites.test.mjs
 test/treeOpsMove.test.mjs

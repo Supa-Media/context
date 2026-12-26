@@ -78,6 +78,7 @@ import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { dropSearchOutbox, searchOutbox, searchOutboxMode } from "./workspaceStore/searchOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
+import { mirrorSchedule } from "./workspaceStore/mirrorSchedule.js";
 import { dropGrepIndex, grepBuildSql, grepIndexBuilder, grepIndexMode, indexBuilder } from "./workspaceStore/indexBuild.js";
 import { workspaceGrepIndex } from "./workspaceStore/grepIndex.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
@@ -342,18 +343,8 @@ export class WorkspaceStore {
       mirror: mirrorOutbox(sql),
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
       flushMirror: () => flushMirror(store, (workspaceId, changes) => createControlPlane(this.env).rowsMirror(workspaceId, changes), log),
-      // A flush soon: the alarm runs at once, unless one is already set earlier. The promise says when the alarm is set;
-      // a write waits for it before its durable-write wait, so one flush carries both (`serveWrites.js`), never fails.
-      mirrorSoon: () =>
-        this.state.storage
-          .getAlarm()
-          .then(async (set) => {
-            const at = Date.now();
-            if (set === null || set > at) await this.state.storage.setAlarm(at);
-          })
-          .catch(() => {
-            // The change is queued; the next write or alarm arms the flush again.
-          }),
+      // Arm recovery and start the ordered send in the object’s background lifetime.
+      mirrorSoon: () => mirrorSender.soon(),
     };
     // The search indexes caught up on the alarm while changes wait, not only behind a search.
     store.indexBuild = indexBuilder(store);
@@ -388,12 +379,14 @@ export class WorkspaceStore {
     }
     const retry = sendBackoff();
     store.retry = retry;
+    const mirrorSender = mirrorSchedule(store, this.state.storage, (promise) => this.state.waitUntil(promise));
+    store.mirrorSending = () => mirrorSender.wake() !== null;
     // Every job's next time, in one list the alarm is armed from (`workspaceStore/dueTimes.js`). A job's own wake is
     // asked again only when it says its work changed (`armFor`), after it ran, or every few minutes as a safety net.
     store.due = dueTimes(sql, {
       kinds: {
         // Owed copies to Convex's mirror and members' person objects: due now, or at the backed-off retry.
-        mirror: { always: true, wake: () => (store.members.pending().length > 0 || store.mirror.count() > 0 ? (retry.at() ?? Date.now()) : null) },
+        mirror: { always: true, wake: () => (store.members.pending().length > 0 ? (retry.at() ?? Date.now()) : store.mirror.count() > 0 ? (retry.at() ?? mirrorSender.wake() ?? Date.now()) : null) },
         index: { always: true, wake: () => store.indexBuild.wake() },
         grepindex: { always: true, wake: () => store.grepBuild?.wake() ?? null },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },
@@ -857,8 +850,9 @@ export class WorkspaceStore {
     // Changes owed to Convex's mirror and to members' person objects go first, whenever any are owed. A send that could
     // not finish is tried again later, backing off (`retryLater`); a clean one starts the back-off again.
     if (store.mirror.count() > 0 || store.members.pending().length > 0) {
-      const flushed = (await store.flushMirror()).done;
-      if (!flushed) await store.retryLater();
+      const sending = store.mirrorSending();
+      const flushed = sending ? false : (await store.flushMirror()).done;
+      if (!sending && !flushed) await store.retryLater();
       step("mirror");
       const left = await flushReach(store);
       if (flushed && left === 0) store.retry.cleared();
