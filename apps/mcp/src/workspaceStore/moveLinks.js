@@ -23,17 +23,20 @@ const UNPARSED = 500;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** Spaces, underscores and hyphens a loose name sets aside (`links.js` `looseName`), as code points. */
-const SET_ASIDE = [32, 95, 45, 9, 160, 8239];
+/** Hyphens, underscores and every space `\s` matches, as code points: what a loose name sets aside (`links.js` `looseName`). */
+const SET_ASIDE = [32, 95, 45, 9, 10, 11, 12, 13, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279];
+/** The two letters whose small form `foldedName` lets through and SQLite's `lower` does not make: the Kelvin sign and the dotted capital I. */
+const SMALL = [[8490, "'k'"], [304, "'i' || char(775)"]];
+const BASENAME = "replace(path, rtrim(path, replace(path, '/', '')), '')";
 /** A row's file name with those dropped and its case folded: two names a bare link reads as one are equal here. */
-const FOLDED = SET_ASIDE.reduce((inner, code) => `replace(${inner}, char(${code}), '')`, "lower(replace(path, rtrim(path, replace(path, '/', '')), ''))");
+const FOLDED = [...SMALL, ...SET_ASIDE.map((code) => [code, "''"])].reduce((inner, [code, small]) => `replace(${inner}, char(${code}), ${small})`, `lower(${BASENAME})`);
 const LIVE_NOTE = "gone = 0 AND kind = 'file' AND lower(substr(path, -3)) = '.md'";
 const NAMES_AREA = `(instr(props, '"area":') > 0 OR instr(props, '"works_in":') > 0)`;
 /** A live note whose text is not under a note key: the project index, which this rests on, never reads it. */
 const ELSEWHERE = `${LIVE_NOTE} AND (CASE WHEN storage_key IS NOT NULL THEN storage_key GLOB 'notes/*' ELSE note_id IS NOT NULL END) = 0`;
 
 const INDEXES = [
-  `CREATE INDEX IF NOT EXISTS ws_rows_names ON ws_rows (${FOLDED}) WHERE ${LIVE_NOTE}`,
+  `CREATE INDEX IF NOT EXISTS ws_rows_loose_name ON ws_rows (${FOLDED}) WHERE ${LIVE_NOTE}`,
   `CREATE INDEX IF NOT EXISTS ws_rows_elsewhere ON ws_rows (path) WHERE ${ELSEWHERE}`,
   `CREATE INDEX IF NOT EXISTS ws_facts_areas ON ws_facts (key) WHERE ${NAMES_AREA}`,
   "CREATE INDEX IF NOT EXISTS ws_facts_cut ON ws_facts (key) WHERE whole = 0",
@@ -138,7 +141,7 @@ export function moveLinks({ sql, index, unread, read, sweep }) {
     }
     const holders = new Set();
     for (const name of new Set(shared)) {
-      for (const { path } of all(sql.exec(`SELECT path FROM ws_rows INDEXED BY ws_rows_names WHERE ${LIVE_NOTE} AND ${FOLDED} = ?`, name))) holders.add(path);
+      for (const { path } of all(sql.exec(`SELECT path FROM ws_rows INDEXED BY ws_rows_loose_name WHERE ${LIVE_NOTE} AND ${FOLDED} = ?`, name))) holders.add(path);
     }
     const areas = new Set();
     if (folders.length > 0) {

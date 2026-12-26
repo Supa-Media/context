@@ -2,8 +2,8 @@
 // with the old way: every note listed, and `candidates` over every note's facts.
 //
 // Sabotage, each confirmed to fail a case here: drop the unread notes (a note given its row after its text was read
-// links to nothing); fold a name without its hyphens, or look up the plain letters of a name that has others; let a
-// gone row answer; drop `ws_rows_elsewhere`; ask for the folders in `area:` alone.
+// links to nothing); fold a name without its hyphens, or look up the plain letters of a name that has others; set
+// aside fewer spaces than `\s`, or drop either letter of `SMALL`; let a gone row answer; drop `ws_rows_elsewhere`; ask for the folders in `area:` alone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -133,6 +133,24 @@ test("no name a bare link reads as another is folded apart from it", { skip }, a
     assert.equal(looseName(name), "love-thy-neighbor");
     assert.equal(foldedName(name), foldedName("love-thy-neighbor"));
     assert.deepEqual(sorted(ask(w, { shared: [name] }).shared), ["notes/love-thy-neighbor.md", "people/love_thy neighbor.md"]);
+  }
+});
+
+/** Every character, in chunks: one JavaScript reads as a space, or makes small, must fold in SQLite as it does there. */
+test("every space and every capital JavaScript knows folds the same way in a row's name", { skip }, async () => {
+  const w = await filled();
+  const characters = [];
+  for (let code = 1; code <= 0x10ffff; code += 1) {
+    if (code >= 0xd800 && code <= 0xdfff) continue;
+    const character = String.fromCodePoint(code);
+    if (/\s/.test(character) || character.toLowerCase() !== character) characters.push(character);
+  }
+  const askable = characters.filter((character) => foldedName(looseName(`a${character}b`)) !== null);
+  assert.ok(askable.length > 50 && askable.length < 200 && askable.includes("\u212a") && askable.includes("\u0130") && askable.includes("\u3000"));
+  for (const [at, character] of askable.entries()) {
+    const path = `folds/${at}/a${character}b.md`;
+    await w.ws.rows.put([row(1000 + at, path)]);
+    assert.ok(ask(w, { shared: [looseName(`a${character}b`)] }).shared.includes(path), `U+${character.codePointAt(0).toString(16)}`);
   }
 });
 
