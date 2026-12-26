@@ -10,7 +10,7 @@
 
 import { workspaceStub } from "../workspaceStore/api.js";
 import { callTexStore } from "../texStore/wire.js";
-import { lentToChat, TEXTS_CLIENT_ID } from "./reach.js";
+import { TEXTS_CLIENT_ID } from "./reach.js";
 import { WORK_FOLDER } from "../workspaceStore/machines.js";
 
 /** Workspaces read for computers: the person's own first, then the ones they help run. */
@@ -40,18 +40,10 @@ const listed = (workspaceId, machine) => ({ workspaceId, id: machine.id, name: m
 
 /**
  * The computers this session may name: `{workspaceId, id, name, online, tools, folders, ownerId}`. A person's own
- * texts: own workspace first. A group chat: the computers lent to it (`reach.js`).
+ * texts: own workspace first. A group chat names none (`reach.js`).
  */
-export async function machinesFor(env, session, controlPlane = null) {
+export async function machinesFor(env, session) {
   if (!machineEnv(env)?.WORKSPACE_STORE) return [];
-  const lent = controlPlane === null ? null : await lentToChat(controlPlane, session);
-  if (lent !== null) {
-    const found = await Promise.all(lent.map(async ({ workspaceId, machineId }) => {
-      const answer = await read(env, workspaceId, "ws.machine.get", { id: machineId });
-      return answer?.ok === true ? [listed(workspaceId, answer.machine)] : [];
-    }));
-    return found.flat();
-  }
   if (session.actorClientId !== TEXTS_CLIENT_ID) return [];
   const places = (session.workspaces || [])
     .filter((entry) => entry.homeOnly !== true && entry.setupOnly !== true && (entry.workspaceId === session.workspaceId || entry.role === "owner" || entry.role === "editor"))
@@ -70,14 +62,13 @@ const plain = (value) => (typeof value === "string" ? value.trim().toLowerCase()
 
 /**
  * The computer and how to run on it, from what the turn asked: `{machine}` or `{error}` in words the model acts on.
- * `ask` is `{name, tool?, folder?, repo?}`; a lone computer is found without its name. `lending`: false where
- * `tex.no-group-lending` is on, so a group is not told to have a computer lent.
+ * `ask` is `{name, tool?, folder?, repo?}`; a lone computer is found without its name.
  */
-export function pickMachine(machines, ask, { lending = true } = {}) {
+export function pickMachine(machines, ask) {
   const named = plain(ask?.name);
   const owned = machines;
-  if (owned.length === 0 && ask?.group === true && !lending) return { error: "A group chat's jobs run in Tex's cloud, never on a person's computer. Run it in the cloud instead." };
-  if (owned.length === 0) return { error: ask?.group === true ? "Nobody has lent this chat a computer. Run it in the cloud instead; a computer's owner here can lend theirs by saying \"Tex, lend my computer here\" (send action computers)." : "They have no computer paired with Tex. Run it in the cloud instead, or set one up for them with send action computers, do setup_prompt." };
+  if (owned.length === 0 && ask?.group === true) return { error: "A group chat's jobs run in Tex's cloud, never on a person's computer. Run it in the cloud instead." };
+  if (owned.length === 0) return { error: "They have no computer paired with Tex. Run it in the cloud instead, or set one up for them with send action computers, do setup_prompt." };
   const found = named === "" ? (owned.length === 1 ? owned[0] : null) : (owned.find((machine) => plain(machine.name) === named || machine.id === ask.name) ?? owned.find((machine) => plain(machine.name).includes(named)) ?? null);
   const names = owned.map((machine) => `"${machine.name}"${machine.online ? "" : " (offline)"}`).join(", ");
   if (found === null) return { error: `Name one of their computers: ${names}.` };

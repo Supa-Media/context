@@ -116,7 +116,7 @@ export async function assignNode(body, { env, session, controlPlane, origin, now
   if (answer) return answer;
   // A group's grant acts for whoever tagged Tex there, on computers lent to the chat: never theirs alone.
   if (session.actorClientId !== TEXTS_CLIENT_ID) return refused("not_owner");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId, body.machineId);
+  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
   if (covered === null) return refused("unknown_machine");
   const { workspaceId } = covered;
   const machine = await call(env, workspaceId, "ws.machine.get", { id: body.machineId });

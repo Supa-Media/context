@@ -41,7 +41,7 @@ export async function call(env, workspaceId, op, fields) {
 
 /** The workspace a call names, when its grant reaches the runs already there, which a computer no longer lent still finishes: a bot's own run stays in its own, whatever else its person is in. */
 export async function callerWorkspace(session, controlPlane, workspaceId) {
-  if (botOfRun(session) === null) return await reachedWorkspace(session, controlPlane, workspaceId, null, { started: true });
+  if (botOfRun(session) === null) return await reachedWorkspace(session, controlPlane, workspaceId, { started: true });
   return typeof workspaceId === "string" && workspaceId === session.workspaceId ? { workspaceId } : null;
 }
 

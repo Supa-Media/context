@@ -57,21 +57,6 @@ export interface MachineInstall {
   at: number;
 }
 
-/** Who besides the owner may send a machine work in one chat: nobody, everyone there, or the people named. */
-export type MachineWho = "me" | "everyone" | string[];
-
-/** One chat a machine serves, with how it serves it. */
-export interface MachineChat {
-  /** "me" for the owner's own chat, else the group's key. */
-  key: string;
-  name: string;
-  who: MachineWho;
-  /** The owner says yes before someone else's job starts. */
-  askFirst: boolean;
-  /** How many of the machine's slots this chat may use at once. */
-  slots: number;
-}
-
 export interface MachineRun {
   job: string;
   title: string;
@@ -104,15 +89,12 @@ export interface Machine {
   usedMin: number;
   limitMin: number;
   raisedMin?: number;
-  /** Jobs others may start on it in a day, across every chat. */
-  othersPerDay: number;
   pauseNearPlan: boolean;
   tools: Record<ToolName, ToolState>;
   /** Folders its jobs may work in, as the machine names them (`~/code/context`). */
   folders: string[];
   /** Only a Mac app machine can offer computer use; always the owner's own asks only. */
   computerUse: boolean;
-  chats: MachineChat[];
   /** The pairing code, while `pending`. */
   code?: string;
   /** The tools its runner can sign in from the page. */
@@ -157,8 +139,6 @@ export interface MachinesPage {
   cloud: { slots: number; busy: number };
   /** The newest code waiting for a yes, or null. */
   pairing: Pairing | null;
-  /** In a group chat: its other people by handle (`@bo`), whom a machine's rule there may name. */
-  chatPeople?: string[];
 }
 
 /** Someone else's job waiting for the owner's yes (screen 5), on the owner's page. */
@@ -195,7 +175,6 @@ export interface MachineValues {
   codex?: boolean;
   computerUse?: boolean;
   limitMin?: number;
-  othersPerDay?: number;
   pauseNearPlan?: boolean;
   folders?: string[];
   /** Its name on every page and in Tex's words ("on kazoo-whiskey"). */
@@ -205,19 +184,10 @@ export interface MachineValues {
   dedicated?: boolean;
 }
 
-export interface MachineChatValues {
-  who?: MachineWho;
-  askFirst?: boolean;
-  slots?: number;
-}
-
 export type MachineAction =
   | { type: "machine.set"; id: string; values: MachineValues }
   | { type: "machine.disconnect"; id: string }
   | { type: "machine.pair"; code: string; approve: boolean }
-  | { type: "machine.chat"; id: string; chat: string; values: MachineChatValues }
-  | { type: "machine.chat.add"; id: string; chat: string }
-  | { type: "machine.chat.remove"; id: string; chat: string }
   | { type: "machine.raise"; id: string; minutes: number }
   | { type: "machine.signIn"; id: string; tool: ToolName }
   | { type: "machine.signInCode"; id: string; signInId: string; code: string }
