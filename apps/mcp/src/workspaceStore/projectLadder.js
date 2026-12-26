@@ -20,7 +20,7 @@
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { positionByIdOrAlias } from "../projects/positionIds.js";
 import { cardsIn } from "./asks/looks.js";
-import { handleSees, propsOf } from "./commentReach.js";
+import { handleReader, propsOf } from "./commentReach.js";
 import { seatsFromNotes } from "./orgChart.js";
 import { namesIn } from "./ownedProjects.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
@@ -108,6 +108,15 @@ export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf,
 export function projectLadderHere(store) {
   const now = () => {
     const cards = cardsIn(store);
+    // One reader a person for the whole list: making one reads their grants and groups, too much to do for every project.
+    const readers = new Map();
+    const readerOf = (bot) => {
+      if (!readers.has(bot)) {
+        const person = principalOf(store.areaRoutines?.bots, bot);
+        readers.set(bot, person === null || !store.commentPings ? () => true : handleReader(store, store.commentPings, person));
+      }
+      return readers.get(bot);
+    };
     return projectLadder({
       seats: seatsFromNotes(store.sql),
       areasRoot: store.areasRootNow?.() ?? null,
@@ -116,10 +125,7 @@ export function projectLadderHere(store) {
       assistantOf: (handle) => (cards === null ? null : delegateOfPrincipal(cards, handle)),
       standInOf: (handle) => (cards === null ? null : deadLetterOwnerOf(cards, handle)),
       // Only a plain no counts: where this object can't tell, the project goes up rather than nowhere.
-      reads: (bot, path) => {
-        const person = principalOf(store.areaRoutines?.bots, bot);
-        return person === null || !store.commentPings || handleSees(store, store.commentPings, person, path) !== false;
-      },
+      reads: (bot, path) => readerOf(bot)(path) !== false,
     });
   };
   return { projectLadderNow: now, projectLadder: (props, path) => now()(props, path) };
