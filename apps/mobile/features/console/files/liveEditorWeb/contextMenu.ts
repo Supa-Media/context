@@ -20,8 +20,6 @@ import type { EditorHandlers, MenuOpen, MenuPoint } from "./contract";
 import { applySpellingFix, desktopSpeller, hasFinePointer, wordUnder, type SpellingFix } from "./spelling";
 import { canComment, startComment } from "../comments/extension";
 import { noteUxOn } from "../noteUx";
-import { linkWords, toggleCheckbox, toggleHeading } from "../noteShortcuts";
-import { noteShortcutsOn } from "../noteShortcutsFlag";
 import { checkerRunning, ignoreInNote, misspellingAt } from "../spelling/extension";
 import { learnWord } from "../spelling/store";
 
@@ -121,7 +119,6 @@ export function contextMenuListener({
         canComment: canComment(created.state),
         canList: created.state.facet(listHost)?.current != null,
         canHighlight: noteUxOn(),
-        shortcuts: noteShortcutsOn(),
       }).length === 0;
     if (empty) {
       /*
@@ -311,16 +308,6 @@ export function runEditorMenuAction(
     if (!current.state.readOnly) toggleWrap(current, marker.before, marker.after);
     current.focus();
     return;
-  }
-
-  // While the keys are on, a row does what the key printed beside it does.
-  if (noteShortcutsOn()) {
-    if (id === "heading1" || id === "heading2" || id === "heading3") {
-      const prefix = id === "heading1" ? "# " : id === "heading2" ? "## " : "### ";
-      return toggleHeading(current, prefix);
-    }
-    if (id === "task") return toggleCheckbox(current);
-    if (id === "link") return linkWords(current, handlers.current.onAskLink);
   }
 
   if (id === "link") {

@@ -14,7 +14,6 @@ import { pluginSuggestSource, type PluginSuggestRef } from "../pluginSuggest";
 import { pluginLinkPreview, pluginPreviewTheme, type PluginPreviewRef } from "../pluginPreview";
 import { drawInterim, takeBackRun } from "../dictate";
 import { closeFindPanel, findInNote } from "../findInNote";
-import { noteShortcuts } from "../noteShortcuts";
 import { remoteCarets, reportSelection } from "../../presence/remoteCarets";
 import { mayPersist, type SharedDoc } from "../../presence/sharedDoc";
 import { editorExtensions, openingCaret, runCommand, type HandlerRef } from "../editorSetup";
@@ -236,8 +235,6 @@ export function mountEditor({
         ? []
         : [pluginLinkPreview(previews.current), pluginPreviewTheme]),
       findInNote(),
-      // The heading, checkbox and link keys, while their flag is on; see `noteShortcuts.ts`.
-      noteShortcuts(() => handlers.current.onAskLink),
       // The title: the caret in it, and the line under it. Web only, like
       // find-in-note; see `titleLine.ts`.
       titleLine(() => handlers.current.onTitleCaret),

@@ -22,7 +22,6 @@ import { LinkSheet } from "../features/console/files/LinkSheet";
 import { LiveEditor } from "../features/console/files/LiveEditor.web";
 import type { EditorControls } from "../features/console/files/liveEditorWeb/contract";
 import { useLinkAsk } from "../features/console/files/noteEditor/useLinkAsk";
-import { linkWords } from "../features/console/files/noteShortcuts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
@@ -43,15 +42,16 @@ const listening = (api: EditorControls): EditorControls => ({
   cancelLink: () => (heardUnderDialog.push(dialog() !== null), api.cancelLink()),
 });
 
-let ask: (words: string) => void;
+/** Presses the Link key of the bar: the editor saves the words and asks for the sheet. */
+let ask: () => void;
 function Note() {
   const controls = useRef<EditorControls | null>(null);
   const link = useLinkAsk(controls, "a.md");
-  ask = link.ask;
+  ask = () => controls.current!.insertLink(link.ask);
   return createElement(
     Fragment,
     null,
-    createElement(LiveEditor, { value: "some words", editable: true, onChange: () => {}, onSave: () => {}, onAskLink: link.ask, controls: (api: EditorControls | null) => void (controls.current = api && listening(api)) } as never),
+    createElement(LiveEditor, { value: "some words", editable: true, onChange: () => {}, onSave: () => {}, controls: (api: EditorControls | null) => void (controls.current = api && listening(api)) } as never),
     link.words === null ? null : createElement(LinkSheet, { words: link.words, paths: [], self: "a.md", onPick: link.pick, onCancel: link.cancel }),
   );
 }
@@ -68,7 +68,7 @@ async function open() {
   const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
   view.focus();
   view.dispatch({ selection: { anchor: 0, head: 4 } });
-  await act(async () => linkWords(view, ask));
+  await act(async () => ask());
   heardUnderDialog = [];
   const field = dialog()!;
   await act(async () => field.focus());
