@@ -273,7 +273,7 @@ test("a check-in with mcp.orient-card-answer on makes no more object calls, and 
   });
   const total = ({ byOp }) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
   const plain = (text) => text.replace(/cursor: "\d+"/, "cursor").replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "");
-  for (const others of [[], ["mcp.orient-one-trip-check"], ["mcp.orient-parallel-binding"]]) {
+  for (const others of [[], ["mcp.orient-one-trip-check"]]) {
     const off = await fixture(0, others);
     const on = await fixture(0, [...others, "mcp.orient-card-answer"]);
     for (const args of [{ for: "Grok Bot", check: true }, { for: "Grok Bot", check: true }, { for: "Grok Bot", check: true, work: true }, { for: "Grok Bot" }]) {

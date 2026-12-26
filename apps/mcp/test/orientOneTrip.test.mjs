@@ -70,7 +70,6 @@ async function world({ cardText = card("holder: Forge"), sheet = false, visibili
     const bots = objectFirstBots(reading);
     const store = {
       ...(oneTrip ? { orientOneTripCheck: true } : {}),
-      orientHeldBinding: true,
       actor: { name: "@ada", workspaceId: WS, grantId, clientId },
       objectReading: reading,
       objectBots: { ...bots, lifecycleSaved: async (path, text, more) => (handed.push(path), await bots.lifecycleSaved(path, text, more)) },

@@ -79,13 +79,11 @@ test("a call that fails before it is recorded falls back to the same answer, for
   }
 });
 
-test("after a failed call the binding is read afresh, though a kept one would still let it in", { skip }, async () => {
+test("after a failed call the binding is read afresh, so one just removed is not let in", { skip }, async () => {
   const w = await settled();
-  // The kept binding, a minute old at most (`mcp.orient-bound-held`), still says yes on the way without the one trip.
-  assert.match((await w.checkIn({ oneTrip: false, held: true })).text, /^Nothing new/);
+  assert.match((await w.checkIn({ oneTrip: false })).text, /^Nothing new/);
   await w.client.mail.unbind({ grantId: "g1" });
-  assert.match((await w.checkIn({ oneTrip: false, held: true })).text, /^Nothing new/);
-  const after = await w.checkIn({ held: true, lost: "call" });
+  const after = await w.checkIn({ lost: "call" });
   assert.match(after.text, /^FULL ORIENT since /);
   assert.ok(!after.ops.includes("ws.bots.check"), "not let in, so nothing is recorded");
 });

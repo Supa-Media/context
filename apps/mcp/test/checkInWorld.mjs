@@ -106,7 +106,7 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   );
   const reading = { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: "acct-ada" };
   /** One request from Ada's connection, as `botCheckAnswer` answers it; `full` stands for the full orient. */
-  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null, toldOnRead = false, failFull = false, session = null } = {}) => {
+  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null, toldOnRead = false, failFull = false, session = null } = {}) => {
     const took = [];
     ops.length = 0;
     statements = 0;
@@ -115,7 +115,6 @@ export async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
     const store = {
       get: async () => ({ etag: "m.1", [PRE_PARSED_RULES]: { rules: [], overrides: new Map() } }),
       ...(oneTrip ? { orientOneTripCheck: true } : {}),
-      ...(held ? { orientHeldBinding: true } : {}),
       ...(cut ? { orientCheckOnce: true } : {}),
       ...(toldOnRead ? { orientToldOnRead: true } : {}),
       phase: Object.assign((_name, run) => run(), { took: timer ?? ((name, ms) => Number.isFinite(ms) && took.push(name)) }),

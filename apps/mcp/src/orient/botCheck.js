@@ -17,7 +17,7 @@
 
 import { withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { toolError, toolText } from "../tools/results.js";
-import { boundBotsForCheck, boundBotsOf } from "../mail/boundBot.js";
+import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
@@ -345,10 +345,10 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
   const checkable = typeof store?.objectBots?.check === "function";
   // Each part of a check-in timed as `phase:check_<part>` (`mcp/phase.js`), so a production read names the slow one.
-  // With flag `mcp.orient-bound-held` the binding is the one kept a minute per grant (`boundBotsForCheck`), as fetch's is.
+  // The binding is read afresh each time, never the one fetch keeps a minute, so a removed one stops at the next check-in.
   // With flag `mcp.orient-one-trip-check` the workspace object finds the binding itself, afresh, and answers in the same
   // trip (`workspaceStore/serveBotCheckIn.js`). It only ever says yes: anything else is judged below as without the flag,
-  // on a binding read afresh, never the kept one, whether the object said no or its answer never came. Its `id` goes on
+  // on a binding read afresh, whether the object said no or its answer never came. Its `id` goes on
   // the second try too, so one recorded and lost is answered again as it was (`workspaceStore/checkTries.js`). A held
   // check-in keeps its own trips.
   const work = hold.work === true || hold.work === "true";
@@ -362,8 +362,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const oneTrip = inOneTrip
     ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...keep, ...(store.orientCardAnswerOff === true ? { cardAnswerOff: true } : {}), ...(work ? { work } : {}) }))
     : null;
-  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf && !inOneTrip ? boundBotsForCheck : boundOf;
-  const bound = typeof oneTrip?.bot === "string" ? oneTrip.bot : checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
+  const bound = typeof oneTrip?.bot === "string" ? oneTrip.bot : checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundOf)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   if (bound?.refused) return toolError(bound.refused);
