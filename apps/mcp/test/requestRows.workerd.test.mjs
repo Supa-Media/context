@@ -48,6 +48,8 @@ const MOST_ROWS = {
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
   "the bots' work log": 13_000,
   "the list of asks": 11_000,
+  "the organization page's areas": 600,
+  "the organization page's bot cards": 100,
   "the live office": 9_000,
   "the live office, the week counted again": 33_000,
   "the office replayed, the last day": 22_000,
@@ -104,6 +106,9 @@ export class WorkspaceStore extends Real {
       "the bots page": () => client.botsState({ ...who, scorecards: true }),
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
       "the list of asks": () => client.asks.list({ ...who, handles: ["p0"] }),
+      // What the page asks the object for besides each position's own note.
+      "the organization page's areas": () => client.facts({ ask: "orgAreas", numbered: true, ...who }),
+      "the organization page's bot cards": () => client.rows.manifest({ folder: "bots", only: "abouts", ...who }),
       "the live office": () => client.orgLive({ ...who }),
       "the live office, the week counted again": async () => {
         const now = Date.now;

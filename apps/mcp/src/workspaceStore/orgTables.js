@@ -5,6 +5,8 @@
  *
  * - `ws_org_positions`: a row a position. `ws_org_areas`: a row an area, with the position it names. `ws_org_metrics`: a
  *   row for each metric an area lists.
+ * - `ws_org_unread`: the page of an area whose row can't answer for it: the object could not read its front matter (it is
+ *   sealed, or too long), or it names a position the chart has no seat for. A reader opens those itself.
  * - `ws_org_notes`: the storage key of every note the chart was read from.
  * - `ws_org_state`: whether a note changed since (`stale`), and which build the rows are (`version`).
  *
@@ -25,6 +27,7 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_org_positions (id TEXT PRIMARY KEY, path TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, actor TEXT, parent TEXT, handle TEXT, ord REAL, slug TEXT)",
   "CREATE TABLE IF NOT EXISTS ws_org_areas (n INTEGER PRIMARY KEY, area TEXT NOT NULL, path TEXT NOT NULL, position TEXT)",
   "CREATE TABLE IF NOT EXISTS ws_org_metrics (area INTEGER NOT NULL, n INTEGER NOT NULL, metric TEXT NOT NULL, PRIMARY KEY (area, n)) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS ws_org_unread (path TEXT PRIMARY KEY) WITHOUT ROWID",
 ];
 
 const MARK = "UPDATE ws_org_state SET stale = 1 WHERE id = 1 AND stale = 0";
@@ -72,7 +75,7 @@ const stateOf = (sql) => all(sql.exec("SELECT stale, version FROM ws_org_state W
 /**
  * The seats, from the rows while they are current, or worked out by `build` and written first.
  * @param {{exec: Function}} sql
- * @param {() => {seats: object[], areasRoot: string, areaNotes: {area: string, metrics: unknown}[], keys: string[]}} build
+ * @param {() => {seats: object[], areasRoot: string, areaNotes: {area: string, metrics: unknown}[], unread: string[], keys: string[]}} build
  */
 export function orgSeats(sql, build) {
   const { stale, version } = stateOf(sql);
@@ -90,8 +93,8 @@ export function orgSeats(sql, build) {
 /** Whether the notes changed since the rows were written: what a save asks before it ends. */
 export const orgStale = (sql) => kept.has(sql) && Number(stateOf(sql).stale) === 1;
 
-function write(sql, { seats, areasRoot, areaNotes, keys }, version) {
-  for (const table of ["ws_org_positions", "ws_org_areas", "ws_org_metrics", "ws_org_notes"]) sql.exec(`DELETE FROM ${table}`);
+function write(sql, { seats, areasRoot, areaNotes, unread, keys }, version) {
+  for (const table of ["ws_org_positions", "ws_org_areas", "ws_org_metrics", "ws_org_unread", "ws_org_notes"]) sql.exec(`DELETE FROM ${table}`);
   for (const key of new Set(keys)) sql.exec("INSERT INTO ws_org_notes (key) VALUES (?)", key);
   const heldBy = new Map();
   for (const seat of seats) {
@@ -101,7 +104,10 @@ function write(sql, { seats, areasRoot, areaNotes, keys }, version) {
       seat.id, seat.path, seat.title, seat.kind, seat.actor ?? null, seat.parent ?? null, seat.handle ?? null, seat.order ?? null, seat.aliases?.[0] ?? null,
     );
   }
-  areaNotes.forEach(({ area, metrics }, at) => {
+  for (const path of unread) sql.exec("INSERT INTO ws_org_unread (path) VALUES (?)", path);
+  areaNotes.forEach(({ area, position, metrics }, at) => {
+    const names = (Array.isArray(position) ? position : [position]).some((name) => typeof name === "string" && name.trim() !== "");
+    if (names && !heldBy.has(area)) sql.exec("INSERT INTO ws_org_unread (path) VALUES (?)", `${areasRoot}/${area}/about.md`);
     sql.exec("INSERT INTO ws_org_areas (n, area, path, position) VALUES (?, ?, ?, ?)", at, area, `${areasRoot}/${area}/about.md`, heldBy.get(area) ?? null);
     (Array.isArray(metrics) ? metrics : [metrics]).forEach((metric, n) => {
       if (typeof metric === "string" && metric.trim() !== "") sql.exec("INSERT INTO ws_org_metrics (area, n, metric) VALUES (?, ?, ?)", at, n, metric.trim());
@@ -129,4 +135,20 @@ export function seatsFromTables(sql) {
     if (seat && !seat.metrics.includes(metric)) seat.metrics.push(metric);
   }
   return seats.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * The areas one reader may see, from the rows: `{areas: [{area, path, position, metrics}], unread: [path]}`. `sees` is
+ * asked about every page now; no row says who may see it. Call it on rows brought up to date (`orgSeats`).
+ */
+export function areasFromTables(sql, sees) {
+  // full-scan-ok: every area is what is asked for, and these tables hold nothing else.
+  const areas = all(sql.exec("SELECT n, area, path, position FROM ws_org_areas ORDER BY n")).filter(({ path }) => sees(path)).map((row) => ({ ...row, metrics: [] }));
+  const byRow = new Map(areas.map((area) => [area.n, area]));
+  // full-scan-ok: as above.
+  for (const { area, metric } of all(sql.exec("SELECT area, metric FROM ws_org_metrics ORDER BY area, n"))) byRow.get(area)?.metrics.push(metric);
+  // full-scan-ok: as above.
+  const unread = all(sql.exec("SELECT path FROM ws_org_unread ORDER BY path")).map(({ path }) => path).filter((path) => sees(path));
+  const opened = new Set(unread);
+  return { areas: areas.filter(({ path }) => !opened.has(path)).map(({ n: _n, ...area }) => area), unread };
 }

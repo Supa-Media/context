@@ -8,11 +8,14 @@
 //  3. `ws_org_row_changed` left out → "every way a note can change" fails.
 //  4. `last.version !== Number(version)` in `orgSeats` made always false → "a save rolled back" fails.
 //  5. `orgRowsReplaced(sql)` dropped from `rows.js` → "a tree replaced whole" fails.
+//  6. `sees(path)` dropped from `areas` or from `unread` in `areasFromTables` → "the areas one reader may see" fails.
+//  7. The `ws_org_unread` insert for a position with no seat dropped from `write` → the same case fails.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
-import { orgChart, orgChartFacts, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
+import { orgAreasAsk, orgChart, orgChartFacts, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
 import { seatsFromTables } from "../src/workspaceStore/orgTables.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const position = (pos, actor, more = "") => `---\npos: ${pos}\nkind: bot\ntitle: T ${pos}\nactor: ${actor}\nreports_to: lead\n${more}---\n# Position\n`;
@@ -77,7 +80,7 @@ async function world() {
     seen = null;
     return ran;
   };
-  return { raw, put, sql: meter, plain, transact, save, ids, rowFor, folder, fromNotes, stale, statements };
+  return { object, raw, put, sql: meter, plain, transact, save, ids, rowFor, folder, fromNotes, stale, statements };
 }
 
 /** The tables hold what the notes say, before anybody reads them. */
@@ -185,4 +188,44 @@ test("a save elsewhere costs the chart nothing, and reading it unchanged is one 
   assert.equal(version(), was, "no rows were written again");
   const ran = w.statements(() => seatsFromNotes(w.sql));
   assert.deepEqual(ran, ["SELECT stale, version FROM ws_org_state WHERE id = 1"]);
+});
+
+test("the areas one reader may see, from the rows, and the pages the rows can't answer for", async () => {
+  const w = await world();
+  const ask = (sees, numbered = true) => orgAreasAsk(w.sql, { ask: "orgAreas", numbered }, sees);
+  assert.deepEqual(ask(() => true), {
+    served: true,
+    areasRoot: "areas",
+    areas: [
+      { area: "infra", path: "areas/infra/about.md", position: "pos-3", metrics: ["Uptime, target 99", "Deploys"] },
+      { area: "infra/ci", path: "areas/infra/ci/about.md", position: "pos-3", metrics: ["Deploys"] },
+      { area: "unheld", path: "areas/unheld/about.md", position: null, metrics: ["Cost"] },
+    ],
+    unread: [],
+  });
+  // An area naming nobody on the chart, and one too long to keep the front matter of, are the reader's to open.
+  await w.save("areas/lost/about.md", "---\nposition: nobody\n---\n");
+  await w.save("areas/long/about.md", `---\nposition: cto\nnotes: ${"x".repeat(40_000)}\n---\n`);
+  assert.deepEqual(ask(() => true).unread, ["areas/long/about.md", "areas/lost/about.md"]);
+  assert.deepEqual(ask(() => true).areas.map(({ area }) => area), ["infra", "infra/ci", "unheld"]);
+  // Judged now, for whoever asks: nothing of a page they can't open, its name included.
+  const hidden = new Set(["areas/infra/about.md", "areas/lost/about.md"]);
+  const seen = ask((path) => !hidden.has(path));
+  assert.deepEqual([seen.areas.map(({ area }) => area), seen.unread], [["infra/ci", "unheld"], ["areas/long/about.md"]]);
+  assert.ok(!JSON.stringify(seen).includes("Uptime"));
+  // A reader that takes a position's number another way would read other names: not served.
+  assert.deepEqual(ask(() => true, false), { served: false });
+  // A save shows on the next ask.
+  await w.save("areas/unheld/about.md", "---\nposition: lead\nmetrics: Spend\n---\n");
+  assert.deepEqual(ask(() => true).areas.find(({ area }) => area === "unheld"), { area: "unheld", path: "areas/unheld/about.md", position: "pos-1", metrics: ["Spend"] });
+});
+
+test("asked through the object's door, each reader is judged by the rules there", async () => {
+  const w = await world();
+  const client = workspaceClient({ WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: (request) => w.object.fetch(request) }) } }, "ws_org");
+  const ask = (scope) => client.facts({ ask: "orgAreas", numbered: true, scope, groups: [], audience: "member" });
+  assert.equal((await ask("team")).served, false, "no rules to judge by");
+  w.raw.rows.putRules({ etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }], notes: [{ path: "areas/infra/about.md", visibility: "private" }] }, "member");
+  assert.deepEqual((await ask("team")).areas.map(({ area }) => area), ["infra/ci", "unheld"]);
+  assert.deepEqual((await ask("private")).areas.map(({ area }) => area), ["infra", "infra/ci", "unheld"]);
 });

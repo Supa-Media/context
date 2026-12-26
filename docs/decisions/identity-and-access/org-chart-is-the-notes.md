@@ -52,6 +52,12 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   judged live: the live office and its replay leave out a position whose note,
   or an area whose page, that reader may not open (`orgChart.js` `seatsSeen`,
   `orgLive.test.mjs`).
+- **Showing the chart takes the areas from the tables** (`ask: "orgAreas"`,
+  `projects/organizationFiles.js`), in one call. It used to list the areas and
+  open each page. A position's note is still opened, because an edit needs its
+  exact version. A call that votes, opens a decision or publishes reads the area
+  pages themselves. A page the rows can't answer for (sealed, too long, or
+  naming no position on the chart) is listed in `ws_org_unread` and opened.
 - The text's own change is what marks them, never only the row's version, which
   can lag a save that landed.
 - `CONTEXT_ORG_CORE` set to anything but `off` makes `pos:` the permanent id

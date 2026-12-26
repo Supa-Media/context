@@ -21,7 +21,7 @@ import { workspaceFacts } from "./facts.js";
 import { once } from "./readOnce.js";
 import { IS_ABOUT } from "./rows.js";
 import { hasTable } from "./hasTable.js";
-import { orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
+import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const POSITIONS_ROOT = "organization/positions/";
@@ -37,7 +37,8 @@ export function orgChartFacts(sql, objects, orgCore, actorLinks) {
   prepareActorLinks(sql, actorLinks === "on");
   registerOrgSource(sql, { facts, orgCore, actorLinks });
   prepareOrgTables(sql);
-  return facts;
+  // An ask like the notes' own (`serve.js` `answerFacts`), answered from the chart's tables.
+  return Object.assign(facts, { orgAreas: (fields, sees) => orgAreasAsk(sql, fields, sees) });
 }
 
 /**
@@ -118,6 +119,18 @@ export function seatsSeen(sql, seats, sees) {
   }));
 }
 
+/**
+ * `{ask: "orgAreas", numbered}`: every area the reader may see with the position it names and its metrics, from the chart's
+ * tables, for the gateway's reading of the chart (`projects/organizationFiles.js`). `unread` is the areas it must open
+ * itself. Not served where the two read a `pos:` differently (`numbered`), as the rows then name other positions.
+ */
+export function orgAreasAsk(sql, fields, sees) {
+  const source = sources.get(sql);
+  if (!source?.facts || fields.numbered !== source.numbered || !prepareOrgTables(sql)) return { served: false };
+  seatsFromNotes(sql);
+  return { served: true, areasRoot: areasRootOf(sql), ...areasFromTables(sql, sees) };
+}
+
 /** The seats worked out from the notes, with what the tables keep beside them. */
 function readSeats(sql, source) {
   const areasRoot = areasRootOf(sql);
@@ -138,12 +151,13 @@ function readSeats(sql, source) {
   const areaNotes = areaPaths
     .filter((path) => props.has(path))
     .map((path) => ({ position: props.get(path).position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.get(path).metrics }));
+  const unread = areaPaths.filter((path) => !props.has(path));
   const linked = source.actorLinks && positionNotes.some(({ properties }) => isLinkedActor(properties.kind, properties.actor));
   const cards = linked ? propsOf(source.facts, cardRows.map((row) => row.path)) : null;
   const actorOf = cards === null ? undefined : linkedActors(sql, { rows: positionRows, cardRows, propsAt: (path) => cards.get(path) });
   const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered, undefined, actorOf).positions;
   const keys = [...positionRows.filter((row) => isPositionNotePath(row.path)), ...areaRows, ...cardRows].map((row) => row.key).filter((key) => typeof key === "string");
-  return { seats, areasRoot, areaNotes, keys };
+  return { seats, areasRoot, areaNotes, unread, keys };
 }
 
 /** Who the seat at the note `path` is held by now, as the chart reads it (a linked `actor:` as its mail name), or null. */

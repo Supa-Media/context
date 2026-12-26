@@ -1,6 +1,7 @@
 import { noteProperties } from "../lists/properties.js";
 import { mapInBatches } from "../notes/storage.js";
 import { listVisibleNoteKeys } from "../notes/visibleKeys.js";
+import { canSee } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
@@ -56,8 +57,21 @@ async function frontMatters(store, paths, markdownReads) {
 /** Paths one facts ask names (`workspaceStore/facts.js` `PROPS_ASK_PATHS`). */
 const FACTS_PATHS = 1_000;
 
-/** The org chart as this reader sees it, read from the notes (`positionsFromNotes.js`). */
-export async function organizationFiles({ store, session, markdownReads = false }) {
+/**
+ * Every area's position and metrics in one ask of the workspace's object, which keeps them as a table that changes with
+ * the notes (`workspaceStore/orgTables.js`), or null where it does not answer: the areas are listed and read as before.
+ */
+async function areasTable(store, numbered) {
+  if (typeof store?.objectFacts !== "function") return null;
+  const answer = await store.objectFacts({ ask: "orgAreas", numbered }).catch(() => null);
+  return answer?.served === true && typeof answer.areasRoot === "string" && Array.isArray(answer.areas) && Array.isArray(answer.unread) ? answer : null;
+}
+
+/**
+ * The org chart as this reader sees it, read from the notes (`positionsFromNotes.js`). `tables`: a call that only shows
+ * the chart, which may take the areas from the object's table. One that decides or writes by it reads the notes.
+ */
+export async function organizationFiles({ store, session, markdownReads = false, tables = false }) {
   const numbered = orgCoreOn(store?.env, session?.workspaceSlug);
   const empty = { positions: [], issues: [], canCreate: false };
   if (!hasScope(session, SCOPE_READ)) return empty;
@@ -82,6 +96,18 @@ export async function organizationFiles({ store, session, markdownReads = false 
   // valid position note, so a workspace with none reads no areas tree.
   let areaReads = null;
   const startAreaReads = () => (areaReads ??= (async () => {
+    const table = tables ? await areasTable(store, numbered) : null;
+    if (table !== null) {
+      // The object judged each page for this reader; judged again here, as a listing's keys are.
+      const seen = (path) => typeof path === "string" && canSee(path, scope, rules, overrides);
+      const unread = table.unread.filter(seen);
+      const front = await frontMatters(store, unread, markdownReads);
+      const read = await mapInBatches(unread, 8, async (path) => {
+        const props = (front.get(path) ?? (await open(store, scope, path, markdownReads)))?.properties;
+        return props ? { position: props.position, area: path.slice(table.areasRoot.length + 1, -"/about.md".length), metrics: props.metrics, path } : null;
+      });
+      return [...table.areas.filter(({ path }) => seen(path)), ...read.filter(Boolean)].sort((a, b) => (a.path < b.path ? -1 : 1));
+    }
     const jobs = await factJobs(store).catch(() => null);
     const areasRoot = jobs?.jobs?.areas ?? "areas";
     const areaPaths = await paths(areasRoot, (path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"), { only: "abouts" });
