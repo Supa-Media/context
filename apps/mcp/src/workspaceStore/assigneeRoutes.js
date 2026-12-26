@@ -28,6 +28,16 @@ const POWER = "assignee";
 const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_assignee_routes (note_id TEXT PRIMARY KEY, assignee TEXT NOT NULL, bot TEXT NOT NULL, at INTEGER NOT NULL)"];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
+/**
+ * How the ask a project made of the person it was given to was settled at or after `since`: `{reason}`, their words or
+ * null, or null while it is open. The line moving on settles it too, by `note`, which is nobody's answer.
+ */
+export function assigneeAnswer(sql, noteId, since) {
+  obligations(sql);
+  const row = all(sql.exec("SELECT r.reason FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE o.source = 'comment' AND o.note_id = ? AND o.thread = ? AND r.by != 'note' AND r.at >= ? ORDER BY r.at DESC LIMIT 1", noteId, THREAD, since))[0];
+  return row === undefined ? null : { reason: typeof row.reason === "string" && row.reason.trim() !== "" ? row.reason.trim() : null };
+}
+
 /** Whether the switch is on: everything but an explicit `off` (or `0`, `false`, `no`). */
 export function assigneeRoutingOn(env) {
   const value = typeof env?.CONTEXT_ASSIGNEE_ROUTING === "string" ? env.CONTEXT_ASSIGNEE_ROUTING.trim().toLowerCase() : "";
