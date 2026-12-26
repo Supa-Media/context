@@ -84,8 +84,9 @@ nine runs of one bot. It was refused before it ran, so nothing is done twice. A 
 
 **One line per ChatGPT account for new turns** (`infra/bot-runner/src/codexLine.js`, 2026-12-26). ChatGPT starts only a few new
 turns a minute on an account and refuses the rest with `turn_rate_limit_exceeded`; a turn that has started is never refused. The
-account's own transport object holds the requests that start a turn and sends them in order: bots take turns, a bot's own turn goes
-before its helpers, and one refusal stops the line for as long as ChatGPT asks. It never sends more than ChatGPT takes. After 170
+account's own transport object holds the requests that start a turn and sends them in order: bots take turns, and one refusal stops the line for as long as ChatGPT asks. A bot's own turn has minutes and a
+helper has hours, so own turns go before every bot's helpers, two for each one of the rest. An agent that Codex starts inside a turn
+is one of the rest, and so is every request from a cloud box, which doesn't say whose it is. It never sends more than ChatGPT takes. After 170
 seconds a request is handed the refusal, its conversation keeps its place, and the gateway doesn't wait again. The line is in
 memory only and is no way round the limit: more turns than ChatGPT starts still means a second account or fewer turns.
 

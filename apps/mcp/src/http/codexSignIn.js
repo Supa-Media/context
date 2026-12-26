@@ -161,7 +161,8 @@ export async function withCodexSignIn(store, environment, { env, bot, own = fals
     const secrets = [`Bearer ${opened.token}`, opened.codexAccount];
     const headers = codexHeaders(given, opened);
     headers.set("x-context-line-bot", await sha256Hex(`${store.actor?.workspaceId}:${bot}`));
-    if (own) headers.set("x-context-line-own", "1");
+    // An agent Codex starts inside a turn is a helper like any other, or one turn could fill the minute with its own.
+    if (own && !given.has("x-openai-subagent")) headers.set("x-context-line-own", "1");
     const response = await send(headers);
     if (response.status === 401 && !again) {
       again = true;

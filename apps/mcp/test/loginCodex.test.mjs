@@ -140,7 +140,9 @@ test("a bot's turn on Tex waits as its own, though its grant is a helper's, and 
     w.machines.start({ runId: run.runId, machineId: "mch_nora", jobId: name, kind: "helper", bot: "ledger", chat: "bot", fromOwner: true, askerId: "user_nora", part: 1, tool: "codex", deadline: w.clock.at + 600_000, environment: "prod", grantHash: createHash("sha256").update(run.grant.token).digest("hex"), logins: { ...logins, grantHash: createHash("sha256").update(run.grant.token).digest("hex") }, ...more });
     assert.equal((await w.out(run, ask)).state, "used", name);
   }
-  assert.deepEqual(c.asked().map((each) => each.headers["x-context-line-own"]), ["1", undefined]);
+  // An agent that Codex started inside the turn.
+  await w.out({ ...assign, runId: "run_turn", grant: { token: `${TOKEN}nora.turn` } }, { ...ask, headers: { "x-openai-subagent": "collab_spawn" } });
+  assert.deepEqual(c.asked().map((each) => each.headers["x-context-line-own"]), ["1", undefined, undefined]);
 });
 
 test("a request refused once at a busy minute is answered, whole and once", async () => {

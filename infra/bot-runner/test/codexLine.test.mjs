@@ -70,6 +70,17 @@ test("one refusal stops everyone for as long as ChatGPT asks", async () => {
   assert.deepEqual([(await first).status, (await second).status], [429, 429]);
 });
 
+test("own turns go before every bot's helpers, two for each one of the rest, and bots take turns among them", async () => {
+  const w = world({ answer: (_request, n) => (n === 1 ? refusal() : new Response("ok")) });
+  const asks = [w.ask("stopper", { bot: "zero" })];
+  await w.run(1000);
+  for (const n of [1, 2, 3]) asks.push(w.ask(`h${n}`, { bot: `cloud${n}` }));
+  for (const [name, bot] of [["a1", "a"], ["a2", "a"], ["a3", "a"], ["b1", "b"], ["b2", "b"]]) asks.push(w.ask(name, { bot, own: true }));
+  await w.run(HOLD_MS);
+  await Promise.all(asks);
+  assert.deepEqual(w.sent.slice(1).map((each) => each.name), ["a1", "b1", "stopper", "a2", "b2", "h1", "a3", "h2", "h3"]);
+});
+
 test("bots take turns, and a bot's own turn goes before its helpers", async () => {
   // Every request refused keeps its place, so what is tried next shows the order.
   const w = world({ answer: (request) => (request.headers.get("thread-id") === "stopper" && w.sent.length === 1 ? refusal() : new Response("ok")) });
@@ -79,7 +90,7 @@ test("bots take turns, and a bot's own turn goes before its helpers", async () =
   all.push(w.ask("own", { bot: "busy", own: true }), w.ask("other", { bot: "quiet" }));
   await w.run(HOLD_MS);
   await Promise.all(all);
-  assert.deepEqual(w.sent.slice(1).map((each) => each.name), ["stopper", "own", "other", "h1", "h2", "h3"]);
+  assert.deepEqual(w.sent.slice(1).map((each) => each.name), ["own", "stopper", "other", "h1", "h2", "h3"]);
 });
 
 test("a bot that was refused goes before those that came after it", async () => {
