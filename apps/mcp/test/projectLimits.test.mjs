@@ -28,7 +28,7 @@ function world({ assignee = "worker", status = "in progress", seats = SEATS, ass
   const { sql } = durableSqlite();
   const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0, assistants };
   const now = () => w.clock;
-  const isBot = (name) => SEATS.some((each) => each.actor === name);
+  const isBot = (name) => seats.some((each) => each.kind === "bot" && each.actor === name);
   const rows = { byNoteId: () => ({ noteId: "n1", path: PATH, at: w.at }), byPath: () => ({ noteId: "n1" }) };
   const holders = projectHolders(sql, { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", now });
   const limits = projectLimits(sql, {
@@ -127,7 +127,12 @@ test("above a person's seat it is their assistant's, then the next person's up; 
   };
   assert.deepEqual(after("worker", { omar: "checker", nora: "aide" }), ["checker"], "past the empty seat, to that person's assistant");
   assert.deepEqual(after("worker", { nora: "aide" }), ["aide"], "a person with no assistant bot: the next person's");
-  assert.deepEqual(after("aide", { nora: "aide" }), [], "never back to the bot itself");
+  const left = world({ assignee: "aide", seats: chart, assistants: { nora: "aide" } });
+  left.save();
+  left.tick(2 * LIMIT_MS + MIN);
+  left.checks = { aide: left.clock };
+  left.limits.left("aide", [PATH]);
+  assert.deepEqual(left.soon, [], "never back to the bot that left it");
   assert.deepEqual(after("aide", { nora: "aide" }, [...chart, { ...seat("aide", "chief"), id: "seat-second" }]), ["chief"], "from its other seat");
 });
 
