@@ -23,6 +23,13 @@ its next hourly look.
 - **Waiting on another bot is a handoff, not a block** (`projectHandoff.js` `refusedFor`). The holder's block is refused,
   with the bot to pass it to, found by its name or the position it holds. The runner keeps the claim and shows those
   words. A wait on a person, a date or a check is still a block, because no bot could go on.
+- **A project goes only to somebody with a mailbox** (`apps/mcp/src/projects/assigneeInbox.js`; Seyi, 2026-12-26: "we
+  have to make sure they can only choose assignees with a mailbox"). A bot had passed one back to a Claude project's
+  thread, which no mail reaches. A save through a tool that gives a project to a name with no inbox is refused, with who
+  to name instead. A bot with a card has one, and so has a person with an assistant: the project is an ask in that
+  assistant's queue, or on the person where it is Tex (`assigneeRoutes.js`). The judge is the one a lifecycle step's
+  owner has. A project that already named somebody with none still saves, a finished one too, and `open_project` leaves
+  the line out for a builder with none, so its lowest owner is asked. The app's own editor refuses nothing.
 - **`ask:` says what the holder is to do next,** one line beside `assignee:`, shown to the holder alone.
 - **The bot it is passed to is looked at now** (`workWake.js` `soon`), if it is idle and under its limit.
 - **Lifecycle steps are unchanged:** a step still reads its project's written `assignee:` only, because a step has an
@@ -65,5 +72,5 @@ its next hourly look.
 On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look, the move up and the
 asking of a lowest owner, and the sharing too; `CONTEXT_SHARE_WORK=off` stops the sharing alone.
 `projectHandoff.test.mjs`, `projectLadder.test.mjs`, `projectLimits.test.mjs`,
-`projectTriage.test.mjs` and `shareWork.test.mjs` in `apps/mcp/test/`, and
+`projectTriage.test.mjs`, `assigneeInbox.test.mjs` and `shareWork.test.mjs` in `apps/mcp/test/`, and
 `infra/bot-runner/test/workReconcile.test.mjs`, fail if any of it is reversed.
