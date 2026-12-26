@@ -12,6 +12,7 @@
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { flagOn } from "../flags.js";
 import { readNoteBody } from "../botRunner/environment.js";
+import { inForce, readApplied } from "./record.js";
 import { USAGE_SHEET_PATH, readUsageSheet } from "./sheet.js";
 
 export const USAGE_FLAG = "finance.usage-pools";
@@ -38,7 +39,9 @@ export async function usageAssignmentFor({ store, session, readNote, bot }) {
     const source = await readNoteBody(readNote, store, session, USAGE_SHEET_PATH);
     if (source === null) return null;
     const read = readUsageSheet(source);
-    return read.error ? null : assignmentFor(read.state, bot);
+    if (read.error) return null;
+    const { record } = await readApplied(store);
+    return record === null ? null : assignmentFor(inForce(read.state, record), bot);
   } catch {
     return null;
   }
@@ -47,14 +50,15 @@ export async function usageAssignmentFor({ store, session, readNote, bot }) {
 /**
  * `{order, primary, prefer}`: the chain with the assigned harness first. `primary` is the card's own harness's settings,
  * replaced by the assigned ones when they are the same harness. An assignment naming a harness the card does not rank
- * changes nothing.
+ * changes nothing. `resting` says the card's own harness was put behind its fallbacks (it rests after a failed or
+ * limited run, or cannot start): a plan naming it keeps it there.
  */
-export function orderForPlan({ order, primary, assignment }) {
+export function orderForPlan({ order, primary, assignment, resting = false }) {
   const found = assignment && order.find((each) => each.harness === assignment.harness && SIGN_INS.has(each.billing));
   if (!found) return { order, primary, prefer: null };
   const planned = { ...found, model: assignment.model };
   return {
-    order: [planned, ...order.filter((each) => each !== found)],
+    order: resting && found === primary ? order.map((each) => (each === found ? planned : each)) : [planned, ...order.filter((each) => each !== found)],
     primary: found === primary ? planned : primary,
     prefer: { harness: assignment.harness, account: assignment.account },
   };

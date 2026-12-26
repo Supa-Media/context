@@ -11,10 +11,13 @@ import {
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { saveEnvironmentClaude, saveEnvironmentCodex, restEnvironmentAccount } from "../src/botRunner/environmentSignIns.js";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
+import { probeCandidate } from "../src/tools/usagePools.js";
+import { APPLIED_KEY, readApplied, writeApplied } from "../src/usagePools/record.js";
 import { applyPlan, USAGE_CHANGES } from "../src/usagePools/actions.js";
 import { USAGE_FLAG, orderForPlan } from "../src/usagePools/runnerPlan.js";
 import { USAGE_SHEET_PATH, emptyUsage, readUsageSheet, writeUsageSheet } from "../src/usagePools/sheet.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
+import { saveCredential } from "../src/botRunner/credential.js";
 
 const WS = "workspace1";
 const RESET = new Date(Date.now() + 3 * 86_400_000).toISOString();
@@ -198,7 +201,7 @@ async function house() {
   return store;
 }
 
-async function start(store, { flags = [USAGE_FLAG], body = {} } = {}) {
+async function start(store, { flags = [USAGE_FLAG], body = {}, props = PROPS } = {}) {
   const original = console.log;
   console.log = () => {};
   try {
@@ -210,7 +213,7 @@ async function start(store, { flags = [USAGE_FLAG], body = {} } = {}) {
         resolve: async () => ({ workspaceId: WS, workspaceSlug: "team", actorUserId: "user_nora", flags, scope: "private" }),
         openStore: async () => store,
         attach: () => {},
-        findCard: async () => ({ path: "bots/nora/ledger/about.md", props: PROPS, name: "Ledger", owner: "@nora", mine: true }),
+        findCard: async () => ({ path: "bots/nora/ledger/about.md", props, name: "Ledger", owner: "@nora", mine: true }),
         bind: async () => ({ ok: true }),
         callTool: async () => ({ content: [] }),
         readNote: async (_store, _scope, path) => {
@@ -238,7 +241,11 @@ async function assigned(store, { harness, account, model }) {
   const applied = await applyPlan(state, {}, { now: Date.now(), by: "user_nora", probe: async () => true });
   assert.equal(applied.state.assignments.length, 1);
   await store.put(USAGE_SHEET_PATH, writeUsageSheet(applied.state));
+  await writeApplied(store, applied.state, (await readApplied(store)).etag);
 }
+
+const sheetState = async (store) => readUsageSheet(await (await store.get(USAGE_SHEET_PATH)).text()).state;
+const putSheet = (store, state) => store.put(USAGE_SHEET_PATH, writeUsageSheet(state));
 
 test("an applied plan starts the bot on its harness, model and account; flag off or kill leaves the card's", async () => {
   const store = await house();
@@ -264,4 +271,68 @@ test("a resting or capped assignment fails over down the card's own chain", asyn
   assert.equal((await start(store)).step, "claude-code/account-1");
   // A refresh keeps the sign-in the run started on, whatever the plan now says.
   assert.equal((await start(store, { body: { step: "codex/account-1" } })).step, "codex/account-1");
+});
+
+test("a hand edit of the sheet can stop a plan, never start or change one", async () => {
+  const store = await house();
+  const carded = await start(store);
+  await assigned(store, { harness: "codex", account: "account-1", model: "gpt-planned" });
+  const applied = await sheetState(store);
+  // Changed by hand: another model, then another account. Neither was applied, so the card decides.
+  for (const change of [{ model: "gpt-by-hand" }, { harness: "claude-code", account: "account-2" }]) {
+    await putSheet(store, {
+      ...applied,
+      pools: applied.pools.map((pool) => ({ ...pool, harness: change.harness ?? pool.harness, account: change.account ?? pool.account })),
+      assignments: applied.assignments.map((each) => ({ ...each, ...change })),
+    });
+    assert.equal((await start(store)).step, carded.step);
+  }
+  // Taken out by hand: stopped.
+  await putSheet(store, { ...applied, assignments: [] });
+  assert.equal((await start(store)).step, carded.step);
+  // Written by hand with nothing applied at all: nothing.
+  await putSheet(store, applied);
+  await store.delete(APPLIED_KEY);
+  assert.equal((await start(store)).step, carded.step);
+});
+
+test("a hand-written assignment is not taken into the record by a later change, and the record's kill holds", async () => {
+  const { bucket, restore } = await setUp();
+  try {
+    await ok({ op: "set", pool: { id: "codex-pro", harness: "codex", account: "account-1", models: ["astra"], bots: ["ledger"] } });
+    const { state } = readUsageSheet(sheetIn(bucket).body);
+    const byHand = { bot: "ledger", pool: "codex-pro", harness: "codex", account: "account-1", model: "astra", by: "hand", at: "" };
+    bucket.set(USAGE_SHEET_PATH, { body: writeUsageSheet({ ...state, assignments: [byHand] }), etag: "hand" });
+    assert.deepEqual(JSON.parse((await ok({ op: "list" })).split("\n")[0]).assignments, []);
+    await ok({ op: "read", pool: "codex-pro", window: "week", left_percent: 90, reset_at: RESET });
+    assert.deepEqual(readUsageSheet(sheetIn(bucket).body).state.assignments, []);
+    assert.deepEqual(JSON.parse(bucket.get(APPLIED_KEY).body).assignments, []);
+    // A kill through the tool survives the sheet's row being turned off by hand.
+    await ok({ op: "kill", on: true });
+    bucket.set(USAGE_SHEET_PATH, { body: writeUsageSheet({ ...readUsageSheet(sheetIn(bucket).body).state, kill: false }), etag: "hand-2" });
+    assert.equal(JSON.parse((await ok({ op: "list" })).split("\n")[0]).kill, true);
+  } finally {
+    restore();
+  }
+});
+
+test("a plan never moves a resting card harness back ahead of its fallbacks", async () => {
+  const store = await house();
+  await assigned(store, { harness: "claude-code", account: "account-2", model: "claude-planned" });
+  const rested = await start(store, { body: { fallback: true } });
+  assert.deepEqual([rested.step, rested.fallback], ["codex/account-1", true]);
+});
+
+test("apply refuses an environment account the card's sharing rule would ignore", async () => {
+  const store = await house();
+  await saveCredential(store, { bot: "ledger", name: "Ledger", billing: "subscription", secret: claudeToken("own") });
+  const { fallbacks, ...alone } = PROPS;
+  const pool = { harness: "claude-code", account: "account-1" };
+  const probe = (props, chosen = pool) => probeCandidate(store, { scope: "private" }, chosen, { botId: "ledger" }, {
+    findCard: async () => ({ path: "bots/nora/ledger/about.md", props, name: "Ledger", owner: "@nora", mine: true }),
+    readNote: async (_store, _scope, path) => ({ content: [{ type: "text", text: `path: ${path}\n\n---\nnetwork: allowlist\nhosts: [registry.npmjs.org]\n---\n` }] }),
+  });
+  assert.equal(await probe(alone), false);
+  assert.equal(await probe(alone, { ...pool, account: "own" }), true);
+  assert.equal(await probe(PROPS), true);
 });
