@@ -51,7 +51,7 @@ export declare const HOOK_TIMEOUT_MS: number;
 export declare const HOOK_TEXT_MAX: number;
 export declare function clipText(raw: unknown, max?: number): { text: string; truncated: boolean };
 export declare function senderTypeOf(from: unknown, human?: boolean): "human" | "bot" | "system" | undefined;
-export declare function makeSigningKey(random: (bytes: Uint8Array) => unknown): string;
+export declare function makeSigningKey(random: (bytes: Uint8Array<ArrayBuffer>) => unknown): string;
 export declare function signingKeyShaped(key: unknown): boolean;
 export declare function headerLine(raw: unknown): { name: string; value: string } | null;
 export declare function hookInstructions(payload: HookPayload): string;

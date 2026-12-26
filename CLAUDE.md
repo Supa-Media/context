@@ -407,7 +407,9 @@ checked is not a guard.**
   gateway, mobile and Convex test files the change reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. A follow-up's
   `Ran for real:` link can only exist after the first push, so precheck only notes it when the line is missing
   (`scripts/pr-follows.mjs`); push the draft, run the fix, then add the line before merge. CI still requires it. It needs
-  `pnpm install` and stays within a couple of minutes.
+  `pnpm install` and stays within a couple of minutes. In a bot's box on the shared server it is a check of a minute
+  at most, and whole suites don't start there; GitHub runs the rest
+  ([one-minute check](./docs/decisions/testing/ci-pipelines.md#the-server-runs-a-one-minute-check)).
 - **Pull request flow.**
   0. Every description has a `Follows:` line: `Follows: none`, or `Follows: #N (kind)` when it fixes what #N broke
      or missed; CI requires it and it counts the follow-up fix rate

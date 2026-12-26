@@ -21,7 +21,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
-import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, changedFiles, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway } from "./precheck-tests.mjs";
+import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, QUICK_CAPS, changedFiles, convexNaming, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway } from "./precheck-tests.mjs";
+import { ownErrors } from "./quick-check.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -424,4 +425,53 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
   const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
+});
+
+/** What the quick check runs, stopped `ms` from now. */
+const quick = (root, base, ms) => precheck(root, base, "--quick-until", String(Date.now() + ms));
+
+test("the quick check still fails on a broken test it reaches", () =>
+  withFixture((root, base) => {
+    write(root, "apps/mcp/src/value.js", "export const value = 2;\n");
+    const result = quick(root, base, 60_000);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /reached: value is 1/);
+  }));
+
+test("the quick check stops a test that outlasts the time limit, and says GitHub runs it", () =>
+  withFixture((root, base) => {
+    write(root, "apps/mcp/test/reached.test.mjs", `${REACHED_TEST}test("slow", () => new Promise((resolve) => setTimeout(resolve, 60_000)));\n`);
+    const started = Date.now();
+    const result = quick(root, base, 4_000);
+    assert.ok(Date.now() - started < 20_000, "it waited for the slow test");
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /stopped at the time limit .* GitHub runs the rest/);
+  }));
+
+test("a failure printed before the time limit still fails the quick check", () =>
+  withFixture((root, base) => {
+    write(root, "apps/mcp/src/value.js", "export const value = 2;\n");
+    write(root, "apps/mcp/test/slow.test.mjs", `import { test } from "node:test";\ntest("slow", () => new Promise((resolve) => setTimeout(resolve, 60_000)));\n`);
+    write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\ntest/slow.test.mjs\n");
+    write(root, "apps/mcp/test/reached.test.mjs", `${REACHED_TEST}\n`);
+    const result = quick(root, base, 6_000);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+  }));
+
+test("the quick check runs the gateway test that caught a lost escalation in context#2102", () => {
+  const changed = ["apps/mcp/src/orient/botMailRules.js", "apps/mcp/src/workspaceStore/botMail.js", "packages/shared/src/texShared/mailThreads.cjs"];
+  const { run } = rankAndCap(selectGateway({ root: REPO, changed }).tests, changed, QUICK_CAPS.gateway);
+  assert.ok(run.includes("apps/mcp/test/askThreadOwed.test.mjs"));
+});
+
+test("the quick check picks the Convex tests that name a changed module", () => {
+  const picked = convexNaming(REPO, ["apps/convex/functions/lib/consentScopes.ts"]);
+  assert.ok(picked.length > 0 && picked.length < 100, `${picked.length} picked`);
+  assert.ok(picked.includes(CONVEX_STRUCTURE_TESTS[0]));
+  for (const file of picked) assert.ok(existsSync(join(REPO, file)), file);
+});
+
+test("the native compiler's errors in our files count, and a package's do not", () => {
+  const ours = "features/a.ts(1,2): error TS2322: no";
+  assert.deepEqual(ownErrors(`${ours}\n../../node_modules/x/src/b.ts(1,2): error TS2345: no\n  detail\n`), [ours]);
 });

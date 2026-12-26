@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
-import { boxedTestWorkers } from "../../scripts/test-workers.cjs";
+import { boxedTestWorkers, refuseWholeSuite } from "../../scripts/test-workers.cjs";
+
+refuseWholeSuite(process.argv.slice(2).filter((arg) => !["run", "watch"].includes(arg)), "pnpm exec vitest run __tests__/<file>");
 
 /**
  * A `.wasm` import is a compiled `WebAssembly.Module`, as Wrangler bundles one for the gateway
