@@ -170,7 +170,7 @@ test("a plan never steps a bot down to a lower-ranked model", async () => {
 });
 
 test("a card that pays per token keeps its own harness order and model", () => {
-  const card = { harness: "claude-code", billing: "api", model: "claude-haiku-5-5" };
+  const card = { harness: "claude-code", billing: "anthropic-key", model: "claude-haiku-5-5" };
   const assignment = { harness: "claude-code", account: "account-1", model: "claude-opus-5-6" };
   assert.deepEqual(orderForPlan({ order: [card], primary: card, assignment }), { order: [card], primary: card, prefer: null });
 });

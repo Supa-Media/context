@@ -16,7 +16,7 @@ import { environmentSignInFacts, ownSignInPresent } from "../botRunner/environme
 import { boundBotsOf } from "../mail/boundBot.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
-import { USAGE_CHANGES, applyPlan, planFor } from "../usagePools/actions.js";
+import { USAGE_CHANGES, applyPlan, suggestedSetup } from "../usagePools/actions.js";
 import { USAGE_FLAG } from "../usagePools/runnerPlan.js";
 import { USAGE_SHEET_PATH, plannerBots, readUsageSheet, writeUsageSheet } from "../usagePools/sheet.js";
 import { whatIfUsage } from "../usagePools/whatIf.js";
@@ -72,10 +72,10 @@ async function probeCandidate(store, session, pool, candidate) {
 
 function answerRead(op, state, args, now) {
   if (op === "list") {
-    const { alerts } = planFor(state, now);
+    const { alerts } = suggestedSetup(state, now);
     return json({ kill: state.kill, pools: state.pools.map(({ companyOwned, ...pool }) => pool), ratings: state.ratings, assignments: state.assignments, alerts });
   }
-  if (op === "plan") return json(planFor(state, now));
+  if (op === "plan") return json(suggestedSetup(state, now));
   try {
     const found = whatIfUsage({
       pools: state.pools, bots: plannerBots(state), now,

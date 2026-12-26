@@ -127,14 +127,14 @@ export function usageAlerts(state, plan) {
   });
 }
 
-export function planFor(state, now) {
+export function suggestedSetup(state, now) {
   const plan = planUsage({ pools: state.pools, bots: plannerBots(state), now });
   return { plan, alerts: usageAlerts(state, plan) };
 }
 
 /** Writes an assignment for each chosen bot that passes its probe. Automatic switching is not offered here. */
 export async function applyPlan(state, { bots }, { now, by, probe }) {
-  const { plan } = planFor(state, now);
+  const { plan } = suggestedSetup(state, now);
   const wanted = plan.recommendations.filter((each) => bots === undefined || bots.includes(each.botId));
   let assignments = state.assignments;
   const applied = [];

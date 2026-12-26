@@ -9,11 +9,14 @@
  * Off unless the run's person has flag `finance.usage-pools`; the sheet's kill row turns it off for the workspace.
  * Anything that cannot be read is no plan at all.
  */
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { flagOn } from "../flags.js";
 import { readNoteBody } from "../botRunner/environment.js";
 import { USAGE_SHEET_PATH, readUsageSheet } from "./sheet.js";
 
 export const USAGE_FLAG = "finance.usage-pools";
+// The sign-ins whose usage is already paid for; a pasted key, or anything unknown, is left as the card says.
+const SIGN_INS = new Set([botRunner.CLAUDE_SIGN_IN, botRunner.CHATGPT_SIGN_IN, botRunner.ANTIGRAVITY_SIGN_IN]);
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
 
 export const validUsageModel = (model) => typeof model === "string" && MODEL.test(model);
@@ -47,7 +50,7 @@ export async function usageAssignmentFor({ store, session, readNote, bot }) {
  * changes nothing.
  */
 export function orderForPlan({ order, primary, assignment }) {
-  const found = assignment && order.find((each) => each.harness === assignment.harness && each.billing === "subscription");
+  const found = assignment && order.find((each) => each.harness === assignment.harness && SIGN_INS.has(each.billing));
   if (!found) return { order, primary, prefer: null };
   const planned = { ...found, model: assignment.model };
   return {
