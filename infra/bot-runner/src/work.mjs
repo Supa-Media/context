@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
+import { correctiveHint, handedOver, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
@@ -634,17 +634,11 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       // Why a save failed, in the gateway's own words cut to a short plain phrase, so the transcript says which step
       // refused (Tex Worker, 2026-12-18: three blocks on pair mail never saved and the bot parked after 3 retries).
       const why = (error) => String(error?.detail || error?.message || error || "").replace(/[^A-Za-z0-9 .,:'-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "no answer";
-      // A project it holds can't be blocked on another bot (`projectHandoff.js`): thrown before the save below, so the
-      // claim stands and the bot is told who to pass it to, instead of "blocked".
-      const handedOver = (error) => {
-        if (String(error?.detail ?? "").startsWith("Hand it over:")) throw Object.assign(Error("Hand it over"), { hint: error.detail });
-      };
       let first = "";
       try {
         saved = await keep(version);
       } catch (error) {
-        handedOver(error);
-        first = why(error);
+        first = why(handedOver(error));
         // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
         // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
         // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
@@ -660,8 +654,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
           if (!latest || (latest.id === taskId && latest.version === version)) throw Error(latest ? "Stale" : "Gone from the work list");
           saved = await keep(latest.version, latest.id);
         } catch (error) {
-          handedOver(error);
-          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
+          saved = ` (not saved in Context: ${first}; then ${why(handedOver(error))}; the next run will see it again)`;
         }
       }
     }

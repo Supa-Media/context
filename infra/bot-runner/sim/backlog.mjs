@@ -16,7 +16,7 @@ import { ASSUMED, PRACTICE } from "./org.mjs";
 const HOUR = 60;
 
 /**
- * `today`: only a project its bot already started moves, and its next pull request starts after the wait measured in
+ * `today`: only a project its bot already started moves, and its next pull request starts after the wait fitted in
  * `PRACTICE.betweenPulls`. `pull`: a bot goes straight on to the next pull request, and one with a free helper takes
  * the next project nobody started or holds, most urgent first.
  */

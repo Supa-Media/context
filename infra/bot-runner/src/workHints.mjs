@@ -62,6 +62,16 @@ export function correctiveHint(error) {
 }
 
 /**
+ * Throws the gateway's refusal to block a held project on another bot (`apps/mcp/src/workspaceStore/projectHandoff.js`,
+ * SUPA-473). It is thrown before the block is saved, so the claim stands and the bot is told who to pass the project to. Any
+ * other error is given back.
+ */
+export function handedOver(error) {
+  if (String(error?.detail ?? "").startsWith("Hand it over:")) throw Object.assign(Error("Hand it over"), { hint: error.detail });
+  return error;
+}
+
+/**
  * Saves a settled comment in Context, and what `work` says when it did not take. A comment that asks nothing has no reply
  * to close it, so without this it came back on every run (Closer and Bug Basher, 2026-12-24: each woken again for five
  * they had settled).
