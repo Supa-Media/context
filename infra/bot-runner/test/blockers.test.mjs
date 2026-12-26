@@ -50,7 +50,7 @@ test("the coordinator's tool offers the list, and doesn't touch the row when the
   const work = async (args) => { ran.push(args); return { ok: true, out: args[0] === "snapshot" ? '{"threads":[]}' : "" }; };
   const settle = (args, state) => callTool("settle_work", { key: "a:1", outcome: "blocked", evidence: "read it", ...args }, { dir: "/nowhere", work, gh: async () => ({ ok: true, out: state }) });
   const merged = await settle({ waits_on: "pull_request", which: "acme/app#12", deadline: "2027-01-15" }, "MERGED");
-  assert.deepEqual([merged.ok, ran.length], [false, 0]);
+  assert.deepEqual([merged.ok, ran.filter(([action]) => action !== "snapshot").length], [false, 0]);
   assert.equal((await settle({ waits_on: "date", which: "2027-01-12" }, "")).ok, true);
   assert.deepEqual(ran.at(-1), ["blocked", "a:1", "date", "2027-01-12", "2027-01-12", "read it"]);
 });

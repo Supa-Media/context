@@ -97,6 +97,20 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
     if (!started.ok) return said.length ? { ok: true, text: `${said.join(" ")} The others were not started: ${started.text}` } : started;
     return { ok: true, text: [started.text, ...(along.length ? [`It also took the project's other ${along.length === 1 ? "open row" : `${along.length} open rows`}.`] : []), ...said].join(" ") };
   };
+  /**
+   * A row about to be blocked goes to the thread already on its project (SUPA-473, 2026-12-26: rows were recorded as
+   * blocked while the bot's own thread was doing what they waited for). Null when the block may stand: no thread is on
+   * it, the thread has just ended, or the row may not join one (`mayJoin`).
+   */
+  const joinInstead = async (now) => {
+    if (!canAdd(env)) return null;
+    const row = [...(now?.people ?? []), ...(now?.work ?? []), ...(now?.rest ?? [])].find((each) => each.key === args.key);
+    if (!row?.with || !mayJoin(row) || !now.threads.some((t) => t.id === row.with && !t.ended)) return null;
+    const waits = [args.waits_on, args.which].filter(Boolean).join(" ");
+    const given = await work(["add", row.with, `This row is about the project you are on. Your coordinator was about to record it as blocked${waits ? ` on ${waits}` : ""}: ${args.evidence}\nDo what it asks if your work settles it. If it still waits, say in your report on what.`, args.key]);
+    if (given.ok) return { ok: true, text: `Not blocked: ${row.with} is on that project, so it was given that row and does it next. You are woken when it ends.` };
+    return /as many rows as one takes/.test(given.error) ? fail(`${row.with} is on that project, and has all the rows it can take. Leave this row: it comes back to you when that thread ends.`) : null;
+  };
   switch (name) {
     case "start_thread": {
       const keys = Array.isArray(args.keys) ? args.keys.map(String) : [];
@@ -181,12 +195,15 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
       return { ok: true, text: started.text + (closed ? `. It is a new thread with the old brief and result, not the old conversation, because ${closed}.` : `. It is ${record.id} reopened, with its whole conversation.`) };
     }
     case "settle_work": {
+      const now = await snapshot("--all");
+      const held = now?.threads.find((t) => t.keys.includes(args.key));
+      if (held && !held.ended) return fail(`${held.id} is still working on that. Stop it first.`);
       if (args.outcome === "blocked") {
+        const joined = held ? null : await joinInstead(now);
+        if (joined) return joined;
         const over = await overAlready(args.waits_on, args.which, gh);
         if (over) return fail(over);
       }
-      const held = (await snapshot("--all"))?.threads.find((t) => t.keys.includes(args.key));
-      if (held && !held.ended) return fail(`${held.id} is still working on that. Stop it first.`);
       // An ended thread lets the row go first, so a failed or stopped thread's work can be settled too.
       if (held) await work(["retry", args.key, "Let go: " + args.evidence]);
       const claimed = await work(["claim", args.key]);
