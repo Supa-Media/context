@@ -397,6 +397,7 @@ test/machineForJobs.test.mjs
 test/machineForTurn.test.mjs
 test/directoryEndpoint.test.mjs
 test/chatgptParity.test.mjs
+test/chatgptSecrets.test.mjs
 test/searchDates.test.mjs
 test/conflictNoHistoryLoad.test.mjs
 test/generatedInObject.test.mjs
