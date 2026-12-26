@@ -252,6 +252,13 @@ export function rememberBody(source: FolderListSource, path: string, body: Panel
   changed();
 }
 
+/** Drop a kept body, without drawing anything new: whoever draws it has it from elsewhere now. */
+function forgetBody(source: FolderListSource, path: string): void {
+  const cache = cacheOf(source);
+  cache.bodies.delete(path);
+  cache.bodyAt.delete(path);
+}
+
 /** Say a kept body is still current (a whole listing named it as missing again), without drawing anything new. */
 function touchBody(source: FolderListSource, path: string): void {
   keep(cacheOf(source).bodyAt, path, (bodyTick += 1));
@@ -359,7 +366,8 @@ function rememberAboutWords(source: FolderListSource, notes: readonly ListNote[]
  * A level listing's lifecycle sheets, kept as the bodies each row would read (`projects/useNearestLifecycle.ts`), so no
  * row asks for its own (Dev2, 2026-12-16: "I feel like should be able to just do one bulk read operation"). A whole
  * listing also says which rows have none: the folder's own sheet and each row's (a subfolder's `lifecycle.csv`, a
- * note's `<name>.lifecycle.csv`) not named is kept as missing. A sheet the gateway could not read is left to be read.
+ * note's `<name>.lifecycle.csv`) not named is kept as missing. A sheet the gateway could not read is left to be read,
+ * and one the project index tells of (`indexed`) is left to the index.
  */
 function rememberLifecycles(
   source: FolderListSource,
@@ -371,6 +379,8 @@ function rememberLifecycles(
   const named = new Set<string>();
   for (const sheet of sheets) {
     named.add(sheet.path);
+    // The project index tells of it: an older copy here would be read again by name at every change (`useNearestLifecycle.ts`).
+    if (sheet.indexed === true) forgetBody(source, sheet.path);
     if (sheet.text === null) continue;
     rememberBody(source, sheet.path, isEncryptedNote(sheet.text) ? { kind: "locked" } : { kind: "text", text: sheet.text });
   }
