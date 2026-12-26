@@ -6,8 +6,7 @@
  * row writes its card line (`runSetup.ts` `runEdit`); a key or a Claude sign-in goes straight to the gateway, which
  * seals it in the vault and answers only its last four characters.
  *
- * Run order (`RunOrderRow.tsx`, SUPA-359, behind `bots.run-order`) ranks the providers that back its main one up. v1
- * keeps one sealed credential per bot: the mock's shared subscriptions and Rename are left out.
+ * v1 keeps one sealed credential per bot: the mock's shared subscriptions, Rename and fallbacks are left out.
  */
 
 import { useEffect, useState } from "react";
@@ -18,7 +17,6 @@ import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { densityFor } from "../../../../app/frame";
 import { layout, radii, space, touchType } from "../../../../design/tokens";
-import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { RowText, useRowVariant } from "./RowText";
 import { BILLINGS, BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
@@ -29,8 +27,6 @@ import { EnvironmentEditor, environmentWords } from "./EnvironmentEditor";
 import type { EnvironmentSummary } from "./environments";
 import { workspaceWords, type KeptWorkspace } from "./runHealth";
 import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
-import { RunOrderEditor, useRunOrder } from "./RunOrderRow";
-import { orderValue } from "./runOrder";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
 import { BotLoginsEditor, loginsWords, useBotLogins } from "./BotLogins";
 import { COMPUTERS_ELSEWHERE_NOTE, COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
@@ -38,7 +34,7 @@ import { useOpenPanelApp } from "../../../aside/openPanelApp";
 import { computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
-export type RowId = "harness" | "order" | "model" | "billing" | "runs_on" | "computer" | "logins" | "environment" | "workspace" | "batch" | "box" | "helpers" | "keys";
+export type RowId = "harness" | "model" | "billing" | "runs_on" | "computer" | "logins" | "environment" | "workspace" | "batch" | "box" | "helpers" | "keys";
 
 /** A row the panel asks to open, from its health line's fix; `n` changes on every ask, so the same row opens again. */
 export interface RowAsk {
@@ -90,11 +86,9 @@ export interface BotRunRowsProps {
   onLogins?: () => void;
   /** Opens the Computers side panel from the Computer row's list; the rail's own way when absent. */
   onOpenComputers?: () => void;
-  /** Whether the Run order row is drawn: the person's `bots.run-order` flag when absent; the e2e fixture turns it on. */
-  runOrder?: boolean;
 }
 
-export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, runOrder, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const onComputer = run.runsOn === "computer";
   // The workspace's computers, read once a computer is what it runs on: undefined while read, null when they couldn't be.
@@ -118,10 +112,6 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
   const loginsNow = loginsWords(logins);
 
   const compact = densityFor(useWindowDimensions().width) === "compact";
-  const flagged = useFlagWhereConnected("bots.run-order");
-  // A bot Context runs on a plan's sign-in: any other has no order to set (`botOrder/order.js`).
-  const ordered = (runOrder ?? flagged) && io.order !== undefined && run.runsOn === "cloudflare" && run.billing === "subscription";
-  const order = useRunOrder(io, slug, ordered && (only === undefined || only.includes("order")), `${run.harness} ${run.billing} ${environment ?? ""}`);
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
   useEffect(() => {
@@ -155,7 +145,6 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
     );
   const every: [RowId, string, React.ReactNode][] = [
     ["harness", "Harness", harnessWords(run)],
-    ...(ordered ? ([["order", "Run order", orderValue(order.state)]] as [RowId, string, React.ReactNode][]) : []),
     ["model", "Model", modelWords(run)],
     ["billing", "Billing", billing],
     ["runs_on", "Runs on", runsOnWords(run.runsOn)],
@@ -221,10 +210,8 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
                 {io.managed && run.runsOn === "cloudflare" && (id === "harness" || (["antigravity","codex"].includes(run.harness) && ["billing","keys","model"].includes(id))) ? (
                   <ManagedHarness key={slug} bot={slug} run={run} request={io.managed} close={close} onSaved={value => onSwitched?.(value)} />
-                ) : id === "order" ? (
-                  <RunOrderEditor control={order} />
                 ) : id === "environment" ? (
-                  <EnvironmentEditor ranked={ordered} environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
+                  <EnvironmentEditor environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
                 ) : id === "logins" ? (
                   <BotLoginsEditor io={io} bot={slug} name={name ?? slug} control={logins} close={close} {...(onLogins === undefined ? {} : { onDone: onLogins })} {...(onOpenCard === undefined ? {} : { onCard: onOpenCard })} {...(onOpenEnvironment === undefined ? {} : { onEnvironment: onOpenEnvironment })} />
                 ) : id === "workspace" ? (
