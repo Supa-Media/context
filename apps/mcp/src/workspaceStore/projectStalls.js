@@ -302,6 +302,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
           textOf,
           // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
           isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
+          isKnown: (name) => botMail(name) !== null,
           updatedAt,
           lifecycleDue,
         },

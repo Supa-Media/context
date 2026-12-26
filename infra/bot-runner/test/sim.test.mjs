@@ -244,3 +244,26 @@ test("a simulated card starts helpers on the class its helper_models line allows
   assert.equal(code.modelFor({ ...opus, helper_models: "small" }, "large"), "claude-haiku-5-5");
   assert.equal(code.modelFor({ ...opus, helper_models: "sonnet or less" }, "large"), "claude-sonnet-5-5");
 });
+
+test("a day from a list of projects: only what is started moves today, and a bot with room takes the rest when it pulls", async () => {
+  const { RULES, listDay } = await import("../sim/backlog.mjs");
+  const list = {
+    bots: [{ mail: "harbor", helpers: 2 }, { mail: "quill", helpers: 4 }, { mail: "maple", helpers: 1 }],
+    projects: [
+      { name: "going", started: true, holder: "harbor", size: "S", priority: 1 },
+      { name: "nobody", started: false, holder: null, size: "S", priority: 2 },
+      { name: "waiting", started: false, holder: "quill", size: null, priority: 3 },
+      { name: "theirs", started: true, holder: "elsewhere", size: "L", priority: 0 },
+    ],
+  };
+  const taken = {};
+  for (const rule of RULES) {
+    const { world, minutes } = listDay(code, list, { rule, seed: 1, hours: 2, trouble: false });
+    await world.run(minutes);
+    assert.deepEqual(world.errors, []);
+    taken[rule] = [...new Set([...world.context.threads.values()].filter((thread) => thread.kind === "work").map((thread) => `${thread.project}:${thread.to}`))].sort();
+  }
+  assert.deepEqual(taken.today, ["going:harbor"]);
+  assert.deepEqual(taken.pull, ["going:harbor", "nobody:quill", "waiting:quill"]);
+  assert.throws(() => listDay(code, list, { rule: "other", seed: 1, hours: 1 }), /no rule called "other"/);
+});

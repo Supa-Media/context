@@ -106,6 +106,7 @@ import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceStore/texInbox.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { unopenedApprovals } from "./workspaceStore/unopenedApprovals.js";
+import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
@@ -600,6 +601,7 @@ export class WorkspaceStore {
       // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
       dark: { seats: () => seatsFromNotes(sql), lastCheck: (bot) => routines.inbox?.lastCheck?.(bot) ?? null, enabled: () => this.env?.LIFECYCLE_DARK_RELAY !== "off" },
     });
+    store.projectHandoff = projectHandoffOn(this.env);
     store.projectHolders = projectHolders(sql, {
       facts: store.facts,
       projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,

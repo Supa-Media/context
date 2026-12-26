@@ -251,6 +251,12 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
       if (typeof bot !== "string" || bot === "" || !enabled() || !take(bot, at)) return;
       arm();
     },
+    /** A project was just passed to `bot`: look at it now. Only a bot already looked at, so a person's name is nobody. */
+    soon(bot, at = now()) {
+      if (!enabled() || !known.has(bot)) return;
+      sql.exec("UPDATE ws_work_wakes SET look_at = MIN(look_at, ?) WHERE bot = ?", at, bot);
+      arm();
+    },
     /** When the next bot is due a look, or null when there is none. */
     wake(at = now()) {
       if (!enabled()) return null;
