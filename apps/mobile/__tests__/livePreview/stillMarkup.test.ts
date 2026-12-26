@@ -31,6 +31,16 @@ describe("what draws is kept", () => {
     expect(body(svg)).toBe(svg);
   });
 
+  test("a link keeps the look of one and goes nowhere", () => {
+    expect(body(`<a class="btn" href="${AWAY}" ping="${AWAY}">Go</a><a href="#part">Part</a><a>none</a>`)).toBe('<a class="btn" href="#">Go</a><a href="#part">Part</a><a>none</a>');
+  });
+
+  test("maths, without the copy of it a page may carry beside it", () => {
+    const half = "<mfrac><mn>1</mn><mn>2</mn></mfrac>";
+    expect(body(`<math display="block"><semantics>${half}<annotation encoding="application/x-tex">\\frac12</annotation><annotation-xml encoding="text/html"><p>x</p></annotation-xml></semantics></math>`)).toBe(`<math display="block"><semantics>${half}</semantics></math>`);
+    expect(body(`<math href="${AWAY}"><mi href="${AWAY}">x</mi><maction actiontype="toggle"><mn>1</mn></maction></math>`)).toBe("<math><mi>x</mi><mn>1</mn></math>");
+  });
+
   test("a picture carried in the page", () => {
     expect(body('<img src="data:image/gif;base64,R0lGOD">')).toBe('<img src="data:image/gif;base64,R0lGOD">');
   });

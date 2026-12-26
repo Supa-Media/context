@@ -100,6 +100,8 @@ jobs:
             apps/mobile/e2e/webkit/mermaid.spec.ts
             apps/mobile/e2e/webkit/htmlPreview.spec.ts
             apps/mobile/e2e/webkit/mockFramePolicy.spec.ts
+            apps/mobile/e2e/webkit/mockRun.spec.ts
+            apps/mobile/e2e/webkit/stillKeyboard.spec.ts
             apps/mobile/e2e/webkit/stillPreview.spec.ts
             scripts/web-frame-policy.mjs
             infra/embed-sandbox/src/frame.js
@@ -311,12 +313,13 @@ jobs:
           e2e/webkit/editor.spec.ts e2e/webkit/editorFormatting.spec.ts e2e/webkit/callouts.spec.ts
           e2e/webkit/tables.spec.ts e2e/webkit/comments.spec.ts e2e/webkit/pasting.spec.ts
           e2e/webkit/sidebarFolderNavigation.spec.ts e2e/webkit/mockFramePolicy.spec.ts
+          e2e/webkit/mockRun.spec.ts e2e/webkit/stillKeyboard.spec.ts
       # In Chromium, which loads more ahead of time than WebKit does; the spec's control fails if it does not.
-      - name: A still preview contacts nobody
+      - name: A still preview contacts nobody, and the keyboard goes past it
         working-directory: apps/mobile
         env:
           CI: "true"
-        run: pnpm exec playwright test --config e2e/webkit/playwright.config.ts --project=chromium --reporter=list --output e2e/webkit/test-results-still e2e/webkit/stillPreview.spec.ts
+        run: pnpm exec playwright test --config e2e/webkit/playwright.config.ts --project=chromium --reporter=list --output e2e/webkit/test-results-still e2e/webkit/stillPreview.spec.ts e2e/webkit/stillKeyboard.spec.ts
       - name: Keep editor failure evidence
         if: failure()
         uses: actions/upload-artifact@v4

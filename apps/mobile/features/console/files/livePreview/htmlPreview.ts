@@ -254,6 +254,13 @@ ${stillMarkup(html)}
  * cannot prove — jsdom does not enforce iframe sandboxing at all, so a green
  * jsdom test about script execution would be a false green.
  *
+ * ## Why `tabindex="-1"` on the frame
+ *
+ * It keeps Tab out of the document inside too. A link in here has nowhere of its
+ * own to go: `#` resolves against the app's address, so Enter on one loaded the
+ * app where the picture was. Not `inert`, which would also keep a screen reader
+ * from the words: a received mock has no Run to hear them by.
+ *
  * ## Why `pointer-events: none` on the frame
  *
  * The frame is a separate document and swallows its own clicks. Without this
@@ -293,6 +300,7 @@ export class HtmlPreviewWidget extends WidgetType {
       model; it is set in the plainest way there is.
     */
     frame.setAttribute("sandbox", "");
+    frame.setAttribute("tabindex", "-1");
     frame.setAttribute("srcdoc", previewDocument(this.html));
     // Only when the fence asked for a height; otherwise the stylesheet's default stands.
     if (this.height !== undefined) frame.style.height = `${this.height}px`;

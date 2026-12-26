@@ -35,7 +35,7 @@ async function listen(server: Server): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-async function contacts(page: Page, how: "as written" | "fence" | "embed"): Promise<{ connections: number; asked: string[] }> {
+async function contacts(page: Page, how: "as written" | "fence" | "embed" | "mock before Run"): Promise<{ connections: number; asked: string[] }> {
   const heard = { connections: 0, asked: [] as string[] };
   const other = createServer((request, response) => {
     heard.asked.push(request.url ?? "");
@@ -47,10 +47,10 @@ async function contacts(page: Page, how: "as written" | "fence" | "embed"): Prom
   const bundle = await build({
     stdin: {
       contents: `import { HtmlPreviewWidget, previewDocument } from "./apps/mobile/features/console/files/livePreview/htmlPreview";
-        import { StillMockWidget } from "./apps/mobile/features/console/files/mockFrame/widget";
+        import { MockFrameWidget, StillMockWidget } from "./apps/mobile/features/console/files/mockFrame/widget";
         const html = ${html}, how = ${JSON.stringify(how)};
         const host = { origin: "https://context-embed.example.workers.dev", notePath: () => "a.md", read: async () => html };
-        const dom = how === "embed" ? new StillMockWidget("a.html", host).toDOM() : new HtmlPreviewWidget(html).toDOM();
+        const dom = how === "embed" ? new StillMockWidget("a.html", host).toDOM() : how === "mock before Run" ? new MockFrameWidget("mock", { kind: "inline", html }, host).toDOM() : new HtmlPreviewWidget(html).toDOM();
         if (how === "as written") dom.querySelector("iframe").setAttribute("srcdoc", previewDocument("") + html);
         document.body.append(dom);`,
       resolveDir: REPO,
@@ -76,7 +76,7 @@ test("control: drawn as written, the page is heard from", async ({ page }) => {
   expect((await contacts(page, "as written")).connections).toBeGreaterThan(0);
 });
 
-for (const how of ["fence", "embed"] as const) {
+for (const how of ["fence", "embed", "mock before Run"] as const) {
   test(`a still ${how} opens no connection and sends no request`, async ({ page }) => {
     expect(await contacts(page, how)).toEqual({ connections: 0, asked: [] });
   });
