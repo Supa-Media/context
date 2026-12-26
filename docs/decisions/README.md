@@ -28,6 +28,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
 - [The app logs how long everything takes](./observability/app-timings.md) (2026-12-24)
 - [Durable Object row reads are guarded by their query plans, not a 15-minute alert](./observability/row-read-scans.md) (2026-12-19)
+- [Nothing that answers somebody goes through every note](./observability/note-reads.md) (2026-12-26)
 - [A failed MCP call is a short code to its caller and a logged route](./observability/tool-failures.md#a-failed-mcp-call-is-a-short-code-to-its-caller-and-a-logged-route) (2026-11-20)
 - [AI costs are read from Cloudflare's count, by step and by who paid](./observability/console-ai-costs.md) (2026-11-14)
 - [The follow-up fix rate: every pull request says what it follows up](./observability/follow-up-rate.md) (2026-11-27)
