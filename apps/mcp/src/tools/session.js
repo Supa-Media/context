@@ -346,6 +346,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_group_read") return (await import("./texGroupRead.js")).texGroupReadAction(params.arguments, session, door);
   if (params?.name === "tex_lab_counts") return (await import("./texLabCounts.js")).texLabCountsAction(params.arguments, session, door);
   if (params?.name === "tex_connectors") return (await import("./texConnectors.js")).texConnectors(store, params.arguments, session);
+  if (params?.name === "tex_claude_offer") return (await import("./texClaudeOffer.js")).texClaudeOffer(store, session, door.env);
   if (params?.name === "tex_chat_home") return (await import("./texChatHome.js")).texChatHome(params.arguments, store, { callTool: callToolForSession });
   if (params?.name === "tex_setup") return (await import("./texSetup.js")).texSetup(params.arguments, store, session);
   if (params?.name === "tex_desk") return (await import("./texDesk.js")).texDesk(params.arguments, store, session);
