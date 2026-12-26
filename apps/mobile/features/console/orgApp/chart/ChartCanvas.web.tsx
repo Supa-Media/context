@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Mous
 import { View } from "react-native";
 import { useColors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
+import { seatIn } from "../model";
 import { useOrg } from "../orgUi";
 import { ChartCardView, type Hauled } from "./ChartCards";
 import { ChartKey } from "./ChartKey";
@@ -56,7 +57,7 @@ export function ChartCanvas() {
     if (carrying) return settle;
   }, [carrying, settle]);
 
-  /* The panel can slide in under the second press of a double press, so the first says which card it was on. */
+  /* Two presses rename it there. The panel can slide in under the second, so the first says which card it was on. */
   const pressed = useRef({ id: "", at: 0 });
   const press = useCallback((id: string) => {
     pressed.current = { id, at: Date.now() };
@@ -65,7 +66,7 @@ export function ChartCanvas() {
   useEffect(() => {
     const twice = () => {
       const { id, at } = pressed.current;
-      if (Date.now() - at < DOUBLE_MS && now.current.team?.id !== id && now.current.model.seats.some((seat) => seat.parent === id)) now.current.setTeam(id);
+      if (Date.now() - at < DOUBLE_MS && now.current.canEdit && seatIn(now.current.model, id)?.writable === true) now.current.setNaming(id);
       pressed.current = { id: "", at: 0 };
     };
     window.addEventListener("dblclick", twice);

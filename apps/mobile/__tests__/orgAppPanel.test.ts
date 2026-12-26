@@ -240,3 +240,19 @@ test("Back goes to what was open, and Escape shuts a menu before the panel", asy
   await escape();
   expect(ui.open).toBeNull();
 });
+
+test("a position is removed from its own panel", async () => {
+  await draw({ seat: "pos-13" });
+  expect(find("org-remove-says")?.textContent).toBe("Its note goes to the trash when you publish.");
+  await press("org-remove-seat");
+  expect(ui.model.seats.some((seat) => seat.id === "pos-13")).toBe(false);
+  expect(find("org-panel")).toBeNull();
+  act(() => ui.undo());
+  expect(ui.model.seats.some((seat) => seat.id === "pos-13")).toBe(true);
+});
+
+test.each([["the top position", "pos-1", true], ["a reader", "pos-13", false]])("%s is never offered it", async (_who, seat, canEdit) => {
+  await draw({ seat }, canEdit);
+  expect(find("org-panel-title")).not.toBeNull();
+  expect(find("org-remove-seat")).toBeNull();
+});

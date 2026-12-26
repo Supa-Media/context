@@ -11,6 +11,7 @@ import { problemWith } from "../edits";
 import { HolderFace } from "../HolderFace";
 import { areaName, areasRunBy, reports, seatIn, seatsHeldBy, under, type OrgSeat } from "../model";
 import { holderWords, useOrg } from "../orgUi";
+import { removedSaid } from "./menuActs";
 import { Group, MetricRow, PanelRow, PanelTitle } from "./panelParts";
 import { HolderPicker, SeatPicker } from "./pickers";
 import { WaitingOn } from "./WaitingOn";
@@ -29,6 +30,8 @@ export function SeatPanel({ seat }: { seat: OrgSeat }) {
   const also = holder === null ? [] : seatsHeldBy(model, holder.id).filter((each) => each.id !== seat.id);
   const up = seatIn(model, seat.parent);
   const can = ui.canEdit && problemWith(model, { kind: "seat.set", id: seat.id }) === null;
+  // Why it can't be removed is said, but not of a position that can't be changed at all: that is said once, above.
+  const stays = problemWith(model, { kind: "seat.remove", id: seat.id });
   const pick = (what: "holder" | "parent") => (event: GestureResponderEvent) => {
     const anchor = anchorFromEvent(event);
     setPicking({ what, ...(anchor === undefined ? {} : { anchor }) });
@@ -67,6 +70,20 @@ export function SeatPanel({ seat }: { seat: OrgSeat }) {
           {also.map((each) => <PanelRow key={each.id} name={each.title} onPress={() => ui.openPanel({ kind: "seat", id: each.id }, true)} testID={`org-panel-row-${each.id}`} />)}
         </Group>
       )}
+      {can && seat.parent !== null ? (
+        <View style={styles.end}>
+          <Button
+            kind="quiet"
+            size={size}
+            label="Remove this position"
+            icon={({ size: glyph }) => <Icon name="trash" size={glyph === 18 ? 20 : 16} />}
+            disabled={stays !== null}
+            onPress={() => ui.edit({ kind: "seat.remove", id: seat.id }, removedSaid(model, seat.id))}
+            testID="org-remove-seat"
+          />
+          <Text variant="paneSub" style={styles.quiet} testID="org-remove-says">{stays ?? (seat.path === null ? "It isn’t published yet." : "Its note goes to the trash when you publish.")}</Text>
+        </View>
+      ) : null}
       {picker === null ? null : picking!.what === "holder" ? (
         <HolderPicker {...picker} on={holder?.id ?? null} onPick={(next) => ui.edit({ kind: "seat.set", id: seat.id, holder: next })} />
       ) : (
@@ -80,5 +97,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     who: { gap: space.x3, alignItems: "flex-start" },
     quiet: { color: colors.muted },
+    end: { gap: space.x2, marginTop: space.x6, alignItems: "flex-start" },
     acts: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, marginTop: space.x4 },
   });

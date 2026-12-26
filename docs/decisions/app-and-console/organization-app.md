@@ -34,6 +34,13 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   renamed or deleted in the same draft, a line a note can't hold, two metrics of one name in an area.
 - **The draft outlives the page.** It is kept in memory for each workspace (`orgApp/draft.ts`), so opening a note or Mail
   loses nothing; a reload asks first, and signing out forgets it.
+- **Two presses on a card rename it there** (Seyi, 2026-12-25: "I should be able to double click to quickly rename a
+  position"). They used to pick its team, which the list on the left and the panel's "Only this team" do. A position is
+  removed from its panel as well as its menu, and where it can't be, the panel says why.
+- **Numbers are drawn from the last readings while new ones are asked for**, and asked for again every five minutes while
+  the page is looked at (Seyi, 2026-12-25; `areas/keptReadings.ts`, `useReadAgain.ts`, which the Areas page shares). They
+  are kept in memory only, for each workspace, and signing out forgets them. Most sheets are synced once an hour, so a
+  number is as new as its sheet.
 - **The gateway says where the Areas folder is** (`areasRoot` on the chart). The app learns a folder's job from its
   parent's listing, so Areas kept inside a folder nobody had opened was read as `areas`: every position had no area, and
   none that ran one could be removed.
@@ -47,4 +54,5 @@ reads, by accident. Trashing a deleted area's folder would delete the work insid
 **The tests that fail:** `apps/mobile/__tests__/orgAppModel.test.ts` (what each change does, and exactly what Publish
 writes), `orgAppPublish.test.ts` (the same writes run over notes in
 memory, with other people's changes and lost answers), `orgAppChartPlan.test.ts` (nothing overlaps, nobody is missing), `orgAppPanel.test.ts`, `orgAppSide.test.ts`,
-`orgAppOfficePlan.test.ts`, `orgAppAreasRoot.test.ts` (Areas inside another folder), and `apps/mcp/test/orgLive.test.mjs`.
+`orgAppOfficePlan.test.ts`, `orgAppAreasRoot.test.ts` (Areas inside another folder),
+`keptMetricReadings.test.ts`, and `apps/mcp/test/orgLive.test.mjs`.
