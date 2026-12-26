@@ -21,6 +21,7 @@ import { SAVE_TIMEOUT_MS, autosaves } from "../editor";
 import { isMarkdown, parentPath } from "../paths";
 import { draftIsKept } from "./copy";
 import { isBlankNewNote } from "./unsentNotes";
+import { storeUnderFreeName } from "./keptNew";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
@@ -133,6 +134,8 @@ export function useSaving(deps: SavingDeps) {
       dispatch({ type: "saveSucceeded", etag: result.etag, conflictCheck: result.conflictCheck, text });
     };
     const reopened = openRun.current !== session && shown.draft !== text;
+    // Back on a new note before its first save landed: it is the same note, and what was typed since goes next (SUPA-391).
+    if (reopened && expectedEtag === null && shown.etag === null && !late) return succeeded();
     if (late && (inFlight.current.has(path) || shown.etag !== expectedEtag || shown.status === "conflict")) {
       return keep(shown.draft, reopened ? shown.etag ?? result.etag : result.etag);
     }
@@ -284,6 +287,11 @@ export function useSaving(deps: SavingDeps) {
         return;
       }
       inFlight.current.add(path);
+      const firstSave = expectedEtag === null ? unsentCreates.current.get(path) : undefined;
+      if (firstSave !== undefined) {
+        firstSave.sending = true;
+        firstSave.sent = text;
+      }
 
       const mine = (saveRuns.current.get(path) ?? 0) + 1;
       saveRuns.current.set(path, mine);
@@ -311,6 +319,7 @@ export function useSaving(deps: SavingDeps) {
           if (saveRuns.current.get(path) !== mine) return;
           inFlight.current.delete(path);
           owed.current.delete(path);
+          if (firstSave !== undefined) firstSave.sending = false;
           gaveUp = true;
           saveLedger.gaveUp(path, { base: expectedEtag, text });
           // Bump past `mine` so the write, if it ever lands, cannot come back
@@ -332,6 +341,7 @@ export function useSaving(deps: SavingDeps) {
 
       const settle = () => {
         inFlight.current.delete(path);
+        if (firstSave !== undefined) firstSave.sending = false;
         const timer = saveTimers.current.get(path);
         if (timer !== undefined) {
           clearTimeout(timer);
@@ -441,18 +451,44 @@ export function useSaving(deps: SavingDeps) {
             saves there, as the press used to before it opened at once.
           */
           if (unsent !== undefined && failure.code === "CONFLICT" && editorRef.current.path === path) {
-            const to = unsent.retarget();
-            if (to !== null) {
-              unsentCreates.current.delete(path);
-              // Only the file's name moves. The made-up name is not in the
-              // note's text (`seedFor`), so nothing typed there is rewritten.
+            const taken = failure;
+            const device = offlineRef.current;
+            const first = editorRef.current.draft;
+            // Held until the move is made, so no save goes to the taken name meanwhile.
+            inFlight.current.add(path);
+            // The words are written under the new name before the editor or a save goes there.
+            void storeUnderFreeName(device, unsentCreates, unsent, first).then((moved) => {
+              inFlight.current.delete(path);
+              owed.current.delete(path);
+              // Discarded, or another workspace's: only the copy just made is left to drop.
+              const same = unsentCreates.current.get(path) === unsent;
               const shown = editorRef.current;
-              editorRef.current = { ...shown, path: to };
-              dispatch({ type: "renamed", from: path, to });
-              setSelectedPath(to);
-              performSaveRef.current(to, shown.draft, null);
-              return;
-            }
+              if (moved !== null && same && shown.path === path) {
+                const { to, stored } = moved;
+                unsentCreates.current.delete(path);
+                // Only the file's name moves. The made-up name is not in the
+                // note's text (`seedFor`), so nothing typed there is rewritten.
+                editorRef.current = { ...shown, path: to };
+                dispatch({ type: "renamed", from: path, to });
+                setSelectedPath(to);
+                if (!stored || shown.draft !== first) {
+                  device.rememberDraft({ path: to, text: shown.draft, baseEtag: null, savedAt: Date.now() });
+                }
+                // The old copy goes only once the words are under the new name.
+                if (stored) device.forgetDraft(path);
+                performSaveRef.current(to, shown.draft, null);
+                return;
+              }
+              if (moved !== null) {
+                unsentCreates.current.get(moved.to)?.discard();
+                unsentCreates.current.delete(moved.to);
+                if (moved.stored) device.forgetDraft(moved.to);
+              }
+              if (!same) return;
+              if (editorRef.current.path === path) dispatch({ type: "saveFailed", error: taken });
+              else setNotice(`${path} could not be saved: ${taken.message} ${draftIsKept(offlineRef.current.durable)}`);
+            });
+            return;
           }
           /*
             **A refusal by this device's own save is not a conflict.**

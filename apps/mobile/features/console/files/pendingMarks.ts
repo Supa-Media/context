@@ -43,7 +43,8 @@ import { baseName, displayName, displayPath, parentPath } from "./paths";
  * will happen until somebody opens this note. Opening it is also how either one
  * is answered (`useFileBrowser`'s `open` restores both).
  */
-export type SyncMark = "queued" | "conflict";
+/** `unsaved` and `saving` are a new note only this device holds, and its first save on the way (SUPA-391). */
+export type SyncMark = "queued" | "conflict" | "unsaved" | "saving";
 
 export interface PendingMarks {
   /** The mark for one path, or `null` for a note that is in the bucket. */
@@ -89,6 +90,8 @@ export interface OpRow {
 
 /** What a screen reader hears for a mark, and what a test looks for. */
 export function describeSyncMark(mark: SyncMark): string {
+  if (mark === "unsaved") return "Not saved";
+  if (mark === "saving") return "Saving…";
   return mark === "conflict" ? "needs you" : "waiting to sync";
 }
 

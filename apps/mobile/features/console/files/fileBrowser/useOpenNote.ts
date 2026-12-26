@@ -26,6 +26,7 @@ import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import { carriedDraft } from "./carriedDraft";
+import { openKept } from "./openKept";
 import type { FileBrowserOptions } from "./types";
 import { areOfAnother, withKeptWords } from "./keptWords";
 import { INSTANT_OPEN_MS } from "./timing";
@@ -83,6 +84,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
   const canEditRef = useRef(options.canEdit);
   canEditRef.current = options.canEdit;
   const keptTyping = async (path: string) => (canEditRef.current ? offlineRef.current.keptTyping(path) : null);
+  const onDevice = { canEditRef, offlineRef, unsentCreates, listingsRef, dispatch, workspaceId };
 
   // A read that left before this device's own save landed shows that save (`saveLedger.ts`, bug 1).
   const ledgerReads = useRef<LedgerReads<NoteRead> | null>(null);
@@ -207,6 +209,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
           dispatch({ type: "opened", note: unsent, restored, unsent: true });
           return;
         }
+        // Left and come back to before its first save landed: the words show without asking storage.
+        if (unsentCreates.current.has(path) && (await openKept(onDevice, path, () => openRun.current === mine))) return;
         /*
           And a note renamed on this device is still at its old name in the
           bucket until the rename is sent: it is read from there, and shown
@@ -350,6 +354,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
               // after this one.
               if (openRun.current !== mine) return;
               if ((await shownTrashed(error, path, () => openRun.current === mine)) || openRun.current !== mine) return;
+              if (toFileError(error).code === "FILE_NOT_FOUND" && (await openKept(onDevice, path, () => openRun.current === mine))) return;
+              if (openRun.current !== mine) return;
               unanswered = neverAnswered(error);
               refuse(error, path);
               return;
@@ -361,6 +367,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
         }
 
         if (note === null) {
+          if (openRun.current !== mine) return;
+          if (await openKept(onDevice, path, () => openRun.current === mine)) return;
           if (openRun.current !== mine) return;
           dispatch({ type: "closed" });
           setNotice(NOT_CACHED);
