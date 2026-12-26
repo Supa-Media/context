@@ -9,14 +9,17 @@
  * the Electron app to this shell. `--runs N` sets how many
  * launches are timed, and `--beside another.app` times that one in turn with it.
  * `--sound` says a meeting can be recorded here, as under
- * `linux-desk.sh` or after `mac-desk.sh`. `--name` is what the app calls itself to the page: the
+ * `linux-desk.sh` or after `mac-desk.sh`. `--messages` checks
+ * that this Mac app leaves Messages alone, and with `--reads` that Context
+ * Preview is caught reading them. `--name` is what the app calls itself to the page: the
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
@@ -188,6 +191,43 @@ const checks = {
     for (let waited = 0; waited < 90 && !kindsOf(gateway, meeting).includes("finalize"); waited += 1) await new Promise((resolve) => setTimeout(resolve, 1_000));
     note(judge.judgeOfflineMeeting({ ended: ended?.body ?? null, early, sent: kindsOf(gateway, meeting), heard: channelsOf(gateway, meeting) }));
     await running.stop();
+    await gateway.stop();
+  },
+  /**
+   * With `--messages`: the setting is on, as somebody coming from the Electron
+   * app has it, and still nothing reads Messages. Only on a throwaway Mac: it
+   * starts the app as a person's own copy. Twice, because a build may read them
+   * only as installed: once exactly so, and once connected to a stand-in.
+   */
+  async messages({ home, page, note, say }) {
+    if (!flag("--messages")) return;
+    if (!process.env.CI || process.platform !== "darwin" || !shell.bundle) throw new Error("--messages checks a Mac bundle, in CI only");
+    const texts = join(homedir(), "Library/Messages");
+    mkdirSync(texts, { recursive: true });
+    if (!existsSync(join(texts, "chat.db"))) writeFileSync(join(texts, "chat.db"), "");
+    const gateway = await new Gateway(home.url).start();
+    const on = profile();
+    writeFileSync(join(on, "settings.json"), JSON.stringify({ version: 1, gatewayEndpoint: gateway.endpoint, transcription: "cloud", messagesBackup: true }));
+    const watching = spawn("sudo", ["-n", "eslogger", "open"], { stdio: ["ignore", "pipe", "inherit"] });
+    const opened = [];
+    // The whole Mac's files go by, thousands a second.
+    createInterface({ input: watching.stdout }).on("line", (line) => line.includes(basename(shell.bundle)) && opened.push(line));
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    // It looks at Messages by itself, connected or not, every ten seconds.
+    const installed = openApp(shell);
+    await new Promise((resolve) => setTimeout(resolve, 25_000));
+    const stayed = installed.code === undefined;
+    await installed.stop();
+    const between = Date.now();
+    const running = openApp(shell, { profile: on, url: page("messages", { gateway: gateway.url }) });
+    const seen = await home.report("messages", 90_000);
+    if (seen === null) say.push(`      no report; the shell said: ${running.output.trim().slice(-600) || "nothing"}`);
+    await running.stop();
+    // For what it has seen and not yet written.
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    spawnSync("sudo", ["-n", "pkill", "-x", "eslogger"]);
+    const files = { installed: judge.filesOpened(opened, shell.bundle, 0, between), connected: judge.filesOpened(opened, shell.bundle, between) };
+    note(judge.judgeMessages({ stayed, body: seen?.body ?? null, gateway: gateway.url, paths: gateway.paths, ...files, reads: flag("--reads") }));
     await gateway.stop();
   },
   /** Where the shell keeps its files when nobody tells it. Only on a throwaway machine. */

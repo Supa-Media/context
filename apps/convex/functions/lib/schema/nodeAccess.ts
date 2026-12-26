@@ -109,6 +109,8 @@ export const nodeAccessTables = {
               role: v.union(v.literal("view"), v.literal("edit")),
               // Who wrote the grant, on a `user` or `email` grantee (`rowAccess.ts` `Grantee.grantedBy`).
               grantedBy: v.optional(v.string()),
+              // When it was given, on the same grantees (`Grantee.grantedAt`).
+              grantedAt: v.optional(v.number()),
             }),
           ),
         }),
@@ -120,6 +122,8 @@ export const nodeAccessTables = {
      * the workspace object says it carries no granters (`accessSet.ts` `granters`) until the next rebuild.
      */
     snapshotGranters: v.optional(v.boolean()),
+    /** The same for each grant's date (`grantedAt`): a snapshot from before carries none (`accessSet.ts` `dated`). */
+    snapshotDates: v.optional(v.boolean()),
   }).index("by_workspace", ["workspaceId"]),
 
   /**

@@ -181,6 +181,32 @@ sabotage("an answer that drops it", offlineMeeting, judge.judgeOfflineMeeting, (
 sabotage("a note closed early", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.early.push("finalize"), "waits for the words");
 sabotage("words after the ending", offlineMeeting, judge.judgeOfflineMeeting, (m) => m.sent.reverse(), "before the ending");
 
+const bundleOf = "/Applications/Context.app";
+const openedBy = (path, program = `${bundleOf}/Contents/MacOS/Context`) =>
+  JSON.stringify({ time: "2026-12-25T18:31:25.222851Z", process: { executable: { path: program } }, event: { open: { file: { path } } } });
+const texts = "/Users/a/Library/Messages";
+const count = (lines, ...when) => judge.filesOpened(lines, bundleOf, ...when);
+check("files: its look at Messages is seen", count([openedBy(texts), openedBy(`${texts}/chat.db`), openedBy("/etc/hosts")]).messages === 2);
+check("files: so is one by a program inside it", count([openedBy(texts, `${bundleOf}/Contents/MacOS/context-machine`)]).messages === 1);
+check("files: another app's is not ours", count([openedBy(texts, "/Applications/Context Preview.app/Contents/MacOS/Context"), openedBy(texts, "/bin/ls")]).all === 0);
+check("files: a folder with a longer name is another", count([openedBy(`${texts}Old/a`)]).messages === 0);
+check("files: the two starts are counted apart", count([openedBy(texts)], 0, Date.parse("2026-12-25T18:31:20Z")).all === 0 && count([openedBy(texts)], Date.parse("2026-12-25T18:31:20Z")).all === 1);
+check("files: a line cut short is passed over", count(["{", openedBy(texts)]).all === 1);
+const messages = () => ({ stayed: true, body: { gateway: "http://g", status: ok({ enabled: false, permission: "unknown", lastSyncedAt: null, lastError: null }) }, gateway: "http://g", paths: ["/register", "/token"], installed: { all: 90, messages: 0 }, connected: { all: 90, messages: 0 } });
+sabotage("a released app that reads them", messages, judge.judgeMessages, (m) => (m.body.status.value.live = { phase: "off" }), "says it is off");
+sabotage("one that says it backs them up", messages, judge.judgeMessages, (m) => (m.body.status.value.enabled = true), "says it is off");
+sabotage("one that opens the line", messages, judge.judgeMessages, (m) => m.paths.push("/messages/mac/socket"), "it opens no line");
+sabotage("one that looks at them", messages, judge.judgeMessages, (m) => (m.installed.messages = 1), "as installed it never opens");
+sabotage("one that looks once connected", messages, judge.judgeMessages, (m) => (m.connected.messages = 1), "a folder of its own it never opens");
+const preview = () => ({ ...messages(), installed: { all: 90, messages: 3 }, reads: true });
+sabotage("a look that misses a preview reading them", preview, judge.judgeMessages, (m) => (m.installed.messages = 0), "as installed it looks");
+sabotage("a preview that looks with a folder of its own", preview, judge.judgeMessages, (m) => (m.connected.messages = 1), "a folder of its own it never opens");
+sabotage("a preview that reads them for a page of its own", preview, judge.judgeMessages, (m) => (m.body.status.value.enabled = true), "says it is off");
+sabotage("an app that ends at once", messages, judge.judgeMessages, (m) => (m.stayed = false), "ran as installed");
+sabotage("a first start nobody watched", messages, judge.judgeMessages, (m) => (m.installed.all = 0), "each start opened were seen");
+sabotage("a second start nobody watched", messages, judge.judgeMessages, (m) => (m.connected.all = 0), "each start opened were seen");
+sabotage("a page that never connected", messages, judge.judgeMessages, (m) => (m.body = null), "connected to the stand-in");
+
 const offline = () => ({ online: {}, offline: {}, running: true, fresh: { mirrorServed: false }, freshCode: 1 });
 sabotage("a copy that never runs", offline, judge.judgeOffline, (o) => (o.offline = null), "runs with no network");
 sabotage("an app that shows the copy and dies", offline, judge.judgeOffline, (o) => (o.running = false), "stays open");

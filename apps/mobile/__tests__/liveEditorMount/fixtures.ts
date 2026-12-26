@@ -61,6 +61,8 @@ export interface Props {
   typingSoon?: boolean;
   /** Which note is in the editor. A different one is a different document. */
   notePath?: string | null;
+  /** The names it had before, when it was renamed rather than another note opened. */
+  earlierPaths?: readonly string[];
 }
 
 export function mount(initial: Props): Mounted {
@@ -82,6 +84,7 @@ export function mount(initial: Props): Mounted {
           editable: props.editable,
           typingSoon: props.typingSoon,
           notePath: props.notePath,
+          earlierPaths: props.earlierPaths,
           onChange: (text: string) => changes.push(text),
           onSave: () => {
             state.saves += 1;

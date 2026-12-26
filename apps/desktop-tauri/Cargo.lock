@@ -685,6 +685,7 @@ dependencies = [
  "context-update",
  "dirs 6.0.0",
  "gethostname",
+ "libc",
  "log",
  "notify-rust",
  "objc2",

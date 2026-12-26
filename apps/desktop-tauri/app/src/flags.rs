@@ -23,8 +23,9 @@ pub struct Flags {
     /// with the copy of the app the person uses.
     pub custom_data_dir: bool,
     /// A test build that sits beside the app the person uses, and shares
-    /// nothing with it (`packaging/preview.conf.json`).
-    pub preview: bool,
+    /// nothing with it (`packaging/preview.conf.json`). Read from the app's own
+    /// identifier and private, so nothing else can say a build is one.
+    preview: bool,
     pub live: Url,
     /// A `context://` link, which is how Linux hands one over.
     pub link: Option<Url>,
@@ -35,6 +36,10 @@ pub fn packaged() -> bool {
 }
 
 impl Flags {
+    pub fn preview(&self) -> bool {
+        self.preview
+    }
+
     pub fn read(
         args: impl Iterator<Item = String>,
         env: impl Fn(&str) -> Option<String>,
@@ -81,6 +86,9 @@ impl Flags {
         })
     }
 }
+
+#[cfg(test)]
+pub const PREVIEW: &str = "lc.context.desktop.preview";
 
 #[cfg(test)]
 pub const A_FOLDER: &str = if cfg!(windows) {

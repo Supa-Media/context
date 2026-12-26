@@ -82,7 +82,18 @@ function loginsOf(fields, bot) {
   const asked = fields.logins;
   if (bot === null || asked === null || typeof asked !== "object") return null;
   const { whose, ...sent } = asked;
-  return { sent, kept: { environment: fields.environment, version: fields.version, ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts } };
+  return { sent, kept: { environment: fields.environment, version: fields.version, ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos } };
+}
+
+/**
+ * The run as it goes to a box: its environment, and words that say what is there (`botRunner/boxEnvironment.js`). Only
+ * with its logins, and only to a runner that puts it there and holds the run to its network rule. Any other runner gets
+ * the words that say those were not applied.
+ */
+function inBox(fields, machine, logins) {
+  const { box } = fields;
+  if (!box || logins === null || machine.facts?.environments !== true) return { brief: fields.brief, system: fields.system, settings: fields.settings };
+  return { brief: box.brief ?? fields.brief, system: box.system ?? fields.system, settings: box.systemPrompt ? { ...fields.settings, systemPrompt: box.systemPrompt } : fields.settings, environment: box.environment };
 }
 
 function assign(store, fields) {
@@ -128,6 +139,7 @@ function assign(store, fields) {
   const permission = fields.permission;
   // The gateway mints the id first when it mints the run's grant for it (`machines/jobRoutes.js`).
   const runId = typeof fields.runId === "string" && RUN_ID.test(fields.runId) ? fields.runId : mintRunId();
+  const words = inBox(fields, machine, logins);
   const frame = {
     type: "assign",
     runId,
@@ -138,7 +150,7 @@ function assign(store, fields) {
     folder: ask.folder,
     ...(typeof fields.repo === "string" ? { repo: fields.repo } : {}),
     permission,
-    brief: fields.brief,
+    brief: words.brief,
     doneWhen: fields.doneWhen ?? "",
     ...(typeof fields.advice === "string" ? { advice: fields.advice } : {}),
     ...(typeof fields.resumeSession === "string" ? { resumeSession: fields.resumeSession } : {}),
@@ -151,14 +163,15 @@ function assign(store, fields) {
     helpers: powers.helpers,
     computerUse: powers.computerUse,
     // Only to a runner that says it takes them: an older one refuses a field it does not know.
-    ...(machine.facts?.runSettings === true && runSettings(fields.settings) ? { settings: runSettings(fields.settings) } : {}),
+    ...(machine.facts?.runSettings === true && runSettings(words.settings) ? { settings: runSettings(words.settings) } : {}),
     // Only where `admit` said yes: a computer kept for this person's bots, whose runner says it takes them.
     ...(logins !== null ? { logins: logins.sent } : {}),
+    ...(words.environment ? { environment: words.environment } : {}),
     // Only to a runner that keeps a run to its size: any other refuses the field.
     ...(machine.facts?.sizedRuns === true ? { memoryMb: memoryOf(size) } : {}),
     // Only to a runner that says it takes bot runs (`admit` refused the others): an older one refuses the field.
     ...(!node && bot !== null && machine.facts?.botRuns === true ? { kind: "bot" } : {}),
-    ...(node ? { kind: fields.kind, ...(bot !== null ? { forBot: true } : {}), ...(typeof fields.system === "string" ? { system: fields.system } : {}) } : {}),
+    ...(node ? { kind: fields.kind, ...(bot !== null ? { forBot: true } : {}), ...(typeof words.system === "string" ? { system: words.system } : {}) } : {}),
   };
   // Never a bot's run sent as a plain job: a runner would give it a job's rules.
   if (bot !== null && !node && frame.kind !== "bot") return refused("runnerTooOld");
@@ -341,7 +354,7 @@ export async function serveMachineCall(store, op, fields) {
       case MACHINE_OPS.FOR_BOT:
         // The machines a bot's run could start on now: its owner's own, or the one named (`machines.js` `machinesForBot`).
         store.machineSockets.prune?.();
-        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight, environment: fields.environment, version: fields.version, logins: fields.logins === true }) });
+        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, onlyOwn: fields.onlyOwn === true, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight, environment: fields.environment, version: fields.version, logins: fields.logins === true }) });
       case MACHINE_OPS.RUNNERS:
         // The computers a bot's card lets it use, each with what it can do (`machineRunners.js`).
         store.machineSockets.prune?.();

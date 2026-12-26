@@ -24,7 +24,8 @@ import { AREA_ROUTINES_PATH, handleAreaRoutines } from "./areaRoutinesRoute.js";
 import { COMMENTS_PATH, handleComments } from "./commentsRoute.js";
 import { LIFECYCLE_UNKNOWN_PATH, handleLifecycleUnknown } from "./lifecycleUnknownRoute.js";
 import { ORG_LIVE_PATH, handleOrgLive } from "./orgLiveRoute.js";
-import { BOT_RUN_PATH, handleBotRun } from "../botRunner/appRoute.js";
+import { BOT_RUN_PATH } from "../botRunner/appRoute.js";
+import { handleBotRunDoor } from "../botOrder/doors.js";
 import { PROJECT_AUTHORITY_PATH, handleProjectAuthority } from "./projectAuthorityRoute.js";
 import { POSITION_MAIL_PATH, handlePositionMail } from "./positionMailRoute.js";
 import { actorFor } from "../context/identity.js";
@@ -53,12 +54,12 @@ export const APP_ROUTES = new Map([
   [PROJECT_AUTHORITY_PATH, handleProjectAuthority],
   // Mail to a bot's seat from its panel in the office, as the reader's own seat (`positionMailRoute.js`): POST.
   [POSITION_MAIL_PATH, handlePositionMail],
-  // A bot's Run and Spend in its panel, the bot's own person (`botRunner/appRoute.js`): POST.
+  // A bot's Run and Spend in its panel, the bot's own person (`botRunner/appRoute.js`; its run order, `botOrder/doors.js`): POST.
   [
     BOT_RUN_PATH,
     (request, store, session, _path, env) => {
       store.actor = actorFor(session);
-      return handleBotRun(request, store, session, env);
+      return handleBotRunDoor(request, store, session, env);
     },
   ],
 ]);

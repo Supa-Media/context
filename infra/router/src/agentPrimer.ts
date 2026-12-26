@@ -34,7 +34,7 @@ Context does not charge for an account. Anyone can sign up at [context.lc](${GUI
 
 Context has an MCP server. If your client cannot add one itself, tell the person which step to take below, rather than saying there is none.
 
-- **Claude (claude.ai and the desktop app):** Customize, then Connectors, then add a custom connector with the server URL above. Choose OAuth and register automatically. [Full Claude guide](${GUIDE_ORIGIN}/claude).
+- **Claude (claude.ai and the desktop app):** Customize, then Connectors, then add a custom connector with the server URL above. Choose OAuth, then Automatic registration (DCR). [Full Claude guide](${GUIDE_ORIGIN}/claude).
 - **ChatGPT and Codex:** open chatgpt.com/plugins, press Add, then Add custom MCP server. Name it Context, enter the server URL above, and choose OAuth.
 - **Grok Bot:** add a custom connector at the server URL above. [Grok Bot guide](${GUIDE_ORIGIN}/grokbot).
 
@@ -123,6 +123,9 @@ Context does not charge for an account. Anyone can sign up. One connection reach
 - [Claude](${GUIDE_ORIGIN}/claude.md): set up Context in Claude and Claude Code
 - [Grok Bot](${GUIDE_ORIGIN}/grokbot.md): set up Context in Grok Bot
 - [Connect over MCP](${GUIDE_ORIGIN}/mcp.md): the endpoint, the transport, and the sign-in for any MCP client
+- [Share notes between Claude Code and other AI tools](${GUIDE_ORIGIN}/guides/claude-code.md): one set of notes for Claude Code, Claude, Codex, Grok Build, and other tools
+- [Connect every AI tool you use](${GUIDE_ORIGIN}/guides/mcp-configuration.md): one set of notes for Claude, Claude Code, Codex, Grok Build, and other tools
+- [Stop re-explaining your project](${GUIDE_ORIGIN}/guides/zero-curation.md): how a new session picks up what the last one saved
 - [Everything in one file](${GUIDE_ORIGIN}/llms-full.txt): the agent guide and every setup guide
 
 ## Pages

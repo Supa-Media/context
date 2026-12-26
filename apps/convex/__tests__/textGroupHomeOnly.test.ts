@@ -61,6 +61,9 @@ async function texter(t: T, name: string, phone: string) {
   return userId;
 }
 
+/** What Tex's Worker adds with `fd.groupEmailSenders` on. */
+const ON = { emailSenders: true };
+
 async function turn(t: T, sender: string, participants: string[], extra: Record<string, unknown> = {}) {
   return await agentPost(t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender, participants, mint: true, ...extra });
 }
@@ -124,6 +127,60 @@ describe("a guest's tag in a chat with no shared workspace", () => {
     expect(answer.accessToken).toEqual(expect.any(String));
     const grant = await grantOf(w.t);
     expect(grant).toMatchObject({ workspaceId: w.pinned, texGroup: { homeOnly: true, guestPhone: GUEST } });
+  });
+
+  // 2026-12-25: a member whose iMessage sends from their Apple ID email was refused, so Tex never heard them.
+  test("somebody texting from an email nobody has confirmed is answered as a guest", async () => {
+    const w = await world();
+    const email = "ada@elsewhere.invalid";
+    const answer = await turn(w.t, email, [ADA, BO, email, LINE], ON);
+    expect(answer).toMatchObject({ status: "ready", slug: "context-lc", minted: true, handle: "", guestTagger: expect.stringMatching(/^guest-[0-9a-f]{4}$/) });
+    // Never told to text Tex on their own: a 1:1 from an email is not one Tex answers.
+    expect(answer).not.toHaveProperty("ownChatLine");
+    const grant = await grantOf(w.t);
+    expect(grant).toMatchObject({ workspaceId: w.pinned, texGroup: { homeOnly: true, guestPhone: email } });
+    expect(grant!.texGroup).not.toHaveProperty("taggerId");
+    expect(grant!.texGroup).not.toHaveProperty("ownTagToken");
+    for (const bad of ["ada", "ada@", "@example.invalid", "a b@example.invalid", "photon:x@example.invalid"]) {
+      expect(await turn(w.t, bad, [ADA, BO, bad, LINE], ON)).toMatchObject({ status: "refused" });
+    }
+  });
+
+  test("somebody texting from an email they confirmed is themselves, in any spelling", async () => {
+    const w = await world();
+    for (const email of ["ada@example.invalid", "Ada@Example.invalid"]) {
+      const answer = await turn(w.t, email, [ADA, BO, GUEST, email, LINE], ON);
+      expect(answer).toMatchObject({ status: "ready", minted: true, handle: "ada" });
+      expect(answer).not.toHaveProperty("guestTagger");
+      expect(await grantOf(w.t)).toMatchObject({ texGroup: { taggerId: w.ada } });
+    }
+  });
+
+  // The attack: signing up with somebody else's address, never confirming it, then waiting for their texts; or two
+  // accounts that both hold one. Neither says who is texting.
+  test("an email that is not confirmed, or that two accounts hold, is nobody's: its sender stays a guest", async () => {
+    const w = await world();
+    const email = "ada@example.invalid";
+    await w.t.run(async (ctx) => await ctx.db.patch(w.ada, { emailVerificationTime: undefined }));
+    expect(await turn(w.t, email, [ADA, BO, email, LINE], ON)).toMatchObject({ handle: "", guestTagger: expect.any(String) });
+    await w.t.run(async (ctx) => {
+      await ctx.db.patch(w.ada, { emailVerificationTime: 1 });
+      await ctx.db.patch(w.bo, { email, emailVerificationTime: 1 });
+    });
+    expect(await turn(w.t, email, [ADA, BO, email, LINE], ON)).toMatchObject({ handle: "", guestTagger: expect.any(String) });
+  });
+
+  // Urkel, 2026-12-25: with Tex's `fd.groupEmailSenders` off no email is matched, a member's included.
+  test("without the request saying email senders are on, an email is nobody's: a member's in a phone's turn too", async () => {
+    const w = await world();
+    const email = "bo@example.invalid";
+    // Ada texts from their number; Bo is in the chat by their confirmed email alone.
+    const off = await turn(w.t, ADA, [ADA, email, LINE]);
+    expect((off.guests as { phone: string }[]).map((guest) => guest.phone)).toEqual([email]);
+    const on = await turn(w.t, ADA, [ADA, email, LINE], ON);
+    expect(on.guests ?? []).toEqual([]);
+    // Nor is an email sender themselves.
+    expect(await turn(w.t, email, [ADA, email, LINE])).toMatchObject({ handle: "", guestTagger: expect.any(String) });
   });
 
   test("a chat whose people share a workspace but include a guest is not a shared chat: it is answered from the home", async () => {

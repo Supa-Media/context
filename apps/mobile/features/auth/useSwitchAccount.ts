@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useRouter } from "expo-router";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { forgetLocalCopies, unsentOnDevice } from "../offline/forget";
+import { forgetSavedCopies } from "../offline/forget";
 import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser } from "../observability/client";
 
@@ -11,26 +11,25 @@ import { resetObservabilityUser } from "../observability/client";
  * vault link sent to a different account, so the right person lands back on
  * it.
  *
- * Edits still waiting to sync stay on the device for the next sign-in rather
- * than being dropped by a sign-out from a screen that never showed them; with
- * nothing waiting, the local copies go, as the console's own sign-out clears
- * them.
+ * Saved copies of notes and lists always go. Work still waiting to sync stays,
+ * filed under the account that made it, and goes when that account is back
+ * (`forgetSavedCopies`).
  */
 export function useSwitchAccount(): (next: string) => void {
   const router = useRouter();
-  const { signOut } = useAuthActions();
+  // Read only when pressed: a settings card is also drawn where there is no sign-in to leave.
+  const auth = useAuthActions();
   return useCallback(
     (next: string) => {
       void (async () => {
-        const unsent = await unsentOnDevice(null);
-        if (unsent.pending + unsent.conflicted + unsent.rejected === 0) await forgetLocalCopies();
-        await signOut();
+        await forgetSavedCopies();
+        await auth.signOut();
         // Anything asked for while signing out went with it.
         forgetConsoleGrants();
         resetObservabilityUser();
         router.replace(next);
       })();
     },
-    [router, signOut],
+    [router, auth],
   );
 }

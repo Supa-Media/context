@@ -16,13 +16,13 @@ const SAYS: Record<RegistrationState | "idle" | "working", string | null> = {
 /**
  * The row as it was before alerts were sent, for everybody `mobile.message-alerts` is off for. Goes with that flag.
  */
-export function NotificationPermission() {
+export function NotificationPermission({ heading = true }: { heading?: boolean }) {
   const [state, setState] = useState<RegistrationState | "idle" | "working">("idle");
   const [settingsFailed, setSettingsFailed] = useState(false);
   if (Platform.OS !== "ios") return null;
   const system = state === "denied" || state === "registered";
   return (
-    <SettingsGroup title="Notifications">
+    <SettingsGroup title={heading ? "Notifications" : undefined}>
       <SettingsRow
         icon="bell"
         title="Notifications"

@@ -1,7 +1,7 @@
 /** What is going with a reply, over its words: the quotes added to it, and its pictures and files. Each has a way out. */
 
-import { useEffect, useReducer } from "react";
-import { Image, ScrollView, StyleSheet, View } from "react-native";
+import { useContext, useEffect, useReducer } from "react";
+import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Busy } from "../../../design/components/Busy";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
@@ -12,21 +12,25 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import { FILE_SAY, type Upload } from "../data/attachments";
 import type { Quote } from "../data/compose";
 import { useMailLook } from "./look";
+import { Pictures, PictureShow } from "./PictureShow";
 
 export function Shelf({ quotes, files, onDropQuote, onDropFile, locked }: { quotes: readonly Quote[]; files: readonly Upload[]; onDropQuote: (id: string) => void; onDropFile: (id: string) => void; locked: boolean }) {
+  const pictures = files.filter((file) => file.preview !== null).map((file) => ({ key: file.id, name: file.name, load: async () => file.file }));
   return (
-    // Handled: with the keyboard up, the first press on Try again or Remove would only put the keyboard away.
-    <ScrollView keyboardShouldPersistTaps="handled" style={FIXED.room} contentContainerStyle={FIXED.shelf} role="list" accessibilityLabel="Going with this message" testID="agent-mail-shelf">
-      {quotes.map((quote) => (
-        <Chip key={quote.id} label={quote.note === "" ? `Quote: ${quote.words}` : `${quote.note}, on: ${quote.words}`} out="Remove this quote" onOut={locked ? null : () => onDropQuote(quote.id)} testID="agent-mail-quote">
-          {quote.note === "" ? null : <Line words={quote.note} />}
-          <Line words={`“${quote.words.replace(/\s+/g, " ")}”`} quiet={quote.note !== ""} />
-        </Chip>
-      ))}
-      {files.map((file) => (
-        <FileChip key={file.id} file={file} onOut={locked ? null : () => onDropFile(file.id)} />
-      ))}
-    </ScrollView>
+    <PictureShow pictures={pictures}>
+      {/* Handled: with the keyboard up, the first press on Try again or Remove would only put the keyboard away. */}
+      <ScrollView keyboardShouldPersistTaps="handled" style={FIXED.room} contentContainerStyle={FIXED.shelf} role="list" accessibilityLabel="Going with this message" testID="agent-mail-shelf">
+        {quotes.map((quote) => (
+          <Chip key={quote.id} label={quote.note === "" ? `Quote: ${quote.words}` : `${quote.note}, on: ${quote.words}`} out="Remove this quote" onOut={locked ? null : () => onDropQuote(quote.id)} testID="agent-mail-quote">
+            {quote.note === "" ? null : <Line words={quote.note} />}
+            <Line words={`“${quote.words.replace(/\s+/g, " ")}”`} quiet={quote.note !== ""} />
+          </Chip>
+        ))}
+        {files.map((file) => (
+          <FileChip key={file.id} file={file} onOut={locked ? null : () => onDropFile(file.id)} />
+        ))}
+      </ScrollView>
+    </PictureShow>
   );
 }
 
@@ -35,10 +39,11 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
   useEffect(() => file.onChange(drawn), [file]);
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const { open } = useContext(Pictures);
   const { state } = file;
   const how = state.is === "sending" ? "Uploading" : state.is === "failed" ? state.problem : null;
   return (
-    <Chip label={[file.name, how].filter(Boolean).join(", ")} out={`Remove ${file.name}`} onOut={onOut} testID="agent-mail-attached" lead={file.preview !== null ? <Image source={{ uri: file.preview }} resizeMode="cover" accessibilityIgnoresInvertColors style={FIXED.thumb} /> : <View style={FIXED.mark}><Icon name="file" size={16} /></View>}>
+    <Chip label={[file.name, how].filter(Boolean).join(", ")} out={`Remove ${file.name}`} onOut={onOut} testID="agent-mail-attached" lead={file.preview !== null ? <Pressable onPress={() => open(file.id)} role="button" accessibilityLabel={`${file.name}, open full size`} aria-haspopup="dialog" hitSlop={space.x1} testID="agent-mail-attached-open"><Image source={{ uri: file.preview }} resizeMode="contain" accessibilityIgnoresInvertColors style={FIXED.thumb} /></Pressable> : <View style={FIXED.mark}><Icon name="file" size={16} /></View>}>
       <Line words={file.name} />
       {state.is === "sending" ? (
         <View style={FIXED.how} role="status">

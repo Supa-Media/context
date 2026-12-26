@@ -30,7 +30,7 @@ import { orientSurvey } from "./orientSurvey.js";
 import { settledGrep } from "./grepHere.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
-import { accessCall, accessOfPush } from "./serveAccess.js";
+import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
 import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
@@ -43,6 +43,7 @@ import { withOpen } from "./sessionOpen.js";
 import { treeRows } from "./treeRows.js";
 import { absentHere, plainUnderHomes, texHomeOwner } from "./lookupMiss.js";
 import { namesTaken } from "./namesTaken.js";
+import { isSearchSplitOp, serveSearchSplit } from "./serveSearchSplit.js";
 import { SearchAskRefused } from "./searchIndex.js";
 import { MeaningAskRefused } from "./meaningIndex.js";
 import { OpensRefused } from "./opens.js";
@@ -50,7 +51,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { pathLookup } from "./metricsLookup.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { serveBotCheck, withArrival } from "./serveBotCheck.js";
+import { serveBotCheck, withArrival, serveBotsTold } from "./serveBotCheck.js";
 import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 import { positionHistory } from "./positionMail.js";
@@ -248,7 +249,7 @@ function answerFacts(store, fields) {
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.
   const folderSees = (path) => judge.parsed !== null && folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
-  if ((fields.ask === "jobs" || fields.ask === "forwarding") && judge.parsed === null) return { served: false };
+  if ((fields.ask === "jobs" || fields.ask === "forwarding" || fields.ask === "botCard") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   return store.facts[fields.ask](fields, sees, folderSees);
@@ -381,6 +382,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
     }
+    if (op === "ws.bots.told") return Response.json(serveBotsTold(store, rows.home() === HOMES.OBJECT, fields));
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
       if (store.areaRoutines?.bots === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -471,6 +473,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const bugs = store.bugRoutes;
       return Response.json(op === "ws.bugs.route" ? bugs.plan(fields) : op === "ws.bugs.failed" ? bugs.failed(fields) : bugs.holder(fields));
     }
+    // The search split's outbox, resync listing, read-back and access judge (SUPA-461, `serveSearchSplit.js`).
+    if (isSearchSplitOp(op)) return await serveSearchSplit(store, op, fields, rows, { settledAnswer, judge: () => judgeFor(rows, fields, store.members ?? null, store.access ?? null) });
     switch (op) {
       case "ws.read": {
         const behind = await waitForMarks(store.marks ?? null);
@@ -513,8 +517,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         ];
         const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
-          const kept = Array.isArray(fields.rows) && fields.rows.length > 0 ? rows.put(fields.rows).kept : 0;
-          const removed = Array.isArray(fields.removed) && fields.removed.length > 0 ? rows.remove(fields.removed, fields.at).removed : 0;
+          const { kept, removed, before } = keepPushRows(store, fields);
           const rules = {};
           // Rules at or below a version this object minted were rendered before its own access write reached the control
           // plane: never taken, or a late push would undo that write (`accessWrite.js`).
@@ -522,7 +525,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           for (const [audience, held] of Object.entries(fields.rules ?? {})) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
-          const access = accessOfPush(store, fields, rules);
+          const access = accessOfPush(store, fields, rules, before);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });

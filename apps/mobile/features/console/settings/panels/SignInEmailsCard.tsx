@@ -4,6 +4,8 @@ import { api } from "@context/convex/_generated/api";
 import { TextField } from "../../../design/components/Input";
 import { CodeBoxes, OTP_LENGTH } from "../../../auth/CodeBoxes";
 import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsRow } from "../rows/SettingsRow";
+import { useSwitchAccount } from "../../../auth/useSwitchAccount";
+import { joinedMover } from "../../../offline/moveFiled";
 import { confirmError, startError } from "./signInEmails";
 
 /**
@@ -19,6 +21,8 @@ export function SignInEmailsCard() {
   const confirmAdd = useAction(api.functions.signInEmails.confirmAddEmail);
   const remove = useMutation(api.functions.signInEmails.removeEmail);
   const setMail = useMutation(api.functions.signInEmails.setMailEmail);
+
+  const switchAccount = useSwitchAccount();
 
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -54,7 +58,13 @@ export function SignInEmailsCard() {
   const confirm = (value = code) =>
     run(async () => {
       if (value.length !== OTP_LENGTH) return;
+      const move = joinedMover();
       const result = await confirmAdd({ code: value });
+      if (result.status === "moved") {
+        // This account is closed into the one that had the address, so they sign in to that one.
+        await move(result.account);
+        return switchAccount("/login");
+      }
       setError(confirmError(result.status));
       if (result.status === "added") reset();
       else setCode("");

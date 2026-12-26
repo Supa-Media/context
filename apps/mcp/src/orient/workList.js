@@ -221,7 +221,7 @@ export function withTaskBlock(task, blocks) {
   return { ...task, disposition: "waiting", state: "blocked", blocker };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined }) {
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined, onLastPage = undefined }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
@@ -261,5 +261,6 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
     page.length = Math.floor(page.length / 2);
     result = render();
   }
+  if (start + page.length >= tasks.length) await onLastPage?.();
   return toolText(result);
 }

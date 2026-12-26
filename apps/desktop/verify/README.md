@@ -27,6 +27,7 @@ Add `--only bridge,restart` for some of the checks, `--runs 0` to skip timing,
 | `connect` | A machine connects to a stand-in gateway, sends the meeting it had queued, in order and signed, keeps its credential to itself, and does not mistake a hotel's Wi-Fi page for the gateway |
 | `offline` | The copied console opens with no network, and a first launch without one says so |
 | `offlineMeeting` | With `--sound`: records while the gateway takes no audio. The page hears that audio waits, the ending waits for the words, and both arrive in order. `linux-desk.sh` gives a Linux machine the tone, the screen and the keyring this needs |
+| `messages` | With `--messages`, on a signed app on a cloud Mac: as installed and connected to a stand-in gateway, Messages stays off with its setting on, no line to the gateway opens for it, and it opens nothing in the Messages folder, by what `eslogger` saw. With `--reads`, on Context Preview, the same look has to see it there when it runs as installed |
 | `upgrade` | On Linux, an installed copy takes over the Electron app's unsent meeting and the page's localStorage. On a Mac both apps must be signed, so the signing workflow's `move-from-old.sh` asks instead |
 
 `--only none --runs 5` times it and checks nothing. To compare two apps, add

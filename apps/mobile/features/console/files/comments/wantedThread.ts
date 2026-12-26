@@ -1,7 +1,7 @@
 /**
  * A comment thread asked for from outside the note: Agent Mail's "Open in note" opens the note with that thread
  * active (projects/doc-collaboration, part 1). The editor takes it once the note it names is the one it holds and the
- * thread is in its text (`LiveEditor.web.tsx`). One at a time; a newer ask replaces an older one.
+ * thread is in its text (`LiveEditor.web.tsx`); the iPhone's takes it at once and waits for the text itself. One at a time; a newer ask replaces an older one.
  */
 
 import { useSyncExternalStore } from "react";

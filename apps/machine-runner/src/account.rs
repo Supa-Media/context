@@ -59,20 +59,18 @@ pub fn named(name: &str) -> Result<Option<Account>> {
 }
 
 /// Leaves root for good: this process is `a` from here on, with `a`'s groups and none of root's.
-pub fn become_account(a: &Account) -> Result<()> {
+///
+/// `boxes` is true only for a server's worker, which starts no run outside a box: podman without root gives a box its
+/// own accounts through `newuidmap`, a small root program that a process with no new rights can't use. An account with
+/// a way to root is still refused (`reaches_root`), and nothing inside a box can gain rights.
+pub fn become_account(a: &Account, boxes: bool) -> Result<()> {
     if a.uid == 0 {
         bail!("the runner never runs as root");
     }
     let name = CString::new(a.name.as_str())?;
-    // Nothing this process starts can gain rights again, by sudo or any other program that runs as its owner. Set here
-    // and not on the service: `sudo` won't even answer `reaches_root` in a process that has it.
-    // SAFETY: a plain call on this process only.
-    #[cfg(target_os = "linux")]
-    if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
-        bail!(
-            "could not give up gaining rights: {}",
-            std::io::Error::last_os_error()
-        );
+    // Set here and not on the service: `sudo` won't even answer `reaches_root` in a process that has it.
+    if !boxes {
+        no_new_rights()?;
     }
     // SAFETY: plain calls with values from the account database; each result is checked, and so is the outcome.
     unsafe {
@@ -108,6 +106,16 @@ pub fn seal_process() {
         #[cfg(target_os = "macos")]
         libc::ptrace(libc::PT_DENY_ATTACH, 0, std::ptr::null_mut(), 0);
     }
+}
+
+/// Nothing this process starts can gain rights again, by sudo or any other program that runs as its owner.
+fn no_new_rights() -> Result<()> {
+    #[cfg(target_os = "linux")]
+    // SAFETY: a plain call on this process only.
+    if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
+        bail!("could not give up new rights");
+    }
+    Ok(())
 }
 
 /// Groups whose members can read any file, usually by asking a root service.
@@ -397,9 +405,22 @@ mod tests {
     fn accounts_are_read_and_an_unknown_or_odd_name_is_not_one() {
         let root = named("root").unwrap().unwrap();
         assert_eq!((root.uid, root.name.as_str()), (0, "root"));
-        assert!(become_account(&root).is_err(), "never root");
+        assert!(become_account(&root, false).is_err(), "never root");
         assert_eq!(named("nobody-of-that-name").unwrap(), None);
         assert!(named("a\nb").is_err() && named("-x").is_err());
+    }
+
+    // Threat: "something the runner starts becomes root".
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_that_gives_up_new_rights_has_none() {
+        // The kernel keeps it for each thread, so this one alone gives them up.
+        let said = std::thread::spawn(|| {
+            let status = || std::fs::read_to_string("/proc/thread-self/status").unwrap();
+            no_new_rights().unwrap();
+            status().contains("NoNewPrivs:\t1")
+        });
+        assert!(said.join().unwrap());
     }
 
     // Threat: "a check that failed is read as a safe answer". Only sudo's own two plain answers are.
