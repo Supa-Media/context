@@ -37,7 +37,12 @@ pub struct CodexPlan<'a> {
     pub model: Option<&'a str>,
     /// The run is on its environment's login (`logins.rs`), so the person's own `config.toml` is left out.
     pub brought: bool,
+    /// The run is in a box (`boxes.rs`), which is the wall. Codex's own needs rights no box is given.
+    pub boxed: bool,
 }
+
+/// The names, never the values, of what a box's own way out is told by (`logins.rs`).
+const WAY_OUT: &[&str] = &["HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE"];
 
 /// Codex's complaint that the thread it was asked to resume is not on this computer. It is a plain line on stderr;
 /// every line that carries somebody's words is JSON.
@@ -55,6 +60,7 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
     a.extend(["--json".into(), "--skip-git-repo-check".into()]);
     if p.brought {
         a.push(crate::logins::CODEXS_ARG.into());
+        a.extend(crate::logins::CODEXS_OFF.iter().map(|w| w.to_string()));
     }
     if let Some(model) = p.model {
         a.extend(["--model".into(), model.into()]);
@@ -64,7 +70,9 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
     }
     // Codex's own sandbox always: read-only for a read run, else the run's
     // folder, with the network only when the run may use it.
-    let sandbox = if p.read_only {
+    let sandbox = if p.boxed {
+        "danger-full-access"
+    } else if p.read_only {
         "read-only"
     } else {
         "workspace-write"
@@ -87,7 +95,21 @@ pub fn args(p: &CodexPlan) -> Vec<String> {
         format!("mcp_servers.context.command={exe}"),
         "-c".into(),
         format!("mcp_servers.context.args=[\"mcp-proxy\", \"--grant-file\", {grant}, \"--endpoint\", {endpoint}]"),
+        // Nobody is there to say yes to a call, and `codex exec` cancels one that may write (seen on 0.180). What the
+        // run may do in Context is its grant's to say.
+        "-c".into(),
+        "mcp_servers.context.default_tools_approval_mode=\"approve\"".into(),
     ]);
+    if p.boxed {
+        // Codex starts such a server with a few settings of its own choosing. In a box the way out is one it must be told.
+        a.extend([
+            "-c".into(),
+            format!(
+                "mcp_servers.context.env_vars={}",
+                serde_json::json!(WAY_OUT)
+            ),
+        ]);
+    }
     a.push(if p.prompt_on_stdin {
         "-".into()
     } else {
@@ -313,6 +335,7 @@ mod tests {
             prompt_on_stdin: false,
             model: None,
             brought: false,
+            boxed: false,
         };
         let a = args(&p);
         let joined = a.join(" ");
@@ -326,10 +349,19 @@ mod tests {
             ..p
         });
         assert_eq!(&r[..3], &["exec", "resume", "t1"]);
+        for turn in [&a, &r] {
+            assert!(turn.contains(
+                &"mcp_servers.context.default_tools_approval_mode=\"approve\"".to_string()
+            ));
+        }
         assert!(!r.join(" ").contains("--cd"));
         // `codex exec resume` refuses `--sandbox`, and without the setting it would take the person's own default.
         assert!(!r.join(" ").contains("--sandbox"));
         assert!(r.contains(&"sandbox_mode=\"workspace-write\"".to_string()));
+        // On the environment's login the person's own settings could send the run round the forwarder.
+        assert!(!a.contains(&crate::logins::CODEXS_ARG.to_string()));
+        let brought = args(&CodexPlan { brought: true, ..p });
+        assert!(brought.contains(&crate::logins::CODEXS_ARG.to_string()));
         let words = args(&CodexPlan {
             prompt_on_stdin: true,
             ..p

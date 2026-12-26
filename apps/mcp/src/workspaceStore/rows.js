@@ -72,6 +72,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS ws_rows_live_files ON ws_rows (path, gone, kind) WHERE gone = 0 AND kind = 'file'`,
   `CREATE INDEX IF NOT EXISTS ws_rows_abouts ON ws_rows (path, gone, kind) WHERE gone = 0 AND kind = 'file' AND ${IS_ABOUT}`,
   `CREATE INDEX IF NOT EXISTS ws_rows_live_files_at ON ws_rows (at) WHERE gone = 0 AND kind = 'file'`,
+  // The live files in id order, so the search split's resync listing (`searchAuthorize.js` `readSearchRows`) walks
+  // only live files and stops at its page limit, instead of walking every row by id (SUPA-461).
+  `CREATE INDEX IF NOT EXISTS ws_rows_live_files_id ON ws_rows (id) WHERE gone = 0 AND kind = 'file'`,
   `CREATE TABLE IF NOT EXISTS ws_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ws_stage (epoch TEXT NOT NULL, id TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (epoch, id))`,
 ];

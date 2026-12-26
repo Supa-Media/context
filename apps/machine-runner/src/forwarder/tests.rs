@@ -82,7 +82,7 @@ fn key() -> SigningKey {
     SigningKey::from_bytes(&[7; 32])
 }
 
-fn spec(url: &str) -> Spec {
+pub(super) fn spec(url: &str) -> Spec {
     Spec {
         machine_id: "m_test".into(),
         machine_grant: "cmg_made-up".into(),
@@ -91,6 +91,7 @@ fn spec(url: &str) -> Spec {
         run_token: "made-up-run-grant".into(),
         url: url.into(),
         hosts: vec![HOST.into(), "api.other.example".into()],
+        only: None,
         ends_at_ms: now_ms() + 60_000,
         server: false,
         sign: Arc::new(|text| key().sign(text).to_bytes()),
@@ -124,7 +125,7 @@ async fn raw(o: &Opened, text: String) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn connect(o: &Opened, to: &str) -> String {
+pub(super) fn connect(o: &Opened, to: &str) -> String {
     let word = STANDARD.encode(format!("{USER}:{}", o.password));
     format!("CONNECT {to} HTTP/1.1\r\nHost: {to}\r\nProxy-Authorization: Basic {word}\r\n\r\n")
 }
@@ -388,6 +389,25 @@ async fn it_ends_by_itself_at_the_runs_end_time() {
         .is_err());
 }
 
+// Threat: "a computer slept through the run's end, and its timers haven't caught up".
+#[tokio::test]
+async fn a_request_after_the_end_time_is_refused_whatever_the_timer_says() {
+    let fake = fake(USED).await;
+    let (mut shared, ca_pem) = ready(spec(&fake.url)).unwrap();
+    shared.spec.ends_at_ms = now_ms();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let o = Opened {
+        port: listener.local_addr().unwrap().port(),
+        password: shared.password.clone(),
+        ca_pem,
+    };
+    let task = tokio::spawn(accept(listener, Arc::new(shared)));
+    let r = client(&o).get(format!("https://{HOST}/")).send().await;
+    assert_eq!(r.unwrap().status(), 403);
+    assert!(fake.seen.lock().unwrap().is_empty());
+    task.abort();
+}
+
 // Threat: "the run asks for one website and names another inside, to have a login sent there".
 #[tokio::test]
 async fn a_request_naming_another_website_inside_is_refused() {
@@ -463,6 +483,68 @@ async fn this_computer_is_not_reached_through_it() {
     }
     assert!(this_computer("169.254.169.254".parse().unwrap()));
     assert!(!this_computer("192.0.2.1".parse().unwrap()));
+}
+
+// Threat: "the run reaches a port of this computer's by the address it has on its network".
+#[tokio::test]
+async fn this_computer_is_not_reached_by_its_network_address() {
+    let Some(ip) = my_address() else { return };
+    let service = TcpListener::bind((ip, 0)).await.unwrap();
+    let port = service.local_addr().unwrap().port();
+    let fake = fake(USED).await;
+    for server in [false, true] {
+        let mut s = spec(&fake.url);
+        s.server = server;
+        let f = open(s).await.unwrap();
+        let answer = raw(f.opened(), connect(f.opened(), &format!("{ip}:{port}"))).await;
+        assert!(answer.starts_with("HTTP/1.1 502"), "{ip}: {answer}");
+    }
+}
+
+// Threat: "a bot sends what it read to a website its environment does not name".
+#[tokio::test]
+async fn a_network_rule_lets_only_its_websites_through() {
+    let rule = |only: Option<&[&str]>| {
+        let mut s = spec("https://mcp.context.example/machines/out");
+        s.only = only.map(|names| names.iter().map(|n| n.to_string()).collect());
+        s
+    };
+    let some = rule(Some(&["registry.example", "*.packages.example"]));
+    for (host, port, lets) in [
+        ("registry.example", 443, true),
+        ("a.packages.example", 443, true),
+        ("a.b.packages.example", 443, true),
+        ("mcp.context.example", 443, true),
+        ("registry.example", 80, false),
+        ("registry.example", 22, false),
+        ("mcp.context.example", 80, false),
+        ("packages.example", 443, false),
+        (".packages.example", 443, false),
+        ("evilpackages.example", 443, false),
+        ("a.registry.example", 443, false),
+        ("registry.example.evil.example", 443, false),
+        ("1.1.1.1", 443, false),
+    ] {
+        assert_eq!(let_through(host, port, &some), lets, "{host}:{port}");
+        assert!(let_through(host, port, &rule(None)));
+        let home = host == "mcp.context.example" && port == 443;
+        assert_eq!(let_through(host, port, &rule(Some(&[]))), home, "{host}");
+    }
+
+    // Tried: the website is there, and only the rule is in the way.
+    let website = TcpListener::bind((my_address().unwrap_or([127, 0, 0, 1].into()), 0))
+        .await
+        .unwrap();
+    let to = website.local_addr().unwrap().to_string();
+    let fake = fake(USED).await;
+    let mut s = spec(&fake.url);
+    s.only = Some(vec!["registry.example".into()]);
+    let f = open(s).await.unwrap();
+    let answer = raw(f.opened(), connect(f.opened(), &to)).await;
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+    // Its logins' websites are its own, whatever the rule says.
+    let answer = raw(f.opened(), connect(f.opened(), &format!("{HOST}:443"))).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 }
 
 // Threat: "a box on a server reaches another box, or the provider's own machines, through the forwarder".
@@ -551,18 +633,26 @@ fn my_address() -> Option<IpAddr> {
 
 #[tokio::test]
 async fn any_other_website_passes_through_unopened() {
-    let Some(ip) = my_address() else { return };
-    let website = TcpListener::bind((ip, 0)).await.unwrap();
-    let to = website.local_addr().unwrap().to_string();
     let fake = fake(USED).await;
     let f = open(spec(&fake.url)).await.unwrap();
-    let mut s = TcpStream::connect(("127.0.0.1", f.opened().port))
+    // Every website a test can have is on this computer, which is refused: so it is found, asked and turned back here,
+    // and what one that isn't gets is tried by itself below.
+    let Some(ip) = my_address() else { return };
+    let website = TcpListener::bind((ip, 0)).await.unwrap();
+    let to = website.local_addr().unwrap();
+    let answer = raw(f.opened(), connect(f.opened(), &to.to_string())).await;
+    assert!(answer.starts_with("HTTP/1.1 502"), "{answer}");
+    let (mut turned_back, _) = website.accept().await.unwrap();
+    assert_eq!(turned_back.read(&mut [0u8; 10]).await.unwrap(), 0);
+
+    let near = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let mut s = TcpStream::connect(near.local_addr().unwrap())
         .await
         .unwrap();
-    s.write_all(connect(f.opened(), &to).as_bytes())
-        .await
-        .unwrap();
+    let (stream, _) = near.accept().await.unwrap();
+    let out = TcpStream::connect(to).await.unwrap();
     let (mut there, _) = website.accept().await.unwrap();
+    let going = tokio::spawn(through(stream, out));
     let head = read_head(&mut s).await.unwrap();
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     s.write_all(b"not opened").await.unwrap();
@@ -570,10 +660,13 @@ async fn any_other_website_passes_through_unopened() {
     there.read_exact(&mut got).await.unwrap();
     assert_eq!(&got, b"not opened");
     // And goes with the run, like everything else.
-    drop(f);
+    going.abort();
     let cut = tokio::time::timeout(Duration::from_secs(5), there.read(&mut got)).await;
     assert!(matches!(cut, Ok(Ok(0) | Err(_))));
     assert!(fake.seen.lock().unwrap().is_empty());
 }
 
 mod real;
+
+#[cfg(target_os = "linux")]
+mod boxes;

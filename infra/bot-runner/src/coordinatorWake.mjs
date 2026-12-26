@@ -3,8 +3,8 @@
  * it can be tested without a process. Pure; it runs in the box only.
  */
 
-/** A turn is cut off here: a coordinator that works longer isn't free to answer. It was 90 seconds on the small model. */
-export const TURN_MS = 180_000;
+/** A turn is cut off here: a coordinator that works longer than this isn't free to answer (the brief, step 1). */
+export const TURN_MS = 90_000;
 /** The turn after one that was cut off with a person still waiting: it only answers them. */
 export const PERSON_TURN_MS = 240_000;
 /** Past this much context the next wake starts a new session, seeded with the last recaps. */

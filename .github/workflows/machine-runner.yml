@@ -79,6 +79,29 @@ jobs:
           CONTEXT_TEST_CODEX: ${{ runner.temp }}/claude/node_modules/.bin/codex
         run: cargo test
 
+      # Real boxes, as an ordinary account with no sign-in, started by a system service as they are on a server
+      # (src/forwarder/tests/boxes.rs). The image is the one a server builds.
+      - name: A server's boxes keep a run in
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q podman uidmap catatonit passt dbus-user-session
+          sudo loginctl enable-linger "$USER"
+          # Amazon's registry sometimes refuses GitHub's machines (as in deploy-mcp.yml); the same image is at Google's.
+          list="$RUNNER_TEMP/box-list"
+          cp box/Containerfile "$list"
+          if ! podman pull --quiet public.ecr.aws/docker/library/node:24-trixie-slim; then
+            echo "::warning::Amazon's registry did not answer; building from Google's copy"
+            sed -i 's#^FROM public.ecr.aws/docker/library/#FROM mirror.gcr.io/library/#' "$list"
+            grep -q '^FROM mirror.gcr.io/library/' "$list"
+          fi
+          podman build --quiet --tag localhost/context-box:now --file "$list" "$(mktemp -d)"
+          cargo test --bins --no-run
+          test="$(cargo test --bins --no-run --message-format=json | jq -r 'select(.profile.test == true and .executable != null) | .executable')"
+          sudo systemd-run --wait --pipe --quiet --collect --uid="$USER" --working-directory="$PWD" \
+            --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=XDG_RUNTIME_DIR="/run/user/$(id -u)" \
+            --setenv=CONTEXT_TEST_BOXES=1 --setenv=CONTEXT_TEST_BOX_LIMITS=1 \
+            "$test" forwarder::tests::boxes --nocapture --test-threads=1
+
       # The system service with two real accounts, installed the way a person installs it (tests/real/system.rs).
       - name: A bot can't reach the computer's key
         # GitHub's Linux machine leaves /opt open to every account, which the install refuses.

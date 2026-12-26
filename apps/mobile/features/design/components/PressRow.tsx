@@ -58,7 +58,7 @@ export function PressRow({
   delayLongPress?: number;
   selected?: boolean;
   accessibilityLabel: string;
-  role?: "button" | "tab" | "link" | "checkbox";
+  role?: "button" | "tab" | "link" | "checkbox" | "radio" | "menuitem";
   /**
    * `StyleProp`, not a bare `ViewStyle`, so a caller can layer an accent over
    * the sizing style a mode picked. The three below stay bare objects: they are
@@ -156,14 +156,14 @@ export function PressRow({
       {...(ariaCurrent === true ? { "aria-current": "page" as const } : {})}
       {...(ariaChecked === undefined
         ? {}
-        : ({ role: role === "checkbox" ? role : "menuitemradio", "aria-checked": ariaChecked } as unknown as {
+        : ({ role: role === "checkbox" || role === "radio" ? role : "menuitemradio", "aria-checked": ariaChecked } as unknown as {
             role: undefined;
           }))}
       {...(ariaHasPopup === undefined
         ? {}
         : ({ "aria-haspopup": ariaHasPopup } as unknown as { "aria-haspopup": string }))}
-      // A box to tick takes Space; react-native-web presses only a button with it.
-      {...(role !== "checkbox"
+      // A box to tick, or one of a list to choose, takes Space; react-native-web presses only a button with it.
+      {...(role !== "checkbox" && role !== "radio"
         ? {}
         : ({
             onKeyDownCapture: (event: { key: string; repeat?: boolean; preventDefault: () => void; currentTarget: { click(): void } }) => {

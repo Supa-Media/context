@@ -335,6 +335,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
   if (params?.name === "tex_ledger") return (await import("./texLedger.js")).texLedgerAction(store, params.arguments, session);
   if (params?.name === "tex_lab_ledger") return (await import("./texLabLedger.js")).texLabLedgerAction(params.arguments, session, door);
+  if (params?.name === "tex_group_read") return (await import("./texGroupRead.js")).texGroupReadAction(params.arguments, session, door);
   if (params?.name === "tex_lab_counts") return (await import("./texLabCounts.js")).texLabCountsAction(params.arguments, session, door);
   if (params?.name === "tex_connectors") return (await import("./texConnectors.js")).texConnectors(store, params.arguments, session);
   if (params?.name === "tex_chat_home") return (await import("./texChatHome.js")).texChatHome(params.arguments, store, { callTool: callToolForSession });
@@ -744,7 +745,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
   const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
-    : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
+    : params?.name === "orient" ? { ...options, noticeFlags: session, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
   if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);

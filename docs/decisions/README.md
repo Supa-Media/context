@@ -264,6 +264,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
 - [A bot's check-in looks each thing up once](./gateway-protocol/check-in-reads-once.md)
+- [A handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
 
 ## [Markdown forms](./forms.md)
 
@@ -463,11 +464,14 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)
 - [Every check-in lists the bot's unfinished projects](./app-and-console/bot-presence.md#every-check-in-lists-the-bots-unfinished-projects-seyi-2026-12-09) (2026-12-09)
 - [A bot can run on Cloudflare, and its keys are opened only for one run](./app-and-console/bot-runner.md) (2026-12-11)
+- [A card chooses which helper classes a bot may use](./app-and-console/helper-models.md) (2026-12-25)
 - [One file reaches a bot's box, so it can run on another host](./app-and-console/bot-box-hosts.md) (2026-12-25)
 - [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Bots share their environment's model sign-ins](./app-and-console/bot-runner.md#bots-share-their-environments-model-sign-ins-supa-300-2026-12-23) (2026-12-23)
+- [Each run's tokens are logged by sign-in and kept two weeks](./app-and-console/bot-run-usage.md) (SUPA-458, 2026-12-25)
 - [A run whose sign-in could not be renewed tries again soon](./app-and-console/bot-sign-in-retry.md) (2026-12-24)
 - [A bot has as many backups as there are accounts](./app-and-console/bot-backup-accounts.md) (2026-12-23)
+- [A person ranks a bot's backups in its Setup](./app-and-console/bot-run-order.md) (2026-12-24)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
 - [The door between Context and Tex for a bot](./app-and-console/bot-door.md) (2026-12-24)
@@ -478,6 +482,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
+- [On a server, every run is in a box of its own](./app-and-console/server-boxes.md) (2026-12-25)
+- [An environment's logins on its person's own computer](./app-and-console/computer-logins.md) (2026-12-25)
 - [A run uses a login its computer never holds](./app-and-console/login-forwarder.md) (2026-12-25)
 - [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
 - [Runners say what they can do, and threads go where they fit](./app-and-console/runners.md) (2026-12-24)
@@ -502,6 +508,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
 - [Each unfinished feature has its own flag, and every flag expires](./app-and-console/feature-flags.md#each-unfinished-feature-has-its-own-flag-and-every-flag-expires-2026-11-08) (2026-11-08)
 - [Vault key use is launched, and the old switches are gone](./app-and-console/feature-flags.md#vault-key-use-is-launched-and-the-old-switches-are-gone-2026-11-08) (2026-11-08)
+- [An AI connection staff allowed can set a flag](./app-and-console/feature-flags.md#an-ai-connection-staff-allowed-can-set-a-flag-2026-12-25) (2026-12-25)
 - [The phone's account sheet is its own sheet, not the file menu](./app-and-console/native-app-shell.md#the-phones-account-sheet-is-its-own-sheet-not-the-file-menu-2026-11-06)
 - The note count is measured, stamped, and allowed to be a floor
 - One runtime version, pinned, and native deps gated behind it
@@ -701,6 +708,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
   were one build
 - A resumed meeting is a new part spliced into the note it already has
 - A homepage visitor can record a two-minute demo meeting, into their tab
+- The Tauri desktop app records meetings in Rust ([native-recorder](./meetings/native-recorder.md))
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer
@@ -784,6 +792,13 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The band's other two payers, and the shell half finally wired
 - The band moves into the bar
 - The desktop app never shows the phone layout
+- The Rust shell
+- The Rust app keeps the offline copy in a file of its own
+- How the Rust app starts fast
+- What the Rust app holds in memory
+- The meeting queue in Rust, and where it differs from Electron's
+- The runner stays its own program
+- Releasing the Rust app, and the way back to Electron
 - The Mac app draws the console in WebKit
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)

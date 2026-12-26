@@ -157,8 +157,9 @@ pub fn service_path(home: &Path, exe: &Path, tools: Option<&Path>, found: &[Path
 }
 
 /// The unit of the system service (`guard.rs`). root starts it; it runs nothing of its own as root.
-pub fn guard_unit(exe: &Path, person: &str) -> Result<String> {
+pub fn guard_unit(exe: &Path, person: &str, server: bool) -> Result<String> {
     check_guard(exe, person)?;
+    let flag = if server { " --server" } else { "" };
     Ok(format!(
         r#"[Unit]
 Description=Context machine runner
@@ -166,7 +167,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-ExecStart={exe} guard --for {person}
+ExecStart={exe} guard --for {person}{flag}
 Restart=always
 RestartSec=5
 
@@ -178,11 +179,16 @@ WantedBy=multi-user.target
 }
 
 /// The same on a Mac: a LaunchDaemon.
-pub fn guard_plist(exe: &Path, person: &str) -> Result<String> {
+pub fn guard_plist(exe: &Path, person: &str, server: bool) -> Result<String> {
     check_guard(exe, person)?;
+    let exe = exe.to_string_lossy();
+    let mut command = vec![&*exe, "guard", "--for", person];
+    if server {
+        command.push("--server");
+    }
     Ok(plist(
         SYSTEM_LABEL,
-        &[&exe.to_string_lossy(), "guard", "--for", person],
+        &command,
         "/var/log/context-machine.log",
     ))
 }
@@ -206,6 +212,7 @@ fn has_control(s: &str) -> bool {
 pub fn start_system(body: &str) -> Result<()> {
     let path = system_unit_path();
     write_file(&path, body)?;
+    readable_by_all(&path)?;
     let at = path.to_string_lossy();
     if platform() == Some(Platform::Mac) {
         // Not loaded the first time.
@@ -236,6 +243,42 @@ pub fn stop_system() -> Result<()> {
 
 pub fn system_installed() -> bool {
     platform().is_some() && system_unit_path().exists()
+}
+
+/// Whether the service on this computer now says it is a server for bots. An error when its file can't be read.
+pub fn system_is_server() -> Result<bool> {
+    match std::fs::read_to_string(system_unit_path()) {
+        Ok(body) => Ok(says_server(&body)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("read {}", system_unit_path().display())),
+    }
+}
+
+/// Whose account the runs work in, by the service on this computer now.
+pub fn system_person() -> Option<String> {
+    says_person(&std::fs::read_to_string(system_unit_path()).ok()?)
+}
+
+fn says_person(body: &str) -> Option<String> {
+    let mut lines = body.lines().map(str::trim);
+    let name = match lines.clone().find(|l| l.starts_with("ExecStart=")) {
+        Some(command) => command.split_once(" guard --for ")?.1.split(' ').next()?,
+        None => {
+            lines.find(|l| *l == "<string>--for</string>")?;
+            lines
+                .next()?
+                .strip_prefix("<string>")?
+                .strip_suffix("</string>")?
+        }
+    };
+    is_user_name(name).then(|| name.to_string())
+}
+
+fn says_server(body: &str) -> bool {
+    body.lines().map(str::trim).any(|l| {
+        l == "<string>--server</string>"
+            || (l.starts_with("ExecStart=") && l.ends_with(" --server"))
+    })
 }
 
 fn system_target() -> String {
@@ -396,6 +439,17 @@ fn write_file(path: &Path, body: &str) -> Result<()> {
         fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     }
     fs::write(path, body).with_context(|| format!("write {}", path.display()))
+}
+
+/// Whatever this shell's umask is. The Context app reads the system service's file to know that it is here.
+fn readable_by_all(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o644))
+            .with_context(|| format!("set who can read {}", path.display()))?;
+    }
+    Ok(())
 }
 
 /// Runs a program with fixed arguments. No shell is involved.

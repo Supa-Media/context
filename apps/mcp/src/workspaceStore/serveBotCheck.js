@@ -22,12 +22,20 @@ import { readingOnce } from "./readOnce.js";
 
 const { mailJoinName } = areaBots;
 
+/** `ws.bots.told`: handover notices an answer has now shown, marked told for that bot alone (`botHandover.js` `told`, SUPA-380). */
+export function serveBotsTold(store, objectHome, fields) {
+  const handover = store.areaRoutines?.handover;
+  if (handover === undefined || !objectHome) return { served: false };
+  handover.told(typeof fields.bot === "string" ? fields.bot : "", fields.ids);
+  return { served: true };
+}
+
 /** `answer` with when the call began here, so the gateway can tell its waiting from its work (`store/objectBots.js`). */
 export const withArrival = (answer, { arrived }) => (Number.isFinite(arrived) ? { ...answer, arrived } : answer);
 
 /**
  * @param {any} store the workspace object's store, with `areaRoutines.inbox`
- * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown, once?: boolean}} fields `id`: this check-in's own, the same when it is asked again
+ * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown, once?: boolean, keepNotices?: boolean}} fields `id`: this check-in's own, the same when it is asked again. `keepNotices`: leave handover notices untold, for `ws.bots.told`
  * @param {(path: string) => boolean} sees this reader's clearance
  * @param {{judge?: any}} options `judge`: the same clearance over rows, for a person's asks their assistant goes through
  */
@@ -80,7 +88,7 @@ function checkNow(store, fields, sees, { bot, name, cursors, after, attempt, pre
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
   if (fields.work === true) markHolders(store, name, items);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
-  const handovers = store.areaRoutines.handover?.noticesFor(bot, sees, { again: attempt?.first?.told, onTold: attempt?.told }) ?? [];
+  const handovers = store.areaRoutines.handover?.noticesFor(bot, sees, { again: attempt?.first?.told, onTold: attempt?.told, keep: fields.keepNotices === true }) ?? [];
   const cursor = cursors.cursor(name);
   const missed = after === null ? null : cursors.missed(name, after, sees, new Set(items.map((item) => item.note)));
   // What it holds for others (escalations to it as a delegate, dead letters it owns) and where its own asks stand,

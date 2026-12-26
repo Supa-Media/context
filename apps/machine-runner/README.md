@@ -78,6 +78,24 @@ computer, nobody logged in. Why it asks: the runner becomes three processes
   install prints the line for this computer.
 - The Mac app's own runner keeps its key in your account, so it takes no bots.
 
+### A server for your bots
+
+A server kept for one person's bots runs everything in a box of its own, with no
+network but the run's forwarder and no login on the server
+([server-boxes](../../docs/decisions/app-and-console/server-boxes.md)). On a new
+Ubuntu 24.04 server, as root:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/box/server-setup.sh -o setup.sh
+sudo bash setup.sh
+```
+
+It installs podman, makes the account the runs are started in, closes everything
+but ssh by key, and sets up the system service with `--server`. The boxes' image
+is built after that; the server shows as offline until it is there. The tests
+that try the walls from inside a real box need the image and
+`CONTEXT_TEST_BOXES=1` (`src/forwarder/tests/boxes.rs`).
+
 ### Updates
 
 A runner put in place by `install.sh` keeps itself up to date: five minutes
@@ -123,16 +141,18 @@ The app pairs itself, then starts:
 ```sh
 context-machine key --data-dir DIR --json
 context-machine run --data-dir DIR --grant-file FILE --socket-url wss://… \
-  --machine-id ID --status-json --no-keep-awake
+  --machine-id ID --status-json --no-keep-awake --stop-with-stdin
 ```
 
 The grant file must be mode 0600. With `--status-json`, stdout carries one
 JSON line per change: `state` is `starting`, `online`, `offline`, `paused`,
 `notReady` or `failed`, with `busy`, `slots`, `recommended`, `most`,
 `notReady`, `pausedUntil` and `freeMemoryMb` (`failed` carries `error`).
-SIGTERM exits 0. A `goodbye` exits non-zero: `revoked` exits 3 and deletes the
-grant (the app forgets its stored grant on 3 and registers again), any other
-exits 1.
+SIGTERM exits 0. With `--stop-with-stdin` it also stops, the same way, when stdin
+closes: the app holds that pipe open, so a crash or a force quit ends the runner
+too. A `goodbye` exits non-zero: `revoked` exits 3 and deletes the grant (the app
+forgets its stored grant), a grant that does not fit this machine's key exits 4,
+another runner taking over exits 5, any other exits 1.
 
 Release assets: `context-machine-<target>.tar.gz` with a `.sha256`, for
 `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`,
@@ -210,9 +230,9 @@ The gateway checks the rules too, but the runner never trusts it to: every
 - **Logins from the environment** (`logins` on an assignment) never reach
   this computer. The run gets a made-up login and the address of a forwarder
   of its own (`src/forwarder.rs`), and Context adds the real one. Only the
-  owner's own run may have them. Not switched on yet: nothing opens a
-  forwarder, so the runner does not say `loginForwarder` and refuses such an
-  assignment (`not_ready`). See
+  owner's own run may have them, and only with the system service: the keeper
+  opens the forwarder (`src/keeper/runs.rs`). On a server, install it with
+  `--server` too, so such a run reaches no private address. See
   `docs/decisions/app-and-console/login-forwarder.md`.
 
 `~/.context-machine/local.json` can only narrow what Context allows:

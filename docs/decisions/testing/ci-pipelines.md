@@ -414,7 +414,8 @@ typecheck is the `mobile-typecheck` job: `pnpm typecheck` with
 `architecture-check: true` on the supa-framework workflow `ci.yml` calls. The
 command itself, `pnpm exec supa-architecture-check --base origin/<base>`,
 lives in that workflow; precheck runs it against `origin/main` (or `main`
-when that is the ref that exists). It needs `pnpm install` already. CLAUDE.md
+when that is the ref that exists), and lets one new exception through, a new
+`Cargo.lock` ([why](../repository-and-review.md#no-handwritten-file-over-1000-lines-and-the-allowance-only-shrinks)). It needs `pnpm install` already. CLAUDE.md
 requires it before a push.
 
 The script is the main module only when `fileURLToPath(import.meta.url)` is

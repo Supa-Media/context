@@ -74,8 +74,10 @@ import { sendBackoff } from "./workspaceStore/sendBackoff.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
 import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
+import { heldObject } from "./observability/heldObject.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
+import { dropSearchOutbox, searchOutbox, searchOutboxMode } from "./workspaceStore/searchOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { dropGrepIndex, grepBuildSql, grepIndexBuilder, grepIndexMode, indexBuilder } from "./workspaceStore/indexBuild.js";
 import { workspaceGrepIndex } from "./workspaceStore/grepIndex.js";
@@ -143,6 +145,8 @@ export class WorkspaceStore {
     this.texSide = null;
     // The rows each call reads and writes, counted (`observability/sqlMeter.js`).
     this.meter = null;
+    // Which call held this object for a second or more, logged (`observability/heldObject.js`).
+    this.held = heldObject({ later: (work) => this.state.waitUntil?.(work), workspaceId: () => this.store?.rows.workspaceId() ?? null });
   }
 
   /** What one call cost this object, written as it ends (`countObjectCost`). Never throws. */
@@ -150,6 +154,8 @@ export class WorkspaceStore {
     try {
       const { read, written, heavy } = this.meter?.take() ?? { read: 0, written: 0, heavy: [] };
       countObjectCost(this.env, this.state.id?.toString?.(), op, caller, Date.now() - started, read, written);
+      // The alarm's steps are watched from their start (`runAlarm`), not here.
+      if (!op.startsWith("alarm.")) this.held.ended(op, caller, started, read);
       if (heavy.length > 0) countHeavyStatements(this.env, this.state.id?.toString?.(), op, heavy);
     } catch {
       // Counting never fails a call.
@@ -173,7 +179,7 @@ export class WorkspaceStore {
       const store = this.ready();
       // Every other job's next time, from the one list (`workspaceStore/dueTimes.js`): the earliest of them.
       const otherWake = () => store.due.next();
-      this.texSide = texHost(this.state, this.env, { otherWake });
+      this.texSide = texHost(this.state, this.env, { otherWake, sql: this.sql(), onTablesReady: () => store.searchOutbox?.ensure() });
     }
     return this.texSide;
   }
@@ -239,6 +245,7 @@ export class WorkspaceStore {
     let decisions;
     const store = {
       grepConcurrencyEnabled: this.env?.CONTEXT_GREP_CONCURRENCY !== "off",
+      grepBounded: this.env?.CONTEXT_GREP_BOUNDED !== "off",
       objects,
       rows,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
@@ -337,6 +344,19 @@ export class WorkspaceStore {
       const open = () => workspaceGrepIndex(meter.sql, { rows });
       store.grepIndex = open();
       store.grepBuild = grepIndexBuilder(store, { sql, meter, open, owed: () => store.mirror.count() + store.members.pending().length });
+    }
+    // Ordered SQLite trigger outbox for SearchStore (SUPA-461, `CONTEXT_SEARCH_OUTBOX`, default off).
+    const outboxMode = searchOutboxMode(this.env);
+    store.searchOutbox = null;
+    if (outboxMode === "off") {
+      try {
+        if (dropSearchOutbox(sql)) log("search_outbox_dropped", {});
+      } catch (error) {
+        log("search_outbox_drop_failed", { reason: String(error?.name ?? "Error") });
+      }
+    } else {
+      store.searchOutbox = searchOutbox(sql);
+      store.searchOutbox.ensure();
     }
     const retry = sendBackoff();
     store.retry = retry;
@@ -632,7 +652,7 @@ export class WorkspaceStore {
     this.store.machines = workspaceMachines(sql);
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
-      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, tex: (forTex) => machineEvent(this.env, forTex) }),
+      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),
     });
     this.store.machineSockets = this.machines;
     // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
@@ -655,7 +675,7 @@ export class WorkspaceStore {
     });
     // Convex written behind each take-away access write, before the object reports it done (`controlPlane/accessMirror.js`).
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
-    watchMembers(this.store, this.access, this.env, { mirror });
+    watchMembers(this.store, this.access, this.env, { mirror, judgedAgain: () => tree.notice({ all: true }) });
     watchPerson(this.store, this.access, { mirror, macs: this.macs });
     keepBotLogins(this.store, { later: (work) => this.state.waitUntil?.(work) });
     return this.store;
@@ -663,7 +683,7 @@ export class WorkspaceStore {
 
   async fetch(request) {
     // The object's clock as the call begins: a timed write says how long its trip spent outside the op (`serveWrites.js`).
-    const arrived = Date.now();
+    const arrived = this.held.began();
     // Every call counted by op and caller, under this object's id (`observability/callCounts.js`).
     const tex = isTexCall(request);
     const op = opOf(request) ?? new URL(request.url).pathname.slice(1);
@@ -690,8 +710,15 @@ export class WorkspaceStore {
     // A call naming its person is their Tex's, sockets included, and nothing of the workspace's.
     if (tex) {
       const call = callOf(request);
-      const answer = await this.tex().fetch(request);
-      if (answer.ok && TEX_SAVES.has(call?.op)) this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
+      const texSide = this.tex();
+      // Ensure Tex table triggers exist before the first Tex write lands.
+      this.store?.searchOutbox?.ensure();
+      const answer = await texSide.fetch(request);
+      if (answer.ok && TEX_SAVES.has(call?.op)) {
+        this.store?.grepBuild?.saved(call.op === "wipe" ? null : [call.keys ?? call.key].flat().map((key) => `tex ${key}`));
+        this.store?.searchOutbox?.ensure();
+        if (call.op === "wipe") this.store?.searchOutbox?.recordWipe();
+      }
       return answer;
     }
     // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
@@ -745,7 +772,7 @@ export class WorkspaceStore {
     // While it runs, a timed write says so (`serveWrites.js`): the alarm shares the object with the calls it overlaps.
     this.alarmRunning = true;
     this.alarmStarts = (this.alarmStarts ?? 0) + 1;
-    const started = Date.now();
+    const started = this.held.began({ isAlarm: true });
     try {
       await this.runAlarm();
     } finally {
@@ -766,20 +793,24 @@ export class WorkspaceStore {
     // Changes owed to Convex's mirror and to members' person objects go first, whenever any are owed. A send that could
     // not finish is tried again later, backing off (`retryLater`); a clean one starts the back-off again.
     if (store.mirror.count() > 0 || store.members.pending().length > 0) {
+      this.held.step("mirror");
       const flushed = (await store.flushMirror()).done;
       if (!flushed) await store.retryLater();
       step("mirror");
+      this.held.step("reach");
       const left = await flushReach(store);
       if (flushed && left === 0) store.retry.cleared();
       step("reach");
     }
     const tex = this.tex();
+    this.held.step("tex");
     await tex.alarm();
     step("tex");
     // Each job below runs only when its own time in the list has come (`workspaceStore/dueTimes.js`), then says when
     // it is next due. A job's failure is a code in the log, never a path, and never holds the next job back.
     const runIfDue = async (kind, event, work) => {
       if (!due.isDue(kind)) return;
+      this.held.step(kind);
       try {
         await work();
       } catch (error) {
@@ -811,19 +842,21 @@ export class WorkspaceStore {
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
     // model. Its rows are its own point (`grepBuildSql`); what its pauses let in is counted with the steps after it.
     if (store.grepBuild !== undefined && due.isDue("grepindex")) {
+      this.held.step("grepindex");
       const { read, written } = await store.grepBuild.run();
       due.ran("grepindex");
       countObjectCost(this.env, this.state.id?.toString?.(), "alarm.grepindex", "alarm", Date.now() - stepStarted, read, written);
       stepStarted = Date.now();
     }
     await runIfDue("index", "index_build_failed", () => store.indexBuild.run());
+    this.held.step("arm");
     tex.arm();
     step("arm");
   }
 
 
   async webSocketMessage(ws, raw) {
-    const started = Date.now();
+    const started = this.held.began();
     try {
       return await this.frame(ws, raw);
     } finally {

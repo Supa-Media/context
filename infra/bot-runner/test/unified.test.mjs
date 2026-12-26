@@ -529,6 +529,26 @@ test("no new helper group after 100 minutes, so the run ends before the 2-hour s
   assert.deepEqual(await invoke("claimed"), []);
 });
 
+test("no new large group after 75 minutes unless it is urgent, and smaller ones still start", async t => {
+  // A coordinator: an ordinary run past 15 minutes takes only people's messages anyway.
+  process.env.COORDINATOR = "1";
+  t.after(() => delete process.env.COORDINATOR);
+  const { dir, invoke } = setup(t, [
+    { kind: "doc", note: "a.md", thread: "lifecycle:code", at: 1 },
+    { kind: "doc", note: "b.md", thread: "lifecycle:code", at: 2, urgency: "urgent" },
+  ]);
+  await invoke("start");
+  const file = join(dir, "tasks.json");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 76 * 60_000 }));
+  const claim = Object.fromEntries((await invoke("overview")).map(row => [row.note, row.claim]));
+  await assert.rejects(invoke("dispatch", "large", claim["a.md"]), /Late large/);
+  assert.deepEqual(await invoke("claimed"), []);
+  await invoke("dispatch", "large", claim["b.md"]);
+  await invoke("dispatch", "medium", claim["a.md"]);
+  assert.equal((await invoke("claimed")).length, 2);
+});
+
 test("an overdue lifecycle step comes before p0 mail, and any step before mail", async t => {
   const past = Date.now() - 3600000;
   const { invoke } = setup(t, [

@@ -100,9 +100,10 @@ function controlPlaneFake({ person = null, mirrorFails = false } = {}) {
       asked.create += 1;
       return "legacy-grant";
     },
+    rotates: null,
     async rotateGrant() {
       asked.rotate += 1;
-      return null;
+      return self.rotates;
     },
     async revokeGrantAnswer(token, type) {
       asked.revoke.push(type);
@@ -164,6 +165,25 @@ test("a person not switched gets the old tokens from the control plane, untouche
     assert.equal(controlPlane.asked.create, 1);
     assert.equal(controlPlane.asked.held.length, 0);
   }
+});
+
+test("every token answer names the same account, from the object and from the control plane alike", { skip }, async () => {
+  const { env } = await alice();
+  const switched = controlPlaneFake({ person: SWITCHED });
+  const made = await (await exchange(env, switched)).json();
+  assert.match(made.account, /^[0-9a-f]{64}$/);
+  const rotated = await (await refresh(env, switched, made.refresh_token)).json();
+
+  const old = controlPlaneFake();
+  const before = await (await exchange(env, old)).json();
+  old.rotates = { grantId: "g9", workspaceId: "pAlice", userId: "uAlice", clientId: CLIENT, scopes: ["context:write"] };
+  const refreshed = await (await refresh(env, old, "crt_old")).json();
+  assert.deepEqual([rotated.account, before.account, refreshed.account], [made.account, made.account, made.account]);
+
+  old.rotates = { ...old.rotates, userId: "uBob" };
+  assert.notEqual((await (await refresh(env, old, "crt_old")).json()).account, made.account);
+  delete old.rotates.userId;
+  assert.equal("account" in (await (await refresh(env, old, "crt_old")).json()), false, "not known is left out");
 });
 
 test("a connection the object refuses fails the exchange and is revoked in the copy", { skip }, async () => {

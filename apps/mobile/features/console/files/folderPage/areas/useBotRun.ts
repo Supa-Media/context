@@ -22,6 +22,8 @@ export type Fresh = "no" | "pending" | "done";
 export interface BotRun {
   readonly status: RunStatus | null | undefined;
   raise(): Promise<string | null>;
+  /** Reads the status again now, after something changed what the bot waits for. */
+  refresh(): void;
   /** Lays a newly sealed key over the status, so Keys says it at once. */
   sealed(key: RunKey): void;
   readonly fresh: Fresh;
@@ -33,6 +35,8 @@ export interface BotRun {
 
 export function useBotRun(io: BotRunIO | undefined, bot: string, everyMs: number = EVERY_MS): BotRun {
   const [status, setStatus] = useState<RunStatus | null | undefined>(undefined);
+  const [asked, setAsked] = useState(0);
+  const refresh = useCallback(() => setAsked((n) => n + 1), []);
   useEffect(() => {
     if (io === undefined) return;
     let live = true;
@@ -43,7 +47,7 @@ export function useBotRun(io: BotRunIO | undefined, bot: string, everyMs: number
       live = false;
       clearInterval(timer);
     };
-  }, [io, bot, everyMs]);
+  }, [io, bot, everyMs, asked]);
   const raise = useCallback(async () => {
     if (io === undefined) return null;
     const answer = await io.raise(bot);
@@ -91,5 +95,5 @@ export function useBotRun(io: BotRunIO | undefined, bot: string, everyMs: number
       void send();
     };
   }, [send]);
-  return { status, raise, sealed, fresh, freshProblem, startFresh, undoFresh };
+  return { status, raise, refresh, sealed, fresh, freshProblem, startFresh, undoFresh };
 }

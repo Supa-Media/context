@@ -77,6 +77,13 @@ export function AccountSection({
 
   if (section === "feedback") return <FeedbackSettings workspaceId={personal?.id ?? null} endpoint={data.endpoint} />;
   if (section === "spelling") return <SpellingSettings />;
+  if (section === "notifications") {
+    return (
+      <SettingsPage title={settingsSectionLabel("notifications")}>
+        <NotificationSettings ownPage />
+      </SettingsPage>
+    );
+  }
   if (section === "tex") return <TexPanel workspaceId={personal?.id ?? null} handle={personal?.slug ?? null} onSelect={onSelect} />;
   if (section === "messages") return <MessagesPanel owned={owned} workspaceId={personal?.id ?? null} />;
 
@@ -150,6 +157,7 @@ export function AccountSection({
         reachable from the phone in somebody's hand.
       */}
       <MachinesCard />
+      {/* Its own page holds it too; here as well because Tex sends people to Profile for it (`capabilities.generated.json`). */}
       {data.demo ? null : <NotificationSettings />}
       {/* Who this person blocked, with Unblock. Drawn only when there is somebody. */}
       <BlockedPeopleCard />

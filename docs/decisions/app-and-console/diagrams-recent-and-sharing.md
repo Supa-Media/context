@@ -146,6 +146,11 @@ on the note in the note's own `--lp-*` ink, redrawn when the palette changes.
 
 ### A phone gets Recent, because it could never get a second tab
 
+> Superseded in part, 2026-12-25: the phone shell's Files page replaced the bar
+> that opened this sheet, nothing opened it any more, and `RecentSheet` is
+> removed. The list itself (`recentPaths`) stays: search shows it before
+> anything is typed.
+
 The console's bottom toolbar carried a **tab count** — Obsidian's, Safari's and
 Chrome's number in a rounded square — and a press raised an **Open notes**
 sheet. Both were built carefully. Both were unreachable, and the owner's report

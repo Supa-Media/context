@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useMailRoute } from "../mailPage/MailRouteContext";
+import { stopWaitingForMail } from "../mailPage/openWhenHere";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useOrgRoute } from "../orgPage/OrgRouteContext";
 import { useTrashRoute } from "../trash/TrashRouteContext";
@@ -21,6 +22,8 @@ export interface FullPages {
  * click on the tree is the signal, not a change of selection.
  */
 export function leaveFullPages(pages: FullPages): void {
+  // Mail pressed and still waited for is left as well: the row pressed after it is the later choice.
+  stopWaitingForMail();
   if (pages.mail?.open) pages.mail.closeMail();
   if (pages.map?.open) pages.map.closeMap();
   if (pages.org?.open) pages.org.closeOrg();
