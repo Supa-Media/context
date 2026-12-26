@@ -35,14 +35,16 @@ import { radii } from "../../design/tokens/radii";
  */
 export function SyncMarkDot({ mark }: { mark: SyncMark }) {
   const styles = useThemedStyles(makeStyles);
+  // "Not saved" wears the ring with a dot, and a save on the way the plain ring: no new shape.
+  const loud = mark === "conflict" || mark === "unsaved";
   return (
     <View
       role="img"
       accessibilityLabel={describeSyncMark(mark)}
-      style={[styles.mark, mark === "conflict" ? styles.conflict : styles.queued]}
+      style={[styles.mark, loud ? styles.conflict : styles.queued]}
       testID={`sync-mark-${mark}`}
     >
-      {mark === "conflict" ? <View style={styles.core} /> : null}
+      {loud ? <View style={styles.core} /> : null}
     </View>
   );
 }

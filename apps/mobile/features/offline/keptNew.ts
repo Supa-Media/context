@@ -1,0 +1,29 @@
+/**
+ * New notes whose words are on this device and nowhere else (SUPA-391).
+ *
+ * A draft with no base version is one typed into a note no save has been
+ * confirmed for. Only untitled notes are read: a new note is renamed after its
+ * first save, never before it.
+ */
+import { isUntitled } from "../console/files/untitled";
+import { isBlankNewNote } from "./blankNewNote";
+import { getDraft, type Draft } from "./cache";
+import { parseKey } from "./keys";
+import type { KeyValueStore } from "./memory";
+
+export async function neverStoredDrafts(store: KeyValueStore, workspaceId: string): Promise<Draft[]> {
+  const found: Draft[] = [];
+  // A store that cannot list has nothing to offer; a new note is still made.
+  for (const key of await store.keys().catch(() => [] as string[])) {
+    const parsed = parseKey(key);
+    if (parsed === null || parsed.kind !== "draft" || parsed.workspaceId !== workspaceId) continue;
+    const draft = await getDraft(store, workspaceId, parsed.path);
+    if (draft !== null && draft.baseEtag === null && keepable(draft.path, draft.text)) found.push(draft);
+  }
+  return found;
+}
+
+/** An untitled note with something written in it. */
+export function keepable(path: string, text: string): boolean {
+  return isUntitled(path) && path.endsWith(".md") && !path.endsWith(".excalidraw.md") && !isBlankNewNote(path, text);
+}

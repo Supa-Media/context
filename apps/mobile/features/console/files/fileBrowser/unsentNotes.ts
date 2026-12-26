@@ -41,6 +41,9 @@ export interface UnsentCreate {
    * answers exactly as an absent file.
    */
   refusal: () => Error;
+  /** Its first save is out, carrying `sent` (SUPA-391): reopened meanwhile, it shows those words. */
+  sending?: boolean;
+  sent?: string;
 }
 
 export type UnsentCreates = Map<string, UnsentCreate>;

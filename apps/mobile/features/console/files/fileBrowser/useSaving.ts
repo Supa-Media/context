@@ -133,6 +133,8 @@ export function useSaving(deps: SavingDeps) {
       dispatch({ type: "saveSucceeded", etag: result.etag, conflictCheck: result.conflictCheck, text });
     };
     const reopened = openRun.current !== session && shown.draft !== text;
+    // Back on a new note before its first save landed: it is the same note, and what was typed since goes next (SUPA-391).
+    if (reopened && expectedEtag === null && shown.etag === null && !late) return succeeded();
     if (late && (inFlight.current.has(path) || shown.etag !== expectedEtag || shown.status === "conflict")) {
       return keep(shown.draft, reopened ? shown.etag ?? result.etag : result.etag);
     }
@@ -284,6 +286,11 @@ export function useSaving(deps: SavingDeps) {
         return;
       }
       inFlight.current.add(path);
+      const firstSave = expectedEtag === null ? unsentCreates.current.get(path) : undefined;
+      if (firstSave !== undefined) {
+        firstSave.sending = true;
+        firstSave.sent = text;
+      }
 
       const mine = (saveRuns.current.get(path) ?? 0) + 1;
       saveRuns.current.set(path, mine);
@@ -311,6 +318,7 @@ export function useSaving(deps: SavingDeps) {
           if (saveRuns.current.get(path) !== mine) return;
           inFlight.current.delete(path);
           owed.current.delete(path);
+          if (firstSave !== undefined) firstSave.sending = false;
           gaveUp = true;
           saveLedger.gaveUp(path, { base: expectedEtag, text });
           // Bump past `mine` so the write, if it ever lands, cannot come back
@@ -332,6 +340,7 @@ export function useSaving(deps: SavingDeps) {
 
       const settle = () => {
         inFlight.current.delete(path);
+        if (firstSave !== undefined) firstSave.sending = false;
         const timer = saveTimers.current.get(path);
         if (timer !== undefined) {
           clearTimeout(timer);
@@ -450,6 +459,9 @@ export function useSaving(deps: SavingDeps) {
               editorRef.current = { ...shown, path: to };
               dispatch({ type: "renamed", from: path, to });
               setSelectedPath(to);
+              // The device's copy moves with the name, so none is left under the taken one.
+              offlineRef.current.forgetDraft(path);
+              offlineRef.current.rememberDraft({ path: to, text: shown.draft, baseEtag: null, savedAt: Date.now() });
               performSaveRef.current(to, shown.draft, null);
               return;
             }
