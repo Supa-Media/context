@@ -32,6 +32,9 @@ test("only the authoritative complete person table can prove no AI connection", 
   const person = (rows, home = "object", user = "user_one") => ({ home: () => home, person: () => user, live: () => rows });
   assert.equal(claudeOfferConnection(person([], "convex")), "unknown");
   assert.equal(claudeOfferConnection(person([], "object", null)), "unknown");
+  for (const user of [undefined, "", "   ", 42]) {
+    assert.equal(claudeOfferConnection({ home: () => "object", person: () => user, live: () => [] }), "unknown");
+  }
   assert.equal(claudeOfferConnection(person(null)), "unknown");
   assert.equal(claudeOfferConnection(person([{ clientId: "context_texts", status: "active" }])), "none");
   assert.equal(claudeOfferConnection(person([{ clientId: "mcp_old", status: "revoked" }])), "none");

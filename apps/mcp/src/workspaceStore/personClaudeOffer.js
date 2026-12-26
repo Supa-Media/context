@@ -11,7 +11,8 @@ export const CLAUDE_OFFER_OPS = Object.freeze({ GET: "person.claudeOffer.get", R
  * Context's own clients are excluded, as in the first-day connection export.
  * Return no client names or grant details to the caller. */
 export function claudeOfferConnection(person) {
-  if (person.home() !== ACCESS_HOMES.OBJECT || person.person() === null) return "unknown";
+  const userId = person.person();
+  if (person.home() !== ACCESS_HOMES.OBJECT || typeof userId !== "string" || !userId.trim()) return "unknown";
   const rows = person.live("connections");
   if (!Array.isArray(rows)) return "unknown";
   for (const row of rows) {
