@@ -488,12 +488,24 @@ pub fn forget(state_dir: &Path) {
 }
 
 /// Ends every box of this account. Podman's outlive the runner that started them.
-pub async fn end_all() {
+///
+/// True once podman says none is left, which is asked apart: only then may a box's files go without the box.
+pub async fn end_all() -> bool {
     let filter = format!("label={LABEL}");
     let end = ["rm", "--force", "--time=0", "--all", "--filter", &filter];
-    if let Err(why) = said(&end, Duration::from_secs(120)).await {
+    let left = ["ps", "--all", "--quiet", "--filter", &filter];
+    let ended = said(&end, Duration::from_secs(120)).await;
+    let none = none_left(said(&left, Duration::from_secs(60)).await);
+    if !none {
+        let why = ended.err().unwrap_or_else(|| "podman lists one".into());
         eprintln!("a box may still be running: {why}");
     }
+    none
+}
+
+/// Only an empty list says so: with no answer, a box may still be there.
+fn none_left(listed: Result<String, String>) -> bool {
+    listed.is_ok_and(|ids| ids.is_empty())
 }
 
 fn only_the_conversation(folder: &Path) {
@@ -556,13 +568,12 @@ pub async fn look_after(state: State) {
 /// At a start, and once a day: ends boxes nobody holds any more, with what they left (`at_start`), and deletes
 /// conversations a week old.
 pub async fn sweep(state: &State, at_start: bool) {
-    if at_start {
-        end_all().await;
-    }
+    let all_gone = at_start && end_all().await;
     let homes = homes(state);
     let _ = tokio::task::spawn_blocking(move || {
         forget_before(&homes, SystemTime::now() - KEPT);
-        if at_start {
+        // A box podman could not end may still write there. The next start tries again.
+        if all_gone {
             finish_closing(&homes);
         }
     })
