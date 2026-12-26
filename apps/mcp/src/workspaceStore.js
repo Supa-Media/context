@@ -343,8 +343,21 @@ export class WorkspaceStore {
       mirror: mirrorOutbox(sql),
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
       flushMirror: () => flushMirror(store, (workspaceId, changes) => createControlPlane(this.env).rowsMirror(workspaceId, changes), log),
-      // Arm recovery and start the ordered send in the object’s background lifetime.
-      mirrorSoon: () => mirrorSender.soon(),
+      // A flush soon. With `CONTEXT_MIRROR_WAITUNTIL` on, `mirrorSender` (below) arms recovery and starts the send at
+      // once. Off (the default), the alarm runs at once, unless one is already set earlier. The promise says when the
+      // alarm is set; a write waits for it before its durable-write wait (`serveWrites.js`), and it never fails.
+      mirrorSoon: () =>
+        mirrorSender
+          ? mirrorSender.soon()
+          : this.state.storage
+              .getAlarm()
+              .then(async (set) => {
+                const at = Date.now();
+                if (set === null || set > at) await this.state.storage.setAlarm(at);
+              })
+              .catch(() => {
+                // The change is queued; the next write or alarm arms the flush again.
+              }),
     };
     // The search indexes caught up on the alarm while changes wait, not only behind a search.
     store.indexBuild = indexBuilder(store);
@@ -379,14 +392,18 @@ export class WorkspaceStore {
     }
     const retry = sendBackoff();
     store.retry = retry;
-    const mirrorSender = mirrorSchedule(store, this.state.storage, (promise) => this.state.waitUntil(promise));
-    store.mirrorSending = () => mirrorSender.wake() !== null;
+    // The background send is built only when switched on (SUPA-93, off by default).
+    const mirrorSender =
+      this.env?.CONTEXT_MIRROR_WAITUNTIL === "on"
+        ? mirrorSchedule(store, this.state.storage, (promise) => this.state.waitUntil(promise))
+        : null;
+    store.mirrorSending = () => (mirrorSender?.wake() ?? null) !== null;
     // Every job's next time, in one list the alarm is armed from (`workspaceStore/dueTimes.js`). A job's own wake is
     // asked again only when it says its work changed (`armFor`), after it ran, or every few minutes as a safety net.
     store.due = dueTimes(sql, {
       kinds: {
         // Owed copies to Convex's mirror and members' person objects: due now, or at the backed-off retry.
-        mirror: { always: true, wake: () => (store.members.pending().length > 0 ? (retry.at() ?? Date.now()) : store.mirror.count() > 0 ? (retry.at() ?? mirrorSender.wake() ?? Date.now()) : null) },
+        mirror: { always: true, wake: () => (store.members.pending().length > 0 ? (retry.at() ?? Date.now()) : store.mirror.count() > 0 ? (retry.at() ?? mirrorSender?.wake() ?? Date.now()) : null) },
         index: { always: true, wake: () => store.indexBuild.wake() },
         grepindex: { always: true, wake: () => store.grepBuild?.wake() ?? null },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },

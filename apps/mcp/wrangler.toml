@@ -172,6 +172,9 @@ CONTEXT_GREP_INDEX = "on"
 # Ordered SQLite trigger outbox for SearchStore (SUPA-461, src/workspaceStore/searchOutbox.js): "on" keeps it,
 # anything else drops its triggers and tables. Off by default until shadow starts.
 CONTEXT_SEARCH_OUTBOX = "off"
+# Send the Convex copy from waitUntil, not the alarm (SUPA-93, src/workspaceStore/mirrorSchedule.js): only "on"
+# does. Off by default; the alarm sends it.
+CONTEXT_MIRROR_WAITUNTIL = "off"
 # Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
 # backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
 # off. @supa first, then every workspace once its QA passed (Steve Jobs, 2026-12-09).
@@ -624,6 +627,8 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 CONTEXT_GREP_INDEX = "on"
 # Ordered SQLite trigger outbox for SearchStore (SUPA-461): off by default.
 CONTEXT_SEARCH_OUTBOX = "off"
+# Send the Convex copy from waitUntil (SUPA-93): off by default.
+CONTEXT_MIRROR_WAITUNTIL = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
@@ -831,6 +836,8 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 CONTEXT_GREP_INDEX = "on"
 # Ordered SQLite trigger outbox for SearchStore (SUPA-461): off by default.
 CONTEXT_SEARCH_OUTBOX = "off"
+# Send the Convex copy from waitUntil (SUPA-93): off by default.
+CONTEXT_MIRROR_WAITUNTIL = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mirrorSchedule } from '../src/workspaceStore/mirrorSchedule.js';
+import { WorkspaceStore } from '../src/workspaceStore.js';
+import { durableSqlite } from './durableSqlite.mjs';
 
 test('a write arms recovery before starting one background flush, without waiting for the send', async () => {
   const events = []; let finish; const waiting = []; let clock = 1000;
@@ -30,4 +32,49 @@ test('an alarm write failure does not prevent a background send', async () => {
   const store = { flushMirror: async () => { sent++; return { done: true }; }, retryLater: async () => {}, retry: { cleared: () => {} }, mirror: { count: () => 0 }, members: { pending: () => [] } };
   const scheduler = mirrorSchedule(store, { getAlarm: async () => { throw Error('storage'); } }, (promise) => waiting.push(promise));
   await scheduler.soon(); await waiting[0]; assert.equal(sent, 1);
+});
+
+// A real workspace object with one change owed to the mirror, its send and storage stubbed.
+function owing(env) {
+  const { sql, transact } = durableSqlite();
+  const alarms = []; const background = []; let sends = 0; let finish;
+  const storage = { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async (at) => alarms.push(at) };
+  const object = new WorkspaceStore({ storage, waitUntil: (promise) => background.push(promise), getWebSockets: () => [], acceptWebSocket() {}, setWebSocketAutoResponse() {} }, env);
+  const store = object.ready();
+  store.mirror.count = () => 1;
+  store.flushMirror = () => { sends++; return new Promise((resolve) => { finish = resolve; }); };
+  return { object, store, alarms, background, sends: () => sends, finish: (result) => finish(result) };
+}
+
+// Sabotage: build `mirrorSender` without reading the flag → this test fails.
+test('switched off, a write only arms the alarm now and the alarm sends the copy', async () => {
+  for (const env of [{}, { CONTEXT_MIRROR_WAITUNTIL: 'off' }]) {
+    const w = owing(env);
+    const before = Date.now();
+    await w.store.mirrorSoon();
+    assert.equal(w.alarms.length, 1);
+    assert.ok(w.alarms[0] >= before && w.alarms[0] <= Date.now(), 'armed for now, not for a recovery later');
+    assert.equal(w.background.length, 0);
+    assert.equal(w.sends(), 0);
+    assert.equal(w.store.mirrorSending(), false);
+    const alarm = w.object.runAlarm();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(w.sends(), 1);
+    w.finish({ done: true });
+    await alarm;
+  }
+});
+
+// Sabotage: drop the `sending` check in `runAlarm` → this test fails.
+test('switched on, a write sends in the background and the alarm does not send beside it', async () => {
+  const w = owing({ CONTEXT_MIRROR_WAITUNTIL: 'on' });
+  const before = Date.now();
+  await w.store.mirrorSoon();
+  assert.ok(w.alarms[0] >= before + 30_000, 'the alarm is a recovery, not the send');
+  assert.equal(w.background.length, 1);
+  await w.object.runAlarm();
+  assert.equal(w.sends(), 1);
+  w.finish({ done: true });
+  await w.background[0];
+  assert.equal(w.store.mirrorSending(), false);
 });
