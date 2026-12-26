@@ -23,7 +23,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
-import { assigneeOf, ownedProjects } from "./ownedProjects.js";
+import { assigneeOf, holderOf, isPutOff, lookAgainLater, ownedProjects } from "./ownedProjects.js";
 import { roomNow } from "./projectRoom.js";
 import { isReadingOnce } from "./readOnce.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -334,6 +334,31 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       );
       console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
       return owned;
+    },
+    /**
+     * Every project that is somebody's turn, whoever that is, for the limits on one nobody moves (`projectLimits.js`):
+     * `[{noteId, path, holder, triage, waiting}]`. `holder` is a bot's mail name, else the name folded; `waiting` one
+     * nobody has started. A finished, put-off or not-yet-to-be-looked-at project is not listed.
+     */
+    held(at = now()) {
+      const root = projectsRoot();
+      if (root === null || typeof rows?.filesUnder !== "function") return [];
+      const listed = rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root)).slice(0, MAX_PROJECTS);
+      const together = propsTogether(listed.map((row) => row.path));
+      const how = { isKnown: (name) => botMail(name) !== null, ladder: ladderNow() };
+      const found = [];
+      for (const { path, noteId } of listed) {
+        const props = together === null ? propsAt(path) : together.get(path) ?? null;
+        if (!noteId || props === null || isPutOff(props.status) || lookAgainLater(props, at)) continue;
+        const holder = holderOf(props, path, how);
+        if (holder !== null) found.push({ noteId, path, holder: botMail(holder.name) ?? mailJoinName(holder.name), triage: holder.triage, waiting: isResting(props.status) });
+      }
+      return found;
+    },
+    /** When anything in the project's folder was last saved: somebody is on it, though its `about.md` stands as it was. */
+    touchedAt(aboutPath) {
+      const files = rows?.filesUnder?.(aboutPath.slice(0, aboutPath.lastIndexOf("/") + 1)) ?? [];
+      return files.reduce((last, row) => Math.max(last, Number(row.at ?? 0)), 0);
     },
     /**
      * The one holder of the project a note (a lifecycle sheet) sits in, as `bot` reads it: `{assignee, holds}`, or null
