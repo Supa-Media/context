@@ -23,6 +23,19 @@ export const searchAnsweredByValidator = v.union(
 );
 
 /**
+ * What a miss did to the index before it answered, for the console's and the
+ * gateway's index searches: `none` (no miss, or no refresh asked for), `listed`
+ * (the bucket was listed and the miss stood), `found` (the listing turned up
+ * the hit), `failed` (the listing could not run, and the first answer stood).
+ */
+export const searchRefreshValidator = v.union(
+  v.literal("none"),
+  v.literal("listed"),
+  v.literal("found"),
+  v.literal("failed"),
+);
+
+/**
  * Who searched, for the search quality log: set on the one quality row per
  * search (the app's `screen` row, an AI client's or Tex's gateway row). Rows
  * without it are timing-only and never counted as quality.
@@ -48,6 +61,8 @@ export const searchTimingTables = {
     answeredBy: v.optional(searchAnsweredByValidator),
     /** Whether anything came back, so a slow miss can be told from a slow hit. */
     found: v.boolean(),
+    /** Index searches only: what the miss refresh did (`searchRefreshValidator`). Absent elsewhere. */
+    refresh: v.optional(searchRefreshValidator),
     ms: v.number(),
     at: v.number(),
     /**

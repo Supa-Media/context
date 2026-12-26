@@ -21,12 +21,18 @@ export function clampSearchMs(ms: number): number {
   return Math.min(MAX_SEARCH_MS, Math.max(0, Math.round(ms)));
 }
 
+export type SearchRefresh = "none" | "listed" | "found" | "failed";
+
 /** What a settled console search says about itself, for its row. */
 export function timingOf(
-  answer: { hits: unknown[]; answeredBy?: "fast" | "index" | "none" } | null,
-): { answeredBy: SearchAnsweredBy; found: boolean } {
+  answer: { hits: unknown[]; answeredBy?: "fast" | "index" | "none"; refresh?: SearchRefresh } | null,
+): { answeredBy: SearchAnsweredBy; found: boolean; refresh?: SearchRefresh } {
   if (answer === null) return { answeredBy: "failed", found: false };
-  return { answeredBy: answer.answeredBy ?? "none", found: answer.hits.length > 0 };
+  return {
+    answeredBy: answer.answeredBy ?? "none",
+    found: answer.hits.length > 0,
+    ...(answer.refresh === undefined ? {} : { refresh: answer.refresh }),
+  };
 }
 
 export async function recordSearchTiming(
@@ -36,6 +42,7 @@ export async function recordSearchTiming(
     surface: SearchSurface;
     answeredBy: SearchAnsweredBy;
     found: boolean;
+    refresh?: SearchRefresh;
     ms: number;
   },
 ): Promise<void> {

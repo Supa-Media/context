@@ -267,6 +267,7 @@ export function splitReducedRecallNotes(paths, limit = RENDERED_RECALL_NOTE_LIMI
  *   matchCount?: number, matchCountIsFloor?: boolean,
  *   indexIncomplete?: boolean,
  *   reducedRecall?: boolean, reducedRecallNotes?: string[],
+ *   refresh: "none"|"listed"|"found"|"failed",
  *   index?: {shardCount: number, occupiedShards: number, shardsRead: number,
  *     docs: number, pending: number, shardsUnread: boolean,
  *     listedAt: string|null, routed: boolean, shed: number}}>} `index` is
@@ -286,7 +287,7 @@ export async function searchIndexedNotes(store, options) {
 
   const limit = options.limit ?? SEARCH_RESULT_LIMIT;
   const first = await answerFromIndex(store, { ...options, budget });
-  if (!refreshOnMiss || !missWorthARefresh(first, budget, limit)) return first;
+  if (!refreshOnMiss || !missWorthARefresh(first, budget, limit)) return { ...first, refresh: "none" };
 
   // The one exception to "a search does no maintenance", and it is deliberately
   // the narrowest one there is: **a miss may pay for a listing; a hit never
@@ -324,17 +325,19 @@ export async function searchIndexedNotes(store, options) {
   } catch {
     // A refresh that could not run leaves the first answer standing, which is
     // the same answer this call would have given a moment ago.
-    return first;
+    return { ...first, refresh: "failed" };
   }
   // A pass that moved no document leaves an index byte-identical to the one the
   // first answer read, so re-asking would spend the walk again to arrive at the
   // same miss. The listing was the point; the re-ask only earns its cost when
   // the listing found something.
-  if (!pass.changed) return first;
+  if (!pass.changed) return { ...first, refresh: "listed" };
   const second = await answerFromIndex(store, { ...options, budget });
   // Never the empty one over the one that has hits: a refresh that lost a race
   // with another writer must not turn an answer into a miss.
-  return second.indexed && second.hits && second.hits.length > 0 ? second : first;
+  return second.indexed && second.hits && second.hits.length > 0
+    ? { ...second, refresh: "found" }
+    : { ...first, refresh: "listed" };
 }
 
 /**

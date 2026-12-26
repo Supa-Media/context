@@ -42,6 +42,8 @@ export const searchResultsValidator = v.object({
   reducedRecallNotes: v.array(v.string()),
   /** Which index answered, for the search timing log. See `SearchResults.answeredBy`. */
   answeredBy: v.optional(v.union(v.literal("fast"), v.literal("index"), v.literal("none"))),
+  /** What a miss's refresh did, for the search timing log. See `SearchResults.refresh`. */
+  refresh: v.optional(v.union(v.literal("none"), v.literal("listed"), v.literal("found"), v.literal("failed"))),
   /** Milliseconds the words and the meaning lookup took. See `SearchResults.timing`. */
   timing: v.optional(v.object({ words: v.number(), meaning: v.optional(v.number()) })),
 });
