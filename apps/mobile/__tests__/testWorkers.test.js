@@ -73,11 +73,13 @@ describe("a whole suite in a box on a shared server", () => {
   test("is refused, with flags or without", () => {
     expect(refused([])).toBe(true);
     expect(refused(["--silent", "--maxWorkers=3"])).toBe(true);
+    expect(refused(["--maxWorkers", "2"])).toBe(true);
   });
 
   test("runs when it names a file or a filter, when asked for on purpose, and on any other computer", () => {
     expect(refused(["__tests__/a.test.ts"])).toBe(false);
     expect(refused(["-t", "a name"])).toBe(false);
+    expect(refused(["--testPathPattern=sameSpot"])).toBe(false);
     expect(refused(["--listTests"])).toBe(false);
     expect(refused([], { full: true })).toBe(false);
     expect(refused([], { limit: 0 })).toBe(false);

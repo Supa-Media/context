@@ -31,7 +31,8 @@ function boxedTestWorkers() {
  */
 function refuseWholeSuite(args, example) {
   if (boxedTestWorkers() === undefined || process.env.FULL_TESTS === "1") return;
-  if (args.some((arg) => !arg.startsWith("-") || /^(-t|-o|--(listTests|findRelatedTests|onlyChanged|changed|testNamePattern|showConfig|version|help))\b/.test(arg))) return;
+  // A bare number is a flag's value (`--maxWorkers 2`), not a file.
+  if (args.some((arg) => (!arg.startsWith("-") && !/^\d+%?$/.test(arg)) || /^(-t|-o|--(testPathPatterns?|listTests|findRelatedTests|onlyChanged|changed|testNamePattern|showConfig|version|help))\b/.test(arg))) return;
   throw new Error(
     `This would run a whole test suite on a shared server. Run \`pnpm check\` (under a minute), or name the files: \`${example}\`. ` +
       "GitHub runs every suite: `gh workflow run full-checks.yml --ref <branch>`. If you must run it here, put FULL_TESTS=1 in front.",
