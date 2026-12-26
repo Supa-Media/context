@@ -196,6 +196,7 @@ const MANAGE = [
   ["asks", "asks", { op: "list", for: "@nora" }],
   ["mail_pins", "mail_pins", { op: "pin", chat: "pos-4" }],
   ["data_sync", "data_sync", { op: "status", about: "data/status/about.md" }],
+  ["usage_pools", "usage_pools", { action: "list" }],
   ["area", "set_area", { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@nora", reach: "webhook" } }],
   ["pair_device", "pair_device", { code: "KQ7-4MP" }],
   ["tex_line", "tex_line", { to: "staging" }],
