@@ -16,8 +16,6 @@
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
-import { FRONT_NOTES } from "../lists/grammar.js";
-import { resolveStatusList, statusGroupOf } from "../lists/statuses.js";
 import { normalizePath } from "../notes/paths.js";
 import { factJobs, factProps } from "../tree/facts.js";
 import { toolError, toolText } from "../tools/results.js";
@@ -26,6 +24,7 @@ import { isVisibleTextFile } from "./survey.js";
 import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads.js";
 import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
 import { areaContextSections } from "./areaContext.js";
+import { attachedProjects, projectLines } from "./areaProjects.js";
 import { actingWords, assistantsOf, assists, personCards } from "./assistants.js";
 import { authorityPreview } from "./authorityPreview.js";
 import { botMailRulesText } from "./botMailRules.js";
@@ -153,54 +152,36 @@ function seatLines(seat, inheritedFrom) {
   return lines;
 }
 
-/** An area line as compared: no `@`, no slashes at either end, any case (the app's `areaKey`). */
-const areaKey = (value) => String(value ?? "").trim().replace(/^@+/, "").replace(/^\/+|\/+$/g, "").toLowerCase();
-
-/** The order projects are listed in, and the words their groups are said in. */
-const GROUP_ORDER = ["in-progress", "not-started", "unplaced", "done"];
-const GROUP_WORDS = { "in-progress": "in progress", "not-started": "not started", unplaced: "with a status no group holds", done: "done" };
-
-/**
- * The projects whose front note says `area:` this folder or one inside it (a sub-area's projects are its area's too,
- * as the app counts them), each with its status group in its own folder's status list. Only front notes this
- * connection can see are read, so a project it cannot see is never counted.
- */
-export async function attachedProjects(store, entries, projectsRoot, area) {
-  if (!projectsRoot) return [];
-  const fronts = entries
-    .map(({ key }) => key)
-    .filter((key) => key.startsWith(`${projectsRoot}/`) && FRONT_NOTES.includes(key.slice(key.lastIndexOf("/") + 1)));
-  const props = await propsOf(store, fronts);
-  const notes = [...props].map(([path, value]) => ({ path, properties: value.properties ?? {} }));
-  const key = areaKey(area);
-  const byFolder = new Map();
-  for (const [path, value] of props) {
-    const said = text(value.properties?.area).replace(/^\/+|\/+$/g, "");
-    if (said === "" || /^(true|false)$/i.test(said)) continue;
-    const saidKey = areaKey(said);
-    if (saidKey !== key && !saidKey.startsWith(`${key}/`)) continue;
-    const folder = path.slice(0, path.lastIndexOf("/"));
-    // A folder's first front note speaks for it, as everywhere else.
-    const rank = FRONT_NOTES.indexOf(path.slice(path.lastIndexOf("/") + 1));
-    if (byFolder.has(folder) && byFolder.get(folder).rank <= rank) continue;
-    const status = text(value.properties?.status);
-    const parent = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
-    const group = status.toLowerCase() === "note" ? "unplaced" : (statusGroupOf(status, resolveStatusList(parent, notes).list) ?? "unplaced");
-    byFolder.set(folder, { folder, rank, status, group, owner: text(value.properties?.owner), serves: saidKey === key ? null : said });
-  }
-  return [...byFolder.values()].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.folder.localeCompare(b.folder));
+/** Every folder above one, nearest first. */
+function foldersAbove(folder) {
+  const out = [];
+  for (let at = folder; at.includes("/"); out.push(at)) at = at.slice(0, at.lastIndexOf("/"));
+  return out;
 }
 
-/** "2 in progress, 1 not started, 1 done", then one line per project. */
-function projectLines(projects) {
-  if (projects.length === 0) return ["None yet."];
-  const counts = GROUP_ORDER.map((group) => [group, projects.filter((project) => project.group === group).length]).filter(([, n]) => n > 0);
-  const lines = [`${counts.map(([group, n]) => `${n} ${GROUP_WORDS[group]}`).join(", ")}.`];
-  for (const project of projects) {
-    const facts = [project.status || "no status", ...(project.owner ? [project.owner] : []), ...(project.serves ? [`serves ${project.serves}`] : [])];
-    lines.push(`- ${project.folder}/ — ${facts.join(", ")}`);
+/**
+ * What `orient { area }` reads from the tree. Where the workspace's object lists, that is the area's own folder, the areas
+ * folder's `about.md` notes and first three levels (the seats above, the person cards, a Scorecard's sheet) and the
+ * metric notes, and for a folder above those its own notes (its owner may be inherited), never the whole tree. Elsewhere, and while the authority preview needs the policies, the whole listing.
+ */
+async function areaEntries(store, scope, rules, overrides, area, jobs) {
+  const { areas, projects, data } = jobs?.jobs ?? {};
+  if (!areas || !projects || !objectLists(store) || typeof store.treeEntriesUnder !== "function" || store.env?.CONTEXT_AUTHORITY_PREVIEW === "on") {
+    return await visibleEntries(store, scope, rules, overrides);
   }
-  return lines;
+  try {
+    const above = foldersAbove(area).filter((folder) => folder !== areas && !folder.startsWith(`${areas}/`));
+    const lists = await Promise.all([
+      folderEntries(store, area),
+      folderEntries(store, areas, { only: "abouts", depth: 3 }),
+      ...above.map((folder) => folderEntries(store, folder, { depth: 1 })),
+      ...(data ? [folderEntries(store, `${data}/metrics`)] : []),
+    ]);
+    const byKey = new Map(lists.flat().map((entry) => [entry.key, entry]));
+    return [...byKey.values()].filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -210,20 +191,16 @@ function projectLines(projects) {
 export async function areaAnswer(store, scope, rules, overrides, rawArea, { all = false } = {}) {
   const area = normalizePath(String(rawArea ?? "").replace(/\/+$/, ""));
   if (!area) return toolError('invalid: area must be an area\'s folder path, e.g. "areas/finance"');
-  const entries = await visibleEntries(store, scope, rules, overrides);
+  const jobs = await factJobs(store);
+  const entries = await areaEntries(store, scope, rules, overrides, area, jobs);
   if (entries === null) return toolError("This workspace's map cannot be read just now; try again shortly.");
   const under = entries.filter(({ key }) => key.startsWith(`${area}/`));
   // Nothing visible under it: the same answer whether it is missing or private, so this is no oracle.
   if (under.length === 0) return toolError(`No area at ${area}/ that this connection can see. orient with no area shows the map.`);
 
   // The seat, and the owner inherited from the nearest area above that names one.
-  const above = [];
-  for (let at = area; at.includes("/"); ) {
-    at = at.slice(0, at.lastIndexOf("/"));
-    above.push(`${at}/about.md`);
-  }
+  const above = foldersAbove(area).map((folder) => `${folder}/about.md`);
   const visibleAbove = above.filter((path) => entries.some(({ key }) => key === path));
-  const jobs = await factJobs(store);
   const areasRoot = jobs?.jobs?.areas ?? area.split("/")[0];
   const props = await propsOf(store, [`${area}/about.md`, ...visibleAbove, ...personCards(entries, areasRoot)]);
   const assistants = assistantsOf(props, areasRoot);
@@ -254,7 +231,8 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
     .filter((name) => name !== AREA_MAIL_FOLDER && name !== "routines")
     .sort();
   const projectsRoot = jobs?.jobs?.projects ?? (entries.some(({ key }) => key.startsWith("projects/")) ? "projects" : null);
-  const projects = await attachedProjects(store, entries, projectsRoot, area);
+  const projects = await attachedProjects(store, { projectsRoot, area, sees: (path) => isVisibleTextFile(path, scope, rules, overrides), listed: () => visibleEntries(store, scope, rules, overrides, [projectsRoot]) });
+  if (projects === null) return toolError("This workspace's map cannot be read just now; try again shortly.");
 
   const now = Date.now();
   const parts = [`# Area: ${titleOf(area)} (\`${area}/\`)`];
@@ -423,6 +401,19 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
   }
 }
 
+/** What the roster reads from the tree: the seats' notes and person cards (`seatEntries`), and each folder only as deep as a bot's card can be (`botCards.js`). */
+async function rosterEntries(store, scope, rules, overrides, areasRoot) {
+  if (!objectLists(store) || typeof store.treeEntriesUnder !== "function") return await visibleEntries(store, scope, rules, overrides, [areasRoot, botsHome(areasRoot)]);
+  const seats = await seatEntries(store, scope, rules, overrides, areasRoot);
+  if (seats === null) return null;
+  try {
+    const cards = (await folderEntries(store, botsHome(areasRoot), { depth: 3 })).filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
+    return [...new Map([...seats, ...cards].map((entry) => [entry.key, entry])).values()];
+  } catch {
+    return null;
+  }
+}
+
 /**
  * `orient { about: "roster" }`: who holds each area and which bots work here, in one short answer, for an agent that
  * hands work on rather than reading a whole overview (Dev, 2026-11-27: Tex was "oblivious to the new bots, area
@@ -430,10 +421,10 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
  * and `orient { for }` give, read the same way: only about.md notes and bot cards this connection can see.
  */
 export async function rosterAnswer(store, scope, rules, overrides) {
-  const entries = await visibleEntries(store, scope, rules, overrides);
-  if (entries === null) return toolError("This workspace's map cannot be read just now; try again shortly.");
   const jobs = await factJobs(store);
   const areasRoot = jobs?.jobs?.areas ?? "areas";
+  const entries = await rosterEntries(store, scope, rules, overrides, areasRoot);
+  if (entries === null) return toolError("This workspace's map cannot be read just now; try again shortly.");
   const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md"));
   const props = abouts.length === 0 ? new Map() : await propsOf(store, abouts);
   const byBot = new Map();

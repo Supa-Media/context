@@ -11,7 +11,7 @@
  * - The helper's grant is one more run grant of that bot, never the person's and never the asking run's own. Every
  *   end names it by its hash (`jobCalls.js` `runGrantEnded`), so neither the asking run nor another run ends with it.
  *
- * `kind: "turn"` is the bot's own turn (`bots.turns-on-computers`), which Tex starts on the run that brought the
+ * `kind: "turn"` is the bot's own turn, which Tex starts on the run that brought the
  * message. It is the same start on the same kind of grant, held closer: the card itself says `runs_on: computer`, the
  * tool is the card's, and the computer is one its person owns, since a turn carries the bot's chat. `workTools` are its
  * thread tools, shown to this run alone (`turnTools.js`). To the runner it is a helper of the bot's, which it takes today.
@@ -31,8 +31,6 @@ import { asPerson, botOfRun, helperComputerOf, texBotCard } from "../botRunner/t
 import { actorFor } from "../context/identity.js";
 import { dedicatedTo } from "../workspaceStore/machines.js";
 import { computerLoginsOn, dedicatedOn, ownComputersOn } from "./ownComputers.js";
-import { TURNS_ON_COMPUTERS_FLAG } from "../botRunner/onTex.js";
-import { flagOn } from "../flags.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
@@ -104,7 +102,6 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   if (!ownComputersOn(session)) return refused("notOn");
   const turn = body.kind === "turn";
   if (!turn && body.kind !== "helper") return invalid("kind");
-  if (turn && !flagOn(session, TURNS_ON_COMPUTERS_FLAG)) return refused("notOn");
   if (turn && body.system === undefined) return invalid("system");
   const workTools = turn ? workToolsOf(body.workTools) : [];
   if (workTools === null) return invalid("workTools");

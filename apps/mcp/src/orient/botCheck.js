@@ -446,7 +446,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const inFull = async () => await shown(store, boundMail, answer, withLine(withHandovers(await full(answer.previousAt ?? null), handovers), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null));
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return await inFull();
   // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
-  const org = await phase(store, "check_org", () => orgCheckIn(store, boundMail, answer.previousAt ?? null, everything));
+  const org = await phase(store, "check_org", () => orgCheckIn(store, boundMail, answer.previousAt ?? null, everything, undefined, hold.policies ?? null));
   if (full !== null && org.refresh) return await inFull();
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);

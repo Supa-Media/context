@@ -122,6 +122,7 @@ test("order is the gateway's own chain, for every way a card can name its backup
     ["fallbacks: none"], ["fallbacks: []"], ["harness: codex", "model: gpt-5.4", "fallbacks: [google, claude]"], ["harness: codex", "model: gpt-5.4", "fallback: claude"],
     ["harness: antigravity", "model: gemini-4-neon-medium"], ["harness: antigravity", "model: gemini-4-neon-medium", "fallbacks: [claude, codex]"],
     ["fallbacks: [google]", "fallback_model: gemini-none"],
+    ["environment: Web", "fallbacks: [codex, google]"],
   ];
   for (const own of [true, false]) {
     for (const lines of cards) {
@@ -194,6 +195,15 @@ test("another environment is previewed without a change", async () => {
   const { body } = await app({ op: "order", bot: "ledger", environment: "research" });
   assert.deepEqual([body.environment, body.main.words, body.drops.map((each) => each.name)], ["research", "1 shared login", ["Codex", "Google"]]);
   assert.equal(await text(), before);
+});
+
+test("an environment typed with a capital is the one a run reads: its logins are listed, and a save goes through", async () => {
+  const { app, text } = await world({ card: cardOf("environment: Web", "fallbacks: [codex, google]"), own: false });
+  const { body } = await app({ op: "order", bot: "ledger" });
+  assert.deepEqual([body.environment, body.main.words, body.backups.map((each) => each.id)], ["web", "2 shared logins", ["codex", "google"]]);
+  const saved = await app({ op: "order-save", bot: "ledger", backups: ["google", "codex"], revision: body.revision });
+  assert.deepEqual([saved.status, saved.body.order?.backups.map((each) => each.id)], [200, ["google", "codex"]]);
+  assert.match(await text(), /^environment: Web$/m);
 });
 
 test("no logins in the environment: nothing to rank, and a save is refused", async () => {

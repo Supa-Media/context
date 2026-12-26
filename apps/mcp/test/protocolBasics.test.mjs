@@ -198,7 +198,8 @@ export async function runProtocolBasicsChecks() {
   // 76 with `manage_username`, the person changing their own username from their own chat with Tex (`tools/username.js`).
   // 77 with `asks`, the asks waiting on someone with facts to sort them by (`tools/asks.js`).
   // 78 with `mail_pins`, the chats a person pinned in Agent Mail (`tools/mailPins.js`).
-  check("78 tools listed", fullTools.result?.tools.length === 78);
+  // 79 with `usage_pools`, the company's AI plans and which one each bot runs on (`tools/usagePools.js`).
+  check("79 tools listed", fullTools.result?.tools.length === 79);
   check(
     "Folder lists have an explicit read-only server evaluator",
     fullTools.result?.tools?.find((tool) => tool.name === "evaluate_lists")?.annotations?.readOnlyHint === true,
@@ -310,7 +311,7 @@ export async function runProtocolBasicsChecks() {
   const listWithFormsOff = await fullListFor("priv-token");
   check(
     "a Context plugin turned off takes its tools out of the listing",
-    listWithFormsOff.length === 74 &&
+    listWithFormsOff.length === 75 &&
       listWithFormsOff.some((tool) => tool.name === "submit_form") === false
   );
   check(
@@ -369,12 +370,12 @@ export async function runProtocolBasicsChecks() {
   await contextStore.put(enablementKey, "{ half a file");
   check(
     "a settings file that does not parse leaves every tool where it was",
-    (await fullListFor("priv-token")).length === 78
+    (await fullListFor("priv-token")).length === 79
   );
   await contextStore.delete(enablementKey);
   check(
     "and removing the file restores the full listing",
-    (await fullListFor("priv-token")).length === 78
+    (await fullListFor("priv-token")).length === 79
   );
   check("set_visibility tool is discoverable", fullTools.result?.tools.some((tool) => tool.name === "set_visibility"));
   check(
