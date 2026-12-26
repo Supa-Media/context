@@ -32,6 +32,7 @@ import { BOT_COMPUTER_OP, botComputers, routeMachineEvent } from "./botRunner/ma
 import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
+import { noteSavers, watchMovedCards } from "./workspaceStore/noteSavers.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
 import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
@@ -218,6 +219,8 @@ export class WorkspaceStore {
     let stalls = null;
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
+    // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
+    const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
     const objects = texObjects(sql, {
       together: allOrNone(this.state.storage),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
@@ -233,6 +236,7 @@ export class WorkspaceStore {
         }
       },
       onPut: (key, change) => {
+        savers.noted(key, change);
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
@@ -266,6 +270,7 @@ export class WorkspaceStore {
       },
     });
     const rows = workspaceRows(sql);
+    watchMovedCards(sql);
     // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
     rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
@@ -711,7 +716,7 @@ export class WorkspaceStore {
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
     // The computers this workspace owns: their rows, runs and the runner's socket (`workspaceStore/machines.js`).
-    this.store.machines = workspaceMachines(sql);
+    this.store.machines = workspaceMachines(sql, { savers });
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),

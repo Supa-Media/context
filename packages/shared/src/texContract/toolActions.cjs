@@ -246,11 +246,6 @@ const ACTIONS = {
       summary: "Start or restart a Fetch from a URL source's hourly sync (op arm, about: its about.md), or read its status (op status); owners and editors.",
       take: plain,
     },
-    usage_pools: {
-      tool: "usage_pools",
-      summary: "Keep the company's AI plans and bot model ratings, suggest which plan each bot should run on, and apply or stop it (op list, set, read, remove, rate, plan, what_if, apply, clear, kill); Finance's.",
-      take: plain,
-    },
     pair_device: {
       tool: "pair_device",
       summary: "Approve the code this session's own computer shows, so it gets note mail at once (mail only, never jobs).",
