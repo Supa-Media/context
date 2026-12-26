@@ -18,7 +18,8 @@
  * a few dozen requests for ten thousand notes, and its versions are the same
  * listing tokens the docmap held, so a map written from either census reads
  * the same. A listing cut short deletes nothing outside what it reached, and
- * the pass is not ready until one finishes.
+ * the pass is not ready until one finishes. One listing serves every pass
+ * that fits in `MEANING_CENSUS_MS`.
  *
  * Like every scheduled search pass it reads every note, private ones included,
  * and answers nothing about them: counts only.
@@ -39,6 +40,14 @@ import type { IndexingPriorities } from "../indexingPriorities";
  * never as complete.
  */
 const MEANING_LISTING_BUDGET = 1_000;
+
+/**
+ * How long one census is worked through before the next is taken. Each pass is `MEANING_PASS_NOTE_CAP` notes, and each
+ * used to list every file again: after a big move on 2026-12-26 a chain of passes listed one workspace hundreds of times
+ * in half an hour. Short, so a note edited, moved or hidden meanwhile waits no longer than this for the census that
+ * says so; until then a search still judges it where it is now (`canSee`).
+ */
+export const MEANING_CENSUS_MS = 60_000;
 
 export interface MeaningPassClient {
   upsert(vectors: unknown[]): Promise<number>;
@@ -80,8 +89,9 @@ export async function projectMeaningIndex(
     generation: string;
   },
   /** `budget` is list pages, for a test to cut a walk short. */
-  options: { budget?: number; noteCap?: number } = {},
+  options: { budget?: number; noteCap?: number; now?: () => number } = {},
 ): Promise<MeaningPassResult> {
+  const now = options.now ?? Date.now;
   const budget = createSearchBudget(options.budget ?? MEANING_LISTING_BUDGET);
   let listing: {
     entries: Map<string, { version: string; size?: number | null; noteId?: string }>;
@@ -120,7 +130,7 @@ export async function projectMeaningIndex(
     sizes.set(key, entry.size ?? null);
   }
   const state = await loadPrivacyState(store);
-  const pass = await meaningPass(store as unknown as Parameters<typeof meaningPass>[0], {
+  const once = async () => await meaningPass(store as unknown as Parameters<typeof meaningPass>[0], {
     client: meaning.client,
     embed: meaning.embed,
     census,
@@ -132,5 +142,17 @@ export async function projectMeaningIndex(
     sizeOf: (key: string) => sizes.get(key) ?? null,
     ...(options.noteCap === undefined ? {} : { noteCap: options.noteCap }),
   } as unknown as Parameters<typeof meaningPass>[1]);
-  return pass;
+  const until = now() + MEANING_CENSUS_MS;
+  let pass = await once();
+  const done = { embedded: pass.embedded, repathed: pass.repathed, deleted: pass.deleted };
+  // Again from the same census while it gets somewhere: what is left is what the last one's cap held back.
+  while (pass.failure === null && pass.moved && !pass.ready && now() < until) {
+    const left = pass.notesPending;
+    pass = await once();
+    done.embedded += pass.embedded;
+    done.repathed += pass.repathed;
+    done.deleted += pass.deleted;
+    if (pass.notesPending >= left) break;
+  }
+  return { ...pass, ...done, moved: done.embedded + done.repathed + done.deleted > 0 };
 }

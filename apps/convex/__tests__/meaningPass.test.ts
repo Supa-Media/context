@@ -16,13 +16,15 @@
  *   `meaningSearchDescriptor` recording NOT_CONFIGURED     → "a search with no credential searches words…" fails
  *   the listing's sizes not handed to the pass              → "re-embeds the notes the listing says are big…" fails
  *   the census keyed by path instead of note id             → "a renamed note is re-pathed from its stored vectors…" fails
+ *   one pass to a listing, or the first pass's counts alone → "until nothing is left…" fails
+ *   no end to a run but its last note                      → "until its time is up…" fails
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET } from "../functions/lib/d1";
-import { projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
+import { MEANING_CENSUS_MS, projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
 import { effectiveVisibility, PRIVACY_KEY } from "../functions/lib/privacy";
 import { loadPrivacyState } from "../functions/lib/fileOps/privacyState";
 import type { FileStore } from "../functions/lib/fileOps";
@@ -281,6 +283,48 @@ describe("the census is a listing, not the bucket's search index", () => {
     expect(last.notesIndexed).toBe(62);
     expect(upserted.size).toBe(62);
     expect(Object.keys(store.snapshot()).some((key) => key.startsWith(".context/search/v2/"))).toBe(false);
+  });
+});
+
+describe("one listing serves a run of passes", () => {
+  // After a big move on 2026-12-26 a chain of passes listed one workspace's every file once for each 100 notes.
+  async function run(clock: () => number, embed = async (texts: string[]) => texts.map(() => new Array(DIMENSIONS).fill(0.5))) {
+    const store = memoryStore() as MemoryStore & FileStore;
+    seedNotes((key, body) => store.seed(key, body), 20);
+    const { treeListing } = store as unknown as { treeListing: FileStore };
+    let listings = 0;
+    Object.defineProperty(store, "treeListing", {
+      configurable: true,
+      value: { ...treeListing, list: async (options: { prefix?: string }) => {
+        // A listing asks for each folder in turn; the top of the tree is asked for once.
+        if (!options.prefix) listings += 1;
+        return await treeListing.list(options);
+      } },
+    });
+    const client = { upsert: async (vectors: unknown[]) => vectors.length, deleteByIds: async (ids: string[]) => ids.length, existingIds: async () => new Set<string>(), getByIds: async () => [] };
+    const pass = await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock });
+    return { pass, listings };
+  }
+
+  test("until nothing is left, counting what every pass did", async () => {
+    const { pass, listings } = await run(() => 0);
+    expect(pass).toMatchObject({ embedded: 22, ready: true, moved: true, notesPending: 0, notesIndexed: 22, failure: null });
+    expect(listings).toBe(1);
+  });
+
+  test("until its time is up, and the next link of the chain lists again", async () => {
+    let at = 0;
+    const { pass } = await run(() => (at += MEANING_CENSUS_MS / 2));
+    expect(pass).toMatchObject({ embedded: 10, ready: false, moved: true, notesPending: 12 });
+  });
+
+  test("a failure ends the run with what the passes before it did", async () => {
+    let calls = 0;
+    const { pass } = await run(() => 0, async (texts) => {
+      if ((calls += 1) > 5) throw new Error("away");
+      return texts.map(() => new Array(DIMENSIONS).fill(0.5));
+    });
+    expect(pass).toMatchObject({ embedded: 5, moved: true, ready: false, failure: "REFUSED" });
   });
 });
 
