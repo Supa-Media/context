@@ -11,9 +11,10 @@
  *    open lifecycle step, the two a check-in reads (`ownedProjects.js`), the Timeline's on a tie;
  *  - `waiting_on`: who the open lifecycle steps wait on: their `waiting_on` cell, else the approvers still owed.
  *
- * Three more keep the row honest and are never shown: `filled` (the shape and the note's etag it was read at), `stood_at`
+ * Four more keep the row honest and are never shown: `filled` (the shape and the note's etag it was read at), `stood_at`
  * (the last update the Timeline was read against) and `sheet_etag` (the lifecycle sheet it was read at: "" for no sheet,
- * null when the sheet's newest save has not been handed over, so nothing of it is told).
+ * null when the sheet's newest save has not been handed over, so nothing of it is told), and `step_from_sheet` (whether the next step is the sheet's, so a reader who may not see the
+ * sheet is not told it).
  *
  * Who may read a project is never here: every reader is judged live, so a row cannot show one to the wrong person.
  */
@@ -29,7 +30,7 @@ export const WRITTEN = Object.freeze(["status", "priority", "due", "look_again",
 /** Every column a reader gets, beside the id and the note. */
 export const PROJECT_COLUMNS = Object.freeze(["title", ...WRITTEN, "progress", "next_step", "step_due", "waiting_on"]);
 /** Every column added to the index, with its type. */
-export const COLUMN_TYPES = Object.freeze([...PROJECT_COLUMNS.map((name) => [name, name === "step_due" ? "INTEGER" : "TEXT"]), ["filled", "TEXT"], ["stood_at", "INTEGER"], ["sheet_etag", "TEXT"]]);
+export const COLUMN_TYPES = Object.freeze([...PROJECT_COLUMNS.map((name) => [name, name === "step_due" ? "INTEGER" : "TEXT"]), ["filled", "TEXT"], ["stood_at", "INTEGER"], ["sheet_etag", "TEXT"], ["step_from_sheet", "INTEGER"]]);
 /** Characters one written value keeps. */
 const VALUE_CHARS = 2_000;
 
@@ -90,5 +91,6 @@ export function projectColumns({ properties, heading, text, stood, sheet, open }
     waiting_on: waitingOn(steps),
     stood_at: stood,
     sheet_etag: sheet.etag,
+    step_from_sheet: sooner !== null && sooner === open ? 1 : 0,
   };
 }

@@ -14,8 +14,7 @@
  * time: until every row is filled the answer is null and the caller reads the notes as it did.
  *
  * **A sheet not handed over yet** says nothing: `progress` and `waiting_on` are null and `steps_known` is false. The
- * same goes for a sheet the reader may not see. `next_step` and `step_due` are what a check-in shows of the lifecycle
- * today (`ownedProjects.js`), whoever may see the sheet.
+ * same goes for a sheet the reader may not see, and then a `next_step` and `step_due` that came from it are null too.
  *
  * **Who may see a project** is asked of `sees` for each row, on every call, and kept nowhere.
  */
@@ -127,9 +126,12 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
 
   /** What a reader gets of a row. */
   function out({ row, sheet }, { own, sees }) {
-    const known = sheet === null || (sheet.etag === row.sheet_etag && sees(sheetPath(row)));
+    const hidden = sheet !== null && !sees(sheetPath(row));
+    const known = !hidden && (sheet === null || sheet.etag === row.sheet_etag);
     const said = Object.fromEntries(PROJECT_COLUMNS.map((name) => [name, row[name] ?? null]));
     if (!known) Object.assign(said, { waiting_on: null, progress: String(said.progress ?? "").endsWith("%") ? said.progress : null });
+    // A Timeline step is the page's own, so a reader of the page keeps it.
+    if (hidden && row.step_from_sheet !== 0) Object.assign(said, { next_step: null, step_due: null });
     if (said.step_due !== null) said.step_due = Number(said.step_due);
     return { note: NOTE_KEY.exec(row.key)?.[1] ?? null, path: row.path, id: row.id !== null && own(row.id) ? row.id : null, ...said, updated_at: updatedAt(row), steps_known: known };
   }

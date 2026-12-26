@@ -7,6 +7,7 @@
 // - No `stepPassed` → "the next step moves on"; no `sheetMoved` → "the sheet: steps closed"; no `changed` in
 //   `lifecycleAsks.js` → "the open steps read after the sheet was kept".
 // - No `sees` on the row → "each reader gets only"; none on the sheet → "a sheet the reader may not see".
+// - The sheet's step kept for a reader who may not see it, or a Timeline step hidden with it → the same case.
 // - The id told whoever's it is → "which notes are projects"; no `row.top === row.key` → "two live notes at one path".
 // - A tie given to the lifecycle, or an owner waited on by their own step → "on a tie".
 import { test } from "node:test";
@@ -212,15 +213,19 @@ test("two live notes at one path: the newer row's is the project, once", { skip 
   assert.deepEqual(listed(w.facts).map(({ owner }) => owner), ["New"]);
 });
 
-test("a sheet the reader may not see tells them nothing of who it waits on or how far it is", { skip }, async () => {
+test("a sheet the reader may not see tells them nothing of it; the page's own Timeline step stays", { skip }, async () => {
   const w = world();
   const sheet = "projects/kitchen/lifecycle.csv";
   await w.write(KITCHEN, about("status: in progress"));
   w.sheetRow(sheet, "s1");
-  w.handOver(sheet, "s1", SHEET(["brief,Write the brief,blocking,Forge,Grace,active,,,"]));
-  assert.equal(listed(w.facts)[0].waiting_on, "Grace");
-  const [row] = listed(w.facts, {}, (path) => path !== sheet);
-  assert.deepEqual([row.steps_known, row.progress, row.waiting_on], [false, null, null]);
+  w.handOver(sheet, "s1", SHEET(["brief,Write the brief,blocking,Forge,Grace,active,2026-12-22 9:00 AM ET,,"]));
+  assert.deepEqual([listed(w.facts)[0].waiting_on, listed(w.facts)[0].next_step], ["Grace", "Write the brief"]);
+  const hides = (path) => path !== sheet;
+  const [row] = listed(w.facts, {}, hides);
+  assert.deepEqual([row.steps_known, row.progress, row.waiting_on, row.next_step, row.step_due], [false, null, null, null, null]);
+  await w.write(KITCHEN, about("status: in progress", [["mine", "2026-12-21 9:00 AM ET"]]), T0 + 1);
+  const [own] = listed(w.facts, {}, hides);
+  assert.deepEqual([own.next_step, own.step_due], ["mine", due("2026-12-21 9:00 AM ET")]);
 });
 
 test("a lookup by id or path: any spelling of the number, finished ones too, nothing for a note that is no project", { skip }, async () => {

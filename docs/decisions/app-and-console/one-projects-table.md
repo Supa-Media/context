@@ -11,10 +11,11 @@ status, priority, due, look_again, progress, owner, assignee, builder, area, ask
   Dropping the table loses nothing. No field of a page changed, and there is nothing to run: each workspace adds the
   columns itself and fills them.
 - **A save marks its row in the same write, and a row that is behind is read again before it is used** (`projectRows.js`).
-  Three columns no reader is shown make that certain: the note's version the row was filled at, the last update its
+  Three of the four columns no reader is shown make that certain: the note's version the row was filled at, the last update its
   Timeline was read against, and the version of its lifecycle sheet.
 - **Who may read a project is never in the row.** Every call judges every row for its reader, so an old row cannot show
-  a project to the wrong person. A sheet the reader may not see says nothing of its progress or whom it waits on.
+  a project to the wrong person. A sheet the reader may not see says nothing of its progress, whom it waits on or
+  its next step; the fourth hidden column says which next steps came from the sheet.
 - **What can be worked out is not stored:** the path and last save are the tree's, joined by note; who holds a project is
   assignee, then builder, then owner ([project-handoff](./project-handoff.md)); who it goes up to depends on the org chart.
 - **A sheet whose newest save has not been handed over is unknown,** never what the one before it said.
