@@ -273,6 +273,17 @@ describe("the list", () => {
     expect(seen.marked).toBe(1);
   });
 
+  test("Escape returns focus to the line that opened it", async () => {
+    const seen: Seen = { marked: 0, opened: [] };
+    const container = mount(view([entry()], Date.now() - 600_000, seen));
+    const line = container.querySelector<HTMLElement>('[data-testid="explorer-activity"]')!;
+    press(line);
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(container.querySelector('[data-testid="explorer-activity-list"]')).toBeNull();
+    expect(document.activeElement).toBe(line);
+  });
+
   test("says what happened, in a sentence rather than a log line", () => {
     const seen: Seen = { marked: 0, opened: [] };
     const container = mount(
@@ -328,6 +339,19 @@ describe("the list", () => {
     );
     press(more!);
     expect(seen.opened).toEqual(["activity.md"]);
+  });
+
+  test("opening the whole history returns focus to the line", async () => {
+    const seen: Seen = { marked: 0, opened: [] };
+    const files = browser({ select: (path: string) => (seen.opened.push(path), true) });
+    const container = mount(view([entry()], Date.now() - 600_000, seen), files);
+    const line = container.querySelector<HTMLElement>('[data-testid="explorer-activity"]')!;
+    press(line);
+    const more = container.querySelector<HTMLElement>('[aria-label="Open the whole history as a note"]')!;
+    press(more);
+    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(seen.opened).toEqual(["activity.md"]);
+    expect(document.activeElement).toBe(line);
   });
 
   test("the way on to the whole history is a row of the same list, its mark first", () => {

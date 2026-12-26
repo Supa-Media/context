@@ -82,6 +82,9 @@ export function ExplorerFootLists({
                   setActivityOpen(null);
                   activity.markSeen();
                   files.select(ACTIVITY_PATH);
+                  requestAnimationFrame(() => {
+                    document.querySelector<HTMLElement>('[data-testid="explorer-activity"]')?.focus();
+                  });
                 }}
               />
             </ListGroup>

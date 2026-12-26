@@ -14,7 +14,7 @@ import { useEffect, useRef } from "react";
  * and opens the note, in one press. Web only; a phone draws these as sheets
  * with their own scrim.
  */
-export function useDismissOnOutside(open: boolean, inside: readonly string[], onDismiss: () => void): void {
+export function useDismissOnOutside(open: boolean, inside: readonly string[], onDismiss: () => void, restoreFocusTo?: string): void {
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
   const selector = inside.map((id) => `[data-testid="${id}"]`).join(",");
@@ -26,7 +26,14 @@ export function useDismissOnOutside(open: boolean, inside: readonly string[], on
       dismiss.current();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") dismiss.current();
+      if (event.key === "Escape") {
+        dismiss.current();
+        if (restoreFocusTo !== undefined) {
+          requestAnimationFrame(() => {
+            document.querySelector<HTMLElement>(`[data-testid="${restoreFocusTo}"]`)?.focus();
+          });
+        }
+      }
     };
     document.addEventListener("mousedown", onPointerDown, true);
     document.addEventListener("touchstart", onPointerDown, true);
@@ -36,5 +43,5 @@ export function useDismissOnOutside(open: boolean, inside: readonly string[], on
       document.removeEventListener("touchstart", onPointerDown, true);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, selector]);
+  }, [open, selector, restoreFocusTo]);
 }
