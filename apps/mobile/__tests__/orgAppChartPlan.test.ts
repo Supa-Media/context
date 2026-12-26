@@ -3,7 +3,7 @@
  * is always over their team, and a window that can show it all at a readable size does.
  *
  * SABOTAGE: leave the fold button's room out of a row, hang a small team at the wrong height, or skip the seats already
- * met in `forestOf`, and these fail.
+ * met in `forestOf`, and these fail. Settle a card's lines by the numbers themselves, and the still chart's test fails.
  */
 import { describe, expect, test } from "@jest/globals";
 import { applyEdits } from "../features/console/orgApp/edits";
@@ -31,11 +31,12 @@ interface Asked {
   rest?: ReadonlySet<string>;
   look?: "rings" | "color";
   box?: { width: number; height: number };
+  reading?: RowsInput["reading"];
 }
-function planned({ model = COMPANY, team = "pos-1", show: more = {}, folded = NONE, rest = NONE, look = "rings", box = ROOMY }: Asked = {}): { plan: Plan; forest: Branch[] } {
+function planned({ model = COMPANY, team = "pos-1", show: more = {}, folded = NONE, rest = NONE, look = "rings", box = ROOMY, reading = companyReading }: Asked = {}): { plan: Plan; forest: Branch[] } {
   const show = { ...SHOW_FIRST, ...more };
   const everyone = team === "pos-1";
-  const input: RowsInput = { show, look, nameOf: (area) => areaName(model, area, "Lumio"), reading: companyReading, textWidth };
+  const input: RowsInput = { show, look, nameOf: (area) => areaName(model, area, "Lumio"), reading, textWidth };
   const loose = model.areas.filter((area) => area.seat === null);
   const rows = (card: ChartCard, wide: number): CardRow[] => (card.kind === "seat" ? areaRows(areasRunBy(model, card.id), wide, input) : areaRows(loose, wide, input));
   const tallOf = (card: ChartCard, wide: number) => cardTall(rows(card, wide)) + (show.waiting && card.kind === "seat" && card.seat.holder !== null ? SUB : 0);
@@ -72,6 +73,16 @@ describe("the arrangement", () => {
           holds(made);
           expect((box.width - EDGE) / made.plan.w).toBeGreaterThanOrEqual(LEAST);
         }
+  });
+
+  test("is the same before the numbers come, once they have, and whatever they turn out to be", () => {
+    const long: RowsInput["reading"] = (metric) => ({ ...companyReading(metric)!, value: "1,234,567.89" });
+    for (const box of [ROOMY, TIGHT])
+      for (const show of [{}, { every: true, waiting: true }]) {
+        const still = planned({ box, show }).plan;
+        expect(planned({ box, show, reading: () => null }).plan).toEqual(still);
+        expect(planned({ box, show, reading: long }).plan).toEqual(still);
+      }
   });
 
   test("shows the whole company at once in a laptop's window", () => {
