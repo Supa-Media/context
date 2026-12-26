@@ -7,6 +7,7 @@
 //  3. `kind` left out of the key in `once` → "it holds only" fails.
 //  4. `once: true` never sent by `botCheck.js` → "only with its flag" fails.
 //  6. `readerOf` in `projectLadder.js` made to keep nothing → "projects nobody holds" fails.
+//  7. `readers` there keyed by the bot, not its person → the same case fails.
 //  5. `waited` and `worked` swapped, in `tripOf` or in `botCheck.js` → "waiting and work are not mixed up" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -139,7 +140,7 @@ test("projects nobody holds cost one permission lookup a person, not one each", 
   const none = await lookups();
   await add(0, 1);
   const one = await lookups();
-  assert.ok(one > none, "the first is judged against its owner's person");
+  assert.equal(one, none + 1, "every bot up the ladder is one person's, so that person is looked up once, not once a bot");
   await add(1, 20);
   assert.equal(await lookups(), one);
   assert.equal((await check("forge", false)).answer.projects.filter((project) => project.unassigned).length, 20);
