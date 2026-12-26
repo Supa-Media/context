@@ -61,7 +61,7 @@ const { filedKey, filedStore } = require("../features/offline/filed") as typeof 
 const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
 
 const NONE = { pending: 0, conflicted: 0, rejected: 0 };
-const REPORT = { clientReportId: "a", message: "It jumped back", source: "menu" as const, screen: "/console/:context" };
+const REPORT = { writerId: "account1", clientReportId: "a", message: "It jumped back", source: "menu" as const, screen: "/console/:context" };
 
 type Flow = ReturnType<typeof useSignOutFlow>;
 

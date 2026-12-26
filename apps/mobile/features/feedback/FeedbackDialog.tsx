@@ -131,10 +131,11 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
             onDone={onClose}
             onRetry={send}
             onLater={() => {
-              void enqueue(draft()).then(onClose);
+              // A report that could not be saved or deleted keeps the dialog open.
+              void enqueue(draft()).then(onClose, () => {});
             }}
             onDelete={() => {
-              void discard(clientReportId).then(onClose);
+              void discard(clientReportId, report.writerId).then(onClose, () => {});
             }}
           />
         )}

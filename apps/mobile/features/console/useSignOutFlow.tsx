@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { SignOutQuestion } from "./SignOutQuestion";
+import { currentAccount } from "../offline/account";
 import { forgetForSignOut, forgetReports, signOutLosses } from "../offline/signOut";
 import { signOutQuestion, type SignOutQuestionBody } from "../offline/signOutCopy";
 import type { ConsoleData } from "./types";
@@ -51,12 +52,13 @@ export function useSignOutFlow(data: ConsoleData): {
   const { signOut } = useAuthActions();
   const [discarding, setDiscarding] = useState<Discarding | null>(null);
 
-  const signOutNow = useCallback(() => {
+  // `writer` is asked before anything ends the session.
+  const signOutNow = useCallback((writer = currentAccount()) => {
     void (async () => {
-      await forgetForSignOut();
+      await forgetForSignOut(writer);
       await signOut();
       // Offline, that took until the connection came back, with the app open.
-      await forgetReports();
+      await forgetReports(writer);
       // Anything asked for while signing out went with it.
       forgetConsoleGrants();
       resetObservabilityUser();
@@ -81,7 +83,7 @@ export function useSignOutFlow(data: ConsoleData): {
         signOutNow();
         return;
       }
-      setDiscarding({ body, everywhere: false, proceed: signOutNow, cancel: () => undefined });
+      setDiscarding({ body, everywhere: false, proceed: () => signOutNow(), cancel: () => undefined });
     })();
   }, [questionNow, signOutNow]);
 
@@ -100,6 +102,7 @@ export function useSignOutFlow(data: ConsoleData): {
       new Promise<void>((resolve, reject) => {
         trackButton("sign_out_everywhere");
         const proceed = () => {
+          const writer = currentAccount();
           void (async () => {
             try {
               await signOutEveryDevice();
@@ -108,7 +111,7 @@ export function useSignOutFlow(data: ConsoleData): {
               return;
             }
             resolve();
-            signOutNow();
+            signOutNow(writer);
           })();
         };
         void (async () => {

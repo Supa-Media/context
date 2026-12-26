@@ -3,6 +3,8 @@ import type { useAuthActions } from "@convex-dev/auth/react";
 import type { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { forgetContextCopies } from "../../offline/forget";
+import { forgetRefused } from "../../feedback/reportFiles";
+import { currentAccount } from "../../offline/account";
 import { forgetForSignOut, forgetReports } from "../../offline/signOut";
 import { resetObservabilityUser } from "../../observability/client";
 
@@ -50,15 +52,18 @@ export function accountActionsFor({
     // session whose server rows the mutation just deleted — its own signOut
     // call failing server-side is expected and swallowed by the auth client.
     deleteAccount: async () => {
+      // Asked first: the deletion can end the session.
+      const writer = currentAccount();
       await deleteAccountMutation({});
       // After the deletion, and before the sign-out. After, because a deletion
       // that failed must not cost somebody the queue it never sent; before,
       // because the browser must not still be holding readable note text once
       // the session it belonged to is over. `forget.ts` owns the failure
       // stance — it can report, and it can never block this.
-      await forgetForSignOut();
+      await forgetForSignOut(writer);
       await authActions?.signOut();
-      await forgetReports();
+      await forgetReports(writer);
+      if (writer !== null) await forgetRefused(writer).catch(() => {});
       resetObservabilityUser();
     },
   };

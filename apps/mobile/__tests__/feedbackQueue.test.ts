@@ -46,12 +46,13 @@ jest.mock("../features/offline/store", () => {
   return { openStore: () => store, __store: store };
 });
 
+const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
 const queue = require("../features/feedback/queue") as typeof import("../features/feedback/queue");
 const model = require("../features/feedback/model") as typeof import("../features/feedback/model");
 const storeModule = require("../features/offline/store") as { __store: import("../features/offline/memory").KeyValueStore };
 
 function draft(id: string, over: Partial<import("../features/feedback/model").FeedbackDraft> = {}) {
-  return { clientReportId: id, message: "It jumped back", source: "menu" as const, screen: "/console/:context", ...over };
+  return { writerId: "account-a", clientReportId: id, message: "It jumped back", source: "menu" as const, screen: "/console/:context", ...over };
 }
 
 const NOON = new Date(2026, 8, 29, 12, 0, 0).getTime();
@@ -59,6 +60,7 @@ const NOON = new Date(2026, 8, 29, 12, 0, 0).getTime();
 const SENT = () => ({ kind: "sent" as const, eventId: "7f2c9a1b00112233445566778899aabb" });
 
 beforeEach(async () => {
+  setCurrentAccount("account-a");
   mockSent.length = 0;
   mockAnswer = SENT;
   for (const key of await storeModule.__store.keys()) await storeModule.__store.remove(key);
@@ -88,7 +90,7 @@ describe("sending, and keeping what cannot go", () => {
     await queue.enqueue(draft("kept"));
     const read = jest.spyOn(storeModule.__store, "get");
     read.mockImplementation(async (key) => {
-      if (key === "context.feedback.queue.v1") throw new Error("read failed");
+      if (key === "context.feedback.reports.v2\u001faccount-a") throw new Error("read failed");
       return null;
     });
     await expect(queue.enqueue(draft("new"))).rejects.toThrow("read failed");

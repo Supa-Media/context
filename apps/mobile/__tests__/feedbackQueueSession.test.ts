@@ -14,7 +14,8 @@ type Queue = typeof import("../features/feedback/queue");
 type SignOut = typeof import("../features/offline/signOut");
 type Epoch = typeof import("../features/offline/epoch");
 
-const QUEUE_KEY = "context.feedback.queue.v1";
+const QUEUE_KEY = "context.feedback.reports.v2\u001faccount-a";
+const OLD_KEY = "context.feedback.queue.v1";
 const SENT: Answer = { kind: "sent", eventId: "7f2c9a1b00112233445566778899aabb" };
 const LATER: Answer = { kind: "limited", retryAfterMs: 3_600_000 };
 
@@ -57,6 +58,7 @@ let device: ReturnType<typeof deviceStore>;
 function openTab(): { queue: Queue; signOut: SignOut; epoch: Epoch } {
   let tab: { queue: Queue; signOut: SignOut; epoch: Epoch } | null = null;
   jest.isolateModules(() => {
+    (require("../features/offline/account") as typeof import("../features/offline/account")).setCurrentAccount("account-a");
     tab = {
       queue: require("../features/feedback/queue") as Queue,
       signOut: require("../features/offline/signOut") as SignOut,
@@ -67,7 +69,7 @@ function openTab(): { queue: Queue; signOut: SignOut; epoch: Epoch } {
 }
 
 function report(id: string, over: object = {}) {
-  return { clientReportId: id, message: "It jumped back", source: "menu" as const, screen: "/console/:context", ...over };
+  return { writerId: "account-a", clientReportId: id, message: "It jumped back", source: "menu" as const, screen: "/console/:context", ...over };
 }
 
 function held(): { promise: Promise<Answer>; answer: (value: Answer) => void } {
@@ -96,7 +98,7 @@ describe("signing out with reports waiting", () => {
     const { queue } = openTab();
     await queue.enqueue(report("a"));
     device.store.getOrThrow = async (key) => {
-      if (key.endsWith(".session")) throw new Error("session read failed");
+      if (key.startsWith("context.feedback.reports.mark.")) throw new Error("session read failed");
       return device.held.get(key) ?? null;
     };
     await queue.drainQueue();
@@ -269,35 +271,36 @@ describe("after a sign-out", () => {
     expect(await queue.queuedCount()).toBe(0);
   });
 
-  test("a report with no mark is left as it is", async () => {
+  test("an entry under the old name with no writer is deleted, never sent", async () => {
     const { queue, signOut } = openTab();
     await signOut.forgetReports();
-    device.held.set(QUEUE_KEY, JSON.stringify([report("old")]));
+    device.held.set(OLD_KEY, JSON.stringify([report("old", { writerId: undefined })]));
     await queue.enqueue(report("b"));
     expect(await queue.queuedCount()).toBe(1);
     await queue.drainQueue();
     expect(sentIds()).toEqual(["b"]);
-    expect(JSON.parse(device.held.get(QUEUE_KEY)!)).toEqual([report("old")]);
+    expect(device.held.has(OLD_KEY)).toBe(false);
   });
 });
 
 describe("with nobody signing out", () => {
-  test("reports go as they always have, one from before this version included", async () => {
-    device.held.set(QUEUE_KEY, JSON.stringify([report("old")]));
+  test("reports go as they always have, one under the old name included", async () => {
+    device.held.set(OLD_KEY, JSON.stringify([report("old")]));
     const { queue } = openTab();
     await queue.enqueue(report("new"));
     expect(await queue.queuedCount()).toBe(2);
     await queue.drainQueue();
-    expect(sentIds()).toEqual(["old", "new"]);
+    expect(sentIds().sort()).toEqual(["new", "old"]);
     expect(device.held.has(QUEUE_KEY)).toBe(false);
+    expect(device.held.has(OLD_KEY)).toBe(false);
   });
 
   test("the writer reaches the transport but the session mark stays on the device", async () => {
     const { queue } = openTab();
-    await queue.enqueue(report("a", { writerId: "user_1" }));
-    expect(JSON.parse(device.held.get(QUEUE_KEY)!)[0].writerId).toBe("user_1");
+    await queue.enqueue(report("a", { writerId: "account-a" }));
+    expect(JSON.parse(device.held.get(QUEUE_KEY)!)[0].writerId).toBe("account-a");
     await queue.drainQueue();
-    expect(mockShared.sent[0]).toHaveProperty("writerId", "user_1");
+    expect(mockShared.sent[0]).toHaveProperty("writerId", "account-a");
     expect(mockShared.sent[0]).not.toHaveProperty("session");
   });
 

@@ -558,8 +558,14 @@ as a sentence for one kind and a list for more (`offline/signOutCopy.ts`).
 - **A meeting counts only if signing out would lose it** (`meetings/unsaved.ts`):
   not one that is empty, saved, or in the Mac app's own queue. `isSynced` is not
   that question: a finished meeting can owe a request about its title for good.
-- **Signing out empties the feedback queue.** Each report carries the sign-in it
-  was queued under (`feedback/queueSession.ts`), and signing out starts a new
-  one. `__tests__/feedbackQueueSession.test.ts` holds each case.
+- **Waiting reports are filed by account** (2026-12-26,
+  `feedback/reportFiles.ts`). Each account has its own list and mark, and every
+  operation is given the account it works on when it starts, so a change of
+  account cannot move a write. Signing out deletes that account's list only and
+  starts a new mark. The single older list is emptied before every count and
+  send: entries with a writer move to that writer's list, entries with none are
+  deleted. New storage names keep a tab that has not updated from sending them.
+  `__tests__/feedbackFiledReports.test.ts` and
+  `__tests__/feedbackQueueSession.test.ts` hold each case.
 - **The ways out that ask nothing are unchanged**, which is why this sits beside
   `forget.ts` and not in it.

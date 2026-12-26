@@ -1,4 +1,5 @@
 import { forgetQueue, queuedCount } from "../feedback/queue";
+import { currentAccount } from "./account";
 import { spooledAudioCounts } from "../meetings/capture";
 import { meetings } from "../meetings/controller";
 import { unsavedMeetings } from "../meetings/unsaved";
@@ -68,25 +69,26 @@ async function quietly<T>(count: () => Promise<T>, nothing: T, what: string): Pr
   }
 }
 
-/** Clear this device for a sign-out: the local copies and the waiting reports, and say how both went. */
-export async function forgetForSignOut(): Promise<ForgetResult> {
+/** Clear this device for a sign-out: the local copies and this account's waiting reports, and say how both went. */
+export async function forgetForSignOut(writer = currentAccount()): Promise<ForgetResult> {
   // Started together: each ends its own session before it yields, so nothing
   // is sent or written back while the other is still clearing.
-  const [copies, reports] = await Promise.all([forgetLocalCopies(), forgetReports()]);
+  const [copies, reports] = await Promise.all([forgetLocalCopies(), forgetReports(writer)]);
   return worse(copies, reports);
 }
 
 /**
  * The waiting reports alone. Called again once the session has really ended:
- * offline that can be long after the press, with the app still open.
+ * offline that can be long after the press, with the app still open. By then
+ * nobody is signed in, so the caller says whose they are, asked before.
  */
-export async function forgetReports(): Promise<ForgetResult> {
-  return withDeadline(clearReports(), "feedback reports", () => ({ verdict: "unmeasured" }));
+export async function forgetReports(writer = currentAccount()): Promise<ForgetResult> {
+  return withDeadline(clearReports(writer), "feedback reports", () => ({ verdict: "unmeasured" }));
 }
 
-async function clearReports(): Promise<ForgetResult> {
+async function clearReports(writer: string | null): Promise<ForgetResult> {
   try {
-    const { left } = await forgetQueue();
+    const { left } = await forgetQueue(writer);
     if (left === 0) return { verdict: "cleared" };
     console.warn("[offline] sign-out: the waiting feedback reports could not be removed from this device");
     return { verdict: "left-behind" };

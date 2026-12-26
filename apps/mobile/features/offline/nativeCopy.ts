@@ -31,7 +31,7 @@ const PATIENCE_MS = 3_000;
 /** How long a removal is remembered: well past the time WebKit takes to write one down. */
 const REMEMBER_MS = 5_000;
 
-const OTHER_KEPT = ["context.lc.meetings\u001f", "context.feedback.queue.v1"];
+const OTHER_KEPT = ["context.lc.meetings\u001f", "context.feedback.queue.v1", "context.feedback.reports."];
 
 /** Whether a key can hold the only copy of what somebody wrote. */
 export function isKept(key: string): boolean {

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useReachability } from "../offline/reachability";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { drainQueue } from "./queue";
+import { settleOldReports } from "./reportFiles";
 import { useCanSendFeedback, useFeedbackTransport } from "./transport";
 import { closeFeedback, useOpenFeedback } from "./request";
 import { useAccountTelemetrySync } from "./useAccountTelemetrySync";
@@ -32,6 +33,11 @@ export function FeedbackHost() {
   const canReport = useCanSendFeedback();
   const report = useOpenFeedback();
   const reachability = useReachability();
+
+  // At every start, online or not.
+  useEffect(() => {
+    void settleOldReports().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (reachability !== "offline" && canReport) void drainQueue();

@@ -1,3 +1,4 @@
+import { moveReports } from "../feedback/reportFiles";
 import { accountJoined, currentAccount } from "./account";
 import { moveSpooledAudio } from "../meetings/capture";
 import { deviceOf, filedKey, parseFiled } from "./filed";
@@ -25,6 +26,8 @@ export async function moveFiledWork(from: string, to: string, store: KeyValueSto
   if (from === to) return;
   accountJoined(from, to);
   moveSpooledAudio(from, to);
+  // A failure here leaves them where they are and must not stop the edits moving.
+  await moveReports(from, to).catch(() => {});
   const device = deviceOf(store);
   const keys = await device.keys();
   const here = new Set(keys);
