@@ -305,6 +305,13 @@ describe("the privacy policy describes Tex in texts and group chats", () => {
     expect(text).toContain("only the people in that chat can read");
   });
 
+  test("says what Tex keeps when it tells someone without an account they can text it, word for word", () => {
+    const memory = text.split("\n").find((paragraph) => paragraph.startsWith("Each group chat has its own memory")) ?? "";
+    expect(memory.endsWith(
+      " When Tex tells someone in a group who isn't on Context that they can text it on their own, Tex keeps a short code for that person in its record of that group, with the date, so it doesn't keep telling them. The code is made from their phone number and the group. It doesn't contain their number, name or messages, but someone with access to our systems who already has their number could check whether it matches. It is deleted when Tex learns that the person left the group or that Tex was removed from it, or after 12 months at the latest.",
+    )).toBe(true);
+  });
+
   test("the terms say what adding Tex to a group means", () => {
     expect(termsContent.sections.some((entry) => entry.title === "Tex in group chats")).toBe(true);
   });
