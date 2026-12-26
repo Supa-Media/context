@@ -38,7 +38,7 @@ export function OrgBar({ publishing, onPublish, onDrop, areasFailed }: { publish
         {waiting > 0 ? (
           <>
             {publishing.left === null ? <UndoLine message={phone ? changes : `${changes} not published`} onUndo={publishing.busy ? undefined : ui.undo} touch={phone} testID="org-waiting" undoTestID="org-undo" /> : null}
-            <Button kind="primary" label={publishing.busy ? "Publishing…" : "Publish"} disabled={publishing.busy} onPress={onPublish} testID="org-publish" />
+            <Button kind="primary" label={publishing.busy ? "Publishing…" : "Publish"} disabled={publishing.busy} onPress={onPublish} style={styles.publish} testID="org-publish" />
           </>
         ) : null}
         {phone && waiting > 0 ? null : (
@@ -73,5 +73,7 @@ const makeStyles = (colors: Colors) =>
     title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x3 },
     name: { color: colors.text, flexShrink: 0, maxWidth: "60%" },
     muted: { color: colors.muted, flexShrink: 1 },
+    // A button stands at the top of a row unless told otherwise.
+    publish: { alignSelf: "center" },
     said: { paddingHorizontal: space.x5, paddingBottom: space.x3 },
   });
