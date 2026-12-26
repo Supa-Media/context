@@ -218,6 +218,46 @@ fn a_conversation_is_forgotten_a_week_after_its_last_box() {
     assert!(!homes.join("run_3").exists());
 }
 
+// Seen on the first server: podman made it for an account that is only in the box, and half a gigabyte stayed.
+#[test]
+fn codexs_folder_is_the_runs_own_whatever_tool_it_starts_with() {
+    let (_d, state) = state();
+    let with = |kind: &str| json!({ "url": "https://x/machines/out", "hosts": ["chatgpt.com"], "claude": "sign-in", "codex": kind });
+    for (run, tool, kind, there) in [
+        ("run_1", "claude", "sign-in", true),
+        ("run_2", "codex", "sign-in", true),
+        ("run_3", "claude", "key", false),
+    ] {
+        let one = opened(
+            &state,
+            json!({ "runId": run, "tool": tool, "logins": with(kind) }),
+        );
+        assert_eq!(one.folder.join("home/.codex").is_dir(), there, "{run}");
+    }
+}
+
+#[test]
+fn what_only_podman_may_delete_is_deleted_by_podman() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let d = tempfile::tempdir().unwrap();
+    // Nothing in a folder nobody may write can be deleted, as nothing of another account's can.
+    let shut = d.path().join("shut");
+    let folder = shut.join("run_1");
+    std::fs::create_dir_all(folder.join("home")).unwrap();
+    mode(&shut, 0o500);
+    let podman = d.path().join("podman");
+    let does = "[ \"$1 $2 $3 $4\" = 'unshare rm -rf --' ] || exit 1\nchmod u+w \"$(dirname \"$5\")\" && rm -rf -- \"$5\"";
+    std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
+    mode(&podman, 0o755);
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
+    delete(&folder);
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+    assert!(!folder.exists());
+}
+
 // Seen on the first server: after a restart mid-run, all the run had written stayed for a week.
 #[test]
 fn a_start_deletes_what_a_run_cut_off_by_a_restart_left() {
