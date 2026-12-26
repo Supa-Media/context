@@ -451,6 +451,8 @@ jobs:
       EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
       EXPO_PUBLIC_MCP_URL: https://mcp-staging.context.lc/mcp
       EXPO_PUBLIC_APP_BUILD: ${{ github.sha }}
+      # SUPA-443: on for staging; production reads vars.RECOVER_SIGN_IN_NOTE.
+      EXPO_PUBLIC_RECOVER_SIGN_IN_NOTE: "true"
       EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || secrets.EAS_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v5

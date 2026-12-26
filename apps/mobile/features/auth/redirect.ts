@@ -258,18 +258,27 @@ export function attemptedHrefFrom(
   // `/login?next=/` and signed them in back onto the homepage (the owner's
   // report of 2026-09-27). The router's path is right even where its query is
   // not, so a document that names a different path is stale, not truer.
-  if (!samePath(pathname, routerHref)) {
-    // An interrupted console route can be serialized as /?slug=... even
-    // though the address bar still names the note. Only recover when that
-    // slug identifies the very same console path; other mismatches may be an
-    // in-app navigation whose address bar has not caught up yet.
-    const [routerPath, routerQuery = ""] = routerHref.split("?");
-    const slug = new URLSearchParams(routerQuery.split("#")[0]).get("slug");
-    if (!recoverLostConsolePath || routerPath !== "/" || !slug ||
-        !samePath(pathname, `/console/${encodeURIComponent(slug)}`)) return routerHref;
-  }
+  // The exception is a session that ends on a note (SUPA-443): the router then
+  // rebuilds `/?slug=…`, which is no page anybody was on.
+  const lost = recoverLostConsolePath && isLostConsoleRoute(pathname, routerHref);
+  if (!lost && !samePath(pathname, routerHref)) return routerHref;
   const search = typeof browser?.search === "string" ? browser.search : "";
   return `${pathname}${search}`;
+}
+
+/**
+ * Whether the router put a console page's `[slug]` on `/` as a query, for the
+ * same workspace the address bar is in. The home page takes no `slug`, so no
+ * click inside the app looks like this.
+ */
+function isLostConsoleRoute(pathname: string, routerHref: string): boolean {
+  const [path, query = ""] = routerHref.split("#")[0]!.split("?");
+  const slug = new URLSearchParams(query).get("slug");
+  if (path !== "/" || !slug) return false;
+  const [, area, workspace = ""] = pathname.split("/");
+  // Clean addresses drop the `@`, and either side may carry it encoded.
+  const bare = (name: string) => name.replace(/^(@|%40)/i, "");
+  return area === "console" && bare(workspace) === bare(slug);
 }
 
 /** Whether two hrefs name the same path, ignoring query, hash, encoding and a trailing slash. */

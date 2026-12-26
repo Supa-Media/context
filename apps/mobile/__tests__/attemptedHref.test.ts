@@ -11,13 +11,36 @@ import { attemptedHrefFrom } from "../features/auth/redirect";
 describe("the URL a sign-in redirect carries", () => {
   const ROUTER = "/console/@nora?slug=%40nora";
 
-  test("recovers the interrupted note route only when enabled and the slug matches", () => {
-    const browser = { pathname: "/console/@nora", search: "?note=folder&note=file.md" };
-    const interrupted = "/?slug=%40nora&note=folder&note=file.md";
-    expect(attemptedHrefFrom(browser, interrupted)).toBe(interrupted);
-    expect(attemptedHrefFrom(browser, interrupted, true)).toBe("/console/@nora?note=folder&note=file.md");
-    expect(attemptedHrefFrom(browser, "/?slug=%40other", true)).toBe("/?slug=%40other");
-    expect(attemptedHrefFrom(browser, "/workspace/new?slug=%40nora", true)).toBe("/workspace/new?slug=%40nora");
+  // Both router strings were recorded in Chromium against a preview (SUPA-443),
+  // by refusing the session on the Convex connection with a note open.
+  describe("a session that ends on an open note", () => {
+    const NOTE = "/console/alpha/inbox/quick-capture.md";
+    const browser = { pathname: NOTE, search: "" };
+    test.each([
+      ["while the page is open", "/?slug=%40alpha"],
+      ["found on reload", "/?slug=alpha&note=inbox&note=quick-capture.md"],
+    ])("%s keeps the note's address", (_when, router) => {
+      expect(attemptedHrefFrom(browser, router, true)).toBe(NOTE);
+      expect(attemptedHrefFrom(browser, router)).toBe(router);
+    });
+
+    test("keeps the query, and reads the older /console/@workspace?note= form", () => {
+      expect(
+        attemptedHrefFrom({ pathname: "/console/@alpha", search: "?note=a.md" }, "/?slug=%40alpha", true),
+      ).toBe("/console/@alpha?note=a.md");
+    });
+
+    test.each([
+      ["another workspace", "/?slug=beta"],
+      ["a click to another page", "/workspace/new?slug=alpha"],
+      ["a click to the home page", "/"],
+    ])("leaves the router's answer for %s", (_case, router) => {
+      expect(attemptedHrefFrom(browser, router, true)).toBe(router);
+    });
+
+    test("only recovers a console address", () => {
+      expect(attemptedHrefFrom({ pathname: "/alpha/inbox" }, "/?slug=alpha", true)).toBe("/?slug=alpha");
+    });
   });
 
   test("the document's own URL wins over the router's reconstruction", () => {
