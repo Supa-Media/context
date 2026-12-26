@@ -8,6 +8,7 @@ import { isWorking, obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obliga
 import { leftForPerson } from "./asks/looks.js";
 import { orgCoreOn } from "../projects/orgCore.js";
 import { TEX, TEX_MAIL_DUE_MS, texInboxIn, wakeTexInbox } from "./texInbox.js";
+import { awaitOpening } from "./unopenedApprovals.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
 const { cardOwner } = folders;
 const { approvalOf } = mail;
@@ -217,6 +218,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
   const existing = entries.find((r) => namesOf(addressed).includes(r.position));
   if (existing && (existing.at >= at || !visible(existing, addressed, bots)))
     return null;
+  if (addressed.kind === "human" && person !== addressed.actor && approvalOf(line.text)) awaitOpening(sql, { account: addressed.actor, thread: `${noteId}:${line.thread}`, at, seats: current.seats });
   // Under the flag a person-held or vacant position is routed; a bot-held one is as before.
   const reached = orgCore && routedSeat(addressed) ? deliveryOf(current, position, now, orgCore) : null;
   // What the person writes to their own Tex's position is not an ask on themselves.
