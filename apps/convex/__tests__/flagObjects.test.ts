@@ -23,7 +23,7 @@ vi.mock("@context/shared/src/flags.cjs", async (importOriginal) => {
     "mcp.orient-check-once": { label: "Once", description: "A check-in flag.", added: "2026-11-01", expires: "2099-01-01" },
     "mcp.orient-one-trip-check": { label: "One trip", description: "A check-in flag.", added: "2026-11-01", expires: "2099-01-01" },
   };
-  return { ...real, FLAGS, isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
+  return { ...real, FLAGS, LAUNCHED_FLAGS_OLD_APPS_ASK: [], isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
 });
 
 import { api, internal } from "../_generated/api";

@@ -16,13 +16,8 @@ jest.mock("convex/react", () => ({
   useQuery: () => undefined,
 }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
-jest.mock("../features/flags/useFlag", () => ({
-  ...(jest.requireActual("../features/flags/useFlag") as object),
-  useFlagOnceKnown: () => true,
-}));
 // Jest picks the web's half, which draws nothing.
 jest.mock("../features/notifications/NotificationSettings", () => jest.requireActual("../features/notifications/NotificationSettings.tsx"));
-jest.mock("../features/notifications/device", () => ({ enableNotifications: jest.fn() }));
 jest.mock("../features/notifications/alerts/phone", () => ({ thisPhone: {} }));
 jest.mock("../features/notifications/alerts/useAskPhones", () => ({ useAskPhones: () => null }));
 jest.mock("../features/notifications/alerts/useAlertsRow", () => ({ useAlertsRow: () => ({ state: "off", turnOn: () => {}, turnOff: () => {} }) }));

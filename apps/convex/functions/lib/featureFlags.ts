@@ -20,7 +20,7 @@
 
 import type { QueryCtx } from "../../_generated/server";
 import type { Doc, Id } from "../../_generated/dataModel";
-import { FLAGS, isFlagId, type FlagMode } from "@context/shared/src/flags.cjs";
+import { FLAGS, LAUNCHED_FLAGS_OLD_APPS_ASK, isFlagId, type FlagMode } from "@context/shared/src/flags.cjs";
 import { userIsStaff } from "./admin";
 
 type Db = Pick<QueryCtx, "db">;
@@ -127,7 +127,7 @@ export async function peopleWithFlag(
   return { everyone: false, userIds: [...userIds] };
 }
 
-/** Every flag `userId` has on, sorted. */
+/** Every flag `userId` has on, sorted, with the launched ones an earlier app update still asks about. */
 export async function flagsFor(ctx: Db, userId: Id<"users">): Promise<string[]> {
   const ids = new Set(flagIds().filter((flagId) => !switchedOff(flagId)));
   const modes = new Map<string, FlagMode>();
@@ -150,6 +150,7 @@ export async function flagsFor(ctx: Db, userId: Id<"users">): Promise<string[]> 
   }
   const staffFlags = [...ids].filter((flagId) => staffDefault(flagId) && !on.has(flagId) && (modes.get(flagId) ?? "people") === "people");
   if (staffFlags.length > 0 && (await userIsStaff(ctx, userId))) for (const flagId of staffFlags) on.add(flagId);
+  for (const flagId of LAUNCHED_FLAGS_OLD_APPS_ASK) on.add(flagId);
   return [...on].sort();
 }
 

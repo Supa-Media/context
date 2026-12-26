@@ -13,7 +13,6 @@ import { AlertTaps } from "../features/notifications/alerts/AlertTaps.tsx";
 const ADDRESS = "ExponentPushToken[made-up-phone]";
 const KEY = "context.phone-alerts.kept";
 let mockAuth = { isAuthenticated: false, isLoading: true };
-let mockFlag = false;
 let mockAsk: ((body: Record<string, string>) => Promise<unknown>) | null = null;
 const mockStore = new Map<string, string>();
 const mockExpo = { unregister: jest.fn(async () => {}), auto: jest.fn(async (_: boolean) => {}), address: jest.fn(async () => ({ data: "ExponentPushToken[made-up-phone]" })) };
@@ -33,7 +32,6 @@ jest.mock("../features/offline/store", () => ({
 }));
 jest.mock("@react-native-async-storage/async-storage", () => ({ __esModule: true, default: { getItem: async (key: string) => mockStore.get(key) ?? null } }));
 jest.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => null }));
-jest.mock("../features/flags/useFlag", () => ({ useFlagWhereConnected: () => mockFlag }));
 jest.mock("../features/notifications/alerts/useAskPhones", () => ({ useAskPhones: () => mockAsk }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,7 +46,6 @@ const draw = async (auth: typeof mockAuth) => {
 beforeEach(() => {
   Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
   mockStore.clear();
-  mockFlag = false;
   mockAsk = null;
   for (const each of Object.values(mockExpo)) each.mockClear();
   root = createRoot(document.createElement("div"));
@@ -79,7 +76,7 @@ test("one that refuses doesn't stop the other", async () => {
   mockExpo.auto.mockImplementation(async () => {});
 });
 
-test("the next person frees the phone with alerts off for them, and gives Expo nothing", async () => {
+test("the next person frees the phone the last one left, and gives Expo nothing", async () => {
   mockStore.set(KEY, JSON.stringify({ address: ADDRESS, left: true }));
   const ask = jest.fn(async (_: Record<string, string>) => ({ status: 200, body: { removed: true } }));
   mockAsk = ask;
@@ -90,8 +87,7 @@ test("the next person frees the phone with alerts off for them, and gives Expo n
   expect(mockExpo.address).not.toHaveBeenCalled();
 });
 
-test("alerts on for a person who never pressed Turn on gives Expo nothing either", async () => {
-  mockFlag = true;
+test("a person who never pressed Turn on gives Expo nothing either", async () => {
   const ask = jest.fn(async (_: Record<string, string>) => ({ status: 200, body: { saved: true } }));
   mockAsk = ask;
   await act(async () => root.render(createElement(AlertsHost)));

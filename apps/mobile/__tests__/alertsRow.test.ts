@@ -12,11 +12,9 @@ import { CHECK_AGAIN_MS } from "../features/notifications/alerts/useAlertsRow";
 const ID = "0123456789abcdef0123456789abcdef";
 const mockAsk = jest.fn<(body: Record<string, string>) => Promise<PhonesAnswer>>();
 const mockReplace = jest.fn();
-let mockFlag: boolean | undefined = true;
 let mockLoaded = true;
 let mockAllowed = { allowed: true, canAskAgain: false };
-jest.mock("../features/flags/useFlag", () => ({ useFlagOnceKnown: () => mockFlag, useFlagOrDefaultWhereConnected: () => false }));
-jest.mock("../features/notifications/device", () => ({ enableNotifications: jest.fn() }));
+jest.mock("../features/flags/useFlag", () => ({ useFlagOrDefaultWhereConnected: () => false }));
 jest.mock("../features/notifications/alerts/useAskPhones", () => ({ useAskPhones: () => (mockLoaded ? mockAsk : null) }));
 jest.mock("../features/notifications/alerts/phone", () => ({
   thisPhone: { permission: async () => mockAllowed, request: async () => mockAllowed, address: async () => "ExponentPushToken[made-up-phone]", kept: async () => ({ address: "ExponentPushToken[made-up-phone]" }), keep: async () => {}, quiet: async () => {} },
@@ -39,7 +37,6 @@ const greyed = (id: string) => found(id)!.getAttribute("aria-disabled") === "tru
 beforeEach(() => {
   mockLoaded = true;
   setOS("ios");
-  mockFlag = true;
   mockAllowed = { allowed: true, canAskAgain: false };
   mockAsk.mockReset();
   mockReplace.mockReset();
@@ -110,15 +107,7 @@ test("off in the iPhone's Settings offers them, and coming back asks again", asy
   expect(found("alerts-state")!.textContent).toBe("On for this iPhone");
 });
 
-test("with the switch off the row is the one before; unknown and Android draw none", async () => {
-  mockFlag = false;
-  await draw(createElement(NotificationSettings));
-  expect(found("notifications-enable")).not.toBeNull();
-  expect(host.textContent).not.toContain("New messages");
-  mockFlag = undefined;
-  await draw(createElement(NotificationSettings));
-  expect(host.textContent).toBe("");
-  mockFlag = true;
+test("Android draws none, and asks nothing", async () => {
   setOS("android");
   await draw(createElement(NotificationSettings));
   expect(host.textContent).toBe("");

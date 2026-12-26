@@ -11,8 +11,7 @@
  *                       drop the `mailSeen` filter           → "already read"
  *                       drop `found.delete` and `isMe`       → "their own message"
  *                       drop the parties check               → "a note many write in"
- *   phoneSend.js        drop the flag from `wanted`          → "the switch off for one person"
- *                       drop the reach check from `wanted`   → "a person's own object says they left"
+ *   phoneSend.js        drop the reach check from `wanted`   → "a person's own object says they left"
  *                       drop the holder check                → "a phone handed to somebody else"
  *                       read `to` before the holder check    → "signing out while an alert is on its way"
  *   personPhones.js     drop `phones_ended` from `signInOf`  → "a save on its way when they signed out"
@@ -199,20 +198,12 @@ test("several messages in one thread are one alert that updates, and only the fi
   assert.equal(after.body, "Sent you a message");
 });
 
-test("off, nothing is queued; the switch off for one person sends nothing to them", { skip }, async (t) => {
-  await t.test("the workspace's switch", async (each) => {
-    const w = await world(each, { on: false });
-    await w.withPhone("ada");
-    await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello")]));
-    assert.deepEqual(w.queued(), []);
-    assert.equal((await w.later()).length, 0);
-  });
-  await t.test("the person's", async (each) => {
-    const w = await world(each, { flags: [] });
-    await w.withPhone("ada");
-    await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello")]));
-    assert.equal((await w.later()).length, 0);
-  });
+test("with the switch off, nothing is queued or sent", { skip }, async (t) => {
+  const w = await world(t, { on: false });
+  await w.withPhone("ada");
+  await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello")]));
+  assert.deepEqual(w.queued(), []);
+  assert.equal((await w.later()).length, 0);
 });
 
 test("signing out takes that phone away and leaves the other, and a save on its way when they signed out is refused", { skip }, async (t) => {
@@ -495,10 +486,10 @@ const namedBy = async (w, name) => await phoneIndexClient(w.env).get(phone(name)
 const listed = (w, who) => w.personStore(who).person.phones.codes();
 
 test("deleting the account deletes each phone's one-way code that still names it, and no other", { skip }, async (t) => {
-  const w = await world(t, { flags: ["ada", "bo"] });
+  const w = await world(t);
   await w.withPhone("ada", "kept", "a1");
   await w.withPhone("ada", "taken", "a2");
-  // Alerts are off for cy, who only signs in on a phone ada left.
+  // cy never turns alerts on, and only signs in on a phone ada left.
   await w.signIn("cy", { seed: "c1", session: "s_cy" });
   await w.client("ws_cy").access.phones.remove({ tokenHash: hash("c1"), address: phone("left") });
   await w.withPhone("bo", "taken");
