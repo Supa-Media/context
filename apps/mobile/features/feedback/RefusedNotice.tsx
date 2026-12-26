@@ -2,8 +2,12 @@ import { useEffect, useState } from "react";
 import { Dialog, DialogActions } from "../design/components/Dialog";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
+import { useFlagOrDefaultWhereConnected } from "../flags/useFlag";
 import { clearRefusedNotice, onQueueChange, refusedNotice } from "./queue";
 import { openFeedback } from "./request";
+
+/** Off switch for this notice alone. Accounts are kept apart and refused reports are deleted either way. */
+export const REFUSED_NOTICE_FLAG = "app.feedback-refused-notice";
 
 /**
  * Tells the writer, and only the writer, that Context refused waiting reports
@@ -15,6 +19,7 @@ import { openFeedback } from "./request";
  */
 export function RefusedNotice() {
   const [count, setCount] = useState(0);
+  const on = useFlagOrDefaultWhereConnected(REFUSED_NOTICE_FLAG);
 
   useEffect(() => {
     let live = true;
@@ -32,7 +37,7 @@ export function RefusedNotice() {
     };
   }, []);
 
-  if (count === 0) return null;
+  if (!on || count === 0) return null;
 
   const done = () => {
     setCount(0);

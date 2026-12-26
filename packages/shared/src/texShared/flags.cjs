@@ -368,6 +368,14 @@ const FLAGS = Object.freeze({
     expires: "2027-01-01",
     defaultOn: false,
   },
+  "app.feedback-refused-notice": {
+    guarded: true,
+    label: "Say when a waiting feedback report was refused",
+    description: "Tells a report's writer that a report waiting on their device was refused and deleted (SUPA-424). Off: it is deleted without a message, as before.",
+    added: "2026-12-26",
+    expires: "2027-01-02",
+    defaultOn: true,
+  },
   "bots.run-order": {
     guarded: true,
     label: "Bot run order",
