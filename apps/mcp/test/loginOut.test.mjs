@@ -107,6 +107,8 @@ test("a run that is over, its computer unmarked, or its approval gone uses no lo
     "stopped in the app": (w) => w.computers.stop("ledger"),
     unmarked: (w) => void w.machines.set("mch_nora", { dedicated: false }),
     "unmarked and marked again": (w) => (w.machines.set("mch_nora", { dedicated: false }), void w.machines.set("mch_nora", { dedicated: true })),
+    // SABOTAGE: ask `dedicatedTo` in place of `takesLogins` in `standing` → this one goes on.
+    "its computer says it is a Mac after all": (w) => void w.machines.seen("mch_nora", { facts: { ...w.machines.get("mch_nora").facts, os: "macos" } }),
     disconnected: (w) => void w.machines.remove("mch_nora"),
     "approval taken back": (w) => void w.machines.logins.withdraw("user_nora", "ledger"),
     "another version approved since": (w) => void w.machines.logins.approve("user_nora", "ledger", "a".repeat(64)),

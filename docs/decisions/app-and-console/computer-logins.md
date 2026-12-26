@@ -20,6 +20,9 @@ It stays off until Bug Basher has passed it in writing.
   of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there still
   gets its own person's logins alone. In a shared workspace a colleague's login for an environment of the
   same name is neither named nor opened.
+- **Only on a Linux computer.** Nobody has used a real login on a person's own Mac yet, so a bot that needs one doesn't
+  start there and says it needs secrets (`machineRoom.js` `takesLogins`). A bot whose environment has no login runs on a
+  Mac as before. The rule goes once somebody has tried it on a real Mac.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
   again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So

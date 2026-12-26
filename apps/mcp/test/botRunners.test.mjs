@@ -142,7 +142,7 @@ test("a server nothing is signed in on is offered for the tools its person's env
   const s = await setup({
     lines: COMPUTER,
     environment: environmentNote(),
-    computers: { srv: { patch: kept, facts: server }, old: { patch: kept, facts: { ...server, loginForwarder: false } }, bare: { patch: kept, facts: { ...server, tools: [{ ...tools[0], installed: false }] } }, mac: { facts: server } },
+    computers: { srv: { patch: kept, facts: server }, old: { patch: kept, facts: { ...server, loginForwarder: false } }, bare: { patch: kept, facts: { ...server, tools: [{ ...tools[0], installed: false }] } }, mac: { facts: server }, kept_mac: { patch: kept, facts: { ...server, os: "macos" } } },
   });
   // Nora's key for Claude, and Kim's for OpenAI in an environment of the same name.
   s.deps.listVault = async () => [key(NORA, "api.anthropic.com", "x-api-key"), key(KIM, "api.openai.com", "Authorization")];
@@ -153,7 +153,7 @@ test("a server nothing is signed in on is offered for the tools its person's env
   const { version } = s.asked.at(-1)[2];
   s.m.machines.logins.approve(NORA, "ledger", version);
   // Only the tool Nora has a login for, only where the runner passes requests on, and only on a computer kept for her bots.
-  assert.deepEqual(await said(), { srv: [["claude-code"], null], old: [[], "runnerTooOld"], bare: [[], null], mac: [[], "needsSecrets"] });
+  assert.deepEqual(await said(), { srv: [["claude-code"], null], old: [[], "runnerTooOld"], bare: [[], null], mac: [[], "needsSecrets"], kept_mac: [[], "needsSecrets"] });
   // Names of tools alone went to the object, and no host or login came back.
   assert.deepEqual(s.asked.at(-1)[2].loginTools, ["claude"]);
   assert.ok(!JSON.stringify(await s.runners(runOf("ledger", { flags }))).includes("anthropic"));

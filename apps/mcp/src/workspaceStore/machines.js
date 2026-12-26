@@ -46,7 +46,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
-import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, takesLogins, worksAsOwn } from "./machineRoom.js";
 
 export { dedicatedTo };
 
@@ -547,8 +547,8 @@ export function workspaceMachines(sql, deps = {}) {
         if (bot === null || machine.bots === "none" || (machine.bots === "mine" && !own)) return { code: "botsNotAllowed" };
         // A run that leans on the computer's own sign-ins, or on a longer grant, goes nowhere else (`machineRunGate.js`).
         if (ask.dedicated === true && !dedicatedTo(machine, bot.ownerId)) return { code: "needsSecrets" };
-        // Logins are used on a computer kept for this person's bots and nowhere else, whatever was asked.
-        if (ask.logins === true && (!dedicatedTo(machine, bot.ownerId) || !LOGIN_VERSION.test(ask.version ?? "") || typeof ask.environment !== "string")) return { code: "needsSecrets" };
+        // Logins are used on a Linux computer kept for this person's bots and nowhere else, whatever was asked.
+        if (ask.logins === true && (!takesLogins(machine, bot.ownerId) || !LOGIN_VERSION.test(ask.version ?? "") || typeof ask.environment !== "string")) return { code: "needsSecrets" };
         // On a kept computer a bot runs only as its owner approved it, card and environment both, logins or none:
         // somebody else's edit of either starts nothing there (one approval for all of their bots stops at such an edit too). A server that boxes each run starts nothing where no `version` was said; a look may come before it is known.
         if ((ask.version !== undefined || (ask.starting === true && boxesRuns(machine))) && machine.dedicated === true && !logins.covers(machine, bot, ask)) return { code: "loginApproval" };

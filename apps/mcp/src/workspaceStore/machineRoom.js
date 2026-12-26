@@ -41,6 +41,12 @@ export const keptForAll = (machine) => boxesRuns(machine) && machine.dedicated =
 export const dedicatedTo = (machine, ownerId) => keptForAll(machine) || (pairedByService(machine) && machine.dedicated === true && machine.bots === "mine" && machine.ownerId === ownerId);
 
 /**
+ * Whether an environment's logins may be used there for `ownerId`'s bots: on a computer kept for them that runs Linux.
+ * A Mac waits until somebody has tried it on a real one (computer-logins.md, "Who may use one").
+ */
+export const takesLogins = (machine, ownerId) => dedicatedTo(machine, ownerId) && machine.os === "linux";
+
+/**
  * Whether these settings may be kept for bots: its owner's own, or every bot here on a server that gives each run a box.
  * The second is said for the whole workspace, never carried over from a yes that was for the owner's own.
  */

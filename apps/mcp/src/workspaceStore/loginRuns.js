@@ -16,8 +16,7 @@
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
-import { keptForAll } from "./machineRoom.js";
-import { dedicatedTo } from "./machines.js";
+import { keptForAll, takesLogins } from "./machineRoom.js";
 import { verifyEd25519 } from "./machineSockets.js";
 import { noteSavers } from "./noteSavers.js";
 
@@ -126,7 +125,7 @@ function standing(machines, { machineId, runId }) {
   const logins = run?.logins;
   if (!machine || !logins || run.machineId !== machine.id || run.state === "ended" || run.stoppedAt !== undefined) return null;
   if (!Number.isSafeInteger(run.deadline) || run.deadline <= machines.now()) return null;
-  if (!dedicatedTo(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
+  if (!takesLogins(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
   // One started under the one approval goes on when its card changes, as one approved word for word does; a changed environment, or the yes taken back, ends it.
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version && !machines.logins.allHere(machine, logins.ownerId, logins.wide)) return null;
   return { ...logins, deadline: run.deadline, own: run.kind !== "helper" || run.turn !== undefined };
