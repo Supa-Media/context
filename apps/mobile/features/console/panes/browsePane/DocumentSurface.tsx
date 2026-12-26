@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
-import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { ScreenViewport, type useSurfacePadding } from "../../../app/Screen";
 import { PageSlide } from "../../../design/components/PageSlide";
 import { useThemedStyles } from "../../../design/theme";
@@ -65,7 +64,6 @@ export function DocumentSurface({
   /** A page of a few words in the middle of the pane (`DidntOpenNote`): it fills the region, and scrolls only on a screen too short for it. */
   centred?: boolean;
 }) {
-  const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const styles = useThemedStyles(makeStyles);
   // There a swipe right is the files, from anywhere on the page.
   const inShell = usePhoneShell() !== null;
@@ -219,7 +217,6 @@ export function DocumentSurface({
                   scrollEventThrottle={64}
                   style={styles.scroll}
                   contentContainerStyle={{
-                    ...(fixesOn ? { flexGrow: 1 } : {}),
                     paddingTop: padding.content.top,
                     paddingBottom: padding.content.bottom,
                   }}
@@ -230,8 +227,7 @@ export function DocumentSurface({
                   testID="browse-scroll"
                 >
                   {notices}
-                  {/* Notes has a ground of its own, which a short list brings down to the bottom of the screen; a folder's page stays as long as its rows. */}
-                  <View style={[styles.bodyCompact, fixesOn && pageKey === "" && styles.bodyGrows]}>{openDocument}</View>
+                  <View style={styles.bodyCompact}>{openDocument}</View>
                 </ScrollView>
               </ScreenViewport>
             )}
