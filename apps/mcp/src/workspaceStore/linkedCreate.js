@@ -17,6 +17,7 @@
  * holds the name), `{outcome: "cap"}`, or `{outcome: "retry", reason}` (nothing can be said; send it again later).
  */
 
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { HOMES } from "./api.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
 import { runWriteOp } from "./serveWrites.js";
@@ -35,6 +36,7 @@ const MAX_PATH = 1024;
 /** The markers: an id and when it was made, never a body, a path or anybody's access. */
 export function linkedCreateLedger(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS ws_linked_creates (note_id TEXT PRIMARY KEY, completed_at INTEGER NOT NULL)");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_linked_creates_completed ON ws_linked_creates (completed_at)");
   return {
     completed: (noteId) => sql.exec("SELECT note_id FROM ws_linked_creates WHERE note_id = ? LIMIT 1", noteId).toArray().length > 0,
     complete: (noteId, now) => sql.exec("INSERT INTO ws_linked_creates (note_id, completed_at) VALUES (?, ?) ON CONFLICT(note_id) DO NOTHING", noteId, now),
@@ -61,7 +63,7 @@ export async function serveCreateLinked(store, fields) {
   const { workspaceId, path, identityPath, actor, pressedAt, text, tier, at } = fields ?? {};
   if (
     typeof workspaceId !== "string" || !WORKSPACE_ID.test(workspaceId) ||
-    typeof path !== "string" || !path.endsWith(".md") || path.length > MAX_PATH ||
+    typeof path !== "string" || !isNotePath(path) || path.length > MAX_PATH ||
     typeof identityPath !== "string" || identityPath === "" || identityPath.length > MAX_PATH ||
     typeof actor !== "string" || actor === "" || actor.length > 256 || !isPressTime(pressedAt) ||
     typeof text !== "string" || (tier !== "private" && tier !== "team") || !Number.isFinite(at)

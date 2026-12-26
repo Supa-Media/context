@@ -4,6 +4,8 @@
  * the note once for it (`apps/mcp/src/workspaceStore/linkedCreate.js`).
  */
 
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+
 export const LINKED_CREATE_FLAG = "notes.linked-create";
 
 /**
@@ -15,7 +17,7 @@ export const LINKED_UNTOUCHED_MS = 29 * 24 * 60 * 60 * 1000;
 /** What a note named by a link starts as (`useNoteCreate.ts` `seedFor`): its name as its title. */
 export function linkedSeed(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1);
-  return `# ${name.replace(/\.md$/i, "")}\n\n`;
+  return `# ${withoutTextExtension(name)}\n\n`;
 }
 
 export function isUntouchedLink(path: string, text: string): boolean {
