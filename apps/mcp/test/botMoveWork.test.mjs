@@ -47,13 +47,13 @@ test("a bot on our own models is on Tex from its next run", async () => {
   assert.match(over.next, /takes it back/);
 });
 
-test("the way back is open with the flag off; the way over is not", async () => {
+test("the way back to the runner is open to a person with no flag at all, and so is the way over", async () => {
   const w = await world();
   const session = own({ flags: [] });
   assert.equal((await mcp(w, session, { op: "move", bot: "ledger", to: "runner" })).system, "runner");
-  const text = await w.read(PATH);
-  assert.match((await mcp(w, session, { op: "move", bot: "ledger", to: "tex" })).refused, /aren't on for you/);
-  assert.equal(await w.read(PATH), text);
+  assert.match(await w.read(PATH), /^system: runner$/m);
+  assert.equal((await mcp(w, session, { op: "move", bot: "ledger", to: "tex" })).system, "tex");
+  assert.match(await w.read(PATH), /^system: tex$/m);
 });
 
 test("a bot Context doesn't run can't be moved to Tex", async () => {
@@ -124,8 +124,6 @@ test("the work list says why, and never says done when it can't tell", async () 
   assert.match(await say(async () => { throw new Error("gone"); }), /may have been done/);
   w.store.noteIdAt = async () => null;
   assert.match(await say(async () => ({ ok: true, list: LIST })), /couldn't be reached/, "with no id there is no list to name");
-  const off = await mcp(w, own({ flags: FLAGS.filter((flag) => flag !== "bots.work-list") }), { op: "work", bot: "ledger" });
-  assert.match(off.refused, /aren't on for you/);
   const runner = await world({ notes: { [PATH]: card({ system: "runner" }) } });
   assert.match((await mcp(runner, own(), { op: "work", bot: "ledger" })).refused, /doesn't run on Tex/);
 });

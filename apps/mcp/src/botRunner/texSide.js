@@ -4,7 +4,7 @@
  *
  * - `{op: "move", bot, to: "tex" | "runner"}` → `{ok, changed, system, choice, onlyMine, problems}`: which system runs
  *   the bot, by its card's `system:` line and nothing else. Its run now, mail and history are not touched. To Tex needs
- *   `bots.on-tex` and a bot Context runs; back to the runner is always allowed, flag or no flag, so a bad bot can return.
+ *   a bot Context runs; back to the runner is always allowed, so a bad bot can return.
  * - `{op: "work", bot}` → `{threads}`: the bot's work list (`texContract/workList.cjs`), which Tex keeps.
  * - `{op: "work-act", bot, id, do: "stop" | "restart" | "answer" | "approve", text?}` → `{ok, threads}`: one thread,
  *   acted on in Tex (`botDoor.cjs`). `text` is what an answer says, and may say what a restart does differently.
@@ -18,7 +18,6 @@ import { BOT_WORK_OPS, BOT_WORK_WHYS, MAX_WORK_TEXT } from "../../../../packages
 import { engineLinesOf } from "../../../../packages/shared/src/texContract/engineChoice.cjs";
 import { THREAD_ID, workListOf } from "../../../../packages/shared/src/texContract/workList.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
-import { flagOn } from "../flags.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { change } from "../tools/notes/setArea.js";
@@ -53,7 +52,6 @@ export function validTexSideAsk(ask) {
 const ok = (body) => [body, 200];
 const refused = (message) => [{ error: "refused", message }, 409];
 const forbidden = () => [{ error: "forbidden" }, 403];
-const NOT_ON = "Bots on Tex aren't on for you yet.";
 
 /**
  * One ask, after `runAct` checked the session reads. `asker(card)` answers who is asking, as `ownerConnection` does
@@ -61,7 +59,6 @@ const NOT_ON = "Bots on Tex aren't on for you yet.";
  */
 export async function texSideAct(ask, store, session, env, { asker, busy, readNote, findCard }) {
   if (ask.op !== "work" && !hasScope(session, SCOPE_WRITE)) return forbidden();
-  if (ask.op === "move" ? ask.to === "tex" && !flagOn(session, "bots.on-tex") : !flagOn(session, "bots.work-list")) return refused(NOT_ON);
   const found = await ownBotCard(store, session, ask.bot, { ...(readNote ? { readNote } : {}), ...(findCard ? { findCard } : {}) });
   if (found.why === "unread") return refused(busy);
   if (found.card === undefined) return refused("No bot of yours by that name is here.");

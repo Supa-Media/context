@@ -10,7 +10,7 @@ import { withServedTree } from "./servedTree.mjs";
 export const WS = "ws_nora";
 export const NORA = "user_nora";
 export const KIM = "user_kim";
-export const FLAGS = Object.freeze(["bots.on-tex", "bots.grant-per-run", "bots.helpers-box", "bots.engine-choice", "bots.work-list"]);
+export const FLAGS = Object.freeze(["bots.helpers-box"]);
 const KEYS = { current: "k1", keys: { k1: Buffer.alloc(32, 7).toString("base64") } };
 
 /** A bot's card, with `lines` over the usual ones. */

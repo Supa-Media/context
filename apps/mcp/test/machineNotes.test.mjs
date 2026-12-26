@@ -373,7 +373,7 @@ test("Tex's rename and disconnect carry the note with them", async () => {
 test("switched off, a computer gets no note, and Tex neither says nor changes whose bots may use it", async () => {
   const { w, env, controlPlane, notes, syncNotes, app, ask } = await setup();
   await w.add("mch_1", { name: "Studio Mac" });
-  const off = { ...app(), flags: ["bots.grant-per-run"] };
+  const off = { ...app(), flags: [] };
   assert.equal((await ask("/machines/app/list", {}, off)).body.machines.length, 1);
   assert.equal((await ask("/machines/app/set", { machineId: "mch_1", patch: { name: "Mini" } }, off)).body.ok, true);
   const run = (words, args) => computerTools({ env, session: { ...ownTexts(), flags: [] }, controlPlane, group: null, words, syncNotes })[0].call(args);

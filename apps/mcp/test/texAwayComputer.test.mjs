@@ -14,7 +14,7 @@ import { FACTS, keyPair } from "./machineWorld.mjs";
 import { WS, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
 
 const MINUTE = 60 * 1000;
-const ON = ["bots.on-tex", "bots.own-computers", "bots.grant-per-run", "bots.turns-on-computers"];
+const ON = ["bots.own-computers", "bots.turns-on-computers"];
 const LINES = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "srv", only_my_computers: "on" };
 const NOTE = (n) => `areas/mail/n${n}.md`;
 const line = (n, over = {}) => ({ bot: "ledger", note: NOTE(n), from: "@ada", thread: `t_${n}`, text: `words ${n}`, ...over });

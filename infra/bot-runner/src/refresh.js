@@ -9,8 +9,8 @@
  * hosts this run already injects are replaced: a refresh never widens the run's network or adds a host. A different
  * harness or model, a skip or no answer changes nothing; the old values stay until they expire.
  *
- * With a grant for each run (`bots.grant-per-run`, judged in the control plane), a refresh leaves the token before it live
- * to its hour, and the run's end names every grant it was given (`grantsOf`). What follows is for a bot without it.
+ * Each run has grants of its own: a refresh leaves the token before it live
+ * to its hour, and the run's end names every grant it was given (`grantsOf`).
  *
  * A refresh that failed is tried again after `REFRESH_RETRY_MS`, not a whole REFRESH_MS later: the gateway mints before it
  * can refuse, so a refused refresh has usually ended the run's own token already (Forge, 2026-12-24, was locked out of
