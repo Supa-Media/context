@@ -70,6 +70,14 @@ describe("a repeated press", () => {
     expect([kept.baseEtag, kept.pressedAt]).toEqual(["e1", undefined]);
   });
 
+  // Two passes can send one press at once; the second is told "repeat" about words the first has just saved.
+  test("of typed words that are already what the note says is nothing to ask the person about", async () => {
+    const typed = `${SEED}mine\n`;
+    const { outbox, report, opVersions } = await run(renamed(queued(typed)), { kind: "repeated" }, { read: async () => ({ text: typed, etag: "e2" }) });
+    expect([outbox.writes, opsOf(outbox), report.conflicted]).toEqual([[], [], []]);
+    expect(opVersions).toEqual(["e2"]);
+  });
+
   test("Keep mine after the first note was deleted is a new note, with a new press", async () => {
     const { outbox } = await run(queued(`${SEED}mine\n`), { kind: "repeated" }, { read: async () => null });
     const kept = find(forceMine(outbox, PATH, PRESS + 99), PATH)!;

@@ -339,8 +339,8 @@ export async function drainOutbox(
             stoppedEarly = true;
             break;
           }
-          if (!isUntouchedLink(write.path, write.text)) {
-            // Typed words are kept, and offered as any conflict is.
+          if (!isUntouchedLink(write.path, write.text) && there?.text !== write.text) {
+            // Typed words the note does not hold are kept, and offered as any conflict is.
             current = markConflict(current, write.path, {
               currentEtag: there?.etag,
               message: "A file already exists at that path. Reload to see it.",
