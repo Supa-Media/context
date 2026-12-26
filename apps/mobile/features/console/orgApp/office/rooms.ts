@@ -1,8 +1,8 @@
 /**
  * Who sits where in the office: a room for each team, one desk for each person however many positions they hold, one for
- * each empty position, and a break room for whoever has nothing waiting. Where the rooms go is `floorPlan.ts`. Pure.
+ * each empty position, and a break room for whoever has nothing waiting and is not at work. Where the rooms go is `floorPlan.ts`. Pure.
  */
-import { reports, seatsHeldBy, type OrgLoad, type OrgModel, type OrgSeat } from "../model";
+import { isResting, reports, seatsHeldBy, type OrgLoad, type OrgModel, type OrgSeat } from "../model";
 
 export interface OfficeDesk {
   /** The position the desk stands for: its holder's first in this team, or an empty one. */
@@ -54,7 +54,7 @@ export function roomsOf(model: OrgModel, team: OrgSeat, everyone: boolean, load:
       if (sitting.has(seat.holder.id)) continue;
       sitting.add(seat.holder.id);
     }
-    const key = seat.holder !== null && load.get(seat.holder.id)?.open === 0 ? REST : room;
+    const key = seat.holder !== null && isResting(load.get(seat.holder.id)) ? REST : room;
     const more = seat.holder === null ? 0 : seatsHeldBy(model, seat.holder.id).length - 1;
     desks.set(key, [...(desks.get(key) ?? []), { seat, more }]);
   }

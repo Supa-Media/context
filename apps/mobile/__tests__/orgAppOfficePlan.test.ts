@@ -85,6 +85,17 @@ describe("the office's floor", () => {
     expect(plan.height).toBeLessThanOrEqual(800);
   });
 
+  test("only who has nothing waiting and is not at work is on a break", () => {
+    const now = { ...loads(COMPANY_LIVE).get("quill")!, open: 0 };
+    const roomOf = (load: OrgLoad) => {
+      const rooms = roomsOf(COMPANY, topSeat(COMPANY)!, true, new Map([["quill", load]]));
+      return rooms.find((room) => room.desks.some(({ seat }) => seat.holder?.id === "quill"))!;
+    };
+    expect(roomOf({ ...now, active: false }).rest).toBe(true);
+    expect(roomOf({ ...now, active: true }).rest).toBe(false);
+    expect(roomOf({ ...now, open: 1, active: false }).rest).toBe(false);
+  });
+
   test("the front office is on the first row, however many share the floor", () => {
     const rooms = roomsOf(big, big.seats[0]!, true, NONE);
     for (const width of WIDTHS) expect(planFloor(rooms, { width, height: 800 }).rooms.find((room) => room.key === rooms[0]!.key)!.y).toBe(0);
