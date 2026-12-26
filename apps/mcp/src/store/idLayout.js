@@ -491,8 +491,10 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     // The bytes and the row in one call to the workspace object where it serves it (`workspaceRouting.js`).
     const inObject = texHome === null && tier.tier !== undefined ? await createdInObject(path, noteId, key, body, options, tier.tier) : null;
     if (inObject !== null && inObject.adopted === true) return inObject.result;
+    console.log("[SUPA-484 probe] E create put", JSON.stringify({ path, noteId, key, bodyLen: String(body?.length ?? body?.byteLength ?? "?"), inObject: inObject !== null, tier: tier.tier ?? null }));
     const result = inObject !== null ? inObject.result : await store.put(key, body, { ...unconditional(options), onlyIf: { absent: true } });
     // The key is a fresh id, so a refusal here means somebody else's object is already at it.
+    console.log("[SUPA-484 probe] E2 put result", JSON.stringify({ path, nullResult: result === null }));
     if (result === null) throw new NoteCreateRaced(await etagAtKey(key));
     if (!written(result)) return result;
     const size = sizeOf(body);
@@ -500,10 +502,13 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     try {
       answer = await adopt({ path, noteId, key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), ...tier });
     } catch (error) {
+      console.log("[SUPA-484 probe] F adopt threw", JSON.stringify({ path, noteId, message: String(error?.message ?? error) }));
       await discard(key);
       throw error;
     }
+    console.log("[SUPA-484 probe] G adopted", JSON.stringify({ path, noteId, adopted: answer?.adopted === true, taken: answer?.taken ?? null }));
     if (answer?.adopted === true) return Object.assign(result, { noteId });
+    console.log("[SUPA-484 probe] H discarded, not adopted", JSON.stringify({ path, noteId, taken: answer?.taken ?? null, absent: options?.onlyIf?.absent === true }));
     await discard(key);
     if (options?.onlyIf?.absent === true) return null;
     const taken = answer?.taken ?? null;
