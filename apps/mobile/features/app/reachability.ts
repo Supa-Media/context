@@ -1,6 +1,7 @@
 import { APP_PANE_REACHABILITY } from "./appPaneReachability";
 import { DOCUMENT_SLOT_ENTRIES } from "./documentSlotReachability";
 import { MAIL_REACHABILITY } from "./mailReachability";
+import { ORG_REACHABILITY } from "./orgReachability";
 import { DELIBERATELY_UNREACHABLE } from "./unreachableRoutes";
 import { INSTALL_REACHABILITY } from "./installReachability";
 
@@ -565,6 +566,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
   ...APP_PANE_REACHABILITY,
   ...INSTALL_REACHABILITY,
   ...MAIL_REACHABILITY,
+  ...ORG_REACHABILITY,
   {
     route: "/invite",
     file: "app/invite/index.tsx",

@@ -1,49 +1,55 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
+import { useCleanUrls } from "../../urls/cleanUrls";
 import type { ConsoleRouter } from "../layout/types";
+import { browseHref, noteHref } from "../nav";
+import { ORG_HOME, orgHref, type OrgAddress } from "../orgApp/orgAddress";
 
 /**
- * Whether the URL has the Org chart page open: `?org=1`, beside `?note=` the way Agent Mail rides as `?mail=1`, so
- * the tree stays mounted under it and Back and a shared link both find it. Anything but `1` is closed.
- *
- * Dev2, 2026-12-16 (Supa HQ, part 1): the org chart is a full-page app above the rail's rule, read-only for now,
- * drawn from the workspace's `organization/` positions.
+ * Whether a console URL asks for the org chart the way it did until the Organization app had an address of its own:
+ * `?org=1`. Such a link opens `/org/<workspace>` (`orgApp/orgAddress.ts`). Anything but `1` is closed.
  */
 export function orgFromQuery(value: string | string[] | undefined): boolean {
   const raw = Array.isArray(value) ? value[0] : value;
   return raw === "1";
 }
 
-/** The Org chart page's address, as the console's pieces use it. */
+/** The Organization app's address, as the console's pieces use it. */
 export interface OrgRoute {
   open: boolean;
-  /** The workspace whose chart this is. */
+  /** The workspace whose organization this is. */
   workspaceId: string;
-  /** Its name, which the gateway's `/@<slug>/files/project-authority` is addressed by; absent until it is known. */
+  /** Its name, which the gateway's `/@<slug>/files/project-authority` is addressed by. */
   slug?: string;
-  /** The signed-in person's role there; an owner's seat changes also tidy the owner's grants (`SeatSettingsPanel`). */
+  /** The signed-in person's role there; an owner's seat changes also tidy the owner's grants. */
   role?: string;
+  /** What the address asks the app to show; absent where it has no address (a fixture). */
+  address?: OrgAddress;
+  /** Move the address: a step Back returns from, or `replace` for one nobody took. */
+  go?(to: OrgAddress, how: "push" | "replace"): void;
   openOrg(): void;
   closeOrg(): void;
   /** The rail's button: open when closed, closed when open. */
   toggle(): void;
 }
 
-/** One page in the document slot at a time: opening the chart closes the map, Agent Mail, the trash and Settings. */
+/** The app's own address, so opening it leaves the map, Mail, the trash and Settings; closing goes back to the console on `behind`. */
 export function routeOrg(
-  router: Pick<ConsoleRouter, "setParams">,
+  router: Pick<ConsoleRouter, "push" | "replace">,
   open: boolean,
   workspaceId: string,
-  slug?: string,
-  role?: string,
+  slug: string,
+  { role, address = ORG_HOME, behind = null, cleanUrls = false }: { role?: string; address?: OrgAddress; behind?: string | null; cleanUrls?: boolean } = {},
 ): OrgRoute {
-  const openOrg = () =>
-    router.setParams({ org: "1", map: undefined, mail: undefined, trash: undefined, settings: undefined, vault: undefined });
-  const closeOrg = () => router.setParams({ org: undefined });
+  const go = (to: OrgAddress, how: "push" | "replace") => router[how](orgHref(slug, to));
+  const openOrg = () => go(ORG_HOME, "push");
+  const closeOrg = () => router.push(behind === null ? browseHref(slug, { cleanUrls }) : noteHref(slug, behind, undefined, { cleanUrls }));
   return {
     open,
     workspaceId,
-    ...(slug === undefined ? {} : { slug }),
+    slug,
     ...(role === undefined ? {} : { role }),
+    address,
+    go,
     openOrg,
     closeOrg,
     toggle: () => (open ? closeOrg() : openOrg()),
@@ -63,10 +69,11 @@ export function useOrgRoute(): OrgRoute | undefined {
   return useContext(OrgRouteContext);
 }
 
-/** The route the layout provides; choosing another note or folder in the tree leaves it, as it leaves Agent Mail. */
+/** The route the layout provides; choosing another note or folder leaves the app, as it leaves Agent Mail. */
 export function useConsoleOrgRoute(
   router: ConsoleRouter,
-  open: boolean,
+  /** What an org address asks for; null on any other page. `true` for the address the page had before. */
+  asked: OrgAddress | true | null,
   {
     available,
     workspaceId,
@@ -75,10 +82,18 @@ export function useConsoleOrgRoute(
     role,
   }: { available: boolean; workspaceId: string | null; selectedPath: string | null; slug?: string; role?: string },
 ): OrgRoute | undefined {
+  const cleanUrls = useCleanUrls();
+  const open = asked !== null;
+  const address = asked === null || asked === true ? undefined : asked;
+  // The params are a new object on every render; what they say is what the page is remade for.
+  const said = JSON.stringify(address ?? null);
   const route = useMemo(
-    () => (available && workspaceId !== null ? routeOrg(router, open, workspaceId, slug, role) : undefined),
-    [available, router, open, workspaceId, slug, role],
+    () => (available && workspaceId !== null && slug !== undefined ? routeOrg(router, open, workspaceId, slug, { role, address, behind: selectedPath, cleanUrls }) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `said` is `address`.
+    [available, router, open, said, workspaceId, slug, role, selectedPath, cleanUrls],
   );
+  const old = asked === true ? route?.go : undefined;
+  useEffect(() => void old?.(ORG_HOME, "replace"), [old]);
   const last = useRef(selectedPath);
   const close = route?.closeOrg;
   useEffect(() => {

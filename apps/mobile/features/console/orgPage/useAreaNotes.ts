@@ -25,7 +25,8 @@ const kept = new WeakMap<FolderListSource, Map<string, AreaNotes>>();
 const keptFor = (source: FolderListSource | undefined, folder: string): AreaNotes =>
   source === undefined ? NONE : (kept.get(source)?.get(folder) ?? LOADING);
 
-export function useAreaNotes(source: FolderListSource | undefined, folder: string): AreaNotes {
+/** `round`: a new number reads again now, for a page that has just written some of them itself. */
+export function useAreaNotes(source: FolderListSource | undefined, folder: string, round = 0): AreaNotes {
   const [, setLanded] = useState(0);
   useEffect(() => {
     if (source === undefined) return;
@@ -49,6 +50,6 @@ export function useAreaNotes(source: FolderListSource | undefined, folder: strin
       current = false;
       stop?.();
     };
-  }, [source, folder]);
+  }, [source, folder, round]);
   return keptFor(source, folder);
 }

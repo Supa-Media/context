@@ -1,0 +1,62 @@
+import { useMemo, useState } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { densityFor } from "../app/frame";
+import { AsideStrip } from "../console/aside/AsideStrip";
+import { OrgAppView } from "../console/orgApp/OrgApp";
+import { ORG_HOME, orgAddressFrom, type OrgAddress } from "../console/orgApp/orgAddress";
+import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
+import { useColors } from "../design/theme";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "./orgAppCompany";
+
+/**
+ * `screen=org-app`: the Organization app beside the right rail, on a made-up company (`orgAppCompany.ts`). `view`, `team`,
+ * `seat` and `area` are the app's own address (`orgApp/orgAddress.ts`). Publish succeeds and keeps what was published;
+ * `at=stuck` makes it fail half way, and `at=reader` is somebody who can only look. Nothing here reaches a gateway.
+ */
+export function OrgAppFixture({ at, address: first = {} }: { at?: string; address?: Record<string, string | undefined> }) {
+  const colors = useColors();
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const [address, setAddress] = useState<OrgAddress>(() => orgAddressFrom(first));
+  const [model, setModel] = useState(COMPANY);
+  const [open, setOpen] = useState(true);
+  const [stuck, setStuck] = useState(false);
+  const route: OrgRoute = useMemo(() => ({ open, workspaceId: "ws-fixture", slug: "lumio", openOrg: () => setOpen(true), closeOrg: () => setOpen(false), toggle: () => setOpen((was) => !was) }), [open]);
+  return (
+    <OrgRouteProvider value={route}>
+      <View style={[styles.page, { backgroundColor: colors.ground }]}>
+        <View style={styles.app}>
+          {open ? (
+            <OrgAppView
+              model={model}
+              live={COMPANY_LIVE}
+              holders={COMPANY_HOLDERS}
+              reading={companyReading}
+              metricNames={COMPANY.areas.flatMap((area) => area.metrics.map((metric) => metric.name))}
+              workspace={{ id: "ws-fixture", name: "Lumio" }}
+              me="acct-ada"
+              address={address ?? ORG_HOME}
+              go={setAddress}
+              canEdit={at !== "reader"}
+              compact={compact}
+              now={COMPANY_NOW}
+              mail={async () => null}
+              openMail={() => undefined}
+              openNote={() => undefined}
+              publishing={{
+                busy: false,
+                left: stuck ? 2 : null,
+                said: stuck ? "Change DevOps lead didn’t go through. Try again. 2 changes left to publish." : null,
+                publish: async (_, next) => (at === "stuck" ? (setStuck(true), false) : (setModel(next), true)),
+                drop: () => setStuck(false),
+              }}
+              reload={async () => undefined}
+            />
+          ) : null}
+        </View>
+        {compact ? null : <AsideStrip tabs={["meetings", "tex", "vault", "computers"]} showing="meetings" recording={false} onUnfold={() => undefined} />}
+      </View>
+    </OrgRouteProvider>
+  );
+}
+
+const styles = StyleSheet.create({ page: { flex: 1, flexDirection: "row" }, app: { flex: 1, minWidth: 0 } });

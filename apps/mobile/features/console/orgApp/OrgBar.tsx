@@ -1,0 +1,77 @@
+import { useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import { BackButton } from "../../design/components/BackButton";
+import { Button } from "../../design/components/Button";
+import { measureAnchor } from "../../design/components/menuAnchor";
+import { Text } from "../../design/components/Text";
+import { UndoLine } from "../../design/components/UndoLine";
+import { ViewSwitch } from "../../design/components/ViewSwitch";
+import { useThemedStyles, type Colors } from "../../design/theme";
+import { space } from "../../design/tokens";
+import { teamLine, teamWords, useOrg } from "./orgUi";
+import { counted, standingOf } from "./readingWords";
+import type { Publishing } from "./usePublish";
+
+/**
+ * The app's bar: whose team is drawn and how it stands, Chart or Office, and Add. While changes wait it is where they
+ * are undone and published, the one solid button of the page.
+ */
+export function OrgBar({ publishing, onPublish, onDrop, areasFailed }: { publishing: Publishing; onPublish: () => void; onDrop: () => void; areasFailed: boolean }) {
+  const ui = useOrg();
+  const styles = useThemedStyles(makeStyles);
+  const add = useRef<View | null>(null);
+  const waiting = ui.edits.length;
+  const phone = ui.compact;
+  const changes = counted(waiting, "change");
+  return (
+    <View>
+      <View style={[styles.bar, phone && styles.phone]} testID="org-bar">
+        {phone ? <BackButton to={ui.workspace.name} onPress={() => ui.setDeep(false)} touch testID="org-back" /> : null}
+        <View style={styles.title}>
+          <Text variant="rowTitle" numberOfLines={1} style={styles.name}>{teamWords(ui)}</Text>
+          {phone ? null : (
+            <Text variant="paneSub" numberOfLines={1} style={styles.muted} testID="org-line">
+              {areasFailed ? "The areas could not be read just now" : teamLine(ui, (reading) => standingOf(reading) === "good")}
+            </Text>
+          )}
+        </View>
+        {waiting > 0 ? (
+          <>
+            {publishing.left === null ? <UndoLine message={phone ? changes : `${changes} not published`} onUndo={publishing.busy ? undefined : ui.undo} touch={phone} testID="org-waiting" undoTestID="org-undo" /> : null}
+            <Button kind="primary" label={publishing.busy ? "Publishing…" : "Publish"} disabled={publishing.busy} onPress={onPublish} testID="org-publish" />
+          </>
+        ) : null}
+        {phone && waiting > 0 ? null : (
+          <>
+            <ViewSwitch
+              options={[{ value: "chart", label: "Chart" }, { value: "office", label: "Office" }]}
+              value={ui.view}
+              onChange={ui.setView}
+              label="Show the organization as"
+              testID="org-app-view"
+              optionTestID={(value) => `org-app-view-${value}`}
+            />
+            {ui.canEdit && !phone ? (
+              <View ref={add} collapsable={false}>
+                <Button label="Add" onPress={() => measureAnchor(add.current, (anchor) => ui.askMenu({ kind: "add" }, anchor))} testID="org-add" />
+              </View>
+            ) : null}
+          </>
+        )}
+      </View>
+      {publishing.said === null ? null : (
+        <UndoLine message={publishing.said} tone="crit" icon="bang" onUndo={onDrop} undoLabel="Drop the rest" style={styles.said} testID="org-publish-failed" />
+      )}
+    </View>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    bar: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: space.x4, paddingHorizontal: space.x5 },
+    phone: { paddingHorizontal: space.x3, gap: space.x2 },
+    title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x3 },
+    name: { color: colors.ink, flexShrink: 0, maxWidth: "60%" },
+    muted: { color: colors.muted, flexShrink: 1 },
+    said: { paddingHorizontal: space.x5, paddingBottom: space.x3 },
+  });
