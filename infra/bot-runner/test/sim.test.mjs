@@ -251,6 +251,13 @@ test("small asks about a few projects go to one helper a project at a time, all 
   assert.ok(now.together < before.together / 5, `${now.together} minutes with two on one project, ${before.together} without it`);
 });
 
+test("asks of a minute or two about no project share helpers, all of them done", async () => {
+  const day = (switches = {}) => played(randomDay(code, { seed: 1, hours: 4, loose: 20, trouble: false, cardFields: { coordinator: "on" }, switches }));
+  const [now, before] = [(await day()).batches, (await day({ THREAD_MORE: "0" })).batches];
+  assert.deepEqual([now.waits.length, before.waits.length], [80, 80]);
+  assert.ok(now.helpers < before.helpers * 0.8, `${now.helpers} helpers, ${before.helpers} without it`);
+});
+
 test("a simulated card starts helpers on the class its helper_models line allows", () => {
   const opus = { model: "claude-opus-5-5", billing: "subscription", harness: "claude-code" };
   const sonnet = { model: "claude-sonnet-5-5", billing: "subscription", harness: "claude-code" };
