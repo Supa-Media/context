@@ -99,7 +99,7 @@ How each layer uses Context:
 
 - [llms.txt](${GUIDE_ORIGIN}/llms.txt): the short index
 - [llms-full.txt](${GUIDE_ORIGIN}/llms-full.txt): this page and every setup guide in one file
-- [Source code](https://github.com/Supa-Media/context): public and MIT licensed, and the gateway can be self-hosted
+- [Source code](https://github.com/Supa-Media/context): public under AGPL-3.0 or later; the plugin and command-line tool are MIT licensed, and the gateway can be self-hosted
 `;
 
 /**
@@ -119,6 +119,8 @@ The same plain Markdown files give every connected tool shared memory, instead o
 Context does not charge for an account. Anyone can sign up. One connection reaches every workspace that account belongs to, addressed as @name. Notes are plain Markdown in storage the person owns, and they can download everything as folders.
 
 ## Guides
+
+- [Frequently asked questions](${GUIDE_ORIGIN}/faq): answers about Context, connected AI tools, notes, and open source
 
 - [Context for AI agents](${GUIDE_ORIGIN}/agents.md): what Context is, how to connect any client, the six tools, and how Context defines LLMs, agents, and bots
 - [Claude](${GUIDE_ORIGIN}/claude.md): set up Context in Claude and Claude Code

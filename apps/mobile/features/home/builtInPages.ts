@@ -150,7 +150,7 @@ nav: 5
 
 # Open source
 
-Context is MIT licensed. The app, the gateway and the plugins are all on GitHub.
+Context is open source under AGPL-3.0 or later; the plugin and command-line tool are MIT licensed. The source is on GitHub.
 
 You can run the whole thing yourself, pointed at your own bucket, without us.
 

@@ -23,7 +23,7 @@ import { faqJsonLd, FREE_ACCOUNT_SENTENCE, type FaqEntry } from "./faq";
 
 export const ORIGIN = "https://context.lc";
 
-export type PublicPageName = "sitemap" | "shared-ai-memory" | "mcp" | "mcp-md" | "guides" | { guide: GuidePage; markdown: boolean };
+export type PublicPageName = "sitemap" | "shared-ai-memory" | "mcp" | "mcp-md" | "guides" | "faq" | { guide: GuidePage; markdown: boolean };
 
 export const SITEMAP_PATH = "/sitemap.xml";
 export const SHARED_MEMORY_PATH = "/shared-ai-memory";
@@ -32,6 +32,7 @@ export const MCP_PAGE_PATH = "/mcp";
 export const MCP_MARKDOWN_PATH = "/mcp.md";
 /** The list of search guides. */
 export const GUIDES_PATH = "/guides";
+export const FAQ_PATH = "/faq";
 
 /**
  * Every address in the sitemap: indexable, self-canonical, and served by
@@ -52,6 +53,7 @@ export const SITEMAP_PATHS: readonly string[] = [
   MCP_PAGE_PATH,
   MCP_MARKDOWN_PATH,
   GUIDES_PATH,
+  FAQ_PATH,
   ...GUIDE_PATHS,
 ];
 
@@ -63,6 +65,7 @@ export function publicPageFor(pathname: string): PublicPageName | null {
   if (guide !== null) return guide;
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === GUIDES_PATH) return "guides";
+  if (path === FAQ_PATH) return "faq";
   return path === SHARED_MEMORY_PATH ? "shared-ai-memory" : path === MCP_PAGE_PATH ? "mcp" : null;
 }
 
@@ -321,6 +324,7 @@ const GUIDES_URL = `${ORIGIN}${GUIDES_PATH}`;
 export const GUIDES_MARKDOWN = `# Context guides
 
 ${GUIDE_PAGES.map((guide) => `- [${guide.title}](${ORIGIN}${guide.path})`).join("\n")}
+- [Frequently asked questions](${ORIGIN}${FAQ_PATH})
 `;
 
 /** `/guides`: an indexable list of the guides. */
@@ -338,6 +342,69 @@ export function renderGuidesIndexHtml(): string {
       name: "Context guides",
       isPartOf: { "@id": `${ORIGIN}/#website` },
     },
+    css: GUIDE_CSS,
+  });
+}
+
+export const FAQ_ENTRIES: readonly FaqEntry[] = [
+  {
+    "question": "What is Context?",
+    "answer": "Context (context.lc, also written Context.LC) is a shared notes workspace for people, groups, and the AI tools they use. Notes are plain Markdown files you own. Connected clients can read and write the same notes when permitted, so a new session can use what earlier sessions saved."
+  },
+  {
+    "question": "How is Context different from memory built into one AI assistant?",
+    "answer": "Memory held only inside an assistant is separate from shared notes. Context keeps plain Markdown notes that connected clients, such as Claude, Claude Code, ChatGPT (on plans that allow custom servers), Codex and Grok Build (formerly Cursor), can read and write when permitted."
+  },
+  {
+    "question": "Which AI tools can connect to Context?",
+    "answer": "Clients supporting remote MCP over streamable HTTP and OAuth. The guides cover Claude and Claude Code, ChatGPT, Codex CLI and Grok Bot, and Grok Build (formerly Cursor) is another client that can connect. For ChatGPT, OpenAI lists full custom MCP connections on ChatGPT web for Business and Enterprise/Edu; a workspace admin or owner can create them, and Enterprise/Edu admins can authorize selected members."
+  },
+  {
+    "question": "How do I connect an AI tool to Context?",
+    "answer": "Add a remote MCP server at https://mcp.context.lc/mcp and sign in with OAuth. Depending on the client and connection, it registers itself during sign-in, with no API key, client id, or client secret to paste and no request header to set. In Claude: Customize, then Connectors, then add a custom connector with that URL, OAuth, Automatic registration. In Claude Code: claude mcp add --transport http context https://mcp.context.lc/mcp, then /mcp to sign in."
+  },
+  {
+    "question": "Does Context cost anything?",
+    "answer": "Context does not charge for an account; downloading notes as folders is free."
+  },
+  {
+    "question": "Who owns my notes, and can I take them with me?",
+    "answer": "Notes are plain Markdown in storage you own. You can download a copy as folders."
+  },
+  {
+    "question": "What can a connected agent do in Context?",
+    "answer": "The server has six tools. orient gives your front page, recent work, a folder map, and the workspaces the connection reaches. search searches notes by words and by meaning. fetch reads a note or folder. write creates and updates notes. manage moves and archives notes, changes who sees them, shares links, creates workspaces, and invites people. send handles actions such as email and calendar changes; approval depends on the action and client."
+  },
+  {
+    "question": "How are workspaces organized?",
+    "answer": "A workspace is one tree of notes, addressed as @name. Your handle is your personal workspace; a team, family, or project gets a shared workspace. One connection reaches the workspaces available to your account and that connection. Most workspaces use inbox/, projects/, areas/, resources/, and archive/ folders."
+  },
+  {
+    "question": "Who can see my notes?",
+    "answer": "Each note and folder is private (owners only), shared with the workspace's team, or shared with named people. A connection is subject to your workspace permissions and the access you grant it. Depending on the client and connection, you choose when you approve it whether it may read notes you marked private. You can revoke it later in Context's settings."
+  },
+  {
+    "question": "What roles can people have in a workspace?",
+    "answer": "An owner invites people and changes notes. An editor changes team notes. A member reads them."
+  },
+  {
+    "question": "How does a new session pick up where the last one left off?",
+    "answer": "Agents can be instructed to call orient, search your notes and save useful updates. What a later session can use depends on its client and on what earlier sessions saved."
+  },
+  {
+    "question": "Is Context open source? Can I self-host it?",
+    "answer": "The source code is public on GitHub under AGPL-3.0 or later; a few parts, including the plugin and command-line tool, are MIT. The gateway can be self-hosted."
+  }
+];
+
+export function renderFaqHtml(): string {
+  const url = `${ORIGIN}${FAQ_PATH}`;
+  return renderPublicHtml({
+    title: "Frequently asked questions | Context.LC",
+    description: "Answers about Context, connected AI tools, your notes, and open source.",
+    url,
+    markdown: `# Frequently asked questions\n\n${FAQ_ENTRIES.map((entry) => `## ${entry.question}\n\n${entry.answer}`).join("\n\n")}`,
+    jsonLd: { "@context": "https://schema.org", ...faqJsonLd(FAQ_ENTRIES, `${url}#faq`) },
     css: GUIDE_CSS,
   });
 }
@@ -390,6 +457,8 @@ export function publicPageResponse(page: PublicPageName, method: string): Respon
         ? [SITEMAP_XML, "application/xml; charset=utf-8"]
         : page === "mcp-md"
           ? [MCP_PAGE_MARKDOWN, "text/markdown; charset=utf-8"]
+          : page === "faq"
+            ? [renderFaqHtml(), "text/html; charset=utf-8"]
           : page === "guides"
             ? [renderGuidesIndexHtml(), "text/html; charset=utf-8"]
             : [page === "mcp" ? renderMcpPageHtml() : renderSharedMemoryHtml(), "text/html; charset=utf-8"];
