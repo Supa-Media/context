@@ -39,3 +39,13 @@ test('does not recommend a pool without explicit bot access', () => {
   const result = planUsage({ now, pools: [pool('unknown-access', { allowedBots: undefined })], bots: [{ id: 'b', ratings: [rating('unknown-access')] }] });
   assert.equal(result.recommendations[0].choice, null);
 });
+
+
+test('does not choose a pool projected empty since its last observation', () => {
+  const oldWindow = window(1, 2);
+  oldWindow.reading.at = '2026-12-26T07:00:00Z';
+  const result = planUsage({ now, pools: [pool('exhausted', { windows: [oldWindow] }), pool('idle', { windows: [window(1, 0)] })], bots: [{ id: 'b', ratings: [rating('exhausted', 0), rating('idle', 1)] }] });
+  assert.equal(result.pools.find((p) => p.id === 'exhausted').usable, false);
+  assert.equal(result.recommendations[0].choice.poolId, 'idle');
+  assert.deepEqual(result.recommendations[0].alternatives, []);
+});

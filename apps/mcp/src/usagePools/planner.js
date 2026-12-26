@@ -9,7 +9,7 @@ export function planUsage({ pools, bots, now = Date.now() }) {
   const assessments = eligiblePools.map((pool) => {
     const windows = Array.isArray(pool.windows) ? pool.windows : [];
     const pace = windows.map((window) => poolPace({ ...window, now }));
-    return { pool, pace, usable: windows.length > 0 && pace.every(Boolean) && windows.every((window) => currentReading(window.reading, now)?.leftPercent > 0) };
+    return { pool, pace, usable: windows.length > 0 && pace.every(Boolean) && windows.every((window, index) => currentReading(window.reading, now)?.leftPercent > 0 && (pace[index].hoursUntilEmpty === null || pace[index].hoursUntilEmpty > 0)) };
   });
   const recommendations = bots.map((bot) => {
     const choices = typeof bot?.id === "string" && bot.id.length > 0 && Array.isArray(bot.ratings) ? bot.ratings : [];
