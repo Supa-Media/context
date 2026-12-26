@@ -23,6 +23,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { acceptWait, unansweredEnd } from "./acceptWait.js";
+import { pausesWhole } from "./machineRoom.js";
 import { rulesOf } from "./machines.js";
 import { checkKey, delivered, failures, progress, runnerAnswers, skipped } from "./nodeRuns.js";
 
@@ -270,7 +271,7 @@ export function machineSockets(state, sql, machines, deps = {}) {
       }
       case "usage": {
         const machine = machines.get(machineId);
-        if (message.planLimited === true && machine?.limits.pauseNearPlanLimit) {
+        if (message.planLimited === true && machine !== null && pausesWhole(machine)) {
           machines.seen(machineId, { pausedUntil: Number.isSafeInteger(message.planResetsAt) ? message.planResetsAt : now() + 60 * 60 * 1000 });
         }
         await runEvent(machineId, message.runId, { kind: "usage", wallMs: message.wallMs, planLimited: message.planLimited === true }, { wallMs: message.wallMs, tokens: message.tokens ?? null, ...(message.busy === true ? progress(machines.run(message.runId), now()) : {}) });

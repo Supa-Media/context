@@ -34,6 +34,13 @@ export const pairedByService = (machine) => machine?.service === true;
 /** Whether every run there has a box of its own, kept to its size: a server (server-boxes.md), never somebody's laptop. */
 export const boxesRuns = (machine) => pairedByService(machine) && machine.facts?.sizedRuns === true && machine.facts.environments === true;
 
+/**
+ * Whether one plan near its limit stops the whole computer, as its owner asked. Never a server: it has no login of its
+ * own, each run brings its environment's, and Context rests the one login that Claude refused (`http/claudeSignIn.js`).
+ * On 2026-12-26 one person's Claude plan at 95% stopped every bot on a server, those on ChatGPT too.
+ */
+export const pausesWhole = (machine) => machine.limits.pauseNearPlanLimit === true && !boxesRuns(machine);
+
 /** Whether a server is kept for every bot of its workspace: its owner said both, and each run there has its own box. */
 export const keptForAll = (machine) => boxesRuns(machine) && machine.dedicated === true && machine.bots === "workspace";
 
