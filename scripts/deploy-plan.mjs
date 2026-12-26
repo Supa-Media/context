@@ -442,12 +442,16 @@ export async function previewRunsWithDeployJobs(runs, branch, repository, token,
       const response = await request(`https://api.github.com/repos/${repository}/actions/runs/${run.id}/jobs?per_page=100`, {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
       });
-      if (!response.ok) return run;
+      if (!response.ok) {
+        console.warn(`Preview run ${run.id}: deploy job lookup failed (HTTP ${response.status}); deployment remains unverified.`);
+        return run;
+      }
       const jobs = (await response.json()).jobs ?? [];
       const deploy = jobs.find((job) => /^Deploy preview \d+$/.test(job.name));
       return { ...run, deploy_job: deploy ? { status: deploy.status, conclusion: deploy.conclusion } : undefined };
     } catch {
       // Missing job evidence must never turn a workflow success into a deployment base.
+      console.warn(`Preview run ${run.id}: deploy job lookup request or response failed; deployment remains unverified.`);
       return run;
     }
   }));

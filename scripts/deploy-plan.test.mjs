@@ -187,6 +187,28 @@ test("preview run inspection treats missing and skipped deploy jobs as non-deplo
 const production = buildGraph("production");
 const promote = (...files) => on(selectComponents(files, production, { target: "production" }).selected);
 
+test("preview job lookup errors warn without exposing errors and retain conservative bases", async () => {
+  const sha = (letter) => letter.repeat(40);
+  const runs = [12, 11, 10].map((id, index) => ({ id, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("abc"[index])}` }));
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    const inspected = await previewRunsWithDeployJobs(runs, "feature/x", "owner/repo", "token", async (url) => {
+      const id = Number(String(url).match(/runs\/(\d+)\/jobs/)[1]);
+      if (id === 12) return { ok: false, status: 403 };
+      if (id === 11) throw new Error("secret-token");
+      return { ok: true, json: async () => ({ jobs: [{ name: "Deploy preview 2186", status: "completed", conclusion: "success" }] }) };
+    });
+    assert.deepEqual(baseCommits(inspected, 13, { requireDeployJob: true }), [sha("a"), sha("b"), sha("c")]);
+    assert.match(warnings.join("\n"), /12.*HTTP 403.*unverified/);
+    assert.match(warnings.join("\n"), /11.*request or response failed.*unverified/);
+    assert.doesNotMatch(warnings.join("\n"), /secret-token/);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
 test("production selects the same way, per reusable workflow", () => {
   assert.deepEqual(promote("docs/staging.md", ".github/workflows/ci.yml"), []);
   assert.deepEqual(promote("infra/router/src/route.ts"), ["router", "web"]);
