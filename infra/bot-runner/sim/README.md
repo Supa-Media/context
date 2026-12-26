@@ -154,6 +154,26 @@ Quality 11 of 100, and 10 with coordinators. Start to finish 11.9 hours on avera
 `close-by-owner`, 23.9 and 15.9. The real organization finished 7 a day when it was measured, so the simulator is somewhat
 optimistic. `pnpm sim` scores 86.1 on the same code and $1.53 a finished task; with coordinators, 94.9 and $0.76.
 
+## Who has the ball (`sim:handoffs`)
+
+`pnpm sim:handoffs` follows projects through drafts, reviews and merge turns, and compares ways of handing work from one
+bot to the next (asked for by Dev, 2026-12-25). It takes about 2 seconds. `--fit` fits it to real pull requests again.
+
+- **Real:** whether a bot sees a project it holds, marked blocked or passed on. The gateway's own work list answers that,
+  so a change there changes the result.
+- **Fitted:** how many pull requests wait for a review or a merge turn, and how often a bot misses the answer to one,
+  from how long 642 real pull requests stayed open (`LIVE`). Several sets fit nearly as well, and `--fit` prints them.
+- **Checked against numbers it was not fitted to:** the share of open drafts that were already approved, and for how long.
+- **Assumed:** 7 in 10 reviews approve, and a project's pull requests come one after another.
+- **Not modeled:** helper slots running out (12 of 100 were busy that evening), and a pass that names the wrong bot.
+
+| Dec 25, 2026 | Average project, start to last merge | Middle case |
+| --- | --- | --- |
+| As things stand | 26 hours | 16 hours |
+| No merge turns | 20 hours | 12 hours |
+| Hand-offs, no merge turns | 13 hours | 8 hours |
+| Hand-offs, merge turns kept | 15 hours | 9 hours |
+
 ## Adding to it
 
 A new failure from production goes in `SCENARIOS` in `days.mjs`; a new kind of trouble goes in `TROUBLE` there and
