@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { EmptyState } from "../../design/components/EmptyState";
+import { Loading } from "../../design/components/Loading";
 import { Text } from "../../design/components/Text";
 import { ToastHost } from "../../design/components/Toast";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -43,12 +44,20 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
   const place = usePlace();
   const [now] = useState(() => Date.now());
   const styles = useThemedStyles(makeStyles);
-  if (data.read.kind === "loading") return <View style={styles.page} testID="org-app-loading" />;
+  if (data.read.kind === "loading")
+    return (
+      <View style={styles.page}>
+        <Loading place="pane" words="Loading the organization" testID="org-app-loading" />
+      </View>
+    );
   if (data.read.kind === "failed")
     return (
       <View style={[styles.page, styles.said]} testID="org-app-failed">
         <Text variant="paneSub" style={styles.crit}>{data.read.said}</Text>
-        <Button label="Try again" onPress={() => void data.reload()} testID="org-app-retry" />
+        {/* A button stands at the top of a row unless told otherwise, so its box is what the column centres. */}
+        <View style={styles.retry} testID="org-app-retry-box">
+          <Button label="Try again" onPress={() => void data.reload()} testID="org-app-retry" />
+        </View>
       </View>
     );
   if (data.read.model.seats.length === 0)
@@ -150,5 +159,6 @@ const makeStyles = (colors: Colors) =>
     main: { flex: 1, minWidth: 0 },
     view: { flex: 1, minHeight: 0 },
     said: { flexDirection: "column", alignItems: "center", justifyContent: "center", gap: space.x4, padding: space.x8 },
+    retry: { alignSelf: "center" },
     crit: { color: colors.critText },
   });

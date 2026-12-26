@@ -30,6 +30,7 @@ export function UndoLine({
   testID,
   undoTestID,
   announce = true,
+  whole = false,
 }: {
   message: string;
   tone?: "neutral" | "warn" | "crit";
@@ -46,13 +47,15 @@ export function UndoLine({
   undoTestID?: string;
   /** False where a host already announces the line, as `ToastHost` does. */
   announce?: boolean;
+  /** Say all of it, on as many lines as it takes: a failure somebody has to act on. Else two lines at most. */
+  whole?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const tones = useThemedStyles(makeTones);
   return (
     <View style={[styles.line, style]} {...(announce ? { role: "status" as const, accessibilityLiveRegion: "polite" as const } : {})} testID={testID}>
       {icon === undefined ? null : <QuietIcon name={icon} />}
-      <Text variant="paneSub" numberOfLines={2} style={[styles.message, tones[tone]]}>
+      <Text variant="paneSub" numberOfLines={whole ? undefined : 2} style={[styles.message, tones[tone]]}>
         {message}
       </Text>
       {onUndo === undefined ? null : (
