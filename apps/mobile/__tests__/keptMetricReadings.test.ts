@@ -3,8 +3,7 @@
  */
 
 /**
- * A metric's last reading is drawn while a new one is asked for, and an open page asks again by itself (Seyi,
- * 2026-12-25: "will the metrics load fast btw?", "theres no way to have live metrics?").
+ * A metric's last reading is drawn while a new one is asked for, and an open page asks again by itself.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
