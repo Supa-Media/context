@@ -596,3 +596,101 @@ test("copied-rules pre-filter enforces member (membersHome=object) and chat read
   assert.equal(chat.busy, false);
   assert.deepEqual(chat.results.map((r) => r.path), ["chat-ok/c.md"]);
 });
+
+test("oversized note ETag retry exhaustion leaves incremental outbox batch unacked and retries on next sync", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/seed.md", body: "seed note" });
+  const sync1 = (await w.ss("ss.sync")).body;
+  assert.equal(sync1.caughtUp, true);
+  const seqBefore = sync1.seq;
+
+  // Same batch contains a normal small note (r2) and an oversized note (r3) whose ETag keeps changing.
+  await w.addNote(2, { path: "shared/sibling.md", body: "small sibling in same batch" });
+  const makeBig = (tag) => `${tag}_START\n` + "a".repeat(4.2 * 1024 * 1024) + `\n${tag}_END\n`;
+  await w.addNote(3, { path: "shared/always-moving.md", body: makeBig("V0") });
+
+  let edits = 0;
+  let blockEdits = true;
+  const real = w.search.workspaceCall;
+  w.search.workspaceCall = async (op, fields) => {
+    if (blockEdits && op === "ws.search.read.piece" && fields.offset > 0) {
+      edits += 1;
+      await w.store.objects.put(`notes/${ID(3)}.md`, makeBig(`V${edits}`));
+    }
+    return real(op, fields);
+  };
+
+  w.wsCalls.length = 0;
+  const failed = (await w.ss("ss.sync")).body;
+  assert.equal(edits, 3);
+  assert.equal(failed.served, false);
+  assert.equal(failed.busy, true);
+  assert.equal(failed.reason, "retry_exhausted");
+  assert.equal(failed.caughtUp, false);
+  assert.deepEqual(failed.retryExhausted, ["r3"]);
+  assert.equal(w.wsCalls.filter((c) => c.op === "ws.search.outbox.ack").length, 0);
+  assert.equal((await w.ss("ss.status")).body.seq, seqBefore);
+  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_notes WHERE row_id = 'r3'")[0].n, 0);
+
+  // Shadow search must fail closed as busy while the sync is behind/retry_exhausted.
+  const shadowBusy = (await w.ss("ss.shadow", { mode: "grep", query: "V3_END", reader: GUEST })).body;
+  assert.equal(shadowBusy.busy, true);
+  assert.equal(shadowBusy.results.length, 0);
+
+  // Once the note stops mutating, the next sync retries the unacked batch and completes cleanly.
+  blockEdits = false;
+  w.wsCalls.length = 0;
+  const recovered = (await w.ss("ss.sync")).body;
+  assert.equal(recovered.served, true);
+  assert.equal(recovered.caughtUp, true);
+  assert.ok(w.wsCalls.filter((c) => c.op === "ws.search.outbox.ack").length >= 1);
+  // The earlier sibling note already held its text etag, so read-back sent it and got unchanged: true.
+  const readCall = w.wsCalls.find((c) => c.op === "ws.search.read");
+  assert.ok(readCall.fields.items.some((item) => item.rowId === "r2" && typeof item.etag === "string"));
+  const text = w.search.noteText("r3");
+  assert.equal(edits, 6); // 3 retries in ss.sync + 3 retries in ss.shadow while still unacked
+  assert.ok(text.includes("V6_START") && text.includes("V6_END"));
+  assert.equal((await w.ss("ss.drift")).body.clean, true);
+});
+
+test("oversized note ETag retry exhaustion does not advance full resync cursor and retries cleanly", async (t) => {
+  const w = world(t);
+  const makeBig = (tag) => `${tag}_START\n` + "c".repeat(4.2 * 1024 * 1024) + `\n${tag}_END\n`;
+  await w.addNote(1, { path: "shared/big-resync.md", body: makeBig("R0") });
+
+  let edits = 0;
+  let blockEdits = true;
+  const real = w.search.workspaceCall;
+  w.search.workspaceCall = async (op, fields) => {
+    if (blockEdits && op === "ws.search.read.piece" && fields.offset > 0) {
+      edits += 1;
+      await w.store.objects.put(`notes/${ID(1)}.md`, makeBig(`R${edits}`));
+    }
+    return real(op, fields);
+  };
+
+  w.wsCalls.length = 0;
+  const failed = (await w.ss("ss.sync")).body;
+  assert.equal(edits, 3);
+  assert.equal(failed.served, false);
+  assert.equal(failed.busy, true);
+  assert.equal(failed.resynced, false);
+  assert.equal(failed.reason, "retry_exhausted");
+  assert.equal(failed.caughtUp, false);
+  assert.deepEqual(failed.retryExhausted, ["r1"]);
+  assert.equal(w.wsCalls.filter((c) => c.op === "ws.search.outbox.ack").length, 0);
+  const statusAfterFail = (await w.ss("ss.status")).body;
+  assert.equal(statusAfterFail.generation, null);
+  assert.equal(statusAfterFail.seq, 0);
+
+  // Next sync sees generation === null, retries full resync, and completes cleanly.
+  blockEdits = false;
+  const recovered = (await w.ss("ss.sync")).body;
+  assert.equal(recovered.served, true);
+  assert.equal(recovered.resynced, true);
+  assert.equal(recovered.caughtUp, true);
+  const statusAfterRecover = (await w.ss("ss.status")).body;
+  assert.equal(typeof statusAfterRecover.generation, "string");
+  assert.ok(w.search.noteText("r1").includes("R3_START") && w.search.noteText("r1").includes("R3_END"));
+  assert.equal((await w.ss("ss.drift")).body.clean, true);
+});

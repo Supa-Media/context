@@ -399,10 +399,13 @@ export class SearchStore {
         counts[await this.storeItem(single)] += 1;
       }
     }
+    const retryExhausted = [];
     for (const rowId of oversized) {
-      counts[await readOversizedNote(this, workspaceId, rowId)] += 1;
+      const outcome = await readOversizedNote(this, workspaceId, rowId);
+      counts[outcome] = (counts[outcome] ?? 0) + 1;
+      if (outcome === "retry_exhausted") retryExhausted.push(rowId);
     }
-    return counts;
+    return { ...counts, retryExhausted };
   }
 
   /** Refreshes the copied access rules snapshot used for candidate pre-filtering (design.md R1). */
@@ -446,6 +449,11 @@ export class SearchStore {
     }
     const listed = all(this.sql.exec("SELECT row_id FROM ss_resync")).map((row) => String(row.row_id)); // full-scan-ok: the resync listing of one workspace, read once per full resync
     const counts = await this.readBack(workspaceId, listed);
+    if (counts.retryExhausted.length > 0) {
+      this.sql.exec("DELETE FROM ss_resync");
+      // Keep previous seq and generation so the next sync retries the full resync.
+      return { resynced: false, listed: listed.length, removed: 0, ...counts };
+    }
     let removed = 0;
     for (const { row_id: rowId } of all(this.sql.exec("SELECT row_id FROM ss_notes WHERE row_id NOT IN (SELECT row_id FROM ss_resync)"))) { // full-scan-ok: compares the copy with the resync listing once per full resync
       this.removeNote(String(rowId));
@@ -458,6 +466,12 @@ export class SearchStore {
     return { resynced: true, listed: listed.length, removed, ...counts };
   }
 
+  async incompleteSync(workspaceId, result, retryExhausted) {
+    const head = await this.workspace(workspaceId, "ws.search.outbox.head", {});
+    const now = this.cursor();
+    return { ...result, served: false, busy: true, reason: "retry_exhausted", retryExhausted, seq: now.seq, generation: now.generation, head: Number(head?.head ?? now.seq), caughtUp: false };
+  }
+
   /**
    * Pulls the outbox after the stored cursor and applies it. Every pull and every ack carries the generation.
    * `target` (optional) is the head the caller needs; sync stops once the cursor reaches it or the budget is spent.
@@ -467,7 +481,9 @@ export class SearchStore {
     const result = { served: true, resynced: false, applied: 0, pages: 0 };
     let cursor = this.cursor();
     if (cursor.generation === null) {
-      Object.assign(result, await this.resync(workspaceId));
+      const resynced = await this.resync(workspaceId);
+      Object.assign(result, resynced);
+      if (resynced.retryExhausted?.length > 0) return this.incompleteSync(workspaceId, result, resynced.retryExhausted);
       cursor = this.cursor();
     }
     for (let page = 0; page < pages; page += 1) {
@@ -476,7 +492,9 @@ export class SearchStore {
       result.pages += 1;
       if (pulled?.served !== true) throw new Error("outbox pull not served");
       if (pulled.resync === true || pulled.generation !== cursor.generation) {
-        Object.assign(result, await this.resync(workspaceId));
+        const resynced = await this.resync(workspaceId);
+        Object.assign(result, resynced);
+        if (resynced.retryExhausted?.length > 0) return this.incompleteSync(workspaceId, result, resynced.retryExhausted);
         cursor = this.cursor();
         continue;
       }
@@ -486,7 +504,11 @@ export class SearchStore {
         this.ensure();
       }
       const rowIds = entries.filter((entry) => typeof entry.rowId === "string" && entry.rowId !== "*").map((entry) => entry.rowId);
-      if (rowIds.length > 0) await this.readBack(workspaceId, rowIds);
+      if (rowIds.length > 0) {
+        const readCounts = await this.readBack(workspaceId, rowIds);
+        // Never ack an outbox batch containing an oversized note whose ETag retries were exhausted.
+        if (readCounts.retryExhausted.length > 0) return this.incompleteSync(workspaceId, result, readCounts.retryExhausted);
+      }
       result.applied += entries.length;
       const nextAfter = Number(pulled.nextAfter);
       if (nextAfter > cursor.seq) {
@@ -498,7 +520,9 @@ export class SearchStore {
         }
         if (!acked || acked.served !== true || (acked.generation !== undefined && acked.generation !== cursor.generation)) {
           // The outbox was rebuilt (generation changed) or the ack was refused: resync in full, never guess.
-          Object.assign(result, await this.resync(workspaceId));
+          const resynced = await this.resync(workspaceId);
+          Object.assign(result, resynced);
+          if (resynced.retryExhausted?.length > 0) return this.incompleteSync(workspaceId, result, resynced.retryExhausted);
           cursor = this.cursor();
           continue;
         }
@@ -569,7 +593,7 @@ export class SearchStore {
     if (head?.served !== true) return busyAnswer(mode, "outbox_not_served");
     const synced = await this.sync(workspaceId, { target: Number(head.head) });
     const now = this.cursor();
-    if (now.generation !== head.generation || now.seq < Number(head.head)) return busyAnswer(mode, "behind");
+    if (synced.served !== true || now.generation !== head.generation || now.seq < Number(head.head)) return busyAnswer(mode, synced.reason ?? "behind");
     if (synced.rulesSynced !== true) return busyAnswer(mode, "rules_unavailable");
 
     const rulesSnapshot = this.copiedRules();

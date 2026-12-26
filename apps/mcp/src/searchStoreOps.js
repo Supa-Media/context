@@ -92,7 +92,7 @@ export async function readOversizedNote(store, workspaceId, rowId) {
     const text = decoder.decode(whole);
     return store.storeItem({ rowId, live: true, unchanged: false, encrypted: false, path: first.path, etag: expectedEtag, text });
   }
-  return "skipped";
+  return "retry_exhausted";
 }
 
 /** Collects up to `limit` pre-filtered grep/word candidates; returns `{ candidates, capped }`. */
