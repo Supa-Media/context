@@ -331,6 +331,8 @@ export const runFileOperation = internalAction({
      * nothing anyway — see `executeOperation`'s `actor` parameter.
      */
     actorName: v.optional(v.union(v.string(), v.null())),
+    /** The signed-in account saving, when the caller knows it. */
+    actorUserId: v.optional(v.id("users")),
     operation: operationValidator,
   },
   returns: operationResultValidator,

@@ -53,9 +53,6 @@ const PHRASES = [
   // The tool is offered, but not with the arguments the six-tool interface gives it.
   ['with fetch <note> { mail: "<t_ id>" }', 'with read_note, its path and mail: "<t_ id>"'],
   ["with an email search (search with args { email: true })", "with search_email"],
-  // `send_note_mail` takes no reply_to and no group.
-  // An "ack" answers a thread, and a thread cannot be named without reply_to.
-  ['; "ack", with reply_to, for "noted", "thanks" or a status ping: it wakes nobody and changes no thread; an ack in an ask you owe (or by its r_ reference) marks you working on it for two hours, without answering it.', "."],
   [', path left out: the project\'s own mail.md', ', with the same id as path (e.g. "SUPA-12"): the project\'s own mail.md'],
   ["leave path out, or pass that one", "pass that path"],
   [" leave: the one name to leave as.", ""],
@@ -73,8 +70,6 @@ const PHRASES = [
   ["reply, resolve, reopen, delete, mute, unmute (and optionally read): the thread id", "The thread's id"],
   ["a sheet's comment names its cell: pass row and column", "a sheet's comment names its cell, which this connection cannot do: the person adds it in the Context app"],
   ["fetch the sheet with args { comments: true }, which", "read the sheet with read_sheet and comments: true, which"],
-  ['Add topic: "<what this is about>", or answer a thread with reply_to: "<thread id>", then send again', "This connection cannot give one: the person writes this in Agent Mail in the Context app"],
-  [' line answers a thread: pass reply_to: "<thread id>", then send again', ' line answers a thread, which this connection cannot name: send it as a "note" instead'],
   // `fetch` has no date, so `calendar:` alone is refused.
   ["Fetch calendar: for that day, then", "Read that day with read_calendar, then"],
   [" (fetch calendar: names each)", ""],
@@ -115,7 +110,9 @@ const swapName = (text, from, to) => text.replace(new RegExp(`(?<![\\w/.@-])${fr
 const WITHOUT = {
   search_email: [
     ["first find the email being answered with search_email, then pass its whole email:<address>/<id> id as in_reply_to", "pass the whole email:<address>/<id> id of the email being answered as in_reply_to, which this connection cannot look up"],
+    ["the email:<address>/<id> id an email search gave", "the email:<address>/<id> id (this connection cannot look it up)"],
     [" Search for it first; don't ask the person for it.", ""],
+    ["id is email:<address>/<id>, as an email search gave it; search first and pass the id it gives. Search first and pass the id it gives.", "id must be email:<address>/<id>; this connection cannot search for an email ID."],
   ],
   create_link: [["publish it: create_link with mode=collect on this note. Without one", "the person makes a link to it in the Context app. Without one"]],
 };
@@ -204,8 +201,6 @@ export const REFUSAL_WORDS = [
   "write again without expected_etag to recreate it",
   // Mail, a sheet's comments, the calendar and the website.
   "leave path out, or pass that one",
-  'Add topic: "<what this is about>", or answer a thread with reply_to: "<thread id>", then send again',
-  ' line answers a thread: pass reply_to: "<thread id>", then send again',
   "a sheet's comment names its cell: pass row and column",
   "fetch the sheet with args { comments: true }, which lists each thread's id",
   "read their calendar for that day first (fetch calendar:)",
@@ -329,7 +324,7 @@ export function answerInChatgptNames(op, result, offered, names = offered) {
     ? (text) => {
         if (op.name === "save_notes") return FIXED_ANSWERS.save_notes(text);
         const [own, ...rest] = text.split("\n\n");
-        return [refusalInChatgptNames(own, op, offered), ...rest].join("\n\n");
+        return [op.name === "fetch" ? forConnection(refusalInChatgptNames(own, op, offered), names) : refusalInChatgptNames(own, op, offered), ...rest].join("\n\n");
       }
     : FIXED_ANSWERS[op.name] && ((text) => forConnection(FIXED_ANSWERS[op.name](text), names));
   if (!reword || !Array.isArray(result?.content)) return result;

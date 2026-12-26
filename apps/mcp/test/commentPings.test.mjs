@@ -384,3 +384,13 @@ test("the workspace object lists a reader's comments at their clearance, and che
     globalThis.fetch = realFetch;
   }
 });
+
+// Sabotage, confirmed: the age left out of `itemsOf` fails this, since old rows are now deleted only now and then.
+test("an item past the time it is kept is not listed, though its row goes later", { skip }, () => {
+  const { pings, tick } = world();
+  pings.ping({ who: "@kim", noteId: "n1", thread: "aaaa", commentKey: "c1", reason: "mention" });
+  assert.equal(pings.itemsOf("@kim").length, 1);
+  tick(31 * 24 * 60 * 60 * 1000);
+  pings.ping({ who: "@kim", noteId: "n1", thread: "bbbb", commentKey: "c2", reason: "mention" });
+  assert.deepEqual(pings.itemsOf("@kim").map((item) => item.thread), ["bbbb"]);
+});

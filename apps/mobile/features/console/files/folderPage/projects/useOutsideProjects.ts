@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
-import { cachedBody, rememberedElsewhere } from "../pageCache";
+import { cachedBody, readBehindIndex, rememberedElsewhere } from "../pageCache";
 import { forgetIndexed, ownSheetOf, readingIndexed, rememberIndexed } from "./indexedLifecycles";
 
 /** The least time between two reads. */
@@ -55,6 +55,7 @@ export function useOutsideProjectsState(
         if (at === changes && source !== undefined) {
           rememberIndexed(source, found);
           rememberedElsewhere();
+          void readBehindIndex(source);
         }
         setNotes(found);
       }

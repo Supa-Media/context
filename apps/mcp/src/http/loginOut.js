@@ -133,7 +133,7 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
 }
 
 /** One request with its login: `{response, secrets, kind}`, or null when none could be used. */
-async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now }) {
+async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
   const environment = run.environment;
   const send = (base) => async (header, value) => {
     const all = new Headers(base);
@@ -154,7 +154,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     const known = accountsAnswer(url);
     if (known !== null) return { response: known, secrets: [], kind: "codex" };
     if (out === null) return null;
-    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, now, given: headers, fetcher: renew, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
+    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, own: run.own === true, now, given: headers, bytes: body?.byteLength, fetcher: renew, signal, wait: codexWait, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
     return answer === null ? null : { ...answer, kind: "codex" };
   }
   if (GITHUB_HOSTS.includes(url.hostname)) {
@@ -181,7 +181,7 @@ const spendHere = (env, workspaceId, { owner, bot }) => ({
 /** `/machines/out`, any method. */
 export async function handleLoginOut(request, env, deps = {}) {
   const { fetcher = (...args) => fetch(...args), resolve = resolveSession, codexOut = codexWayOut(env), openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now } = deps;
-  const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS, againAfterMs = AGAIN_AFTER_MS } = deps;
+  const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS, againAfterMs = AGAIN_AFTER_MS, codexWait } = deps;
   const sure = (check) => again(check, againAfterMs, request.signal);
   const ask = askOf(request);
   if (ask === null) return refused("unauthorized");
@@ -220,7 +220,7 @@ export async function handleLoginOut(request, env, deps = {}) {
     const model = [CLAUDE_HOST, OPENAI_HOST, CHATGPT_HOST].includes(url.hostname);
     const spend = model ? spendOf(env, workspaceId, run) : null;
     if (spend !== null && (await sure(() => spend.over()))) return refused("over_limit");
-    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
+    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
   } catch {
     // What went wrong could quote the request or a login.
     log({ ...where, outcome: "failed" });
@@ -306,7 +306,7 @@ async function bodyOf(request, url) {
   return bytes.byteLength > MAX_HELD_BYTES ? false : bytes;
 }
 
-async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, times }) {
+async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times }) {
   const body = await bodyOf(request, url);
   if (body === false) return refused("not_allowed");
   const watch = watching({ env, where, run, callWorkspace, now, ...times, request });
@@ -314,7 +314,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
   try {
-    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
+    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
   } catch {
     watch.stop();
     log({ ...where, outcome: reached ? "unreachable" : "vault_unread" });

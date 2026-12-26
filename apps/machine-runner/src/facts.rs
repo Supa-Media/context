@@ -89,6 +89,7 @@ pub async fn gather() -> MachineFacts {
         run_checks: Some(true),
         // `Machine::hello` says it, only where boxes work.
         sized_runs: None,
+        keeps_mb: None,
         // The same.
         environments: None,
         login_forwarder: crate::logins::source().map(|_| true),

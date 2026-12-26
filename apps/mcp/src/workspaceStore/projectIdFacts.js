@@ -38,10 +38,14 @@
  *    (`projectSheets.js` `lifecycleOf`); in shadow, `lifecycleCheck` names up to `LIFECYCLE_CHECKS` lifecycles it
  *    would have served, for the gateway to compare with the sheets as stored.
  *    With `sheets: false` an answer from the index carries no lifecycle and none is looked for: the projects alone.
+ *  - `{ask: "areaProjects", area}` → `{paths}`: the projects that serve one area, from the projects table.
+ *  - `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held}`: which sheets `projectList` tells the reader of, at which save.
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
 import { projectIndexMode } from "./projectIndex.js";
+import { areaKey } from "../projects/areaKey.js";
+import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { positionNumber } from "../projects/positionIds.js";
 import { positionSlugOf } from "../projects/positionPaths.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
@@ -55,6 +59,8 @@ const MAX_ROOTS = 8;
 const MAX_LABELS = 32;
 const LABEL_KEY = "label:";
 const PATH_LENGTH = 4096;
+/** Lifecycle sheets one folder page asks about at most (`projectSheetsHeld`). */
+const SHEETS_ASKED = 2_000;
 /** Lifecycles one shadow List open hands the gateway to check against the sheets as stored. */
 export const LIFECYCLE_CHECKS = 2;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -68,9 +74,9 @@ function rootsOf(value) {
 /**
  * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function}} facts
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
- *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`).
+ *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`); `root` the projects folder.
  */
-export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, sheets = null, table = null }) {
+export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, sheets = null, table = null, root = () => "projects" }) {
   sql.exec(SCHEMA);
 
   /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
@@ -220,10 +226,24 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
   return {
     /**
      * The projects table's rows the reader may see, for code in this object (`projectRows.js`): `open` leaves the
-     * finished ones out. Null when the table cannot answer for certain, and the caller reads the notes instead.
+     * finished ones out, and `page` keeps only the pages under the projects folder whose path it takes. Null when the table cannot answer for certain, and the caller reads the notes instead.
      */
-    projectRows({ open = true, label } = {}, sees) {
-      return table === null ? null : table.rows({ open, own: isOwn(ownLabels(label)), sees });
+    projectRows({ open = true, page = null, area = null, label } = {}, sees) {
+      return table === null ? null : table.rows({ open, page, area, own: isOwn(ownLabels(label)), sees });
+    },
+
+    /**
+     * `{ask: "areaProjects", area}` → `{paths}`: every project the reader may see whose page's `area:` could be this folder
+     * or one inside it, finished ones too, from the projects table. A list is kept joined there and its first item is the
+     * area, so a name with a comma may come too: the caller reads the lines themselves (`orient/areaProjects.js`). Not
+     * served when the table cannot answer for certain.
+     */
+    areaProjects({ area } = {}, sees) {
+      const asked = typeof area === "string" && area.length <= PATH_LENGTH ? areaKey(area) : "";
+      if (asked === "") return { served: false };
+      const under = (said) => said === asked || said.startsWith(`${asked}/`) || said.startsWith(`${asked},`);
+      const rows = this.projectRows({ open: false, area: (said) => under(areaKey(said)) }, sees);
+      return rows === null ? { served: false } : { served: true, paths: rows.map((row) => row.path) };
     },
 
     /** The rows of the projects `ids` or `paths` name, finished ones too; null as `projectRows` is. */
@@ -336,6 +356,23 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
         index: { ...index.health(), ...(lifecycles === undefined ? {} : { lifecycles }), answered: indexed === null ? "old, index not ready" : "old, compared" },
         ...(lifecycleCheck.length > 0 ? { lifecycleCheck } : {}),
       };
+    },
+
+    /**
+     * `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held: [{path, etag}]}`: of these lifecycle sheets, those `projectList`
+     * tells the reader of, each at its newest save (`etag`, as that answer names it, so a reader whose answer is from before
+     * that save knows). Only the projects folder's own listing asks, and only while the
+     * index serves: nothing is held anywhere else, so every sheet is read as stored.
+     */
+    projectSheetsHeld({ folder, paths, label, index: switched } = {}, sees) {
+      const asked = Array.isArray(paths) ? paths.filter((path) => typeof path === "string" && path.length <= PATH_LENGTH).slice(0, SHEETS_ASKED) : [];
+      if (index === null || sheets === null || projectIndexMode(switched) !== "serve" || folder !== root() || asked.length === 0) return { served: true, held: [] };
+      const own = isOwn(ownLabels(label));
+      const holders = index.holders();
+      if (holders === null) return { served: true, held: [] };
+      const listed = new Set(holders.filter(({ path, id }) => own(id) && sees(path)).map(({ path }) => lifecycleCandidatesOf(path)?.paths[0]));
+      const versions = sheets.versions(asked);
+      return { served: true, held: asked.filter((path) => listed.has(path) && sees(path) && versions.get(path)?.told === true).map((path) => ({ path, etag: versions.get(path).etag })) };
     },
 
     /** `{ask: "projectIndexParity", same, missing?, extra?, differ?}`: one lifecycle check's result, counted (`projectListRoute.js`). */

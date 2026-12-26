@@ -25,6 +25,20 @@ status, priority, due, look_again, progress, owner, assignee, builder, area, ask
   notes as before.
 - **Compared before it is used** (`projectRowsCheck.js`): on a check-in, at most every 10 minutes, the rows are set beside
   the notes. Each comparison logs `project_table_check`, and a difference `project_index_table_parity` with the columns
-  and note ids, never a word of a note. Readers move over in later pull requests, once production shows none.
+  and note ids, never a word of a note. Four comparisons of 174 to 178 projects showed none on 2026-12-26.
+- **A check-in, the bots' wakes, work sharing and the limit on standing still read the rows** (`projectStalls.js`
+  `fromTable`), and open no project's page. The stall alerts read them too, and open only a project still going, for its
+  dated steps. All of them list the projects they always did, so a sub-project is still not among them, and its row is
+  not read (`page`): they are most of the rows. When the table answers `null` they read the notes, with the same answer (`projectsFromTable.test.mjs`). One thing
+  changed on purpose: a next step that only a lifecycle sheet says is left out for a reader who may not open the sheet.
+
+- **The projects of an area come from the rows** (`orient { area }`, `orient/areaProjects.js`; SUPA-476): one ask,
+  `areaProjects`, names the projects whose `area:` is that folder or one inside it, sub-projects too, and only their
+  front matter and that of the folders above them is read, for their status words. The gateway judges each path again. The answer also
+  stopped listing the whole workspace: it lists the area's own folder, the areas folder's `about.md` notes and first
+  three levels, and the metric notes; the roster (`orient { about: "roster" }`) lists the seats and the bots' cards.
+  Two things differ from reading every note: a project whose only front note is an `overview.md`, `index.md` or
+  `README.md` with no id is no project here, as it is nowhere else in the table, and a Scorecard's `scores.csv` is
+  named only in the areas folder's first three levels or in the area itself.
 
 `apps/mcp/test/projectRows.test.mjs` holds each of these, with what was broken to prove it.

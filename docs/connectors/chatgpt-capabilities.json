@@ -84,6 +84,7 @@
     "asks",
     "mail_pins",
     "data_sync",
+    "usage_pools",
     "manage_members",
     "manage_username",
     "tex_line",
@@ -446,6 +447,12 @@
       "capability": "manage.data_sync",
       "tools": [
         "data_sync"
+      ]
+    },
+    {
+      "capability": "manage.usage_pools",
+      "tools": [
+        "usage_pools"
       ]
     },
     {

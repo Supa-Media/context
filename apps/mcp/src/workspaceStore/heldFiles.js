@@ -15,6 +15,7 @@
  */
 
 import { compareKeys } from "../tree/served.js";
+import { listedWithin } from "./levelRows.js";
 
 /** The most files kept: about 0.4 KB each, so about 16 MB of an object's 128. */
 export const MAX_HELD_FILES = 40_000;
@@ -45,10 +46,8 @@ const numberOf = (value) => (value === null || value === undefined ? null : Numb
 const fileOf = (row) =>
   Object.freeze({ path: row.path, noteId: row.note_id, storageKey: row.storage_key, etag: row.etag, size: numberOf(row.size), uploaded: numberOf(row.uploaded) });
 
-/** The first place in `files` whose path sorts at or after `path`, or past it with `after`. */
-function placeOf(files, path, after = false) {
-  let low = 0;
-  let high = files.length;
+/** The first place in `files`, from `low` up to `high`, whose path sorts at or after `path`, or past it with `after`. */
+function placeOf(files, path, after = false, low = 0, high = files.length) {
   while (low < high) {
     const middle = (low + high) >>> 1;
     const order = compareKeys(files[middle].path, path);
@@ -109,6 +108,22 @@ export function heldFiles(sql, { max = MAX_HELD_FILES } = {}) {
     if (held.files.length > max) held = null;
   }
 
+  /** The list as the rows are now, or null where none is kept. Only a `whole` ask reads one that is not. */
+  function current(whole) {
+    try {
+      if (held !== null) catchUp();
+      else if (whole) load();
+    } catch (error) {
+      // Half caught up is not a list: the next whole ask reads it again, and this one reads the rows.
+      held = null;
+      console.log(JSON.stringify({ event: "held_files_failed", reason: String(error?.name ?? "Error") }));
+    }
+    return held?.files ?? null;
+  }
+
+  // Every path under `a/` sorts before `a0`, the byte after "/".
+  const endOf = (files, prefix) => (prefix === "" ? files.length : placeOf(files, `${prefix.slice(0, -1)}0`));
+
   return {
     /**
      * The files under `prefix` (`""`, or a folder with its `/`), from `from` on (past it unless `inclusive`), at most
@@ -116,20 +131,22 @@ export function heldFiles(sql, { max = MAX_HELD_FILES } = {}) {
      * rows. The list is first read by an ask for the whole tree, which would have read every row anyway.
      */
     under(prefix, from, inclusive, limit) {
-      try {
-        if (held !== null) catchUp();
-        else if (prefix === "" && limit === null) load();
-      } catch (error) {
-        // Half caught up is not a list: the next whole ask reads it again, and this one reads the rows.
-        held = null;
-        console.log(JSON.stringify({ event: "held_files_failed", reason: String(error?.name ?? "Error") }));
-      }
-      if (held === null) return null;
-      const { files } = held;
+      const files = current(prefix === "" && limit === null);
+      if (files === null) return null;
       const start = placeOf(files, from, !inclusive);
-      // Every path under `a/` sorts before `a0`, the byte after "/".
-      const end = prefix === "" ? files.length : placeOf(files, `${prefix.slice(0, -1)}0`);
+      const end = endOf(files, prefix);
       return files.slice(start, limit === null ? end : Math.min(end, start + limit));
+    },
+    /**
+     * The files within `depth` levels of `prefix` past `after`, and the front notes one level below them, in path
+     * order (`levelRows.js`): brought up to date once, however many subfolders are stepped over. Null where no list is
+     * kept, and none is read for it: walking the levels in the rows costs less than reading them all.
+     */
+    within(prefix, depth, after) {
+      const files = current(false);
+      if (files === null) return null;
+      const start = after !== null && compareKeys(after, prefix) > 0 ? placeOf(files, after, true) : placeOf(files, prefix);
+      return listedWithin(files, start, endOf(files, prefix), prefix, depth, placeOf);
     },
   };
 }

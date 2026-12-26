@@ -47,13 +47,14 @@ import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { orgChartFacts, seatsFromNotes } from "./workspaceStore/orgChart.js";
+import { orgChartFacts, orgSaved, seatsFromNotes } from "./workspaceStore/orgChart.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
 import { isTokenIndexCall, tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { isRedMainCall } from "./workspaceStore/redMainIndex.js";
 import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
 import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
 import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
@@ -112,6 +113,11 @@ import { projectLadderHere } from "./workspaceStore/projectLadder.js";
 import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
 import { shareWorkHere } from "./workspaceStore/shareWork.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
+import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
+import { forgetSeatNote, recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
+import seatMail from "../../../packages/shared/src/mail.cjs";
+import { ownerName, texStoreStub, texTimers } from "./texStore/wire.js";
+import { TEX_MAIL_ALARM } from "./mail/deliver.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
 const CALL = "x-tex-call";
@@ -215,11 +221,23 @@ export class WorkspaceStore {
     const objects = texObjects(sql, {
       together: allOrNone(this.state.storage),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
-      onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key), this.store?.grepBuild?.saved([key])),
+      onDelete: (key) => {
+        mailRows?.removed(key);
+        this.store?.facts?.projectIndexNoted?.(key);
+        this.store?.grepBuild?.saved([key]);
+        orgSaved(sql);
+        try {
+          forgetSeatNote(sql, key);
+        } catch {
+          // Forgetting a deleted note's saver rows never fails the delete.
+        }
+      },
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
+        // First, so who holds a position is already right for everything told of this save (`workspaceStore/orgTables.js`).
+        orgSaved(sql);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);
@@ -233,6 +251,16 @@ export class WorkspaceStore {
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
         this.store?.personWake?.noted();
+        try {
+          if (typeof key === "string" && key.startsWith("notes/") && change?.changed === true && change.bytes) {
+            const text = new TextDecoder().decode(change.bytes);
+            const events = seatMail.parseMail(text).events.filter((event) => event.kind === "mail");
+            recordSeatSave(sql, key, change, events.map((line) => seatLineKey(text, line)), change.saver);
+          }
+        } catch {
+          // Recording who saved never fails a write.
+        }
+        this.store?.texSeatWake?.noted(key, change);
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
         if (change?.changed === true && this.store) aboutSaved(this.store, key);
       },
@@ -376,6 +404,7 @@ export class WorkspaceStore {
         // Messages waiting to go to a bot on Tex's system together (`workspaceStore/texBatch.js`).
         texbatch: { wake: () => store.texBatch?.wake() ?? null },
         personwake: { gap: PERSON_WAKE_GAP_MS, wake: () => store.personWake?.wake() ?? null },
+        texseatwake: { wake: () => store.texSeatWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         unopened: { wake: () => store.unopenedApprovals?.wake() ?? null },
         // Projects an offline bot holds, moved up (`workspaceStore/projectLimits.js`).
@@ -487,6 +516,17 @@ export class WorkspaceStore {
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
     store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
+    // An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254, asks/texSeatWake.js).
+    store.texSeatWake = texSeatWake(store, {
+      ask: (workspaceId, path, owner, since, asks) => createControlPlane(this.env).askTexSeatMail(workspaceId, path, owner, since, asks),
+      wake: async (owner, mailboxId) => {
+        const stub = texStoreStub(this.env, { person: owner });
+        if (stub !== null) await texTimers(stub).schedule({ id: TEX_MAIL_ALARM + mailboxId, at: Date.now(), payload: { owner: ownerName({ person: owner }), mail: mailboxId } });
+      },
+      workspaceId: () => rows.workspaceId(),
+      enabled: () => texSeatWakeOn(this.env),
+      arm: () => this.armFor("texseatwake"),
+    });
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
@@ -645,6 +685,7 @@ export class WorkspaceStore {
     this.store.onTreeChange = (change) => {
       // First, so a watcher below that throws cannot leave a change out of it.
       rows.treeLog.noticed(change);
+      orgSaved(sql);
       tree.changed(change);
       store.grepBuild?.saved(change?.paths ?? (change?.rules ? [] : null));
       if (change?.rules) store.grepBuild?.rulesChanged();
@@ -656,6 +697,7 @@ export class WorkspaceStore {
       store.due.touch("stalls");
       // A new mail note's row lands after its bytes: its first line is told then (`botMail.js`).
       botMail.treeChanged(change);
+      this.store?.texSeatWake?.treeChanged(change);
       commentTags.treeChanged(change);
       board.treeChanged(change);
       stalls.treeChanged(change);
@@ -691,6 +733,7 @@ export class WorkspaceStore {
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
       endGrant: async (where) => (await computerGate()).endComputerGrant(this.env, where),
       retell: (message) => tellBot(message),
+      approved: (card) => this.store.texBatch?.release(card),
       sign: (said) => this.store.botStates.atComputer(said),
       arm: () => this.armFor("botcomputers"),
       later: (work) => this.state.waitUntil?.(work),
@@ -745,7 +788,8 @@ export class WorkspaceStore {
     }
     // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
     // made for it: they were about 255 rows written for each new token (SUPA-399).
-    if (isTokenIndexCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
+    // The red-main mail's object is the same (`redMainIndex.js`).
+    if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {
@@ -842,6 +886,7 @@ export class WorkspaceStore {
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
     await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
+    await runIfDue("texseatwake", "tex_seat_wake_failed", () => store.texSeatWake.run());
     await runIfDue("texbatch", "tex_batch_failed", () => store.texBatch.run());
     await runIfDue("workwake", "work_wake_failed", () => store.workWake.run());
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).

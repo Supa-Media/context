@@ -58,6 +58,7 @@ import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./adve
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machineRun.js";
+import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
 import { NoteCapReached, asRelocation } from "../store/noteCap.js";
@@ -337,6 +338,9 @@ function groupTurn(session, sandbox) {
  * open a turn, which only narrows what its calls may share (`texTurn.js`).
  */
 export async function callTexAction(params, store, session, door = {}) {
+  // A seat run's bounded token makes no action of Tex's but a model call (`seatRun.js`).
+  const seatRefused = seatRunActionRefusal(session, params?.name);
+  if (seatRefused !== null) return toolError(seatRefused);
   if (helperOfClient(session?.actorClientId) !== null && params?.name !== "tex_turn") return toolError("A bot's helper can't do this. Leave it to the bot.");
   if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments, session);
   if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
@@ -377,8 +381,15 @@ export async function callTexAction(params, store, session, door = {}) {
 
 /** Run one tool call for this session, enforcing scope. Shared by both eras. */
 export async function callToolForSession(params, store, session, options = {}) {
-  const { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
+  let { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
+  // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
+  {
+    const seatRefused = seatRunRefusal(session, call);
+    if (seatRefused !== null) return inWordsOf(v2, toolError(seatRefused));
+  }
+  // A seat run's answer is an ack, so the ask stays open on the person's list (`seatRun.js` `asSeatAck`).
+  call = asSeatAck(session, call);
   if (call?.name === "project_authority" && !authorityPreviewEnabled(store)) return toolError("unknown tool: project_authority");
   // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
   // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.
@@ -755,7 +766,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
-  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
+  const dispatchOptions = ["data_sync", "usage_pools", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
     : params?.name === "orient" ? { ...options, noticeFlags: session, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);

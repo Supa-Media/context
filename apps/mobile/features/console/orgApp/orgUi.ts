@@ -9,6 +9,7 @@ import type { ToastSpec } from "../../design/components/Toast";
 import { setOrgDraft, useOrgDraft } from "./draft";
 import { applyEdit, applyEdits, problemWith, type OrgEdit } from "./edits";
 import { areaIn, chainOf, loads, metricIn, seatIn, topSeat, under, usualLoad, type OrgArea, type OrgHolder, type OrgLoad, type OrgMetric, type OrgModel, type OrgSeat } from "./model";
+import type { OrgReplay } from "../office/officeReplay";
 import type { OrgAddress } from "./orgAddress";
 import { planProblem, publishPlan } from "./publishPlan";
 import { counted, type Reading } from "./readingWords";
@@ -48,6 +49,8 @@ export interface OrgUiInput {
   readonly now: number;
   /** Sends a message to a position as the reader; absent where mail can't be sent. Answers what went wrong, or null. */
   readonly mail?: (seat: string, text: string) => Promise<string | null>;
+  /** A past stretch of the office, to play again; absent where there is nothing to ask. */
+  readonly replay?: (from: number, to: number) => Promise<OrgReplay | null>;
   /** Opens Agent Mail. */
   readonly openMail?: () => void;
   /** Opens an area's own page in the notes. */

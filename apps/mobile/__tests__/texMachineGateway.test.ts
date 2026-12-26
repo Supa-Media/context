@@ -99,6 +99,12 @@ describe("the list answer, in the page's shapes", () => {
     expect(states).toEqual([["offline", null], ["notReady", null], ["paused", "limit"], ["paused", "plan"]]);
   });
 
+  test("a server the day's limit doesn't count on is never paused by it, and one near its plan still is", () => {
+    const used = { todayMs: 41 * 3_600_000, dayCounts: false };
+    const states = page([mac({ id: "a", used }), mac({ id: "b", used, pausedUntil: NOW + 60_000 }), mac({ id: "c", used: { ...used, dayCounts: true } })])?.machines;
+    expect(states?.map((m) => [m.state, m.paused ?? null])).toEqual([["online", null], ["paused", "plan"], ["paused", "limit"]]);
+  });
+
   test("today's raise counts, another day's does not, and a rule's people read as handles", () => {
     const today = new Date(NOW).toISOString().slice(0, 10);
     const [raised, stale] = page([

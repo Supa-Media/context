@@ -9,6 +9,8 @@
 // - No `sees` on the row → "each reader gets only"; none on the sheet → "a sheet the reader may not see".
 // - The sheet's step kept for a reader who may not see it, or a Timeline step hidden with it → the same case.
 // - The id told whoever's it is → "which notes are projects"; no `row.top === row.key` → "two live notes at one path".
+// - `page` left out of `abouts`, or `held` kept with it → "only the pages asked for".
+// - `area` not asked of a row, or a note behind left out of it, or `sees` not passed on → "one area's projects".
 // - A tie given to the lifecycle, or an owner waited on by their own step → "on a tie".
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -110,6 +112,40 @@ test("which notes are projects: a page with no id, a backlog one and a sub-proje
     ["projects/kitchen/oven/about.md", "SUPA-8"],
   ]);
   assert.equal(at(rows, KITCHEN).title, "Heading");
+});
+
+test("only the pages asked for, with no other row read, even one that is behind", { skip }, async () => {
+  const w = world();
+  const id = await w.write(KITCHEN, about("id: SUPA-7\nstatus: to do"));
+  await w.write("projects/kitchen/oven/about.md", about("id: SUPA-8\nstatus: to do"));
+  await w.write("areas/finance/budget.md", about("id: SUPA-9"));
+  const all = listed(w.facts);
+  const top = (path) => path.split("/").length === 3;
+  assert.deepEqual(w.facts.projectRows({ page: top }, everyone), [at(all, KITCHEN)]);
+  assert.deepEqual(w.facts.projectRows({ page: top }, () => false), []);
+  w.sql.exec("UPDATE ws_project_index SET filled = NULL");
+  assert.deepEqual(w.facts.projectRows({ page: top }, everyone), [at(all, KITCHEN)]);
+  const filled = w.sql.exec("SELECT key FROM ws_project_index WHERE filled IS NOT NULL").toArray().map(({ key }) => key);
+  assert.deepEqual(filled, [`notes/${id}.md`]);
+});
+
+test("one area's projects: its own and its sub-areas', finished ones too, judged for each reader, and a moved one at once", { skip }, async () => {
+  const w = world();
+  await w.write(KITCHEN, about("id: SUPA-7\nstatus: to do\nowner: ada\narea: '@Areas/Finance/'"));
+  await w.write("projects/audit/about.md", about("status: done\narea: areas/finance/payroll"));
+  await w.write("projects/other/about.md", about("status: to do\narea: areas/financeX"));
+  await w.write("projects/none/about.md", about("status: to do"));
+  const ask = (sees = everyone, area = "areas/finance") => w.facts.areaProjects({ area }, sees);
+  await w.write("projects/two/about.md", about("status: to do\narea: [areas/finance, areas/ops]"));
+  const [audit, two] = ["projects/audit/about.md", "projects/two/about.md"];
+  assert.deepEqual(ask(), { served: true, paths: [audit, KITCHEN, two] });
+  assert.deepEqual(ask((path) => path !== KITCHEN).paths, [audit, two]);
+  // A list's first item is the area, as every reader of the notes takes it.
+  assert.deepEqual(ask(everyone, "areas/ops").paths, []);
+  await w.unmarked(() => w.write("projects/other/about.md", about("status: to do\narea: areas/finance"), T0 + 1));
+  await w.unmarked(() => w.write(KITCHEN, about("id: SUPA-7\nstatus: to do\narea: areas/ops"), T0 + 1));
+  assert.deepEqual(ask().paths, [audit, "projects/other/about.md", two]);
+  for (const area of ["", "/", null, "x".repeat(5_000)]) assert.deepEqual(ask(everyone, area), { served: false });
 });
 
 test("finished ones only when asked, and one that reopens is open at the next read", { skip }, async () => {
@@ -304,15 +340,15 @@ test("the check counts the table against the notes, and names what differs witho
   const rows = () => w.rows.filesUnder("projects/");
   const deps = { facts: w.facts, textOf: (id) => new TextDecoder().decode(w.objects.get(`notes/${id}.md`).body), updatedAt: (row) => row.at, lifecycleDue: () => null };
   const check = projectRowsCheck(deps);
-  assert.deepEqual(check(rows(), props, T0), { compared: 2, differ: {} });
-  assert.equal(check(rows(), props, T0 + 1), null, "not again so soon");
+  assert.deepEqual(check(rows, props, T0), { compared: 2, differ: {} });
+  assert.equal(check(rows, props, T0 + 1), null, "not again so soon");
   w.sql.exec("UPDATE ws_project_index SET owner = 'Somebody else', next_step = 'x' WHERE id = 'SUPA-7'");
-  assert.deepEqual(projectRowsCheck(deps)(rows(), props, T0), { compared: 2, differ: { owner: 1, next_step: 1 } });
+  assert.deepEqual(projectRowsCheck(deps)(rows, props, T0), { compared: 2, differ: { owner: 1, next_step: 1 } });
   assert.deepEqual(w.facts.projectList({ label: "SUPA", index: "serve" }, everyone).index.tableParity, { same: 1, differ: 1 });
   assert.ok(lines.some((line) => line.includes("project_index_table_parity") && line.includes('"owner":1')));
   assert.ok(!lines.some((line) => line.includes("Forge") || line.includes("Somebody") || line.includes("kitchen")), lines.join("\n"));
   const broken = projectRowsCheck({ ...deps, facts: { projectRows: () => { throw new Error("no"); } } });
-  assert.equal(broken(rows(), props, T0), null);
+  assert.equal(broken(rows, props, T0), null);
 });
 
 test("on a tie the Timeline's step is next, and a step waiting on its own owner waits on nobody", () => {

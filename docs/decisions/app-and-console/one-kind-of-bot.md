@@ -193,6 +193,10 @@ Built 2026-12-24 (`apps/mcp/src/botRunner/texBots.js`; the shapes are `texContra
   was reported lost, tried once more, and then shown as stopped. A turn whose computer goes away in the middle is still
   never repeated, as nobody can say what it did; mail it left open wakes the bot again as any open work does.
   `apps/mcp/test/texAwayComputer.test.mjs` holds this.
+- **It waits for its person's Approve the same way** (2026-12-26). A computer kept for bots starts one only as its person
+  approved its card and environment ([computer-logins](./computer-logins.md)). The gateway asks with the version it has now
+  before Tex is handed anything, because a turn refused there is over with its message read. What waits is offered again as
+  soon as they press Approve, and every 15 minutes besides. The bot page of such a bot has the Logins row, where Approve is.
 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
@@ -232,8 +236,8 @@ removed, never extended.
 - **Removed, because nothing read them:** `bots.one-home` and `bots.engine-choice`. Tex's own switch holds choosing an engine.
 - **On for staff and staying so:** `bots.helpers-box`, our cloud's box for a bot's coding helpers. It was only ever for our
   own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
-- **On for staff:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), `bots.turns-on-computers` and
-  `tex.no-group-lending`.
+- **On for staff:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), a bot's own turns there included
+  since a real bot worked that way (`bots.turns-on-computers`, removed 2026-12-26), and `tex.no-group-lending`.
 
 A Durable Object can't read a flag, so the gateway passes the answer in with the call.
 

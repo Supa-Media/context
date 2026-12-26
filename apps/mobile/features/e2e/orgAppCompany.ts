@@ -7,6 +7,7 @@ import { headlineOf } from "../console/files/folderPage/areas/headline";
 import { metricOf } from "../console/files/data/metrics";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { OrgLiveSnapshot } from "../console/office/officeModel";
+import type { OrgReplay, ReplayEvent } from "../console/office/officeReplay";
 import { buildModel, type OrgMetric } from "../console/orgApp/model";
 import type { Reading } from "../console/orgApp/readingWords";
 
@@ -153,4 +154,19 @@ export function companyReading(metric: OrgMetric): Reading {
     },
     COMPANY_NOW,
   );
+}
+
+/** A made-up day: messages, asks and answers through its working hours, the same each time it is asked for. */
+export async function companyReplay(from: number, to: number): Promise<OrgReplay> {
+  const held = SEATS.filter((each) => each[2] !== null).map((each) => `pos-${each[0]}`);
+  const bots = held.length;
+  const events: ReplayEvent[] = [];
+  for (let i = 0, at = from; at < to; i++, at += ([9, 21, 4, 13, 34][i % 5]! * 60_000) / (new Date(at).getHours() > 8 ? 4 : 1)) {
+    const [sender, reader] = [held[(i * 7) % bots]!, held[(i * 5 + 3) % bots]!];
+    events.push({ kind: "mail", at, from: sender, to: reader }, { kind: "opened", at, key: `a${i}`, position: reader });
+    if (i % 4 !== 0) events.push({ kind: "cleared", at: Math.min(to, at + ((i % 6) + 1) * 25 * 60_000), key: `a${i}`, position: reader });
+  }
+  events.sort((a, b) => a.at - b.at);
+  const positions = COMPANY_LIVE.positions.map((each) => ({ ...each, obligations: { open: 0, working: 0, waiting: 0, overdue: 0 } }));
+  return { from, to, positions, bots: [], events, truncated: false };
 }
