@@ -13,6 +13,12 @@ export function explicitWords(text, names = null) {
     .replace(/To find every line that says something exactly[\s\S]*?the whole workspace is listed\./, "Pass prefix, a folder, to keep a search to that folder. It cannot list every exact match, so finding nothing is not proof that nothing is there.")
     .replace('On their yes, manage { action: "join", args: { workspace, answer: "join" }, person_said: their words };', 'On their yes, join_workspace { workspace, answer: "join", person_said: their words };')
     .replaceAll("when you write, so", "when you call update_note, so")
+    .replace(/fetch \{ id: ("[^"]+"), args: \{ mail: true \}(?:, mailbox: ("[^"]+"))? \}/g,
+      (_, path, mailbox) => `read_note { path: ${path}, mail: true${mailbox ? `, mailbox: ${mailbox}` : ""} }`)
+    .replace(/write \{ action: "mail", path: ("[^"]+"), args: \{ text, topic: ("[^"]+"), standing: true, used \} \}/g,
+      (_, path, topic) => `send_note_mail { path: ${path}, text, topic: ${topic} }`)
+    .replace(/write \{ action: "mail", path: ("[^"]+"), args: \{([^{}]*)\} \}/g,
+      (_, path, args) => `send_note_mail { path: ${path}, ${args.trim()} }`)
     .replaceAll("as you learn it", "when the user requests keeping it");
 }
 
