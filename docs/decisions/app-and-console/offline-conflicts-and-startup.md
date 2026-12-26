@@ -563,3 +563,18 @@ as a sentence for one kind and a list for more (`offline/signOutCopy.ts`).
   one. `__tests__/feedbackQueueSession.test.ts` holds each case.
 - **The ways out that ask nothing are unchanged**, which is why this sits beside
   `forget.ts` and not in it.
+
+## A new note's words stay on the device until a save is confirmed (SUPA-391)
+
+A tab closed before a new note's first save left its words in a draft that
+nothing listed: the note reopened as "not found", and the next untitled note
+took the same name and wrote over them. A draft with no base version is now a
+note of its own. It opens with its words as **Not saved**, is not autosaved
+until the person presses Save, keeps its name from new untitled notes, and is
+listed in its folder. A note stored once and then removed still says not found
+or shows its trash page, because its draft has a base version.
+
+A Web Lock tells a note another tab is typing from one that was left behind.
+Only untitled Markdown notes are covered: a note is not renamed before its
+first save. `apps/mobile/__tests__/newNoteKeptOnDevice.test.ts` fails without
+this.

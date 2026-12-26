@@ -5,6 +5,7 @@
  * confirmed for. Only untitled notes are read: a new note is renamed after its
  * first save, never before it.
  */
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { isUntitled } from "../console/files/untitled";
 import { isBlankNewNote } from "./blankNewNote";
 import { getDraft, type Draft } from "./cache";
@@ -25,5 +26,5 @@ export async function neverStoredDrafts(store: KeyValueStore, workspaceId: strin
 
 /** An untitled note with something written in it. */
 export function keepable(path: string, text: string): boolean {
-  return isUntitled(path) && path.endsWith(".md") && !path.endsWith(".excalidraw.md") && !isBlankNewNote(path, text);
+  return isUntitled(path) && isNotePath(path) && !path.endsWith(".excalidraw.md") && !isBlankNewNote(path, text);
 }
