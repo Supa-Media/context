@@ -783,6 +783,7 @@ test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs
 test/lifecycleSweepCost.test.mjs
+test/lifecycleSheetsIndex.test.mjs
 test/checkSweepBehind.test.mjs
 test/objectIndexPlans.test.mjs
 test/areaMail.test.mjs

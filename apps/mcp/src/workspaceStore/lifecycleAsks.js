@@ -582,7 +582,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       if (!sweepDue && sweptMode === modeAtStart) return [];
       let files = [];
       try {
-        files = all(sql.exec("SELECT path, note_id, etag FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
+        files = all(sql.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
       } catch {
         return [];
       }
