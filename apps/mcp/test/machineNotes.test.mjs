@@ -21,8 +21,6 @@ import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { opOf } from "../src/texStore/move.js";
 import { FACTS, machineWorld, protocol } from "./machineWorld.mjs";
 
-/** What a person holds once bots on their own computers are switched on for them. */
-const ON = ["bots.own-computers"];
 
 const ORIGIN = "https://mcp.example.test";
 const WORKSPACE = "ws_team";
@@ -76,7 +74,7 @@ async function setup() {
   };
   const notes = fakeNotes();
   const syncNotes = (where, options = {}) => syncComputerNotes(where, { ...options, notes });
-  const app = (userId = "user_owner", role = "editor", handle = "nora") => ({ actorClientId: "context_console", actorUserId: userId, flags: ON, scopes: ["context:read", "context:write"], workspaceId: WORKSPACE, workspaceKind: "shared", workspaces: [{ workspaceId: WORKSPACE, slug: "devs", role, kind: "shared" }, { workspaceId: `ws_${handle}`, slug: handle, role: "owner", kind: "personal" }] });
+  const app = (userId = "user_owner", role = "editor", handle = "nora") => ({ actorClientId: "context_console", actorUserId: userId, scopes: ["context:read", "context:write"], workspaceId: WORKSPACE, workspaceKind: "shared", workspaces: [{ workspaceId: WORKSPACE, slug: "devs", role, kind: "shared" }, { workspaceId: `ws_${handle}`, slug: handle, role: "owner", kind: "personal" }] });
   const ask = async (path, body, who = app()) => {
     const response = await handleMachineApp(new Request(`${ORIGIN}${path}`, { method: "POST", body: JSON.stringify({ workspaceId: WORKSPACE, ...body }) }), env, who, { path, controlPlane, syncNotes });
     return { status: response.status, body: await response.json().catch(() => null) };
@@ -320,7 +318,7 @@ test("a computer listed in full says whether it is the acting person's own", asy
   assert.equal((await ask("/machines/app/raise", { machineId: "mch_1", minutes: 5 })).body.machine.mine, true);
 });
 
-const ownTexts = (userId = "user_owner") => ({ actorClientId: "context_texts", actorUserId: userId, flags: ON, accessToken: "cat_fake_texts", workspaceId: "ws_personal", workspaces: [] });
+const ownTexts = (userId = "user_owner") => ({ actorClientId: "context_texts", actorUserId: userId, accessToken: "cat_fake_texts", workspaceId: "ws_personal", workspaces: [] });
 
 test("Tex sets when bots may use their computer and whose, as its own owner", async () => {
   const { w, env, controlPlane, notes, syncNotes } = await setup();
@@ -368,27 +366,4 @@ test("Tex's rename and disconnect carry the note with them", async () => {
   assert.ok(notes.files.has("computers/mini.md"));
   assert.equal(await run("disconnect my computer", { do: "disconnect" }), false);
   assert.match(notes.files.get("computers/mini.md"), /^connected: false$/m);
-});
-
-test("switched off, a computer gets no note, and Tex neither says nor changes whose bots may use it", async () => {
-  const { w, env, controlPlane, notes, syncNotes, app, ask } = await setup();
-  await w.add("mch_1", { name: "Studio Mac" });
-  const off = { ...app(), flags: [] };
-  assert.equal((await ask("/machines/app/list", {}, off)).body.machines.length, 1);
-  assert.equal((await ask("/machines/app/set", { machineId: "mch_1", patch: { name: "Mini" } }, off)).body.ok, true);
-  const run = (words, args) => computerTools({ env, session: { ...ownTexts(), flags: [] }, controlPlane, group: null, words, syncNotes })[0].call(args);
-  const set = await run("let my bots use my computer", { do: "bots", bots: "mine", when: "never" });
-  assert.equal(set.isError, true);
-  assert.deepEqual([w.machines.get("mch_1").bots, w.machines.get("mch_1").when], ["none", "always"]);
-  assert.doesNotMatch(JSON.stringify(await run("", { do: "list" })), /bots/);
-  // Nor is it offered: neither the word, its arguments nor what they mean.
-  const offered = (flags) => computerTools({ env, session: { ...ownTexts(), flags }, controlPlane, group: null, words: "", syncNotes })[0].tool;
-  for (const flags of [[], ["tex.no-group-lending"]]) {
-    assert.doesNotMatch(JSON.stringify(offered(flags)), /bots|"when"/);
-    assert.match(JSON.stringify(offered([...ON, ...flags])), /"bots"/);
-  }
-  assert.equal(notes.files.size, 0);
-  // The same calls with it on write the note, so the silence above is the switch's.
-  await ask("/machines/app/list", {});
-  assert.ok(notes.files.has("computers/mini.md"));
 });

@@ -25,7 +25,7 @@ import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { createControlPlane } from "../controlPlane.js";
-import { computerLoginsOn, dedicatedOn, ownComputersOn } from "../machines/ownComputers.js";
+import { computerLoginsOn, dedicatedOn } from "../machines/ownComputers.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
@@ -242,8 +242,6 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     return { ok: false, reason, ...(ownerId ? { ownerId } : {}) };
   };
   if (ownerId === "") return refuse("noSession");
-  // Judged for the bot's person, whose session this is: with it off no bot starts on a computer, whatever its card says.
-  if (!ownComputersOn(session)) return refuse("notOn");
   // Where logins may be used, everything below is read from the words the person approves, and from nothing else.
   const approving = computerLoginsOn(session);
   let picked = null;

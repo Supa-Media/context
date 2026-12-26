@@ -260,7 +260,7 @@ describe("what an allowed connection can do", () => {
   test("the real flags that change who can reach something are guarded", async () => {
     const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
-    for (const id of ["bots.dedicated-computers", "bots.own-computers", "tex.no-group-lending", "tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.grants-from-object", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "tex.group-roster", "app.browser-copy", "bots.helpers-box", "tex.group-chat-cards", "tex.mail-arrived", "bots.computer-logins"]) {
+    for (const id of ["bots.dedicated-computers", "tex.no-group-lending", "tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.grants-from-object", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "tex.group-roster", "app.browser-copy", "bots.helpers-box", "tex.group-chat-cards", "tex.mail-arrived", "bots.computer-logins"]) {
       if (FLAGS[id] !== undefined) expect(FLAGS[id]!.guarded, id).toBe(true);
     }
   });

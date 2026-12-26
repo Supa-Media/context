@@ -35,7 +35,7 @@ first and to the environment when the computer can't take it. No line means no c
 ## Who says what
 
 Tex states its own Worker and box. `tex_bot { op: "runners" }` answers for the rest, to the bot's person or its own run
-(`apps/mcp/src/botRunner/botRunners.js`), with computers only behind `bots.own-computers`.
+(`apps/mcp/src/botRunner/botRunners.js`).
 
 - **Only computers the card lets the bot use are listed.** One nobody lent to it is left out, as one that doesn't exist is.
 - **A bot's own box is `off` to Tex unless its card says `system: tex` with our own models** (`cardOnTex`) and

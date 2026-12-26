@@ -236,8 +236,9 @@ removed, never extended.
 - **Removed, because nothing read them:** `bots.one-home` and `bots.engine-choice`. Tex's own switch holds choosing an engine.
 - **On for staff and staying so:** `bots.helpers-box`, our cloud's box for a bot's coding helpers. It was only ever for our
   own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
-- **On for staff:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), a bot's own turns there included
-  since a real bot worked that way (`bots.turns-on-computers`, removed 2026-12-26), and `tex.no-group-lending`.
+- **Launched, its flag removed:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), 2026-12-26, with a
+  bot's own turns there (`bots.turns-on-computers`, removed the same day).
+- **On for staff:** `tex.no-group-lending`.
 
 A Durable Object can't read a flag, so the gateway passes the answer in with the call.
 

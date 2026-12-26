@@ -301,12 +301,10 @@ describe("the tabs", () => {
     expect(panel.text()).not.toContain("Chat");
   });
 
-  test("Computers is on the rail only for someone it is switched on for", () => {
+  test("Computers is on the rail for everyone with a workspace of their own", () => {
     const computers = { ...TEX, handle: "nora", open: () => {} };
-    expect(mount({ tex: TEX, computers }).find("aside-tab-computers")).toBeNull();
-    mockFlags = ["bots.own-computers"];
     expect(mount({ tex: TEX, computers }).find("aside-tab-computers")).not.toBeNull();
-    // Nothing to list for someone with no workspace of their own, switched on or not.
+    // Nothing to list for someone with no workspace of their own.
     expect(mount({ tex: TEX }).find("aside-tab-computers")).toBeNull();
   });
 

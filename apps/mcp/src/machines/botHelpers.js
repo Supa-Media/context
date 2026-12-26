@@ -1,7 +1,7 @@
 /**
  * A bot's own helper on a computer, asked for with that bot's own run grant (SUPA-367,
  * docs/decisions/app-and-console/node-runs.md, "A bot's own helpers"). `POST /agent/machine/assign` as `nodeRoutes.js`
- * takes it, `kind: "helper"` alone, behind `bots.own-computers`.
+ * takes it, `kind: "helper"` alone.
  *
  * - Whose bot it is comes from the grant and nothing else, and its card is read now, as its person: it runs on Tex,
  *   it runs on a computer or names one for its helpers (`computer:`), and it is not paused.
@@ -30,7 +30,7 @@ import { COMPUTER_TOOLS, environmentNeedsSecrets, githubWords } from "../botRunn
 import { asPerson, botOfRun, helperComputerOf, texBotCard } from "../botRunner/texBotCard.js";
 import { actorFor } from "../context/identity.js";
 import { dedicatedTo } from "../workspaceStore/machines.js";
-import { computerLoginsOn, dedicatedOn, ownComputersOn } from "./ownComputers.js";
+import { computerLoginsOn, dedicatedOn } from "./ownComputers.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
@@ -99,7 +99,6 @@ async function helperGrant({ env, session, controlPlane, card, owner, bot, long 
 }
 
 export async function assignBotHelper(body, { env, session, controlPlane, origin, now, store, deps = {} }) {
-  if (!ownComputersOn(session)) return refused("notOn");
   const turn = body.kind === "turn";
   if (!turn && body.kind !== "helper") return invalid("kind");
   if (turn && body.system === undefined) return invalid("system");

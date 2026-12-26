@@ -90,8 +90,7 @@ test("the cloud runner is asked for the bot's own state, and one that does not a
 });
 
 test("a bot whose turns Tex starts on computers is never started there the old way too", async () => {
-  const on = ["bots.own-computers"];
-  const start = async ({ flags = on, wired = async () => ({ on: true }), lines = { system: "tex" } } = {}) => {
+  const start = async ({ flags = [], wired = async () => ({ on: true }), lines = { system: "tex" } } = {}) => {
     const placed = [];
     const ended = [];
     const deps = {
@@ -108,6 +107,6 @@ test("a bot whose turns Tex starts on computers is never started there the old w
   };
   assert.deepEqual(await start(), ["onTex", 0, true]);
   assert.deepEqual(await start({ wired: async () => { throw new Error("lost"); } }), ["busy", 0, true]);
-  // Off, moved back, or with Tex's own switch off, it starts as before.
+  // Moved back, or with Tex's own switch off, it starts as before.
   for (const as of [{ lines: {} }, { wired: async () => ({ on: false }) }]) assert.deepEqual((await start(as)).slice(0, 2), ["started", 1], JSON.stringify(as));
 });

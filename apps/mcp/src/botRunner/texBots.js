@@ -39,7 +39,7 @@ import { call as callMachines } from "../machines/jobCalls.js";
 import { computerLoginsOn } from "../machines/ownComputers.js";
 import { readForLogins } from "./computerLogins.js";
 import { callComputers } from "./machineRun.js";
-import { cardOnOurModels, onlyComputerOf, onTexFor, texRunsBots } from "./onTex.js";
+import { cardOnOurModels, cardOnTex, onlyComputerOf, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
@@ -97,7 +97,7 @@ async function openTexBot(env, who, tools) {
     await end();
     return { why };
   };
-  if (!onTexFor(card, session)) return refuse("runner");
+  if (!cardOnTex(card)) return refuse("runner");
   if (String(card.props?.paused) === "true") return refuse("paused");
   if (who.userId !== undefined && session.actorUserId !== who.userId) return refuse("not_their_run");
   if (who.path !== undefined && card.path !== who.path) return refuse("another_bot");

@@ -21,7 +21,7 @@ import { card, FLAGS, KIM, NORA, runOf, sessionOf, world, WS } from "./texBotWor
 
 const ORIGIN = "https://mcp.example.test";
 const NODE_FACTS = { ...FACTS, whenRule: true, botRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true };
-const ON = [...FLAGS, "bots.own-computers"];
+const ON = FLAGS;
 const NO_RUN = `run_${"0".repeat(24)}`;
 const onComputer = (lines = {}) => card({ runs_on: "computer", ...lines });
 const bot = (name = "ledger", over = {}) => runOf(name, { flags: ON, workspaces: [{ workspaceId: WS, slug: "nora", role: "owner", kind: "personal" }], ...over });
@@ -265,16 +265,10 @@ test("a bot on Tex with our own models starts a helper on the computer its card 
   }
 });
 
-test("with its flag off nothing starts, and a texting grant's own start is as it was", async () => {
-  for (const flag of ["bots.own-computers"]) {
-    const s = await setup();
-    assert.deepEqual(await s.ask("assign", s.helper(), bot("ledger", { flags: ON.filter((each) => each !== flag) })), { ok: false, code: "notOn" });
-    // Only whose grant it is was asked: no card, no computer.
-    assert.deepEqual([s.sent(), s.calls, s.ops], [[], [], ["ws.machine.given"]], flag);
-  }
+test("a texting grant's own start reads no card", async () => {
   const s = await setup();
   s.controlPlane.texMachineRunGrant = async ({ expiresAt }) => ({ accessToken: "cat_person_run_000000000000", expiresAt });
-  const said = await s.ask("assign", s.helper(), texts({ flags: ["bots.own-computers"] }));
+  const said = await s.ask("assign", s.helper(), texts({ flags: [] }));
   assert.equal(said.ok, true, JSON.stringify(said));
   assert.deepEqual(["forBot" in s.sent()[0], s.sent()[0].grant.token, s.calls], [false, "cat_person_run_000000000000", []]);
 });
@@ -503,7 +497,6 @@ test("nobody else is shown a turn's thread tools or has a call taken", async () 
   const others = [
     connectionOf(w, helper),
     connectionOf(w, said, { token: "cat_somebody_else_000000000" }),
-    connectionOf(w, said, { flags: [] }),
   ];
   for (const { asked, tools } of others) assert.deepEqual([await tools.list(), await tools.call("start_thread", {}), asked.length], [[], null, 0]);
   for (const client of ["context_bot_runner_ledger", "context_texts", "context_console"]) assert.equal(connectionOf(w, said, { client }).tools, undefined, client);
@@ -519,9 +512,7 @@ test("a thread tool that got no answer says it may have been done, and a refusal
   assert.deepEqual([refused.isError, refused.content[0].text], [true, "This turn is over."]);
 });
 
-test("a turn is refused with its switch off, off the card's own lines, and on anybody else's computer", async () => {
-  const off = await setup();
-  assert.equal((await off.ask("assign", turnOf(), turnBot("ledger", { flags: [] }))).code, "notOn");
+test("a turn is refused off the card's own lines, and on anybody else's computer", async () => {
   const cases = [
     [{ harness: "pi", runs_on: "worker", computer: "mac_nora" }, {}, "notComputer"],
     [{}, { tool: "codex" }, "tool"],

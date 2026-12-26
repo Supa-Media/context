@@ -60,7 +60,7 @@ import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
 import { isLoginsAsk, loginsAct, validLoginsAsk } from "./loginApproval.js";
-import { onTexFor } from "./onTex.js";
+import { cardOnTex } from "./onTex.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 import { callComputers, computersOn } from "./machineRun.js";
 import { giveToTex } from "./texBots.js";
@@ -325,7 +325,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
 
   // Past ownership, a wake asks two more things: the bot is one Context runs, and the owner's own connection asks, never a bot's.
   const boxed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
-  const managed = boxed || (card !== null && onTexFor(card, session));
+  const managed = boxed || (card !== null && cardOnTex(card));
   const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
     : person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
   const manual = asker === "owner";
@@ -347,7 +347,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
       const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
       return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
     }
-    if (onTexFor(card, session)) {
+    if (cardOnTex(card)) {
       const { answer: said } = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
       if (said === "taken") return ok({ ok: true });
       if (said === "held") return refused("The bot reached its limit for today. Raise it for today, then wake it.");
@@ -368,12 +368,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    const day = onTexFor(card, session) ? await openWorkspace(env, workspaceId)?.texLimit({ act: "today", bot: ask.bot }).catch(() => null) : null;
+    const day = cardOnTex(card) ? await openWorkspace(env, workspaceId)?.texLimit({ act: "today", bot: ask.bot }).catch(() => null) : null;
     return ok({ on: true, run: day?.ok === true ? texRunOf(runOf(run), day) : runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
-    if (onTexFor(card, session)) {
+    if (cardOnTex(card)) {
       const raised = await openWorkspace(env, workspaceId)?.texLimit({ act: "raise", bot: ask.bot, usd: RAISE_STEP }).catch(() => null);
       return raised?.ok === true ? ok({ ok: true, raisedUsd: raised.raisedUsd }) : refused(BUSY_LIMIT);
     }

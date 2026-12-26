@@ -124,7 +124,6 @@ export function waitingReason(reason: string | undefined): string {
   if (reason === "wentAway") return "That computer went offline while the bot was working";
   if (reason === "off") return "That computer is set not to take work right now";
   if (reason === "inUse") return "That computer is in use";
-  if (reason === "notOn") return "Bots on computers aren't switched on for you yet";
   if (reason === "cloudRun") return "Its last run in Context's cloud is still finishing";
   if (reason === "cardPrivate") return "Its card is private, so its runs can't read it. Share the card with this workspace";
   if (reason === "loginApproval") return "It needs your approval before it runs on your computer";
