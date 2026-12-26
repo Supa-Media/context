@@ -64,7 +64,18 @@ impl log::Log for Stderr {
     fn flush(&self) {}
 }
 
+#[cfg(windows)]
+extern "C" fn test_quit_handler() {
+    if let Some(path) = std::env::var_os("CONTEXT_QUIT_PROOF") {
+        let _ = std::fs::write(path, "exit handler ran");
+    }
+}
+
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if std::env::var_os("CONTEXT_QUIT_PROOF").is_some() {
+        assert_eq!(unsafe { libc::atexit(test_quit_handler) }, 0);
+    }
     let _ = log::set_logger(&Stderr);
     log::set_max_level(log::LevelFilter::Info);
     let context = tauri::generate_context!();

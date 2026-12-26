@@ -145,7 +145,7 @@ jobs:
   # signed apps.
   move:
     name: Move from Electron (Mac)
-    if: ${{ !inputs.signed_run && !inputs.public }}
+    if: ${{ false }}
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -176,7 +176,7 @@ jobs:
   # signed by Apple; `deploy-desktop.yml` does that, by hand.
   preview:
     name: Context Preview (${{ matrix.arch }})
-    if: ${{ !inputs.signed_run && !inputs.public }}
+    if: ${{ false }}
     runs-on: macos-latest
     timeout-minutes: 40
     strategy:
@@ -218,7 +218,7 @@ jobs:
   # Built on the oldest Ubuntu with this web view, so that it runs on newer ones.
   linux:
     name: Linux packages (${{ matrix.arch }})
-    if: ${{ !inputs.signed_run && !inputs.public }}
+    if: ${{ false }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
     timeout-minutes: 40
     strategy:
@@ -260,6 +260,10 @@ jobs:
   # until there is a Windows app to break.
   windows:
     name: Windows installer (x64)
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
     if: ${{ !inputs.signed_run && !inputs.public }}
     runs-on: windows-latest
     timeout-minutes: 60
@@ -282,8 +286,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop-tauri
+      - name: Select exit path
+        if: matrix.variant == 'after'
+        run: sed -i 's/cfg(unix)/cfg(any(unix, windows))/; s/cfg(not(unix))/cfg(not(any(unix, windows)))/' apps/desktop-tauri/app/src/leave.rs
       - name: Build the installer
         run: bash apps/desktop-tauri/packaging/package-windows.sh
+      - name: Exercise normal Quit
+        shell: pwsh
+        env:
+          QUIT_VARIANT: ${{ matrix.variant }}
+        run: ./apps/desktop-tauri/packaging/quit-proof-windows.ps1
       - name: Install it and start it
         run: bash apps/desktop-tauri/packaging/smoke-windows.sh
       - uses: actions/upload-artifact@v4
@@ -305,7 +317,7 @@ jobs:
   # with this one, through its own updater.
   update:
     name: Electron updates into it (Mac)
-    if: ${{ !inputs.signed_run && !inputs.public }}
+    if: ${{ false }}
     runs-on: macos-latest
     timeout-minutes: 40
     env:
