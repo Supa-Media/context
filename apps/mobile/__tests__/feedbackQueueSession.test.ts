@@ -9,7 +9,7 @@ import type { KeyValueStore } from "../features/offline/memory";
  * is what two tabs of a browser are.
  */
 
-type Answer = { kind: "sent"; eventId: string } | { kind: "limited"; retryAfterMs: number } | { kind: "failed" };
+type Answer = { kind: "sent"; eventId: string } | { kind: "limited"; retryAfterMs: number } | { kind: "failed" } | { kind: "rejected" };
 type Queue = typeof import("../features/feedback/queue");
 type SignOut = typeof import("../features/offline/signOut");
 type Epoch = typeof import("../features/offline/epoch");
@@ -152,6 +152,33 @@ describe("signing out with reports waiting", () => {
     second.answer(LATER);
     await run;
     expect(device.held.has(QUEUE_KEY)).toBe(false);
+  });
+
+  test.each([SENT, { kind: "rejected" } as const])("a late direct $kind cannot discard a new session's matching report", async (answer) => {
+    const { queue, signOut } = openTab();
+    const first = held();
+    mockShared.answer = () => first.promise;
+    const direct = queue.submit(report("same"), { online: true });
+    await settle();
+    await signOut.forgetReports();
+    await queue.enqueue(report("same"));
+    first.answer(answer);
+    await direct;
+    expect(await queue.queuedCount()).toBe(1);
+  });
+
+  test.each([SENT, { kind: "rejected" } as const])("a late queued $kind cannot discard a new session's matching report", async (answer) => {
+    const { queue, signOut } = openTab();
+    await queue.enqueue(report("same"));
+    const first = held();
+    mockShared.answer = () => first.promise;
+    const run = queue.drainQueue();
+    await settle();
+    await signOut.forgetReports();
+    await queue.enqueue(report("same"));
+    first.answer(answer);
+    await run;
+    expect(await queue.queuedCount()).toBe(1);
   });
 
   test("a second tab's run ends too", async () => {

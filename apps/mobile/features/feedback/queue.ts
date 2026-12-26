@@ -115,9 +115,11 @@ function keep(draft: FeedbackDraft, session: string): Promise<void> {
 }
 
 export async function discard(clientReportId: string): Promise<void> {
-  await change(await queueSession(), (queue) =>
-    queue.filter((item) => item.clientReportId !== clientReportId),
-  );
+  await discardUnder(clientReportId, await queueSession());
+}
+
+function discardUnder(clientReportId: string, session: string): Promise<void> {
+  return change(session, (queue) => queue.filter((item) => item.clientReportId !== clientReportId));
 }
 
 /** How many reports are waiting to go under this sign-in. */
@@ -190,13 +192,13 @@ export async function submit(
   const result = await deliver(draft);
   switch (result.kind) {
     case "sent":
-      await discard(draft.clientReportId);
+      await discardUnder(draft.clientReportId, await session);
       return { kind: "sent", code: reportCode(result.eventId) };
     case "limited":
       await holdUntil(draft, now + result.retryAfterMs, await session);
       return { kind: "limited" };
     case "rejected":
-      await discard(draft.clientReportId);
+      await discardUnder(draft.clientReportId, await session);
       return { kind: "rejected" };
     case "failed":
       return { kind: "failed" };
@@ -270,7 +272,7 @@ async function sendWaiting(now: number): Promise<Stopped> {
       await holdUntil(item, now + result.retryAfterMs, session);
       return (await over()) ? "ended" : "done";
     }
-    await discard(item.clientReportId);
+    await discardUnder(item.clientReportId, session);
   }
   return "done";
 }
