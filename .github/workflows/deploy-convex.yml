@@ -67,7 +67,8 @@ jobs:
             convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
 
       - name: Typecheck what the deploy pushes
-        run: pnpm exec tsc --project apps/convex
+        # From apps/convex, for its own compiler: the root's `tsc` is not the one CI checked with (deploy-plan.test.mjs).
+        run: pnpm --dir apps/convex exec tsc --project tsconfig.json
 
       - name: Deploy to Convex
         run: npx convex deploy --typecheck=disable
