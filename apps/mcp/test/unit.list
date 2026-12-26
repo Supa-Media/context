@@ -739,6 +739,7 @@ test/decisionWriteback.test.mjs
 test/deliverResume.test.mjs
 test/projectAuthoritySurface.test.mjs
 test/projectHandoff.test.mjs
+test/projectTriage.test.mjs
 test/projectLadder.test.mjs
 test/projectLimits.test.mjs
 test/positionCards.test.mjs

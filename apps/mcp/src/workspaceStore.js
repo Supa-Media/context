@@ -566,6 +566,8 @@ export class WorkspaceStore {
       tell: (message) => void tellBot(message),
       projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? (rows.byPath("projects")?.kind === "folder" ? "projects" : null),
       areasRoot: areasRootNow,
+      ladderNow: () => (store.projectHandoff === true ? store.projectLadderNow?.() : null) ?? (() => []),
+      seats: () => seatsFromNotes(sql),
       raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
       arm: () => this.armFor("stalls"),
     });

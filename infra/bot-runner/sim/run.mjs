@@ -8,6 +8,7 @@
  *   pnpm sim --days 100            more days, for a steadier score
  *   pnpm sim --backlog list.json   days whose work is a list of open projects (`backlog.mjs`), as bots pick it up today
  *   pnpm sim --backlog list.json --rule pull  the same, with a bot that has a free helper taking the next project
+ *   pnpm sim --backlog list.json --rule assign  the same, with the project's owner giving it out
  *   pnpm sim --against ../main     the same days on another checkout too, side by side
  *   pnpm sim --var RELIABLE_ASKS=0  with one of the runner's own settings changed
  *   pnpm sim --card coordinator=on with one line changed on every bot's card
