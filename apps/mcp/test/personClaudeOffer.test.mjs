@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { personClaudeOffer } from "../src/workspaceStore/personClaudeOffer.js";
+import { claudeOfferConnection, personClaudeOffer } from "../src/workspaceStore/personClaudeOffer.js";
 
 function durableSql() {
   const db = new DatabaseSync(":memory:");
@@ -28,6 +28,21 @@ test("each person's offer is persistent, one-time and ordered", () => {
   assert.throws(() => one.record("unknown", 103), TypeError);
 });
 
+test("only the authoritative complete person table can prove no AI connection", () => {
+  const person = (rows, home = "object", user = "user_one") => ({ home: () => home, person: () => user, live: () => rows });
+  assert.equal(claudeOfferConnection(person([], "convex")), "unknown");
+  assert.equal(claudeOfferConnection(person([], "object", null)), "unknown");
+  assert.equal(claudeOfferConnection(person(null)), "unknown");
+  assert.equal(claudeOfferConnection(person([{ clientId: "context_texts", status: "active" }])), "none");
+  assert.equal(claudeOfferConnection(person([{ clientId: "mcp_old", status: "revoked" }])), "none");
+  assert.equal(claudeOfferConnection(person([{ clientId: "mcp_claude", status: "active" }])), "connected");
+  assert.equal(claudeOfferConnection(person([{ status: "active" }])), "unknown");
+  assert.equal(claudeOfferConnection(person([{ clientId: "mcp_x", status: "unexpected" }])), "unknown");
+  const many = Array.from({ length: 250 }, (_, i) => ({ clientId: `context_${i}`, status: "active" }));
+  many.push({ clientId: "mcp_last", status: "active" });
+  assert.equal(claudeOfferConnection(person(many)), "connected");
+});
+
 test("internal offer operations pin the person and use the object's clock", async () => {
   const { personRows } = await import("../src/workspaceStore/personRows.js");
   const { servePersonCall } = await import("../src/workspaceStore/personServe.js");
@@ -50,9 +65,11 @@ test("the internal client always pins calls to its own workspace", async () => {
     return { record: { offeredAt: 100 } };
   }, "ws_one");
   await client.claudeOffer.get();
+  await client.claudeOffer.connection();
   await client.claudeOffer.record("offered");
   assert.deepEqual(calls, [
     { op: "person.claudeOffer.get", fields: { personalWorkspaceId: "ws_one" } },
+    { op: "person.claudeOffer.connection", fields: { personalWorkspaceId: "ws_one" } },
     { op: "person.claudeOffer.record", fields: { personalWorkspaceId: "ws_one", event: "offered" } },
   ]);
 });

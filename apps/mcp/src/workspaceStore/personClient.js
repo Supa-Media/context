@@ -50,6 +50,7 @@ export function personAccessClient(ask, personalWorkspaceId) {
   // write this record. Never pass model-supplied event claims through here.
   access.claudeOffer = {
     get: async () => (await call(CLAUDE_OFFER_OPS.GET)).record ?? null,
+    connection: async () => (await call(CLAUDE_OFFER_OPS.CONNECTION)).connection ?? "unknown",
     record: async (event) => (await call(CLAUDE_OFFER_OPS.RECORD, { event })).record ?? null,
   };
   // Phones that asked for alerts (`personPhones.js`): the app's four, by the hash of its own token, and a sign-out's.

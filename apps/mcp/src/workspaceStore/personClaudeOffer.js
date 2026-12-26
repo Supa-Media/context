@@ -1,10 +1,25 @@
 /** A person's own Claude offer history. Internal object operations are not a
  * Tex action; event provenance must be established before they are called. */
 import { recordClaudeOfferEvent } from "../tools/claudeOfferPolicy.js";
+import { ACCESS_HOMES } from "./access.js";
 
 // Internal person-object calls only. A caller must establish event provenance
 // before invoking RECORD; these operations are not a model or Tex action.
-export const CLAUDE_OFFER_OPS = Object.freeze({ GET: "person.claudeOffer.get", RECORD: "person.claudeOffer.record" });
+export const CLAUDE_OFFER_OPS = Object.freeze({ GET: "person.claudeOffer.get", RECORD: "person.claudeOffer.record", CONNECTION: "person.claudeOffer.connection" });
+
+/** Only the person's authoritative, complete table can prove there is no AI grant.
+ * Context's own clients are excluded, as in the first-day connection export.
+ * Return no client names or grant details to the caller. */
+export function claudeOfferConnection(person) {
+  if (person.home() !== ACCESS_HOMES.OBJECT || person.person() === null) return "unknown";
+  const rows = person.live("connections");
+  if (!Array.isArray(rows)) return "unknown";
+  for (const row of rows) {
+    if (!row || typeof row.clientId !== "string" || row.clientId === "" || !["active", "revoked"].includes(row.status)) return "unknown";
+    if (row.status === "active" && !row.clientId.startsWith("context_")) return "connected";
+  }
+  return "none";
+}
 
 export function personClaudeOffer(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS claude_offer (id INTEGER PRIMARY KEY CHECK (id = 1), record TEXT NOT NULL)`);
