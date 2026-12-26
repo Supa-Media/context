@@ -416,7 +416,7 @@ describe("adding a computer", () => {
     await draw(actions);
     press("computers-add");
     expect(find("computers-add-mac")?.textContent).toContain("A Mac with the Context app");
-    expect(find("computers-add-mac")?.textContent).toContain("Nothing to install.");
+    expect(find("computers-add-mac")?.textContent).toContain("turn that off and run the command below instead");
     // Outside the Mac app there is no switch that could do anything.
     expect(find("computers-add-this-mac")).toBeNull();
     expect(find("computers-add-other")?.textContent).toContain("A server, or any other computer");
@@ -440,7 +440,8 @@ describe("adding a computer", () => {
     press("computers-add-this-mac");
     expect(setEnabled).toHaveBeenCalledWith(true);
     expect(find("computers-add-this-mac-line")).toBeNull();
-    expect(text("computers-add-mac-how")).toContain("Nothing to install.");
+    // The switch or the command, never both: the Mac would be listed twice.
+    expect(text("computers-add-mac-how")).toContain("turn this off and run the command below instead");
   });
 
   test("inside the Mac app, a switch that can't work says why beside it", async () => {

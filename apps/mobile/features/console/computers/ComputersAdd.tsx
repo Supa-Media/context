@@ -18,8 +18,10 @@ import { addWhereLine, pairingCodeOf, pairingLine } from "./computersFormat";
 /**
  * Add a computer, in the list's place with one row back. Two ways in:
  *
- * - **A Mac with the Context app**: nothing to install. Inside the Mac app the
- *   real switch is here ("Let Tex use this Mac"); anywhere else, where to find it.
+ * - **A Mac with the Context app**: nothing to install, for Tex's jobs. Inside
+ *   the Mac app the real switch is here ("Let Tex use this Mac"); anywhere else,
+ *   where to find it. For bots it is the command below instead of the switch, as
+ *   with both the Mac would be listed twice.
  * - **A server, or any other computer**: one command to copy, then the short
  *   code it prints. The app cannot find a waiting code by itself, so the person
  *   types it, and it is looked up once, when they press the button: every look
@@ -123,8 +125,8 @@ export function ComputersAdd({
               ) : (
                 <Text variant="rowSub" testID="computers-add-mac-how">
                   {thisMac !== null
-                    ? "Nothing to install. It shows here at once, with no code. To let bots use it too, run the command below on it."
-                    : "Nothing to install. On that Mac, open Settings, then Tex, and turn on Let Tex use this Mac. To let bots use it too, run the command below on that Mac."}
+                    ? "For Tex's jobs only. It shows here at once, with no code. To let bots use this Mac too, turn this off and run the command below instead. It runs Tex's jobs as well."
+                    : "For Tex's jobs only: on that Mac, open Settings, then Tex, and turn on Let Tex use this Mac. To let bots use it too, turn that off and run the command below instead. It runs Tex's jobs as well."}
                 </Text>
               )}
             </View>
