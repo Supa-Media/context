@@ -40,7 +40,7 @@ const SCHEMA = [
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 /** The mail name of the bot in the seat above `bot`'s, or null when there is no such seat, or no bot in it. */
-export function managerOf(bot, { seats, managerBot }) {
+function managerOf(bot, { seats, managerBot }) {
   const chart = seats();
   const seat = chart.find((each) => each.kind === "bot" && each.actor && mailJoinName(each.actor) === bot);
   if (!seat?.parent) return null;

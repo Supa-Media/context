@@ -16,8 +16,9 @@ its next hourly look.
 - **The bot it is passed to is looked at now** (`workWake.js` `soon`), if it is idle and under its limit.
 - **Lifecycle steps are unchanged:** a step still reads its project's written `assignee:` only, because a step has an
   owner of its own.
-- **One nobody moves goes to its holder's manager** (`projectLimits.js`), the bot in the seat above, or the next one up
-  when that bot is offline too. It goes up when its holder has not checked in for 2 hours, when the holder was started
+- **One nobody moves goes to its holder's manager** (`projectLimits.js`), read from the org chart the same way for every seat: the
+  bot in the seat above, or a person's executive assistant when a person holds it, and the next one up when that names
+  no bot online. A person is never given a project. It goes up when its holder has not checked in for 2 hours, when the holder was started
   for it twice and left it (`workWake.js` comes to rest), or when it went back and forth between the same two bots three
   times in a day. The note is not written: the manager holds the project in the work lists, with why as its `ask:`, until
   the note is next saved, with the same holder or another.

@@ -9,19 +9,25 @@
  *
  * While the row stands, the manager holds the project in every work list (`ownedProjects.js`), with why as its `ask:`,
  * and the one named waits on it. The note is not written: the manager names the next holder there, or saves it to give
- * it back, and that save ends the row. The manager is the bot in the seat above (`darkRelay.js` `managerOf`), and the
- * one above that when it is offline itself. With no such bot the project stays where it is.
+ * it back, and that save ends the row. The manager is read from the org chart, the same for every seat: the bot in the
+ * seat above, or for a person's seat their executive assistant (their card's `delegate:`), so a person is never given a
+ * project. The climb goes on past a bot that is offline, an empty seat, and a person whose assistant is Tex or nobody. A
+ * bot in several seats is tried from each. With no bot above any of them the project stays where it is.
  *
  * Two hours: of 1 to 8 tried in `pnpm sim:handoffs`, it is the longest that costs a project under an hour more than the
  * shortest does, and it hands the manager half as many too early. What it keeps: note ids, bot names, codes and times.
  * Never a word of a note.
  */
 
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { cardsIn } from "./asks/looks.js";
 import { propsOf } from "./commentReach.js";
-import { managerOf } from "./darkRelay.js";
 import { seatsFromNotes } from "./orgChart.js";
 import { botNamed } from "./projectHandoff.js";
+import { delegateOfPrincipal } from "./principals.js";
 import { isResting } from "./projectSteps.js";
+
+const { mailJoinName } = areaBots;
 
 export const LIMIT_MS = 2 * 60 * 60 * 1000;
 /** Passes between the same two bots within `BOUNCE_MS`: three times there and back. */
@@ -29,8 +35,8 @@ export const BOUNCES = 6;
 export const BOUNCE_MS = 24 * 60 * 60 * 1000;
 /** How often the held projects are looked over. */
 export const LOOK_MS = 15 * 60 * 1000;
-/** Seats climbed past managers who are offline too. */
-const MAX_CLIMB = 5;
+/** Seats climbed, at most. */
+const MAX_CLIMB = 8;
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_project_raised (note_id TEXT PRIMARY KEY, holder TEXT NOT NULL, manager TEXT NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL)",
@@ -55,11 +61,11 @@ export function raisedAsk({ holder, why }) {
  *
  * @param {any} sql
  * @param {{held: () => {noteId: string, holder: string, path: string, at: number}[], savedAt: (noteId: string) => number, active: (path: string) => boolean, isBot: (name: string) => boolean, lastCheck: (bot: string) => number | null,
- *   seats: () => any[], managerBot: (seat: any) => string | null, soon?: (bot: string) => void, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
+ *   seats: () => any[], seatBot: (seat: any) => string | null, soon?: (bot: string) => void, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
  *   `held`: every named holder and since when (`projectHolders.js`). `savedAt`: when the project's note last changed.
- *   `active`: whether the project is being worked on, not put off
+ *   `active`: whether the project is being worked on, not put off. `seatBot`: the bot that answers for a seat, or null
  */
-export function projectLimits(sql, { held, savedAt, active, isBot, lastCheck, seats, managerBot, soon = () => {}, enabled = () => true, arm = () => {}, now = Date.now }) {
+export function projectLimits(sql, { held, savedAt, active, isBot, lastCheck, seats, seatBot, soon = () => {}, enabled = () => true, arm = () => {}, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   let lookAt = null;
   const standing = () => new Map(all(sql.exec("SELECT * FROM ws_project_raised")).map((row) => [row.note_id, row])); // full-scan-ok: only projects standing still now
@@ -70,13 +76,17 @@ export function projectLimits(sql, { held, savedAt, active, isBot, lastCheck, se
     return Number.isFinite(checked) && checked !== null && at - checked > LIMIT_MS;
   };
 
-  /** The nearest manager who is online, or null. */
+  /** The bot answering for the nearest seat above one of `bot`'s that has another bot online, or null. */
   function above(bot, at) {
-    let next = bot;
-    for (let i = 0; i < MAX_CLIMB; i += 1) {
-      next = managerOf(next, { seats, managerBot });
-      if (next === null || next === bot) return null;
-      if (!offline(next, at)) return next;
+    const chart = seats();
+    for (const own of chart.filter((seat) => seat.kind === "bot" && seat.actor && mailJoinName(seat.actor) === bot)) {
+      let seat = own;
+      for (let i = 0; i < MAX_CLIMB; i += 1) {
+        seat = chart.find((each) => each.id === seat.parent);
+        if (!seat) break;
+        const found = seatBot(seat);
+        if (found !== null && found !== bot && !offline(found, at)) return found;
+      }
     }
     return null;
   }
@@ -157,7 +167,11 @@ export function projectLimitsHere(store, { arm }) {
     isBot: (name) => bot(name) !== null,
     lastCheck: (name) => store.areaRoutines?.inbox?.lastCheck?.(name) ?? null,
     seats: () => seatsFromNotes(sql),
-    managerBot: (seat) => bot(seat.actor),
+    seatBot: ({ kind, actor, handle }) => {
+      if (kind === "bot") return actor ? bot(actor) : null;
+      const cards = handle ? cardsIn(store) : null;
+      return cards === null ? null : delegateOfPrincipal(cards, handle);
+    },
     soon: (name) => store.workWake?.soon(name),
     enabled: () => store.projectHandoff === true,
     arm,

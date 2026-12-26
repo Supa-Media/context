@@ -3,7 +3,8 @@
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `still` made always true, or `offline` dropped from `run` → "nothing goes up" fails.
-//  2. the climb stopped at the first manager → "a manager who is offline too" fails.
+//  2. the climb stopped at the first seat, or tried from one of a bot's seats only → "a manager who is offline too" and
+//     "above a person's seat" fail.
 //  3. the delete dropped from `saved` → "a save gives it back" fails; `written ||` dropped in `aboutSaved.js` → the same.
 //  4. `paths.includes` dropped from `left` → "left twice" fails; the `atRest` call dropped from `workWake.js` → the same.
 //  5. `BOUNCES` ignored → "there and back" fails.
@@ -23,16 +24,16 @@ const PATH = "projects/p/about.md";
 const seat = (actor, parent) => ({ id: `seat-${actor}`, kind: "bot", actor, parent: parent && `seat-${parent}` });
 const SEATS = [seat("worker", "lead"), seat("checker", "lead"), seat("lead", "chief"), seat("chief", null)];
 
-function world({ assignee = "worker", status = "in progress" } = {}) {
+function world({ assignee = "worker", status = "in progress", seats = SEATS, assistants = {} } = {}) {
   const { sql } = durableSqlite();
-  const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0 };
+  const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0, assistants };
   const now = () => w.clock;
   const isBot = (name) => SEATS.some((each) => each.actor === name);
   const rows = { byNoteId: () => ({ noteId: "n1", path: PATH, at: w.at }), byPath: () => ({ noteId: "n1" }) };
   const holders = projectHolders(sql, { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", now });
   const limits = projectLimits(sql, {
     held: holders.held, savedAt: () => w.at, active: () => w.props.status === "in progress", isBot, lastCheck: (bot) => w.checks[bot] ?? null,
-    seats: () => SEATS, managerBot: (each) => each.actor, soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
+    seats: () => seats, seatBot: (each) => (each.kind === "bot" ? (each.actor ?? null) : (w.assistants[each.actor] ?? null)), soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
   });
   const store = { projectHandoff: true, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
   return Object.assign(w, {
@@ -111,6 +112,23 @@ test("a manager who is offline too is passed over, and one who goes offline late
   later.tick(3 * LIMIT_MS);
   later.limits.run();
   assert.equal(later.held().by, "chief", "nobody above: it stays");
+});
+
+test("above a person's seat it is their assistant's, then the next person's up; any seat a bot holds can lead there", () => {
+  const person = (actor, parent) => ({ ...seat(actor, parent), kind: "human" });
+  const chart = [person("nora", null), person("omar", "nora"), { ...seat("empty", "omar"), actor: null }, seat("worker", "empty"), seat("aide", "nora"), seat("chief", "nora")];
+  const after = (assignee, assistants, seats = chart) => {
+    const w = world({ assignee, seats, assistants });
+    w.save();
+    w.tick(2 * LIMIT_MS);
+    w.checks = { aide: w.clock, chief: w.clock, lead: w.clock, checker: w.clock, worker: w.clock, [assignee]: T0 };
+    w.limits.run();
+    return w.soon;
+  };
+  assert.deepEqual(after("worker", { omar: "checker", nora: "aide" }), ["checker"], "past the empty seat, to that person's assistant");
+  assert.deepEqual(after("worker", { nora: "aide" }), ["aide"], "a person with no assistant bot: the next person's");
+  assert.deepEqual(after("aide", { nora: "aide" }), [], "never back to the bot itself");
+  assert.deepEqual(after("aide", { nora: "aide" }, [...chart, { ...seat("aide", "chief"), id: "seat-second" }]), ["chief"], "from its other seat");
 });
 
 test("a save gives it back, or to whoever the manager names", () => {

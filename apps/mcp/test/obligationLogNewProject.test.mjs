@@ -88,3 +88,37 @@ test("the created project's holder handed on is fulfilled for them and opened fo
     w.restore();
   }
 });
+
+test("a project its offline bot holds goes to the assistant of the person above it, from the chart's and people's own notes", async () => {
+  const w = await world();
+  try {
+    const NOTES = {
+      "bots/ada/worker/about.md": '---\nkind: agent\nholder: Worker\nmail_name: worker\nbelongs_to: "@ada"\n---\n',
+      "bots/ada/aide/about.md": '---\nkind: agent\nholder: Aide\nmail_name: aide\nbelongs_to: "@ada"\n---\n',
+      "areas/people/ada.md": '---\nkind: person\nholder: "@ada"\ndelegate: Aide\n---\n',
+      "areas/people/ben.md": '---\nkind: person\nholder: "@ben"\ndelegate: Tex\n---\n',
+      "organization/positions/lead/about.md": '---\nid: lead\nkind: human\nholder: "@ada"\nactor: user-ada\n---\n',
+      "organization/positions/growth/about.md": '---\nid: growth\nkind: human\nholder: "@ben"\nactor: user-ben\nreports_to: lead\n---\n',
+      "organization/positions/builder/about.md": '---\nid: builder\nkind: bot\nholder: Worker\nactor: worker\nreports_to: growth\n---\n',
+      "projects/fake/about.md": about("Worker", "in progress"),
+    };
+    const folders = new Set(Object.keys(NOTES).flatMap((path) => path.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"))));
+    w.store.rows.put([...folders].map((path, i) => ({ id: `made-${i}`, path, kind: "folder", at: 1 })));
+    let n = 0;
+    for (const [path, text] of Object.entries(NOTES)) {
+      const id = `0199a000-0000-7000-8000-0000000001${String((n += 1)).padStart(2, "0")}`;
+      const answer = await w.call("ws.create", { workspaceId: "ws_fake", path, noteId: id, key: `notes/${id}.md`, text, tier: "team", at: 5 });
+      assert.equal(answer.served, true, `${path}: ${JSON.stringify(answer)}`);
+    }
+    await w.settle();
+    const { inbox } = w.store.areaRoutines;
+    const real = inbox.lastCheck;
+    const later = Date.now() + 86_400_000;
+    inbox.lastCheck = (bot) => ({ worker: 1, aide: later })[bot] ?? real(bot);
+    w.store.projectLimits.run(later);
+    const [{ noteId }] = w.store.projectHolders.held();
+    assert.equal(w.store.projectLimits.raisedNow()(noteId, "worker")?.to, "aide", "past ben, whose assistant is Tex, to ada's");
+  } finally {
+    w.restore();
+  }
+});
