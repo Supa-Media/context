@@ -3,7 +3,7 @@ import { newNoteHere, quickNoteFolder } from "../ConsoleBottomBar";
 import type { Dialog } from "../files/actions";
 import { noteWriter } from "../files/noteWriter";
 import { isUntitled } from "../files/untitled";
-import { useNoteBarPresence } from "../presence/noteBarPresence";
+import { useNoteBarPresenceWhenAsked } from "../presence/noteBarPresence";
 import type { ConsoleData } from "../types";
 import type { Makes } from "./makeMenu";
 import { pickPhoto } from "./pickPhoto";
@@ -16,7 +16,7 @@ const NOTE_MS = 15_000;
 
 /** What the New key and the three dots over Notes can begin, for this person in this workspace. */
 export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; setBarDialog: Dispatch<SetStateAction<Dialog>>; onRecord: (() => void) | null }): Makes {
-  const presence = useNoteBarPresence() ?? undefined;
+  const presenceNow = useNoteBarPresenceWhenAsked();
   const { files } = data;
   const latest = useRef(files);
   latest.current = files;
@@ -29,8 +29,8 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
     photo.current = null;
     // The note never came, and this is another one, begun since.
     if (Date.now() > waits.until) return;
-    noteWriter(files, presence)?.((text) => ({ text: withPhoto(text, waits.target) }));
-  }, [files, path, status, presence]);
+    noteWriter(files, presenceNow() ?? undefined)?.((text) => ({ text: withPhoto(text, waits.target) }));
+  }, [files, path, status, presenceNow]);
 
   const folder = quickNoteFolder(data);
   const addPhoto = async (into: string) => {
