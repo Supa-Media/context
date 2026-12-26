@@ -23,7 +23,8 @@
  *     area owner, if no area , to org owner"). Any other project that is neither finished nor put off, the backlog's
  *     included, is held by the first bot of its ladder (`projectLadder.js`), asked to assign it (`triageAsk`) and shown
  *     which bots have room (`projectRoom.js`).
- *   - **Not for long without moving.** One that stood still goes up to its owner, its area's, or the org lead (`projectLimits.js`).
+ *   - **Not for long without moving.** One that stood still goes up to its owner, its area's, or the org lead
+ *     (`projectLimits.js`), whoever holds it: a bot, the owner asked to assign it, or a name that is no bot here.
  *   - **What is asked.** The `ask:` line says what the holder is to do next; only the holder is shown it.
  *   - **Look again.** A backlog project whose page says `look_again: YYYY-MM-DD` is marked `later` until that day
  *     starts in Eastern Time, so the work list shows it without offering it for review (`orient/workList.js`). A
@@ -90,8 +91,19 @@ export function actingHolder(props, isKnown) {
 
 const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : value === null || value === undefined ? "" : String(value)).trim();
 
+/**
+ * Whose turn a project is by its own front matter, before anyone moves it up (`projectLimits.js`): `{name, triage}`,
+ * `triage` when it is the lowest owner's to assign, or null when it is nobody's.
+ */
+export function holderOf(props, path, { isKnown, ladder }) {
+  const name = assigneeOf(props) ?? actingHolder(props, isKnown);
+  if (name !== null) return { name, triage: false };
+  const owner = isPutOff(props?.status) ? null : ladder(props, path)[0] ?? null;
+  return owner === null ? null : { name: owner, triage: true };
+}
+
 /** Whether a backlog project's page puts its next look after today, Eastern Time: `look_again: 2026-12-29`. */
-function lookAgainLater(props, now) {
+export function lookAgainLater(props, now) {
   if (foldStatus(said(props.status)).split(/[\s,;:(-]+/)[0] !== "backlog") return false;
   const day = said(props.look_again);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
@@ -121,11 +133,10 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     if (props === null || isFinished(props.status)) continue;
     const owns = namesIn(props.owner).some((name) => isBot(name, bot));
     const builds = namesIn(props.builder).some((name) => isBot(name, bot));
-    const named = assigneeOf(props) ?? actingHolder(props, isKnown);
+    const holder = holderOf(props, row.path, { isKnown, ladder });
     // One nobody moved is held by the next one up until its note is saved (`projectLimits.js`).
-    const raised = named === null ? null : raisedFor(row.noteId, named);
-    const triage = named === null && !isPutOff(props.status) ? ladder(props, row.path)[0] ?? null : null;
-    const assignee = raised?.to ?? named ?? triage;
+    const raised = holder === null ? null : raisedFor(row.noteId, holder.name);
+    const assignee = raised?.to ?? holder?.name ?? null;
     const holds = assignee !== null && isBot(assignee, bot);
     if (!owns && !builds && !holds) continue;
     const role = owns && builds ? "owner and builder" : owns ? "owner" : builds ? "builder" : "assignee";
@@ -154,7 +165,7 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     if (lookAgainLater(props, now)) item.later = true;
     if (assignee !== null) Object.assign(item, { assignee: shortWords(assignee, 80), holds });
     const ask = shortWords(raised?.ask ?? said(props.ask), 300);
-    if (holds && triage !== null) Object.assign(item, { unassigned: true, ask: triageAsk(openStep(row.path)), room: (room ??= roomFor()) });
+    if (holds && holder.triage) Object.assign(item, { unassigned: true, ask: triageAsk(openStep(row.path)), room: (room ??= roomFor()) });
     else if (holds && ask) item.ask = ask;
     if (assignee !== null && !holds) {
       // Someone else holds it: it waits on them until they pass it back.

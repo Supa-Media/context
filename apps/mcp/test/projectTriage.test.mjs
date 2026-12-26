@@ -9,6 +9,7 @@
 //  4. `unassigned` not read in `wakePlan.js` → "started for it" fails; not carried by `workList.js` → the same.
 //  5. `room` put into the row's version → "brings nothing back" fails.
 //  6. `openStep` not handed over in `projectStalls.js` → "the open lifecycle step" fails.
+//  8. `isPutOff` or `lookAgainLater` dropped from `held` in `projectStalls.js` → "the workspace's own list" fails.
 //  7. `PROJECTS_PER_HELPER` made 1, a finished project counted, or a paused bot listed → "1.5 projects per helper" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -94,4 +95,7 @@ test("the workspace's own list: the open lifecycle step is named, and room count
   assert.equal(item.ask, triageAsk({ name: "Build it", owner: "Builder" }));
   assert.match(item.ask, /open lifecycle step, Build it \(Builder\)/);
   assert.deepEqual(item.room, [{ bot: "builder", positions: ["Engineer"], room: 14 }]);
+  // Whose turn each is, for the limits on one nobody moves: not one put off, or not to be looked at yet (`projectLimits.js`).
+  Object.assign(props, { "projects/off/about.md": { status: "parked", assignee: "Builder" }, "projects/backlog/later/about.md": { status: "backlog", assignee: "Builder", look_again: "2026-12-29" }, "projects/new/about.md": { status: "backlog", assignee: "Some Thread" } });
+  assert.deepEqual(watch.held(T0).map(({ path, holder, triage, waiting }) => [path.split("/").at(-2), holder, triage, waiting]), [["p", "lead", true, true], ["q", "builder", false, false], ["hidden", "builder", false, false], ["new", "some-thread", false, true]]);
 });

@@ -28,13 +28,21 @@ its next hourly look.
 - **A project goes up one ladder** (`projectLadder.js`; Seyi, 2026-12-25: "Project Area Owner (Person in the seat)
   (Defaults to Org Lead if no Area) -> Project Owners -> Assignee", and "we should triage it up into the inbox of the
   lowest owner"). Above the assignee: the project's owners, then whoever holds the seat of its area and of each area
-  above that, then the org lead. It is read from the project, the areas and the org chart, with no rule for one role. A
+  above that, then the org lead, then whoever stands in for the lead: the bot their person card names in `dead_letter:`,
+  and the bots that report to them, so one the lead's assistant can't take still moves. It is read from the project, the areas and the org chart, with no rule for one role. A
   person's step is the bot acting for them there, or their executive assistant, so a person is never given a project.
 - **One nobody moves goes up it** (`projectLimits.js`), to the first bot that is online. It goes up when its holder has
   not checked in for 2 hours, when the holder was started for it twice and left it (`workWake.js` comes to rest), or when
   it went back and forth between the same two bots three times in a day; then neither of the two gets it. The note is not
   written: the bot it went to holds the project in the work lists, with why as its `ask:`, until the note is next saved,
   with the same holder or another.
+  A manager that goes offline or leaves it twice as well passes it on up.
+- **A holder that never checks in is judged by what is saved** (2026-12-26). A person, a Claude project's thread or a
+  name that is nobody has no inbox here. While anything in the project's folder is saved it stays theirs; after a day of
+  nothing it goes up the ladder, and the bot it reaches first finds out if they are still on it. A save of the note
+  gives it back.
+- **What waits to be assigned or started goes up too,** when the one it waits on is offline or away, but never because
+  it was left: a full list is no reason to hand it to the next owner. One put off, or with a later `look_again:`, stays.
 - **Two hours** came from `pnpm sim:handoffs`. If the next bot sits on 1 hand-off in 10 (assumed), a project takes 22.5
   hours with no limit, 11.6 with 2 hours and 10.8 with 1, and at 1 hour the manager gets twice as many too early.
 - **A project waiting on an overloaded bot is shown to its manager, with who is free** (`shareWork.js`; Seyi, 2026-12-25,
@@ -49,8 +57,8 @@ its next hourly look.
   work done as managers moving it with 57; and free bots taking projects, because who does what is the manager's call.
 - **It helps only when free bots run out of projects.** In the simulator that gave 7% more pull requests a day; with
   unstarted projects ready for the free bots it changed nothing.
-- **What it can't do:** a project held by a name that is no bot in Agent Mail (a person, a Claude project's thread) is in
-  no bot's inbox.
+- **What it can't do:** a project a person or a Claude project's thread holds is in no bot's inbox for its first quiet
+  day, and when every bot above a stalled project is offline it stays where it is until one is back.
 
 On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look, the move up and the
 asking of a lowest owner, and the sharing too; `CONTEXT_SHARE_WORK=off` stops the sharing alone.

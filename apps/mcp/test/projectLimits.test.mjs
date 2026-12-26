@@ -7,14 +7,17 @@
 //  3. the delete dropped from `saved` → "a save gives it back" fails; `written ||` dropped in `aboutSaved.js` → the same.
 //  4. `paths.includes` dropped from `left` → "left twice" fails; the `atRest` call dropped from `workWake.js` → the same.
 //  5. `BOUNCES` ignored → "there and back" fails.
+//  7. `touchedAt` dropped, or `AWAY_MS` read as `LIMIT_MS` → "a name that is no bot" fails; "away" never answered → the same.
+//  8. `past` dropped from `raise`, or the manager's branch from `left` → "a manager that leaves it too" fails.
+//  9. `triage` or `waiting` dropped from `left` → "one waiting to be assigned" fails; `idle` never set → "nothing is held" fails.
 //  6. `raised?.to` dropped from `ownedProjects.js` → "an offline bot's project" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { aboutRowsChanged, aboutSaved } from "../src/workspaceStore/aboutSaved.js";
-import { ownedProjects } from "../src/workspaceStore/ownedProjects.js";
+import { holderOf, isPutOff, ownedProjects } from "../src/workspaceStore/ownedProjects.js";
 import { projectHolders } from "../src/workspaceStore/projectHolders.js";
-import { BOUNCES, BOUNCE_MS, LIMIT_MS, projectLimits } from "../src/workspaceStore/projectLimits.js";
+import { AWAY_MS, BOUNCES, BOUNCE_MS, LIMIT_MS, projectLimits } from "../src/workspaceStore/projectLimits.js";
 import { REST_MS, workWake } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-25T18:00:00Z");
@@ -24,13 +27,17 @@ const BOTS = ["worker", "checker", "lead", "chief"];
 
 function world({ assignee = "worker", status = "in progress" } = {}) {
   const { sql } = durableSqlite();
-  const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0, ladder: ["lead", "chief"] };
+  const w = { clock: T0, props: { status, builder: "worker", owner: "chief", assignee }, checks: {}, soon: [], on: true, at: T0, touched: 0, ladder: ["lead", "chief"] };
   const now = () => w.clock;
   const isBot = (name) => BOTS.includes(name);
   const rows = { byNoteId: () => ({ noteId: "n1", path: PATH, at: w.at }), byPath: () => ({ noteId: "n1" }) };
   const holders = projectHolders(sql, { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", now });
   const limits = projectLimits(sql, {
-    held: holders.held, savedAt: () => w.at, active: () => w.props.status === "in progress", isBot, lastCheck: (bot) => w.checks[bot] ?? null,
+    held() {
+      const found = isPutOff(w.props.status) ? null : holderOf(w.props, PATH, { isKnown: isBot, ladder: () => w.ladder });
+      return found === null ? [] : [{ noteId: "n1", path: PATH, holder: found.name, triage: found.triage, waiting: w.props.status === "backlog" }];
+    },
+    passedAt: holders.since, savedAt: () => w.at, touchedAt: () => w.touched, isBot, lastCheck: (bot) => w.checks[bot] ?? null,
     ladder: () => w.ladder, soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
   });
   const store = { projectHandoff: true, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
@@ -46,7 +53,7 @@ function world({ assignee = "worker", status = "in progress" } = {}) {
     tick: (ms) => (w.clock += ms),
     /** Who holds it in the work lists, and what they are asked. */
     held() {
-      const found = BOTS.map((actor) => [actor, ownedProjects({ projects: () => [{ path: PATH, noteId: "n1" }], propsAt: () => w.props, textOf: () => null, isBot: (name, bot) => name === bot, raisedFor: limits.raisedNow(), updatedAt: () => 0 }, actor, () => true, w.clock)[0]]);
+      const found = BOTS.map((actor) => [actor, ownedProjects({ projects: () => [{ path: PATH, noteId: "n1" }], propsAt: () => w.props, textOf: () => null, isBot: (name, bot) => name === bot, isKnown: isBot, ladder: () => w.ladder, raisedFor: limits.raisedNow(), updatedAt: () => 0 }, actor, () => true, w.clock)[0]]);
       const mine = found.filter(([, project]) => project?.holds === true);
       assert.equal(mine.length, 1, "one holder, always");
       return { by: mine[0][0], ask: mine[0][1].ask ?? null };
@@ -70,7 +77,7 @@ test("an offline bot's project is its manager's after two hours, with why, and n
   assert.deepEqual(w.soon, ["lead"], "once");
 });
 
-test("nothing goes up from a bot that checks in, one that never did, a fresh pass, a person, a project put off, or while off", () => {
+test("nothing goes up from a bot that checks in, one that never did today, a fresh pass, a project put off, or while off", () => {
   const cases = { online: (w) => (w.checks.worker = w.clock), never: (w) => (w.checks = {}), fresh: (w) => (w.at = w.clock - MIN), off: (w) => (w.on = false), "put off": (w) => (w.props.status = "parked") };
   for (const [name, change] of Object.entries(cases)) {
     const w = world();
@@ -81,13 +88,65 @@ test("nothing goes up from a bot that checks in, one that never did, a fresh pas
     w.limits.run();
     assert.deepEqual([w.held().by, w.soon], ["worker", []], name);
   }
-  const w = world({ assignee: "nora" });
+});
+
+test("nothing is held: nothing is looked over, until a project is saved", () => {
+  const w = world({ status: "done" });
   w.save();
-  w.checks = { nora: T0 };
-  w.tick(3 * LIMIT_MS);
   w.limits.run();
-  assert.deepEqual(w.soon, []);
-  assert.equal(w.limits.wake(), null, "no bot holds one, so nothing is looked over");
+  assert.equal(w.limits.wake(), null);
+  w.save({ status: "in progress" });
+  assert.notEqual(w.limits.wake(), null);
+});
+
+test("a name that is no bot here keeps what it saves for, and after a quiet day it goes up, asking if they are still on it", () => {
+  for (const assignee of ["nora", "Somebody's Claude project", "checker"]) {
+    const w = world({ assignee });
+    w.save();
+    w.checks = { lead: T0 + 3 * AWAY_MS };
+    w.tick(AWAY_MS);
+    w.limits.run();
+    assert.deepEqual(w.soon, [], `${assignee}: not at a day`);
+    w.touched = w.clock;
+    w.tick(AWAY_MS);
+    w.limits.run();
+    assert.deepEqual(w.soon, [], `${assignee}: something in its folder was saved`);
+    w.tick(MIN);
+    w.limits.run();
+    assert.deepEqual([w.soon, w.held().by], [["lead"], "lead"], assignee);
+    assert.match(w.held().ask, /does not check in here.*Find out if they are still on it/);
+    w.save();
+    w.limits.run();
+    assert.deepEqual(w.soon, ["lead"], `${assignee}: a save gives it back`);
+  }
+});
+
+test("one waiting to be assigned or started goes up from an offline owner, but not because it was left", () => {
+  for (const props of [{ assignee: undefined, builder: undefined, owner: undefined, status: "backlog" }, { assignee: "lead", status: "backlog" }, { assignee: undefined, builder: undefined, owner: undefined, status: "to do" }]) {
+    const w = world();
+    w.save(props);
+    w.checks = { lead: T0, chief: T0 + 3 * LIMIT_MS };
+    w.tick(LIMIT_MS + MIN);
+    w.limits.left("lead", [PATH]);
+    assert.equal(w.held().by, "lead", JSON.stringify(props));
+    w.limits.run();
+    assert.equal(w.held().by, "chief", JSON.stringify(props));
+    if (props.assignee === undefined) assert.match(w.held().ask, /Nobody holds this project/);
+  }
+});
+
+test("a manager that leaves it too passes it on up, and the last one keeps it", () => {
+  const w = world();
+  w.ladder = ["checker", "lead", "chief"];
+  w.save();
+  w.tick(LIMIT_MS + MIN);
+  for (const [bot, next] of [["worker", "checker"], ["checker", "lead"], ["lead", "chief"], ["chief", "chief"]]) {
+    w.limits.left(bot, [PATH]);
+    assert.equal(w.held().by, next);
+    w.limits.left(next, [PATH]);
+    assert.equal(w.held().by, next, "not before it had its two hours");
+    w.tick(LIMIT_MS + MIN);
+  }
 });
 
 test("a manager who is offline too is passed over, and one who goes offline later passes it on up", () => {

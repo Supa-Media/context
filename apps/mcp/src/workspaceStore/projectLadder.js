@@ -8,6 +8,8 @@
  *      seat holds is its own `owner:` line's. The areas folder itself is the last one, so a project whose area is
  *      missing or misspelt still reaches it.
  *   3. **The org lead:** the seat that reports to nobody.
+ *   4. **Whoever stands in for the lead,** so one the lead's assistant can't take still has somewhere to go: the bot the
+ *      lead's card names for what goes unanswered (`dead_letter:`), then the bots in the seats that report to the lead.
  *
  * A person is never on it: a person's step is the bot acting for them in that area (its `delegate:`), else their
  * executive assistant (their card's `delegate:`). One whose assistant is Tex, or nobody, is passed over, and so is an
@@ -21,7 +23,7 @@ import { cardsIn } from "./asks/looks.js";
 import { handleSees, propsOf } from "./commentReach.js";
 import { seatsFromNotes } from "./orgChart.js";
 import { namesIn } from "./ownedProjects.js";
-import { delegateOfPrincipal, principalOf } from "./principals.js";
+import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { botNamed } from "./projectHandoff.js";
 
 const { mailJoinName } = areaBots;
@@ -57,9 +59,9 @@ export function leadSeat(seats) {
  * matter are read once, so one of these serves a whole list.
  *
  * @param {{seats: any[], areasRoot: string | null, areaProps: (folder: string) => any, botOf: (name: string) => string | null,
- *   assistantOf: (handle: string) => string | null, reads?: (bot: string, path: string) => boolean}} deps `areaProps`: an area folder's `about.md` front matter, or null
+ *   assistantOf: (handle: string) => string | null, standInOf?: (handle: string) => string | null, reads?: (bot: string, path: string) => boolean}} deps `areaProps`: an area folder's `about.md` front matter, or null
  */
-export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf, reads = () => true }) {
+export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf, standInOf = () => null, reads = () => true }) {
   const kept = new Map();
   const areaOf = (below) => {
     if (!kept.has(below)) kept.set(below, areaProps(below === "" ? areasRoot : `${areasRoot}/${below}`) ?? null);
@@ -96,6 +98,8 @@ export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf,
     const found = namesIn(props?.owner).map((name) => ofName(name, props.owner));
     if (text(areasRoot) !== "") found.push(...areasUp(props?.area, areasRoot).map(ofArea));
     found.push(ofSeat(lead));
+    if (lead?.handle) found.push(standInOf(lead.handle));
+    if (lead !== null) found.push(...seats.filter((seat) => seat.parent === lead.id && seat.kind === "bot").map((seat) => ofSeat(seat)));
     return [...new Set(found.filter((bot) => bot !== null && (path === null || reads(bot, path))))];
   };
 }
@@ -110,6 +114,7 @@ export function projectLadderHere(store) {
       areaProps: (folder) => propsOf(store.facts, `${folder}/about.md`),
       botOf: (name) => botNamed(name, { bots: store.areaRoutines?.bots }),
       assistantOf: (handle) => (cards === null ? null : delegateOfPrincipal(cards, handle)),
+      standInOf: (handle) => (cards === null ? null : deadLetterOwnerOf(cards, handle)),
       // Only a plain no counts: where this object can't tell, the project goes up rather than nowhere.
       reads: (bot, path) => {
         const person = principalOf(store.areaRoutines?.bots, bot);
