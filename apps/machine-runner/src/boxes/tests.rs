@@ -150,6 +150,7 @@ fn only_the_conversation_is_left_and_only_its_next_box_finds_it() {
     std::fs::create_dir(&outside).unwrap();
     std::fs::write(outside.join("kept"), "x").unwrap();
     mode(&outside, 0o711);
+    std::fs::remove_dir(home.join(".codex")).unwrap();
     std::os::unix::fs::symlink(&outside, home.join(".codex")).unwrap();
     std::os::unix::fs::symlink(&outside, home.join("work/link")).unwrap();
     first.keep("session-1");
@@ -216,6 +217,38 @@ fn a_conversation_is_forgotten_a_week_after_its_last_box() {
     assert!(home_of(&state, "s-1").is_none() && !homes.join("run_1").exists());
     assert!(home_of(&state, "s-2").is_some());
     assert!(!homes.join("run_3").exists());
+}
+
+// Seen on the first server: podman made it for an account that is only in the box, and half a gigabyte stayed.
+#[test]
+fn codexs_folder_is_the_runs_own_whatever_tool_it_starts_with() {
+    let (_d, state) = state();
+    for (run, tool) in [("run_1", "claude"), ("run_2", "codex")] {
+        let one = opened(&state, json!({ "runId": run, "tool": tool }));
+        assert!(one.folder.join("home/.codex").is_dir(), "{tool}");
+    }
+}
+
+#[test]
+fn what_only_podman_may_delete_is_deleted_by_podman() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let d = tempfile::tempdir().unwrap();
+    // Nothing in a folder nobody may write can be deleted, as nothing of another account's can.
+    let shut = d.path().join("shut");
+    let folder = shut.join("run_1");
+    std::fs::create_dir_all(folder.join("home")).unwrap();
+    mode(&shut, 0o500);
+    let podman = d.path().join("podman");
+    let does = "[ \"$1 $2 $3 $4\" = 'unshare rm -rf --' ] || exit 1\nchmod u+w \"$(dirname \"$5\")\" && rm -rf -- \"$5\"";
+    std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
+    mode(&podman, 0o755);
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
+    delete(&folder);
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+    assert!(!folder.exists());
 }
 
 // Seen on the first server: after a restart mid-run, all the run had written stayed for a week.

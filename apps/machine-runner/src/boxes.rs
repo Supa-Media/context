@@ -266,10 +266,9 @@ impl Boxed {
             make_private_dir(&folder.join(part)).map_err(io::Error::other)?;
         }
         make_private_dir(&folder.join("home/work")).map_err(io::Error::other)?;
-        if a.tool == Tool::Codex {
-            // Podman would make it to put the sign-in in, for the account that starts the box and not for the run.
-            make_private_dir(&folder.join("home/.codex")).map_err(io::Error::other)?;
-        }
+        // Where Codex's sign-in goes, which a run of Claude's can have too. Podman would make it for an account that
+        // is only in the box, and neither the run nor the clearing up afterwards could then change it.
+        make_private_dir(&folder.join("home/.codex")).map_err(io::Error::other)?;
         let run_dir = state.run_dir(&a.run_id);
         let environment = match &a.environment {
             Some(environment) => Some(environment::write(&run_dir, environment)?),
@@ -478,7 +477,17 @@ fn delete(folder: &Path) {
         .arg(folder)
         .stderr(Stdio::null())
         .status();
-    let _ = std::fs::remove_dir_all(folder);
+    if std::fs::remove_dir_all(folder).is_ok() {
+        return;
+    }
+    // What podman made there belongs to an account that is only in a box, and only podman may delete it.
+    let _ = std::process::Command::new(program())
+        .args(["unshare", "rm", "-rf", "--"])
+        .arg(folder)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// Deletes every conversation, when this computer leaves Context (`logins::sessions::forget`). `end_all` comes first: a
