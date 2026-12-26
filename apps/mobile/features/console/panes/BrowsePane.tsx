@@ -614,7 +614,7 @@ export function BrowsePane({
             view="inbox"
           />
         }
-        onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
+        onSwipeHome={data.visitor?.oneNote === true ? undefined : selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
       />
 
       {/*
