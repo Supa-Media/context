@@ -58,7 +58,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, raisedNow?: () => (noteId: string | undefined, holder: string) => {to: string, ask: string} | null, arm?: () => void,
  *   defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, ladder = () => [], seats = () => [], raisedNow = () => () => null, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const meta0 = all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
   // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch
@@ -317,7 +317,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
           isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
           raisedFor: (noteId, name) => raised(noteId, botMail(name) ?? mailJoinName(name)),
           isKnown: (name) => botMail(name) !== null,
-          ladder,
+          ladder: ladderNow(),
           openStep,
           roomFor: () => {
             const paths = listed.slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees);

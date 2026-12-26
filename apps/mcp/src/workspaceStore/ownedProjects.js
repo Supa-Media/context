@@ -18,12 +18,12 @@
  *   - **Never without a holder** (SUPA-473; Seyi, 2026-12-25: "every single project should have an assignee on the hook
  *     for moving it forward"). A project being worked on with no `assignee:` line is held by the first bot its
  *     `builder:` names, else the first its `owner:` names (`actingHolder`). One put off, or with no status, is not.
- *   - **Not for long without moving.** One that stood still goes to its holder's manager (`projectLimits.js`).
  *   - **With nobody to hold it, its lowest owner does** (Seyi, 2026-12-25: "if something doesnt have an assignee, we
  *     tell the owner to assign it based on the lifecycle steps, if it doesnt have an owner, it goes in the inbox of the
  *     area owner, if no area , to org owner"). Any other project that is neither finished nor put off, the backlog's
  *     included, is held by the first bot of its ladder (`projectLadder.js`), asked to assign it (`triageAsk`) and shown
  *     which bots have room (`projectRoom.js`).
+ *   - **Not for long without moving.** One that stood still goes up to its owner, its area's, or the org lead (`projectLimits.js`).
  *   - **What is asked.** The `ask:` line says what the holder is to do next; only the holder is shown it.
  *   - **Look again.** A backlog project whose page says `look_again: YYYY-MM-DD` is marked `later` until that day
  *     starts in Eastern Time, so the work list shows it without offering it for review (`orient/workList.js`). A
@@ -106,7 +106,7 @@ function lookAgainLater(props, now) {
  * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
  *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
  *   isKnown?: (name: string) => boolean, raisedFor?: (noteId: string | undefined, holder: string) => {to: string, ask: string} | null,
- *   ladder?: (props: any) => string[], openStep?: (path: string) => {name: string, owner: string} | null, roomFor?: () => any[],
+ *   ladder?: (props: any, path: string) => string[], openStep?: (path: string) => {name: string, owner: string} | null, roomFor?: () => any[],
  *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null}} deps
  * @param {string} bot the bot's mail name
  * @param {(path: string) => boolean} sees this reader's clearance
@@ -122,9 +122,9 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     const owns = namesIn(props.owner).some((name) => isBot(name, bot));
     const builds = namesIn(props.builder).some((name) => isBot(name, bot));
     const named = assigneeOf(props) ?? actingHolder(props, isKnown);
-    // One nobody moved is its holder's manager's until its note is saved (`projectLimits.js`).
+    // One nobody moved is held by the next one up until its note is saved (`projectLimits.js`).
     const raised = named === null ? null : raisedFor(row.noteId, named);
-    const triage = named === null && !isPutOff(props.status) ? ladder(props)[0] ?? null : null;
+    const triage = named === null && !isPutOff(props.status) ? ladder(props, row.path)[0] ?? null : null;
     const assignee = raised?.to ?? named ?? triage;
     const holds = assignee !== null && isBot(assignee, bot);
     if (!owns && !builds && !holds) continue;

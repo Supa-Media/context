@@ -88,7 +88,7 @@ test("the workspace's own list: the open lifecycle step is named, and room count
     rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, objects: { get: () => null },
     facts: { props: ({ paths }) => ({ props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props[path] }) })) }) },
     bots: () => ({ cardOf: byName, cardOfMail: byName }), inbox: () => null, sees: () => true, tell() {}, projectsRoot: () => "projects", areasRoot: () => "areas",
-    ladder: () => LADDER, seats: () => [{ id: "pos-1", title: "Engineer", kind: "bot", actor: "builder" }], now: () => T0,
+    ladderNow: () => () => LADDER, seats: () => [{ id: "pos-1", title: "Engineer", kind: "bot", actor: "builder" }], now: () => T0,
   });
   const [item] = watch.owned("lead", (path) => !path.includes("hidden"), T0);
   assert.equal(item.ask, triageAsk({ name: "Build it", owner: "Builder" }));
