@@ -375,6 +375,7 @@ test/machineService.test.mjs
 test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs
+test/machineRunShares.test.mjs
 test/machineApp.test.mjs
 test/machineWhen.test.mjs
 test/machineBots.test.mjs
