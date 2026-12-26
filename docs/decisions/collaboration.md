@@ -123,6 +123,13 @@ now one per tab, and a replay names the newest acknowledged revision
 fail if either is reversed. Deleted base text is judged per run as well, so
 letters of a title the writer replaced are not read as kept.
 
+A replacement is applied once. Its base and text are remembered in the same
+state write that applies it (the last 64 per document), so a resend whose first
+answer was lost returns the current note instead of merging again over whatever
+was edited since. `packages/collaboration/test/replay.mjs` fails if this is
+reversed. It does not help when what a peer added reads the same as the writer's
+own late typing: only the sender can say which it is (SUPA-415).
+
 ## Permission and identity boundaries
 
 Every server request rechecks access. A revision token or document ID is not

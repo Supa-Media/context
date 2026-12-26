@@ -140,7 +140,8 @@ The reasons a waiting bot's status can carry: `needsSecrets`, `botsNotAllowed`, 
 `not_ready`, `runnerTooOld`, `tool`, `noComputer` (none paired, or the card names one that is gone), `paused`,
 `harness` (not Claude Code or Codex), `environment` (the card's environment is missing or invalid), `vaultUnread`,
 `notTheirBot`, `cardPrivate` (the card is open to the workspace's owners alone, and a bot's run reads at a normal
-connection's scope, so it can't read its own card), `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
+connection's scope, so it can't read its own card; in its person's personal workspace it reads its own folder
+([bots-own-folder](../privacy-and-sharing/bots-own-folder.md))), `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
 
 ### Somebody else's bot is held to a folder of its own
 
@@ -217,7 +218,8 @@ What holds it:
 - **Only that computer's own owner may say so, in the app** (the Computers panel, "Kept just for bots?", asked once
   "Whose bots?" is "Only mine"). No bot, no Tex action, no pairing, and nothing a runner
   reports about itself. The workspace's owner can't either.
-- **Only for that owner's own bots, matched by user id.** `dedicated` stands only while `bots` is `mine` and no chat lets
+- **Only for that owner's own bots, matched by user id,** or for every bot of the workspace on a server that gives each run
+  its own box ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)). Anywhere else `dedicated` stands only while `bots` is `mine` and no chat lets
   anybody else in. Lending the computer turns it off, and it does not come on again by itself.
 - **It is decided for the computer that takes the run.** `admit` asks again as the run is assigned, so such a run, or its
   longer grant, goes to no other computer: a laptop refuses it with `needsSecrets`, and a run waiting for a server that is

@@ -275,6 +275,16 @@ describe("one question per computer", () => {
     expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: false } }]);
   });
 
+  test("a server that gives each run its own box can be kept for every bot here, and says what that means", async () => {
+    const { actions, acts } = fakes([machine({ bots: "workspace", canKeepAll: true })]);
+    await draw(actions, { startAt: { open: "m1" }, offerKept: true });
+    expect(text("computer-bots-line-m1")).toBe("Every bot in this workspace can run here.");
+    press("computer-kept-m1-yes");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: true } }]);
+    expect(text("computer-kept-line-m1")).toBe("Everyone's bots here can bring their own repositories and logins, and work for up to two hours. Keep nothing personal here.");
+  });
+
   test("whose bots is not asked about a computer that is not the reader's own", async () => {
     const { actions } = fakes([machine({ mine: false })]);
     await draw(actions, { startAt: { open: "m1" } });
@@ -416,7 +426,7 @@ describe("adding a computer", () => {
     await draw(actions);
     press("computers-add");
     expect(find("computers-add-mac")?.textContent).toContain("A Mac with the Context app");
-    expect(find("computers-add-mac")?.textContent).toContain("Nothing to install.");
+    expect(find("computers-add-mac")?.textContent).toContain("turn that off and run the command below instead");
     // Outside the Mac app there is no switch that could do anything.
     expect(find("computers-add-this-mac")).toBeNull();
     expect(find("computers-add-other")?.textContent).toContain("A server, or any other computer");
@@ -440,7 +450,8 @@ describe("adding a computer", () => {
     press("computers-add-this-mac");
     expect(setEnabled).toHaveBeenCalledWith(true);
     expect(find("computers-add-this-mac-line")).toBeNull();
-    expect(text("computers-add-mac-how")).toContain("Nothing to install.");
+    // The switch or the command, never both: the Mac would be listed twice.
+    expect(text("computers-add-mac-how")).toContain("turn this off and run the command below instead");
   });
 
   test("inside the Mac app, a switch that can't work says why beside it", async () => {

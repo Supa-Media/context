@@ -379,6 +379,8 @@ test/machineApp.test.mjs
 test/machineWhen.test.mjs
 test/machineBots.test.mjs
 test/botOnMachine.test.mjs
+test/botOwnFolder.test.mjs
+test/botOwnFolderRoutes.test.mjs
 test/botOnMachineLost.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
@@ -850,10 +852,12 @@ test/botSpend.test.mjs
 test/botHelperGrant.test.mjs
 test/botRunOrder.test.mjs
 test/loginRuns.test.mjs
+test/serverForAll.test.mjs
 test/boxEnvironment.test.mjs
 test/loginOut.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
 test/loginCodex.test.mjs
 test/loginGithub.test.mjs
+test/settledReplies.test.mjs
 test/searchSplitFoundation.test.mjs

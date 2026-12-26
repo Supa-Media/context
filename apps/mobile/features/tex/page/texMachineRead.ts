@@ -152,6 +152,7 @@ export function readMachine(v: unknown): Machine | null {
   };
   if (r.mine === false) machine.mine = false;
   if (r.dedicated === true) machine.dedicated = true;
+  if (r.canKeepAll === true) machine.canKeepAll = true;
   if (r.paused === "limit" || r.paused === "plan") machine.paused = r.paused;
   for (const key of ["since", "connectedAt", "lastEndedAt", "raisedMin"] as const) {
     const n = num(r[key]);

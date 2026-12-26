@@ -98,10 +98,14 @@ export const approvedOn = (at: number, zone?: string): string => {
 };
 
 /** What the approval lets the bot do there. */
-export const loginsLets = (bot: string, environment: string | null): string =>
-  environment === null
-    ? `Lets ${bot} run on your computer with its card as it is now.`
-    : `Lets ${bot} run on your computer with its card and the ${titleOf(environment)} environment as they are now, setup script included.`;
+export const loginsLets = (bot: string, environment: string | null, theirServer = false): string => {
+  const where = theirServer ? "the server its card names" : "your computer";
+  const lets =
+    environment === null
+      ? `Lets ${bot} run on ${where} with its card as it is now.`
+      : `Lets ${bot} run on ${where} with its card and the ${titleOf(environment)} environment as they are now, setup script included.`;
+  return theirServer ? `${lets} That server is somebody else's. Whoever runs it could read what ${bot} writes there and its conversation, kept for up to a week, and use its logins while it works.` : lets;
+};
 
 const onGithub = (host: string) => /(^|\.)github\.com$/.test(host);
 
@@ -183,7 +187,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
     <View style={styles.box} testID="bot-run-logins">
       {status === null || status === undefined || control.problem !== null ? null : (
         <>
-          <RowText style={styles.words} testID="bot-run-logins-lets">{loginsLets(name, status.environment)}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-lets">{loginsLets(name, status.environment, status.theirServer)}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-given">{loginsGiven(status)}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-github">{loginsGithub(status)}</RowText>
           {!githubGiven(status) ? null : (

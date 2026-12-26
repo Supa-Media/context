@@ -17,7 +17,7 @@
  * index said of it. Changed rules, or too many changes, are not answered from here at all.
  */
 
-import { readsAsGuest, SEALED } from "../privacy/engine.js";
+import { ownFoldersOf, readsAsGuest, SEALED } from "../privacy/engine.js";
 import { compareKeys } from "../tree/served.js";
 import { isArchived } from "../search/priors.js";
 import { matchingLines, matchingLinesOfBytes } from "../search/grep.js";
@@ -106,7 +106,7 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
     const own = judge.parsed === parsedRules(held);
     const named = own ? namesIn(judge.parsed) : null;
     // Every member holds their own handle, whether or not anything is shared with it: what counts is a name in the rules.
-    const teamAlone = own && scope !== "private" && ![...names].some((name) => named.has(name));
+    const teamAlone = own && scope !== "private" && ![...names].some((name) => named.has(name)) && ownFoldersOf(names).length === 0;
     const tables = (teamAlone ? [0] : [0, 1]).map((tbl) => tbl + (archive ? 2 : 0));
     /** Whether this reader sees every note of a table, so counting its notes tells them nothing new. */
     const seesAll = (tbl) => own && (scope === "private" ? tbl % 2 === 0 || !named.has(SEALED) : tbl % 2 === 0 && !readsAsGuest(names));

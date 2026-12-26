@@ -109,6 +109,9 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
     const priority = said(props.priority);
     const status = said(props.status);
     const item = { path: row.path, status, priority: priority === "" ? null : priority, role, due, step };
+    // Since when it has stood as it is: how long a project waiting on somebody has waited (`workWake.js`, SUPA-459).
+    const since = updatedAt(row, props);
+    if (since > 0) item.since = since;
     if (lookAgainLater(props, now)) item.later = true;
     if (assignee !== null) Object.assign(item, { assignee: shortWords(assignee, 80), holds });
     if (assignee !== null && !holds) {
