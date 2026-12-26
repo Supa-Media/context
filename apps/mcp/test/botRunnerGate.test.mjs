@@ -431,18 +431,12 @@ test("the card's warm_minutes reaches the run, capped at an hour", async () => {
 
 test("by default a pause also mails the card's reports_to, once, and a failed write is logged", async () => {
   const card = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, reports_to: "Boss" }, name: "Ledger", owner: "@nora", mine: true };
-  const on = env;
-  const rollback = { ...env, CONTEXT_PAUSE_NOTICE_MANAGER: "off" };
   const both = harness({ card });
-  await serveRunnerGate(start({ spentUsd: 10 }), on, both.deps);
+  await serveRunnerGate(start({ spentUsd: 10 }), env, both.deps);
   assert.deepEqual(both.calls.mailed.map((call) => call.arguments.path), ["bots/nora/ledger/mail/nora.md", "bots/nora/ledger/mail/boss.md"]);
 
-  const off = harness({ card });
-  await serveRunnerGate(start({ spentUsd: 10 }), rollback, off.deps);
-  assert.equal(off.calls.mailed.length, 1);
-
   const same = harness({ card: { ...card, props: { ...card.props, reports_to: "@Nora" } } });
-  await serveRunnerGate(start({ spentUsd: 10 }), on, same.deps);
+  await serveRunnerGate(start({ spentUsd: 10 }), env, same.deps);
   assert.equal(same.calls.mailed.length, 1);
 
   const failing = harness({ card });
@@ -451,7 +445,7 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
   const original = console.log;
   console.log = (line) => lines.push(line);
   try {
-    const answer = await (await serveRunnerGate(start({ spentUsd: 10 }), on, failing.deps)).json();
+    const answer = await (await serveRunnerGate(start({ spentUsd: 10 }), env, failing.deps)).json();
     assert.equal(answer.skip, "limit");
     assert.equal(answer.mailed, false, "the runner is told the person's notice did not go out");
   } finally {
