@@ -55,11 +55,15 @@ const lentTo = (machine, ownerId) => machine.mailOnly !== true && (machine.bots 
 /**
  * The model a start here runs on: the card's `model:`, or null for the tool's own. A coordinator's turn and a light helper
  * run on the card's small one where `model_small:` names it, as in the cloud (docs/decisions/app-and-console/helper-models.md).
+ * `person` is Tex's word that this start answers a person: where the card names `model_people:`, it runs on that one.
  */
-function modelHere(props, settings, quick) {
+function modelHere(props, settings, { quick, person }) {
   const main = typeof props.model === "string" && props.model.trim().toLowerCase() === settings.model ? settings.model : null;
-  if (main === null || !quick || props.coordinator !== "on" || typeof props.model_small !== "string") return main;
+  if (main === null || props.coordinator !== "on") return main;
   const provider = settings.harness === "codex" ? "openai" : providerOf(settings.billing);
+  const forPeople = person ? modelClasses.peopleModelOf(props, { harness: settings.harness, provider, modelOf }) : null;
+  if (forPeople !== null) return forPeople;
+  if (!quick || typeof props.model_small !== "string") return main;
   return modelClasses.modelClassesOf(props, { harness: settings.harness, model: main, provider, modelOf }).small;
 }
 
@@ -163,7 +167,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     const found = await call(env, workspaceId, "ws.machine.get", { id }).catch(() => null);
     return found?.ok === true && dedicatedTo(found.machine, bot.ownerId) ? { deadline: partDeadline(body.deadline, now(), KEPT_PART_MS), fields: { dedicated: true } } : null;
   };
-  const model = modelHere(card.props, settings, turn || body.weight === "light");
+  const model = modelHere(card.props, settings, { quick: turn || body.weight === "light", person: body.person === true });
   const github = logins?.hosts.includes("github.com") ? githubWords(environment.repos, logins, gitIdentityOf(env, card.name)) : "";
   const background = helperBackground({ bot: name, name: card.name, path: card.path });
   const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? `${background}${github}\n\n${body.brief}` : body.brief;
