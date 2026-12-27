@@ -63,6 +63,30 @@ export function useFlagWhereConnected(flagId: string): boolean {
   return isFlagId(flagId) && flags.includes(flagId);
 }
 
+/**
+ * `useFlagWhereConnected` for a caller that must tell "off" from "not answered":
+ * undefined until the first answer, however long that takes.
+ */
+export function useFlagAnswer(flagId: string): boolean | undefined {
+  const client = useConvex() as ConvexReactClient | undefined;
+  const [flags, setFlags] = useState<readonly string[]>();
+  useEffect(() => {
+    if (typeof client?.watchQuery !== "function") return;
+    const watch = client.watchQuery(api.functions.featureFlags.myFlags, {});
+    const read = () => {
+      try {
+        setFlags(watch.localQueryResult());
+      } catch {
+        setFlags(undefined);
+      }
+    };
+    read();
+    return watch.onUpdate(read);
+  }, [client]);
+  if (flags === undefined) return undefined;
+  return isFlagId(flagId) && flags.includes(flagId);
+}
+
 /** How long an answer is waited for before the flag counts as off: long enough for a slow start, short enough offline. */
 export const FLAG_WAIT_MS = 4_000;
 

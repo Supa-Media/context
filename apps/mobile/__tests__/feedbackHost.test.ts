@@ -17,7 +17,15 @@ const mockDrain = jest.fn();
 let mockReachability = "online";
 let mockCanReport = true;
 
-jest.mock("../features/feedback/queue", () => ({ drainQueue: () => mockDrain(), setKeepOtherReports: () => {} }));
+let mockFlag: boolean | undefined;
+const mockSetKeep = jest.fn();
+const mockRecall = jest.fn(async () => {});
+jest.mock("../features/flags/useFlag", () => ({ useFlagAnswer: () => mockFlag }));
+jest.mock("../features/feedback/queue", () => ({
+  drainQueue: () => mockDrain(),
+  setKeepOtherReports: (on: boolean) => mockSetKeep(on),
+  recallKeepOtherReports: () => mockRecall(),
+}));
 jest.mock("../features/feedback/transport", () => ({
   useCanSendFeedback: () => mockCanReport,
   useFeedbackTransport: () => {},
@@ -40,6 +48,9 @@ const draw = () => act(() => root.render(createElement(FeedbackHost)));
 beforeEach(() => {
   jest.useFakeTimers();
   mockDrain.mockClear();
+  mockSetKeep.mockClear();
+  mockRecall.mockClear();
+  mockFlag = undefined;
   mockReachability = "online";
   mockCanReport = true;
   root = createRoot(document.createElement("div"));
@@ -80,5 +91,16 @@ describe("trying a waiting report again", () => {
     jest.advanceTimersByTime(RETRY_EVERY_MS * 3);
     expect(mockDrain).toHaveBeenCalledTimes(1);
     root = createRoot(document.createElement("div"));
+  });
+});
+
+describe("telling the queue what a sign-out keeps", () => {
+  test("nothing until the flag answers, only the last answer recalled; then the answer", () => {
+    draw();
+    expect(mockRecall).toHaveBeenCalledTimes(1);
+    expect(mockSetKeep).not.toHaveBeenCalled();
+    mockFlag = true;
+    draw();
+    expect(mockSetKeep).toHaveBeenLastCalledWith(true);
   });
 });

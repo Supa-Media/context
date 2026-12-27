@@ -2,7 +2,19 @@ import { homeOf } from "../offline/account";
 import { openStore } from "../offline/store";
 import { currentEpoch } from "../offline/epoch";
 import { base64ToBytes, reportCode, type FeedbackDraft } from "./model";
-import { FIRST_SESSION, endQueueSession, endedAt, endingsHere, queueSession } from "./queueSession";
+import {
+  FIRST_SESSION,
+  QUEUE_KEY,
+  endQueueSession,
+  endingsHere,
+  inSignIn,
+  parseQueue,
+  prune,
+  queueSession,
+  readQueue,
+  stillHeld,
+  writeReports,
+} from "./queueSession";
 import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transport";
 
 /**
@@ -22,17 +34,16 @@ import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transpor
  * with the sign-in it was queued under, and nothing here sends, counts or
  * writes back a report whose sign-in has ended: see `queueSession.ts`.
  *
- * With `feedback.keep-others-on-sign-out` on, signing out deletes only the
- * signed-out account's reports. The rest are marked `kept`, which outlives the
- * sign-in: each waits for its own account, and one naming none is never sent.
- * When the app cannot tell who is signing out, everything is deleted.
+* With `feedback.keep-others-on-sign-out` on, signing out deletes only the
+ * signed-out account's reports. The rest outlive the sign-in: each waits for
+ * its own account, and one naming none is never sent. When the app cannot tell
+ * who is signing out, everything is deleted.
  *
- * The browser's tabs take turns at editing the queue (`withTabs`), so one
- * cannot drop what another has just saved. A sign-out takes its turn only with
- * the flag on, where it has others' reports to keep; off, it waits for nobody.
+ * The browser's tabs take turns at editing the queue (`withTabs`), so one is
+ * less likely to drop what another has just saved. A sign-out takes its turn
+ * only with the flag on, where it has others' reports to keep.
  */
 
-const QUEUE_KEY = "context.feedback.queue.v1";
 /** The old per-device count, before the server kept the limit. Removed on sight. */
 const LEGACY_SENT_KEY = "context.feedback.sent.v1";
 
@@ -79,7 +90,7 @@ function announce(clientReportId: string, outcome: Settled): void {
 }
 
 /** A report as the store holds it, with the sign-in it was queued under. */
-type QueuedReport = FeedbackDraft & { session?: string; kept?: true };
+type QueuedReport = FeedbackDraft & { session?: string };
 
 const QUEUE_LOCK = "context.feedback.queue";
 /** Under the two seconds signing out is given, so a tab that never lets go cannot use them up. */
@@ -89,24 +100,35 @@ type Locks = {
   request<R>(name: string, options: { signal: AbortSignal }, run: () => Promise<R>): Promise<R>;
 };
 
-let keepOthers = false;
+/** The flag's last answer on this device, for a start where none has arrived. */
+const KEEP_KEY = `${QUEUE_KEY}.keep-others`;
+
+/** Null until told or recalled, which reads as off. */
+let keepOthers: boolean | null = null;
 /** Whose reports the last sign-out deleted, null for everyone's: what `finishing` repeats. */
 let deleted: string | null = null;
 
 /** The flag, handed in by the host: this module is also used where no hook runs. */
 export function setKeepOtherReports(on: boolean): void {
   keepOthers = on;
+  const store = openStore();
+  void (on ? store.set(KEEP_KEY, "1") : store.remove(KEEP_KEY)).catch(() => {});
+}
+
+/** Before the flag has answered, offline say: go by what it last said here. */
+export async function recallKeepOtherReports(): Promise<void> {
+  const last = await openStore().get(KEEP_KEY);
+  keepOthers ??= last === "1";
 }
 
 /**
  * Run `run` while no other tab is editing the queue, where the browser can say
- * so. `alone` is false where it cannot (the apps, an old browser, a tab that
- * never let go), and then the caller does what it did without the lock. The
- * place in line is taken before this returns.
+ * so. Where it cannot (the apps, an old browser, a tab that never let go) it
+ * runs anyway. The place in line is taken before this returns.
  */
-function withTabs<T>(run: (alone: boolean) => Promise<T>): Promise<T> {
+function withTabs<T>(run: () => Promise<T>): Promise<T> {
   const locks = (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks;
-  if (locks === undefined) return run(false);
+  if (locks === undefined) return run();
   let granted = false;
   const waiting = new AbortController();
   const timer = setTimeout(() => waiting.abort(), LOCK_WAIT_MS);
@@ -114,65 +136,18 @@ function withTabs<T>(run: (alone: boolean) => Promise<T>): Promise<T> {
     .request(QUEUE_LOCK, { signal: waiting.signal }, () => {
       granted = true;
       clearTimeout(timer);
-      return run(true);
+      return run();
     })
     .catch((error: unknown) => {
       clearTimeout(timer);
       if (granted) throw error;
-      return run(false);
+      return run();
     });
 }
 
-/** A report saved by an earlier build names its writer as `writerId` only: that is its account too. */
-function parseQueue(raw: string | null): QueuedReport[] {
-  const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-  if (!Array.isArray(parsed)) return [];
-  return (parsed as QueuedReport[]).map((item) =>
-    item.account === undefined && item.writerId !== undefined ? { ...item, account: item.writerId } : item,
-  );
-}
-
-async function readQueue(): Promise<QueuedReport[]> {
-  try {
-    return parseQueue(await openStore().get(QUEUE_KEY));
-  } catch {
-    return [];
-  }
-}
-
-function belongsTo(item: QueuedReport, session: string): boolean {
-  return item.kept === true || (item.session ?? FIRST_SESSION) === session;
-}
-
-/**
- * What stays in the store: this sign-in's reports, each with its mark. One
- * marked with an ended sign-in was deleted by signing out, so it goes. One
- * with no mark after a sign-out was written by a tab still running an older
- * version; nobody deleted it, so it is left as it is and never sent.
- */
-function keepable(queue: QueuedReport[], session: string): QueuedReport[] {
-  return queue
-    .filter((item) => item.kept === true || item.session === undefined || item.session === session)
-    .map((item) => (belongsTo(item, session) ? { ...item, session } : item));
-}
-
-async function writeQueue(queue: QueuedReport[], session: string): Promise<void> {
-  const store = openStore();
-  if (queue.length === 0) {
-    await store.remove(QUEUE_KEY);
-  } else {
-    try {
-      await store.set(QUEUE_KEY, JSON.stringify(queue));
-    } catch {
-      // Usually the storage quota, and the screenshot is what fills it. Keep
-      // every message; drop the pictures rather than the reports.
-      await store.set(
-        QUEUE_KEY,
-        JSON.stringify(queue.map(({ screenshot: _dropped, ...rest }) => rest)),
-      );
-    }
-  }
-  tell(queue.filter((item) => belongsTo(item, session)).length);
+async function writeQueue(queue: QueuedReport[], mark: string): Promise<void> {
+  await writeReports(queue);
+  tell(queue.filter((item) => inSignIn(item, mark)).length);
 }
 
 function tell(count: number): void {
@@ -180,16 +155,15 @@ function tell(count: number): void {
 }
 
 /**
- * The only way an edit is written (a sign-out has its own): read the queue,
- * edit it, and write it back if the sign-in it was read under has not ended.
- * The store has no lock, so the sign-in is asked for again after the write,
- * and anything written back over a sign-out is taken out again. With others'
- * reports kept, the tabs taking turns and the sign-out still in line, that is
- * left to it: it knows whose reports to keep. Within this tab the edits take turns, so two at once cannot
- * each write back a queue without the other's.
+ * The only way an edit is written: read the queue, edit it, and write it back
+ * if the sign-in it was read under has not ended. The store has no lock, so the
+ * sign-in is asked for again after the write, and anything written back over a
+ * sign-out is taken out again, whether or not the tab that signed out is still
+ * there. Within this tab the edits take turns, so two at once cannot each write
+ * back a queue without the other's.
  */
 function change(under: string, edit: (queue: QueuedReport[]) => QueuedReport[]): Promise<void> {
-  const mine = turn.then(() => withTabs((alone) => changeNow(under, edit, alone)));
+  const mine = turn.then(() => withTabs(() => changeNow(under, edit)));
   turn = mine.catch(() => {});
   return mine;
 }
@@ -199,16 +173,13 @@ let turn: Promise<void> = Promise.resolve();
 async function changeNow(
   under: string,
   edit: (queue: QueuedReport[]) => QueuedReport[],
-  alone: boolean,
 ): Promise<void> {
-  const before = await readQueue();
+  const held = (await stillHeld(await readQueue<QueuedReport>(), under)).map((item) =>
+    item.session === undefined && under === FIRST_SESSION ? { ...item, session: under } : item,
+  );
   if ((await queueSession()) !== under) return;
-  await writeQueue(edit(keepable(before, under)), under);
-  const after = await queueSession();
-  // Left to the sign-out only while it is surely still in line. A later one may
-  // have given up and cleared already, and this write would have undone that.
-  const inLine = keepOthers && alone && Date.now() - endedAt(after) < LOCK_WAIT_MS / 2;
-  if (after !== under && !inLine) await writeQueue(keepable(await readQueue(), after), after);
+  await writeQueue(edit(held), under);
+  if ((await queueSession()) !== under) await prune();
 }
 
 export async function enqueue(draft: FeedbackDraft): Promise<void> {
@@ -229,10 +200,26 @@ export async function discard(clientReportId: string): Promise<void> {
   );
 }
 
-/** Two accounts were joined into one: what was waiting for the first now waits for the second. */
+/** Take off the device what a sign-out deleted, in turn with the other writers. */
+export function pruneSignedOutReports(): Promise<void> {
+  const mine = turn.then(() => withTabs(() => prune({ atStart: true })));
+  turn = mine.catch(() => {});
+  return mine;
+}
+
+/**
+ * Two accounts were joined into one: what was waiting for the first now waits
+ * for the second. It takes the current mark, so that a sign-out the second
+ * account made before the join does not read as having deleted it.
+ */
 export async function moveQueuedReports(from: string, to: string): Promise<void> {
-  await change(await queueSession(), (queue) =>
-    queue.map((item) => (item.account === from ? { ...item, account: to } : item)),
+  const session = await queueSession();
+  await change(session, (queue) =>
+    queue.map((item) =>
+      item.account === from
+        ? { ...item, account: to, session: item.session === undefined ? undefined : session }
+        : item,
+    ),
   );
 }
 
@@ -240,8 +227,8 @@ export async function moveQueuedReports(from: string, to: string): Promise<void>
 export async function queuedCount(): Promise<number> {
   const session = await queueSession();
   const only = keepOthers ? feedbackAccount() : null;
-  return (await readQueue()).filter(
-    (item) => belongsTo(item, session) && (only === null || item.account === only),
+  return (await stillHeld(await readQueue<QueuedReport>(), session)).filter(
+    (item) => inSignIn(item, session) && (only === null || item.account === only),
   ).length;
 }
 
@@ -264,50 +251,26 @@ export async function forgetQueue({ finishing = false }: { finishing?: boolean }
   // time it is finishing nobody is named, so it repeats what it decided.
   const only = finishing ? deleted : keepOthers ? feedbackAccount() : null;
   deleted = only;
-  const ended = endQueueSession();
-  const underWay = turn;
+  const ended = endQueueSession(only);
   // An edit the store never answered must not hold up later ones.
   turn = Promise.resolve();
   tell(0);
-  const clear = (alone: boolean) =>
-    only === null ? openStore().remove(QUEUE_KEY) : deleteOnly(only, alone ? null : underWay);
-  // With nothing of anyone's to keep there is nothing to wait for: another
-  // tab's write that lands after this is taken out again by that tab.
-  await Promise.allSettled([ended, keepOthers || only !== null ? withTabs(clear) : clear(false)]);
+  await Promise.allSettled(
+    only === null
+      ? // With nothing of anyone's to keep there is nothing to wait for: another
+        // tab's write that lands after this is taken out again by that tab.
+        [ended, keepOthers === true ? withTabs(() => openStore().remove(QUEUE_KEY)) : openStore().remove(QUEUE_KEY)]
+      : // At once, so that a tab closed now has already deleted; and again in turn,
+        // for what another tab was writing. The mark goes first either way.
+        [ended.catch(() => {}).then(() => prune()), withTabs(() => prune())],
+  );
   if (only !== null) {
     // Not `readQueue`: a store that cannot say must reject, never read as cleared.
-    const raw = await openStore().get(QUEUE_KEY);
-    const stayed = parseQueue(raw);
+    const stayed = parseQueue<QueuedReport>(await openStore().get(QUEUE_KEY));
     return { left: stayed.some((item) => item.account === only) ? 1 : 0 };
   }
   const keys = await openStore().keys();
   return { left: keys.filter((key) => key === QUEUE_KEY).length };
-}
-
-/**
- * Delete `account`'s reports and mark the rest `kept`. With the tabs taking
- * turns, no edit is under way (`underWay` null). Without that, the queue is
- * read at once, because an edit still under way drops every report of the
- * sign-in that just ended when it finishes; what is written after it puts the
- * others back. If they cannot be written even without pictures, everything goes: deleting
- * is what was asked for.
- */
-async function deleteOnly(account: string, underWay: Promise<void> | null): Promise<void> {
-  const store = openStore();
-  const reading = readQueue();
-  await underWay;
-  const others = (await reading)
-    .filter((item) => item.account !== account)
-    .map((item): QueuedReport => ({ ...item, kept: true }));
-  if (others.length === 0) return store.remove(QUEUE_KEY);
-  try {
-    await store.set(QUEUE_KEY, JSON.stringify(others));
-  } catch {
-    // Usually the storage quota, as in `writeQueue`.
-    await store
-      .set(QUEUE_KEY, JSON.stringify(others.map(({ screenshot: _dropped, ...rest }) => rest)))
-      .catch(() => store.remove(QUEUE_KEY));
-  }
 }
 
 function deliver(draft: FeedbackDraft): Promise<SendResult> {
@@ -339,8 +302,8 @@ async function holdUntil(draft: FeedbackDraft, notBefore: number, session: strin
  * Reports from before account tracking remain eligible until a sign-out keeps
  * them; new ones need a known account.
  */
-function canGoNow(draft: QueuedReport): boolean {
-  if (draft.account === undefined) return draft.kept !== true;
+function canGoNow(draft: QueuedReport, session: string): boolean {
+  if (draft.account === undefined) return (draft.session ?? session) === session;
   return draft.account === feedbackAccount();
 }
 
@@ -363,7 +326,7 @@ export async function submit(
     await keepKnown(draft, await session);
     return { kind: "offline" };
   }
-  const result: SendResult = draft.account !== undefined && canGoNow(draft)
+  const result: SendResult = draft.account !== undefined && draft.account === feedbackAccount()
     ? await deliver(draft) : { kind: "failed" };
   switch (result.kind) {
     case "sent":
@@ -433,21 +396,20 @@ async function sendWaiting(now: number): Promise<Stopped> {
     // The two counters last: they change at once, and the store took a moment.
     return current !== session || epoch !== currentEpoch() || endings !== endingsHere();
   };
-  const waiting = await readQueue();
-  if (waiting.some((item) => item.session !== undefined && item.session !== session)) {
-    await change(session, (queue) => queue);
-  }
-  for (const item of waiting) {
-    if (!belongsTo(item, session)) continue;
+  const waiting = await readQueue<QueuedReport>();
+  const held = await stillHeld(waiting, session);
+  if (held.length !== waiting.length) await change(session, (queue) => queue);
+  for (const item of held) {
+    if (!inSignIn(item, session)) continue;
     if (item.notBefore !== undefined && item.notBefore > now) continue;
     if (await over()) return "ended";
     // Finish any deletion already requested before reading the next report.
     await turn;
-    const latest = (await readQueue()).find((candidate) => candidate.clientReportId === item.clientReportId && belongsTo(candidate, session));
+    const latest = (await stillHeld(await readQueue<QueuedReport>(), session)).find((candidate) => candidate.clientReportId === item.clientReportId && inSignIn(candidate, session));
     if (!latest) continue;
     if (await over()) return "ended";
     // Looked at with nothing to wait for before the send: a switch during the check above counts.
-    if (!canGoNow(latest)) continue;
+    if (!canGoNow(latest, session)) continue;
     const result = await deliver(latest);
     if (result.kind === "failed") { if (await over()) return "ended"; continue; }
     if (result.kind === "limited") {
