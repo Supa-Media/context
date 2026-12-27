@@ -143,7 +143,7 @@ function historyIn(dir, url, commits) {
   };
   /**
    * Whether `head` is `onto` with the commit `undone` taken back out. A list merged by union is judged by its lines, in
-   * any order: git may keep a line of `undone`'s when another was added beside it, and `head` may leave that one out.
+   * any order: git may keep lines of `undone`'s when another was added beside them, and `head` may leave all those out.
    */
   const undoes = (undone, onto, head) => {
     const { tree, conflicts } = merge(`${undone}^`, onto, onto, `--merge-base=${undone}`);
@@ -152,10 +152,9 @@ function historyIn(dir, url, commits) {
       const files = [tree, head, onto, `${undone}^`, undone].map((at) => linesIn(at, path));
       if (files.includes(null) || files[1].mode !== files[0].mode) return false;
       const [merged, its, now, before, after] = files.map(({ count }) => count);
-      return files.flatMap(({ lines }) => lines).every((line) => {
-        const undoing = Math.max(0, now(line) - after(line) + before(line));
-        return its(line) === merged(line) || its(line) === undoing;
-      });
+      const undoing = (line) => Math.max(0, now(line) - after(line) + before(line));
+      const all = files.flatMap(({ lines }) => lines);
+      return [merged, undoing].some((right) => all.every((line) => its(line) === right(line)));
     });
   };
   /** Whether `commit` is in the history of `onto`. */

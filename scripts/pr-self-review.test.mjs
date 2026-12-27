@@ -302,6 +302,8 @@ test("an exact revert may also drop its own line that a union merge left behind,
     // One that #5 took out comes back, on either side of a line added since.
     ["abx", "ab", "abz", ["abzx", "abxz"], ["abx"]],
     ["abo", "abn", "abnz", ["abnzo", "abzo"], ["abz"]],
+    // All of its lines or none.
+    ["ab", "abno", "abnoz", ["abz"], ["abnz", "aboz"]],
   ];
   for (const [before, after, now, right, wrong] of rows) {
     const one = repo();
