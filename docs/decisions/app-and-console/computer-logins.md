@@ -144,7 +144,8 @@ there (`BOT_GITHUB_ON`) and never given its key.
   a megabyte on a developer's machine, so a clone of a gigabyte or more should be tried before it is relied on.
 
 **Nothing that passes is kept.** No address, header, body or answer is written or logged: only ids, which kind of login, how it
-ended and the website's status. The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
+ended, the website's status and, for a model's answer, the model's name from our own list and its token counts
+([bot-run-usage](./bot-run-usage.md)). The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
 a header with "token" in its name, which Cloudflare leaves out of its logs.
 
 ## What it does not do

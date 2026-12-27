@@ -22,5 +22,28 @@ the kept days are left as they were.
 - **What it can't count:** a run whose container is gone before its result is read has no tokens to log, and is not
   charged either. The dollars are the ledger's estimate, which prices every cache write at 1.25 times input.
 
-Tests: `infra/bot-runner/test/usage.test.mjs`, `apps/mcp/test/botEnvironment.test.mjs`,
+## Bots on the rented server (2026-12-27)
+
+The first version covered Cloudflare's runs only, and most bots moved to the server a day later, so their tokens were
+read for the daily limit and thrown away. Seyi: "WHY ISNT IT LOGGED ON THE RENTED SERVER??"
+
+A model's answer that passes through `/machines/out` now logs a `login_out` line in `context-mcp` with `outcome:
+"counted"`: the bot, `kind` (a sign-in: `claude` is Claude Code, `codex` is Codex; an API key: `claude_key`, `openai_key`), the run, the model, and the same `fresh`,
+`cacheWrite`, `cacheRead` and `output` as `run_end` (`apps/mcp/src/http/planUsage.js` `tokenSplit`). One line an answer,
+so any hour can be added up. The model's name is held to our list here too.
+
+- **OpenAI's input count includes what it read from cache.** The log takes it out. The daily limit's dollars still price
+  all of it as new input: correcting that moves when a bot stops, which is the owner's to decide.
+- **Not counted:** an answer that was refused, one cut before it named its model and its usage, or a whole answer too long
+  to read (1 MB): these have only their usual `login_out` line. One that named its model with no usage we can read, such as
+  OpenAI's older Chat Completions, is logged as `outcome: "uncounted"` with no numbers. A Claude answer cut midway has what
+  was said by then.
+- **Not the same as Cloudflare's yet:** OpenAI's cache writes, where it reports them, are in `fresh`. The line has no
+  account, so two sign-ins of one kind can't be told apart, and these counts are not in `bot_run status`'s kept days.
+
+Tests: `apps/mcp/test/loginOut.test.mjs`, `apps/mcp/test/loginCodex.test.mjs` and `apps/mcp/test/botSpend.test.mjs`.
+
+## Tests of Cloudflare's runs
+
+`infra/bot-runner/test/usage.test.mjs`, `apps/mcp/test/botEnvironment.test.mjs`,
 `apps/mcp/test/botEnvironmentMultiAccount.test.mjs` and `apps/mcp/test/botRunMcp.test.mjs`.
