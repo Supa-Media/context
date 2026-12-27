@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { MailApp } from "../console/agentMail/MailApp";
-import { ANSWER_THREADS } from "../console/agentMail/fake/answers";
+import { ANSWER_THREADS, FINISHED_PROJECTS } from "../console/agentMail/fake/answers";
 import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { FILED, peopleMail } from "../console/agentMail/fake/pinned";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
@@ -156,7 +156,7 @@ function InNotes() {
 /** The made-up mail, or a list with nothing in it, still loading, not loaded or being read again. */
 function mailIn(state: string | undefined): FakeMail {
   if (state === undefined) return fakeMail();
-  if (state === "answers") return fakeMail({ threads: ANSWER_THREADS, closed: [] });
+  if (state === "answers") return fakeMail({ threads: ANSWER_THREADS, pages: FINISHED_PROJECTS, closed: [] });
   // A bot not written to yet is somebody there; with nobody at all, the first-time screen takes the list's place.
   const mail = fakeMail({ threads: [], bosses: ["marlow"] });
   if (state === "again") {

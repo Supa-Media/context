@@ -1,6 +1,7 @@
-/** Made-up mail the reader asked for and has back: one done, one that can't be, one not answered yet, and one they owe. */
+/** Made-up mail the reader asked for and has back: one done, one that can't be, one not answered yet, one they owe, and a finished project. */
 
 import { at, thread, type FakeThread } from "./mail";
+import type { AskRow } from "../data/types";
 import { ME } from "./people";
 
 export const ANSWER_THREADS: FakeThread[] = [
@@ -18,4 +19,9 @@ export const ANSWER_THREADS: FakeThread[] = [
   thread("tansy", ME, "Who has the spare key?", [
     [ME, at(13, 20), "Who has the spare key to the boathouse?", { kind: "ask" }],
   ], { waiting_on: "tansy" }),
+];
+
+/** A project the reader asked for, which whoever had it marked done: it waits in Needs you to be accepted. */
+export const FINISHED_PROJECTS: AskRow[] = [
+  { ask: "ob-finished", thread: null, chat: null, title: null, with: [], note: "projects/harbor-signs/about.md", by: "finished", topic: "New signs for the harbor walk", excerpt: "marked it done", from: "marlow", waiting_on: ME, answer: "done", since: at(12, 30), due_at: null, overdue: false, approval: false, source: "comment" },
 ];

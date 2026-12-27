@@ -14,6 +14,7 @@
  */
 
 import { hasLeft } from "./asks/list.js";
+import { FINISHED } from "./projectFinished.js";
 import { acceptsComment, askerOf, isApproval } from "./mailRows/asks.js";
 import { mailReader } from "./mailRows/reader.js";
 import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
@@ -128,8 +129,8 @@ export function describe(ctx, ask) {
     // A thread that came from the rows has the asks still open in it; one with no row is settled on its own.
     owing: mail ? openIn(ctx, noteId, short, thread) : [],
     comment: source === "comment" ? commentOf(ctx.sql, row) : null,
-    // An answer in a comment thread, waiting for whoever asked: closing it accepts it.
-    accepts: source === "comment" && acceptsComment(ctx, row),
+    // An answer in a comment thread, or a finished project, waiting for whoever asked: closing it accepts it.
+    accepts: source === "comment" && (short === FINISHED || acceptsComment(ctx, row)),
     asker: askerOf(ctx, as, thread),
     askerIsBot: false,
     // The line is written all the same; only nobody is said to have been told by it.

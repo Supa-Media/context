@@ -12,7 +12,7 @@ import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
 import { FAKE_SIGNS, progressThreads, signClock, signThread } from "../console/agentMail/fake/signs";
 import { learnBot } from "../console/agentMail/data/botState";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
-import { ANSWER_THREADS } from "../console/agentMail/fake/answers";
+import { ANSWER_THREADS, FINISHED_PROJECTS } from "../console/agentMail/fake/answers";
 import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../console/agentMail/fake/groups";
 import { ME, PEOPLE } from "../console/agentMail/fake/people";
 import { FILED, peopleMail } from "../console/agentMail/fake/pinned";
@@ -76,7 +76,7 @@ function OnePage({ at }: { at?: string }) {
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "answers" ? [...ANSWER_THREADS, ...FAKE_THREADS.slice(1, 5)] : at === "progress" ? progressThreads() : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const named = at === "problems" ? { ...PEOPLE, quill: { ...PEOPLE.quill!, seat: "Lead of the harbor logbook, tide tables and weather notes" } } : PEOPLE;
-    const mail = at === "nobody" ? nobodyMail() : fakeMail({ threads: drawn, named, wait: at === "updating" || at === "waiting" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
+    const mail = at === "nobody" ? nobodyMail() : fakeMail({ threads: drawn, named, ...(at === "answers" ? { pages: FINISHED_PROJECTS } : {}), wait: at === "updating" || at === "waiting" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
     if (at === "slow") mail.api.reply = () => new Promise(() => {});
     if (at === "unheard") mail.api.reply = () => Promise.reject(new Error("no answer"));
