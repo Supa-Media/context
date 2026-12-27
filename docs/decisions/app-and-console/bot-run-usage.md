@@ -22,6 +22,21 @@ the kept days are left as they were.
 - **What it can't count:** a run whose container is gone before its result is read has no tokens to log, and is not
   charged either. The dollars are the ledger's estimate, which prices every cache write at 1.25 times input.
 
+## Codex counted once (2026-12-27)
+
+On Dec 26, 47 Codex runs logged 10 billion tokens. Codex differs from Claude Code in two ways, both seen on the real
+program (0.177.4) against a stand-in model: a resumed session's `turn.completed` has the total of every turn so far, and
+its input count includes the cached part, under names of its own. So each time a thread was given more, everything before
+was added again, and a helper's cached input was logged and priced as new input.
+
+`infra/bot-runner/src/codexUsage.mjs` is the one reader of Codex's counts: it takes the cached part out of the input and
+the session's earlier total off a later one. A session whose earlier total can't be read counts whole, as before.
+
+- **A Codex bot's dollars on Cloudflare fall with it**, so its daily limit is reached later, at what it really used.
+- **Codex counts logged before this are wrong** and are not corrected: don't compare across the change.
+
+Tests: `infra/bot-runner/test/codexUsage.test.mjs`.
+
 ## Bots on the rented server (2026-12-27)
 
 The first version covered Cloudflare's runs only, and most bots moved to the server a day later, so their tokens were
