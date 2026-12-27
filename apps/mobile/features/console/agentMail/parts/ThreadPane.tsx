@@ -132,7 +132,7 @@ export function ThreadPane({
   const answered = thread !== null && thread.answer !== undefined && thread.waiting_on === me;
   const sending = draft.words.trim() !== "" || (draft.quotes?.length ?? 0) + (draft.files?.length ?? 0) > 0;
   /** Said in words wherever it is: none of these but Mark done can be undone. One solid key in view, so Accept is quiet once there is something to send. */
-  const endKey = ends === null ? null : <Button kind={ends === "accept" && !sending ? "primary" : "quiet"} size={look.compact ? "lg" : "sm"} label={END_WORDS[ends].label} expanded={ends === "cant" ? cant : undefined} onPress={end} icon={END_WORDS[ends].icon === null ? undefined : ({ color }) => <Icon name={END_WORDS[ends].icon!} size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />;
+  const endKey = ends === null ? null : <Button kind={ends === "accept" && !sending ? "primary" : "quiet"} size={look.compact ? "lg" : "sm"} label={END_WORDS[ends].label} expanded={ends === "cant" ? cant : undefined} onPress={end} icon={END_WORDS[ends].icon === null ? undefined : ({ color }) => <Icon name={END_WORDS[ends].icon!} size={look.icon} color={color} />} style={inShell ? styles.endKey : styles.done} testID="agent-mail-close" />;
   const line = alone && !look.compact && width >= ONE_LINE_FROM;
   const trouble = troubleWords(parties);
   /** In a group, who the reply asks (`data/asking.ts`). */
@@ -245,7 +245,8 @@ const makeStyles = (colors: Colors) =>
     titleTouch: { paddingVertical: 0 },
     names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 16, borderRadius: radii.sm },
     why: { gap: space.x3 },
-    end: { alignItems: "flex-end", paddingBottom: space.x2 },
+    end: { flexDirection: "row", paddingBottom: space.x2 },
+    endKey: { flexGrow: 0 },
     write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x3 },
     writeStart: { alignSelf: "flex-start" },
     writeTouch: { paddingHorizontal: space.x3, paddingBottom: space.x3 },

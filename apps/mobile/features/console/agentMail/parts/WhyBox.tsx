@@ -54,6 +54,8 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
         maxLength={LONGEST}
         editable={!sending}
         returnKeyType="done"
+        // The browser's field lets go of the keyboard after Enter unless told not to, and an empty reason stays to be written.
+        blurOnSubmit={false}
         onChangeText={(next) => {
           setProblem(null);
           onWords(next);

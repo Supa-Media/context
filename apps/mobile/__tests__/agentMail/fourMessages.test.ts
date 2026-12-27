@@ -181,6 +181,10 @@ describe("in the thread", () => {
     await press("agent-mail-ask-close");
     expect(document.body.textContent).toContain("Say why in a few words.");
     expect(document.activeElement).toBe(find("agent-mail-ask-why"));
+    // Enter as well, which the browser's field would let go of the keyboard after.
+    await act(async () => void find("agent-mail-ask-why")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    await settle();
+    expect(document.activeElement).toBe(find("agent-mail-ask-why"));
     await type("agent-mail-ask-why", "I am at sea");
     await press("agent-mail-close");
     expect(find("agent-mail-ask-why")).toBeNull();

@@ -21,7 +21,7 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
   if (count === 0 || chat !== null) return acts.said === null || acts.saidIn !== chat ? null : <UndoLine message={acts.said} touch={compact} onUndo={acts.undo ?? undefined} style={styles.said} testID="agent-mail-ask-said" undoTestID="agent-mail-ask-undo" />;
   // Each does what it says to those of the picked ones it can: only whoever asked accepts, and only whoever owes it can't.
   const ways = ENDS.filter((how) => acts.ways[how] !== undefined);
-  const label = (how: Ends) => (ways.length === 1 ? END_WORDS[how].label : `${SHORT[how]} ${acts.ways[how]}`);
+  const label = (how: Ends) => (ways.length === 1 ? END_WORDS[how].label : COUNTED[how](acts.ways[how]!));
   return (
     <Picking count={count} acts={ways.map((how) => ({ label: label(how), onPress: () => (how === "accept" || how === "take_back" ? acts.closePicked(how) : setClosing(how)), testID: how === "done" ? "agent-mail-picking-close" : `agent-mail-picking-${how}` }))} problem={acts.failed} onClear={acts.clear}>
       {closing === null ? undefined : (
@@ -45,7 +45,12 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
 }
 
 /** Beside a count, where the picked ones can be ended in more than one way. */
-const SHORT: Readonly<Record<Ends, string>> = { accept: "Accept", take_back: "Take back", cant: "Can’t do", done: "Mark done" };
+const COUNTED: Readonly<Record<Ends, (many: number) => string>> = {
+  accept: (many) => `Accept ${many}`,
+  take_back: (many) => `Take ${many} back`,
+  cant: (many) => `Can’t do ${many}`,
+  done: (many) => `Mark ${many} done`,
+};
 
 /** Under whatever is on screen: topics that were not marked done, and why, until the reader puts it away. */
 export function NotDone({ acts }: { acts: AskActs }) {
