@@ -5,7 +5,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 
 /**
  * The sticky "this records only while the app stays open" band on the phone's
- * meeting screen, moved out of `LiveMeetingScreen` unchanged.
+ * meeting screen.
  */
 export function BackgroundCaptureWarning({ message }: { message: string | null }) {
   const styles = useThemedStyles(makeStyles);

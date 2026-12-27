@@ -128,7 +128,9 @@ Obsidian opens it, `rclone` copies it, and every AI client they have connected
 reads it through the endpoint they already added — with one limit worth knowing:
 `list_meetings` reads the default folder, so a meeting filed elsewhere is
 reached like any other note rather than through that tool, and the tool says so
-in its own description. Revoke our credential and the meetings are still there.
+in its own description. In the app a filed meeting is that note and nothing else:
+its facts line and folded transcript are drawn from the file, and Resume adds to
+it ([meeting-page](../decisions/meetings/meeting-page.md)). Revoke our credential and the meetings are still there.
 
 ## The control plane
 

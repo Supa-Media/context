@@ -56,6 +56,8 @@ import { usePhoneHistory } from "../home/phoneHistory";
 import { goToLevel, HOME_LABEL } from "../home/phoneBack";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute } from "../mailPage/MailRouteContext";
+import { MeetingNoteFrame } from "../../meetings/page/MeetingNoteFrame";
+import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
 import { useOrgRoute } from "../orgPage/OrgRouteContext";
 
 /**
@@ -335,6 +337,7 @@ export function BrowsePane({
   const mapPage = useMapRoute()?.open === true && current != null;
   const mailPage = useMailRoute()?.open === true;
   const orgPage = useOrgRoute()?.open === true;
+  const meetingPage = (useMeetingRoute()?.at ?? null) !== null;
 
   /**
    * What this pane has to say about the note, above it.
@@ -366,7 +369,7 @@ export function BrowsePane({
       storageMigration={storageMigration}
       missingFolders={missingFolders}
       onNote={selected?.kind === "file"}
-      onFolder={selected?.kind === "folder" && !mapPage && !mailPage && !orgPage}
+      onFolder={selected?.kind === "folder" && !mapPage && !mailPage && !orgPage && !meetingPage}
     />
     )}
     </Reveal>
@@ -415,7 +418,7 @@ export function BrowsePane({
   // Inbox or Folders, when nothing is open on a phone (`home/homeView.ts`).
   const homeView = useHomeView();
   // Every page a phone shows, in order, so ‹ goes back to the one before (`phoneHistory.ts`).
-  usePhoneHistory(compact && !mapPage && !mailPage && !orgPage ? (selected?.path ?? (homeView === "folders" ? FOLDERS_PAGE : "")) : null, files.contextId ?? null);
+  usePhoneHistory(compact && !mapPage && !mailPage && !orgPage && !meetingPage ? (selected?.path ?? (homeView === "folders" ? FOLDERS_PAGE : "")) : null, files.contextId ?? null);
 
   const openDocument = (
     <BrowseDocument
@@ -493,7 +496,7 @@ export function BrowsePane({
         it before is gone, and who else is here is in the frame's bar over the note.
       */}
       {/* Not over the map: it names the note under it, which is not on screen. */}
-      {selected === null || !settled || compact || mapPage || mailPage || orgPage ? null : selected.kind === "file" ? (
+      {selected === null || !settled || compact || mapPage || mailPage || orgPage || meetingPage ? null : selected.kind === "file" ? (
         <NoteBar
           data={data}
           files={files}
@@ -589,6 +592,11 @@ export function BrowsePane({
         />
       ) : null}
 
+      <MeetingNoteFrame
+        note={selected?.kind === "file" && held && !meetingPage && !mapPage && !mailPage && !orgPage && current != null ? { path: selected.path, markdown: files.editor.baseline, contextSlug: current.slug, canEdit: files.canEdit && !files.editor.readOnly && !files.editor.encrypted } : null}
+        summary={summary}
+        wide={!compact}
+      >
       <DocumentSurface
         selected={selected}
         compact={compact}
@@ -596,7 +604,7 @@ export function BrowsePane({
         padding={padding}
         openDocument={openDocument}
         notices={notices}
-        fill={mapPage || mailPage || orgPage || drawingPage}
+        fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
         flush={writtenNote}
         centred={didntOpen !== null}
         noteComing={noteComing}
@@ -619,6 +627,7 @@ export function BrowsePane({
         }
         onSwipeHome={data.visitor?.oneNote === true ? undefined : selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
       />
+      </MeetingNoteFrame>
 
       {/*
         The listing's menu and the questions it leads to.

@@ -6,6 +6,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { offerFindPlace } from "../files/editorReach";
 import { baseName, displayName } from "../files/paths";
 import { useNameGone } from "./noteLine";
+import { usePillUp } from "../../meetings/components/pillRoom";
 import type { HomeView } from "../home/homeView";
 import { goToLevel, HOME_LABEL, pageTarget } from "../home/phoneBack";
 import type { ConsoleData } from "../types";
@@ -36,7 +37,9 @@ export function PhoneTopLead({ data, list, previous }: { data: ConsoleData; list
 function NameInBar({ name }: { name: string }) {
   const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
-  const gone = useNameGone();
+  // The recording pill takes this place while something is recording.
+  const pill = usePillUp();
+  const gone = useNameGone() && !pill;
   // Where the Back key is on the screen, so the band can start at the screen's own corner from inside it.
   const corner = useRef<View | null>(null);
   const [at, setAt] = useState({ x: 0, y: 0 });

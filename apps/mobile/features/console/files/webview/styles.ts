@@ -26,6 +26,7 @@
 import { livePreviewStyles } from "../livePreview";
 import { commentStyles, type CommentPalette } from "../comments/styles";
 import { mailStyles } from "../mail/styles";
+import { transcriptStyles } from "../transcript/styles";
 
 /**
  * The stylesheet, as one string.
@@ -211,6 +212,7 @@ html, body {
 ${livePreviewStyles}
 ${commentStyles(GUEST_COMMENT_PALETTE, "var(--lp-body)").replaceAll(".cm-lp-root", "#root")}
 ${mailStyles(GUEST_COMMENT_PALETTE, "var(--lp-body)").replaceAll(".cm-lp-root", "#root")}
+${transcriptStyles(GUEST_COMMENT_PALETTE, "var(--lp-body)").replaceAll(".cm-lp-root", "#root")}
 `;
 }
 

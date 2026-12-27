@@ -259,6 +259,10 @@ Words need transcription, and `transcribeChunk` refuses anybody without an accou
 
 Moved to [Meeting summaries](./meetings/summaries.md): the model fills a tool and our code writes the Markdown, the same on every plan under a daily ceiling, started by opening the note.
 
+## The meeting page (2026-12-27)
+
+Moved to [The meeting page](./meetings/meeting-page.md): the note page with a little added, Resume at the foot of the note, a recording pill at the top of every page, and one table of every meeting.
+
 ## Joining from the calendar (2026-10-27)
 
 Moved to [Joining from the calendar](./meetings/joining-from-the-calendar.md): one press opens the call and starts the notes, never none; only known call hosts open; a browser is two presses in the same spot.

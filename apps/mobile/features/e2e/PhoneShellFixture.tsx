@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
@@ -24,6 +24,11 @@ import { harborPlaces, harborTree } from "./phoneShellNotes";
 import { FakeTex } from "./AgentMailFixture";
 import { OrgAppFixture } from "./OrgAppFixture";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
+import { densityFor } from "../app/frame";
+import { FloatingRecordingPill } from "../meetings/components/RecordingPill";
+import { MeetingsListScreen } from "../meetings/MeetingsListScreen";
+import { MeetingPage } from "../meetings/page/MeetingPage";
+import { meetingRows, recordingFrom, useMadeUpRecording } from "./meetingPageFixture";
 import { layout, space } from "../design/tokens";
 import { PhoneTopSearch } from "../console/phoneShell/phoneTop";
 import { PhoneWorkLead } from "../console/phoneShell/PhoneWorkTop";
@@ -39,6 +44,9 @@ import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
  * `at=org` is its Organization page over the made-up company, with `view`, `team`, `seat`, `area` as in
  * `?screen=org-app` and `as` for its `at`; `at=projects` its Projects page over a made-up café's, with `open` naming a
  * project to open.
+ * `rec=new|live|paused|ended|resumed|failed|idle` has a made-up meeting in that state (`meetingPageFixture.ts`), and
+ * `meeting=now` opens its page, `meeting=all` the table of them: where a note would be on a computer, a page of its own
+ * on a phone. `side=meetings` opens the right panel on Meetings.
  * `mail=again` is `none`, asked for again a second after it opened, with no answer to that.
  */
 const WORKSPACE = "harbor-crew";
@@ -51,8 +59,9 @@ const clientFor = (count: number | undefined, fixesOn: boolean) => ({
     onUpdate: () => () => {},
     localQueryResult: () => getFunctionName(query).endsWith(":myFlags") ? (fixesOn ? ["mobile.small-page-fixes"] : []) : harborPlaces(count)[getFunctionName(query).split(":").at(-1)!],
   }),
-  action: async (action: FunctionReference<"action">) =>
-    getFunctionName(action).endsWith(":mintConsoleGrant") ? { accessToken: "made-up", expiresAt: Date.now() + 3_600_000, scopes: [] } : { results: [], sources: [] },
+  action: async (action: FunctionReference<"action">, args?: { workspaceId?: string }) =>
+    // The meetings are the crew's; the other workspace has none.
+    getFunctionName(action).endsWith(":folderNotes") && args?.workspaceId !== "ada" ? meetingRows() : getFunctionName(action).endsWith(":mintConsoleGrant") ? { accessToken: "made-up", expiresAt: Date.now() + 3_600_000, scopes: [] } : { results: [], sources: [] },
   query: async () => null,
   mutation: async () => null,
 }) as unknown as ConvexReactClient;
@@ -64,10 +73,17 @@ export function PhoneShellFixture() {
   return (
     <ConvexProvider client={client}>
       <ConsoleGrantSessionContext.Provider value="made-up">
-        <PhoneShellForced.Provider value>{at === "mail" || at === "sections" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : at === "org" ? <InWork at="org"><OrgPart /></InWork> : at === "projects" ? <InWork at="projects"><ProjectsPart /></InWork> : <InNotes />}</PhoneShellForced.Provider>
+        <PhoneShellForced.Provider value><Recording when={at !== undefined} />{at === "mail" || at === "sections" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : at === "org" ? <InWork at="org"><OrgPart /></InWork> : at === "projects" ? <InWork at="projects"><ProjectsPart /></InWork> : <InNotes />}</PhoneShellForced.Provider>
       </ConsoleGrantSessionContext.Provider>
     </ConvexProvider>
   );
+}
+
+/** The recording pill over the pages that are not the console's own, which bring theirs. */
+function Recording({ when }: { when: boolean }) {
+  const { rec } = useLocalSearchParams<{ rec?: string }>();
+  useMadeUpRecording(when ? recordingFrom(rec) : null);
+  return when ? <FloatingRecordingPill onOpen={() => {}} /> : null;
 }
 
 function useHarbor(note: string | null): ConsoleData {
@@ -108,15 +124,30 @@ function InNotes() {
   const data = useHarbor(note ?? null);
   // Settings is a parameter of the address; the rest of what would leave this screen goes nowhere.
   const [settings, setSettings] = useState<string | undefined>(undefined);
+  const asked = useLocalSearchParams<{ rec?: string; meeting?: string; side?: string }>();
+  const recording = useMadeUpRecording(recordingFrom(asked.rec));
+  const [meeting, setMeeting] = useState<string | null>(asked.meeting ?? null);
+  const at = meeting === "now" ? recording.id : meeting;
+  const phone = densityFor(useWindowDimensions().width) === "compact";
   const still = useMemo<ConsoleRouter>(
-    () => ({ ...router, push: () => {}, replace: () => {}, setParams: (next: Record<string, unknown>) => "settings" in next && setSettings(next.settings as string | undefined) }) as ConsoleRouter,
+    () => ({ ...router, push: () => {}, replace: () => {}, setParams: (next: Record<string, unknown>) => {
+        if ("settings" in next) setSettings(next.settings as string | undefined);
+        if ("meeting" in next) setMeeting((next.meeting as string | undefined) ?? null);
+      } }) as ConsoleRouter,
     [router],
   );
-  const params = { openSettingsSection: settings === undefined ? null : settingsFromQuery(settings), openSettingsHome: settings === "home", checkoutReturn: null, connectAgent: null };
+  const params = { openSettingsSection: settings === undefined ? null : settingsFromQuery(settings), openSettingsHome: settings === "home", checkoutReturn: null, connectAgent: null, meetingAt: phone ? null : at, meetingsOpen: asked.side === "meetings" ? ("open" as const) : null };
+  if (!recording.ready) return null;
+  if (phone && at !== null) {
+    return at === "all" ? <MeetingsListScreen from={[{ id: WORKSPACE, slug: WORKSPACE }]} /> : <MeetingPage meetingId={at} onBack={() => setMeeting(null)} onNote={() => setMeeting(null)} />;
+  }
   return (
+    <>
     <ConsoleFrame data={data} route={routeForPath(`/console/${WORKSPACE}`, { cleanUrls: true })} router={still} params={params}>
       <BrowsePane data={data} />
     </ConsoleFrame>
+    <FloatingRecordingPill onOpen={setMeeting} />
+    </>
   );
 }
 
