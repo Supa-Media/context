@@ -17,8 +17,8 @@ is actually needed"). This is that mock, built, with the second one Dev2 approve
   a meeting, a photo.
 - **Notes**: pinned notes, then what you wrote, by day. Names and times only. Mail is not listed there (Dev, 2026-12-27:
   "for mobile can we not show mail notes"): a note in a folder's `mail/` and a project's `mail.md` are read in Mail, and
-  one shows on Notes only while it is pinned (`isMail`, `home/inboxModel.ts`). The weekly tidy of closed threads is
-  saved under the person's own name, which had put bots' mail at the top of the notes they wrote.
+  one shows on Notes only while it is pinned (`isMail`, `home/inboxModel.ts`). The tidy that archives threads
+  closed for a week is saved under the person's own name, which had put bots' mail at the top of the notes they wrote.
 - **Three dots beside Search**, over Notes: a new folder, a meeting, a photo, the order of the list, picking several
   notes, the archive, and whether everything is saved. Picking puts a ring where each note's drawing was, and Move,
   Tags, Pin and Archive where the bar was.

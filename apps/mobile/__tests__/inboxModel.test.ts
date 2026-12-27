@@ -146,7 +146,7 @@ describe("the notes people wrote by hand", () => {
   });
 
   describe("leave mail to the Mail tab (Dev, 2026-12-27)", () => {
-    const MAIL = ["inbox/mail/direct/pos-3--pos-9.md", "bots/nora/quill/mail/hermes.md", "2-areas/finance/mail/nora.md", "projects/harbor/mail.md"];
+    const MAIL = ["inbox/mail/direct/pos-3--pos-9.md", "bots/nora/quill/mail/hermes.md", "2-areas/finance/mail/nora.md", "projects/harbor/mail.md", "inbox/mail/groups/crew.md", "mail/direct/pos-1--pos-2.md", "mail/ada.md"];
     const withMail = [...NOTES, ...MAIL.map((path) => note(path, `Mail in ${path}`, NOW))];
     const shown = (entries: InboxActivity[], extra = {}) => inbox(entries, [], [], { notes: withMail, ...extra }).groups.flatMap((group) => group.notes.map((each) => each.path));
 
@@ -161,10 +161,10 @@ describe("the notes people wrote by hand", () => {
     });
 
     test("one you pinned stays pinned, and a note only named for mail is a note", () => {
-      const named = note("projects/mail-plan.md", "Mail plan");
-      const page = inbox([wrote(at(9), [named.path])], [], [], { notes: [...withMail, named], pins: [{ path: MAIL[0]!, kind: "note" }] });
+      const named = [note("projects/mail-plan.md", "Mail plan"), note("3-resources/mail/templates/letter.md", "Letter")];
+      const page = inbox([wrote(at(9), named.map((each) => each.path))], [], [], { notes: [...withMail, ...named], pins: [{ path: MAIL[0]!, kind: "note" }] });
       expect(page.pinned.map((each) => each.path)).toEqual([MAIL[0]]);
-      expect(page.groups.flatMap((group) => group.notes.map((each) => each.path))).toEqual([named.path]);
+      expect(page.groups.flatMap((group) => group.notes.map((each) => each.path))).toEqual(["3-resources/mail/templates/letter.md", "projects/mail-plan.md"]);
     });
   });
 

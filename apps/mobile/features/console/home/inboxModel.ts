@@ -167,12 +167,13 @@ const offPage = (path: string) =>
   path.split("/").some((segment) => segment.startsWith(".")) || isUnlistedFile(path) || restoreTargetFor(path) !== null;
 
 /**
- * A note that is only mail: anything inside a folder's `mail/` (`inbox/mail/direct/pos-3--pos-9.md`,
- * `bots/ada/quill/mail/ada.md`) or a project's own `mail.md`. It is read in the Mail tab, never listed among the notes
- * (Dev, 2026-12-27: "for mobile can we not show mail notes"). The weekly tidy of closed threads is written under the
- * person's own name with no client, so without this every note it tidied read as one they had just written.
+ * A note that is only mail, by the gateway's own shapes (`mail/botPairs.js`): directly in a folder's `mail/`
+ * (`bots/ada/quill/mail/ada.md`), a direct or group conversation, or a project's `mail.md`. It is read in the Mail tab,
+ * never listed among the notes (Dev, 2026-12-27: "for mobile can we not show mail notes"). The tidy that archives
+ * threads closed for a week is saved under the person's own name with no client, so without this every note it tidied
+ * read as one they had just written.
  */
-const isMail = (path: string) => /^.+\/mail\/.+$/.test(path) || isProjectMailNote(path);
+const isMail = (path: string) => /(^|\/)mail\/[^/]+$/.test(path) || /^(inbox\/)?mail\/(direct|groups)\//.test(path) || isProjectMailNote(path);
 
 /** A note the feed names that no listing on the phone holds yet: its name stands in for its title. */
 function unlistedNote(path: string): HomeNote {
