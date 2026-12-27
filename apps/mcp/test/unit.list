@@ -180,6 +180,7 @@ test/bulkFolderMoveVisibility.test.mjs
 test/idLayoutKeys.test.mjs
 test/createRaceSupa484.test.mjs
 test/orphanKeysJob.test.mjs
+test/createsAbsentOnlySupa484.test.mjs
 test/orphanKeysSupa484.test.mjs
 test/keyedFolderMove.test.mjs
 test/keyedMoveAcross.test.mjs
