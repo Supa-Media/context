@@ -379,3 +379,5 @@ export function agentDocResponse(doc: AgentDocName, method: string): Response {
   if (method === "HEAD") return new Response(null, { status: 200, headers: full.headers });
   return full;
 }
+
+// SUPA-435 QA check 3, push 2: this comment is the router change that must redeploy the router.
