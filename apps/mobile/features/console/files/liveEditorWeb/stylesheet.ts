@@ -6,7 +6,6 @@ import { popoverStyles } from "../comments/popoverStyles";
 import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
 import { fonts, layout, touchType } from "../../../design/tokens";
-import { motion } from "../../../design/tokens/motion";
 import type { Colors } from "../../../design/theme";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
@@ -89,10 +88,6 @@ function adoptStyles(doc: Adopting, css: string): boolean {
 export function liveEditorCss(colors: Colors): string {
   const dark = themeOfGround(colors.ground) === "dark";
   return `
-/* Everything round the page steps back while somebody types in it; see design/typingDim.web.ts. */
-[data-steps-back] { transition: opacity ${motion.layoutMs}ms ${motion.ease}; }
-html[data-typing] [data-steps-back] { opacity: 0.35; }
-@media (prefers-reduced-motion: reduce) { [data-steps-back] { transition: none; } }
 .cm-lp-root {
   --lp-heading: ${colors.text};
   --lp-muted: ${colors.text2};
