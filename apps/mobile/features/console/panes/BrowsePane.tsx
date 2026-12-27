@@ -20,6 +20,7 @@ import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { classifyCommsPath } from "../communications/paths";
 import { didntOpenOnScreen } from "./browsePane/DidntOpenNote";
 import { BrowseDocument } from "./browsePane/BrowseDocument";
+import { usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { PhoneTopPage } from "./browsePane/PhoneTopPage";
 import { notFoundOnScreen } from "../files/notFound";
 import { BrowseNoteHead } from "./browsePane/BrowseNoteHead";
@@ -257,13 +258,15 @@ export function BrowsePane({
   }, [pendingFolder, folderLists]);
   // A note takes the region at once; a folder page waits until it is ready to
   // swap in. See `useShownEntry`.
+  const workTab = usePhoneShell()?.work.at === "projects";
   const { entry: selected, holding } = useShownEntry({
     target,
     contextId: files.contextId,
     selectedPath: files.selectedPath,
     opening: files.opening,
     editorPath: files.editor.path,
-    waiting: folderPending,
+    // The phone's bar already says Projects, so what is under it can't go on being Home.
+    waiting: folderPending && !workTab,
   });
   /*
     The Areas folder's page waits on its notes and each area's metrics.csv,
