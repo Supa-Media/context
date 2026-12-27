@@ -2,12 +2,10 @@
 
 import type { MailSender } from "../../../offline/mailOutbox";
 import { newGroupName } from "../data/groups";
+import { plain } from "../data/outgoing";
 import type { MailApi } from "../data/types";
 import { liveApi, unsettled, type AskMail } from "./liveApi";
 import { newWith, NotMail, Wire } from "./wire";
-
-/** The words alone, however a note's lines wrapped them. */
-const plain = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function mailSender(api: MailApi, me: string): MailSender {
   return {

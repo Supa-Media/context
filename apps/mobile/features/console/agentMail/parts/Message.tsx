@@ -1,6 +1,5 @@
 /** One message: the other side's as plain words under who and when, the reader's own in a bubble. */
 
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { splitAttached } from "@context/shared/src/noteFiles.cjs";
 import { Text } from "../../../design/components/Text";
@@ -9,7 +8,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { MailParty, MessageRow, PeopleMap } from "../data/types";
 import { shownName } from "../data/names";
-import { appOf, closedWords, closeReason, cutLong, handedTo, LONG, messageTime, nameOf, refusedWords, unsentWords } from "../data/words";
+import { appOf, closedWords, closeReason, handedTo, messageTime, nameOf, refusedWords, unsentWords } from "../data/words";
 import { Waiting } from "./Bits";
 import { AttachedFiles } from "./AttachedFiles";
 import { AppFace, MailFace } from "./Faces";
@@ -49,19 +48,16 @@ export function Message({
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
-  const [whole, setWhole] = useState(false);
   const { text, files } = splitAttached(message.text);
-  const long = text.length > LONG;
   const at = messageTime(message.at, now);
   const small = { fontSize: look.meta, lineHeight: look.compact ? 18 : 16 };
   const words = (
     <>
       {text === "" ? null : (
         <View {...QUOTABLE}>
-          <MailWords text={long && !whole ? cutLong(text) : text} onOpenPage={onOpenPage} />
+          <MailWords text={text} onOpenPage={onOpenPage} />
         </View>
       )}
-      {long ? <TextLink label={whole ? "Show less" : "Show all"} onPress={() => setWhole(!whole)} style={{ fontSize: look.sub }} testID="agent-mail-whole" /> : null}
       {files.length === 0 ? null : (
         <View style={text === "" ? null : styles.files}>
           <AttachedFiles files={files} />

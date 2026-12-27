@@ -13,22 +13,23 @@ import { FIX_LABEL, healthLine, type HealthFix } from "./runHealth";
 import type { RunHealth } from "./runSetup";
 import { FreshUndo, type FreshControl } from "./WorkspaceRow";
 
-export function RunHealthLine({ health, fresh, onFix }: { health: RunHealth; fresh: FreshControl; onFix: (fix: HealthFix) => void }) {
+export function RunHealthLine({ health, fresh, onFix, whose }: { health: RunHealth; fresh: FreshControl; onFix: (fix: HealthFix) => void; /** Whose it is, for anybody else: they are told, and only its person has the fix. */ whose?: string }) {
   const line = healthLine(health);
   const variant = useRowVariant();
   const link = useRowLink();
   if (line === null) return null;
+  const canFix = whose === undefined && line.fix !== null;
   const asked = line.fix === "fresh" && fresh.fresh !== "no";
   return (
     <View role="alert" testID="bot-run-health">
       <View style={styles.line}>
         {/* One line of words, as the Bots list says it. */}
         <StatusWords tone="waiting" variant={variant} style={styles.words} testID="bot-run-health-reason">
-          {`Needs you: ${line.reason}`}
+          {`Needs ${whose ?? "you"}: ${line.reason}`}
         </StatusWords>
-        {line.fix === null || asked ? null : <TextLink style={link} label={FIX_LABEL[line.fix]} onPress={() => onFix(line.fix!)} testID="bot-run-health-fix" />}
+        {!canFix || asked ? null : <TextLink style={link} label={FIX_LABEL[line.fix]} onPress={() => onFix(line.fix!)} testID="bot-run-health-fix" />}
       </View>
-      {line.fix === "fresh" ? <FreshUndo control={fresh} testID="bot-run-health-undo" /> : null}
+      {canFix && line.fix === "fresh" ? <FreshUndo control={fresh} testID="bot-run-health-undo" /> : null}
     </View>
   );
 }

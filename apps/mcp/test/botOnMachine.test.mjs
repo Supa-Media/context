@@ -599,6 +599,32 @@ test("the app's status, wake and stop for a computer bot come from its workspace
   assert.equal((await runAct({ op: "status", bot: "ledger" }, store, session, ENV, { consoleDoor: true, computers: async () => null }))[1], 409);
 });
 
+test("the real workspace object's own alarm looks at a server kept for every bot, and at no other computer", async () => {
+  const { sql, transact } = durableSqlite();
+  const alarms = [];
+  const state = {
+    id: { toString: () => "object-server-watch" },
+    storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async (at) => void alarms.push(at) },
+    waitUntil: () => {},
+    getWebSockets: () => [],
+    acceptWebSocket: () => {},
+    setWebSocketAutoResponse() {},
+  };
+  const object = new WorkspaceStore(state, { WORKSPACE_STORE: {} });
+  const store = object.ready();
+  store.rows.pinWorkspace(WS);
+  const keys = await keyPair();
+  store.machines.add({ id: "mch_box", name: "Server", os: "linux", ownerId: "user_nora", publicKey: keys.publicKey, service: true });
+  await object.alarm();
+  assert.deepEqual(store.serverWatch.days(), []);
+  store.machines.seen("mch_box", { facts: { ...NEW, sizedRuns: true, environments: true } });
+  store.machines.set("mch_box", { bots: "workspace", dedicated: true });
+  store.due.touch("serverwatch");
+  await object.alarm();
+  assert.deepEqual(store.serverWatch.days().map(({ minutes, up }) => [minutes, up]), [[5, 5]]);
+  assert.ok(store.due.held().serverwatch > Date.now(), "and it looks again on its own");
+});
+
 test("in the real workspace object, a bot's run is never handed to Tex, and its call answers only for a bot's own person", async () => {
   const { sql, transact } = durableSqlite();
   const sockets = [];

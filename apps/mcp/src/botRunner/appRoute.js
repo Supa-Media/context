@@ -37,7 +37,8 @@
  * null` (the computer its run is on), `chosen: {id, name | null} | null` (the one its card names, `any` with no name) and `waiting: {since, reason?} | null` ("Waiting for a computer"), and `stop`
  * cancels the run on that computer. It has no spend to raise and no kept workspace to reset.
  *
- * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
+ * Only the bot's own person changes anything. Anyone in the workspace who may see its card reads its `status` and
+ * `live`, without its sign-ins or its computer's name (`teamRead.js`; Dev, 2026-12-27); every other op is refused. A bot with no card yet may have its
  * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
  * The run settings themselves (runs on, harness, model, billing, plan, daily limit) are card lines, written as any
  * card line is, so an agent sets them the same way.
@@ -63,6 +64,7 @@ import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./ne
 import { isLoginsAsk, loginsAct, validLoginsAsk } from "./loginApproval.js";
 import { cardOnTex } from "./onTex.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
+import { forTeam, isTeamRead, teamSees } from "./teamRead.js";
 import { callComputers, computersOn } from "./machineRun.js";
 import { giveToTex } from "./texBots.js";
 import { personPlace } from "./texBotCard.js";
@@ -158,10 +160,11 @@ function usageDaysOf(value) {
 
 const BUSY_LIMIT = "Today's limit couldn't be raised. Try again in a minute.";
 /** The day of a bot on Tex's system, which the box does not count (`workspaceStore/texLimits.js`). */
-const texRunOf = (run, day) => ({ ...run, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd, ...(day.over ? { state: "paused" } : {}) });
+const texRunOf = ({ unread: _unread, ...run }, day) => ({ ...run, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd, ...(day.over ? { state: "paused" } : {}) });
 
 function runOf(answer) {
-  if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
+  // Said, so no page shows $0 spent for a day nobody could read.
+  if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return { ...idle, unread: true };
   const number = (value) => (Number.isFinite(value) ? value : 0);
   // Counts only: why each helper failed (its stderr tail) belongs in the run log and the session note, not the status.
   // eslint-disable-next-line no-unused-vars
@@ -191,6 +194,33 @@ export async function handleBotRun(request, store, session, env) {
   if (ask === null) return json({ error: "invalid_request" }, 400);
   const [body, status] = await runAct(ask, store, session, env, { consoleDoor: true });
   return json(body, status);
+}
+
+const NO_KEY = { saved: false, billing: null, ends: null };
+
+/** `status` or `live` of somebody else's bot: the runner or the computer is asked as for its person, and no vault is opened. */
+async function readAct(ask, store, session, env, card, { consoleDoor, computers, openWorkspace, cloudOn }) {
+  const { workspaceId } = store.actor;
+  const where = { workspaceId, bot: ask.bot };
+  log({ op: ask.op, workspaceId, bot: ask.bot, theirs: true });
+  if (botRunner.runsOnComputer(card.props) && computersOn(env)) {
+    return computerAct(ask, store, session, card, { person: false, consoleDoor, workspaceId, computers: (fields) => computers(env, workspaceId, fields), keyOf: async () => NO_KEY });
+  }
+  if (!cloudOn) return ok({ on: false });
+  return ask.op === "live" ? liveAct(env, where) : ok({ on: true, run: await runNow(env, where, card, openWorkspace), key: NO_KEY });
+}
+
+async function liveAct(env, where) {
+  const answer = await callRunner(env, "/live", where, { timeoutMs: 15_000 });
+  return answer === null ? refused("The runner couldn't be reached. Try again.") : ok({ on: true, live: answer });
+}
+
+/** What the runner says of today, with the day Tex counts for a bot on its system. */
+async function runNow(env, where, card, openWorkspace, asked = callRunner(env, "/status", where)) {
+  const [run, day] = await Promise.all([asked, cardOnTex(card) ? Promise.resolve(openWorkspace(env, where.workspaceId)?.texLimit({ act: "today", bot: where.bot })).catch(() => null) : null]);
+  if (day?.ok === true) return texRunOf(runOf(run), day);
+  // The runner counts none of what a bot on Tex spends, so without Tex's day there is no number to give.
+  return cardOnTex(card) ? { ...runOf(run), spentUsd: 0, unread: true } : runOf(run);
 }
 
 const refused = (message) => [{ error: "refused", message }, 409];
@@ -288,7 +318,11 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
     return refused(BUSY);
   }
   card ??= null;
-  if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
+  // A card this reader may not see is no bot at all to a read, so its name can't be guessed.
+  if (card !== null && !card.mine && isTeamRead(ask) && !(await teamSees(store, session, card))) card = null;
+  const theirs = card !== null && !card.mine;
+  if (theirs && !isTeamRead(ask)) return refused("Only the bot's own person changes how it runs.");
+  if (theirs) return forTeam(await readAct(ask, store, session, env, card, { consoleDoor, computers, openWorkspace, cloudOn }));
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
@@ -362,15 +396,13 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   }
   if (ask.op === "live") {
     if (card === null) return ok({ on: true, live: { running: false, state: "idle", lastRunAt: null, elapsedMs: null, queueLength: 0, active: null } });
-    const answer = await callRunner(env, "/live", where, { timeoutMs: 15_000 });
-    if (answer === null) return refused("The runner couldn't be reached. Try again.");
-    return ok({ on: true, live: answer });
+    return liveAct(env, where);
   }
   if (ask.op === "status") {
-    if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
-    const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    const day = cardOnTex(card) ? await openWorkspace(env, workspaceId)?.texLimit({ act: "today", bot: ask.bot }).catch(() => null) : null;
-    return ok({ on: true, run: day?.ok === true ? texRunOf(runOf(run), day) : runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
+    if (card === null) return ok({ on: true, run: { ...idle, unread: true }, key: NO_KEY });
+    const asked = callRunner(env, "/status", where);
+    const [run, now, key] = await Promise.all([asked, runNow(env, where, card, openWorkspace, asked), credentialFacts(store, ask.bot)]);
+    return ok({ on: true, run: now, key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
@@ -445,10 +477,10 @@ const placeOf = (value) => (value !== null && typeof value === "object" && typeo
  * (`machineRun.js` `serve`). `status` is the cloud answer's shape, so the panel draws it unchanged, plus `computer`
  * and `waiting`. A wake is the owner's own connection's, as for a bot Context runs in its cloud.
  */
-async function computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers }) {
+async function computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers, keyOf = () => credentialFacts(store, ask.bot) }) {
   const where = { bot: ask.bot, owner: card.owner };
   if (ask.op === "status") {
-    const [answer, key] = await Promise.all([computers({ action: "status", ...where }), credentialFacts(store, ask.bot).catch(() => ({ saved: false, billing: null, ends: null }))]);
+    const [answer, key] = await Promise.all([computers({ action: "status", ...where }), keyOf().catch(() => NO_KEY)]);
     if (answer?.ok !== true) return refused(BUSY);
     const status = answer.status ?? {};
     const computer = placeOf(status.computer);

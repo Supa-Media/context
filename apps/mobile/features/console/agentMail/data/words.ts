@@ -210,16 +210,6 @@ function whoOf(id: string, me: string, people: PeopleMap): string {
   return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 }
 
-/** Over this many characters a message is cut, with "Show all" under it. */
-export const LONG = 620;
-
-/** A long message's first part: whole paragraphs, at least 240 characters of them. */
-export function cutLong(text: string): string {
-  if (text.length <= LONG) return text;
-  const at = text.indexOf("\n\n", 240);
-  return at < 0 || at > LONG ? `${text.slice(0, 480).replace(/\s+\S*$/, "")}…` : text.slice(0, at);
-}
-
 /** The words of a snippet around `q`, split so the match can be marked. */
 export function marked(text: string, q: string): { before: string; hit: string; after: string } {
   const at = q === "" ? -1 : text.toLowerCase().indexOf(q.toLowerCase());

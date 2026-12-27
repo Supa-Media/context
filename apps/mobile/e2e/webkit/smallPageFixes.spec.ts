@@ -93,3 +93,30 @@ test("the small-page fixes are off by default", async ({ page }) => {
   await expect(page.getByTestId("agent-mail-rows")).toContainText("Chats", { timeout: 15_000 });
   await expect(page.getByTestId("phone-mail-empty")).toHaveCount(0);
 });
+
+test("Escape in a chat on a phone goes back a page, and the keyboard is never nowhere", async ({ page }) => {
+  await page.goto(`${FIXTURE}phone-shell&fixes=on&at=mail`);
+  const somewhere = () => expect.poll(() => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)).toBe(true);
+  await page.locator('[data-testid^="agent-mail-chat-"]').first().focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("phone-pushed")).toBeVisible();
+  await somewhere();
+  // One step from an open thread, two from a chat's topics.
+  for (let steps = 0; steps < 3 && (await page.getByTestId("phone-pushed").count()) > 0; steps += 1) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(700);
+    await somewhere();
+  }
+  await expect(page.getByTestId("phone-pushed")).toHaveCount(0);
+});
+
+test("a half-written message to Tex is still there after leaving Mail's Tex on a phone", async ({ page }) => {
+  await page.goto(`${FIXTURE}phone-shell&fixes=on&at=mail`);
+  await page.getByTestId("phone-mail-tex").click();
+  const box = page.getByTestId("tex-composer").locator("textarea");
+  await box.fill("Half for Tex");
+  await page.getByTestId("agent-mail-to-list").click();
+  await expect(box).toHaveCount(0);
+  await page.getByTestId("phone-mail-tex").click();
+  await expect(box).toHaveValue("Half for Tex");
+});

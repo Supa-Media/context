@@ -87,7 +87,7 @@ export function threadLineRequest(request) {
     const where = optionalWords(request.where, 300, "mail.where is where the answer went: a note path or a link");
     if (where.error) return where;
     const text = [reason.value ?? "closed", ...(where.value ? [`(answer: ${where.value})`] : [])].join(" ");
-    return { request: { text, reply_to: request.close, kind: "close", ...(request.used === undefined ? {} : { used: request.used }), ...(request.as === undefined ? {} : { as: request.as }) } };
+    return { request: { text, reply_to: request.close, kind: "close", ...(request.cant === true ? { cant: true } : {}), ...(request.used === undefined ? {} : { used: request.used }), ...(request.as === undefined ? {} : { as: request.as }) } };
   }
   if (request.rename !== undefined) {
     if (typeof request.rename !== "string") return { error: 'mail.rename is the id of your thread, such as "t_8f2", with topic: the new one' };

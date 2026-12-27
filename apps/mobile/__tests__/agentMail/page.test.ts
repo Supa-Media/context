@@ -242,6 +242,14 @@ describe("on a desktop", () => {
     // Others write in a chat named for one bot (an assistant answering for its person), so every message is named.
     expect(find("agent-mail-theirs")!.textContent).toContain("Marlow");
   });
+  test("a long message is drawn whole, with nothing to press for the rest", async () => {
+    await show(1400);
+    await press(topic("Which timber"));
+    const log = find("agent-mail-log")!.textContent!;
+    expect(log).toContain("The new slipway plan is ready");
+    expect(log).toContain("Can I order it today?");
+    expect(log).not.toMatch(/Show (all|less)/);
+  });
   test("done topics sit under their own tab, and marking one done says who did", async () => {
     await show(1400);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));

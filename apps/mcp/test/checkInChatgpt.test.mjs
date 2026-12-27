@@ -46,7 +46,7 @@ async function check(contract = explicitOrientation(async () => tools), extra = 
   return result.content[0].text;
 }
 
-test("the lines a check-in ends with name read_note, and closing is done in the app", async () => {
+test("the lines a check-in ends with name read_note, and an ask is answered and accepted by send_note_mail", async () => {
   const said = await check();
   // A comment's words are its writer's, and stay as written.
   const own = said.replaceAll(JSON.stringify(WORDS), '"…"');
@@ -55,14 +55,14 @@ test("the lines a check-in ends with name read_note, and closing is done in the 
   assert.match(own, /Read one: read_note \{ path: "<path>", mail: true \}/);
   assert.match(own, /history first: read_note \{ path: "inbox\/mail\/direct\/pos-3--pos-2\.md", mail: true \}/);
   assert.match(own, /answer in the thread: reply_to_comment \{ path: "areas\/x\.md", thread: "k7f2", text \}/);
-  assert.match(own, /One you won't answer, close in the Context app\./);
-  assert.match(own, /Close your own threads when they are done in the Context app\./);
+  assert.match(own, /Answer each ask you owe in its thread: send_note_mail \{ path: "<note>", kind: "answer"/);
+  assert.match(own, /accept it with send_note_mail \{ path: "<note>", kind: "accept"/);
 });
 
 test("other clients keep their own calls", async () => {
   const said = await check(null);
   assert.match(said, /Read one: fetch \{ id: "<path>", args: \{ mail: true \} \}/);
-  assert.match(said, /close with write \{ action: "mail", path: "<note>", args: \{ close: true/);
+  assert.match(said, /accept it with write \{ action: "mail", path: "<note>", args: \{ kind: "accept"/);
 });
 
 // A first check-in, or one after a long gap, is the full holder answer with the asks under it.

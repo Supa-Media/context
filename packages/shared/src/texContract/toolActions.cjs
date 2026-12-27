@@ -328,4 +328,14 @@ const ACTIONS = {
 /** The v2 tools whose calls carry an `action`. */
 const ACTION_TOOLS = new Set(Object.keys(ACTIONS));
 
-module.exports = { ACTIONS, ACTION_TOOLS, actionOf };
+/** The tool whose call is one line of mail to a person, the creed first (`apps/mcp/src/tools/notes/humanLine.js`). */
+const HUMAN_TOOL = "send_to_human";
+
+/** `send_to_human`'s fields as the mail line they are; `args` is what else a line of mail may carry. */
+function toHuman({ args, path, ...fields }) {
+  const more = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+  const { path: inner, ...mail } = more;
+  return ACTIONS.write.mail.take({ path: path ?? inner ?? "inbox/mail/direct", args: { ...mail, ...fields } });
+}
+
+module.exports = { HUMAN_TOOL, toHuman, ACTIONS, ACTION_TOOLS, actionOf };
