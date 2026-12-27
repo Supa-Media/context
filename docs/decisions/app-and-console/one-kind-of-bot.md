@@ -46,7 +46,7 @@ rules, each with a test in `apps/mcp/test/oneKindOfBot.test.mjs`:
 
 ## The bots list
 
-Under `bots.on-tex` the bots page is "Tex and your bots": Tex first, the reader's own bots, then everyone else's
+The bots page is "Tex and your bots": Tex first, the reader's own bots, then everyone else's
 (`areas/BotsPage.tsx`, `areas/TexFirst.tsx`). Each row's fact is where its card sends the bot (`areas/botPlace.ts`), and
 a bot Context doesn't run says "Runs elsewhere". Someone with only Tex goes straight to the chat, once, and only when the
 whole folder has been read. Held by `apps/mobile/__tests__/botsTexFirst.test.ts`.
@@ -54,6 +54,9 @@ whole folder has been read. Held by `apps/mobile/__tests__/botsTexFirst.test.ts`
 - **A row claims only what is read.** Tex shows no status, and neither does a bot on a computer or our models: a webhook
   or a check-in says nothing about them, and "Offline" drawn from one would be false.
 - **Someone else's computer is never called yours**, and a `computer:` line that can't be read is "No computer chosen".
+- **The rows ask for their bots' statuses four at a time** (`areas/fewAtOnce.ts`), and only while the page is looked at.
+  Sent together, 57 rows' asks were refused together by a busy workspace, every minute the list was open (2026-12-26).
+  Held by `apps/mobile/__tests__/botStatusReads.test.ts`.
 
 ## One owner per turn
 
@@ -79,7 +82,7 @@ move. What holds it, each with a test in `apps/mcp/test/botStore.test.mjs` or `o
   each answers as it does for a bot that has no store.
 - **A run reaches its own bot's chats and nothing else** (`tools/botLedger.js`). The bot is read from the run's grant,
   never from the call, and the workspace's object confirms the grant's person is the bot's own (`workspaceStore/botStores.js`).
-  A bot's grant never opens its person's chat with Tex, flag on or off; `bots.on-tex` off means no store.
+  A bot's grant never opens its person's chat with Tex.
 - **It leaves with Download as folders,** as `.context/bots/<name>-<id>/texts.json`, through the gateway's
   `/files/bot-stores` and no Convex function. The workspace's owner gets every bot's, one whose card is gone included;
   anyone else gets their own bots' only. A bot's chats hold what it read as its person, so seeing its card is not enough.
@@ -94,8 +97,8 @@ move. What holds it, each with a test in `apps/mcp/test/botStore.test.mjs` or `o
 
 ## The bot panel
 
-The [one bot panel](./one-bot-panel.md) gains two sections, **Work** and **How it runs**, only when the reader has
-`bots.on-tex` **and** the card says `system: tex`. A bot still on the runner keeps today's panel with the flag on: the new
+The [one bot panel](./one-bot-panel.md) gains two sections, **Work** and **How it runs**, only when
+the card says `system: tex`. A bot still on the runner keeps the runner's panel: the new
 rows write lines its runner reads as "not mine to start", so showing them early would stop the bot. The brief's mocks drew
 these as Activity and Setup tabs; the panel lost its tabs on the same day, so they are sections of it.
 
@@ -131,7 +134,7 @@ request, because the list may only name actions that exist, and it is written fr
 
 ## How a message reaches Tex, and how a finished helper wakes its bot
 
-Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the shapes are `texContract/botRun.cjs`).
+Built 2026-12-24 (`apps/mcp/src/botRunner/texBots.js`; the shapes are `texContract/botRun.cjs`).
 
 - **Only our own models go to Tex.** The card must say `system: tex` and `harness: pi`, and not hold the bot to its
   person's computers. Any other `system: tex` card goes to the box as before, until Tex runs those engines. Moving one bot
@@ -143,9 +146,7 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   that sends it the old way. An answer that is lost is not "off": Tex may have the message, so the box is not told too,
   and the bot is told again later. The box asks the same question before it starts, and starts nothing for a Tex bot.
 - **Each run has its own grant, and each end names it.** Whoever minted a grant ends it by its hash, unless Tex said both
-  that it took the message and that it keeps the grant. A grant for Tex is minted only while both `bots.on-tex` and
-  `bots.grant-per-run` are on for the bot's person. The control plane checks that before it writes, because with one row
-  for a bot a second mint would cut off the run the box has going.
+  that it took the message and that it keeps the grant.
 - **The object's word is never enough.** The card is read again as the bot's person, on the new grant. Another person's
   bot, a paused one or one moved back is refused there.
 - **A wake is proved by a record, not a token.** A helper can finish hours after its run's grant ran out, so Tex holds
@@ -192,6 +193,13 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   was reported lost, tried once more, and then shown as stopped. A turn whose computer goes away in the middle is still
   never repeated, as nobody can say what it did; mail it left open wakes the bot again as any open work does.
   `apps/mcp/test/texAwayComputer.test.mjs` holds this.
+- **A turn that never began is offered until it is taken** (2026-12-26). The room can go between the gateway's look and the
+  start. When the workspace's object itself refused that start as full or out of touch, nothing ran, so the messages wait
+  as above, however often it happens. Before, the one redelivery was used up and the second refusal lost the message.
+- **It waits for its person's Approve the same way** (2026-12-26). A computer kept for bots starts one only as its person
+  approved its card and environment ([computer-logins](./computer-logins.md)). The gateway asks with the version it has now
+  before Tex is handed anything, because a turn refused there is over with its message read. What waits is offered again as
+  soon as they press Approve, and every 15 minutes besides. The bot page of such a bot has the Logins row, where Approve is.
 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
@@ -199,36 +207,40 @@ attacks and that rule, and `texLimits.test.mjs` the limit's.
 
 ## Lending a computer to a group chat ends
 
-Behind `tex.no-group-lending`. Seyi, 2026-12-24: "same tex, except let's get rid of the lending computer for long work stuff".
+Seyi, 2026-12-24: "same tex, except let's get rid of the lending computer for long work stuff". It was behind
+`tex.no-group-lending`, on for staff, until 2026-12-26; now it is simply how it works, for everyone.
 
-- **The control plane decides, in one place** (`apps/convex/functions/texMachineChats.ts`). With the flag on for the person
-  asking or for a computer's owner, that computer is not listed for the chat, so no job starts there, and lending it is
-  refused (`LENDING_OFF`). Either person is enough: in a chat where only one of them is staff, the flag still holds for
-  whatever touches that person. Between two people without the flag, lending works as before.
-- **A part already running is finished or stopped, not abandoned.** Reading, stopping or messaging a run asks with
-  `started: true`, which leaves the flag out. Otherwise the job would lose sight of the run and start the same work again
-  in the cloud while the computer carried on.
-- **The rows stay.** Nothing is deleted, so turning the flag off brings back what each person lent. An owner can still
-  take a computer back. Emptying the table and dropping it is a later step that needs the owner's own yes.
-- **The words follow the asker's own flag**: the computers tool drops lending. A stale answer there changes only what is
-  said. In the app, a group's settings have no Machines, and a computer's page has no "Shared with" and no limit on jobs
-  others start.
-- **Turning it off goes in one order: this flag first, then Tex's `TEX_NO_GROUP_LENDING`.** Tex's own flag is what moves a
-  refused part to the cloud, so with only this one on, a group job whose next part was due on a lent computer ends refused.
+- **A group chat reaches no computer** (`apps/mcp/src/machines/reach.js`). No job starts on one, the turn is told of none,
+  and there is no route, tool or screen that lends one. An app from before then that still asks is answered `lending_off`,
+  with the words to show.
+- **A part that was already running is finished or stopped, not abandoned.** Reading, stopping or messaging a run is the
+  one time the gateway asks the control plane what was lent to the chat, and it says so (`started: true`); asked any other
+  way, the control plane lists nothing (`apps/convex/functions/texMachineChats.ts`). Otherwise the job would lose sight of
+  the run and start the same work again in the cloud while the computer carried on.
+- **The rows stay until the owner says to empty the table.** They open nothing new. A computer's owner takes one back by
+  telling Tex in that chat, or by disconnecting the computer, and `texChatHomeCensus` counts the chats that still have one.
 
 The tests are `apps/convex/__tests__/noGroupLending.test.ts`, `apps/mcp/test/machineNoLending.test.mjs` and
 `apps/mobile/__tests__/texNoGroupLending.test.ts`.
 
 ## Flags
 
-Seyi, 2026-12-25: what only a workspace's bots see is on for everyone, because nobody outside the company has such a bot
-yet. What a person texting Tex could notice is on for staff, and goes on for everyone once it has worked for real once.
+Seyi, 2026-12-25: what a person texting Tex could notice is on for staff, and goes on for everyone once it has worked for
+real once. The same day the owner said they hate leaving flags that might be forgotten, so a flag here is launched or
+removed, never extended.
 
-- **On for everyone:** `bots.on-tex`, `bots.grant-per-run` and `bots.one-home`.
-- **On for staff and staying so:** `bots.helpers-box`, our cloud's box for a bot's coding helpers. It was only ever for our
-  own bots and is going away (Seyi, 2026-12-25), so everyone else's helpers run on a computer of their own.
-- **On for staff:** `bots.engine-choice`, `bots.own-computers` ([what it opens](./computers.md#who-has-it)),
-  `bots.turns-on-computers`, `bots.work-list` and `tex.no-group-lending`.
+- **Launched, with no flag left:** bots on Tex (`bots.on-tex`), a grant for each run (`bots.grant-per-run`) and the work
+  list (`bots.work-list`). One bot goes back by its card's `system:` line. All of them go back at once by Tex's own
+  `TEX_BOT_TURNS`, with no deploy.
+- **Removed, because nothing read them:** `bots.one-home` and `bots.engine-choice`. Tex's own switch holds choosing an engine.
+- **A rule in place of a flag:** our cloud's box for a bot's coding helpers (`bots.helpers-box` until 2026-12-26) opens for
+  bots whose person edits `@context-lc`, and for nobody else ([bot-box-helpers](./bot-box-helpers.md)). It is only for
+  our own bots, so everyone else's helpers run on a computer of their own. It stays (Seyi, 2026-12-26, in place of the day
+  before's "going away"): a bot that watches the shared server has to run somewhere else.
+- **Launched, its flag removed:** `bots.own-computers` ([what it opens](./computers.md#who-has-it)), 2026-12-26, with a
+  bot's own turns there (`bots.turns-on-computers`), a server only for bots (`bots.dedicated-computers`) and its
+  [logins](./computer-logins.md) (`bots.computer-logins`), all removed the same day.
+- **Removed, now how it works for everyone:** `tex.no-group-lending`, 2026-12-26 ([above](#lending-a-computer-to-a-group-chat-ends)).
 
 A Durable Object can't read a flag, so the gateway passes the answer in with the call.
 

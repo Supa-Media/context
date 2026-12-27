@@ -11,11 +11,10 @@ the same pull request.
 
 ## Who has it
 
-Behind `bots.own-computers`, on for staff and nobody else. It was off for staff too until 2026-12-25, when Seyi asked
-for flags to be on by default instead of waiting on QA. A bot starts only on a runner that says it takes bots (0.3.0 or
-newer; an older one answers `runnerTooOld`) and that [its service paired](#paired-by-the-service), and only on a computer whose owner lets that bot in. Off, the rail has no
-Computers panel, a bot's card and Add a bot offer no
-computer, and the gateway starts no bot on one (`notOn`), so a card written by hand gets nowhere either.
+Everyone, with no switch (Seyi, 2026-12-25: "I hate leaving flags that we might forget"). It was behind
+`bots.own-computers` until 2026-12-26. A bot starts only on a runner that says it takes bots (0.3.0 or
+newer; an older one answers `runnerTooOld`) and that [its service paired](#paired-by-the-service), and only on a computer whose owner lets that bot in: a computer nobody
+has set lets none in.
 
 ## What a person sees
 
@@ -102,7 +101,8 @@ runner refuses again, and the gateway can never widen what the runner's owner na
 `computer: <machine id>` or `computer: any`. `any` takes the first online machine that
 admits the bot **among its owner's own** (Torvalds, 2026-12-24). A colleague's machine, even one
 set to every bot here, runs somebody else's bot only when the card names it: "any" is not
-a yes to run on another person's computer. With `only_my_computers: on` a name is not enough either.
+a yes to run on another person's computer. With `only_my_computers: on` a name is not enough either, but for a server
+kept for every bot here ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)).
 
 The wire: `Assign` gains an optional `kind: "job" | "bot"` (absent means `job`), sent only
 to a runner whose facts carry `botRuns: true`. A bot run is otherwise an ordinary
@@ -118,7 +118,7 @@ assignment: tool, `@work` folder, brief, system prompt, a deadline, and a grant.
   [a server only for your bots](#a-server-only-for-your-bots), which is still sent none.
 - **Lending crosses people only by the owner's own choice.** `bots: workspace` is the
   computer's owner saying yes to other people's bots using their computer and their model
-  sign-in, as lending to a group chat already is. Nobody else can set it: only the
+  sign-in. Nobody else can set it: only the
   machine's own owner may change `bots`, not even the workspace's owner.
 - The gate re-checks, at start, that the bot's card still names a computer and that its
   owner may run it. A runner is never trusted with ids it was handed.
@@ -140,7 +140,8 @@ The reasons a waiting bot's status can carry: `needsSecrets`, `botsNotAllowed`, 
 `not_ready`, `runnerTooOld`, `tool`, `noComputer` (none paired, or the card names one that is gone), `paused`,
 `harness` (not Claude Code or Codex), `environment` (the card's environment is missing or invalid), `vaultUnread`,
 `notTheirBot`, `cardPrivate` (the card is open to the workspace's owners alone, and a bot's run reads at a normal
-connection's scope, so it can't read its own card), `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
+connection's scope, so it can't read its own card; in its person's personal workspace it reads its own folder
+([bots-own-folder](../privacy-and-sharing/bots-own-folder.md))), `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
 
 ### Somebody else's bot is held to a folder of its own
 
@@ -170,10 +171,34 @@ the bot's own, a program that outlives the run. CI runs both on Linux and on a M
 ### When no computer can take it
 
 There is no queue inside a machine. The workspace object keeps one pending item per bot
-(`ws_bot_computer`: the bot, its owner, the item's kind and note path, times; a row nothing
-took in seven days is dropped) and tries again when a machine connects, reports ready, or
+(`ws_bot_computer`: the bot, its owner, the item's kind and note path, the ids of the
+threads its people wait in, times; a row nothing took in seven days is dropped) and tries again when a machine connects, reports ready, or
 finishes a run, and on an alarm. The mail itself never leaves the bot's mailbox, so nothing is lost if the pending
 row is. A bot that waited ten minutes says so in its status ("Waiting for a computer").
+
+### A computer that does not answer
+
+A laptop that falls asleep keeps its socket. A frame sent there is written, nothing fails, and the laptop reads as
+connected until its network gives the connection up. On the first real Mac a helper sent just after it slept was waited
+for ten minutes (2026-12-25). A runner that is there says `accept` or `refuse` within a second or two, so the workspace
+object now counts (`workspaceStore/acceptWait.js`): a run nobody answered for in one minute is taken back, for a bot's
+run, a turn, a helper and a job alike.
+
+- **It never began**, so it ends as a computer's own refusal does (`refused: "offline"`), with `untaken: true`: its
+  grant ends, no transcript is written, and a bot's run goes to the next computer its card allows at once. With no
+  other allowed, the bot waits as above and is not marked failed.
+- **Taking it back holds.** The run is over here before anybody hears of it. The computer's socket is closed, a stop is
+  sent behind the work on it, a late `accept` is answered with a stop, and a runner that reconnects with the run is not
+  told to keep it. So a laptop that wakes later does not do the job a second time.
+- A run stopped after 20 seconds without an answer is taken back then, not at the minute.
+- A runner that reconnects and names the run has taken it, whatever became of its `accept`.
+
+One gap is left: a runner that took the work in the same moments its connection died both ways may work on it until it
+reconnects (at most about 90 seconds; its grant ends once whoever asked reads that the run is over). Waiting longer
+than that for every sleeping laptop costs more.
+
+Holds: `apps/mcp/test/machineNoAnswer.test.mjs`, on the queue and on the real object with its real alarm, and
+`apps/mcp/test/e2e/botAsleep.e2e.mjs`, with the real runner frozen as the work reaches it and let go on afterwards.
 
 ### What a computer does not do yet
 
@@ -208,8 +233,8 @@ nowhere else:
 - **A bot whose environment has a repository, a network secret or a sign-in may run there.** Context still sends none of
   them (non-negotiable 1 stands): the bot uses what the computer itself is signed in to, such as its own GitHub login. It is told its
   repositories, and that saved secrets it may count on are not there, so it says what is missing instead of guessing.
-- **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run. Only a
-  bot with a grant for each run gets one (`bots.grant-per-run`). A bot's helper has the same two hours there and the same
+- **A run may last two hours, as in the cloud, not one.** Its grant lives as long, and still ends with the run.
+  A bot's helper has the same two hours there and the same
   grant (2026-12-25: two of 29 helpers in one real run took 48 and 51 minutes). A bot's own turn stays at 30 minutes.
 
 What holds it:
@@ -217,14 +242,15 @@ What holds it:
 - **Only that computer's own owner may say so, in the app** (the Computers panel, "Kept just for bots?", asked once
   "Whose bots?" is "Only mine"). No bot, no Tex action, no pairing, and nothing a runner
   reports about itself. The workspace's owner can't either.
-- **Only for that owner's own bots, matched by user id.** `dedicated` stands only while `bots` is `mine` and no chat lets
+- **Only for that owner's own bots, matched by user id,** or for every bot of the workspace on a server that gives each run
+  its own box ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)). Anywhere else `dedicated` stands only while `bots` is `mine` and no chat lets
   anybody else in. Lending the computer turns it off, and it does not come on again by itself.
 - **It is decided for the computer that takes the run.** `admit` asks again as the run is assigned, so such a run, or its
   longer grant, goes to no other computer: a laptop refuses it with `needsSecrets`, and a run waiting for a server that is
   away says `offline`.
-- **Behind `bots.dedicated-computers`,** off for everyone, staff too, and nothing without `bots.own-computers`.
+- **For everyone, with no switch,** since 2026-12-26. It was behind `bots.dedicated-computers` until then.
 
-With `bots.computer-logins` on, Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
+Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
 on the computer's own: [computer-logins](./computer-logins.md).
 
 What it costs, said plainly: the owner's own bots are not held to a folder. They run as the runner's user, so each can read

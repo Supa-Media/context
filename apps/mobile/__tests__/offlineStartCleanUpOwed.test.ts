@@ -114,7 +114,7 @@ function start() {
         (await notes!.instantCopy(PATH))?.value.text,
         (await notes!.ancestorFor(PATH, "v1"))?.text,
         (await cache.getNote(openStore(), "private", WS, PATH))?.value.text,
-        ...Object.keys((await notes!.cachedTree(WS))?.value ?? {}),
+        ...[...((await notes!.cachedTree(WS))?.value.keys() ?? [])].map((folder) => `listed: ${folder}`),
         ...(await openStore().keys()).filter((key) => key.includes(PATH)),
         (await place.recallPlace(openStore()))?.note,
         (await notes!.devicePicture(PICTURE)) === null ? null : PICTURE,
@@ -156,7 +156,7 @@ for (const [name, desktop, online] of [["offline", false, false], ["desktop, onl
     await first.keep("first words");
     await first.type(PATH, "first typing");
     // It is all there to be shown.
-    expect(await first.shows()).toEqual(expect.arrayContaining(["first words", PATH, PICTURE]));
+    expect(await first.shows()).toEqual(expect.arrayContaining(["first words", PATH, "listed: projects", PICTURE]));
 
     refuses = true;
     localStorage.setItem(KEY, jwt("bo"));

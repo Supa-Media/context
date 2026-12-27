@@ -595,7 +595,7 @@ const markerKeymap = (
 }));
 
 /**
- * ⌘⇧H, Highlight, while its flag is on (`noteUx.ts`).
+ * ⌘⇧H, Highlight, where the new controls are on (`noteUx.ts`).
  *
  * Off, it answers `false`, so the key does what it did before. On, it answers
  * `true` even in a read-only note, for `markerKeymap`'s reason: the browser's

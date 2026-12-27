@@ -350,7 +350,8 @@ test("each app is told its own way to load today's tools", () => {
   assert.match(refreshStep("OpenAI Codex CLI"), /^In Codex/, "Codex before ChatGPT: both are OpenAI's");
   assert.match(refreshStep("claude-code"), /^In Claude Code/);
   assert.match(refreshStep("Claude"), /remove the Context connector and add it again/);
-  assert.match(refreshStep("Cursor"), /restart Cursor/);
+  for (const name of ["Cursor", "cursor-vscode", "Grok Build", "grok-build"]) assert.match(refreshStep(name), /In Grok Build \(formerly Cursor\), restart the app/, name);
+  assert.doesNotMatch(refreshStep("Grok Bot"), /Grok Build/);
   assert.match(refreshStep("Something else"), /Reconnect Context in your app/);
   assert.match(refreshStep(null), /Reconnect Context in your app/);
 });

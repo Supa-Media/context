@@ -44,15 +44,15 @@ export async function countTurn(
   feature: JevFeatureName,
   workspaceId: Id<"workspaces">,
   now: number,
-  { background = false }: { background?: boolean } = {},
+  { background = false, seat = false }: { background?: boolean; seat?: boolean } = {},
 ): Promise<TurnVerdict> {
-  const verdict = await gate(ctx, feature, workspaceId, now, { background });
+  const verdict = await gate(ctx, feature, workspaceId, now, { background, seat });
   const counts = { failed: 0, questions: 0, tokens: 0, ms: 0 };
   if (!verdict.allowed) {
     await addUsage(ctx, feature, workspaceId, { ...counts, calls: 0, refused: 1 }, now);
     return verdict;
   }
-  await addUsage(ctx, feature, workspaceId, { ...counts, ...(background ? { calls: 0, background: 1 } : { calls: 1 }), refused: 0 }, now);
+  await addUsage(ctx, feature, workspaceId, { ...counts, ...(seat ? { calls: 0, seat: 1 } : background ? { calls: 0, background: 1 } : { calls: 1 }), refused: 0 }, now);
   return { allowed: true, remaining: verdict.remaining - 1 };
 }
 

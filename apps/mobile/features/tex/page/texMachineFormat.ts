@@ -6,7 +6,7 @@
  * time, because the page is the person's own and already in their zone.
  */
 
-import type { Machine, MachineChat, MachinesPage, MachineState, MachineWho, Pairing, SlotPlace, ToolName, ToolState } from "./texMachineTypes";
+import type { Machine, MachinesPage, MachineState, Pairing, SlotPlace, ToolName, ToolState } from "./texMachineTypes";
 
 /** `9:40 AM`. */
 export function at12(at: number): string {
@@ -41,8 +41,6 @@ export function limitChoices(current: number): number[] {
   const base = [60, 120, 240, 360, 480, 720];
   return base.includes(current) || current <= 0 ? base : [...base, current].sort((a, b) => a - b);
 }
-
-export const OTHERS_PER_DAY = [0, 1, 3, 5, 10, 20] as const;
 
 export const TOOL_LABEL: Record<ToolName, string> = { claude: "Claude Code", codex: "Codex" };
 
@@ -152,23 +150,6 @@ export function toolLine(state: ToolState, m: Pick<Machine, "kind" | "os">): str
     case "missing":
       return `Not found on ${here}`;
   }
-}
-
-/** Who besides the owner can send a machine work, as the group select's value says it. */
-export function whoLabel(who: MachineWho): string {
-  if (who === "me") return "Only you";
-  if (who === "everyone") return "Everyone here";
-  return who.join(", ");
-}
-
-/** A chat's line in the machine page's Shared with: `All 4 slots`, `Up to 2 slots · Bola can send it work · Ask me first`. */
-export function sharedLine(c: MachineChat, m: Machine): string {
-  if (c.key === "me") return `All ${m.slots} slots`;
-  const parts = [`Up to ${c.slots} slot${c.slots === 1 ? "" : "s"}`];
-  if (c.who === "everyone") parts.push("Everyone can send it work");
-  else if (c.who !== "me") parts.push(`${c.who.join(", ")} can send it work`);
-  if (c.who !== "me" && c.askFirst) parts.push("Ask me first");
-  return parts.join(" · ");
 }
 
 /** The Running now row's line, or the line when nothing runs. */

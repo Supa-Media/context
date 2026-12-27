@@ -140,7 +140,17 @@ function keepBookkeeping(store, auditKey, entry, change, as = null) {
     const bot = await botOf(store, change.paths, as);
     const named = bot === null ? change : { ...change, bot: bot.name };
     const audited = bot === null ? entry : { ...entry, actor_bot: bot.name, actor_bot_id: bot.bot };
-    await run("record_audit", () => store.put(auditKey, JSON.stringify(audited)));
+    const putAudit = () => store.put(auditKey, JSON.stringify(audited));
+    await run("record_audit", async () => {
+      try {
+        await putAudit();
+      } catch (error) {
+        // Retry only the observed transient S3 server failure, behind the response.
+        // Reusing the key makes an uncertain first PUT safe to repeat.
+        if (timed || !String(error?.message ?? "").startsWith(`S3 PUT ${auditKey} failed with 500`)) throw error;
+        await putAudit();
+      }
+    });
     await run("record_activity", () => recordActivity(store, named));
   };
   if (typeof store.defer !== "function" || AUDITED_BEFORE_ANSWER.has(change.action)) return keep(true);

@@ -1,3 +1,4 @@
+import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { LinkPagesFixture } from "./LinkPagesFixture";
 import { AgentGuideFixture } from "./AgentGuideFixture";
 import { StaffConsoleFixture } from "./StaffConsoleFixture";
@@ -16,6 +17,7 @@ import { DomainFixture } from "./DomainFixture";
 import { MailFixture } from "./MailFixture";
 import { CommentCardFixture } from "./CommentCardFixture";
 import { MailFrameFixture, MailPageFixture } from "./MailPageFixture";
+import { OrgAppFixture } from "./OrgAppFixture";
 import { OrgPageFixture } from "./OrgPageFixture";
 import { AreaMailFixture } from "./AreaMailFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
@@ -86,6 +88,10 @@ import { activityLines } from "./activityFixture";
  * framework's own guardrails fail the build for it.
  */
 export interface FixtureParams {
+  /** `screen=org-app`: the app's own address, beside `view` (`OrgAppFixture`). */
+  team?: string | string[];
+  seat?: string | string[];
+  area?: string | string[];
   /** `screen=bot-run-order` only: draws that one state of the row. */
   case?: string | string[];
   /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. `screen=gmail-done`: see `GmailDoneFixture`. */
@@ -105,7 +111,7 @@ export interface FixtureParams {
   skip?: string | string[];
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
-  /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
+  /** `screen=projects`: `list`, `board`, `lanes` or `areas` opens the page in that view (with `redesign=1`, Lanes is there). */
   /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. `screen=rail-frame&at=computers`: the computer whose row starts open, or `add`. */
   open?: string | string[];
   /** `screen=rail-frame&at=computers`: the panel's state, `empty`, `failed`, `states` or `long` (`ComputersPanelFixture.tsx`). */
@@ -121,6 +127,7 @@ export interface FixtureParams {
   warn?: string | string[];
   checkout?: string | string[];
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
+  fixes?: string | string[];
   tabs?: string | string[];
   /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
   meeting?: string | string[];
@@ -152,6 +159,8 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
+  /** `screen=projects` with `redesign=1`: `1` gives it an org chart, so its views are Leads, Areas and Board. */
+  leads?: string | string[];
   /** `screen=projects`: `1` draws the project panel's Comments over the Harbor refit's threads (`projects.comments`). */
   comments?: string | string[];
   failed?: string | string[];
@@ -160,7 +169,7 @@ export interface FixtureParams {
   surface?: string | string[];
   /** `screen=tex-page`: which chat, sub-page or job it opens on. */
   chat?: string | string[];
-  /** `screen=tex-page`: a view; `screen=projects`: `list`, `board` or `lanes`, the view the page opens in. */
+  /** `screen=tex-page`: a view; `screen=projects`: `list`, `board`, `lanes` or `areas`, the view the page opens in. */
   view?: string | string[];
   job?: string | string[];
 }
@@ -178,6 +187,12 @@ function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
     [path]: { path, folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: true },
   };
   return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
+}
+
+/** The visual frame as a member with no AI connected yet, so the welcome card is up. */
+function justJoined(data: ConsoleData, folder: boolean): ConsoleData {
+  const contexts = data.contexts.map((each) => (each.id === data.selectedContextId ? { ...each, role: "member", kind: "shared" as const } : each));
+  return { ...data, demo: false, clients: [], contexts, files: { ...data.files, ...(folder ? { selectedPath: "1-projects" } : {}) } };
 }
 
 /** The visual frame on a note the server never got to; `note-trying` is after Try again was pressed, `note-long-name` one with no space to break at. */
@@ -209,11 +224,12 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
+        leads={first(params.leads) === "1"}
         comments={first(params.comments) === "1"}
         lifecycle={first(params.lifecycle) === "1"}
         noInbox={first(params.noinbox) === "1"}
         parked={first(params.parked) === "1"}
-        {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
+        {...(view === "list" || view === "board" || view === "lanes" || view === "areas" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />
     );
@@ -227,6 +243,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "mail-page") return first(params.frame) === "1" ? <MailFrameFixture at={first(params.at)} /> : <MailPageFixture at={first(params.at)} />;
   // The Org chart page beside the rail's org chart button, on a made-up company. See its own header.
   if (first(params.screen) === "org-page") return <OrgPageFixture at={first(params.at)} />;
+  // The Organization app, on a made-up company. See its own header.
+  if (first(params.screen) === "org-app") return <OrgAppFixture at={first(params.at)} address={{ view: first(params.view), team: first(params.team), seat: first(params.seat), area: first(params.area) }} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture write={first(params.at) === "write"} />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
@@ -308,7 +326,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {
     const tabs = first(params.tabs);
-    return (
+    const visual = (
       <AppFrameVisualFixture
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
@@ -325,6 +343,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
               : first(params.at) === "note-didnt-open" || first(params.at) === "note-long-name" || first(params.at) === "note-trying"
                 ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
+              // Somebody who has just joined, over a folder's page or a note (`BrowseNotices`).
+              : first(params.at) === "welcome-folder" || first(params.at) === "welcome-note"
+                ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
               : first(params.at) === "working-now"
                 ? { data: workingNow }
               : first(params.at) === "activity"
@@ -335,6 +356,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         }}
       />
     );
+    if (first(params.fixes) !== "on") return visual;
+    const client = { watchQuery: () => ({ localQueryResult: () => ["mobile.small-page-fixes"], onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
+    return <ConvexProvider client={client}>{visual}</ConvexProvider>;
   }
 
   // Every surface that offers a stopped meeting back. See its own header.

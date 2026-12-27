@@ -58,9 +58,9 @@ See [An Executive assistant acts for a person only under a named power](./identi
 
 See [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md).
 
-### The org chart is the position notes, and nothing else
+### The org chart is the position notes, copied into tables that change with them
 
-See [The org chart is the position notes, and nothing else](./identity-and-access/org-chart-is-the-notes.md).
+See [The org chart is the position notes, copied into tables that change with them](./identity-and-access/org-chart-is-the-notes.md).
 
 ### A position names its bot by a link to the bot's card
 

@@ -215,6 +215,13 @@ jobs:
           node scripts/check-do-sqlite-scans.mjs --self-test
           node scripts/check-do-sqlite-scans.mjs
 
+      # Nothing that answers a person or a bot goes through every note; it asks a table or an index (Dev2, 2026-12-26,
+      # SUPA-476). What was there is counted in apps/mcp/note-walks-baseline.json, which only shrinks.
+      - name: No new code goes through every note
+        run: |
+          node scripts/check-note-walks.mjs --self-test
+          node scripts/check-note-walks.mjs
+
       # ── AND THE JOBS THIS REPOSITORY NEVER TURNED ON ─────────────────────
       #
       # `ci / Test Shared Package` is gated upstream on an input `ci.yml` does
@@ -256,7 +263,7 @@ jobs:
           node --test scripts/precheck-tests.test.mjs
           # What stops a deploy after a merge, and what merges: a break here would only show on main, where nothing
           # would stop it.
-          node --test scripts/full-checks.test.mjs scripts/promote-production.test.mjs scripts/production-release.test.mjs scripts/auto-merge-sweep.test.mjs scripts/revert-red-main.test.mjs
+          node --test scripts/full-checks.test.mjs scripts/promote-production.test.mjs scripts/production-release.test.mjs scripts/machine-runner-install.test.mjs scripts/auto-merge-sweep.test.mjs scripts/revert-red-main.test.mjs scripts/red-main-mail.test.mjs
           node --test scripts/cloudflare-retry.test.mjs
           node --test scripts/apple-alert-key.test.mjs
           node scripts/check-secrets-allowlist.mjs

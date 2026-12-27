@@ -5,6 +5,7 @@ import { ConsoleFrame } from "../../../features/console/ConsoleFrame";
 import { routeForPath } from "../../../features/console/nav";
 import { BrowseScreen } from "../../../features/console/BrowseScreen";
 import { useMailAt, useMailRouter } from "../../../features/console/mailPage/useMailAt";
+import { useOrgAt } from "../../../features/console/orgApp/useOrgAt";
 import { useLiveConsoleData } from "../../../features/console/useLiveConsoleData";
 import { useCleanUrls } from "../../../features/urls/cleanUrls";
 /*
@@ -54,6 +55,8 @@ export default function ConsoleLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const mailAt = useMailAt(pathname);
+  const orgAt = useOrgAt(pathname);
+  const ownAddress = mailAt !== null || orgAt !== null;
   /*
     Clean URLs (SUPA-233): with the flag on, a context segment carries no `@`
     (`/console/lumio/...`). Read without the flag, that segment is the landing
@@ -66,7 +69,7 @@ export default function ConsoleLayout() {
   // subscribed only while the URL has that section open.
   const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity", ...(route.kind === "context" ? { openSlug: route.slug } : {}) });
   const handledQuickNote = useRef(false);
-  const frameRouter = useMailRouter(router, mailAt !== null && route.kind === "context" ? route.slug : null, data.files?.selectedPath ?? null, cleanUrls);
+  const frameRouter = useMailRouter(router, ownAddress && route.kind === "context" ? route.slug : null, data.files?.selectedPath ?? null, cleanUrls);
   /*
     What only a real console address has: which context the URL names, applied,
     and the quick note it may carry. The homepage has neither — its address is
@@ -80,14 +83,15 @@ export default function ConsoleLayout() {
       data={data}
       route={route}
       router={frameRouter}
-      params={{ openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, orgOpen, texOpen, mailAt }}
+      params={{ openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, orgOpen, texOpen, mailAt, orgAt }}
     >
       <Slot />
       {/*
         Agent Mail, on its own address (`mail/[slug]`). Every chat opened there is a step Back returns from, and a step
-        draws its route again; drawn here instead, the page keeps its lists, its scroll and what is half written.
+        draws its route again; drawn here instead, the page keeps its lists, its scroll and what is half written. The
+        Organization app (`org/[slug]`) is kept the same way, with the changes not published yet.
       */}
-      {mailAt === null ? null : <BrowseScreen data={data} slug={route.kind === "context" ? route.slug : null} note={null} anchor={null} />}
+      {!ownAddress ? null : <BrowseScreen data={data} slug={route.kind === "context" ? route.slug : null} note={null} anchor={null} />}
     </ConsoleFrame>
   );
 }

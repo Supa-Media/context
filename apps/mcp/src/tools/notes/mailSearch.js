@@ -22,7 +22,8 @@ function answerOf(query, lines, next) {
 export async function toolSearchMail(store, scope, rules, overrides, args) {
   const query = typeof args.query === "string" ? args.query.trim() : "";
   if (query === "" || query.length > MAX_QUERY || query.includes("\0")) return toolError(`mail search takes a query of 1 to ${MAX_QUERY} characters: words, from:<name> or to:<name>`);
-  const names = store.objectReading?.names;
+  const held = store.objectReading?.names;
+  const names = held === undefined || held === null || held instanceof Set ? held : new Set(held);
   const { answer, refused } = await askMailRows(store, store.actor, { ask: "search", q: query, next: args.cursor }, { scope, rules, overrides, names });
   if (answer !== undefined) {
     return answerOf(query, answer.hits.map((hit) => `- ${new Date(hit.at).toISOString()} ${hit.from} in ${hit.note} [${hit.thread.slice(hit.thread.lastIndexOf(":") + 1)}]${hit.topic ? ` ${hit.topic}` : ""}: ${hit.snippet}`), answer.next);

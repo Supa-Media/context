@@ -63,6 +63,7 @@ function deviceStore(): KeyValueStore {
         return null;
       }
     },
+    getOrThrow: (key) => AsyncStorage.getItem(key),
     // Deliberately unguarded — see the file comment.
     set: (key, value) => AsyncStorage.setItem(key, value),
     remove: async (key) => {

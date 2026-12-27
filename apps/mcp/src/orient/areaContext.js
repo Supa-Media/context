@@ -11,6 +11,7 @@ import { factProps } from "../tree/facts.js";
 import { metricReading, readingLines } from "./areaMetrics.js";
 import { botOfSeat } from "./areaWork.js";
 import { actingWords, assists, readAssistants } from "./assistants.js";
+import { isVisibleTextFile } from "./survey.js";
 
 const { PEOPLE_FOLDER, botCardPaths, cardSlug } = areaRoutines;
 
@@ -38,8 +39,7 @@ function readingSheets(entries, area, areasRoot) {
  * Who said where heavy lifting goes: the bot's card's `heavy_lifting:` line, else its person's (`belongs_to:` on the
  * card, else the area's person owner) card in `people/`. `{tool, from}`, `from` null for the default.
  */
-async function heavyLifting(store, areasRoot, bot, owner, visible) {
-  const seen = (path) => visible.has(path);
+async function heavyLifting(store, areasRoot, bot, owner, seen) {
   const read = async (paths) => {
     const shown = paths.filter(seen);
     const facts = shown.length ? await factProps(store, shown) : null;
@@ -122,7 +122,7 @@ export async function areaContextSections(store, scope, rules, overrides, { entr
   }
 
   const bot = botOfSeat(properties);
-  const heavy = await heavyLifting(store, areasRoot, bot, owner, visible);
+  const heavy = await heavyLifting(store, areasRoot, bot, owner, (path) => isVisibleTextFile(path, scope, rules, overrides));
   parts.push(
     "## Heavy lifting\n" +
       (heavy.tool

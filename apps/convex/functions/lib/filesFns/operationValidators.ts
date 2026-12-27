@@ -74,7 +74,7 @@ export const operationResultValidator = v.union(
   v.object({ kind: v.literal("nodesKept"), complete: v.boolean() }),
   v.object({ kind: v.literal("indexPruned"), deleted: v.number(), checked: v.boolean() }),
   v.object({ kind: v.literal("trashedText"), path: v.string(), text: v.string(), encrypted: v.boolean() }),
-  v.object({ kind: v.literal("linksRepaired"), notes: v.number(), links: v.number(), capped: v.boolean(), failed: v.array(v.string()) }),
+  v.object({ kind: v.literal("linksRepaired"), notes: v.number(), links: v.number(), capped: v.boolean(), failed: v.array(v.string()), waiting: v.optional(v.number()), behind: v.optional(v.literal(true)) }),
   v.object({
     kind: v.literal("oldCopiesHidden"),
     cursor: v.union(v.string(), v.null()),
@@ -503,6 +503,8 @@ export const operationValidator = v.union(
     only: v.optional(v.array(v.string())),
     inbound: v.optional(v.literal(true)),
     queued: v.optional(v.array(v.string())),
+    movedOn: v.optional(v.array(v.string())),
+    expire: v.optional(v.literal(true)),
   }),
   v.object({
     kind: v.literal("delete"),

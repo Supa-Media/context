@@ -43,8 +43,9 @@ export function ThisMac() {
           ) : null
         }
       />
-      {/* Only while it is on: a folder choice for a Mac Tex can't use is noise (artboard audit, finding 1). */}
-      {thisMac.status.enabled && thisMac.folders !== null ? (
+      {/* Only while it is on: a folder choice for a Mac Tex can't use is noise (artboard audit, finding 1). Nor when
+          the app's runner can't run, as beside the runner's own service: the line above says why. */}
+      {thisMac.status.enabled && thisMac.status.state !== "failed" && thisMac.folders !== null ? (
         <SettingsRow
           icon="folder"
           title="Folders Tex can work in"

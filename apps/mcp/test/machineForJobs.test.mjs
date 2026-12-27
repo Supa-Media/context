@@ -29,7 +29,7 @@ test("a computer is found by its name, or alone, with its tool and folder checke
   assert.equal(pickMachine([STUDIO], { repo: "Supa-Media/context" }).machine.repo, "Supa-Media/context");
 });
 
-test("in a group chat, the computers Tex may name are the ones lent to it", async () => {
+test("in a group chat, Tex may name no computer, one lent to it before included", async () => {
   const { machinesFor } = await import("../src/machines/forJobs.js");
   const calls = [];
   const env = {
@@ -46,10 +46,8 @@ test("in a group chat, the computers Tex may name are the ones lent to it", asyn
   };
   const controlPlane = { texMachinesForChat: async () => [{ machineId: "mch_1", workspaceId: "ws_nora", ownerId: "user_owner" }] };
   const group = { actorClientId: "context_texts_group", actorUserId: "user_ade", texChatId: "a".repeat(64), workspaces: [{ workspaceId: "ws_team", role: "editor", kind: "shared" }] };
-  const found = await machinesFor(env, group, controlPlane);
-  assert.deepEqual(found.map((machine) => [machine.workspaceId, machine.id]), [["ws_nora", "mch_1"]]);
-  // The chat's own workspace is never listed for its computers: only what was lent.
-  assert.ok(calls.every((call) => !String(call.name).includes("ws_team")));
+  assert.deepEqual(await machinesFor(env, group, controlPlane), []);
+  assert.deepEqual(calls, []);
 });
 
 test("a deployment that binds MACHINE_STORE reads its computers there, with their slots, and only for the person's own texts", async () => {

@@ -69,13 +69,13 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   }
   if (!missing.every((path) => typeof path === "string")) return null;
   // A level listing's lifecycle sheets (`folderNotesRoute.js`); a malformed list is dropped, never the page.
-  // Each sheet listed: its words, or `null` where the gateway named it `unread`.
+  // Each sheet listed: its words, or `null` where the gateway named it `unread`, or `indexed` (below).
   const sheetRows = Array.isArray(sheets)
-    ? sheets.flatMap((sheet): { path: string; text: string | null }[] => {
+    ? sheets.flatMap((sheet): { path: string; text: string | null; indexed?: true; etag?: string }[] => {
         if (!sheet || typeof sheet !== "object") return [];
-        const { path, text } = sheet as { path?: unknown; text?: unknown };
+        const { path, text, indexed, etag } = sheet as { path?: unknown; text?: unknown; indexed?: unknown; etag?: unknown };
         if (typeof path !== "string") return [];
-        return [{ path, text: typeof text === "string" ? text : null }];
+        return [{ path, text: typeof text === "string" ? text : null, ...(indexed === true ? { indexed, ...(typeof etag === "string" ? { etag } : {}) } : {}) }];
       })
     : undefined;
   return { available, notes: rows, cursor, missing: missing as string[], ...(sheetRows === undefined ? {} : { sheets: sheetRows }) };
@@ -151,6 +151,8 @@ export async function folderPageThroughGateway(options: {
   fronts?: boolean;
   /** With `depth`: each about note's words in the same answer. */
   words?: boolean;
+  /** With `depth`: the lifecycle sheets `POST /files/projects` already tells of are named, their files not opened. */
+  indexed?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<GatewayFolderPage> {
@@ -162,6 +164,7 @@ export async function folderPageThroughGateway(options: {
     ...(level ? { depth: options.depth } : {}),
     ...(level && options.fronts === true ? { fronts: true } : {}),
     ...(level && options.words === true ? { words: true } : {}),
+    ...(level && options.indexed === true ? { indexed: true } : {}),
   });
   let ungranted = false;
   const token = async (refresh: false | { rejected: string }) => {

@@ -24,7 +24,7 @@ import { machineFixtureSource } from "../tex/page/texMachineFixture";
  * `&open=<id>` starts with that computer's row open (`m-mbp`, `m-new`,
  * `m-old`, `m-long`), and `&open=add` starts on Add.
  */
-export type ComputersFixtureState = "empty" | "failed" | "states" | "long" | "kept";
+export type ComputersFixtureState = "empty" | "failed" | "states" | "long" | "kept" | "kept-all";
 
 const LONG_NAME = "Juniper's very long named MacBook Pro in the upstairs studio (second desk)";
 
@@ -42,13 +42,13 @@ function actionsFor(state: string | undefined): ComputersActions {
         },
       }),
     );
-  if (state === "kept")
+  if (state === "kept" || state === "kept-all")
     return through(
       machineFixtureSource("full", {
         pairing: true,
         edit: (page) => {
           const vm = page.machines.find((m) => m.id === "m-vm");
-          if (vm) Object.assign(vm, { name: "bots-server", bots: "mine", dedicated: true });
+          if (vm) Object.assign(vm, { name: "bots-server", dedicated: true, canKeepAll: true, bots: state === "kept" ? "mine" : "workspace" });
         },
       }),
     );
@@ -78,5 +78,5 @@ function actionsFor(state: string | undefined): ComputersActions {
 export function ComputersPanelBody({ state, open }: { state?: string; open?: string }) {
   const shared = state === "shared" || state === "shared-empty";
   const actions = useMemo(() => actionsFor(state === "shared" ? "kept" : state === "shared-empty" ? "empty" : state), [state]);
-  return <ComputersList actions={actions} {...(shared ? { sharedName: "Harbor Studio" } : { onOpenSettings: () => {} })} pollMs={0} offerKept={state === "kept" || shared} {...(open === undefined ? {} : { startAt: open === "add" ? { add: true } : { open } })} />;
+  return <ComputersList actions={actions} {...(shared ? { sharedName: "Harbor Studio" } : { onOpenSettings: () => {} })} pollMs={0} {...(open === undefined ? {} : { startAt: open === "add" ? { add: true } : { open } })} />;
 }

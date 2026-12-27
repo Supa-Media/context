@@ -53,7 +53,7 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
 # the rows are dropped and mail is read from the notes as before.
 CONTEXT_MAIL_ROWS = "on"
-# iPhone alerts (SUPA-376, workspaceStore/phoneSend.js), for people whose `mobile.message-alerts` is on. Clear to stop them all.
+# iPhone alerts (SUPA-376, workspaceStore/phoneSend.js). Clear to stop them all.
 CONTEXT_PHONE_ALERTS = "on"
 # Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
 # (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
@@ -124,6 +124,10 @@ USAGE_WORKSPACE = "supa"
 # production since its tests and Bug Basher's gate were green; anything but "on"
 # turns it off. Self-hosting: leave it out unless you run the usage source.
 CONTEXT_BUG_ROUTING = "on"
+# The mail when main's full checks fail (docs/decisions/testing/red-main-mail.md, `src/redMain/door.js`): this
+# repository's revert-red-main.yml, by its GitHub run token, may have the bots that merged told. Production only;
+# anything but "on" closes the door. Self-hosting: leave it out.
+CONTEXT_RED_MAIN_MAIL = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
@@ -140,6 +144,8 @@ CONTEXT_ORG_CORE = "on"
 # A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
 # for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves, from each object's log of moves (SUPA-378, src/workspaceStore/moveLog.js): "on", else off.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`): a position note saved without `pos:` gets the
 # next free pos-N, under CONTEXT_ORG_CORE. "on" or a list of workspace names; clear it to roll back (seats keep their numbers).
 CONTEXT_POSITION_NUMBERS = "on"
@@ -372,6 +378,17 @@ class_name = "BotStore"
 [[migrations]]
 tag = "v18-bot-store"
 new_sqlite_classes = ["BotStore"]
+
+# Each workspace's search copy: note text plus the word, grep and meaning indexes, one SQLite-backed object per
+# workspace (src/searchStore.js, SUPA-461). It pulls WorkspaceStore's trigger outbox in shadow only while
+# CONTEXT_SEARCH_SPLIT_SHADOW and CONTEXT_SEARCH_OUTBOX are on, both off by default, and answers no search.
+[[durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
+
+[[migrations]]
+tag = "v19-search-store"
+new_sqlite_classes = ["SearchStore"]
 
 # Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind
 # and an outcome per turn, never words, a person or a workspace. Read with the
@@ -659,9 +676,10 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
 # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
 CONTEXT_ORG_CORE = "on"
-# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
-# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+# A position's `actor:` may be a link to its bot's card (SUPA-321), as in production.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves (SUPA-378, `src/workspaceStore/moveLog.js`), as in production.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`), as in production.
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
@@ -731,6 +749,10 @@ class_name = "SearchTestSet"
 [[env.staging.durable_objects.bindings]]
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
+
+[[env.staging.durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
 
 [[env.staging.analytics_engine_datasets]]
 binding = "TEX_TIMING"
@@ -853,9 +875,10 @@ CONTEXT_BUG_ROUTING = "on"
 CONTEXT_DELEGATE_SEAT = "on"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): on, as in production.
 CONTEXT_ORG_CORE = "on"
-# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
-# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+# A position's `actor:` may be a link to its bot's card (SUPA-321), as in production.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves (SUPA-378, `src/workspaceStore/moveLog.js`), as in production.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`), as in production.
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
@@ -914,6 +937,10 @@ class_name = "SearchTestSet"
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
+
+[[env.preview.durable_objects.bindings]]
+name = "SEARCH_STORE"
+class_name = "SearchStore"
 
 # Analytics Engine datasets, each the staging name with `_preview` in place of `_staging`.
 [[env.preview.analytics_engine_datasets]]

@@ -1,8 +1,8 @@
 /**
  * An outsider reads what was granted to them, through the share read path.
  *
- * The decision is `authorizeGrant` in `lib/grants/outsider.ts`, or, for a workspace on its object with
- * `shares.grants-from-object` on, the object's own (`resolveGrant` in `lib/grants/fromObject.ts`): the caller is
+ * The decision is `authorizeGrant` in `lib/grants/outsider.ts`, or, for a workspace on its object, the
+ * object's own (`resolveGrant` in `lib/grants/fromObject.ts`): the caller is
  * an account that is not a member, the node is live, and `canSee` at `team`
  * scope with the caller's names opens it. This file is the reading half. It
  * reuses `readThroughShare` (`./readPath.ts`) in its one-path mode, so the note
@@ -188,6 +188,7 @@ export async function writeGrantedNoteHandler(
       scope: "team",
       grantedNames: grant.names,
       actorName,
+      actorUserId: userId,
       operation: { kind: "write", path: grant.path, text: args.text, expectedEtag: args.expectedEtag },
     })) as Extract<OperationResult, { kind: "written" }>;
   } catch (error) {

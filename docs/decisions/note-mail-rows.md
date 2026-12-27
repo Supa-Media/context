@@ -82,6 +82,10 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   opened one for mail sent by handle, to a position with no assistant to route it, or from before it was kept. Each ask is
   listed once, and a wait that ended by itself is out. The page, the rail's number and the live count are one set. The
   counts walk one narrow index of open asks and one of open waits, never what was answered.
+- **Rows an older reading left waiting are read again once** (SUPA-459, 2026-12-25). A save rewrites a thread's row only
+  when it changes it, so when settled notes stopped making a thread wait, each live note with a waiting thread is read
+  once more, in the fill's shares (`rule:settled` in `ws_mail_fill`), and nobody is told. Without it those asks stay
+  listed until someone writes in the thread. Tested by `mailRowsWriter.test.mjs`.
 - **A chat is with its parties, not with everyone who ever signed a line** (`mailRows/chats.js`). A pair is its two named
   sides. In any other note an app or a one-off helper (no card, no position) is marked `kind: "app"` and counted as
   nobody, and whoever left the note's mail (`gone` on the note's row) is dropped. A bot is called by the name on its card.

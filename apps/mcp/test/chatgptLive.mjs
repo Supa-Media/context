@@ -99,6 +99,21 @@ try {
     const words = result?.content?.map((part) => part.text ?? "").join("\n") ?? "";
     check(`${name}${args.about ? ` about ${args.about}` : ""} answers without naming a missing tool`, status === 200 && words.length > 0 && !stale(words).length, stale(words).join(", ") || words.split("\n")[0].slice(0, 110));
   }
+  // The part 3 retest (2026-12-25): website refusals named `action` and `status`, and `fetch` asked for arguments it does not have.
+  for (const [name, args, says] of [
+    ["publish_website", { draft: "x" }, /call get_website_status first/],
+    ["check_website", { inspect: "x" }, /^inspect names a note under website/],
+    ["read_website_history", { inspect: "x" }, /needs revision/],
+    ["fetch", { id: "calendar:" }, /^fetch takes only an id\..*read_calendar with date/],
+    ["fetch", { id: "notes:" }, /use read_notes with paths/],
+    ["fetch", { id: "vault:" }, /Nothing saved here yet\./],
+  ]) {
+    const { result } = await rpc("tools/call", { name, arguments: args });
+    const words = result?.structuredContent?.text ?? result?.content?.[0]?.text ?? "";
+    check(`${name} ${JSON.stringify(args)} says only what it can do`, says.test(words) && !stale(words).length, words.split("\n")[0].slice(0, 160));
+  }
+  const lasts = tools.find((t) => t.name === "create_calendar_event")?.inputSchema.properties.duration_minutes.description ?? "";
+  check("create_calendar_event names no new_start", lasts.length > 0 && !lasts.includes("new_"), lasts);
   // `set_area` once took a webhook's Authorization value, its signing key and a sign-in code. The value here is made up.
   const fields = Object.keys(tools.find((t) => t.name === "set_area")?.inputSchema.properties ?? {});
   check("set_area takes no webhook or bot_run", fields.includes("bind_bot") && !fields.includes("webhook") && !fields.includes("bot_run"));

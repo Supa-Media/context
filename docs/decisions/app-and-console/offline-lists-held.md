@@ -5,7 +5,8 @@ page used to unpack and rebuild all of them over and over, and WebKit and
 Chromium both keep much of the memory that passes through.
 
 - **An unchanged list is not unpacked** (`mirrorListing.ts`, `markToAsk`). The
-  five minute check asks the gateway for every workspace's whole list. An answer
+  five minute check asks the gateway for every workspace's whole list, unless the
+  workspace gave a marker to ask with (`tree-changes.md`). An answer
   with the same SHA-256 as the last is the same list. It is read all the same
   once an hour, when a download choice changed, when the copy is not whole, and
   when a note no list had named was saved here: if its reader then loses it, the
