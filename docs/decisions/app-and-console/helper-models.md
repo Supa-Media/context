@@ -34,3 +34,12 @@ save the Claude plan. `model_people:` on a coordinator's card names that model, 
 Reversing it: `apps/mcp/test/machineBotHelpers.test.mjs` ("what answers a person") fails.
 
 Reversing the classes: `infra/bot-runner/test/modelClasses.test.mjs` fails.
+
+## DeepSeek on an OpenRouter key
+
+**A DeepSeek card can be paid with an OpenRouter key** (Seyi, 2026-12-27, for a test on one bot). A saved key that
+starts with `sk-or-` sends the run to `openrouter.ai` instead of `api.deepseek.com`. The intercept writes the model
+and the companies that may serve it on every request (`infra/bot-runner/src/openRouter.js`): DeepSeek Flash alone,
+from two US companies, and only while OpenRouter lists them as keeping nothing. Left to choose, OpenRouter picks by the
+price of new text, and most of a bot's text is cached: the lowest price for new text cost more for a real day than
+DeepSeek itself. The box can't widen it, and the key opens nothing but messages. V4 Pro is refused.

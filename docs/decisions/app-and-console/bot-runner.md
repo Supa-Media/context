@@ -134,12 +134,6 @@ with the recommended picks).
   `api.anthropic.com`. So the container holds `placeholder-injected` under each name, and the intercepts for
   `api.anthropic.com` / `api.deepseek.com` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
   model's and Context's secrets come first, so nothing an environment or GitHub adds can take their host.
-- **A DeepSeek card can be paid with an OpenRouter key** (Seyi, 2026-12-27, for a test on one bot). A saved key that
-  starts with `sk-or-` sends the run to `openrouter.ai` instead of `api.deepseek.com`. The intercept writes the model
-  and the companies that may serve it on every request (`infra/bot-runner/src/openRouter.js`): DeepSeek Flash alone,
-  from two US companies, and only while OpenRouter lists them as keeping nothing. Left to choose, OpenRouter picks by the
-  price of new text, and most of a bot's text is cached: the lowest price for new text cost more for a real day than
-  DeepSeek itself. The box can't widen it, and the key opens nothing but messages. V4 Pro is refused.
 - **Network.** `full` keeps `enableInternet: true` with only the secrets' hosts intercepted. `allowlist` starts closed
   (`enableInternet: false`) with a passthrough (`AllowHost`, HTTPS and HTTP) for every listed host, and github.com when
   it has repos; a passthrough is never registered over a secret's host, because registering a host again replaces
