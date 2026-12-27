@@ -69,6 +69,23 @@ export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "han
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
+/** The acts that add a person's line, so their log line says which app sent it and whether it had a send key (SUPA-490). */
+const SEND_ACTS = Object.freeze(["start", "reply", "answerAsk"]);
+/**
+ * Which copy of the phone app sent this: `ios/1.4.0+52/1a2b3c4d`, the platform, store version, build and downloaded
+ * update (or `embedded`), as `features/updates/sendStamp.ts` writes it. The caller's own word, so only that exact shape
+ * is logged and never whatever else a header holds.
+ */
+const APP_HEADER = "x-context-app";
+const APP_STAMP = /^(ios|android)\/\d{1,4}(\.\d{1,4}){0,3}\+\d{1,10}\/(embedded|[0-9a-f]{8})$/;
+
+function sendFields(request, { act, body }) {
+  if (!SEND_ACTS.includes(act)) return {};
+  const app = request.headers.get(APP_HEADER);
+  // Whether there was one, never the key itself.
+  return { app: app !== null && APP_STAMP.test(app) ? app : null, keyed: typeof body[act]?.key === "string" };
+}
+
 /** A step that stops the act: what the page says, and its status. */
 class Problem extends Error {
   constructor(words, status = 400) {
@@ -388,8 +405,9 @@ async function answerOf(open, line, laps) {
 
 /**
  * Answers one act, or null for a request that is not one (the caller's reads) and always while the switch is off. The
- * log line carries the act, how it went and how long each step took, never a name, a path or a word. `before` is what
- * the request had already waited for (`session`, `store`), which `ms` does not count.
+ * log line carries the act, how it went and how long each step took, never a name, a path or a word. A send's also says
+ * which phone app sent it and whether it had a key (`sendFields`). `before` is what the request had already waited for
+ * (`session`, `store`), which `ms` does not count.
  */
 export async function handleMailAct(request, store, session, before = {}) {
   if (!mailRowsOn(store?.env) || request.method !== "POST") return null;
@@ -406,6 +424,6 @@ export async function handleMailAct(request, store, session, before = {}) {
     answer = { problem: error instanceof Problem ? error.message : SAY.busy };
     if (!(error instanceof Problem)) console.error(JSON.stringify({ event: "mail_act_failed", act: asked.act, error: String(error?.name ?? "Error").slice(0, 40) }));
   }
-  console.log(JSON.stringify({ event: "mail_act", act: asked.act, status, ms: Date.now() - started, parts: { ...before, ...laps.parts() } }));
+  console.log(JSON.stringify({ event: "mail_act", act: asked.act, status, ms: Date.now() - started, ...sendFields(request, asked), parts: { ...before, ...laps.parts() } }));
   return json(answer, status, { "Cache-Control": "no-store" });
 }
