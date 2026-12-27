@@ -133,26 +133,29 @@ function historyIn(dir, url, commits) {
     const { tree, conflicts } = merge(ours, theirs, onto);
     return [...new Set([...conflicts, ...unlike(tree, head)])];
   };
-  /** The lines a file loses and gains between two commits, or null when more than its lines differ. */
-  const linesBetween = (one, other, path) => {
-    const [header, ...hunks] = git("diff", "--no-renames", "--no-color", "-U0", one, other, "--", path).split(/^@@.*$/m);
-    if (hunks.length === 0 || /^(old|new|deleted file|new file) mode/m.test(header)) return null;
-    const lines = hunks.join("\n").split("\n");
-    const starting = (mark) => lines.filter((line) => line.startsWith(mark)).map((line) => line.slice(1));
-    return { lost: starting("-"), gained: starting("+") };
+  /** How often each line stands in a file, and the file's mode. Null when it isn't there. */
+  const linesIn = (tree, path) => {
+    const mode = git("ls-tree", tree, "--", path).split(" ")[0];
+    if (!mode) return null;
+    const counts = new Map();
+    for (const line of git("show", `${tree}:${path}`).split("\n")) counts.set(line, (counts.get(line) ?? 0) + 1);
+    return { mode, lines: [...counts.keys()], count: (line) => counts.get(line) ?? 0 };
   };
   /**
-   * Whether `head` is `onto` with the commit `undone` taken back out. A union-merged list keeps a line of `undone`'s
-   * when another was added beside it, so in such a list `head` may also leave out lines that `undone` added.
+   * Whether `head` is `onto` with the commit `undone` taken back out. A list merged by union is judged by its lines, in
+   * any order: git may keep a line of `undone`'s when another was added beside it, and `head` may leave that one out.
    */
   const undoes = (undone, onto, head) => {
     const { tree, conflicts } = merge(`${undone}^`, onto, onto, `--merge-base=${undone}`);
     return conflicts.length === 0 && unlike(tree, head).every((path) => {
       if (!git("check-attr", `--source=${onto}`, "merge", "--", path).endsWith(": merge: union")) return false;
-      const [cut, its] = [linesBetween(tree, head, path), linesBetween(`${undone}^`, undone, path)];
-      if (!cut || !its || cut.gained.length > 0) return false;
-      const left = [...its.gained];
-      return cut.lost.every((line) => left.includes(line) && left.splice(left.indexOf(line), 1));
+      const files = [tree, head, onto, `${undone}^`, undone].map((at) => linesIn(at, path));
+      if (files.includes(null) || files[1].mode !== files[0].mode) return false;
+      const [merged, its, now, before, after] = files.map(({ count }) => count);
+      return files.flatMap(({ lines }) => lines).every((line) => {
+        const undoing = Math.max(0, now(line) - after(line) + before(line));
+        return its(line) === merged(line) || its(line) === undoing;
+      });
     });
   };
   /** Whether `commit` is in the history of `onto`. */

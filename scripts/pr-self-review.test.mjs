@@ -279,6 +279,8 @@ test("an exact revert may also drop its own line that a union merge left behind,
   chmodSync(join(work.dir, "unit.list"), 0o644);
   work.commit({ "apps/x.js": BASE.slice(0, -1) });
   refuses(/no "Self-review:"/, work, "Reverts #5", { pulls });
+  work.commit({ "apps/x.js": [...BASE].reverse() });
+  refuses(/no "Self-review:"/, work, "Reverts #5", { pulls });
   // Nor may it take out a line like #5's that somebody else added since, or settle a conflict its own way.
   const [like, gone] = [repo(), repo()];
   const [its, itself] = [like, gone].map((one) => one.onMain({ "apps/x.js": plus(5, "guard();") }));
@@ -290,17 +292,41 @@ test("an exact revert may also drop its own line that a union merge left behind,
   gone.update();
   gone.commit({ "apps/x.js": BASE });
   refuses(/no "Self-review:"/, gone, "Reverts #5", { pulls: { 5: { ...pulls[5], merge_commit_sha: itself } } });
-  // Of two equal lines, only the one #5 added may go.
-  const twice = repo();
-  twice.onMain({ ".gitattributes": ["*.list merge=union"], "unit.list": ["a", "b"] });
-  const other = twice.onMain({ "unit.list": ["a", "b", "same"] });
-  twice.onMain({ "unit.list": ["a", "b", "same", "mid", "same"] });
-  twice.update();
-  const two = { pulls: { 5: { merged_at: "2026-12-27T14:00:00Z", merge_commit_sha: other } } };
-  twice.commit({ "unit.list": ["a", "b", "mid", "same"] });
-  assert.match(passes(twice, "Reverts #5", two), /exact revert/);
-  twice.commit({ "unit.list": ["a", "b", "mid"] });
-  refuses(/no "Self-review:"/, twice, "Reverts #5", two);
+  // Each row is the list before #5, after it, and on main now; then the undoings that pass and those that don't.
+  const rows = [
+    // Of two equal lines, one is #5's, wherever they stand.
+    ["ab", "abs", "absms", ["abms", "absm"], ["abm"]],
+    ["abcdef", "asbcdef", "asbcdefs", ["abcdefs"], ["abcdef"]],
+    // A line that #5 only moved was there before it.
+    ["kabc", "abck", "abckz", ["kabcz"], ["abcz"]],
+    // One that #5 took out comes back, on either side of a line added since.
+    ["abx", "ab", "abz", ["abzx", "abxz"], ["abx"]],
+    ["abo", "abn", "abnz", ["abnzo", "abzo"], ["abz"]],
+  ];
+  for (const [before, after, now, right, wrong] of rows) {
+    const one = repo();
+    one.onMain({ ".gitattributes": ["*.list merge=union"], "unit.list": [...before] });
+    const merged = one.onMain({ "unit.list": [...after] });
+    one.onMain({ "unit.list": [...now] });
+    one.update();
+    const world = { pulls: { 5: { ...pulls[5], merge_commit_sha: merged } } };
+    for (const list of right) {
+      one.commit({ "unit.list": [...list] });
+      assert.match(passes(one, "Reverts #5", world), /exact revert/);
+    }
+    for (const list of wrong) {
+      one.commit({ "unit.list": [...list] });
+      refuses(/no "Self-review:"/, one, "Reverts #5", world);
+    }
+  }
+  // Git's own revert passes, though it puts the lines in the other order.
+  const own = repo();
+  own.onMain({ ".gitattributes": ["*.list merge=union"], "unit.list": ["a", "b", "x"] });
+  const cut = own.onMain({ "unit.list": ["a", "b"] });
+  own.onMain({ "unit.list": ["a", "b", "after"] });
+  own.update();
+  own.git("revert", "--no-edit", cut);
+  assert.match(passes(own, "Reverts #5", { pulls: { 5: { ...pulls[5], merge_commit_sha: cut } } }), /exact revert/);
 });
 
 test("only notes and pictures go unreviewed, not Markdown that something runs", () => {
