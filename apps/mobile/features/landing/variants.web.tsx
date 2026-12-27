@@ -15,7 +15,7 @@ const STATEMENT = "Context is one set of notes for you, your team, and every AI 
 
 const PROSE = [
   "Most AI starts from zero. You explain the project again, paste in the same notes, and then copy the answer somewhere your team will see it.",
-  "Context keeps your notes in one place that you, your team and your AI tools all use. Claude, ChatGPT, Codex, Cursor and Gemini CLI connect with one sign‑in. They can find and read the notes you can see, and write back where your role allows.",
+  "Context keeps your notes in one place that you, your team and your AI tools all use. Claude, ChatGPT, Codex, Grok Build and Gemini CLI connect with one sign‑in. They can find and read the notes you can see, and write back where your role allows.",
   "Every workspace has its own people and its own privacy. A private note stays private, from people and from AIs: an assistant can't read a note you can't, or write somewhere you can't.",
   "Every note is a plain Markdown file. We run the storage for you, or you can plug in your own. Either way you can download everything, any time, for free.",
   "And you can watch it happen. The map shows who is in which note, what each AI is reading, and what changed today.",
@@ -24,7 +24,7 @@ const PROSE = [
 /** What page a's editor section says beside the editor: each one true today. */
 const EDITOR_POINTS = [
   "Plain Markdown files, no clutter",
-  "Claude, ChatGPT, Codex, Cursor and Gemini CLI connect to it",
+  "Claude, ChatGPT, Codex, Grok Build and Gemini CLI connect to it",
   "Your files, yours to download or move any time",
   "Write together, live, with people and AIs",
 ];

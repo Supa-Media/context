@@ -44,6 +44,7 @@ import { appForHarness, draftChanges, harnessWords } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 import { placeStatus } from "./botComputers";
 import { useBotRun } from "./useBotRun";
+import { fewAtOnce } from "./fewAtOnce";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { healthLine } from "./runHealth";
 import { environmentFolderOf, environmentsIn } from "./environments";
@@ -60,7 +61,11 @@ import { PushedPage, usePushedOver } from "../../../../design/components/PushedP
 import type { FolderListSource } from "../../listBlock/model";
 import { BackButton } from "../../../../design/components/BackButton";
 import { useBotHelperNotes } from "./useBotHelperNotes";
+import { useNotesUnder } from "./useNotesUnder";
 import { useThreads } from "./useThreads";
+
+/** How many rows ask for their bot's status at once. */
+const ROWS_AT_ONCE = 4;
 
 export interface BotsPageProps {
   root: string;
@@ -102,7 +107,7 @@ export interface BotsPageProps {
   storePicture?: BotChatScreenProps["storePicture"];
   /** A picture a note embeds, read through that note, for the pictures in a bot's chat. */
   readPicture?: BotChatScreenProps["readPicture"];
-  /** One kind of bot (`bots.on-tex`): Tex first, and where each bot runs. Absent, the list is today's. */
+  /** One kind of bot: Tex first, and where each bot runs. Absent for a visitor. */
   onTex?: BotsOnTex;
   /** Whether every note of the folder has been read, so a list with no bots has none. */
   complete?: boolean;
@@ -131,6 +136,8 @@ export function BotsPage(props: BotsPageProps) {
   // A helper's thread (Dev, 2026-12-21), opened from its bot's Helpers line: the same chat, over the helper's note.
   const [helperOpen, setHelperOpen] = useState<{ bot: string; path: string } | null>(null);
   const chatOn = run !== undefined && me !== undefined && create !== undefined && canEdit;
+  // Every row asks for its own bot's status: a few at once, so a long list never sends them all in one second.
+  const rowRun = useMemo(() => (run === undefined ? undefined : { ...run, status: fewAtOnce(run.status, ROWS_AT_ONCE) }), [run]);
   // An environment open in the side panel (null for a new one), from the Environments list or a bot's Environment row.
   const [envOpen, setEnvOpen] = useState<{ name: string | null; addSecret?: boolean } | null>(null);
   const setSelected = (slug: string | null) => {
@@ -160,7 +167,9 @@ export function BotsPage(props: BotsPageProps) {
   const [fromChat, setFromChat] = useState<string | null>(null);
   const mineCloud = bots.filter((each) => each.mine && each.run?.runsOn === "cloudflare");
   const envFolder = (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
-  const environments = useMemo(() => environmentsIn(envFolder, notes), [envFolder, notes]);
+  // `bots/<owner>/environments/` is a folder lower than the page's listing goes, so it is read on its own.
+  const withEnvironments = useNotesUnder(props.source, envFolder, notes);
+  const environments = useMemo(() => environmentsIn(envFolder, withEnvironments), [envFolder, withEnvironments]);
   const editEnvironment = (name: string | null) => {
     setSelectedBot(null);
     setChatting(null);
@@ -205,7 +214,7 @@ export function BotsPage(props: BotsPageProps) {
   const listOnly = ownersBots.length > 0 ? undefined : only;
   const bot = listOnly !== undefined ? onlyBot : selected === null ? undefined : bots.find((each) => each.slug === selected);
   const helperBot = bot ?? (helperOpen === null ? undefined : bots.find((each) => each.slug === helperOpen.bot));
-  const helperNotes = useBotHelperNotes(props.source, helperBot?.card.path, notes);
+  const helperNotes = useBotHelperNotes(props.source, helperBot?.card.path, withEnvironments);
   // Only the open bot's mail is read, for its panel: every bot's was read in full as the page opened, up to 60 notes,
   // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
@@ -446,7 +455,7 @@ export function BotsPage(props: BotsPageProps) {
           </GroupHeading>
           <ListGroup>
           {list.map((each) => (
-            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer") ? run : undefined} helpers={liveLine(helpersOf(each, notes))} place={onTex === undefined ? null : botPlaceWords(notes.find((note) => note.path === each.card.path)?.properties, each.mine)} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn && onPanel === undefined) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer") ? rowRun : undefined} helpers={liveLine(helpersOf(each, notes))} place={onTex === undefined ? null : botPlaceWords(notes.find((note) => note.path === each.card.path)?.properties, each.mine)} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn && onPanel === undefined) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
           {addsToMine && key === "mine" && !adding ? adder : null}
           </ListGroup>

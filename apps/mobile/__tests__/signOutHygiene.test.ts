@@ -599,8 +599,8 @@ describe("signing out with a meeting's audio still on the phone", () => {
     the spool exists to prevent. No note edits are waiting here, so the dialog
     can only be about the audio.
 
-    SABOTAGE: `useSignOutFlow` passing `0` for the audio count, and separately
-    `unsentMeetingAudio` answering `0`: both fail both tests below.
+    SABOTAGE: `signOutLosses` answering `0` for the audio count, and separately
+    `spooledAudioCounts` answering none: both fail both tests below.
   */
   function spoolWithAudio(meetings: number) {
     const spool = memorySpool();

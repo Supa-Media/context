@@ -10,9 +10,11 @@
  * `position` on an item a position holds (`commentRoles.js`): `whos` names it only while this reader works it. Where the
  * reader holds an item of their own on the same thread too, or works two positions asked there, the thread is listed once.
  * `textChanged` when the quoted words are no longer in the note as they were quoted.
+ * `untrusted` on an item whose note is a saved code result: the words it quotes are a stranger's (`privacy/strangerNotes.js`).
  */
 
 import comments from "../../../../packages/shared/src/comments.cjs";
+import { isCodeResult } from "../privacy/strangerNotes.js";
 import { isRole } from "./commentRoleKeys.js";
 import { DELEGATE_OVERDUE_MS, PING_REASONS, whoKey } from "./commentPings.js";
 import { TAG_WORDS_SHOWN } from "./commentTags.js";
@@ -71,7 +73,8 @@ export function commentInbox(store, pings, whos, sees, { filter = "all", now = D
     if (!matches(filter, item, unread) || listed.length >= MAX_LISTED) continue;
     const key = row.storageKey ?? `notes/${item.noteId}.md`;
     const body = store.objects.get(key)?.body;
-    const read = body ? readThread(new TextDecoder().decode(body), item.thread, item.commentKey) : null;
+    const text = body ? new TextDecoder().decode(body) : null;
+    const read = text === null ? null : readThread(text, item.thread, item.commentKey);
     listed.push({
       noteId: item.noteId,
       path: row.path,
@@ -86,6 +89,7 @@ export function commentInbox(store, pings, whos, sees, { filter = "all", now = D
       via: item.via,
       textChanged: read === null ? true : read.textChanged,
       resolved: read?.resolved === true,
+      ...(read !== null && isCodeResult(row.path, text) ? { untrusted: true } : {}),
       ...(item.who.startsWith("@") ? {} : isRole(item.who) ? { position: item.who.slice("role:".length) } : { bot: item.who }),
     });
   }

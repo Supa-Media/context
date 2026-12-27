@@ -73,6 +73,13 @@ export const PROJECT_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string 
   { view: "lanes", label: "Lanes" },
 ];
 
+/** The Projects folder where the workspace has an org chart: its leads, its areas, and the Board (Seyi, 2026-12-26). */
+export const FOCUS_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
+  { view: "list", label: "Leads" },
+  { view: "areas", label: "Areas" },
+  { view: "board", label: "Board" },
+];
+
 /** The Areas folder's two views: its outline, and its accountability chart (`areas/`). */
 export const AREA_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
   { view: "list", label: "List" },

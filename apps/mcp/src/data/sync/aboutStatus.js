@@ -16,8 +16,8 @@ import { callDataSync, dataSyncStub } from "./object.js";
 import { frontMatterFields } from "./about.js";
 import { APPS, appNamed } from "../connect/apps.js";
 
-/** The `source:` values whose `about.md` is a data source the sync object keeps (`about.js`, `runApp.js`, `runUsage.js`, `runMail.js`). */
-const SOURCE_KINDS = new Set(["url", "fetch", "usage", "mail", ...Object.keys(APPS)]);
+/** The `source:` values whose `about.md` is a data source the sync object keeps (`about.js`, `runApp.js`, `runUsage.js`, `runMail.js`, `runServer.js`). */
+const SOURCE_KINDS = new Set(["url", "fetch", "usage", "mail", "server", ...Object.keys(APPS)]);
 const NOTE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**

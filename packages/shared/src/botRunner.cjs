@@ -224,7 +224,7 @@ function runsOnCloudflare(props) {
   if (props?.harness != null && !HARNESSES.includes(word(props.harness))) return false;
   if (settings.harness === "antigravity") {
     const hasOwnAccount = /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
-    const hasEnvironment = typeof props.environment === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
+    const hasEnvironment = typeof props.environment === "string" && /^(@?[a-z0-9][a-z0-9._-]{0,63}\/)?[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
     return settings.runsOn === "cloudflare" && props.billing === "subscription" &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(settings.model) &&
       (hasOwnAccount || hasEnvironment);
@@ -352,9 +352,13 @@ function money(amount) {
   return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
 }
 
+/** Made once: making one costs far more than using it, and `dayEnd` (`botState.js`) asks for about 27 days in a row. */
+let easternDay = null;
+
 /** The day a spend counts toward, as `YYYY-MM-DD` in Eastern time, so a limit resets at midnight where its people are. */
 function spendDay(at = Date.now()) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(at));
+  easternDay ??= new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+  const parts = easternDay.formatToParts(new Date(at));
   const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }

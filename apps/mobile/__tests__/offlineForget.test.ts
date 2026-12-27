@@ -48,6 +48,9 @@ const { currentEpoch } =
 const { keyFor, scopedKeyFor } =
   require("../features/offline/keys") as typeof import("../features/offline/keys");
 
+const { filedStore } = require("../features/offline/filed") as typeof import("../features/offline/filed");
+const { setCleanUpOwed } = require("../features/offline/savedCopies") as typeof import("../features/offline/savedCopies");
+
 /** A store backed by a `Map`, with any of its four methods replaceable. */
 function store(
   overrides: Partial<KeyValueStore> = {},
@@ -183,6 +186,25 @@ describe("a store that behaves", () => {
   test("one context leaves the others alone", async () => {
     expect(await forgetContextCopies("w1")).toEqual({ verdict: "cleared" });
     expect(await mockOpened.keys()).toEqual([OTHER_NOTE_KEY, "some.other.feature key"]);
+  });
+});
+
+describe("leaving a context while a clean-up of saved copies is owed", () => {
+  // The app's own store hides saved copies then; a clear works on all of them.
+  beforeEach(() => setCleanUpOwed(true));
+  afterEach(() => setCleanUpOwed(false));
+
+  test("its saved copies are removed", async () => {
+    const device = store({}, { [NOTE_KEY]: SEEDED[NOTE_KEY]!, [OTHER_NOTE_KEY]: SEEDED[OTHER_NOTE_KEY]! });
+    mockOpened = filedStore(device, "test-account");
+    expect(await mockOpened.keys()).toEqual([]);
+    expect(await forgetContextCopies("w1")).toEqual({ verdict: "cleared" });
+    expect(await device.keys()).toEqual([OTHER_NOTE_KEY]);
+  });
+
+  test("and ones that stay are counted", async () => {
+    mockOpened = filedStore(store({ remove: async () => {} }, { [NOTE_KEY]: SEEDED[NOTE_KEY]! }), "test-account");
+    expect(await forgetContextCopies("w1")).toEqual({ verdict: "left-behind" });
   });
 });
 

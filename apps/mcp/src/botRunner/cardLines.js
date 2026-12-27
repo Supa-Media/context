@@ -34,9 +34,10 @@ export function runLines(bot) {
     words.push(minutes ? `box kept warm ${minutes} min after a run` : "box not kept warm");
   }
   if (bot.environment !== undefined) {
-    const name = bot.environment === null || bot.environment === "" ? null : typeof bot.environment === "string" ? bot.environment.trim() : "";
-    if (name !== null && !botEnvironment.validName(name)) {
-      return { error: "invalid: bot.environment is the name of one of your environments (bots/<you>/environments/<name>.md): lower-case letters, digits and dashes; null for none. Pass one, then try again." };
+    const picked = botEnvironment.cardEnvironment({ environment: bot.environment });
+    const name = typeof bot.environment === "string" || bot.environment === null ? picked : { error: "invalid" };
+    if (name !== null && typeof name !== "string") {
+      return { error: "invalid: bot.environment is the name of one of your environments (bots/<you>/environments/<name>.md), or <owner>/<name> for a colleague's here: lower-case letters, digits and dashes; null for none. Pass one, then try again." };
     }
     lines.push(["environment", name]);
     words.push(name === null ? "no environment" : `environment ${name}`);

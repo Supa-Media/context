@@ -279,8 +279,9 @@ export interface MailApi {
   /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */
   askedAt?(): string | null;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
-  start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
-  reply(mail: { thread: string; text: string }): Promise<Sent>;
+  /** `key` is this send's own id: the same one again lands nothing, so a second sender can't double a message. */
+  start(mail: { chat: string; topic: string; text: string; key?: string }): Promise<Sent>;
+  reply(mail: { thread: string; text: string; key?: string }): Promise<Sent>;
   /** Rename a group, or change who is in it; answers the problem in words, or null when it is done. */
   group(chat: string, change: GroupChange): Promise<string | null>;
   close(thread: string): Promise<string | null>;

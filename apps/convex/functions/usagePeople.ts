@@ -26,7 +26,7 @@ import { testUserIds } from "./lib/testAccounts";
 import { toolCallRowsSince, type ToolCallRow } from "./lib/adminFns/texToolCallRows";
 import { staffUserIds } from "./lib/staffAccounts";
 import { firstDayConnections, type FirstDayConnection } from "./lib/firstDayConnections";
-import { countCalls, guestOwnChatWeeks, isOwnText, type GuestWeek } from "./lib/guestOwnChats";
+import { countCalls, guestOwnChatStretch, guestOwnChatWeeks, isOwnText, type Accounts, type GuestStretch, type GuestWeek } from "./lib/guestOwnChats";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -138,6 +138,10 @@ export interface UsageExport {
   guestChats?: GuestWeek[];
   /** True when that count stopped at one of its limits; `cut` is the other lists' and does not say so. */
   guestChatsCut?: boolean;
+  /** The same guests over the three weeks the run named with `guestStretch`: a Monday and one count, a small one null. */
+  guestStretch?: GuestStretch;
+  /** True when that total stopped at a limit, so there is none. */
+  guestStretchCut?: true;
   /**
    * Every staff, test and synthetic account's id (`lib/staffAccounts.ts`; Sayo through Billy, 2026-12-08, SUPA-188).
    * Their rows stay: the run MACs these and marks every `activity.csv` row of theirs `staff`, so Active humans
@@ -161,7 +165,7 @@ export const MAX_TOOLS_DAYS = 8;
 
 /** Everything since `since` (ms), each list oldest first. */
 export const exportRows = internalQuery({
-  args: { since: v.number(), bugsSince: v.optional(v.number()), toolsSince: v.optional(v.number()), guestChats: v.optional(v.boolean()), at: v.optional(v.number()) },
+  args: { since: v.number(), bugsSince: v.optional(v.number()), toolsSince: v.optional(v.number()), guestChats: v.optional(v.boolean()), guestStretch: v.optional(v.string()), at: v.optional(v.number()) },
   handler: async (plain, args): Promise<UsageExport> => {
     const { ctx, made: callsMade } = countCalls(plain);
     const now = args.at ?? Date.now();
@@ -262,9 +266,12 @@ export const exportRows = internalQuery({
 
     // Group-chat guests who start their own chat: worked out only when the run asks (its sheet is there), and last, on
     // the calls the lists above left of the ones Convex allows this query.
-    const guests = args.guestChats === true ? await guestOwnChatWeeks(plain, now, staff, undefined, callsMade()) : null;
+    const accounts: Accounts = new Map();
+    const guests = args.guestChats === true ? await guestOwnChatWeeks(plain, now, staff, undefined, callsMade(), accounts) : null;
+    // Their total over three weeks: after the weeks, on what those left.
+    const longer = args.guestStretch === undefined ? null : await guestOwnChatStretch(plain, args.guestStretch, now, staff, guests?.rowsLeft, guests?.calls ?? callsMade(), accounts);
 
-    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks, guestChatsCut: guests.cut }), cut };
+    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks, guestChatsCut: guests.cut }), ...(longer === null ? {} : "cut" in longer ? { guestStretchCut: true as const } : { guestStretch: longer.stretch }), cut };
   },
 });
 

@@ -57,6 +57,8 @@ export function useVisitorConsoleData(
     copy: (text: string) => Promise<boolean>;
     /** Recording a demo meeting into this tab. See `features/home/meeting`. */
     meetings?: VisitorMeetings;
+    /** The page is one note and nothing else: a public link's. */
+    oneNote?: boolean;
   },
   renamed: NoteRename | null,
   /** What the homepage's cast of agents has read and written this visit. */
@@ -68,7 +70,7 @@ export function useVisitorConsoleData(
 ): ConsoleData {
   const demo = useDemoConsoleData();
   const [toast, setToast] = useState<ToastSpec | null>(null);
-  const { linkFor, copy, signIn, openApp, signedIn, meetings } = actions;
+  const { linkFor, copy, signIn, openApp, signedIn, meetings, oneNote } = actions;
 
   const share = useCallback(
     (path: string) => {
@@ -98,7 +100,7 @@ export function useVisitorConsoleData(
     ...demo,
     // Invite-only: one "Sign in or join", never a separate "Create
     // workspace" (Dev2, 2026-09-28).
-    visitor: signedIn ? { openApp, share, meetings } : { signIn, share, meetings },
+    visitor: { ...(signedIn ? { openApp } : { signIn }), share, meetings, oneNote },
     viewer: signedIn ? SIGNED_IN : VISITOR,
     contexts: [context],
     selectedContextId: context.id,

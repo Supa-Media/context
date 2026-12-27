@@ -15,7 +15,6 @@ import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/run
 import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
 import type { Bot } from "../console/files/folderPage/areas/bots";
 import { BotLookupsScope, botLookups } from "../console/files/folderPage/areas/botHealth";
-import { BotsOnTexPreview } from "../console/files/folderPage/areas/botsOnTex";
 import { workItemsOf } from "../console/files/folderPage/areas/botWork";
 import type { HookRow } from "../console/files/folderPage/areas/PanelBotHook";
 
@@ -62,7 +61,9 @@ const param = (name: string) => (typeof window === "undefined" ? null : new URLS
  * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
  * `&logins=ask|changed|approved`: its environment's logins reach that computer, and Ada's approval is asked for, asked for
  * again, or given (docs/decisions/app-and-console/computer-logins.md); `none|many` asks with no saved login, or eight;
- * `bare` asks for a bot with no environment; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
+ * `lins` asks for a bot on Lin's environment, `bare` for one with none; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
+ * `server` asks for a server somebody else runs, kept for every bot (server-boxes.md).
+ * `all` asks once for all of Ada's bots, on her own server, and `others` again for a card somebody else changed since.
  * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
  */
 const COMPUTERS: RunComputer[] = [
@@ -71,7 +72,7 @@ const COMPUTERS: RunComputer[] = [
   { id: "m-laptop", name: "Lin's laptop", state: "online", bots: "none", canBots: true, mine: false },
 ];
 const computerRun = (): Record<string, Record<string, string>> =>
-  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null || param("logins") === "bare" ? {} : { environment: "web-app" }) } };
+  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null || param("logins") === "bare" ? {} : { environment: param("logins") === "lins" ? "lin/web-app" : "web-app" }) } };
 
 /** Ada's approval of Capabilities' logins, kept in memory. */
 function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdraw"> {
@@ -80,9 +81,10 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
   const REPOS = ["example-org/web", "example-org/shared", "example-org/customer-billing-and-invoices", "example-org/warehouse-inventory-synchronisation", "example-org/mobile-app-release-automation", "example-organisation-research/monthly-reporting-pipeline", "example-org/design-system", "example-org/internal-developer-documentation"];
   const many = [...HOSTS, "api.openai.com", "api.cloudflare.com", "sentry.example", "docs.example", "calendar.example", "warehouse.internal.example"];
   const at = new Date(2026, 11, 25, 14, 15).getTime();
-  let given: number | null = which === "approved" || which === "changed" ? at : null;
+  const every = which === "all" || which === "others";
+  let given: number | null = which === "approved" || which === "changed" || which === "others" ? at : null;
   let approved = which === "approved";
-  let changed: "card" | null = which === "changed" ? "card" : null;
+  let changed: "card" | "others" | null = which === "changed" ? "card" : which === "others" ? "others" : null;
   let moved = which !== "moved";
   const set = (to: boolean) => async () => {
     if (to && !moved) {
@@ -96,7 +98,7 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
     logins: async () => {
       if (which === "checking") return new Promise(() => undefined);
       if (which === "unread") return { error: "Check your connection, then try again." };
-      return { version: "a".repeat(64), approved, changed, approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
+      return { version: "a".repeat(64), approved, changed, theirServer: which === "server", ...(every ? { all: true, byAll: given !== null, backAll: given !== null } : {}), approvedAt: given, environment: which === "bare" ? null : which === "lins" ? "lin/web-app" : "web-app", ...(which === "lins" ? { environmentOwner: "@lin" } : {}), hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
     },
     loginsApprove: set(true),
     loginsWithdraw: set(false),
@@ -141,7 +143,7 @@ function fakeWork(): Pick<BotRunIO, "computers" | "work" | "workAct"> {
 const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
 
 const HOUR = 3_600_000;
-/** `?tex=first`: one kind of bot (`bots.on-tex`), with bots in every place one can run; `?tex=only`: nobody's bots yet. */
+/** `?tex=first`: one kind of bot, with bots in every place one can run; `?tex=only`: nobody's bots yet. */
 const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
 const PLACES: Record<string, Record<string, string>> = {
   architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
@@ -405,9 +407,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
 export function BotsPageFixture() {
   const { host, lookups } = useBotsFixtureHost(param("tex") === "only" ? [] : CARDS);
   return (
-    <BotsOnTexPreview.Provider value={TEX !== null}>
-      <BotsFixturePage host={host} lookups={lookups} />
-    </BotsOnTexPreview.Provider>
+    <BotsFixturePage host={host} lookups={lookups} />
   );
 }
 

@@ -6,12 +6,13 @@
  * before owner folders, so nothing changes for a workspace that has not moved its bots.
  *
  * The object answers to no session here (it is telling bots of new mail), so every card is read; nothing read here
- * is handed to a reader. What it keeps: nothing, beyond a moment's memo of the cards.
+ * is handed to a reader. The cards come from their table (`botCards.js`); what is kept here is a moment's memo of them.
  */
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
+import { botCardNotes, cardsRead, prepareBotCards } from "./botCards.js";
 import { delegateOfPrincipal, texAssists } from "./principals.js";
 import { FILE_SHAPES } from "./rows.js";
 
@@ -21,46 +22,35 @@ const { seatOn } = mailRoles;
 
 /** How long one read of the cards answers for: a burst of mail lines reads them once. */
 const MEMO_MS = 2_000;
-/** Cards read at most: a workspace with more is read up to here. */
-const MAX_CARDS = 500;
-
-const isBot = (properties) => (typeof properties?.bot === "string" && properties.bot.trim() !== "") || properties?.kind === "agent";
 
 /**
  * `seats` is the `CONTEXT_DELEGATE_SEAT` setting ("on", or a list of handles; `mailRoles.cjs` `seatOn`): for a person
  * it leaves off, `seatOf` answers null and their areas read their own delegate lines, as before.
  *
- * @param {{rows: any, facts: any, areasRoot: () => string | null, seats?: () => string | undefined, now?: () => number}} deps
+ * @param {{sql?: any, rows: any, facts: any, areasRoot: () => string | null, seats?: () => string | undefined, now?: () => number}} deps
  */
-export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, cutOver = () => null, texSits = () => false, now = Date.now }) {
+export function botDirectory({ sql = null, rows, facts, areasRoot, seats = () => undefined, cutOver = () => null, texSits = () => false, now = Date.now }) {
   let memo = null;
+  const tabled = sql !== null && prepareBotCards(sql, facts);
 
   function cards() {
     const root = areasRoot();
     if (root === null || typeof rows?.filesUnder !== "function") return [];
     const at = now();
     if (memo !== null && memo.root === root && at - memo.at < MEMO_MS) return memo.cards;
-    const people = `${root}/${PEOPLE_FOLDER}/`;
-    const paths = [botsHome(root), legacyBotsFolder(root), `${root}/${PEOPLE_FOLDER}`]
-      .flatMap((folder) => rows.filesUnder(`${folder}/`, null, null, FILE_SHAPES.PATHS).map((row) => row.path))
-      .filter((path) => typeof path === "string" && (isBotCardPath(path, root) || (path.startsWith(people) && !path.slice(people.length).includes("/"))))
-      .slice(0, MAX_CARDS);
-    const notes = [];
-    if (paths.length > 0) {
-      for (const each of facts.props({ paths: [...new Set(paths)] }, () => true).props ?? []) {
-        if (each.sealed) continue;
-        let properties;
-        try {
-          properties = JSON.parse(each.props ?? "null")?.properties ?? null;
-        } catch {
-          properties = null;
-        }
-        if (isBot(properties)) notes.push({ path: each.path, props: properties });
-      }
-    }
+    const notes = tabled ? botCardNotes(sql, root) : readNow(root);
     const found = botCardsOf(notes, botsHome(root));
     memo = { root, at, cards: found };
     return found;
+  }
+
+  /** The cards read from the notes each time, for an object that keeps no table of them. */
+  function readNow(root) {
+    const people = `${root}/${PEOPLE_FOLDER}/`;
+    const paths = [botsHome(root), legacyBotsFolder(root), `${root}/${PEOPLE_FOLDER}`]
+      .flatMap((folder) => rows.filesUnder(`${folder}/`, null, null, FILE_SHAPES.PATHS).map((row) => row.path))
+      .filter((path) => typeof path === "string" && (isBotCardPath(path, root) || (path.startsWith(people) && !path.slice(people.length).includes("/"))));
+    return cardsRead(facts, paths);
   }
 
   const directory = {

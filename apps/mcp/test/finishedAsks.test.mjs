@@ -4,6 +4,8 @@
 // Sabotage, confirmed (applied, run, named case failing, reverted): the time, a person's line or the approval not asked in
 // `finishedWork.js`, or whose ask it is in `finishedAsks.js` → "never" fails; the reopens → "opened again" fails; `quiet`
 // not read in `closeAsks.js` → the first case fails; the sheets asked for in `finishedWork.js` → "without its lifecycle sheet" fails.
+// `ids` not passed on in `finishedWork.js` → "only the projects an ask names" fails.
+// `MAX_FINISHED` put back to 10 → "more than ten" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -82,6 +84,21 @@ test("whether a project is finished is known without its lifecycle sheet", async
   assert.deepEqual(answers[0].projects.filter((project) => "lifecycle" in project), []);
 });
 
+test("only the projects an ask names are read, and the whole list once where the index can't answer", async () => {
+  const w = await office([ask("ORG-1 notes"), ask("ORG-3 notes")], { projects: { "ORG-1": "finished", "ORG-2": "finished", "ORG-3": "finished" } });
+  const idOf = (topic) => w.team.sql.exec("SELECT id FROM ws_mail_threads WHERE topic = ?", topic).toArray()[0].id;
+  const { facts } = w.team;
+  const look = (projectList) => {
+    const answers = [];
+    const over = finishedWork({ sql: w.team.sql, facts: { props: facts.props.bind(facts), projectList: (asked, sees) => (answers.push(projectList(asked, sees)), answers.at(-1)) } }, () => true);
+    return { said: ["ORG-1 notes", "ORG-3 notes"].map((topic) => over(idOf(topic))), read: answers.map(({ projects }) => projects.map(({ id }) => id)) };
+  };
+  assert.deepEqual(look((...asked) => facts.projectList(...asked)), { said: [["ORG-1"], ["ORG-3"]], read: [["ORG-1"], ["ORG-3"]] });
+  assert.deepEqual(look((asked, sees) => facts.projectList({ ...asked, index: "off" }, sees)), { said: [["ORG-1"], ["ORG-3"]], read: [["ORG-1", "ORG-2", "ORG-3"]] });
+  // A project this reader can't open says nothing, by its id either.
+  assert.deepEqual(facts.projectList({ index: "serve", sheets: false, ids: ["ORG-1"] }, (path) => !path.includes("org-1")).projects, []);
+});
+
 test("opened again it stays open", async () => {
   const w = await office([ask("ORG-1 notes")]);
   await w.checkIn("kim", "birch");
@@ -102,4 +119,10 @@ test("attack: a reader who may not write closes nothing, and the switch stops it
   const off = await office([ask("ORG-1 notes")], { settings: { CONTEXT_ASK_RULES: "off" } });
   await off.checkIn("kim", "birch");
   assert.equal(off.states()["ORG-1 notes"], "waiting");
+});
+
+test("more than ten close on one check-in, so the rest are not listed to the bot again", async () => {
+  const w = await office(Array.from({ length: 14 }, (_, i) => ask(`ORG-1 note ${i}`, { hours: 4 + i })));
+  await w.checkIn("kim", "birch", { work: true });
+  assert.deepEqual(Object.values(w.states()), Array(14).fill("closed"));
 });

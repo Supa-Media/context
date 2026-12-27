@@ -66,6 +66,7 @@ export const OBJECTS_VERSIONS = Object.freeze({
       GMAIL_PUSH_MAILBOX: "GmailPushMailbox",
       SEARCH_TEST_SET: "SearchTestSet",
       BOT_STORE: "BotStore",
+      SEARCH_STORE: "SearchStore",
     }),
   }),
 });

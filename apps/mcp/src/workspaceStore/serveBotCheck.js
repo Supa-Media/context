@@ -9,16 +9,16 @@
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { askedOnce } from "./askedOnce.js";
 import { botCommentItems } from "./serveComments.js";
 import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
 import { obligationLog } from "./obligationLog.js";
 import { listedOnce } from "./asks/forPerson.js";
 import { sentNeedingLook } from "./asks/answerBy.js";
+import { refusedFor } from "./projectHandoff.js";
 import { finishedAsks } from "./asks/finishedAsks.js";
 import { unansweredFrom } from "./asks/rules.js";
-import { checkTry } from "./checkTries.js";
-import { readingOnce } from "./readOnce.js";
 
 const { mailJoinName } = areaBots;
 
@@ -35,7 +35,7 @@ export const withArrival = (answer, { arrived }) => (Number.isFinite(arrived) ? 
 
 /**
  * @param {any} store the workspace object's store, with `areaRoutines.inbox`
- * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown, once?: boolean, keepNotices?: boolean}} fields `id`: this check-in's own, the same when it is asked again. `keepNotices`: leave handover notices untold, for `ws.bots.told`
+ * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean, keepNotices?: boolean}} fields `keepNotices`: leave handover notices untold, for `ws.bots.told`
  * @param {(path: string) => boolean} sees this reader's clearance
  * @param {{judge?: any}} options `judge`: the same clearance over rows, for a person's asks their assistant goes through
  */
@@ -46,9 +46,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   const name = mailJoinName(bot);
   const cursors = botCursor(store.sql, { rows: store.rows ?? null, now, ...(wait ? { wait } : {}) });
   const after = parseCursor(fields.after);
-  // The same check-in asked again, its answer lost, is answered from before the first try (`checkTries.js`).
-  const attempt = checkTry(store.sql, name, fields.id, now());
-  const previousAt = attempt?.first ? attempt.first.previousAt : inbox.lastCheck(bot);
+  const previousAt = inbox.lastCheck(bot);
   const waitMs = Number(fields.waitMs);
   const fullAfterMs = Number(fields.fullAfterMs);
   const fresh = previousAt === null || (Number.isFinite(fullAfterMs) && now() - previousAt > fullAfterMs);
@@ -63,13 +61,12 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
       : () => cursors.newSince(name, base, sees) || botCommentItems(store, bot, sees).some((item) => Number(item.at) > start);
     ({ held } = await cursors.hold(ready, waitMs));
   }
-  const answer = () => checkNow(store, fields, sees, { bot, name, cursors, after, attempt, previousAt, held, now, judge });
-  // Nothing below waits, so what it looks up can be looked up once (`readOnce.js`, flag `mcp.orient-check-once`).
-  return fields.once === true ? readingOnce(store.sql, answer) : answer();
+  // From here nothing waits and no note changes, so where a note is and the org chart are each looked up once.
+  return askedOnce(store.sql, () => answerNow(store, fields, sees, { now, judge, bot, name, cursors, after, previousAt, held }));
 }
 
-/** The check-in itself, once any wait is over. Not async: `readingOnce` holds only for code that never waits. */
-function checkNow(store, fields, sees, { bot, name, cursors, after, attempt, previousAt, held, now, judge }) {
+/** The check-in's answer, once anything it was held for is there. Never waits (`askedOnce.js`). */
+function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after, previousAt, held }) {
   const inbox = store.areaRoutines.inbox;
   // Asks whose bot is offline or was replaced move to a same-owner bot before this check reads them (`botHandover.js`).
   try {
@@ -79,16 +76,17 @@ function checkNow(store, fields, sees, { bot, name, cursors, after, attempt, pre
   }
   // The bot records a blocker on one of its asks, named by the work key the gateway resolved (`askBlockers.js`).
   const block = fields.work === true && fields.block && typeof fields.block === "object" ? fields.block : null;
-  const blocked = block === null ? null : inbox.block(bot, { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: Number(block.until) }, now()) === true;
+  // A project it holds that waits on another bot is handed to that bot, never parked (`projectHandoff.js`, SUPA-473).
+  const handTo = block?.project === true ? refusedFor(store, bot, block.on) : null;
+  const blocked = block === null || handTo !== null ? null : inbox.block(bot, { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: Number(block.until) }, now()) === true;
   const blocks = fields.work === true ? inbox.taskBlocks?.(bot, now()) ?? [] : [];
-  attempt?.start(previousAt);
   const queued = inbox.check(bot, sees, undefined, fields.work === true);
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
   let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
   if (fields.work === true) markHolders(store, name, items);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
-  const handovers = store.areaRoutines.handover?.noticesFor(bot, sees, { again: attempt?.first?.told, onTold: attempt?.told, keep: fields.keepNotices === true }) ?? [];
+  const handovers = store.areaRoutines.handover?.noticesFor(bot, sees, { keep: fields.keepNotices === true }) ?? [];
   const cursor = cursors.cursor(name);
   const missed = after === null ? null : cursors.missed(name, after, sees, new Set(items.map((item) => item.note)));
   // What it holds for others (escalations to it as a delegate, dead letters it owns) and where its own asks stand,
@@ -140,7 +138,7 @@ function checkNow(store, fields, sees, { bot, name, cursors, after, attempt, pre
   }
   // Whose an item is, by account, was for the line above only.
   items = items.map(({ owedBy, ...item }) => item);
-  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(unanswered === null ? {} : { unanswered }), ...(finished.length > 0 ? { finished } : {}), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(unanswered === null ? {} : { unanswered }), ...(finished.length > 0 ? { finished } : {}), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(handTo !== null ? { handTo } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */

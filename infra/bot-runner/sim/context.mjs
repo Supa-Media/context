@@ -41,7 +41,7 @@ export class Context {
     };
     const told = (message) => this.#tell(message);
     this.wake = this.gateway.botWake.botWake(this.sql, {
-      inbox: { unread: (since) => [...this.threads.values()].filter((thread) => thread.open && !thread.readAt && thread.at >= since).map((thread) => ({ bot: thread.to, at: thread.at, note: thread.note, from: thread.from, thread: thread.id })) },
+      inbox: { unread: (since) => [...this.threads.values()].filter((thread) => thread.open && !thread.held && !thread.readAt && thread.at >= since).map((thread) => ({ bot: thread.to, at: thread.at, note: thread.note, from: thread.from, thread: thread.id })) },
       tell: told, reads: () => true,
     });
     this.workWake = this.#workWake(told);
@@ -64,7 +64,7 @@ export class Context {
       cardOf: (bot) => this.#card(bot),
       statusOf: async (bot) => (await this.world.runnerDoor("https://runner.invalid/status", { method: "POST", body: JSON.stringify({ workspaceId: WORKSPACE, bot }) })).json(),
       workOf: async (bot, _card, at) => {
-        const tasks = await workList.workTasks(bot, { items: this.#items(bot) });
+        const tasks = await workList.workTasks(bot, { items: this.#items(bot), projects: this.#projects(bot) });
         const moves = tasks.filter((task) => workWake.movable(task, at));
         const open = [...moves, ...tasks.filter((task) => !moves.includes(task) && workWake.stuck(task, at))];
         return { work: open.map((task) => [task.id, task.version]), moves: moves.length };
@@ -82,6 +82,27 @@ export class Context {
     return this.threads.get(id) ?? null;
   }
 
+  /** The change a held project is on now, by its page; null when `note` is no such page or nothing is left to do. */
+  changeOf(note) {
+    return [...this.threads.values()].find((thread) => thread.held && thread.open && thread.note === note) ?? null;
+  }
+
+  /**
+   * Gives `bot` a project to hold: a row on its work list, with no mail, that stays the same from one change to the next
+   * and goes when the last of `changes` is done, as a real one does (`ownedProjects.js`).
+   */
+  hold({ bot, project, changes: [next, ...later] }) {
+    const id = `t_${String(this.threads.size + 1).padStart(4, "0")}`;
+    const now = this.world.clock.now;
+    this.threads.set(id, { id, note: `projects/${project}/about.md`, from: bot, to: bot, kind: "work", heavy: 0, ...next, then: [], task: id, project, held: true, later, left: next.minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null });
+  }
+
+  /** The projects `bot` holds, as `ownedProjects.js` lists one. */
+  #projects(bot) {
+    return [...this.threads.values()].filter((thread) => thread.held && thread.open && thread.to === bot)
+      .map(({ note }) => ({ path: note, status: "in progress", priority: "P2", role: "owner and builder", due: null, step: null, assignee: bot, holds: true }));
+  }
+
   isOpen(id) {
     return this.find(id)?.open === true;
   }
@@ -92,10 +113,11 @@ export class Context {
    * A line of mail that owes an answer. `kind`: "message" from a person, "question" from a bot, or "work", which
    * takes `minutes` of a helper, `heavy` of them in one long command, and is handed to the bots in `then` when done.
    */
-  send({ from, to, kind, minutes = 0, heavy = 0, size = "medium", then = [], task = null, project = null }) {
+  send({ from, to, kind, minutes = 0, heavy = 0, size = "medium", then = [], task = null, project = null, related = false, loose = false }) {
     const id = `t_${String(this.threads.size + 1).padStart(4, "0")}`;
     const now = this.world.clock.now;
-    const thread = { id, note: `inbox/mail/direct/${from.replace("@", "")}--${to}.md`, from, to, kind, minutes, heavy, size, then, task: task ?? (kind === "work" ? id : null), project, left: minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null };
+    // A `related` ask is written on its project's own note, as a comment or a review is.
+    const thread = { id, note: related ? `projects/${project}/plan.md` : `inbox/mail/direct/${from.replace("@", "")}--${to}.md`, related, loose, from, to, kind, minutes, heavy, size, then, task: task ?? (kind === "work" ? id : null), project, left: minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null };
     this.threads.set(id, thread);
     this.#deliver(thread);
     return thread;
@@ -127,6 +149,7 @@ export class Context {
     const thread = this.find(id);
     if (!thread?.open || thread.to !== bot) return false;
     Object.assign(thread, { open: false, answeredAt: this.world.clock.now, by });
+    if (thread.held && thread.later.length) this.hold({ bot, project: thread.project, changes: thread.later });
     const [next, ...then] = thread.then;
     // The next step of the same piece of work goes to the bot that owns it, as an ask.
     if (next) this.send({ ...next, from: bot, kind: "work", then, task: thread.task });
@@ -141,7 +164,7 @@ export class Context {
 
   #items(bot) {
     const now = this.world.clock.now;
-    return [...this.threads.values()].filter((thread) => thread.open && thread.to === bot).map((thread) => {
+    return [...this.threads.values()].filter((thread) => thread.open && !thread.held && thread.to === bot).map((thread) => {
       if (thread.blocker && thread.blocker.due <= now) thread.blocker = null;
       return {
         kind: "mail", note: thread.note, thread: thread.id, from: thread.from, at: thread.at, workKey: [thread.note, thread.id],
@@ -165,7 +188,7 @@ export class Context {
         blocked = item !== null;
         if (item) this.find(item.thread).blocker = { owner: block.on, doneWhen: null, due: block.until };
       }
-      const result = await workList(bot, { items: block ? this.#items(bot) : items, cursor: 1 }, { ...fields, managed: true, ...(block ? { blocked } : {}) });
+      const result = await workList(bot, { items: block ? this.#items(bot) : items, projects: this.#projects(bot), cursor: 1 }, { ...fields, managed: true, ...(block ? { blocked } : {}) });
       return Response.json({ result });
     };
   }

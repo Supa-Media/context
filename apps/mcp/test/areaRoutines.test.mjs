@@ -82,6 +82,7 @@ function world({ owner = "Grok Bot", delegate, worksIn, routineText = DAILY, rep
     mailWatch.drain();
   };
   return {
+    sql,
     told,
     routines,
     props,
@@ -418,4 +419,16 @@ test("a bot is sent one routine at a time: the next once it answers, or after tw
   w.at("2026-11-26T14:22:00.000Z");
   w.routines.run();
   assert.equal(w.told.length, 2);
+});
+
+test("usage two months old goes when the list is read again, and newer usage stays", { skip }, () => {
+  const w = world();
+  w.at("2026-11-25T14:00:00.000Z");
+  const add = (mark, week) => w.sql.exec("INSERT INTO ws_bot_usage (mark, bot, area, week, used, at) VALUES (?, 'grok-bot', ?, ?, 5, 0)", mark, AREA, week);
+  add("old", "2026-09-14");
+  add("edge", "2026-09-21");
+  add("new", "2026-11-16");
+  w.save("r1", ROUTINE, DAILY);
+  w.routines.run(Date.parse("2026-11-25T14:00:00.000Z"));
+  assert.deepEqual(w.sql.exec("SELECT mark FROM ws_bot_usage ORDER BY week").toArray().map((row) => row.mark), ["edge", "new"]);
 });

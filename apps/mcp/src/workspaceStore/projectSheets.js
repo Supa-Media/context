@@ -36,7 +36,7 @@ import { isEncryptedNote } from "../encryption/format.js";
 
 export const LIFECYCLE_FILE = "lifecycle.csv";
 /** The notes that speak for their folder (`lists/grammar.js` `FRONT_NOTES`, which the app's List reads too). */
-const FRONT_NOTES = ["about.md", "overview.md", "index.md", "README.md"];
+export const FRONT_NOTES = ["about.md", "overview.md", "index.md", "README.md"];
 /** Characters one sheet keeps; past it the sheet is behind, and the app reads it. */
 const KEPT_CHARS = 48_000;
 /** The shape of what is kept in `steps`: raised when it changes, so every row kept before is handed over again. */
@@ -178,6 +178,41 @@ export function projectSheets({ sql, now = Date.now }) {
   }
 
   /**
+   * A project's own sheet at `path`, for its row's columns (`projectColumns.js`): `{etag, text}`. `etag` is "" where no
+   * sheet is, and null where its newest save is not kept here (`text` null too), so an older one is never told.
+   */
+  function own(path) {
+    schema();
+    const row = rowAt(path);
+    if (row === null) return { etag: "", text: null };
+    const kept = all(sql.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
+    if (kept === undefined || kept.etag !== row.etag) return { etag: null, text: null };
+    if (Number(kept.blank) === 1 || Number(kept.sealed) === 1) return { etag: kept.etag, text: null };
+    try {
+      const { version, text } = JSON.parse(kept.steps);
+      return version === KEPT_VERSION && typeof text === "string" ? { etag: kept.etag, text } : { etag: null, text: null };
+    } catch {
+      return { etag: null, text: null };
+    }
+  }
+
+  /** Of the sheets at `paths`, each one's etag now, and whether that save is kept here: a Map by path, none where no sheet is. */
+  function versions(paths) {
+    schema();
+    const found = new Map();
+    for (const row of all(
+      sql.exec(
+        "SELECT r.path AS path, r.etag AS etag, s.etag AS kept, s.steps AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
+        JSON.stringify(paths),
+      ),
+    )) {
+      const told = row.kept === row.etag && (Number(row.blank) === 1 || Number(row.sealed) === 1 || String(row.steps ?? "").startsWith(`{"version":${KEPT_VERSION},`));
+      found.set(row.path, { etag: row.etag, told });
+    }
+    return found;
+  }
+
+  /**
    * Sheets the reader `sees` that are behind (never handed over, saved since, or kept in an older shape), a few at a time
    * and further along each time, so one that cannot be read never holds up the rest. Reads nothing unless something
    * flagged a sweep (`treeChanged`). Never throws into the check-in.
@@ -191,8 +226,8 @@ export function projectSheets({ sql, now = Date.now }) {
         sql.exec(
           // Two live rows can name one path: the newest wins it, as `rowAt` reads it (a bare column beside MAX is that row's).
           `SELECT r.path FROM (
-             SELECT path, etag, MAX(at) FROM ws_rows
-             WHERE gone = 0 AND kind = 'file' AND path > ?
+             SELECT path, etag, MAX(at) FROM ws_rows INDEXED BY ws_rows_sheets
+             WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND path > ?
                AND (path = 'lifecycle.csv' OR path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv')
              GROUP BY path
            ) r LEFT JOIN ws_project_sheets s ON s.path = r.path
@@ -239,5 +274,5 @@ export function projectSheets({ sql, now = Date.now }) {
     treeChanged({ paths: null });
   }
 
-  return { saved, lifecycleOf, stale, treeChanged, forget };
+  return { saved, lifecycleOf, own, versions, stale, treeChanged, forget };
 }

@@ -13,7 +13,7 @@
  * from the app or an owner connection no bot is bound to, because a save can change whose plan pays. Somebody else's
  * bot reads as its card's names alone; what its person has signed in is theirs.
  *
- * Behind the `bots.run-order` flag. It stands beside `botRunner/` and reads through its exports, so the runner's own
+ * It stands beside `botRunner/` and reads through its exports, so the runner's own
  * files don't change for it.
  */
 
@@ -22,7 +22,6 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { BUSY, runnerOn, unboundOwner } from "../botRunner/appRoute.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { environmentSignInsOn } from "../botRunner/environmentSignIns.js";
-import { flagOn } from "../flags.js";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { loadPrivacyState } from "../privacy/state.js";
@@ -30,8 +29,9 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { openNote } from "../tools/notes/setArea.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { PROVIDERS, providerSteps, savedLogins } from "./chain.js";
+import { withPayer } from "../botRunner/workspaceEnvironments.js";
 
-const { validName } = botEnvironment;
+const { cardEnvironment, environmentRef } = botEnvironment;
 const { fallbacksOf, runSettings, runsOnCloudflare, sharesAccounts } = botRunner;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -52,7 +52,7 @@ export const isOrderAsk = (ask) => ask !== null && typeof ask === "object" && (a
 export function validOrderAsk(ask) {
   const allowed = ask.op === "order" ? ["op", "bot", "environment"] : ["op", "bot", "backups", "revision"];
   if (Object.keys(ask).some((key) => !allowed.includes(key)) || typeof ask.bot !== "string" || !BOT.test(ask.bot)) return false;
-  if (ask.op === "order") return ask.environment === undefined || ask.environment === null || (typeof ask.environment === "string" && validName(ask.environment));
+  if (ask.op === "order") return ask.environment === undefined || ask.environment === null || (typeof ask.environment === "string" && environmentRef(ask.environment) !== null);
   return typeof ask.revision === "string" && ask.revision !== "" && ask.revision.length <= 512 &&
     Array.isArray(ask.backups) && ask.backups.length < IDS.length && ask.backups.every((id) => IDS.includes(id)) && new Set(ask.backups).size === ask.backups.length;
 }
@@ -64,7 +64,10 @@ export function usesWords(uses) {
 }
 
 /** The card's environment, as a run reads it: its name, or null for none, a bad one, or shared logins switched off. */
-const environmentIn = (props, env) => (environmentSignInsOn(env) && typeof props.environment === "string" && validName(props.environment.trim()) ? props.environment.trim() : null);
+function environmentIn(props, env) {
+  const name = environmentSignInsOn(env) ? cardEnvironment(props) : null;
+  return typeof name === "string" ? name : null;
+}
 
 /** What on a card its order is read from, and whose bot it is. */
 const READ_FROM = ["runs_on", "harness", "billing", "environment", "fallbacks", "fallback", "coordinator", "belongs_to", "mail_name"];
@@ -94,9 +97,12 @@ function notOrdered(props) {
   return null;
 }
 
-/** The whole answer to `order`, for a card's `props` on `environment`. */
-async function orderOf({ props, bot, store, env, session, environment }) {
-  const logins = await savedLogins(store, bot, environment);
+/** The whole answer to `order`, for the card at `path` with `props`, on `environment`. */
+async function orderOf({ props, path, bot, store, env, session, environment }) {
+  const { name = null } = environmentRef(environment) ?? {};
+  // Another member's (`workspaceEnvironments.js`): theirs are the logins it counts, and none once they have left.
+  const whose = name === null ? null : await withPayer({ name }, path, environment, { env, store });
+  const logins = await savedLogins(store, bot, whose === null ? null : name, whose?.payer);
   const main = byHarness(runSettings(props).harness);
   const read = (each) => providerSteps({ props: each, bot, logins, environment, env, session });
   const now = await read(props);
@@ -133,7 +139,6 @@ export async function orderAct(ask, store, session, env, { consoleDoor = false }
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
   if (!validOrderAsk(ask)) return [{ error: "invalid_request" }, 400];
   if (!runnerOn(env)) return ok({ on: false });
-  if (!flagOn(session, "bots.run-order")) return refused("Run order isn't switched on yet.");
   const saving = ask.op === "order-save";
   if (saving && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   const card = await runnerCard(store, ask.bot).catch(() => undefined);
@@ -159,7 +164,7 @@ export async function orderAct(ask, store, session, env, { consoleDoor = false }
   if (["belongs_to", "mail_name"].some((key) => (props[key] ?? null) !== (card.props[key] ?? null))) return stale();
   const why = notOrdered(props);
   if (why !== null) return refused(why);
-  const read = (each, environment) => orderOf({ props: each, bot: ask.bot, store, env, session, environment }).catch(() => null);
+  const read = (each, environment) => orderOf({ props: each, path: card.path, bot: ask.bot, store, env, session, environment }).catch(() => null);
 
   if (!saving) {
     const order = await read(props, ask.environment === undefined ? environmentIn(props, env) : environmentSignInsOn(env) ? ask.environment : null);

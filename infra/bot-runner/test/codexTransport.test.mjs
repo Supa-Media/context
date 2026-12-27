@@ -45,7 +45,7 @@ test("only supported calls reach a separate object per account without credentia
   assert.equal((await reply.json()).account, "another");
   assert.equal(names[0], names[1]);
   assert.notEqual(names[0], names[2]);
-  assert.match(names[0], /^codex-transport:v1:[a-f0-9]{64}$/);
+  assert.match(names[0], /^codex-transport:v2:[a-f0-9]{64}$/);
   for (const path of ["codex/responses","conversations","codex/models/other","codex/%2fmodels"]) {
     assert.equal((await sendCodex(env,new Request(base+path,{headers}))).status,400);
   }
@@ -100,18 +100,20 @@ test("the container pins TLS destination, drops cookies and streams without foll
   assert.equal(body,"hello");
 });
 
-test("a newer Codex's own headers go with a request the gateway chose them for, and with no other", () => {
+test("Codex's own headers go with every request, so ChatGPT finds the conversation it has already read, and nothing else does", () => {
   let handle, options;
   const http = {createServer(fn) { handle=fn; return {listen(){}}; }};
   const https = {request(opts) { options=opts; return Object.assign(new PassThrough(),{setTimeout(){}}); }};
   runInNewContext(server,{require: name => name==="node:http" ? http : https});
-  const own = {"session-id":"n","x-openai-internal-codex-responses-lite":"true","x-codex-exclude":"tools","x-forwarded-for":"192.0.2.1",cookie:"private"};
+  const own = {"session-id":"n","thread-id":"t","x-openai-internal-codex-responses-lite":"true","x-codex-exclude":"tools","x-forwarded-for":"192.0.2.1",cookie:"private"};
   const sent = more => {
     handle(Object.assign(new PassThrough(),{method:"POST",url:"/backend-api/codex/responses",headers:{...headers,...own,...more}}), new PassThrough());
     return Object.keys(options.headers).sort();
   };
-  assert.deepEqual(sent({}), ["authorization","chatgpt-account-id"]);
-  assert.deepEqual(sent({"x-context-chosen":"1"}), ["authorization","chatgpt-account-id","session-id","x-codex-exclude","x-openai-internal-codex-responses-lite"]);
+  const all = ["authorization","chatgpt-account-id","session-id","thread-id","x-codex-exclude","x-openai-internal-codex-responses-lite"];
+  // A bot's box on Cloudflare, then a person's computer through the gateway.
+  assert.deepEqual(sent({}), all);
+  assert.deepEqual(sent({"x-context-chosen":"1"}), all);
 });
 
 test("the gateway may ask a model through the binding, and reach nothing else of ChatGPT's", async () => {

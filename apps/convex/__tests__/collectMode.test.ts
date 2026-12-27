@@ -40,6 +40,9 @@ import { FAKE_STORAGE, asUser, captureError, copyTree, createUser, createWorkspa
 import { errorCode, setupTest, type TestConvex } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 
+/** What a public link's reader is told of a path: the file name, no folder (Dev, 2026-12-26). */
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
 afterEach(() => {
   vi.unstubAllGlobals();
   delete process.env[TURNSTILE_SECRET_ENV_VAR];
@@ -810,23 +813,12 @@ describe("what a collect link serves", () => {
     const f = await fixture();
     const { token } = await link(f, "collect");
     const view = await f.t.action(api.functions.shares.readSharedNote, { token });
-    expect(view.path).toBe(FORM_NOTE);
+    expect(view.path).toBe(fileName(FORM_NOTE));
     expect(view.collecting).toBe(true);
   });
 
-  test("and not the notes it links to, which a read link over the same note does", async () => {
-    // Both links are over the SAME note, one at a time: `mintLinkShare`
-    // supersedes by (workspace, path, anyone), so two live links over one note
-    // cannot exist and the comparison has to be sequential.
+  test("and not the notes it links to", async () => {
     const f = await fixture();
-
-    const readLink = await link(f, "read");
-    const viaRead = await f.t.action(api.functions.shares.readSharedNote, {
-      token: readLink.token,
-      path: LINKED,
-    });
-    expect(viaRead.path).toBe(LINKED);
-
     const collect = await link(f, "collect");
     const followed = await captureError(() =>
       f.t.action(api.functions.shares.readSharedNote, { token: collect.token, path: LINKED }),

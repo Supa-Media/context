@@ -146,6 +146,7 @@ impl Machine {
         (facts.bot_runs, facts.turn_runs, facts.helper_runs) = (takes, takes, takes);
         facts.sized_runs = self.room.map(|_| true);
         facts.environments = facts.sized_runs;
+        facts.keeps_mb = self.room.map(|_| boxes::room::KEEPS_MB);
         Ok(RunnerMsg::Hello(Box::new(Hello {
             protocol: PROTOCOL_VERSION,
             machine_id: machine_id.to_string(),

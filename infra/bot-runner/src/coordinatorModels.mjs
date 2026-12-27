@@ -10,26 +10,30 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { midTurnOn, midTurnSettings } from "./midTurnPeople.mjs";
 import { addUsage, changes, noUsage, turnOutcome } from "./coordinatorWake.mjs";
 
 const entries = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 
 /** The `claude -p` arguments of one turn: no built-in tool, only Context and the thread tools, everything else denied. */
-export function claudeArgs({ model, prompt, mcpConfig, session }) {
+export function claudeArgs({ model, prompt, mcpConfig, session, settings = null }) {
   return ["-p", ...(session.resume ? ["--resume", session.id] : ["--session-id", session.id]),
     "--model", model, "--append-system-prompt", prompt, "--output-format", "stream-json", "--verbose", "--max-turns", "30",
-    "--tools", "", "--mcp-config", mcpConfig, "--strict-mcp-config", "--setting-sources", "",
+    "--tools", "", "--mcp-config", mcpConfig, "--strict-mcp-config", "--setting-sources", "", ...(settings ? ["--settings", settings] : []),
     "--permission-mode", "dontAsk", "--allowedTools", "mcp__context", "mcp__threads"];
 }
 
 const claude = {
   program: "claude",
-  prepare({ dir, servers, prompt }) {
+  prepare({ dir, env, lib, servers, prompt }) {
     const mcpConfig = join(dir, "coordinator-mcp.json");
     writeFileSync(mcpConfig, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
-    return { mcpConfig, prompt };
+    // A person who writes mid-turn is told to the turn that is going (`midTurnPeople.mjs`).
+    const settings = lib && midTurnOn(env) ? join(dir, "coordinator-settings.json") : null;
+    if (settings) writeFileSync(settings, JSON.stringify(midTurnSettings(lib, dir)), { mode: 0o600 });
+    return { mcpConfig, prompt, settings };
   },
-  args: ({ mcpConfig, prompt }, { model, session }) => claudeArgs({ model, prompt, mcpConfig, session }),
+  args: ({ mcpConfig, prompt, settings }, { model, session }) => claudeArgs({ model, prompt, mcpConfig, session, settings }),
   env: () => ({ ENABLE_TOOL_SEARCH: "false" }),
   tool: (row) => (row?.type === "assistant" && Array.isArray(row.message?.content) ? row.message.content.findLast((c) => c?.type === "tool_use")?.name : undefined),
   outcome: (result) => turnOutcome(result),
@@ -120,7 +124,7 @@ export function codexOutcome({ stdout = "", code = null, cut = false }, counts, 
   const same = before && Object.keys(total).every((key) => total[key] >= (Number(before[key]) || 0));
   const usage = Object.fromEntries(Object.entries(total).map(([key, value]) => [key, value - (same ? Number(before[key]) || 0 : 0)]));
   return {
-    ok: !cut && code === 0 && done !== null && !error, cut, acted, limited: CODEX_LIMIT.test(error), sessionId, calls, changed,
+    ok: !cut && code === 0 && done !== null && !error, cut, acted, limited: CODEX_LIMIT.test(error), error, sessionId, calls, changed,
     context: Math.max(0, Number(counts?.last_token_usage?.input_tokens) || 0), text: error || text, usage: addUsage(noUsage(), usage), total,
   };
 }

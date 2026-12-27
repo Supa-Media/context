@@ -15,6 +15,8 @@
  *                       drop the open-obligation check       → "answered after"
  *                       queue it at the ask's own time       → "leaves it two hours"
  *                       drop the `TEX` check in `handedOver` → "a bot assistant's hand-back"
+ *   unopenedApprovals.js drop `arms.get(sql)?.()`           → "quiet workspace"
+ *   asks/list.js        read `named.userId` for `opened`, or `named` for `caller` → "no bot"
  *   texInbox.js         drop the `handedOver` call           → "passes it on", "leaves it two hours"
  */
 import test from "node:test";
@@ -30,6 +32,8 @@ const { DIRECT, NOW, iso, noteOf, phone, world } = skip ? {} : await import("./p
 const { seedSeats } = await import("./orgSeats.mjs");
 const { serveAsksLeave } = skip ? {} : await import("../src/workspaceStore/asks/looks.js");
 const { mailSeen } = skip ? {} : await import("../src/workspaceStore/mailRows/seen.js");
+const { serveAsksList } = skip ? {} : await import("../src/workspaceStore/asks/list.js");
+const { RAISE_AFTER_MS } = skip ? {} : await import("../src/workspaceStore/unopenedApprovals.js");
 const { TEX_MAIL_DUE_MS } = await import("../src/workspaceStore/texInbox.js");
 
 const NOTE = "inbox/mail/direct/pos-2--pos-9.md";
@@ -203,4 +207,47 @@ test("alerts off: a hand-over queues nothing", { skip }, async (t) => {
   w.env.CONTEXT_PHONE_ALERTS = "off";
   w.passOn();
   assert.deepEqual(w.queued().filter((row) => row.kind === "handed"), []);
+});
+
+test("inbox on: on a quiet workspace, an approval nobody opens wakes their Tex an hour later, by the object's own alarm", { skip }, async (t) => {
+  const w = await office(t);
+  const woken = [];
+  w.env.TEXTING = { asksWaiting: async ({ userId }) => (woken.push(userId), { taken: true }) };
+  const team = w.object("team");
+  // Every job has just said it has nothing to do, and nothing else happens here.
+  await team.alarm();
+  w.clock.now += 6 * MINUTE;
+  await team.alarm();
+  const asked = (w.clock.now += MINUTE);
+  await w.say("[approval] May I book it?");
+  let fired = 0;
+  for (let at = w.alarmOf("team"); at !== null && at <= asked + RAISE_AFTER_MS && fired < 50; at = w.alarmOf("team")) {
+    fired += 1;
+    w.clock.now = Math.max(w.clock.now, at);
+    const before = w.alarmOf("team");
+    await team.alarm();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (w.alarmOf("team") === before) break;
+  }
+  assert.deepEqual(woken, ["u_ada"]);
+  assert.equal(w.clock.now, asked + RAISE_AFTER_MS);
+});
+
+test("whether they opened an approval is told to them and to no bot on their account", { skip }, async (t) => {
+  const w = await office(t);
+  await w.say("[approval] May I book it?");
+  const judge = { sees: () => true, clearance: "team" };
+  const ada = { userId: "u_ada", handles: ["@ada"] };
+  const listed = (fields, store = w.store) => {
+    const answer = serveAsksList(store, fields, judge, { now: w.clock.now });
+    const asks = [...answer.you, ...answer.directs, ...answer.team].filter((ask) => ask.approval === true);
+    return asks.map((ask) => ask.facts.opened);
+  };
+  assert.deepEqual(listed(ada), [false]);
+  // A bot signed in as Ada, naming Ada's list: it sees the ask, and nothing of what Ada has read.
+  assert.deepEqual(listed({ ...ada, helper: "atlas", for: "@ada" }), [undefined]);
+  // Nor on its own list, where the account is Ada's too.
+  const own = await office(t);
+  await own.say("[approval] May I book it?", { from: "@bo", to: "role:pos-2" });
+  assert.deepEqual(listed({ ...ada, helper: "atlas" }, own.store), [undefined]);
 });

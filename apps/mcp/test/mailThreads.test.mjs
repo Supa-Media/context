@@ -95,8 +95,11 @@ test("an ack changes nothing, a close closes, and a later reply opens the thread
   const closed = { at: at(2), from: "billy", to: "everyone", mailKind: "close", replyTo: at(0), text: "done elsewhere" };
   [thread] = threads.threadsOf(note(opener, closed), T0);
   assert.deepEqual([thread.state, thread.closedBy, thread.reason, thread.since, thread.auto], ["closed", "billy", "done elsewhere", at(2), false]);
-  [thread] = threads.threadsOf(note(opener, closed, { at: at(3), from: "billy", to: "workhorse", replyTo: at(0), text: "one more thing" }), T0);
+  [thread] = threads.threadsOf(note(opener, closed, { at: at(3), from: "billy", to: "workhorse", mailKind: "ask", replyTo: at(0), text: "one more thing" }), T0);
   assert.deepEqual([thread.state, thread.waitingOn, thread.closedBy], ["waiting", "workhorse", null]);
+  // A bot's plain note opens it again as answered: nobody's turn (SUPA-459, `settledReplies.test.mjs`).
+  [thread] = threads.threadsOf(note(opener, closed, { at: at(3), from: "billy", to: "workhorse", replyTo: at(0), text: "fyi" }), T0);
+  assert.deepEqual([thread.state, thread.waitingOn, thread.closedBy], ["answered", null, null]);
 });
 
 test("only the opener renames a thread (Q1)", () => {

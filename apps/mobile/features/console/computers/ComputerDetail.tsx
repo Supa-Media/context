@@ -8,7 +8,7 @@ import { TextLink } from "../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { space } from "../../design/tokens";
 import type { Machine, MachineValues } from "../../tex/page/texMachineTypes";
-import { BOTS_CHOICES, BOTS_QUESTION, KEPT_CHOICES, KEPT_QUESTION, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_HOW, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsLine, keptLine, pendingQuestion, whenLine } from "./computersFormat";
+import { BOTS_CHOICES, BOTS_QUESTION, KEPT_CHOICES, KEPT_QUESTION, NOT_FOR_BOTS_LINE, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsHow, botsLine, keptLine, pendingQuestion, updateHow, whenLine } from "./computersFormat";
 
 /**
  * What opens under a computer's row: one question, its three answers as words
@@ -19,6 +19,7 @@ import { BOTS_CHOICES, BOTS_QUESTION, KEPT_CHOICES, KEPT_QUESTION, PENDING_LINE,
  * computer's runner is too old to keep is dimmed and says why beside it. With
  * "Only mine", a person who has the switch is asked one thing more: whether it
  * is only for their bots, which lets those bring their repositories and logins.
+ * A server that gives each run a box of its own is asked it with "Every bot here" too.
  *
  * A computer still waiting for its yes is asked nothing yet: its row offers
  * that yes instead, the mock's two answers, one solid and one quiet, sent as
@@ -30,7 +31,6 @@ import { BOTS_CHOICES, BOTS_QUESTION, KEPT_CHOICES, KEPT_QUESTION, PENDING_LINE,
 export function ComputerDetail({
   machine: m,
   busy,
-  offerKept = false,
   onSet,
   onAnswer,
   onAdd,
@@ -39,8 +39,6 @@ export function ComputerDetail({
 }: {
   machine: Machine;
   busy: boolean;
-  /** `bots.dedicated-computers` is on for the reader. A computer already kept is asked about either way, so it can be taken back. */
-  offerKept?: boolean;
   onSet: (values: MachineValues) => void;
   /** A waiting computer's yes or no. */
   onAnswer: (approve: boolean) => void;
@@ -53,6 +51,7 @@ export function ComputerDetail({
   const [leaving, setLeaving] = useState(false);
   const mine = m.mine !== false;
   const kept = m.dedicated === true;
+  const everyone = m.bots === "workspace";
   if (m.state === "pending")
     return (
       <View style={styles.detail} testID={`computer-detail-${m.id}`}>
@@ -102,7 +101,7 @@ export function ComputerDetail({
         </Text>
         {m.canAway ? null : (
           <Text variant="rowSub" testID={`computer-when-update-${m.id}`}>
-            {`When I'm away: ${UPDATE_LINE}`}
+            {`When I'm away: ${UPDATE_LINE} ${updateHow(m.name)}`}
           </Text>
         )}
       </View>
@@ -129,11 +128,11 @@ export function ComputerDetail({
             })}
           </View>
           <Text variant="rowSub" testID={`computer-bots-line-${m.id}`}>
-            {m.canBots ? botsLine(m.bots) : UPDATE_LINE}
+            {m.canBots ? botsLine(m.bots, m.canKeepAll === true) : `${NOT_FOR_BOTS_LINE} ${botsHow(m.name)}`}
           </Text>
         </View>
       ) : null}
-      {mine && m.canBots && m.bots === "mine" && (offerKept || kept) ? (
+      {mine && m.canBots && (m.bots === "mine" || (everyone && m.canKeepAll === true)) ? (
         <View style={styles.group}>
           <Text variant="eyebrow" nativeID={`computer-kept-${m.id}`}>
             {KEPT_QUESTION}
@@ -151,15 +150,10 @@ export function ComputerDetail({
             ))}
           </View>
           <Text variant="rowSub" testID={`computer-kept-line-${m.id}`}>
-            {keptLine(kept)}
+            {keptLine(kept, everyone)}
           </Text>
         </View>
       ) : null}
-      {m.canAway && (m.canBots || !mine) ? null : (
-        <Text variant="rowSub" testID={`computer-update-how-${m.id}`}>
-          {UPDATE_HOW}
-        </Text>
-      )}
       {leaving ? (
         <View style={styles.group}>
           <Text variant="rowTitle" style={styles.oneWay} testID={`computer-disconnect-ask-${m.id}`}>

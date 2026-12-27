@@ -59,6 +59,7 @@ export function Dialog({
   overlay,
   titleTestID,
   scrimProps,
+  tellRoom = false,
   testID,
 }: {
   title: string;
@@ -93,6 +94,8 @@ export function Dialog({
   titleTestID?: string;
   /** Extra props for the scrim: the feedback dialog marks itself out of its own screenshot. */
   scrimProps?: Record<string, unknown>;
+  /** Measure the title, so what is inside can ask `useDialogRoom` how tall it may be. */
+  tellRoom?: boolean;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -101,6 +104,9 @@ export function Dialog({
   // dialog follows the window on its own.
   const onPhone = sheet ?? (anchor === undefined && densityFor(frame.width) === "compact");
   const placed = anchor === undefined || onPhone ? null : placeAnchored(anchor, frame);
+  const [headHeight, setHeadHeight] = useState<number | null>(null);
+  const around = onPhone ? PHONE_AROUND : CARD_AROUND;
+  const room = headHeight === null ? null : frame.height - headHeight - 2 * around.scrim - around.top - around.bottom - BODY_TOP;
   const reduced = useSharedReducedMotion();
   const moving = arriving !== null && !reduced ? arriving : null;
   const scrim = useRef<View>(null);
@@ -158,7 +164,7 @@ export function Dialog({
           aria-modal
           testID={testID ?? (onPhone ? "dialog-sheet" : "dialog-card")}
         >
-          <View style={styles.head}>
+          <View style={styles.head} onLayout={tellRoom ? (event) => setHeadHeight(event.nativeEvent.layout.height) : undefined}>
             <Text role="heading" aria-level={2} style={styles.title} testID={titleTestID}>
               {title}
             </Text>
@@ -178,7 +184,9 @@ export function Dialog({
           </View>
           <PhoneContext.Provider value={onPhone}>
             <DialogButtonSizeContext.Provider value={onPhone ? "lg" : "md"}>
-              <View style={styles.body}>{children}</View>
+              <RoomContext.Provider value={room}>
+                <View style={styles.body}>{children}</View>
+              </RoomContext.Provider>
             </DialogButtonSizeContext.Provider>
           </PhoneContext.Provider>
         </Pressable>
@@ -212,6 +220,18 @@ const arriving =
  */
 const PhoneContext = createContext<boolean | null>(null);
 
+/** The space outside the card and inside its top and bottom edges, and between the title and the body. */
+const CARD_AROUND = { scrim: 24, top: 22, bottom: 20 };
+const PHONE_AROUND = { scrim: 20, top: 20, bottom: 20 };
+const BODY_TOP = 10;
+
+const RoomContext = createContext<number | null>(null);
+
+/** How tall a `tellRoom` dialog's body can be in this window. `null` until the title is measured. */
+export function useDialogRoom(): number | null {
+  return useContext(RoomContext);
+}
+
 /** Whether this is drawn inside a `Dialog`, for a part shared with screens that are not. */
 export function useInDialog(): boolean {
   return useContext(PhoneContext) !== null;
@@ -222,12 +242,19 @@ export function useInDialog(): boolean {
  * easy as yes. Bottom right at 36 on a computer; on a phone each takes an equal
  * share of the width at 44, where a thumb is.
  */
-export function DialogActions({ children }: { children: ReactNode }) {
+export function DialogActions({
+  children,
+  stacked: asked = false,
+}: {
+  children: ReactNode;
+  /** On a phone, one above the other with the main button on top: for labels too long to share a row. */
+  stacked?: boolean;
+}) {
   const styles = useThemedStyles(makeStyles);
   const phone = useContext(PhoneContext) === true;
   // Three or more on a phone stack full width: an equal share of 350pt is too
   // narrow for "Use default (Tex)".
-  const stacked = phone && Children.toArray(children).length > 2;
+  const stacked = phone && (asked || Children.toArray(children).length > 2);
   const fill = !phone ? false : stacked ? "column" : "row";
   return (
     <ButtonGroupContext.Provider value={{ size: phone ? "lg" : "md", fill }}>
@@ -294,7 +321,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     backgroundColor: colors.scrim,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    padding: CARD_AROUND.scrim,
   },
   card: {
     width: "100%",
@@ -302,14 +329,14 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     borderRadius: radii.popup,
     backgroundColor: colors.menuSurface,
     maxHeight: "100%",
-    paddingTop: 22,
-    paddingBottom: 20,
+    paddingTop: CARD_AROUND.top,
+    paddingBottom: CARD_AROUND.bottom,
     paddingHorizontal: 24,
     boxShadow: shadows.popup,
   },
   /** On a phone the card is the same card, in the middle, close to the window's sides. */
-  phoneScrim: { padding: 20 },
-  phoneCard: { maxWidth: 460, paddingVertical: 20, paddingHorizontal: 20 },
+  phoneScrim: { padding: PHONE_AROUND.scrim },
+  phoneCard: { maxWidth: 460, paddingTop: PHONE_AROUND.top, paddingBottom: PHONE_AROUND.bottom, paddingHorizontal: 20 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: {
     flexShrink: 1,
@@ -321,7 +348,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   },
   close: { marginLeft: "auto" },
   /** Shrinks, so a ScrollView inside scrolls rather than pushing the card off the window. */
-  body: { marginTop: 10, gap: 14, flexShrink: 1 },
+  body: { marginTop: BODY_TOP, gap: 14, flexShrink: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginTop: 8 },
   phoneActions: { flexWrap: "nowrap", gap: 12 },
   stackedActions: { flexDirection: "column-reverse" },

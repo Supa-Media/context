@@ -4,11 +4,13 @@
  * an account or a route of the tool's own, a colleague's sign-in, a sign-in in an answer, and an answer that outlives its run.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
 
 import { allowedAddress } from "../src/botRunner/computerLogins.js";
 import { environmentSignInFacts, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
-import { forgetAccounts } from "../src/http/codexSignIn.js";
+import { busyWhy, forgetAccounts } from "../src/http/codexSignIn.js";
+import { TOKEN } from "./botOnMachineWorld.mjs";
 import { protocol } from "./machineWorld.mjs";
 import { chatgptOf, loginWorld, PRIVATE } from "./loginOutWorld.mjs";
 
@@ -55,7 +57,8 @@ test("a request leaves by the runner's way out with the person's sign-in, and th
   assert.deepEqual([out.status, out.state, out.tries.length], [200, "used", 0], "nothing goes straight from the gateway");
   const [sent] = c.asked();
   assert.deepEqual([sent.url, sent.method, sent.redirect], [RESPONSES, "POST", "manual"]);
-  const { "content-type": _type, ...headers } = sent.headers;
+  const { "content-type": _type, "x-context-line-bot": line, "x-context-line-own": own, ...headers } = sent.headers;
+  assert.deepEqual([/^[0-9a-f]{64}$/.test(line), own], [true, "1"], "whose turn it is, for the account's waiting line");
   assert.deepEqual(headers, { authorization: `Bearer ${ONE.access_token}`, "chatgpt-account-id": ONE.account_id, "x-openai-account-routing-override": "us", originator: "codex_exec", session_id: "s", "session-id": "n", "x-codex-turn-state": "s0", "x-openai-internal-codex-responses-lite": "true", "x-context-chosen": "1", "content-encoding": "zstd" });
   assert.match(sent.body, new RegExp(PRIVATE));
   assert.deepEqual([out.response.headers.get("x-codex-turn-state"), out.response.headers.get("set-cookie")], ["s1", null]);
@@ -107,12 +110,84 @@ test("a used-up plan rests until OpenAI says, and the next request is on the oth
   assert.equal(facts.accounts.find((each) => each.resting).restingUntil, w.clock.at + 7200_000);
 });
 
-test("being asked to slow down is no used-up plan", async () => {
+test("being asked to slow down is no used-up plan: the request waits and is sent again, and Codex is told after four refusals", async () => {
+  const c = chatgpt(() => Response.json({ error: { type: "rate_limit_exceeded" } }, { status: 429, headers: { "retry-after": "30" } }));
+  const { w, assign } = await started(c);
+  const waits = [];
+  const out = await w.out(assign, { ...ask, headers: { "x-openai-account-routing-override": "elsewhere" } }, { deps: { codexWait: async (ms) => waits.push(ms) } });
+  assert.deepEqual([out.status, JSON.parse(out.text).error.type, c.asked().length, waits.length], [429, "rate_limit_exceeded", 4, 3]);
+  assert.ok(waits.every((ms) => ms >= 30_000 && ms <= 40_000), `${waits}`);
+  assert.equal(c.asked()[0].headers["x-openai-account-routing-override"], undefined, "the tool never says how an account is routed");
+  assert.equal((await environmentSignInFacts(w.vault("nora"), "prod", { now: w.clock.at })).find((each) => each.harness === "codex").resting, false);
+});
+
+test("a new turn that waited in the account's own line is not waited for again, and goes there as this bot's, whoever it says it is", async () => {
+  const c = chatgpt(() => Response.json({ error: { code: "turn_rate_limit_exceeded" } }, { status: 429, headers: { "retry-after": "56", "x-context-line": "waited" } }));
+  const { w, assign } = await started(c);
+  const waits = [];
+  const out = await w.out(assign, { ...ask, headers: { "x-context-line-bot": "another", "x-context-line-own": "no" } }, { deps: { codexWait: async (ms) => waits.push(ms) } });
+  assert.deepEqual([out.status, c.asked().length, waits.length], [429, 1, 0]);
+  assert.match(c.asked()[0].headers["x-context-line-bot"], /^[0-9a-f]{64}$/);
+  assert.notEqual(c.asked()[0].headers["x-context-line-own"], "no");
+});
+
+test("a bot's turn on Tex waits as its own, though its grant is a helper's, and a helper of it doesn't", async () => {
+  const c = chatgpt();
+  const { w, assign } = await started(c);
+  const { logins } = w.machines.run(assign.runId);
+  for (const [name, more] of [["turn", { turn: { id: "t1", tools: [] } }], ["helper", {}]]) {
+    const run = { ...assign, runId: `run_${name}`, grant: { token: `${TOKEN}nora.${name}` } };
+    w.machines.start({ runId: run.runId, machineId: "mch_nora", jobId: name, kind: "helper", bot: "ledger", chat: "bot", fromOwner: true, askerId: "user_nora", part: 1, tool: "codex", deadline: w.clock.at + 600_000, environment: "prod", grantHash: createHash("sha256").update(run.grant.token).digest("hex"), logins: { ...logins, grantHash: createHash("sha256").update(run.grant.token).digest("hex") }, ...more });
+    assert.equal((await w.out(run, ask)).state, "used", name);
+  }
+  // An agent that Codex started inside the turn.
+  await w.out({ ...assign, runId: "run_turn", grant: { token: `${TOKEN}nora.turn` } }, { ...ask, headers: { "x-openai-subagent": "collab_spawn" } });
+  assert.deepEqual(c.asked().map((each) => each.headers["x-context-line-own"]), ["1", undefined, undefined]);
+});
+
+test("a request refused once at a busy minute is answered, whole and once", async () => {
+  const c = chatgpt((_url, _init, n) => (n === 1 ? Response.json({ error: { type: "rate_limit_exceeded" } }, { status: 429 }) : new Response("ok")));
+  const { w, assign } = await started(c);
+  const waits = [];
+  const out = await w.out(assign, ask, { deps: { codexWait: async (ms) => waits.push(ms) } });
+  assert.deepEqual([out.status, out.text, c.asked().length], [200, "ok", 2]);
+  assert.equal(c.asked()[1].body, c.asked()[0].body);
+  assert.ok(waits[0] >= 60_000 && waits[0] <= 70_000, "a minute when ChatGPT doesn't say");
+});
+
+test("a busy minute is logged with ChatGPT's code and numbers, never with its sentence", () => {
+  const response = new Response(null, { headers: { "retry-after": "31" } });
+  const text = JSON.stringify({ error: { type: "tokens", code: "rate_limit_exceeded", message: "Rate limit reached for gpt in organization org-secret on tokens per min (TPM): Limit 2,000,000, Used 1990000, Requested 58000. Please try again." } });
+  const why = busyWhy(text, response, 1234);
+  assert.deepEqual(why, { shape: "error", type: "tokens", code: "rate_limit_exceeded", limit: 2_000_000, used: 1_990_000, requested: 58_000, retryAfter: 31, bytes: 1234 });
+  assert.doesNotMatch(JSON.stringify(why), /secret|organization/);
+  const odd = JSON.stringify(busyWhy(JSON.stringify({ detail: "someone@example.com", "Bad Key": 1, error: { type: "Someone's plan", code: 7 } }), new Response(null), undefined));
+  assert.equal(odd, JSON.stringify({ shape: "detail error" }));
+  assert.equal(JSON.stringify(busyWhy("<html>", new Response(null), 5)), JSON.stringify({ bytes: 5 }));
+});
+
+test("an account check refused at a busy minute rests the only sign-in a minute, not hours, and the request waits for it", async () => {
+  let refusals = 1;
+  const c = chatgpt(undefined, { check: () => (refusals-- > 0 ? new Response("{}", { status: 429 }) : null) });
+  const { w, assign } = await started(c);
+  const waits = [];
+  const codexWait = async (ms) => {
+    const facts = (await environmentSignInFacts(w.vault("nora"), "prod", { now: w.clock.at })).find((each) => each.harness === "codex");
+    waits.push([facts.accounts[0].restingUntil - w.clock.at, ms]);
+    w.clock.at += ms;
+  };
+  const out = await w.out(assign, ask, { deps: { codexWait } });
+  assert.deepEqual([out.status, c.asked().length, waits.length, waits[0][0]], [200, 1, 1, 60_000]);
+  assert.ok(waits[0][1] >= 60_000 && waits[0][1] <= 70_000, `${waits}`);
+});
+
+test("a run that ends while its request waits sends nothing more", async () => {
   const c = chatgpt(() => Response.json({ error: { type: "rate_limit_exceeded" } }, { status: 429 }));
   const { w, assign } = await started(c);
-  for (let n = 1; n <= 2; n += 1) assert.equal((await w.out(assign, { ...ask, headers: { "x-openai-account-routing-override": "elsewhere" } })).status, 429);
-  assert.equal(c.asked().length, 2);
-  assert.equal(c.asked()[0].headers["x-openai-account-routing-override"], undefined, "the tool never says how an account is routed");
+  const gone = new AbortController();
+  const out = await w.out(assign, { ...ask, signal: gone.signal }, { deps: { codexWait: async () => gone.abort() } }).catch((error) => error);
+  assert.notEqual(out.status, 200);
+  assert.equal(c.asked().length, 1);
 });
 
 test("a sign-in turned away is renewed and the request sent once more, and never a third time", async () => {
@@ -152,7 +227,7 @@ test("an answer that repeats the sign-in is stopped, and one still on its way is
     ["header", () => new Response("ok", { headers: { "x-codex-account": id } }), "login_in_answer"],
   ]) {
     const named = await started(chatgpt(answer));
-    const out = await named.w.out(named.assign, ask);
+    const out = await named.w.out(named.assign, ask, { deps: { codexWait: async () => {} } });
     assert.deepEqual([out.code, `${out.text}${JSON.stringify([...out.response.headers])}`.includes(id)], [code, false], name);
     if (code === null) assert.equal(out.text, "(cut)", name);
   }

@@ -309,6 +309,24 @@ test("a note changed and made private at once leaves the team tier at the next q
   assert.deepEqual(kept.held(), (await fresh("own/a.md", [], `${text}\nchanged\n`)).held());
 });
 
+// Sabotage: take the note's new tier in `settleRow` whatever its text, and the team query finds the old passage.
+test("a note changed and shared at once is found by the team only by its new text", { skip }, async () => {
+  const kept = await fresh("own/a.md", SHARED, "# Plan\n\nlantern\n");
+  const found = (tier) => kept.meaning.query(fingerprint("lantern"), { tiers: [tier] }).matches.map(({ path }) => path);
+  assert.deepEqual([found("team"), found("private")], [[], ["own/a.md"]]);
+  await kept.objects.put(KEY, "# Plan\n\nother\n");
+  kept.place("plans/a.md");
+  assert.deepEqual([found("team"), found("private")], [[], ["plans/a.md"]], "moved, and not yet the team's");
+  assert.deepEqual(answers(kept.open(), ["lantern"]), answers(kept.meaning, ["lantern"]), "in the packed copy too");
+  await kept.build();
+  assert.deepEqual([found("team"), found("private")], [["plans/a.md"], []]);
+  assert.deepEqual(kept.held(), (await fresh("plans/a.md", SHARED, "# Plan\n\nother\n")).held());
+  // With the same text it is the team's at the next query.
+  const same = await fresh("own/a.md", SHARED, "# Plan\n\nlantern\n");
+  same.place("plans/a.md");
+  assert.deepEqual(same.meaning.query(fingerprint("lantern"), { tiers: ["team"] }).matches.map(({ path }) => path), ["plans/a.md"]);
+});
+
 test("a note changed again while the model answers keeps what it had until the next build", { skip }, async () => {
   const text = long(120);
   const kept = await fresh("plans/a.md", SHARED, text);

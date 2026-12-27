@@ -28,7 +28,6 @@ jest.mock("../features/console/phoneShell/PhoneYou", () => ({ PhoneYou: () => nu
 jest.mock("../features/console/mailPage/useNewMail", () => ({ useNewMail: () => 0 }));
 
 import { useTabs } from "../features/console/files/useTabs";
-import { drawArrivedViewsAtOnce } from "../features/console/files/workspaceViewsNow";
 import { leaveFullPages } from "../features/console/layout/leaveFullPage";
 import type { ConsoleRouter } from "../features/console/layout/types";
 import { openBeside, takeWantedThread, useConsoleMailRoute, type MailRoute } from "../features/console/mailPage/MailRouteContext";
@@ -55,7 +54,6 @@ const waitItOut = () => act(() => void jest.advanceTimersByTime(HOLD_PAGE_MS * 2
 beforeEach(() => {
   jest.useFakeTimers();
   push.mockClear();
-  drawArrivedViewsAtOnce(true);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -63,7 +61,6 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   stopWaitingForMail();
-  drawArrivedViewsAtOnce(false);
   jest.useRealTimers();
 });
 

@@ -407,6 +407,8 @@ export async function answerFromProjection(
       // With `countWords`, how often each query word is in the hit's title and best chunk, as the object counted
       // them, for one word scale across workspaces (`../sharedWords.js`).
       ...(countWords && note.words ? { words: note.words } : {}),
+      // Out of a saved code result: a stranger's words (`privacy/strangerNotes.js`).
+      ...(note.untrusted === true ? { untrusted: true } : {}),
       // No note held every word, so these hold some of them: "who left the
       // team" matching anything that says "team". Search by meaning ranks its
       // matches above hits this weak (`meaning/serve.js`, `mergeHits`).
