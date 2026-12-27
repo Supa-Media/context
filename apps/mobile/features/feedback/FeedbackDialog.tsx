@@ -174,16 +174,18 @@ function Outcome({
   const copy = OUTCOME_COPY[phase.kind];
   return (
     <View style={styles.outcome} testID={`feedback-${phase.kind}`}>
-      <Text variant="paneSub" style={phase.kind === "failed" || phase.kind === "rejected" ? styles.problem : null}>
-        {phase.kind === "sent"
-          ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`
-          : copy.body}
-      </Text>
+      {/* A failed save replaces the outcome's line: two would say different things about the report. */}
       {saveFailed ? (
         <Text variant="paneSub" style={styles.problem} testID="feedback-save-failed">
           Couldn't save this report on this device. Try again, or send it later.
         </Text>
-      ) : null}
+      ) : (
+        <Text variant="paneSub" style={phase.kind === "failed" || phase.kind === "rejected" ? styles.problem : null}>
+          {phase.kind === "sent"
+            ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`
+            : copy.body}
+        </Text>
+      )}
       <DialogActions>
         {phase.kind === "failed" ? (
           <>

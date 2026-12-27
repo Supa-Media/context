@@ -218,6 +218,8 @@ describe("the report screen", () => {
     expect(ui.find("feedback-save-failed")?.textContent).toContain(
       "Couldn't save this report on this device. Try again, or send it later.",
     );
+    // One outcome only: the line about the report still being here would contradict it.
+    expect(ui.find("feedback-failed")?.textContent).not.toContain("Your report is still here.");
     expect(ui.find("feedback-later")).not.toBeNull();
   });
 
