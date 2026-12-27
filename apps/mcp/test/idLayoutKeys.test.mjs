@@ -303,15 +303,58 @@ test("a create whose name was taken meanwhile removes its bytes, and an absent-o
   assert.deepEqual([...store.objects.keys()], []);
 });
 
-test("an unconditional create whose name was taken is refused and never writes over the note that holds it (SUPA-484)", async () => {
+test("an unconditional create whose name was taken writes the note that holds it", async () => {
   const store = bucket();
   await store.put(OTHER_KEY, "THEIRS");
   const cp = controlPlaneOver({}, { adoptAnswer: { adopted: false, taken: { state: "keyed", key: OTHER_KEY, etag: "e1" } } });
   const layered = withIdLayout(store, cp.hooks);
-  await assert.rejects(layered.put("1-projects/new.md", "MINE"), (error) => error instanceof NoteNameTaken && error.currentEtag === "e1");
+  assert.ok(await layered.put("1-projects/new.md", "MINE"));
   assert.deepEqual([...store.objects.keys()], [OTHER_KEY]);
-  assert.equal(store.objects.get(OTHER_KEY).body, "THEIRS");
-  assert.equal(cp.calls.filter(([name]) => name === "wrote").length, 0);
+  assert.equal(store.objects.get(OTHER_KEY).body, "MINE");
+  assert.equal(cp.calls.filter(([name]) => name === "wrote").length, 1);
+});
+
+/** The workspace object already holds the row for HOLD_ID at HOLD_KEY; the control plane's lookup has not heard yet (mirror lag). */
+const HOLD_ID = "0192f1a2-3b4c-7d5e-8f60-000000000001";
+function laggingObject(store, holder) {
+  return async ({ key, text }) => {
+    const written = await store.put(key, text, { onlyIf: { absent: true } });
+    return { served: true, etag: written.etag, size: text.length, adopted: false, reason: "taken", ...(holder === undefined ? {} : { holder }) };
+  };
+}
+
+test("an update during mirror lag writes the note that holds the name: one row, the latest write (SUPA-484)", async () => {
+  const store = bucket();
+  await store.put(KEY, "FIRST");
+  store.createInObject = laggingObject(store, { noteId: HOLD_ID, key: KEY, etag: "e1" });
+  const cp = controlPlaneOver({});
+  const layered = withIdLayout(store, cp.hooks);
+  assert.ok(await layered.put("1-projects/new.md", "SECOND", { tier: "team" }));
+  assert.deepEqual([...store.objects.keys()], [KEY]);
+  assert.equal(store.objects.get(KEY).body, "SECOND");
+  assert.equal(cp.calls.filter(([name]) => name === "adopt").length, 0, "no second row is adopted in the lag");
+});
+
+test("an absent-only create during mirror lag gives up and leaves the holder's note as it was (SUPA-484)", async () => {
+  const store = bucket();
+  await store.put(KEY, "FIRST");
+  store.createInObject = laggingObject(store, { noteId: HOLD_ID, key: KEY, etag: "e1" });
+  const cp = controlPlaneOver({});
+  const layered = withIdLayout(store, cp.hooks);
+  assert.equal(await layered.put("1-projects/new.md", "SECOND", { tier: "team", onlyIf: { absent: true } }), null);
+  assert.deepEqual([...store.objects.keys()], [KEY]);
+  assert.equal(store.objects.get(KEY).body, "FIRST");
+});
+
+test("a taken name the object cannot name a row for is refused, never written over (SUPA-484)", async () => {
+  const store = bucket();
+  await store.put(KEY, "FIRST");
+  store.createInObject = laggingObject(store, undefined);
+  const cp = controlPlaneOver({});
+  const layered = withIdLayout(store, cp.hooks);
+  await assert.rejects(layered.put("1-projects/new.md", "SECOND", { tier: "team" }), NoteNameTaken);
+  assert.deepEqual([...store.objects.keys()], [KEY]);
+  assert.equal(store.objects.get(KEY).body, "FIRST");
 });
 
 test("a create whose row was refused outright removes its bytes and fails", async () => {

@@ -26,6 +26,7 @@
  * Built only from the Web APIs, no Node modules, as the rest of the gateway is.
  */
 
+import { keyedExpectation, replayable, sizeOf } from "./idLayoutFacts.js";
 import { commitInObjectDoor } from "./idLayoutCommit.js";
 import { isIdKey, isPlumbing } from "../privacy/engine.js";
 import { idKeyFor, newNoteId } from "./noteIdKeys.js";
@@ -71,13 +72,6 @@ function unconditional(options) {
   return kept;
 }
 
-/** A body's size in bytes, or `undefined` for a stream, whose size is not known before it is read. */
-function sizeOf(body) {
-  if (typeof body === "string") return new TextEncoder().encode(body).byteLength;
-  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return body.byteLength;
-  if (typeof Blob !== "undefined" && body instanceof Blob) return body.size;
-  return undefined;
-}
 
 /** A write's result is a version: the store's `{etag}`, or `null` when a precondition failed. */
 function written(result) {
@@ -100,19 +94,6 @@ function keyedEntry(entry) {
     typeof entry.etag === "string" &&
     entry.etag !== ""
   );
-}
-
-/**
- * The precondition a write against a keyed note compares: the etag given, or,
- * for a client still holding the path's etag from before the note was keyed,
- * the key's etag while the note has not changed since (`legacyEtag`).
- */
-function keyedExpectation(entry, expected) {
-  if (expected === undefined) return undefined;
-  if (expected !== entry.etag && typeof entry.legacyEtag === "string" && expected === entry.legacyEtag) {
-    return entry.etag;
-  }
-  return expected;
 }
 
 /**
@@ -463,12 +444,15 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       answer = await store.createInObject({ path, noteId, key, text: body, tier, at: now(), ...(typeof contentType === "string" ? { contentType } : {}) });
     } catch (error) {
       if (error?.code === "MAIL_READ_ONLY") throw error; // A memo this writer may not make (`workspaceStore/memoCheck.js`).
+      await discard(key); // The object may have written its bytes before it failed; no row names this fresh key.
       return null;
     }
     if (answer === null || answer === undefined || typeof answer.etag !== "string" || answer.etag === "") return null;
     // `took`: the object's own time on it, beside the call's whole trip (`obj:ws.create`), for the save's timings.
     const result = { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
-    return { result, adopted: answer.adopted === true, reason: typeof answer.reason === "string" ? answer.reason : null };
+    // `holder`: the row holding the name, when the object answers `taken` (SUPA-484), as a keyed entry.
+    const holder = answer.holder ? { state: "keyed", key: answer.holder.key, noteId: answer.holder.noteId, etag: answer.holder.etag } : null;
+    return { result, adopted: answer.adopted === true, reason: typeof answer.reason === "string" ? answer.reason : null, holder: keyedEntry(holder) ? holder : null };
   };
 
   /**
@@ -491,7 +475,9 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     if (inObject !== null && inObject.reason === "taken") {
       await discard(key);
       if (options?.onlyIf?.absent === true) return null;
-      throw new NoteNameTaken();
+      // An unconditional write lands on the holder's row: one row, the latest write.
+      if (inObject.holder !== null && replayable(body)) return await keyedPut(path, inObject.holder, body, unconditional(options));
+      throw new NoteNameTaken(inObject.holder?.etag);
     }
     const result = inObject !== null ? inObject.result : await store.put(key, body, { ...unconditional(options), onlyIf: { absent: true } });
     // The key is a fresh id, so a refusal here means somebody else's object is already at it.
@@ -509,6 +495,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     await discard(key);
     if (options?.onlyIf?.absent === true) return null;
     const taken = answer?.taken ?? null;
+    if (replayable(body) && keyedEntry(taken)) return await keyedPut(path, taken, body, unconditional(options));
     throw new NoteNameTaken(typeof taken?.etag === "string" ? taken.etag : undefined);
   };
 
@@ -527,7 +514,9 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     try {
       answer = await store.createInObject({ path, noteId, key, text: body, tier, at: now(), checks: true });
     } catch (error) {
-      throw error?.code === "MAIL_READ_ONLY" ? error : new CheckedCreateDeclined();
+      if (error?.code === "MAIL_READ_ONLY") throw error;
+      await discard(key);
+      throw new CheckedCreateDeclined();
     }
     if (answer?.served === true && answer.adopted === true && typeof answer.etag === "string" && answer.etag !== "") {
       return { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
