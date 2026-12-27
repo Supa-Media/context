@@ -113,7 +113,10 @@ The design was approved on the private-beta artboard (2026-09-29).
   that account is signed in; until then it waits. Signing out deletes what is
   waiting. With the `feedback.keep-others-on-sign-out` flag on (off by
   default), it deletes only the signed-out account's reports: another account's
-  wait for its own sign-in, and one naming no account stays unsent. If the app
+  wait for its own sign-in, and one naming no account stays unsent. With it on,
+  the browser's tabs also take turns at the queue where it has Web Locks, so
+  another tab's edit cannot drop what a sign-out keeps. A browser without them,
+  or a tab holding its turn over a second, leaves that gap open. If the app
   cannot tell who is signing out, or the device cannot save the others' even
   without their pictures, every waiting report is deleted. The dialog offers to
   delete it. A report the server refuses on shape is not

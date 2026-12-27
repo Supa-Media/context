@@ -324,3 +324,104 @@ describe("signing out with another account's report waiting", () => {
     expect(held.has(QUEUE_KEY)).toBe(false);
   });
 });
+
+/**
+ * Two tabs of one browser: each has its own copy of the queue's module, and
+ * they share the store and the browser's lock manager. Tab B is held partway
+ * through an edit while tab A signs out.
+ */
+describe("a second tab editing while this one signs out, keeping others' reports", () => {
+  /** The browser's Web Locks, as far as the queue uses them: exclusive, first come first served. */
+  function lockManager() {
+    let last: Promise<unknown> = Promise.resolve();
+    return {
+      request<R>(_name: string, _options: { signal: AbortSignal }, run: () => Promise<R>): Promise<R> {
+        const mine = last.then(run);
+        last = mine.catch(() => {});
+        return mine;
+      },
+    };
+  }
+  beforeEach(() => {
+    Object.defineProperty(globalThis.navigator, "locks", { configurable: true, value: lockManager() });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis.navigator, "locks");
+  });
+
+  async function twoTabs() {
+    const [a, b] = [openTab(), openTab()];
+    a.setKeepOtherReports(true);
+    b.setKeepOtherReports(true);
+    await a.enqueue(report("mine"));
+    await a.enqueue(report("theirs", "grace"));
+    await a.enqueue({ ...report("nobody"), account: undefined });
+    return [a, b] as const;
+  }
+
+  /**
+   * Hold tab B's edit as it writes, with what it read before the sign-out, sign
+   * tab A out, then let B's write land.
+   */
+  test("its write landing after the sign-out: the others' reports stay and only the signed-out account's go", async () => {
+    const [a, b] = await twoTabs();
+    const reached = gate();
+    const release = gate();
+    const set = mockStore.set;
+    let holding = true;
+    mockStore.set = async (key, value) => {
+      if (holding && key === QUEUE_KEY) {
+        holding = false;
+        reached.open();
+        await release.promise;
+      }
+      await set(key, value);
+    };
+    const editing = b.discard("no-such-report");
+    await reached.promise;
+    const leaving = a.forgetQueue();
+    await settle();
+    release.open();
+    await editing;
+    expect(await leaving).toEqual({ left: 0 });
+    expect(storedIds()).toEqual(["theirs", "nobody"]);
+  });
+
+  test("signing out with the flag on but nobody named still clears everything, after that write", async () => {
+    const [a, b] = await twoTabs();
+    const reached = gate();
+    const release = gate();
+    const set = mockStore.set;
+    let holding = true;
+    mockStore.set = async (key, value) => {
+      if (holding && key === QUEUE_KEY) {
+        holding = false;
+        reached.open();
+        await release.promise;
+      }
+      await set(key, value);
+    };
+    const editing = b.discard("no-such-report");
+    await reached.promise;
+    mockAccount = null;
+    const leaving = a.forgetQueue();
+    await settle();
+    release.open();
+    await editing;
+    expect(await leaving).toEqual({ left: 0 });
+    expect(storedIds()).toEqual([]);
+  });
+
+  test("a tab that never lets go does not hold up the sign-out", async () => {
+    const [a] = await twoTabs();
+    Object.defineProperty(globalThis.navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")))),
+      },
+    });
+    expect(await a.forgetQueue()).toEqual({ left: 0 });
+    expect(storedIds()).toEqual(["theirs", "nobody"]);
+  });
+});
