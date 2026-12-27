@@ -217,7 +217,9 @@ async function liveAct(env, where) {
 /** What the runner says of today, with the day Tex counts for a bot on its system. */
 async function runNow(env, where, card, openWorkspace, asked = callRunner(env, "/status", where)) {
   const [run, day] = await Promise.all([asked, cardOnTex(card) ? Promise.resolve(openWorkspace(env, where.workspaceId)?.texLimit({ act: "today", bot: where.bot })).catch(() => null) : null]);
-  return day?.ok === true ? texRunOf(runOf(run), day) : runOf(run);
+  if (day?.ok === true) return texRunOf(runOf(run), day);
+  // The runner counts none of what a bot on Tex spends, so without Tex's day there is no number to give.
+  return cardOnTex(card) ? { ...runOf(run), spentUsd: 0, unread: true } : runOf(run);
 }
 
 const refused = (message) => [{ error: "refused", message }, 409];
@@ -315,8 +317,10 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
     return refused(BUSY);
   }
   card ??= null;
+  // A card this reader may not see is no bot at all to a read, so its name can't be guessed.
+  if (card !== null && !card.mine && isTeamRead(ask) && !(await teamSees(store, session, card))) card = null;
   const theirs = card !== null && !card.mine;
-  if (theirs && !(isTeamRead(ask) && (await teamSees(store, session, card)))) return refused("Only the bot's own person changes how it runs.");
+  if (theirs && !isTeamRead(ask)) return refused("Only the bot's own person changes how it runs.");
   if (theirs) return forTeam(await readAct(ask, store, session, env, card, { consoleDoor, computers, openWorkspace, cloudOn }));
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;

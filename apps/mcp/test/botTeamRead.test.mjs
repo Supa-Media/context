@@ -18,6 +18,7 @@ const CLOUD = '---\nholder: Ledger\nkind: agent\nbelongs_to: "@nora"\nmail_name:
 const RUN = {
   state: "paused", spentUsd: 10.25, raisedUsd: 0, tokensIn: 10, tokensOut: 20, runsToday: 4, lastRunAt: 1_000, lastError: "secret-detail",
   health: { ok: false, why: "failing", words: "Its last 3 runs failed, the last with: secret-detail." },
+  helpers: { limit: 4, started: 2, running: 0, peak: 2, failed: 1, models: { "claude-haiku-5-5": 2 }, details: [{ claims: ["secret-detail"], status: "failed" }], toolFailures: [{ name: "read", path: "secret-detail", errorMessage: "secret-detail" }] },
   usageDays: { "2026-12-27": [{ account: "noras-plan", slot: "claude-code/account-2", model: "claude-opus-5-6", runs: 4, fresh: 1, cacheWrite: 2, cacheRead: 3, output: 4, usd: 10.25 }] },
 };
 const LIVE = { running: true, state: "running", lastRunAt: 1, elapsedMs: 5, queueLength: 2, active: { harness: "claude-code", model: "claude-opus-5-6", account: "noras-plan" }, runId: "secret-detail" };
@@ -55,6 +56,7 @@ test("a teammate reads what a bot spent, that it is paused, and what is wrong, w
   assert.equal(code, 200, JSON.stringify(body));
   assert.deepEqual([body.run.state, body.run.spentUsd, body.run.raisedUsd, body.run.runsToday, body.theirs], ["paused", 10.25, 0, 4, true]);
   assert.deepEqual(body.run.health, { ok: false, why: "failing", words: "Its last 3 runs failed." });
+  assert.deepEqual(body.run.helpers, { limit: 4, started: 2, running: 0, peak: 2, failed: 1, models: { "claude-haiku-5-5": 2 } });
   assert.equal(body.run.usageDays["2026-12-27"][0].usd, 10.25);
   assert.equal(body.key, undefined);
   assert.equal(body.manual, undefined);
@@ -85,11 +87,11 @@ test("ATTACK: a guest, a group chat and a member who may not see the card read n
     await world({ visibility: "private" }),
   ];
   for (const { act, calls } of outside) for (const op of ["status", "live"]) {
-    assert.equal((await act({ op }))[1], 409);
+    assert.deepEqual(await act({ op }), await act({ op, bot: "nobody" }), "the same answer as for a name no bot has");
     assert.deepEqual(calls, []);
   }
   const { act, session, calls } = await world();
-  assert.equal((await act({ op: "status" }, { as: { ...session, texChatId: "chat" } }))[1], 409);
+  assert.deepEqual(await act({ op: "status" }, { as: { ...session, texChatId: "chat" } }), await act({ op: "status", bot: "nobody" }));
   assert.deepEqual(calls, []);
 });
 
@@ -101,6 +103,24 @@ test("a day nobody could read is said, never $0, to its person and to everyone",
   }
   const { act } = await world({ name: "@nora" });
   assert.equal((await act({ op: "status" }))[0].run.unread, undefined);
+});
+
+test("an error's words in any shape never reach a teammate", async () => {
+  for (const words of ["secret-detail", "Its last 3 runs failed: secret-detail", "Its last 3 runs failed, the last with: secret-detail."]) for (const why of ["failing", "other"]) {
+    const { act } = await world({ runner: { "/status": { ...RUN, health: { ok: false, why, words } } } });
+    assert.doesNotMatch(JSON.stringify((await act({ op: "status" }))[0]), /secret-detail/);
+  }
+});
+
+test("a bot on Tex whose day can't be read is unread, though the runner answers $0", async () => {
+  for (const name of ["@kim", "@nora"]) {
+    const { act } = await world({ name, card: CLOUD.replace("runs_on: cloudflare", "system: tex\nharness: pi") });
+    const read = async (texLimit) => (await act({ op: "status" }, { openWorkspace: () => ({ texLimit }) }))[0].run;
+    assert.equal((await read(async () => ({ ok: false }))).unread, true);
+    assert.equal((await read(async () => { throw new Error("busy"); })).unread, true);
+    const day = await read(async () => ({ ok: true, spentUsd: 3, raisedUsd: 0, over: true }));
+    assert.deepEqual([day.spentUsd, day.state, day.unread], [3, "paused", undefined]);
+  }
 });
 
 test("a bot on a computer says how it is doing, and never which computer", async () => {

@@ -105,7 +105,7 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
     return (
       <View style={styles.box} testID="bot-panel-health">
         <StatusWords tone={health?.bad === true ? healthWordsTone(health.tone) : "quiet"} variant={variant} testID="bot-panel-status">
-          {`${health?.bad === true ? `${health.word}. ` : ""}No answer from the runner. New mail still starts a run.`}
+          {`${health?.bad === true ? `${health.word}. ` : ""}No answer from the runner right now`}
         </StatusWords>
       </View>
     );

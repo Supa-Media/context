@@ -24,11 +24,23 @@ export async function teamSees(store, session, card) {
 }
 
 const pick = (value, keys) => (value === null || typeof value !== "object" ? null : Object.fromEntries(keys.filter((key) => value[key] !== undefined).map((key) => [key, value[key]])));
-const RUN = ["state", "spentUsd", "raisedUsd", "tokensIn", "tokensOut", "runsToday", "lastRunAt", "workspace", "helpers", "unread"];
+const RUN = ["state", "spentUsd", "raisedUsd", "tokensIn", "tokensOut", "runsToday", "lastRunAt", "workspace", "unread"];
+const HELPERS = ["limit", "started", "running", "peak", "failed", "models"];
 const USED = ["model", "runs", "fresh", "cacheWrite", "cacheRead", "output", "hitRate", "usd"];
 
-/** Its problem and the numbers in it, without the last error's own words. */
-const healthFor = (health) => (health?.ok === false ? { ...health, words: health.words.replace(/, the last with: .*$/s, ".") } : { ok: true });
+/** Its problem in words made here, from the kind and the one number: the runner's own can end in an error's text. */
+function healthFor(health) {
+  if (health?.ok !== false) return { ok: true };
+  const count = (pattern) => /^\d{1,6}$/.exec(pattern.exec(health.words)?.[1] ?? "")?.[0] ?? null;
+  const [runs, minutes] = [count(/^Its last (\d+) runs failed/), count(/^Its mail has waited (\d+) minutes/)];
+  const words = {
+    "no sign-in": "It has no model sign-in.",
+    "no access": "Context couldn't sign it in.",
+    failing: runs === null ? "Its runs are failing." : `Its last ${runs} runs failed.`,
+    stuck: minutes === null ? "Its mail is waiting and no run has started." : `Its mail has waited ${minutes} minutes and no run has started.`,
+  };
+  return Object.hasOwn(words, health.why) ? { ok: false, why: health.why, words: words[health.why] } : { ok: false, why: "unknown", words: "Its person needs to look at it." };
+}
 
 /** An answer made for the bot's person, as anybody else in the workspace gets it. */
 export function forTeam([body, status]) {
@@ -42,6 +54,7 @@ export function forTeam([body, status]) {
       ...pick(run, RUN),
       lastError: null,
       health: healthFor(run.health),
+      ...(run.helpers === undefined ? {} : { helpers: pick(run.helpers, HELPERS) }),
       ...(run.usageDays === undefined ? {} : { usageDays: Object.fromEntries(Object.entries(run.usageDays).map(([day, rows]) => [day, rows.map((row) => pick(row, USED))])) }),
     },
     ...(place === undefined ? {} : { computer: null, chosen: null, waiting, place: { ...pick(place, ["items", "dueAt", "since"]), wants: null, last: place.last === null ? null : { ...pick(place.last, ["at", "outcome"]), computer: null } } }),

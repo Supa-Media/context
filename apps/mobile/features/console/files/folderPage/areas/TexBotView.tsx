@@ -54,7 +54,8 @@ export function texBotStatus(tex: TexBot, paused: boolean): { tone: StatusTone; 
 export function texBotView(tex: TexBot, view: BotView, { editable, write, rows, now: today = null, onRaise }: { editable: boolean; write: (changes: PropertyChanges) => Promise<string | null>; rows: Omit<BotRunRowsProps, "only"> | null; /** What was spent today. */ now?: RunNow | null; onRaise?: () => Promise<string | null> }): BotView {
   const { trouble: _trouble, onWake: _wake, run: _run, hint: _hint, ...rest } = view;
   const answers = answersOf(tex.props);
-  const now = texBotStatus(tex, view.paused);
+  // At its limit it answers nobody until midnight, whatever its card says.
+  const now = !view.paused && today?.state === "paused" ? { tone: "waiting" as const, words: "Paused at today’s limit" } : texBotStatus(tex, view.paused);
   const cloudMayAnswer = answers.with === "own" && !answers.onlyMine;
   // Only Tex's models are paid for by the day; a person's own plan is theirs, with nothing here to limit.
   const limited = answers.with === "tex" && today !== null && onRaise !== undefined;

@@ -148,6 +148,7 @@ const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
 const PLACES: Record<string, Record<string, string>> = {
   architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
   pipeline: { system: "tex", harness: "pi", runs_on: "" },
+  ...(param("theirs") === null ? {} : { socials: { system: "tex", harness: "pi", runs_on: "" } }),
 };
 
 /**

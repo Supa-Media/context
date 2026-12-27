@@ -93,6 +93,9 @@ describe("its status", () => {
     expect(all("bot-work", own.container)).toHaveLength(1);
     const theirs = await panel({ run: io, props: card, me: "@tess" });
     expect(strip(one("bot-spend-amount", theirs.container).textContent)).toBe("$1");
+    const over = await panel({ run: { ...io, status: async () => status("paused", 10) }, props: card, me: "@tess" });
+    expect(over.container.textContent).toContain("Paused at today’s limit");
+    expect(over.container.textContent).not.toContain("Answers on Tex");
     for (const gone of ["bot-spend-raise", "bot-spend-limit-edit", "bot-work"]) expect(all(gone, theirs.container)).toHaveLength(0);
   });
 
