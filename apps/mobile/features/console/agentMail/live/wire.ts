@@ -253,8 +253,8 @@ export class Wire {
       const [thread, chat, note, since] = [word(each.thread), word(each.chat), word(each.note), timeOf(each.since)];
       const ask = word(each.ask) ?? word(each.key);
       const key = word(each.key);
-      // A doc ask's key says what asked: `assignee`, or `l` and a hash for a line (`apps/mcp/src/workspaceStore/docAsks.js`).
-      const by = key === "assignee" ? "assignee" : key !== null && /^l[0-9a-f]{8}$/.test(key) ? "line" : null;
+      // A doc ask's key says what asked: `assignee`, `finished` for a project to accept, or `l` and a hash for a line (`apps/mcp/src/workspaceStore/docAsks.js`).
+      const by = key === "assignee" || key === "finished" ? key : key !== null && /^l[0-9a-f]{8}$/.test(key) ? "line" : null;
       if (ask === null || since === null || ((thread === null || chat === null) && note === null)) return null;
       return {
         ...this.sidesOf(each, chat),

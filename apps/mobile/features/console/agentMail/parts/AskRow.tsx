@@ -87,8 +87,9 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   // Its thread is open beside the list, with a box of its own to answer in.
   const beside = on && narrow && ask.thread !== null;
   const box = acts.at?.ask !== ask.ask || (beside && acts.at.kind === "answer") ? null : acts.at.kind;
-  // A line of a page, or a page given to somebody, has no comment to answer in: it is answered on the page.
-  const answers = (ends === "cant" || ends === "accept") && !beside;
+  // A line of a page, or a page given to somebody, has no comment to answer in: it is answered on the page. So is a
+  // finished project that isn't done: its status goes back there.
+  const answers = ask.by !== "finished" && (ends === "cant" || ends === "accept") && !beside;
   const reply = ends === "accept" ? "Ask again" : "Answer";
   const close = ends === null ? "" : ends === "done" ? "Done" : END_WORDS[ends].label;
   /** Accepted or taken back in one press; the others say why first. */

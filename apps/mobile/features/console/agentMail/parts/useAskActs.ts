@@ -31,6 +31,8 @@ export interface AskActs {
   shut(): void;
   /** The row the keyboard goes to now that a box is gone: the same one, or the next where the ask left the list. */
   next: { ask: string; from: AskBox | null } | null;
+  /** What was opened from this row was closed: the keyboard, where it is in use, goes back to it. */
+  backTo(ask: string): void;
   /** It is there. */
   arrived(): void;
   words(ask: string, kind: AskKind): string;
@@ -171,6 +173,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       setAt(null);
     },
     next,
+    backTo: (ask) => void (focusFromKeyboard() && setNext({ ask, from: null })),
     arrived: () => setNext(null),
     words: (ask, kind) => drafts[key(ask, kind)] ?? "",
     write,

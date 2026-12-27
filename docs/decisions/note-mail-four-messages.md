@@ -96,6 +96,13 @@ A comment thread is the same four messages, read from its own lines: a tag asks,
 resolves it to accept ([comments](./comments.md#a-tag-asks-a-reply-answers-resolving-accepts)). An answer in a comment
 waits in its asker's list and is accepted from there too.
 
+## Projects
+
+Handing over a project or a step is an Ask, done or can't is its Answer, a review's sign-off is its Accept, and a progress
+note is an Update. Project work is handed over in the project and not in mail too (Seyi, 2026-12-27: "Only in the
+project"). A can't goes back to whoever asked, and a finished project waits for its owner to accept it: see
+[project-handoff](./app-and-console/project-handoff.md).
+
 ## The switch
 
 `CONTEXT_FOUR_MESSAGES = "on"` in `wrangler.toml`, and only with `CONTEXT_MAIL_ROWS`. Clearing it sends lines as before;

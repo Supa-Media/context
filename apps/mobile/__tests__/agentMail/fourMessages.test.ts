@@ -25,7 +25,7 @@ import { endsOfAsk, endsOfThread } from "../../features/console/agentMail/data/e
 import type { AskRow, MessageRow } from "../../features/console/agentMail/data/types";
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { ANSWER_THREADS } from "../../features/console/agentMail/fake/answers";
+import { ANSWER_THREADS, FINISHED_PROJECTS } from "../../features/console/agentMail/fake/answers";
 import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../../features/console/agentMail/fake/groups";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
@@ -122,6 +122,41 @@ describe("an answer waits with whoever asked", () => {
     expect(find(rowOf("Is the crane"))).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
     expect(mail.threads.find((each) => each.thread === idOf("Is the crane"))).toMatchObject({ closed: true, closed_by: "ada" });
+  });
+  test("a finished project says who marked it, and is accepted in one press; there is no box to ask again in", async () => {
+    await show(1400, fakeMail({ threads: ANSWER_THREADS, pages: FINISHED_PROJECTS, closed: [] }));
+    await press("agent-mail-asks");
+    const row = "agent-mail-ask-ob-finished";
+    expect(find(row)!.textContent).toContain("New signs for the harbor walk");
+    expect(find(row)!.textContent).toContain("Marlow marked it done");
+    expect(find(row)!.textContent).not.toContain("answered");
+    expect(find(`${row}-answer`)).toBeNull();
+    expect(find(`${row}-close`)!.textContent).toBe("Accept");
+    await press(`${row}-close`);
+    expect(find(row)).toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
+  });
+  test.each([1400, 390])("opened at %i, a finished project is accepted from its page, and the page goes", async (width) => {
+    await show(width, fakeMail({ threads: ANSWER_THREADS, pages: FINISHED_PROJECTS, closed: [] }));
+    await press("agent-mail-asks");
+    await press("agent-mail-ask-ob-finished");
+    expect(find("agent-mail-page")!.textContent).toContain("Marlow marked it done");
+    await press("agent-mail-page-accept");
+    expect(find("agent-mail-page")).toBeNull();
+    expect(find("agent-mail-ask-ob-finished")).toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
+  });
+  test("a page closed from the keyboard puts the keyboard back on its row", async () => {
+    await show(1400, fakeMail({ threads: ANSWER_THREADS, pages: FINISHED_PROJECTS, closed: [] }));
+    await press("agent-mail-asks");
+    await press("agent-mail-ask-ob-finished");
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      find("agent-mail-page-accept")!.focus();
+    });
+    await press("agent-mail-page-hide");
+    expect(find("agent-mail-page")).toBeNull();
+    expect(document.activeElement).toBe(find("agent-mail-ask-ob-finished"));
   });
   test("asked again from the row, it waits on the same one", async () => {
     const mail = await show(1400, answered());

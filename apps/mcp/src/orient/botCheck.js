@@ -214,9 +214,11 @@ export function waitedWords(since, now = Date.now()) {
  */
 function lifecycleLine(item, now) {
   const { project, stepName, step, roles = [], via = [], since } = item.lifecycle;
-  const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : "owner")).join(" and ");
+  const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : each === "cant" ? "yours to give to somebody else" : "owner")).join(" and ");
   const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their executive assistant)` : "";
-  const how = roles.includes("waiting")
+  const how = roles.includes("cant")
+    ? "its owner can't do it and says why in the row: set its owner to whoever should, or change what it asks, and its state back to active"
+    : roles.includes("waiting")
     ? "the step's owner is blocked on you: do what it needs, then clear waiting_on in the sheet so it returns to the owner"
     : roles.includes("owner")
     ? "do the step, then set its state to done (by, at, link) in the sheet"

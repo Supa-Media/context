@@ -24,6 +24,7 @@ import { shortWords } from "../lifecycleAsks.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
 import { TEX } from "../texInbox.js";
+import { FINISHED, finishOf } from "../projectFinished.js";
 import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T, PAGE } from "./schema.js";
@@ -228,7 +229,7 @@ export function acceptsComment(ctx, row) {
 export function askerOf(ctx, row, thread) {
   if (row.source === "mail") return all(ctx.sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? thread?.opened_by ?? null;
   if (row.source !== "comment") return null;
-  if (acceptsComment(ctx, row)) return row.owed_by;
+  if (row.thread === FINISHED || acceptsComment(ctx, row)) return row.owed_by;
   const author = commentOf(ctx, row)?.author;
   return author === undefined ? null : authorKey(author, (tag) => ctx.reader.botNamed(tag));
 }
@@ -270,6 +271,8 @@ export function askOf(ctx, found, row, now) {
   const answered = thread !== null && thread.state === "waiting" && thread.answer !== null;
   const comment = row.source === "comment" ? commentOf(ctx, row) : null;
   const accepts = comment !== null && acceptsComment(ctx, row);
+  // A project they asked for, marked finished: theirs to accept (`projectFinished.js`).
+  const finish = row.source === "comment" && row.thread === FINISHED ? finishOf(ctx.sql, row.note_id) : null;
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
   const debtor = waitingOn(ctx, row, found.seat);
   return {
@@ -291,6 +294,7 @@ export function askOf(ctx, found, row, now) {
     // Their own ask, answered: to accept, or to ask again (SUPA-493). Its excerpt is the answer's.
     ...(answered ? { answer: thread.answer, answered_by: ctx.id(thread.last_from) } : {}),
     ...(accepts ? { answer: "done", answered_by: ctx.id(authorKey(comment.author, (tag) => ctx.reader.botNamed(tag))) } : {}),
+    ...(finish === null ? {} : { answer: "done", answered_by: ctx.id(finish.by), ...(ctx.page === true ? { excerpt: `marked it ${shortWords(finish.status, 60)}` } : {}) }),
     ...(ctx.page === true && thread !== null ? progressOf(ctx, thread.id, debtor) : {}),
     since: row.opened_at,
     // A formal review is one with no marking.
