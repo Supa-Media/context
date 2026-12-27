@@ -317,7 +317,7 @@ function composer(
     const caret = input.selectionStart ?? value.length;
     mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
     // A mention of someone who can't open the note keeps Send off until it is taken out (the gateway refuses it too).
-    const blocked = refused.check(value);
+    const blocked = refused.check(value, mentions.open);
     send.disabled = !value.trim() || model.run !== null || blocked;
   };
   const pick = (name: string) => {
@@ -409,6 +409,12 @@ function composer(
         // Esc while the microphone is open drops what it was hearing, not the comment.
         said = "";
         engine.abandon();
+        return;
+      }
+      if (mentions.open) {
+        // The list is what is on top, so it goes first; the comment stays as it was typed.
+        mentions.hide();
+        refused.check(input.value);
         return;
       }
       actions.close();

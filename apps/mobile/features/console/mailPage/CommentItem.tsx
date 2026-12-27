@@ -85,7 +85,7 @@ export function CommentItem({
   const resolved = ready !== null ? ready.thread.thread.status === "resolved" : item.resolved;
   const title = docTitle(item.path, ready?.thread.heading ?? null);
   const overdue = overdueLine(item);
-  const waits = ready === null ? null : askLine(ready.thread.thread, me ?? null);
+  const waits = ready === null ? null : askLine(ready.thread.thread, me ?? null, personName);
   const writable = ready !== null && !ready.readOnly && me !== undefined;
 
   /** Writes one event into the thread, tells the door it was answered, and reads the note again. */
@@ -250,6 +250,7 @@ export function CommentItem({
           canSend={canSend}
           onSend={() => void write("comment", draft.trim())}
           size={wide ? pointerType.ui : 16}
+          touch={!wide}
           inputTestID="comment-reply"
           sendTestID="comment-send"
         />

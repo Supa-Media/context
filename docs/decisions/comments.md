@@ -62,6 +62,10 @@ so one whose asker has gone is never stuck. A thread a person began that asks no
 place a thread is drawn says what it waits on (`askLine`), and a new comment that tags nobody says so before it is sent. A
 sheet's cell comments tell nobody and are left as they were.
 
+Escape closes what is on top: the `@` list, then the reply or the comment, and what was typed stays until the comment
+itself is closed. A card or sheet that goes with the keyboard in it gives the cursor back to the note (`comments/focus.ts`);
+after a finger it does not, or the phone's keyboard would come up.
+
 Letting anyone resolve would put away answers their asker never saw: `commentAsks.test.mjs` and `askState.test.ts`.
 
 ## Deleting is the one edit that removes

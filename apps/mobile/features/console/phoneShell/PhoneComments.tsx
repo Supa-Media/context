@@ -10,6 +10,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { PersonFace } from "../faces/PersonFace";
 import { BotAvatar } from "../faces/BotAvatar";
 import { askLine, mayResolve } from "../files/comments/askState";
+import { keepFocus } from "../agentMail/parts/keepFocus";
 import { isPerson, messages, quoteLabel, whenLabel } from "../files/comments/model";
 
 /** The open note's comments: the words each is about, what was said, Reply and Resolve. */
@@ -68,7 +69,7 @@ export function PhoneComments({
       testID="phone-comments"
     >
       {threads.length === 0 ? <Text style={styles.none}>No comments yet. Select words in the note to leave one.</Text> : null}
-      {threads.map((thread) => (
+      {threads.map((thread, at) => (
         <View
           key={thread.id}
           onLayout={(event) => {
@@ -76,7 +77,7 @@ export function PhoneComments({
             if (thread.id === open.current) keepReply();
           }}
         >
-          <Thread thread={thread} waits={askLine(thread, me)} onReply={onReply} onResolve={mayResolve(thread, me, moderator) ? onResolve : undefined} replying={replying === thread.id} onReplying={(on) => setReplying(on ? thread.id : null)} />
+          <Thread thread={thread} next={(threads[at + 1] ?? threads[at - 1])?.id ?? null} waits={askLine(thread, me)} onReply={onReply} onResolve={mayResolve(thread, me, moderator) ? onResolve : undefined} replying={replying === thread.id} onReplying={(on) => setReplying(on ? thread.id : null)} />
         </View>
       ))}
     </ScrollView>
@@ -85,6 +86,7 @@ export function PhoneComments({
 
 function Thread({
   thread,
+  next,
   waits,
   onReply,
   onResolve,
@@ -92,6 +94,8 @@ function Thread({
   onReplying,
 }: {
   thread: CommentThread;
+  /** The thread after it, or before it when it is the last, where the keyboard goes once it is resolved; null for the only one. */
+  next: string | null;
   /** What it waits on, in words, or null. */
   waits: string | null;
   onReply?: (thread: string, body: string) => string | null;
@@ -103,6 +107,16 @@ function Thread({
   const [reply, setReply] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const said = useMemo(() => messages(thread), [thread]);
+  /** The box goes, and the keyboard with it, back to the key that opened it. */
+  const stop = () => {
+    onReplying(false);
+    keepFocus(`phone-reply-${thread.id}`);
+  };
+  const resolve = () => {
+    const why = onResolve?.(thread.id) ?? null;
+    setProblem(why);
+    if (why === null) keepFocus(`phone-reply-${next}`, "phone-tools-pane-comments");
+  };
   const send = () => {
     const body = reply.trim();
     if (body === "") return;
@@ -110,7 +124,7 @@ function Thread({
     setProblem(why);
     if (why !== null) return;
     setReply("");
-    onReplying(false);
+    stop();
   };
   return (
     <View style={styles.card} testID={`phone-comment-${thread.id}`}>
@@ -135,14 +149,14 @@ function Thread({
       {!replying ? (
         <View style={[styles.acts, styles.links]}>
           {onReply === undefined ? null : <TextLink label="Reply" onPress={() => onReplying(true)} style={styles.act} testID={`phone-reply-${thread.id}`} />}
-          {onResolve === undefined ? null : <TextLink label="Resolve" onPress={() => setProblem(onResolve(thread.id))} style={styles.act} testID={`phone-resolve-${thread.id}`} />}
+          {onResolve === undefined ? null : <TextLink label="Resolve" onPress={resolve} style={styles.act} testID={`phone-resolve-${thread.id}`} />}
         </View>
       ) : (
         <View style={styles.reply}>
           <TextField label="Reply" labelHidden value={reply} onChangeText={setReply} placeholder="Reply" multiline autoFocus testID={`phone-reply-box-${thread.id}`} />
           <View style={styles.acts}>
             <Button kind="primary" size="lg" label="Send" disabled={reply.trim() === ""} onPress={send} testID={`phone-reply-send-${thread.id}`} />
-            <Button kind="quiet" size="lg" label="Cancel" onPress={() => onReplying(false)} />
+            <Button kind="quiet" size="lg" label="Cancel" onPress={stop} />
           </View>
         </View>
       )}

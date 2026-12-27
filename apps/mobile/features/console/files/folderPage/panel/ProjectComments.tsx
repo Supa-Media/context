@@ -12,8 +12,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View, type TextInput } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
-import { pointerType, space, touchType } from "../../../../design/tokens";
+import { layout, pointerType, space, touchType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { focusFromKeyboard } from "../../../../design/focusModality";
 import type { MailNoteIO } from "../../../mailPage/MailThread";
 import { personName } from "../../../mailPage/commentInbox";
 import { CommentBox, CommentMessage, MentionPicks } from "../../../mailPage/CommentParts";
@@ -105,6 +106,8 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [pick, setPick] = useState(0);
+  /** The words the @ list was closed over with Escape: it stays closed until they change. */
+  const [shut, setShut] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // The cursor goes back in the box after an @ pick (a click moves it to the row, which then goes) and on Reply.
@@ -134,7 +137,7 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
   const threads = useMemo(() => (note === null ? { open: [], resolved: [] } : projectThreads(note.text)), [note]);
   const writable = me !== null && note !== null && !note.readOnly;
   const rows = useMemo(() => mentionRows(people, false), [people]);
-  const typing = writable ? mentionAt(draft) : null;
+  const typing = writable && shut !== draft ? mentionAt(draft) : null;
   const shown: MentionRow[] = typing === null ? [] : filterRows(rows, typing.query);
   const replyThread = replyTo === null ? null : threads.open.find((thread) => thread.id === replyTo) ?? null;
   // A person is drawn with the name the workspace knows them by (`@bo` is "Bo"), else as Agent Mail draws a handle.
@@ -175,6 +178,11 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
     }
   };
 
+  /** What was pressed from the keyboard is gone or changed, so the cursor goes to the box. */
+  const backToBox = () => {
+    if (focusFromKeyboard()) box.current?.focus();
+  };
+
   const send = async () => {
     const body = draft.trim();
     const author = me;
@@ -186,13 +194,14 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
       setDraft("");
       setReplyTo(null);
       setPick(0);
+      backToBox();
     }
   };
 
   const settle = async (thread: string, kind: "resolved" | "reopened") => {
     const author = me;
     if (author === null) return;
-    await save((text) => withProjectEvent(text, thread, author, kind));
+    if (await save((text) => withProjectEvent(text, thread, author, kind))) backToBox();
   };
 
   const pickRow = (row: MentionRow) => {
@@ -203,6 +212,12 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
   };
 
   const onKeyPress = (key: string) => {
+    if (key === "Escape") {
+      // What is on top goes first: the list, then the reply. The words stay.
+      if (shown.length > 0) setShut(draft);
+      else setReplyTo(null);
+      return;
+    }
     if (shown.length === 0) return;
     if (key === "ArrowDown" || key === "ArrowUp") {
       const at = stepActive(shown, pick, key === "ArrowDown" ? 1 : -1);
@@ -216,6 +231,7 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
     void send();
   };
 
+  const act = phone ? styles.act : undefined;
   const canSend = draft.trim() !== "" && !busy;
   const count = threads.open.length;
 
@@ -237,7 +253,7 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
   };
 
   const threadBlock = (thread: ProjectThread) => {
-    const waiting = askLine(thread.source, me, people);
+    const waiting = askLine(thread.source, me, nameOf);
     return (
       <View key={thread.id} style={styles.thread} testID={`project-comment-thread-${thread.id}`}>
         {thread.messages.map((each, at) => message(each, at > 0))}
@@ -254,14 +270,15 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
                 setReplyTo(thread.id);
                 box.current?.focus();
               }}
+              style={act}
               testID="project-comment-reply"
             />
           ) : null}
           {writable && thread.status === "open" && mayResolve(thread.source, me, moderator) ? (
-            <TextLink label="Resolve" onPress={() => void settle(thread.id, "resolved")} testID="project-comment-resolve" />
+            <TextLink label="Resolve" onPress={() => void settle(thread.id, "resolved")} style={act} testID="project-comment-resolve" />
           ) : null}
           {writable && thread.status === "resolved" ? (
-            <TextLink label="Reopen" onPress={() => void settle(thread.id, "reopened")} testID="project-comment-reopen" />
+            <TextLink label="Reopen" onPress={() => void settle(thread.id, "reopened")} style={act} testID="project-comment-reopen" />
           ) : null}
         </View>
       </View>
@@ -287,6 +304,7 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
           <TextLink
             label={showResolved ? "Hide resolved" : `${threads.resolved.length} resolved`}
             onPress={() => setShowResolved(!showResolved)}
+            style={act}
             testID="project-comment-resolved-toggle"
           />
           {showResolved ? threads.resolved.map(threadBlock) : null}
@@ -297,7 +315,7 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
           {replyThread === null ? null : (
             <View style={styles.replyLine}>
               <Text variant="treeMeta" style={styles.muted}>{`Replying to ${replyName}`}</Text>
-              <TextLink label="Cancel" onPress={() => setReplyTo(null)} testID="project-comment-cancel" />
+              <TextLink label="Cancel" onPress={() => (setReplyTo(null), backToBox())} style={act} testID="project-comment-cancel" />
             </View>
           )}
           <CommentBox
@@ -313,6 +331,7 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
             onSend={() => void send()}
             onSubmit={onSubmit}
             size={phone ? touchType.ui : pointerType.ui}
+            touch={phone}
             inputTestID="project-comment-input"
             sendTestID="project-comment-send"
             inputRef={box}
@@ -332,8 +351,8 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
         <Text variant="treeMeta" style={styles.warn} testID="project-comment-no-owner">
           No owner: a comment here reaches nobody unless you @mention someone
         </Text>
-      ) : writable && replyThread === null && untagged(draft) ? (
-        <Text variant="treeMeta" style={styles.muted} testID="project-comment-untagged">
+      ) : writable && replyThread === null && shown.length === 0 && untagged(draft) ? (
+        <Text variant="treeMeta" style={styles.untagged} testID="project-comment-untagged">
           {NO_ONE_TAGGED}
         </Text>
       ) : null}
@@ -358,6 +377,8 @@ const makeStyles = (colors: Colors) =>
     resolvedBlock: { gap: space.x2, paddingTop: space.x2 },
     composer: { gap: space.x2, paddingTop: space.x3 },
     replyLine: { flexDirection: "row", alignItems: "center", gap: space.x3 },
+    untagged: { color: colors.chromeMuted, paddingTop: space.x2 },
+    act: { minWidth: layout.minTouchTarget, lineHeight: layout.minTouchTarget, paddingVertical: 0 },
     warn: { color: colors.warnText, paddingTop: space.x2 },
     problem: { color: colors.critText },
   });

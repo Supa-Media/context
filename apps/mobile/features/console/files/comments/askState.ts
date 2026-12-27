@@ -8,7 +8,6 @@ import { commentRoles, commentTags } from "@context/shared/src/commentTags.cjs";
 import { authorShown } from "./dom";
 import type { CommentThread } from "@context/shared/src/comments.cjs";
 import { delegateLabel } from "./mentions";
-import type { Mentionable } from "./tex/contract";
 
 const bare = (name: string) => name.replace(/^@/, "").toLowerCase();
 
@@ -20,23 +19,25 @@ export function mayResolve(thread: CommentThread, viewer: string | null, moderat
   return viewer !== null && (moderator || resolvedOnlyBy(thread, viewer) === null);
 }
 
-/** One line on what it waits on, or null where nobody owes anything. */
-export function askLine(thread: CommentThread, viewer: string | null, people: readonly Pick<Mentionable, "handle" | "name">[] = []): string | null {
+/**
+ * One line on what it waits on, or null where nobody owes anything. It names people as the thread above it does: as they
+ * signed, or by `nameOf` where the screen draws its writers another way.
+ */
+export function askLine(thread: CommentThread, viewer: string | null, nameOf: (author: string) => string = authorShown): string | null {
   if (thread.status === "resolved") return null;
   const { asks } = commentAsks(thread);
   const me = viewer === null ? null : bare(viewer);
   const name = (key: string) => {
     if (bare(key) === me) return "you";
-    const known = people.find((each) => bare(each.handle) === bare(key))?.name;
-    // Not in the list: as they signed here, else as the tag was written.
+    // As they signed here, else as the tag was written.
     const signed = thread.events.map((each) => delegateLabel(each.author).name).find((each) => bare(writerOf(each).key) === bare(key));
-    return known ?? (signed === undefined ? `@${bare(key)}` : authorShown(signed));
+    return nameOf(signed ?? `@${bare(key)}`);
   };
   const mine = asks.find((ask) => ask.answered !== null && bare(ask.by) === me);
   if (mine !== undefined) return `${capital(name(mine.to))} answered. Resolve it, or ask again.`;
   const owed = asks.filter((ask) => ask.answered === null);
-  if (owed.some((ask) => bare(ask.to) === me)) return "Waiting for your answer";
-  if (owed.length > 0) return `Waiting for ${listed([...new Set(owed.map((ask) => name(ask.to)))])}`;
+  if (owed.some((ask) => bare(ask.to) === me)) return "Waiting on you";
+  if (owed.length > 0) return `Waiting on ${listed([...new Set(owed.map((ask) => name(ask.to)))])}`;
   return asks.length === 0 ? null : `Waiting for ${name(asks[0]!.by)} to accept the answer`;
 }
 

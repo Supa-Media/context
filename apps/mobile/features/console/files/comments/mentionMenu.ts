@@ -43,6 +43,8 @@ export interface MentionMenu {
   readonly menu: HTMLElement;
   /** Show the rows for a typed `@query`, or hide the list for null. */
   show(query: string | null): void;
+  /** Escape: the list goes, and what was typed stays. */
+  hide(): void;
   /** Move the active row with the arrow keys; skips rows that can't be picked. */
   move(step: 1 | -1): void;
   /** The active row's name to insert, or null when nothing can be picked. */
@@ -107,6 +109,9 @@ export function mentionMenu(people: readonly Mentionable[], tex: boolean, onPick
       at = stepActive(rows, -1, 1);
       draw();
     },
+    hide() {
+      menu.hidden = true;
+    },
     move(step) {
       at = stepActive(rows, at, step);
       draw();
@@ -121,9 +126,10 @@ export function mentionMenu(people: readonly Mentionable[], tex: boolean, onPick
 /**
  * The refusal under the box and the wavy underline in it. `box` gets a mirror of the input behind its text, with
  * the text transparent and only the refused mentions underlined, since an input's own text can't be styled in part.
- * `check(value)` redraws both and answers whether anything is refused.
+ * `check(value)` redraws both and answers whether anything is refused; while somebody is being picked it does not say yet
+ * that nobody is tagged.
  */
-export function refusal(people: readonly Mentionable[], input: HTMLInputElement, starts = false): { line: HTMLElement; mirror: HTMLElement; check(value: string): boolean } {
+export function refusal(people: readonly Mentionable[], input: HTMLInputElement, starts = false): { line: HTMLElement; mirror: HTMLElement; check(value: string, picking?: boolean): boolean } {
   const line = el("div", "cm-cmt-problem cm-refusal");
   line.setAttribute("role", "status");
   line.hidden = true;
@@ -135,10 +141,10 @@ export function refusal(people: readonly Mentionable[], input: HTMLInputElement,
   return {
     line,
     mirror,
-    check(value) {
+    check(value, picking = false) {
       const names = refusedMentions(value, people);
       const copy = refusalCopy(names);
-      fillLine(line, copy, starts && untagged(value));
+      fillLine(line, copy, starts && !picking && untagged(value));
       mirror.replaceChildren(...mirrorNodes(value, people, names.length > 0));
       return copy !== null;
     },
@@ -185,13 +191,13 @@ export function sheetMentions(
   line.setAttribute("role", "status");
   line.hidden = true;
   let refused = false;
-  const sync = () => {
+  const sync = (picking = true) => {
     const value = input.value;
     const caret = input.selectionStart ?? value.length;
-    mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
+    if (picking) mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
     const copy = refusalCopy(refusedMentions(value, people));
     refused = copy !== null;
-    fillLine(line, copy, starts && untagged(value));
+    fillLine(line, copy, starts && !mentions.open && untagged(value));
   };
   const pick = (name: string) => {
     const value = input.value;
@@ -202,8 +208,8 @@ export function sheetMentions(
     input.setSelectionRange(before.length, before.length);
     sync();
   };
-  input.addEventListener("input", sync);
-  input.addEventListener("click", sync);
+  input.addEventListener("input", () => sync());
+  input.addEventListener("click", () => sync());
   // Captured, so a pick runs before the box's own Enter sends, and a refused mention never sends.
   input.addEventListener(
     "keydown",
@@ -211,7 +217,13 @@ export function sheetMentions(
       if (isComposing(event)) return;
       const vertical = event.key === "ArrowDown" || event.key === "ArrowUp";
       const choosing = (event.key === "Enter" || event.key === "Tab") && mentions.active() !== null;
-      if (mentions.open && vertical) {
+      if (mentions.open && event.key === "Escape") {
+        // The list is what is on top, so it goes first; the comment stays as it was typed.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        mentions.hide();
+        sync(false);
+      } else if (mentions.open && vertical) {
         event.preventDefault();
         event.stopImmediatePropagation();
         mentions.move(event.key === "ArrowDown" ? 1 : -1);

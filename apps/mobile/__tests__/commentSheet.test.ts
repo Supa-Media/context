@@ -144,6 +144,35 @@ describe("the thread sheet", () => {
     expect(parseComments(view.state.doc.toString()).threads[0]!.events).toHaveLength(2);
   });
 
+  test("Escape closes the @ list first, and the words stay", () => {
+    const host = { run: async function* () {}, runs: async () => [], note: () => null, people: () => [{ handle: "@tess", name: "Tess" }] };
+    const { open, layer } = mount(NOTE, { host });
+    open("k7f2");
+    const input = layer().querySelector("textarea")!;
+    input.value = "agreed, @";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(layer().querySelector<HTMLElement>(".cm-mention")!.hidden).toBe(true);
+    expect([layer().hidden, layer().querySelector("textarea")!.value]).toEqual([false, "agreed, @"]);
+  });
+
+  test("the keyboard goes back to the note when the sheet closes, by Close or by Resolve", async () => {
+    const { view, open, layer } = mount(NOTE);
+    const press = (label: string) => {
+      const key = [...layer().querySelectorAll("button")].find((node) => node.textContent === label || node.getAttribute("aria-label") === label)!;
+      key.focus();
+      key.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      key.click();
+    };
+    for (const label of ["Close", "Resolve"]) {
+      open("k7f2");
+      press(label);
+      await Promise.resolve();
+      expect(document.activeElement === view.contentDOM).toBe(true);
+      view.contentDOM.blur();
+    }
+  });
+
   test("a note with a resolved thread draws no Show resolved line, only the words (Dev2, 2026-11-21 roast)", () => {
     const { view } = mount(RESOLVED);
     expect(view.dom.textContent).not.toMatch(/Show resolved|Hide resolved/);

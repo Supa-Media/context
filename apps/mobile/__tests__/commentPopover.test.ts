@@ -341,8 +341,20 @@ describe("who the thread waits on", () => {
   test("whoever answered can't resolve it, and the card says who it waits for", () => {
     const { view, card } = mount(ASKED);
     view.dispatch({ effects: setActiveThread.of("k7f2") });
-    expect(card()!.textContent).toContain("Waiting for Tess to accept the answer");
+    expect(card()!.textContent).toContain("Waiting for @tess to accept the answer");
     expect(labels(card)).not.toContain("Resolve");
+  });
+
+  test("Escape closes the @ list first, and the words stay; the next one closes the card", () => {
+    const { view, card, input, type } = mount(ASKED);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const escape = () => input()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    type("thanks @");
+    escape();
+    expect(card()!.querySelector<HTMLElement>(".cm-mention")!.hidden).toBe(true);
+    expect(input()!.value).toBe("thanks @");
+    escape();
+    expect(card()).toBeNull();
   });
 
   test("whoever asked can", () => {

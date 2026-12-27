@@ -15,6 +15,7 @@ import {
   withNewProjectComment,
   withProjectEvent,
 } from "../features/console/files/folderPage/projects/projectComments";
+import { personName } from "../features/console/mailPage/commentInbox";
 import { askLine } from "../features/console/files/comments/askState";
 
 // Fake names only (an e2eFixtureNames check refuses real people): Ada, Bo, Lint Bot, Mail Bot.
@@ -40,7 +41,7 @@ ef56 "before the season"
 \`\`\`
 `;
 
-const line = (thread: { source: Parameters<typeof askLine>[0] }) => askLine(thread.source, "@cy", [{ handle: "@mail-bot", name: "Mail Bot" }, { handle: "@ada", name: "Ada" }]);
+const line = (thread: { source: Parameters<typeof askLine>[0] }) => askLine(thread.source, "@cy", personName);
 
 describe("a project's threads", () => {
   test("open threads, newest activity first; resolved ones apart", () => {
@@ -60,7 +61,7 @@ describe("a project's threads", () => {
 
   test("a thread waits on a tagged bot that has not answered since its tag", () => {
     const threads = projectThreads(HARBOR).open;
-    expect(line(threads.find((thread) => thread.id === "cd34")!)).toBe("Waiting for Mail Bot");
+    expect(line(threads.find((thread) => thread.id === "cd34")!)).toBe("Waiting on Mail Bot");
   });
 
   test("a bot's reply, signed with its name, answers the tag, and thanks accept it: nothing is waited on", () => {
