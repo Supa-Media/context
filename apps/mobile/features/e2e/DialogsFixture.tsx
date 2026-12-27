@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { Text } from "../design/components/Text";
 import { useColors } from "../design/theme";
@@ -25,6 +26,7 @@ import { PluginSettingsPane } from "../console/plugins/PluginSettingsPane";
 import { InviteFriendsView } from "../referrals/InviteFriendsDialog";
 import type { MyInvites } from "../referrals/invites";
 import { FeedbackDialog } from "../feedback/FeedbackDialog";
+import { setFeedbackAccount } from "../feedback/transport";
 
 /**
  * The shared Dialog's callers, one at a time over a page, for before/after
@@ -52,6 +54,12 @@ export function DialogsFixture({ at }: { at?: string }) {
   const colors = useColors();
   const none = () => {};
   const { width } = useWindowDimensions();
+  // Nobody is signed in here, and a report is only saved under an account.
+  useEffect(() => {
+    if (at !== "feedback") return;
+    setFeedbackAccount("fixtureaccount");
+    return () => setFeedbackAccount(null);
+  }, [at]);
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }} testID="dialogs-fixture">
       <ScrollView contentContainerStyle={{ padding: 32, gap: 12, maxWidth: 720 }}>

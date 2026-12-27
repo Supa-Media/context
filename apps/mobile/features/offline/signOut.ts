@@ -72,7 +72,7 @@ async function quietly<T>(count: () => Promise<T>, nothing: T, what: string): Pr
 export async function forgetForSignOut(): Promise<ForgetResult> {
   // Started together: each ends its own session before it yields, so nothing
   // is sent or written back while the other is still clearing.
-  const [copies, reports] = await Promise.all([forgetLocalCopies(), forgetReports()]);
+  const [copies, reports] = await Promise.all([forgetLocalCopies(), timedClear(false)]);
   return worse(copies, reports);
 }
 
@@ -81,12 +81,16 @@ export async function forgetForSignOut(): Promise<ForgetResult> {
  * offline that can be long after the press, with the app still open.
  */
 export async function forgetReports(): Promise<ForgetResult> {
-  return withDeadline(clearReports(), "feedback reports", () => ({ verdict: "unmeasured" }));
+  return timedClear(true);
 }
 
-async function clearReports(): Promise<ForgetResult> {
+function timedClear(finishing: boolean): Promise<ForgetResult> {
+  return withDeadline(clearReports(finishing), "feedback reports", () => ({ verdict: "unmeasured" }));
+}
+
+async function clearReports(finishing: boolean): Promise<ForgetResult> {
   try {
-    const { left } = await forgetQueue();
+    const { left } = await forgetQueue({ finishing });
     if (left === 0) return { verdict: "cleared" };
     console.warn("[offline] sign-out: the waiting feedback reports could not be removed from this device");
     return { verdict: "left-behind" };

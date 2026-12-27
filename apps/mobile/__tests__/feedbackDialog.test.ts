@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import type { SubmitOutcome } from "../features/feedback/queue";
 
 /**
  * The report screen as a tester meets it.
@@ -22,18 +23,25 @@ jest.mock("react-native-safe-area-context", () => ({
 
 const mockSubmits: Array<{ draft: Record<string, unknown>; online: boolean }> = [];
 const mockOutcome: { next: unknown } = { next: { kind: "sent", code: "FB-7F2C9A" } };
-const mockQueued: string[] = [];
+const mockDeleted: string[] = [];
+const mockSettled = new Set<(id: string, outcome: unknown) => void>();
 
 jest.mock("../features/feedback/queue", () => ({
   submit: async (draft: Record<string, unknown>, options: { online: boolean }) => {
     mockSubmits.push({ draft, online: options.online });
     return mockOutcome.next;
   },
-  enqueue: async (draft: { clientReportId: string }) => {
-    mockQueued.push(draft.clientReportId);
+  discard: async (id: string) => {
+    mockDeleted.push(id);
   },
-  discard: async () => {},
+  onReportSettled: (listener: (id: string, outcome: unknown) => void) => {
+    mockSettled.add(listener);
+    return () => mockSettled.delete(listener);
+  },
 }));
+
+let mockAccount: string | null = "ada";
+jest.mock("../features/feedback/transport", () => ({ feedbackAccount: () => mockAccount }));
 
 jest.mock("../features/feedback/screenshot", () => ({
   screenshotSupported: true,
@@ -57,7 +65,8 @@ const live: Array<() => void> = [];
 afterEach(() => {
   while (live.length > 0) live.pop()!();
   mockSubmits.length = 0;
-  mockQueued.length = 0;
+  mockDeleted.length = 0;
+  mockAccount = "ada";
   mockOutcome.next = { kind: "sent", code: "FB-7F2C9A" };
   activity.resetActivityForTests();
 });
@@ -188,14 +197,142 @@ describe("the report screen", () => {
     expect(ui.closed).toEqual(["closed"]);
   });
 
-  test("a failed send keeps the report and offers to send it later", async () => {
-    mockOutcome.next = { kind: "failed" };
+  test.each<[SubmitOutcome, string]>([
+    [{ kind: "failed", saved: true }, "feedback-retry"],
+    [{ kind: "failed", saved: false }, "feedback-retry"],
+    [{ kind: "offline" }, "feedback-keep"],
+    [{ kind: "limited" }, "feedback-done"],
+    [{ kind: "rejected" }, "feedback-done"],
+    [{ kind: "sent", code: "FB-7F2C9A" }, "feedback-done"],
+  ])("the keyboard lands on the main answer to %o", async (outcome, id) => {
+    mockOutcome.next = outcome;
     const ui = await mount();
     ui.type("Hi");
     await ui.press("feedback-send");
-    expect(ui.find("feedback-failed")?.textContent).toContain("Your report is still here");
-    await ui.press("feedback-later");
-    expect(mockQueued).toHaveLength(1);
+    expect(document.activeElement).toBe(ui.find(id));
+  });
+
+  /** The queue sent or refused a waiting report behind the open dialog. */
+  const settle = (outcome: SubmitOutcome, id = mockSubmits[0]!.draft.clientReportId as string) =>
+    act(async () => {
+      for (const listener of mockSettled) listener(id, outcome);
+    });
+
+  test.each<[SubmitOutcome]>([[{ kind: "offline" }], [{ kind: "failed", saved: true }], [{ kind: "limited" }]])(
+    "a waiting report sent while %o is on screen stops being offered for deletion",
+    async (outcome) => {
+      mockOutcome.next = outcome;
+      const ui = await mount();
+      ui.type("Hi");
+      await ui.press("feedback-send");
+      await settle({ kind: "sent", code: "FB-7F2C9A" });
+      expect(ui.find("feedback-sent")?.textContent).toContain("FB-7F2C9A");
+      expect(document.body.textContent).toContain("Thanks, we got it");
+      expect(ui.find("feedback-delete")).toBeNull();
+      expect(ui.find("feedback-retry")).toBeNull();
+      expect(document.activeElement).toBe(ui.find("feedback-done"));
+    },
+  );
+
+  test("a waiting report refused behind the dialog says so, and another report's news changes nothing", async () => {
+    mockOutcome.next = { kind: "offline" };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    await settle({ kind: "sent", code: "FB-000000" }, "someone-else");
+    expect(ui.find("feedback-offline")).not.toBeNull();
+    await settle({ kind: "rejected" });
+    expect(ui.find("feedback-rejected")).not.toBeNull();
+    expect(ui.find("feedback-delete")).toBeNull();
+  });
+
+  test("a report sent while Try again is still under way ends on sent", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    let answer!: (outcome: unknown) => void;
+    mockOutcome.next = new Promise((resolve) => (answer = resolve));
+    await ui.press("feedback-retry");
+    await settle({ kind: "sent", code: "FB-7F2C9A" });
+    await act(async () => answer({ kind: "failed", saved: true }));
+    expect(ui.find("feedback-sent")).not.toBeNull();
+  });
+
+  test("a failed send says the report is saved, and closing keeps it", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    expect(ui.find("feedback-failed")?.textContent).toContain("saved on this device");
+    await ui.press("feedback-keep");
+    expect(ui.closed).toEqual(["closed"]);
+    expect(mockDeleted).toEqual([]);
+  });
+
+  test("Try again after a failure sends the same report, under the same id", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    mockOutcome.next = { kind: "sent", code: "FB-7F2C9A" };
+    await ui.press("feedback-retry");
+    expect(mockSubmits).toHaveLength(2);
+    expect(mockSubmits[1]!.draft).toEqual(mockSubmits[0]!.draft);
+    expect(ui.find("feedback-sent")).not.toBeNull();
+  });
+
+  test("a report keeps the account it was opened in, Try again included", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    mockAccount = "grace";
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    await ui.press("feedback-retry");
+    expect(mockSubmits.map((sent) => sent.draft.account)).toEqual(["ada", "ada"]);
+  });
+
+  test("an account not known as it opens is taken at the first send, and kept", async () => {
+    mockAccount = null;
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    mockAccount = "ada";
+    await ui.press("feedback-send");
+    mockAccount = "grace";
+    await ui.press("feedback-retry");
+    expect(mockSubmits.map((sent) => sent.draft.account)).toEqual(["ada", "ada"]);
+  });
+
+  test("a failed report can be deleted from the same dialog", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    await ui.press("feedback-delete");
+    expect(mockDeleted).toEqual([mockSubmits[0]!.draft.clientReportId]);
+    expect(ui.closed).toEqual(["closed"]);
+  });
+
+  test("on a phone the three answers to a failed send stack, so none is cut off", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    let row = ui.find("feedback-delete")!.parentElement!;
+    while (!row.contains(ui.find("feedback-retry"))) row = row.parentElement!;
+    expect(getComputedStyle(row).flexDirection).toBe("column-reverse");
+  });
+
+  test("a report this device could not save says so, and a tap outside does not lose it", async () => {
+    mockOutcome.next = { kind: "failed", saved: false };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    expect(ui.find("feedback-failed")?.textContent).toContain("couldn't save your report");
+    expect(ui.find("feedback-keep")).toBeNull();
+    expect(document.body.querySelector('[aria-label="Close"]')).toBeNull();
+    expect(ui.find("feedback-retry")).not.toBeNull();
   });
 
   test("from the broken page, the error is on the list and cannot be unticked", async () => {

@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 import { appLabel, OFF_RETRY_MS, offMark, shouldReport } from "../features/auth/useSignInDevice";
-import { sessionOfToken } from "../features/auth/sessionOfToken";
+import { accountOfToken, sessionOfToken } from "../features/auth/sessionOfToken";
 import { sessionTitle } from "../features/console/settings/panels/AccountSafetyCard";
 
 /**
@@ -17,6 +17,9 @@ function token(sub: string): string {
 test("the session is read from the token's subject, and anything else is none", () => {
   expect(sessionOfToken(token("k17abc123|k57session99"))).toBe("k57session99");
   expect(sessionOfToken(token("k17abc123"))).toBeNull();
+  expect(accountOfToken(token("k17abc123|k57session99"))).toBe("k17abc123");
+  expect(accountOfToken(token("not an id|k57session99"))).toBeNull();
+  expect(accountOfToken(null)).toBeNull();
   expect(sessionOfToken("not-a-token")).toBeNull();
   expect(sessionOfToken(null)).toBeNull();
 });

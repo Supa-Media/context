@@ -41,7 +41,10 @@ jest.mock("@context/convex/_generated/api", () => {
 });
 jest.mock("../features/offline/store", () => ({ openStore: () => mockStore }));
 jest.mock("../features/offline/mailStore", () => ({ openMailStore: () => mockStore }));
+let mockFeedbackAccount: string | null = "account1";
 jest.mock("../features/feedback/transport", () => ({
+  // Stays signed in as the writer, so a report that survived a sign-out would be sent.
+  feedbackAccount: () => mockFeedbackAccount,
   sendFeedbackReport: async (report: { clientReportId: string }) => {
     mockSent.push(report.clientReportId);
     return { kind: "sent", eventId: "7f2c9a1b00112233445566778899aabb" };
@@ -61,7 +64,7 @@ const { filedKey, filedStore } = require("../features/offline/filed") as typeof 
 const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
 
 const NONE = { pending: 0, conflicted: 0, rejected: 0 };
-const REPORT = { clientReportId: "a", message: "It jumped back", source: "menu" as const, screen: "/console/:context" };
+const REPORT = { clientReportId: "a", account: "account1", message: "It jumped back", source: "menu" as const, screen: "/console/:context" };
 
 type Flow = ReturnType<typeof useSignOutFlow>;
 
@@ -214,6 +217,28 @@ describe("a report kept while signing out is still under way", () => {
     await keepOneThenFinish(finish, []);
     expect(mockSteps).toEqual(["signed out", "go /"]);
     await expectNoneWaitingOrSent();
+  });
+
+  test("goes with others' reports being kept, though nobody is named when the session has ended", async () => {
+    queue.setKeepOtherReports(true);
+    try {
+      const finish = holdSignOut();
+      await queue.enqueue({ ...REPORT, clientReportId: "theirs", account: "account2" });
+      await askToSignOut();
+      expect(await queue.submit(REPORT, { online: false })).toEqual({ kind: "offline" });
+      mockFeedbackAccount = null;
+      finish();
+      await settle();
+      mockFeedbackAccount = "account1";
+      await queue.drainQueue();
+      expect(mockSent).toEqual([]);
+      mockFeedbackAccount = "account2";
+      await queue.drainQueue();
+      expect(mockSent).toEqual(["theirs"]);
+    } finally {
+      mockFeedbackAccount = "account1";
+      queue.setKeepOtherReports(false);
+    }
   });
 
   test("goes when deleting the account ends", async () => {

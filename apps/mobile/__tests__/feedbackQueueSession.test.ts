@@ -25,6 +25,8 @@ const mockShared: {
 } = { store: null as never, sent: [], answer: () => SENT };
 
 jest.mock("../features/feedback/transport", () => ({
+  // Who is signed in: the writer of the one report here that names one.
+  feedbackAccount: () => "user_1",
   sendFeedbackReport: async (report: { clientReportId: string }) => {
     mockShared.sent.push(report);
     return mockShared.answer(report.clientReportId);
@@ -128,7 +130,8 @@ describe("signing out with reports waiting", () => {
     await settle();
     await signOut.forgetReports();
     first.answer(LATER);
-    await direct;
+    // Told to wait, and nothing to wait in: it is never called saved.
+    await expect(direct).rejects.toThrow("the sign-in ended");
     expect(device.held.has(QUEUE_KEY)).toBe(false);
 
     await queue.enqueue(report("b"));
@@ -161,7 +164,7 @@ describe("signing out with reports waiting", () => {
   test("offline, the clear made when the session ends covers what came in between", async () => {
     const { queue, signOut } = openTab();
     await signOut.forgetReports();
-    await queue.submit(report("a"), { online: false });
+    await queue.submit(report("a", { account: "account-a" }), { online: false });
     expect(await queue.queuedCount()).toBe(1);
     await signOut.forgetReports();
     await queue.drainQueue();
