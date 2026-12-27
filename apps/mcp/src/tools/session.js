@@ -405,7 +405,10 @@ export async function callToolForSession(params, store, session, options = {}) {
     if (stubbed !== null) return groupTurn(session, sandbox) ? await sandboxNamedAlike(canonicalToolName(call?.name), call?.arguments, stubbed, sandbox) : stubbed;
   }
   // A job part on the person's computer never reaches outside, by either the v2 name or the tool it translated to.
-  if (machineRunRefuses(session, canonicalToolName(params?.name)) || machineRunRefuses(session, canonicalToolName(call?.name))) return toolError(MACHINE_RUN_REFUSAL);
+  if (machineRunRefuses(session, canonicalToolName(params?.name)) || machineRunRefuses(session, canonicalToolName(call?.name))) {
+    console.log(JSON.stringify({ event: "machine_run_refused", tool: canonicalToolName(call?.name ?? params?.name), why: "send" }));
+    return toolError(MACHINE_RUN_REFUSAL);
+  }
   // Tex's own machine tools, never listed: Tex's texting clients only, answered here and never routed (`machines/texTools.js`).
   const texMachines = await texMachineCall(call?.name, call?.arguments, store, session, sandbox);
   if (texMachines !== null) return texMachines;
