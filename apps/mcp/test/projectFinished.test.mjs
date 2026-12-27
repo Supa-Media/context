@@ -90,7 +90,7 @@ test("a person who asked has it to accept, and not when they finished it in the 
   const ctx = { sql: w.sql, page: true, store: { facts: w.facts }, comments: new Map([["n1", []]]), reader: { actors: ["@nora"], botNamed: () => null }, uses() {}, id: (value) => value };
   const row = { ref: 1, source: "comment", note_id: "n1", thread: "finished", owed_by: "@nora", power: null, via: "holder", opened_at: T0, due_at: null };
   const ask = askOf(ctx, { path: PATH, seat: null }, row, w.clock);
-  assert.deepEqual([ask.key, ask.answer, ask.answered_by, ask.excerpt, ask.waiting_on], ["finished", "done", "worker", "marked it finished", null]);
+  assert.deepEqual([ask.key, ask.answer, ask.answered_by, ask.excerpt, ask.waiting_on], ["finished", "done", "worker", "marked this project finished", null]);
   w.save({ status: "in progress" });
   assert.deepEqual(w.owed(), []);
   w.save({ status: "finished" }, { saver: "acct-nora", own: false });

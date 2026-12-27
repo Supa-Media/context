@@ -294,7 +294,7 @@ export function askOf(ctx, found, row, now) {
     // Their own ask, answered: to accept, or to ask again (SUPA-493). Its excerpt is the answer's.
     ...(answered ? { answer: thread.answer, answered_by: ctx.id(thread.last_from) } : {}),
     ...(accepts ? { answer: "done", answered_by: ctx.id(authorKey(comment.author, (tag) => ctx.reader.botNamed(tag))) } : {}),
-    ...(finish === null ? {} : { answer: "done", answered_by: ctx.id(finish.by), ...(ctx.page === true ? { excerpt: `marked it ${shortWords(finish.status, 60)}` } : {}) }),
+    ...(finish === null ? {} : { answer: "done", answered_by: ctx.id(finish.by), ...(ctx.page === true ? { excerpt: `marked this project ${shortWords(finish.status, 60)}` } : {}) }),
     ...(ctx.page === true && thread !== null ? progressOf(ctx, thread.id, debtor) : {}),
     since: row.opened_at,
     // A formal review is one with no marking.

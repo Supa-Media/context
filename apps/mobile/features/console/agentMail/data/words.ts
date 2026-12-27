@@ -157,7 +157,7 @@ const answeredWords = (name: string, answer: Answered, said: string): string => 
 
 /** "Steve Jobs asked: see the brief now?", and in which chat where it is a named group. */
 export const askedWords = ({ from, title, excerpt = "", answer, by }: AskRow, people: PeopleMap): string =>
-  answer !== undefined && by === "finished" ? `${nameOf(from, people).replace(/^someone$/, "Someone")} ${excerpt === "" ? "marked it done" : excerpt}` :
+  answer !== undefined && by === "finished" ? `${nameOf(from, people).replace(/^someone$/, "Someone")} ${excerpt === "" ? "marked this project done" : excerpt}` :
   answer !== undefined ? answeredWords(nameOf(from, people), answer, excerpt) :
   `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${questionOf(excerpt)}`;
 

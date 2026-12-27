@@ -38,9 +38,8 @@
  * item when `waiting_on` is cleared in the sheet, by them or by the one it waited on. A name that reaches no inbox is not
  * honoured: the step stays with its owner and the name is kept as "has no inbox", so work is never hidden.
  *
- * **Can't** (SUPA-493): a step whose state is `can't` is its owner's answer. It reads as blocked, and it is on the bot that
- * holds the project, as role `cant`, to give to somebody else or change, until the state is another. With nobody holding
- * the project, or the owner holding it themselves, it stays with its owner (the project's own `cant:` line goes up).
+ * **Can't** (SUPA-493): a step whose state is `can't` reads as blocked, and is on the bot holding the project, as role
+ * `cant`, to give on, until its state is another. With no such bot, or when that is its owner, it stays with its owner.
  *
  * **Parked steps** (Steve Jobs, t_hjjd, 2026-12-09): a step whose state is `parked` is on hold on purpose, its reason in
  * the `link` column. It asks nobody, so it never pins, and it holds the steps after it: while it is the first open step,
@@ -193,12 +192,8 @@ export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, 
     };
   }
   if (roles.includes("cant")) {
-    return {
-      waitsOn: `you, as ${ownerName} can't do ${quotedStep(stepName)}`,
-      action: `read why in the ${step} row, then set its owner to whoever should do it, or change what it asks, and its state back to active`,
-      doneWhen: shortWords(doneWhen),
-      blocked: false,
-    };
+    const action = `read why in the ${step} row, then set its owner to whoever should do it, or change what it asks, and its state back to active`;
+    return { waitsOn: `you, as ${ownerName} can't do ${quotedStep(stepName)}`, action, doneWhen: shortWords(doneWhen), blocked: false };
   }
   if (roles.includes("waiting")) {
     return {
@@ -417,7 +412,6 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       else own.push({ step: step.id, person, due: parseDue(step.due) });
     };
     for (const step of currentSteps(steps)) {
-      // Its owner's answer is that they can't: the step is the project's holder's to give to somebody else.
       const holder = step.cant ? holderOf(aboutOf(project.path)) : null;
       if (holder !== null && !namesIn(responsibleOwner(step)).some((owner) => (botOf(plainName(owner)) ?? mailJoinName(plainName(owner))) === holder)) {
         wanted.set(`${step.id}\u0000${holder}`, { step, bot: holder, roles: new Set(["cant"]), via: new Set() });
@@ -638,7 +632,6 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         const roles = String(held.roles).split(",").filter(Boolean);
         const via = String(held.via).split(",").filter(Boolean);
         const lifecycle = { project: held.project, step: held.step, stepName: held.step_name, roles, via, since: Number(held.since) };
-        // One its owner can't do is this bot's to give on: nothing holds it up.
         if (!roles.includes("cant") && (held.state === "blocked" || held.state === "failed" || roles.includes("waiting"))) {
           lifecycle.state = held.state;
           lifecycle.owner = held.owner;

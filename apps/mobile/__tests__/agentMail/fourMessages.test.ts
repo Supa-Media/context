@@ -128,12 +128,22 @@ describe("an answer waits with whoever asked", () => {
     await press("agent-mail-asks");
     const row = "agent-mail-ask-ob-finished";
     expect(find(row)!.textContent).toContain("New signs for the harbor walk");
-    expect(find(row)!.textContent).toContain("Marlow marked it done");
+    expect(find(row)!.textContent).toContain("Marlow marked this project done");
     expect(find(row)!.textContent).not.toContain("answered");
     expect(find(`${row}-answer`)).toBeNull();
     expect(find(`${row}-close`)!.textContent).toBe("Accept");
     await press(`${row}-close`);
     expect(find(row)).toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
+  });
+  test.each([1400, 390])("opened at %i, a finished project is accepted from its page, and the page goes", async (width) => {
+    await show(width, fakeMail({ threads: ANSWER_THREADS, pages: FINISHED_PROJECTS, closed: [] }));
+    await press("agent-mail-asks");
+    await press("agent-mail-ask-ob-finished");
+    expect(find("agent-mail-page")!.textContent).toContain("Marlow marked this project done");
+    await press("agent-mail-page-accept");
+    expect(find("agent-mail-page")).toBeNull();
+    expect(find("agent-mail-ask-ob-finished")).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
   });
   test("asked again from the row, it waits on the same one", async () => {

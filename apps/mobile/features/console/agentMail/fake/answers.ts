@@ -23,5 +23,5 @@ export const ANSWER_THREADS: FakeThread[] = [
 
 /** A project the reader asked for, which whoever had it marked done: it waits in Needs you to be accepted. */
 export const FINISHED_PROJECTS: AskRow[] = [
-  { ask: "ob-finished", thread: null, chat: null, title: null, with: [], note: "projects/harbor-signs/about.md", by: "finished", topic: "New signs for the harbor walk", excerpt: "marked it done", from: "marlow", waiting_on: ME, answer: "done", since: at(12, 30), due_at: null, overdue: false, approval: false, source: "comment" },
+  { ask: "ob-finished", thread: null, chat: null, title: null, with: [], note: "projects/harbor-signs/about.md", by: "finished", topic: "New signs for the harbor walk", excerpt: "marked this project done", from: "marlow", waiting_on: ME, answer: "done", since: at(12, 30), due_at: null, overdue: false, approval: false, source: "comment" },
 ];
