@@ -71,12 +71,6 @@ function unconditional(options) {
   return kept;
 }
 
-/** Bodies that can be sent twice. A stream is read once. */
-function replayable(body) {
-  if (typeof body === "string" || body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return true;
-  return typeof Blob !== "undefined" && body instanceof Blob;
-}
-
 /** A body's size in bytes, or `undefined` for a stream, whose size is not known before it is read. */
 function sizeOf(body) {
   if (typeof body === "string") return new TextEncoder().encode(body).byteLength;
@@ -135,9 +129,11 @@ export class KeyedRetireRefused extends Error {
 
 /** Thrown when a keyed write's name turned out to be taken by something this layer cannot write over. */
 export class NoteNameTaken extends Error {
-  constructor() {
+  /** `currentEtag`: the etag of the note that holds the name, when this layer knows it (the save route answers it). */
+  constructor(currentEtag = undefined) {
     super("another file already has this name");
     this.name = "NoteNameTaken";
+    if (typeof currentEtag === "string") this.currentEtag = currentEtag;
   }
 }
 
@@ -472,7 +468,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     if (answer === null || answer === undefined || typeof answer.etag !== "string" || answer.etag === "") return null;
     // `took`: the object's own time on it, beside the call's whole trip (`obj:ws.create`), for the save's timings.
     const result = { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
-    return { result, adopted: answer.adopted === true };
+    return { result, adopted: answer.adopted === true, reason: typeof answer.reason === "string" ? answer.reason : null };
   };
 
   /**
@@ -491,6 +487,13 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     // The bytes and the row in one call to the workspace object where it serves it (`workspaceRouting.js`).
     const inObject = texHome === null && tier.tier !== undefined ? await createdInObject(path, noteId, key, body, options, tier.tier) : null;
     if (inObject !== null && inObject.adopted === true) return inObject.result;
+    // The object already holds this name's row, and the control plane may not have heard yet (its mirror is written
+    // behind). Adopting here would give the name a second live row, so this create gives up and removes its bytes (SUPA-484).
+    if (inObject !== null && inObject.reason === "taken") {
+      await discard(key);
+      if (options?.onlyIf?.absent === true) return null;
+      throw new NoteNameTaken();
+    }
     const result = inObject !== null ? inObject.result : await store.put(key, body, { ...unconditional(options), onlyIf: { absent: true } });
     // The key is a fresh id, so a refusal here means somebody else's object is already at it.
     if (result === null) throw new NoteCreateRaced(await etagAtKey(key));
@@ -506,10 +509,9 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     if (answer?.adopted === true) return Object.assign(result, { noteId });
     await discard(key);
     if (options?.onlyIf?.absent === true) return null;
+    // SUPA-484: a create never writes over the note that holds the name. Its words are refused, and the save says so.
     const taken = answer?.taken ?? null;
-    if (!replayable(body)) throw new NoteNameTaken();
-    if (keyedEntry(taken)) return await keyedPut(path, taken, body, unconditional(options));
-    throw new NoteNameTaken();
+    throw new NoteNameTaken(typeof taken?.etag === "string" ? taken.etag : undefined);
   };
 
   /**
