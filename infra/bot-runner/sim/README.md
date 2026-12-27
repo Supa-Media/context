@@ -14,6 +14,8 @@ pnpm sim --var HUMAN_REPLY_SLOT=0 one of the runner Worker's settings changed
 pnpm sim --card coordinator=on    one line changed on every bot's card
 pnpm sim --starts 0.5 --projects 12  bots that leave their helpers idle, each builder with 12 projects to go on with
 pnpm sim --related 30             each builder also gets 30 small asks about 6 projects
+pnpm sim --real                   four hours as busy as the real fleet's, beside its real numbers
+pnpm sim --real --tokens helper.own=10000  the same, with a number of the token estimate changed
 pnpm sim --orchestrator <file>    an orchestrator that runs outside the box, beside the box coordinator
 ```
 
@@ -77,6 +79,38 @@ Compare two scores from the same command. The number alone depends on how much t
   real one (`threadKeeper.js`, `threadRecords.mjs`); the conversation in it is one line the script wrote.
 - **Not covered yet:** Codex and Antigravity runs, a warm box's real snapshot, setup scripts, and what a real model
   would decide.
+
+## Estimated tokens
+
+Every report says how many tokens the day would use, new input, cache writes, cache reads and output apart, by helpers and
+main chats, with a day's price at DeepSeek's rates (asked for by Dev, 2026-12-27). It is a report of its own: the score
+still weighs turns with made-up counts, so it can be compared with older runs.
+
+A model reads its whole conversation again on every request, so `tokens.mjs` counts request by request: a start, what
+each request adds, a cache that lasts an hour, and a trim. To try a change to the system, run the real pace before and after:
+
+```
+pnpm sim --real --orchestrator ../tex/packages/tex/gateway/workList/sim.mjs --alone                          as things stand
+pnpm sim --real --orchestrator ../tex/packages/tex/gateway/workList/sim.mjs --alone --tokens helper.own=10000  a shorter start
+```
+
+`--tokens` takes `<kind>.<number>=<value>`, with an engine in front for one engine only (`codex.turn.requests=2`); the
+kinds and numbers are in `MEASURED`. `--load 0.5` gives half the work. A change to the orchestrator's or runner's code needs
+no flag. Use more than one `--seed` before believing a small difference: seeds differ by about 10% in tokens.
+
+**What it was held against.**
+
+| Real numbers | How near |
+|---|---|
+| Tokens of 411 Claude Code runs on Cloudflare, Dec 25 to 27, 2026, with their 1,912 helpers, given how many requests each made | 1 to 4% in all; 13% at most on any one day's cache reads or writes. One run on its own can be off by a third or more |
+| Main chat turns and helpers on the bots' kept computer, Dec 27, 11 AM to 3 PM ET, given the asks that came (`load.mjs`) | within 5% on three seeds |
+
+- **Fitted, not predicted:** the token numbers on those three days together, the requests in one main chat turn, and how many
+  asks share a project. How many turns the bots take was not fitted: it comes from the code that runs.
+- **Rough:** all tokens on Codex, and those of main chat turns on the kept computer. Their requests were counted there,
+  their tokens were not, so a turn is taken to start as a helper does.
+- **Not modeled:** a cheaper model needing more requests for the same work, threads that are resumed days later, Tex's own
+  chats, and Haiku 5.5's higher price past 100,000 tokens. The four hours were busy ones, so a whole real day uses less.
 
 ## An orchestrator outside the box
 
