@@ -28,19 +28,12 @@
  *   the object says goodbye on its socket and ends its live runs, so it stops
  *   now and not when its socket next reconnects.
  *
- * - `POST /machines/app/lend` `{ workspaceId, machineId, chat, who?, askFirst? }`
- *   → `{ ok, machine }`: its owner lends it to a group chat they are in
- *   (`chat`, the chat's key). The control plane records the lending, which is
- *   how the group's grant finds it (`reach.js`), and the object keeps who
- *   there may send it work: "Only me" unless the owner says `everyone` or
- *   names people, with "Ask me first" on unless they turn it off. Refused
- *   as `lending_off`, with the `message` to show, where `tex.no-group-lending` is on for them.
+ * - `POST /machines/app/lend` → `lending_off`, with the `message` to show:
+ *   nothing lends a computer to a group chat any more (SUPA-367), and an app
+ *   from before that still has the button.
  * - `POST /machines/app/unlend` `{ workspaceId, machineId, chat }` → `{ ok }`.
  * - `POST /machines/app/raise` `{ workspaceId, machineId, minutes }` → `{ ok,
  *   machine }`: "more time today", added to today's limit and gone tomorrow.
- * - `POST /machines/app/chat-people` `{ chat }` → `{ ok, people: [{ userId,
- *   handle }] }`: a group chat's people, for one of them naming who may use
- *   their computer there (a rule names people by id).
  * - `POST /machines/app/answer` `{ workspaceId, machineId, askId, yes,
  *   always? }` → `{ ok }`: its owner's answer to "Ask me first" (the asks
  *   waiting are listed with the computer, `asks`). A yes holds for that job
@@ -65,14 +58,16 @@ import { json } from "../http/responses.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { workspaceStub } from "../workspaceStore/api.js";
 import { callTexStore } from "../texStore/wire.js";
-import { groupChatId, LENDING_OFF } from "./reach.js";
+import { groupChatId } from "./reach.js";
 import { syncComputerNotes } from "./machineNotes.js";
 
 const CONSOLE_CLIENT_ID = "context_console";
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-export const MACHINE_APP_PATHS = new Set(["/machines/app/list", "/machines/app/set", "/machines/app/disconnect", "/machines/app/lend", "/machines/app/unlend", "/machines/app/answer", "/machines/app/raise", "/machines/app/chat-people", "/machines/app/sign-in", "/machines/app/install"]);
+export const MACHINE_APP_PATHS = new Set(["/machines/app/list", "/machines/app/set", "/machines/app/disconnect", "/machines/app/lend", "/machines/app/unlend", "/machines/app/answer", "/machines/app/raise", "/machines/app/sign-in", "/machines/app/install"]);
 const CHAT_KEY = /^[0-9a-f]{64}$/;
+/** What an app from before lending ended is told when it still tries (SUPA-367). */
+const LENDING_OFF = "Computers aren't lent to group chats any more. A group's long work runs in Tex's cloud, with nothing to set up.";
 
 const forbidden = () => json({ error: "forbidden" }, 403);
 const invalid = (detail) => json({ error: "invalid_request", error_description: detail }, 400);
@@ -125,21 +120,7 @@ async function noted(env, session, deps, workspaceId, options = {}) {
 /** What another member sees of a computer they don't run. */
 const glimpse = (machine) => ({ id: machine.id, name: machine.name, os: machine.os ?? null, ownerId: machine.ownerId, online: machine.online === true });
 
-/**
- * The asks waiting on a computer this person runs, each with who asked by handle when the ask came from a group chat
- * they are in (read from the control plane, one read per chat): a card says "@ade asks", not only the chat.
- */
-async function namedAsks(machines, session, controlPlane) {
-  const keys = [...new Set(machines.flatMap((machine) => (machine.asks ?? []).map((ask) => ask.chatKey)).filter((key) => typeof key === "string" && CHAT_KEY.test(key)))].slice(0, 10);
-  const handles = new Map();
-  await Promise.all(keys.map(async (key) => {
-    const people = await controlPlane.texMachineChatPeople(session.actorUserId, key).catch(() => null);
-    for (const person of people ?? []) if (typeof person?.userId === "string" && typeof person.handle === "string" && person.handle !== "") handles.set(`${key}:${person.userId}`, person.handle);
-  }));
-  return machines.map((machine) => ({ ...machine, asks: (machine.asks ?? []).map(({ chatKey, ...ask }) => ({ ...ask, askerHandle: handles.get(`${chatKey}:${ask.askerId}`) ?? null })) }));
-}
-
-async function list(env, session, body, controlPlane, deps) {
+async function list(env, session, body, deps) {
   const row = memberOf(session, body.workspaceId);
   if (row === null) return refused("unknown_workspace");
   const answer = await call(env, row.workspaceId, "ws.machine.list", {});
@@ -151,15 +132,8 @@ async function list(env, session, body, controlPlane, deps) {
   // A computer a runner's pairing just added has no note yet, and that call had nobody's session: a listing by
   // someone who may write picks it up. Nothing is asked or written when every note is as its row says.
   if (hasScope(session, SCOPE_WRITE)) await noted(env, session, deps, row.workspaceId, { machines: answer.machines, fromList: true });
-  const named = new Map((await namedAsks(run, session, controlPlane)).map((machine) => [machine.id, machine]));
-  return json({ ok: true, machines: answer.machines.map((machine) => named.get(machine.id) ?? glimpse(machine)) });
-}
-
-/** A chat's people with their ids, for its member choosing who may use their computer there; nothing for anyone else. */
-async function chatPeople(session, body, controlPlane) {
-  if (typeof body.chat !== "string" || !CHAT_KEY.test(body.chat)) return invalid("chat");
-  const people = await controlPlane.texMachineChatPeople(session.actorUserId, body.chat);
-  return people === null ? refused("unknown_chat") : json({ ok: true, people: people.map(({ userId, handle }) => ({ userId, handle })) });
+  const theirs = new Map(run.map((machine) => [machine.id, machine]));
+  return json({ ok: true, machines: answer.machines.map((machine) => theirs.get(machine.id) ?? glimpse(machine)) });
 }
 
 /** "More time today" on a computer this person runs: today's limit only, gone tomorrow. */
@@ -213,20 +187,6 @@ async function disconnect(env, session, body, controlPlane, deps) {
 async function ownComputer(env, session, body) {
   const found = await runnable(env, session, body);
   return found !== null && found.machine.ownerId === session.actorUserId ? found : null;
-}
-
-async function lend(env, session, body, controlPlane) {
-  if (typeof body.chat !== "string" || !CHAT_KEY.test(body.chat)) return invalid("chat");
-  const found = await ownComputer(env, session, body);
-  if (found === null) return refused("unknown_machine");
-  // The control plane checks they are one of the chat's people.
-  const lent = await controlPlane.texMachineChatAttach(session.actorUserId, found.machine.id, body.chat);
-  if (lent?.refused === 410) return json({ ok: false, code: "lending_off", message: LENDING_OFF });
-  if (lent?.attached !== true) return refused(lent?.refused === 409 ? "too_many" : "unknown_chat");
-  const who = body.who === "everyone" ? "everyone" : Array.isArray(body.who) ? body.who : "owner";
-  const rule = { ...(found.machine.chats?.[groupChatId(body.chat)] ?? {}), who, askFirst: body.askFirst !== false };
-  const answer = await call(env, found.row.workspaceId, "ws.machine.set", { id: found.machine.id, patch: { chats: { ...found.machine.chats, [groupChatId(body.chat)]: rule } } });
-  return answer?.ok === true ? json({ ok: true, machine: full(session, answer.machine) }) : refused(answer?.code ?? "server_error");
 }
 
 async function unlend(env, session, body, controlPlane) {
@@ -283,15 +243,14 @@ export async function handleMachineApp(request, env, session, { path, controlPla
   const deps = { controlPlane, syncNotes };
   if (request.method !== "POST") return new Response(null, { status: 405 });
   if (session.actorClientId !== CONSOLE_CLIENT_ID) return forbidden();
-  if (path !== "/machines/app/list" && path !== "/machines/app/chat-people" && !hasScope(session, SCOPE_WRITE)) return forbidden();
+  if (path !== "/machines/app/list" && !hasScope(session, SCOPE_WRITE)) return forbidden();
   if (!env.WORKSPACE_STORE) return json({ error: "machines_unavailable" }, 501);
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
-  if (path === "/machines/app/list") return await list(env, session, body, controlPlane, deps);
-  if (path === "/machines/app/chat-people") return await chatPeople(session, body, controlPlane);
+  if (path === "/machines/app/list") return await list(env, session, body, deps);
   if (path === "/machines/app/set") return await set(env, session, body, deps);
   if (path === "/machines/app/disconnect") return await disconnect(env, session, body, controlPlane, deps);
-  if (path === "/machines/app/lend") return await lend(env, session, body, controlPlane);
+  if (path === "/machines/app/lend") return json({ ok: false, code: "lending_off", message: LENDING_OFF });
   if (path === "/machines/app/unlend") return await unlend(env, session, body, controlPlane);
   if (path === "/machines/app/answer") return await answerAsk(env, session, body);
   if (path === "/machines/app/raise") return await raise(env, session, body);

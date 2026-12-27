@@ -20,7 +20,7 @@ jest.mock("../features/notifications/alerts/phone", () => ({
   thisPhone: { permission: async () => mockAllowed, request: async () => mockAllowed, address: async () => "ExponentPushToken[made-up-phone]", kept: async () => ({ address: "ExponentPushToken[made-up-phone]" }), keep: async () => {}, quiet: async () => {} },
 }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
-const mockRouter = { replace: mockReplace };
+const mockRouter = { dismissTo: mockReplace };
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter, usePathname: () => "/" }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,7 +114,7 @@ test("Android draws none, and asks nothing", async () => {
   expect(mockAsk).not.toHaveBeenCalled();
 });
 
-test("a tapped alert is replaced by its thread", async () => {
+test("a tapped alert gives way to its thread", async () => {
   mockAsk.mockResolvedValue({ status: 200, body: { opens: { slug: "harbor", noteId: "doc-1", thread: "doc-1:t_8f2a", kind: "mail", path: "inbox/ada.md" } } });
   await draw(createElement(AlertScreen, { id: ID }));
   expect(mockReplace.mock.calls).toEqual([["/mail/harbor/inbox/ada.md?thread=t_8f2a"]]);

@@ -1,7 +1,7 @@
 /**
- * Tex machines lent to group chats: the machine's owner attaches it to a chat its own person is in, the chat's people
- * may run jobs on it, and it stops when its owner leaves the chat, revokes it, or its workspace is deleted
- * (`docs/decisions/texting-assistant.md`). Every value here is fake, and the repository is public.
+ * The computers lent to group chats before lending ended (SUPA-367, Seyi, 2026-12-24): nothing lends one any more, its
+ * owner takes it back, and it stops when its owner leaves the chat, revokes it, or its workspace is deleted
+ * (`docs/decisions/app-and-console/one-kind-of-bot.md`). Every value here is fake, and the repository is public.
  */
 
 import { describe, expect, test } from "vitest";
@@ -65,8 +65,12 @@ async function setHomeUsers(t: TestConvex, groupKey: string, homeUsers: Id<"user
   });
 }
 
-async function attach(t: TestConvex, userId: Id<"users">, machineId: Id<"texMachines">, groupKey = KEY_A) {
-  return await t.mutation(internal.functions.texMachineChats.attachTexMachineToChat, { userId, machineId, groupKey });
+/** A computer lent to a chat, as the row was left from before lending ended: nothing writes one any more. */
+async function lent(t: TestConvex, machineId: Id<"texMachines">, groupKey = KEY_A) {
+  await t.run(async (ctx) => {
+    const { workspaceId, ownerId } = (await ctx.db.get(machineId))!;
+    await ctx.db.insert("texMachineChats", { groupKey, machineId, workspaceId, ownerId, createdAt: 1 });
+  });
 }
 
 async function detach(t: TestConvex, userId: Id<"users">, machineId: Id<"texMachines">, groupKey = KEY_A) {
@@ -146,102 +150,10 @@ async function aChat() {
   return { t, alice, bob, carol, alfa, team, aliceMachine, bobMachine };
 }
 
-describe("attaching a machine to a chat", () => {
-  test("the owner attaches her computer, and the chat's people are lent it", async () => {
-    const { t, alice, alfa, aliceMachine } = await aChat();
-    const result = await attach(t, alice, aliceMachine);
-    expect(result).toEqual({ attached: true, workspaceId: alfa });
-
-    expect(await listed(t)).toEqual([{ machineId: aliceMachine, workspaceId: alfa, ownerId: alice }]);
-  });
-
-  test("the audit records the attach by its os, and never the chat's key", async () => {
-    const { t, alice, aliceMachine } = await aChat();
-    await attach(t, alice, aliceMachine);
-    const events = await t.run((ctx) => ctx.db.query("auditEvents").collect());
-    const attached = events.filter((row) => row.action === "tex_machine.attached");
-    expect(attached).toHaveLength(1);
-    expect(attached[0].details).toEqual({ os: "macos" });
-    expect(JSON.stringify(events)).not.toContain(KEY_A);
-  });
-
-  test("the workspace owner cannot attach a computer her member owns, and the refusal says only not found", async () => {
-    const { t, alice, bobMachine } = await aChat();
-    const error = await captureError(() => attach(t, alice, bobMachine));
-    expect(errorCode(error)).toBe("MACHINE_NOT_FOUND");
-    expect(await attachmentRows(t)).toHaveLength(0);
-  });
-
-  test("an editor cannot attach a computer someone else owns", async () => {
-    const { t, bob, aliceMachine } = await aChat();
-    const error = await captureError(() => attach(t, bob, aliceMachine));
-    expect(errorCode(error)).toBe("MACHINE_NOT_FOUND");
-    expect(await attachmentRows(t)).toHaveLength(0);
-  });
-
-  test("someone who is not in the chat cannot attach, even to their own computer", async () => {
-    const { t, alice, bob, alfa } = await aChat();
-    const outsider = await createUser(t, "outsider@example.invalid");
-    const outsiderMachine = await insertMachine(t, alfa, outsider);
-    expect(errorCode(await captureError(() => attach(t, outsider, outsiderMachine)))).toBe("CHAT_NOT_FOUND");
-    // The owner is not in this chat either: a chat with other people in it is not hers to lend into.
-    await insertChat(t, KEY_B, [bob]);
-    const aliceMachine = await insertMachine(t, alfa, alice, "second");
-    expect(errorCode(await captureError(() => attach(t, alice, aliceMachine, KEY_B)))).toBe("CHAT_NOT_FOUND");
-    expect(await attachmentRows(t)).toHaveLength(0);
-  });
-
-  test("an unknown chat and a key that is not well formed are both chat not found", async () => {
-    const { t, alice, aliceMachine } = await aChat();
-    expect(errorCode(await captureError(() => attach(t, alice, aliceMachine, "c".repeat(64))))).toBe("CHAT_NOT_FOUND");
-    expect(errorCode(await captureError(() => attach(t, alice, aliceMachine, "NOT-A-KEY")))).toBe("CHAT_NOT_FOUND");
-    expect(errorCode(await captureError(() => attach(t, alice, aliceMachine, KEY_A.toUpperCase())))).toBe("CHAT_NOT_FOUND");
-  });
-
-  test("a mail-only device is never lent to a chat, and one already lent is not listed", async () => {
-    const { t, alice, aliceMachine } = await aChat();
-    await attach(t, alice, aliceMachine);
-    await t.run((ctx) => ctx.db.patch(aliceMachine, { mailOnly: true }));
-    expect(await listed(t)).toEqual([]);
-    const fresh = await insertMachine(t, (await t.run((ctx) => ctx.db.get(aliceMachine)))!.workspaceId, alice, "vm");
-    await t.run((ctx) => ctx.db.patch(fresh, { mailOnly: true }));
-    expect(errorCode(await captureError(() => attach(t, alice, fresh)))).toBe("MACHINE_NOT_FOUND");
-  });
-
-  test("a revoked machine cannot be attached", async () => {
-    const { t, alice, aliceMachine } = await aChat();
-    await t.run((ctx) => ctx.db.patch(aliceMachine, { status: "revoked", revokedAt: Date.now() }));
-    expect(errorCode(await captureError(() => attach(t, alice, aliceMachine)))).toBe("MACHINE_NOT_FOUND");
-  });
-
-  test("attaching the same machine to the same chat again returns the row unchanged, and audits once", async () => {
-    const { t, alice, alfa, aliceMachine } = await aChat();
-    const first = await attach(t, alice, aliceMachine);
-    const second = await attach(t, alice, aliceMachine);
-    expect(second).toEqual(first);
-    expect(second).toEqual({ attached: true, workspaceId: alfa });
-    expect(await attachmentRows(t, aliceMachine)).toHaveLength(1);
-    const events = await t.run((ctx) => ctx.db.query("auditEvents").collect());
-    expect(events.filter((row) => row.action === "tex_machine.attached")).toHaveLength(1);
-  });
-
-  test("a chat holds at most ten machines: the eleventh is refused, and one already there re-attaches", async () => {
-    const { t, alice, alfa } = await aChat();
-    const machines: Id<"texMachines">[] = [];
-    for (let i = 0; i < 11; i += 1) machines.push(await insertMachine(t, alfa, alice, `laptop-${i}`));
-    for (const machineId of machines.slice(0, 10)) await attach(t, alice, machineId);
-
-    expect(errorCode(await captureError(() => attach(t, alice, machines[10])))).toBe("TOO_MANY_MACHINES");
-    expect(await listed(t)).toHaveLength(10);
-    // A machine already in the chat is not a new one, so it is not refused at the cap.
-    await expect(attach(t, alice, machines[0])).resolves.toEqual({ attached: true, workspaceId: alfa });
-  });
-});
-
 describe("detaching a machine from a chat", () => {
   test("only the owner detaches, and a second detach finds nothing", async () => {
     const { t, alice, bob, aliceMachine } = await aChat();
-    await attach(t, alice, aliceMachine);
+    await lent(t, aliceMachine);
 
     expect(errorCode(await captureError(() => detach(t, bob, aliceMachine)))).toBe("MACHINE_NOT_FOUND");
     expect(await listed(t)).toHaveLength(1);
@@ -254,8 +166,8 @@ describe("detaching a machine from a chat", () => {
   test("detaching from one chat leaves the machine's attachment to another chat", async () => {
     const { t, alice, bob, carol, alfa, aliceMachine } = await aChat();
     await insertChat(t, KEY_B, [alice, bob, carol]);
-    await attach(t, alice, aliceMachine, KEY_A);
-    await attach(t, alice, aliceMachine, KEY_B);
+    await lent(t, aliceMachine, KEY_A);
+    await lent(t, aliceMachine, KEY_B);
 
     expect(await detach(t, alice, aliceMachine, KEY_A)).toEqual({ detached: true });
     expect(await listed(t, KEY_A)).toEqual([]);
@@ -264,6 +176,13 @@ describe("detaching a machine from a chat", () => {
 });
 
 describe("listing a chat's machines", () => {
+  test("a mail-only device is not listed", async () => {
+    const { t, aliceMachine } = await aChat();
+    await lent(t, aliceMachine);
+    await t.run((ctx) => ctx.db.patch(aliceMachine, { mailOnly: true }));
+    expect(await listed(t)).toEqual([]);
+  });
+
   test("an unknown chat lists nothing", async () => {
     const { t } = await aChat();
     expect(await listed(t, "d".repeat(64))).toEqual([]);
@@ -272,7 +191,7 @@ describe("listing a chat's machines", () => {
 
   test("a revoked machine is not listed, and revoking it deletes its attachments", async () => {
     const { t, alice, aliceMachine } = await aChat();
-    await attach(t, alice, aliceMachine);
+    await lent(t, aliceMachine);
     const revoked = await gatewayPost(t, "/gateway/machines/revoke", { machineId: aliceMachine, userId: alice });
     expect(revoked.status).toBe(200);
 
@@ -282,7 +201,7 @@ describe("listing a chat's machines", () => {
 
   test("an owner who leaves the chat stops lending her computer, and her attachment waits for her return", async () => {
     const { t, alice, bob, carol, aliceMachine } = await aChat();
-    await attach(t, alice, aliceMachine);
+    await lent(t, aliceMachine);
 
     await setHomeUsers(t, KEY_A, [bob, carol]);
     expect(await listed(t)).toEqual([]);
@@ -295,7 +214,7 @@ describe("listing a chat's machines", () => {
   test("the workspace's deletion takes its machines' attachments with it", async () => {
     const { t, team, bob } = await aChat();
     const teamMachine = await insertMachine(t, team, bob, "household-desk");
-    await attach(t, bob, teamMachine);
+    await lent(t, teamMachine);
     expect(await attachmentRows(t, teamMachine)).toHaveLength(1);
 
     const { finalizeWorkspaceDeletion } = await import("../functions/lib/account/finalizeWorkspaceDeletion");
@@ -305,140 +224,71 @@ describe("listing a chat's machines", () => {
 });
 
 describe("the gateway's chat routes", () => {
-  test("attach, list and detach answer with the functions' shapes", async () => {
+  test("what was lent is listed for a run already going, and taking it back answers with the function's shape", async () => {
     const { t, alice, alfa, aliceMachine } = await aChat();
-    const attached = await gatewayPost(t, "/gateway/machines/chat/attach", {
-      userId: alice,
-      machineId: aliceMachine,
-      groupKey: KEY_A,
-    });
-    expect(attached.status).toBe(200);
-    expect(await json(attached)).toEqual({ attached: true, workspaceId: alfa });
-
-    const forChat = await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: await groupGrant(t, alice, alfa) });
+    await lent(t, aliceMachine);
+    const forChat = await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: await groupGrant(t, alice, alfa), started: true });
     expect(forChat.status).toBe(200);
-    expect(await json(forChat)).toEqual({
-      machines: [{ machineId: aliceMachine, workspaceId: alfa, ownerId: alice }],
-    });
-
-    const detached = await gatewayPost(t, "/gateway/machines/chat/detach", {
-      userId: alice,
-      machineId: aliceMachine,
-      groupKey: KEY_A,
-    });
+    expect(await json(forChat)).toEqual({ machines: [{ machineId: aliceMachine, workspaceId: alfa, ownerId: alice }] });
+    const detached = await gatewayPost(t, "/gateway/machines/chat/detach", { userId: alice, machineId: aliceMachine, groupKey: KEY_A });
     expect(await json(detached)).toEqual({ detached: true });
+    expect(await attachmentRows(t)).toHaveLength(0);
   });
 
-  test("a malformed id is the same 404 as an unknown one, and an unknown chat lists nothing", async () => {
+  test("a malformed id is the same 404 as an unknown one, a missing field is a bad request, and no grant lists nothing", async () => {
     const { t, alice, aliceMachine } = await aChat();
-    const malformed = await gatewayPost(t, "/gateway/machines/chat/attach", {
-      userId: alice,
-      machineId: "not-a-machine",
-      groupKey: KEY_A,
-    });
-    expect(malformed.status).toBe(404);
-    expect((await json(malformed)).code).toBe("MACHINE_NOT_FOUND");
-
-    const badUser = await gatewayPost(t, "/gateway/machines/chat/attach", {
-      userId: "not-a-user",
-      machineId: aliceMachine,
-      groupKey: KEY_A,
-    });
-    expect(badUser.status).toBe(404);
-    expect((await json(badUser)).code).toBe("MACHINE_NOT_FOUND");
-
-    const unknownChat = await gatewayPost(t, "/gateway/machines/chat/attach", {
-      userId: alice,
-      machineId: aliceMachine,
-      groupKey: "e".repeat(64),
-    });
-    expect(unknownChat.status).toBe(404);
-    expect((await json(unknownChat)).code).toBe("CHAT_NOT_FOUND");
-
-    const nothing = await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: await hashToken("cat_nobody_000000000000000000") });
-    expect(await json(nothing)).toEqual({ machines: [] });
-  });
-
-  test("a chat at its cap answers 409 TOO_MANY_MACHINES, and a missing field is a bad request", async () => {
-    const { t, alice, alfa } = await aChat();
-    for (let i = 0; i < 10; i += 1) {
-      const machineId = await insertMachine(t, alfa, alice, `cap-${i}`);
-      await attach(t, alice, machineId);
+    for (const ids of [{ userId: alice, machineId: "not-a-machine" }, { userId: "not-a-user", machineId: aliceMachine }]) {
+      const refused = await gatewayPost(t, "/gateway/machines/chat/detach", { ...ids, groupKey: KEY_A });
+      expect(refused.status).toBe(404);
+      expect((await json(refused)).code).toBe("MACHINE_NOT_FOUND");
     }
-    const extra = await insertMachine(t, alfa, alice, "one-too-many");
-    const refused = await gatewayPost(t, "/gateway/machines/chat/attach", { userId: alice, machineId: extra, groupKey: KEY_A });
-    expect(refused.status).toBe(409);
-    expect((await json(refused)).code).toBe("TOO_MANY_MACHINES");
-
-    const incomplete = await gatewayPost(t, "/gateway/machines/chat/attach", { userId: alice, machineId: extra });
-    expect(incomplete.status).toBe(400);
-    const noHash = await gatewayPost(t, "/gateway/machines/for-chat", {});
-    expect(noHash.status).toBe(400);
+    expect((await gatewayPost(t, "/gateway/machines/chat/detach", { userId: alice, machineId: aliceMachine })).status).toBe(400);
+    const nothing = await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: await hashToken("cat_nobody_000000000000000000"), started: true });
+    expect(await json(nothing)).toEqual({ machines: [] });
+    expect((await gatewayPost(t, "/gateway/machines/for-chat", {})).status).toBe(400);
     // The old body, a key and a person, is refused: the chat comes from the grant alone.
-    const oldBody = await gatewayPost(t, "/gateway/machines/for-chat", { userId: alice, groupKey: KEY_A });
-    expect(oldBody.status).toBe(400);
+    expect((await gatewayPost(t, "/gateway/machines/for-chat", { userId: alice, groupKey: KEY_A })).status).toBe(400);
   });
 });
 
 describe("a chat's key is an address, never a credential (Patrick, 2026-11-30)", () => {
   test("someone with a valid key who is not one of the chat's people gets no machines", async () => {
     const { t, alice, alfa, aliceMachine } = await aChat();
-    await attach(t, alice, aliceMachine);
+    await lent(t, aliceMachine);
     const dave = await createUser(t, "dave@example.invalid");
     expect(await listed(t, KEY_A, dave)).toEqual([]);
     const daveHome = await createWorkspace(t, dave, "dave-home", { displayName: "Dave" });
-    const asDave = await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: await groupGrant(t, dave, daveHome, KEY_A, "dave") });
+    const asDave = await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: await groupGrant(t, dave, daveHome, KEY_A, "dave"), started: true });
     expect(await json(asDave)).toEqual({ machines: [] });
     expect(await listed(t, KEY_A, "not-a-user")).toEqual([]);
     expect(await listed(t, KEY_A, alice)).toEqual([{ machineId: aliceMachine, workspaceId: alfa, ownerId: alice }]);
   });
 });
 
-describe("a chat's people, for choosing who may use a computer there", () => {
-  test("one of the chat's people gets everyone in it with their ids and handles", async () => {
-    const { t, alice, bob, carol } = await aChat();
-    const answer = await gatewayPost(t, "/gateway/machines/chat/people", { userId: alice, groupKey: KEY_A });
-    expect(answer.status).toBe(200);
-    const { people } = (await json(answer)) as { people: { userId: string; handle: string }[] };
-    expect(people.map((person) => person.userId).sort()).toEqual([alice, bob, carol].sort());
-    expect(people.find((person) => person.userId === alice)?.handle).toBe("alfa");
-  });
-
-  test("anyone not in the chat learns nothing, the same as for a chat that doesn't exist", async () => {
-    const { t, alfa } = await aChat();
-    const dave = await createUser(t, "dave@example.invalid");
-    const outsider = await gatewayPost(t, "/gateway/machines/chat/people", { userId: dave, groupKey: KEY_A });
-    const nowhere = await gatewayPost(t, "/gateway/machines/chat/people", { userId: dave, groupKey: "e".repeat(64) });
-    expect(outsider.status).toBe(404);
-    expect(await json(outsider)).toEqual(await json(nowhere));
-    expect((await gatewayPost(t, "/gateway/machines/chat/people", { userId: alfa, groupKey: KEY_A })).status).toBe(404);
-  });
-});
-
 describe("the gateway's for-chat route takes the chat from the grant (Patrick, 2026-11-30)", () => {
   test("a grant for another chat lists that chat's machines, never this one's, whatever the body says", async () => {
     const { t, alice, alfa, aliceMachine } = await aChat();
-    await attach(t, alice, aliceMachine);
+    await lent(t, aliceMachine);
     await insertChat(t, KEY_B, [alice]);
     const other = await groupGrant(t, alice, alfa, KEY_B, "other");
-    const answer = await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: other, groupKey: KEY_A, userId: alice });
+    const answer = await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: other, started: true, groupKey: KEY_A, userId: alice });
     expect(await json(answer)).toEqual({ machines: [] });
     const own = await groupGrant(t, alice, alfa, KEY_A, "own");
-    expect(await json(await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: own }))).toEqual({
+    expect(await json(await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: own, started: true }))).toEqual({
       machines: [{ machineId: aliceMachine, workspaceId: alfa, ownerId: alice }],
     });
   });
 
   test("a 1:1 texting grant, a revoked grant or an expired one lists nothing", async () => {
     const { t, alice, alfa, aliceMachine } = await aChat();
-    await attach(t, alice, aliceMachine);
+    await lent(t, aliceMachine);
     const hash = await groupGrant(t, alice, alfa, KEY_A, "dead");
     const set = (patch: Record<string, unknown>) =>
       t.run(async (ctx) => {
         const grant = await ctx.db.query("oauthGrants").withIndex("by_access_token", (q) => q.eq("hashedAccessToken", hash)).unique();
         await ctx.db.patch(grant!._id, patch);
       });
-    const ask = async () => await json(await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: hash }));
+    const ask = async () => await json(await gatewayPost(t, "/gateway/machines/for-chat", { hashedAccessToken: hash, started: true }));
     expect(await ask()).toEqual({ machines: [{ machineId: aliceMachine, workspaceId: alfa, ownerId: alice }] });
     await set({ clientId: "context_texts" });
     expect(await ask()).toEqual({ machines: [] });

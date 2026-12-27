@@ -435,7 +435,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       }
       // A repeat of a kept send answers as the first did, before any guard could refuse it as a second line.
       const prior = await priorSend(store, { path, from, key: sendKey.key, events });
-      if (prior.repeat) return signedAs(toolText(prior.repeat), from);
+      if (prior.repeat) return withSentLine(signedAs(toolText(prior.repeat), from), store, { path, at: prior.at, text: () => text });
       unkept = prior.unkept === true;
       // The board takes announcements and FYIs only, at team, with no personal data or secrets (`mailBoard.js`).
       const offBoard = boardSendRefusal({ path, visibility: boardMade ? "team" : parsed.fields.visibility, to: request.to === undefined ? EVERYONE : (mailName(request.to) ?? String(request.to)), mailKind, text: request.text });

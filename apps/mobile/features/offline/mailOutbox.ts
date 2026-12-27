@@ -121,10 +121,24 @@ export async function retryMail(workspaceId: string, me: string, id: string, sto
   tell();
 }
 
-/** One tab at a time: two would each send the same message. Answers null when another has it. */
+/** Held while a pass runs, for where the platform has no lock of its own. */
+let passing = false;
+
+/**
+ * One sender at a time: two would each send the same message. Answers null when another has it. Tabs are kept apart by
+ * the browser's lock. The phone app has no `navigator.locks` but can draw two consoles, each with a sender, in one
+ * JavaScript runtime, so a flag keeps those apart (SUPA-490).
+ */
 async function alone<T>(work: () => Promise<T>): Promise<T | null> {
   const locks = (globalThis as { navigator?: { locks?: { request<R>(name: string, options: { ifAvailable: true }, run: (lock: unknown) => Promise<R>): Promise<R> } } }).navigator?.locks;
-  return locks === undefined ? work() : locks.request(LOCK, { ifAvailable: true }, async (lock) => (lock === null ? null : work()));
+  if (locks !== undefined) return locks.request(LOCK, { ifAvailable: true }, async (lock) => (lock === null ? null : work()));
+  if (passing) return null;
+  passing = true;
+  try {
+    return await work();
+  } finally {
+    passing = false;
+  }
 }
 
 /** Send what is waiting, in the order it was written. Answers whether some of it should be tried again later. */

@@ -4,8 +4,8 @@ A bot that runs on Tex ([one kind of bot](./one-kind-of-bot.md)) thinks in Tex's
 Tex's own box has no internet, on purpose, so a coding helper there can't push code. Such a helper runs where the bot's
 helpers always have: in the bot's environment, with its sign-in, repositories and network. Tex asks for it through one
 action of [the door](./bot-door.md), `tex_bot_box`: `assign`, `status`, `deliver` and `cancel`. It is
-for our own bots alone, whose person is an owner or editor of `@context-lc` (`helpersBoxOn`): the box was only ever for
-them and is going away (Seyi, 2026-12-25). It was behind `bots.helpers-box`, for staff, until 2026-12-26. For anyone else the action answers `off`, the runner's
+for our own bots alone, whose person is an owner or editor of `@context-lc` (`helpersBoxOn`): the box is
+only for them, and it stays (Seyi, 2026-12-26: a bot may have to run outside the shared server to watch it). It was behind `bots.helpers-box`, for staff, until 2026-12-26. For anyone else the action answers `off`, the runner's
 gate opens no box, and Tex is told the box is closed. No other bot's runs change.
 
 ## Who may ask
