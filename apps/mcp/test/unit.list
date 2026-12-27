@@ -866,6 +866,7 @@ test/texSeatRunObject.test.mjs
 test/texBatch.test.mjs
 test/texLimits.test.mjs
 test/texBots.test.mjs
+test/texSigns.test.mjs
 test/texBots.workerd.test.mjs
 test/savesInPlace.test.mjs
 test/savesTogether.workerd.test.mjs

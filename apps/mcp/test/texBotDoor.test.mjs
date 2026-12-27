@@ -249,6 +249,11 @@ test("an end names its grants, and ends only the caller's own bot's", async () =
   assert.deepEqual(d.calls, [], "an end that names none never reaches the control plane, where it would end them all");
   assert.deepEqual((await end([HASH])).structuredContent, { ended: "ended" });
   assert.deepEqual(d.calls, [["end", WS, { owner: "@nora", bot: "ledger", grants: [HASH] }]]);
+  // Agent Mail stops saying it works (`texSigns.js`); a workspace that can't be told changes nothing of the end.
+  const told = [];
+  for (const texGiven of [async (fields) => void told.push(fields), async () => { throw new Error("away"); }]) assert.deepEqual((await texBotAction(w.as(session), session, { op: "end", bot: "ledger", grants: [HASH] }, d.door, { ...d.deps, openWorkspace: () => ({ texGiven }) })).structuredContent, { ended: "ended" });
+  assert.deepEqual(told, [{ act: "over", bot: "ledger", runs: [HASH] }]);
+  d.calls.splice(1);
   // Its person may too, after the card is gone and with every flag off; and only ever as themselves.
   await w.base.delete("bots/nora/ledger/about.md");
   const person = sessionOf({ flags: [] });
