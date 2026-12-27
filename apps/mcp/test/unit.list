@@ -908,3 +908,4 @@ test/workspaceEnvironments.test.mjs
 test/askedOnce.test.mjs
 test/namesOnce.test.mjs
 test/serverWatch.test.mjs
+test/mailDecline.test.mjs
