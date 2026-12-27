@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { LoadingGroup } from "../../design/components/LoadingGroup";
 import { useFlagOnceKnown } from "../../flags/useFlag";
 import { AGENT_MAIL_APP_FLAG, AgentMailPage, type AgentMailPageProps } from "../agentMail/AgentMailPage";
-import { MailPage } from "./MailPage";
+import { MailPage } from "./MailPageEntry";
 import { useMailRoute } from "./MailRouteContext";
 
 /**

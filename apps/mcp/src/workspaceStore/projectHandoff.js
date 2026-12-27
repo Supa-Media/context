@@ -63,7 +63,7 @@ function botByHandle(store, words) {
 }
 
 /** The person with a mailbox `words` name, by handle, card or the position they hold, as `@handle`, or null. */
-function reachedPerson(store, words, seats) {
+export function reachedPerson(store, words, seats) {
   const [name] = namesIn(words);
   if (name === undefined || typeof store.areasRootNow !== "function") return null;
   const wanted = mailJoinName(name);

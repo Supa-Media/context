@@ -124,7 +124,7 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       if (answer?.status === 200 && said?.ok === true) return null;
       return typeof said?.problem === "string" && said.problem !== "" ? said.problem : otherwise;
     },
-    start: ({ chat, topic, text, key }) => act({ start: { ...startOf(chat), topic, text, key } }, NOT_SENT, MAY_HAVE_SENT),
+    start: ({ chat, topic, text, key, asks }) => act({ start: { ...startOf(chat), topic, text, key, asks } }, NOT_SENT, MAY_HAVE_SENT),
     group: async (chat, change) => {
       const answer = await ask({ group: { chat, ...change } });
       const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
@@ -138,7 +138,7 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       if (answer?.status === 200 && said?.ok === true) return null;
       return typeof said?.problem === "string" && said.problem !== "" ? said.problem : otherwise;
     },
-    reply: ({ thread, text, key }) => act({ reply: { thread, text, key } }, NOT_SENT, MAY_HAVE_SENT),
+    reply: ({ thread, text, key, to, update, cant }) => act({ reply: { thread, text, key, to, update, cant } }, NOT_SENT, MAY_HAVE_SENT),
     close: async (thread) => {
       const said = await act({ close: thread }, NOT_CLOSED);
       return said.ok ? null : said.problem;
@@ -153,7 +153,7 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     },
     closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
     reopenAsks: (asks) => settle({ reopen: asks }, NOT_REOPENED),
-    closeAsks: (asks, reason) => settle({ closeAsks: { asks, reason } }, NOT_CLOSED),
+    closeAsks: (asks, reason, cant = false) => settle({ closeAsks: { asks, reason, ...(cant ? { cant } : {}) } }, NOT_CLOSED),
     answerAsk: (one, text) => settle({ answerAsk: { ask: one, text } }, NOT_SENT, MAY_HAVE_SENT),
   };
 }

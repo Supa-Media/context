@@ -92,7 +92,7 @@ import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteCont
 import { useMailFillsWindow } from "./agentMail/fillsWindow";
 import type { MailAddress } from "./mailPage/mailAddress";
 import type { OrgAddress } from "./orgApp/orgAddress";
-import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./mailPage/MailRouteContext";
+import { MeetingRouteProvider, tabCloser } from "./meetingPage/MeetingRouteContext"; import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./mailPage/MailRouteContext";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";
@@ -149,7 +149,7 @@ export function ConsoleFrame({
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Organization app's address before it had its own; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
+    meetingsOpen?: MeetingsPanelAsk; meetingAt?: string | null; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Organization app's address before it had its own; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
     orgAt?: OrgAddress | null; // `/org/<workspace>`: the Organization app, and what it shows
     mailAt?: MailAddress | null; // `/mail/<workspace>/<note path>`: the Mail page, and what it shows
   };
@@ -357,9 +357,9 @@ export function ConsoleFrame({
   const shellBar = shell.on && browsing && !mapped && mailRoute?.open !== true;
 
   const {
-    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, meetingSheet, startMeeting,
+    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, meetingSheet, startMeeting, meetingRoute, goToMeeting,
     joinMeeting, canCreate, openAsideAt, approvals, resumeRow, voiceHost,
-  } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, vaultAsked: params.vaultOpen === true, texAsked: params.texOpen === true, approvalsOnPhone: shell.on });
+  } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, meetingAt: params.meetingAt ?? null, whole, vaultAsked: params.vaultOpen === true, texAsked: params.texOpen === true, approvalsOnPhone: shell.on });
 
   /**
    * Where the control is and where a press takes it.
@@ -421,7 +421,7 @@ export function ConsoleFrame({
       */
       router.replace(phone ? contextHrefFrom(slug) : hrefFor(next));
     },
-    // A phone has no right panel, so its Meetings is the list; elsewhere, the panel's tab (`MEETINGS_PANEL_HREF`).
+    // A phone has no right panel, so its Meetings is the list; elsewhere, the panel's tab.
     onOpenMeetings: data.demo ? undefined : phone ? () => router.push(MEETINGS_ROUTE) : showMeetings,
     onOpenTex: data.demo ? undefined : () => router.push(TEX_ROUTE),
     onClaimContext: data.demo ? undefined : () => router.push(WELCOME_ROUTE),
@@ -481,7 +481,7 @@ export function ConsoleFrame({
     <ConsoleDataProvider value={data}>
       <ChaosProvider value={chaos}>
       <MapRouteAndSideProvider value={mapRoute}>
-      <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><OrgRouteProvider value={orgRoute}><VaultRouteProvider value={vaultRoute}>
+      <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><OrgRouteProvider value={orgRoute}><VaultRouteProvider value={vaultRoute}><MeetingRouteProvider value={meetingRoute}>
       <ConsoleNavProvider value={oneNote ? null : nav}>
       <VoiceHostProvider value={voiceHost}>
       {/*
@@ -561,11 +561,11 @@ export function ConsoleFrame({
             <TabStrip
               state={tabs.state}
               onActivate={tabs.activate}
-              onClose={closeTab}
+              onClose={tabCloser(meetingRoute, tabs.state.activePath, closeTab)}
               onCloseOthers={tabs.closeOthers}
               onCloseToRight={tabs.closeToRight}
               onReopen={tabs.reopen}
-              relabel={mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
+              relabel={mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit, meetingRoute.label)}
             />
           ) : undefined
         }
@@ -576,7 +576,7 @@ export function ConsoleFrame({
             <PhoneNoteKeys data={data} onActions={actionsEntry === null ? undefined : openActions} actionsRef={actionsButton.ref} />
           )
         ) : consoleTopTrailing({
-          phone, showMeetings, data, insideContext, current, router,
+          phone, goToMeeting, data, insideContext, current, router,
           onOpenActions: actionsEntry === null ? undefined : openActions,
           actionsRef: actionsButton.ref,
           note: paperNote === null ? null : { entry: paperNote, contextLabel, setBarDialog },
@@ -620,7 +620,7 @@ export function ConsoleFrame({
           files={data.files}
           tabs={tabs}
           nav={nav}
-          onCloseTab={closeTab}
+          onCloseTab={tabCloser(meetingRoute, tabs.state.activePath, closeTab)}
           onDialog={setBarDialog}
           picked={treePick}
           onPickSpent={() => setTreePick(NO_PICK)}
@@ -743,7 +743,7 @@ export function ConsoleFrame({
       </CustomEmojiProvider>
       </VoiceHostProvider>
       </ConsoleNavProvider>
-      </VaultRouteProvider></OrgRouteProvider></MailRouteProvider></TrashRouteProvider>
+      </MeetingRouteProvider></VaultRouteProvider></OrgRouteProvider></MailRouteProvider></TrashRouteProvider>
       </MapRouteAndSideProvider>
       </ChaosProvider>
     </ConsoleDataProvider>

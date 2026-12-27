@@ -11,6 +11,8 @@
  *  - A recording whose note the server lists is one row, not two.
  *  - Today's rows say Join, not a sentence, and the panel has no paragraph
  *    over its lists.
+ *  - Where the panel lies over the page, opening a row takes it away
+ *    (`uncover` doing nothing fails "gives way").
  */
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
@@ -37,6 +39,8 @@ jest.mock("../features/meetings/usePastMeetings", () => ({
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { FrameContext, useFrame, type FrameApi } from "../features/app/appFrame/context";
+import { MeetingsTab } from "../features/console/aside/MeetingsTab";
 import { AsidePanel } from "../features/console/aside/AsidePanel";
 import { forgetAsideChoice } from "../features/console/aside/asideChoice";
 import { NO_MEETING } from "../features/console/aside/tabs";
@@ -144,7 +148,7 @@ describe("recognising a meeting note", () => {
     const now = new Date(2026, 10, 19, 9, 0).getTime();
     expect(pastWhenLabel("2026-11-18", now)).toBe("Yesterday");
     expect(pastWhenLabel(new Date(2026, 10, 16, 15, 0).toISOString(), now)).toBe("Mon");
-    expect(pastWhenLabel("2026-10-12", now)).toBe("12 Oct");
+    expect(pastWhenLabel("2026-10-12", now)).toBe("Oct 12");
   });
 });
 
@@ -223,4 +227,24 @@ describe("the panel", () => {
     const panel = mount(() => {});
     expect(panel.find("aside-no-meeting")?.textContent).toBe(NO_MEETING);
   });
+});
+
+test("a panel lying over the page gives way to what is opened from it, and one beside it stays", () => {
+  mockPast = pastNote();
+  for (const [aside, times] of [["overlay", 1], ["column", 0]] as const) {
+    let closed = 0;
+    const opened: string[] = [];
+    const Framed = () => {
+      const frame = useFrame();
+      const value = { ...frame, regions: { ...frame.regions, aside }, closeOverlays: () => (closed++, true) } as FrameApi;
+      return createElement(FrameContext.Provider, { value }, createElement(MeetingsTab, { onOpenNote: (_href, path) => void opened.push(path), pastFrom: [NORA], onNewMeeting: () => void opened.push("new") }));
+    };
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    roots.push(() => act(() => root.unmount()));
+    act(() => root.render(createElement(Framed)));
+    act(() => container.querySelector<HTMLElement>(`[data-testid="aside-past-note-${NOTE_PATH}"]`)!.click());
+    act(() => container.querySelector<HTMLElement>('[data-testid="meetings-new"]')!.click());
+    expect([opened, closed]).toEqual([[NOTE_PATH, "new"], times * 2]);
+  }
 });

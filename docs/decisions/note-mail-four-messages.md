@@ -19,7 +19,8 @@ The same rules hold for people and bots. Nothing closes by itself.
 because a bot picked the wrong kind:
 
 - A plain reply by whoever owes the ask is their Answer, whatever reader it named.
-- A close by whoever owes it is the Answer "can't", with the reason. A close by whoever asked is an Accept. Anyone
+- A close by a bot that owes it is the Answer "can't", with the reason. A person's plain "Mark done" of an ask they owe
+  is the Answer done, and "can't" only where they say so (`cant: true`). A close by whoever asked is an Accept. Anyone
   else's is refused, and told who can.
 - A person never picks. A reply to an answer asks again; a plain "thanks" accepts it; a message to one bot is an Ask.
 - In a group a name is an Ask, and a line that names nobody is an Update. Naming two makes two Asks, each in a thread of
@@ -71,6 +72,36 @@ and with no model, or a slow one, the message goes: the check never holds an ans
 
 A tool of its own costs one more name in every app's list, against [six tools](./gateway-protocol/six-tools.md). The name
 and the first field are the point: an argument on `write` is read after the message is already written.
+
+## What the app shows
+
+The gateway says how the reader may end each thread, `ends`, and the app draws that and nothing else
+(`apps/mobile/features/console/agentMail/data/ends.ts`):
+
+| `ends` | The key | When |
+| --- | --- | --- |
+| `accept` | Accept | They asked and it is answered. One press, and the box under it asks again |
+| `take_back` | Take it back | They asked and nobody has answered |
+| `cant` | Can't do this, with why | It waits on them. To answer it they reply |
+| `done` | Mark done | Nobody owes anything in it |
+| null | none | It is somebody else's to end |
+
+Undo is offered only for `done`. An accept, a take back or a can't has been told to the other side, so what changes it
+is a reply. In a group the box says "To" and who it asks (`parts/AskTo.tsx`): a tag picks them, a reply starts from
+whoever is replied to, and with no one the box says that no one will answer.
+
+## Comments
+
+A comment thread is the same four messages, read from its own lines: a tag asks, a reply answers, and whoever asked
+resolves it to accept ([comments](./comments.md#a-tag-asks-a-reply-answers-resolving-accepts)). An answer in a comment
+waits in its asker's list and is accepted from there too.
+
+## Projects
+
+Handing over a project or a step is an Ask, done or can't is its Answer, a review's sign-off is its Accept, and a progress
+note is an Update. Project work is handed over in the project and not in mail too (Seyi, 2026-12-27: "Only in the
+project"). A can't goes back to whoever asked, and a finished project waits for its owner to accept it: see
+[project-handoff](./app-and-console/project-handoff.md).
 
 ## The switch
 

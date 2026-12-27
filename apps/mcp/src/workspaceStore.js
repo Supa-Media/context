@@ -116,6 +116,7 @@ import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
 import { projectLadderHere } from "./workspaceStore/projectLadder.js";
 import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
 import { shareWorkHere } from "./workspaceStore/shareWork.js";
+import { projectFinishedHere } from "./workspaceStore/projectFinished.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import { moveLogLinks } from "./workspaceStore/moveLogCalls.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
@@ -275,7 +276,7 @@ export class WorkspaceStore {
         }
         this.store?.texSeatWake?.noted(key, change);
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
-        if (change?.changed === true && this.store) aboutSaved(this.store, key);
+        if (change?.changed === true && this.store) aboutSaved(this.store, key, change);
       },
     });
     const rows = workspaceRows(sql);
@@ -632,7 +633,7 @@ export class WorkspaceStore {
       ladderNow: () => (store.projectHandoff === true ? store.projectLadderNow?.() : null) ?? (() => []),
       seats: () => seatsFromNotes(sql),
       raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
-      shared: (bot, sees, roomFor, at) => store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [],
+      shared: (bot, sees, roomFor, at) => [...(store.projectFinished?.rowsFor(bot, sees) ?? []), ...(store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [])],
       arm: () => this.armFor("stalls"),
     });
     store.projectStalls = stalls;
@@ -670,6 +671,7 @@ export class WorkspaceStore {
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
+      holderOf: (about) => (store.projectHandoff === true ? stalls.heldBy(about) : null),
       // The project's row reads its open steps (`workspaceStore/projectIndex.js`).
       changed: (path) => store.facts.projectStepsNoted?.(path),
       // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
@@ -685,6 +687,7 @@ export class WorkspaceStore {
       },
     });
     Object.assign(store, projectLadderHere(store));
+    store.projectFinished = projectFinishedHere(store);
     store.projectLimits = projectLimitsHere(store, { arm: () => this.armFor("projectlimits") });
     store.shareWork = shareWorkHere(store, { env: this.env, managed: unified, cardOf: runnerCards });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });

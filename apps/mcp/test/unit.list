@@ -759,6 +759,7 @@ test/projectTriage.test.mjs
 test/shareWork.test.mjs
 test/projectLadder.test.mjs
 test/projectLimits.test.mjs
+test/projectFinished.test.mjs
 test/positionCards.test.mjs
 test/authorityParity.test.mjs
 test/decisionDelegation.test.mjs
@@ -912,3 +913,4 @@ test/workspaceEnvironments.test.mjs
 test/askedOnce.test.mjs
 test/namesOnce.test.mjs
 test/serverWatch.test.mjs
+test/commentAsks.test.mjs
