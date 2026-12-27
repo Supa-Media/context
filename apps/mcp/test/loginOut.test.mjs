@@ -60,17 +60,17 @@ test("a request is counted on the projects its run was started for", async () =>
   const deps = { spendOf: (_env, _workspace, run) => ({ over: async () => false, add: async () => void uses.push(run.use) }) };
   const site = () => new Response(`data: ${JSON.stringify({ message: { model: "claude-test", usage: { input_tokens: 5, output_tokens: 2 } } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
   await w.out(assign, {}, { site, deps });
-  w.machines.update(assign.runId, { kind: "helper", projects: ["org-app"] });
+  w.machines.update(assign.runId, { kind: "helper", projects: ["SUPA-7"] });
   const out = await w.out(assign, {}, { site, deps });
-  assert.deepEqual(uses, [{ projects: [], part: "turn" }, { projects: ["org-app"], part: "helper" }]);
-  // The log has how many, never which: a project's name is a folder's.
-  assert.ok(out.lines.length > 0 && out.lines.every((line) => !line.includes("org-app")));
+  assert.deepEqual(uses, [{ projects: [], part: "turn" }, { projects: ["SUPA-7"], part: "helper" }]);
+  // The log has how many, never which: not even its id.
+  assert.ok(out.lines.length > 0 && out.lines.every((line) => !line.includes("SUPA-7")));
   assert.equal(JSON.parse(out.lines.at(-1)).projects, 1);
 });
 
 test("the gateway's own count carries the answer's tokens and the run's projects to the workspace", async () => {
   const { w, assign } = await started();
-  w.machines.update(assign.runId, { kind: "helper", projects: ["org-app"] });
+  w.machines.update(assign.runId, { kind: "helper", projects: ["SUPA-7"] });
   const calls = [];
   w.env.WORKSPACE_STORE = {
     idFromName: (name) => name,
@@ -79,7 +79,7 @@ test("the gateway's own count carries the answer's tokens and the run's projects
   const said = { message: { model: "claude-test", usage: { input_tokens: 5, cache_read_input_tokens: 40, output_tokens: 2 } } };
   await w.out(assign, {}, { site: () => new Response(`data: ${JSON.stringify(said)}\n\n`, { headers: { "content-type": "text/event-stream" } }), deps: { spendOf: undefined } });
   const { body } = calls.find(({ op }) => op === "ws.botspend.add");
-  assert.deepEqual(body.use, { projects: ["org-app"], part: "helper", fresh: 5, cacheWrite: 0, cacheRead: 40, output: 2 });
+  assert.deepEqual(body.use, { projects: ["SUPA-7"], part: "helper", fresh: 5, cacheWrite: 0, cacheRead: 40, output: 2 });
 });
 
 test("a model's answer cut before its count is said to be uncounted, never to have used nothing", async () => {

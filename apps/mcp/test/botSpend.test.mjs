@@ -157,12 +157,12 @@ test("what a helper spent in the bot's box joins the same count, each report onc
 
 test("one report counts on the bot and on its run's projects once, and only when the gateway itself says so", async () => {
   const w = await spendWorld();
-  const use = { projects: ["org-app"], part: "helper", fresh: 90, cacheWrite: 10, cacheRead: 500, output: 7 };
+  const use = { projects: ["SUPA-7"], part: "helper", fresh: 90, cacheWrite: 10, cacheRead: 500, output: 7 };
   const report = { owner: "nora", bot: "ledger", usd: 2.5, key: "run-1:h-1", use };
   const kept = () => projectDays(w.sql).map(({ day: _day, ...row }) => row);
   await countBotSpend(w.env, WS, report);
   await countBotSpend(w.env, WS, report);
-  assert.deepEqual(kept(), [{ project: "org-app", part: "helper", runs: 0, answers: 1, fresh: 100, cached: 500, output: 7, usd: 2.5 }]);
+  assert.deepEqual(kept(), [{ project: "SUPA-7", part: "helper", runs: 0, answers: 1, fresh: 100, cached: 500, output: 7, usd: 2.5 }]);
   // A malformed use is dropped, and the bot's own count stands.
   assert.deepEqual(await countBotSpend(w.env, WS, { ...report, key: "run-1:h-2", use: { ...use, output: -1 } }), { usd: 5 });
   const member = { scope: "private", groups: [], audience: "member", bot: "ledger", handles: ["@nora"] };

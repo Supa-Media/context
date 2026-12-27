@@ -5,6 +5,8 @@
  *
  * - A run for several projects has its tokens shared evenly between them, so a day's rows add up to what was used. It is
  *   counted as a run of each.
+ * - A project is kept by its id, looked up once as the run starts, so it goes on under one row when its folder is renamed,
+ *   moved or archived. A folder with no id in it is `UNNUMBERED`.
  * - `part` is `turn` for a bot's own turn, which reads mail and decides, and `helper` for the work it started. Work that
  *   names no project is under the empty name, never guessed.
  *
@@ -19,27 +21,47 @@ const { spendDay } = botRunner;
 export const MAX_PROJECTS = 5;
 export const PROJECT_DAYS_KEPT = 35;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** A project folder's name, or its id (`SUPA-12`). */
-const PROJECT = /^(?:[a-z0-9][a-z0-9-]{0,79}|[A-Z][A-Z0-9-]{0,39}-[1-9][0-9]{0,5})$/;
+/** A project's id (`SUPA-12`), and its folder's name. */
+const ID = /^[A-Z][A-Z0-9-]{0,39}-[1-9][0-9]{0,5}$/;
+const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+/** Named, but by a folder with no id of the workspace's, or that is not there. */
+export const UNNUMBERED = "?";
 const COUNTS = ["fresh", "cacheWrite", "cacheRead", "output"];
 /** No one answer uses this many; a bigger number is a mistake. */
 const MAX_TOKENS = 1_000_000_000;
 
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_project_use (day TEXT NOT NULL, project TEXT NOT NULL, part TEXT NOT NULL, runs INTEGER NOT NULL DEFAULT 0, answers REAL NOT NULL DEFAULT 0, fresh REAL NOT NULL DEFAULT 0, cache_write REAL NOT NULL DEFAULT 0, cache_read REAL NOT NULL DEFAULT 0, output REAL NOT NULL DEFAULT 0, micro_usd REAL NOT NULL DEFAULT 0, PRIMARY KEY (day, project, part)) WITHOUT ROWID";
 
-/** The projects a start names, each once, with anything that isn't one left out: a bad name never refuses the run. */
-export const projectsOf = (value) => (Array.isArray(value) ? [...new Set(value.filter((each) => typeof each === "string" && PROJECT.test(each)))].slice(0, MAX_PROJECTS) : []);
+const once = (values) => [...new Set(values)].slice(0, MAX_PROJECTS);
+/** The ids kept on a run's row, or sent with a count. */
+const idsOf = (value) => (Array.isArray(value) ? once(value.filter((each) => each === UNNUMBERED || (typeof each === "string" && ID.test(each)))) : []);
+
+/**
+ * The ids of the projects a start names by id or by folder, each once, with anything else left out: a bad name never
+ * refuses the run. `facts` are the object's own; nobody is answered with what it finds here.
+ */
+export function projectsOf(facts, value) {
+  const named = Array.isArray(value) ? once(value.filter((each) => typeof each === "string" && (ID.test(each) || SLUG.test(each)))) : [];
+  const slugs = named.filter((each) => !ID.test(each));
+  if (slugs.length === 0) return named;
+  const all = () => true;
+  const root = facts.jobs({}, null, all)?.jobs?.projects ?? "projects";
+  const pages = new Map(slugs.flatMap((slug) => ["", "archive/"].flatMap((at) => ["", "backlog/"].map((in_) => [`${at}${root}/${in_}${slug}/about.md`, slug]))));
+  const ids = new Map();
+  for (const { path, id } of facts.projectRowsFor({ paths: [...pages.keys()] }, all) ?? []) if (ID.test(id ?? "")) ids.set(pages.get(path), id);
+  return once(named.map((each) => (ID.test(each) ? each : (ids.get(each) ?? UNNUMBERED))));
+}
 
 const partOf = (run) => (run.kind !== "helper" || (run.turn !== undefined && run.turn !== null) ? "turn" : "helper");
 /** What a run's row says of what it is for: `{projects, part}`. */
-export const usedFor = (run) => ({ projects: projectsOf(run.projects), part: partOf(run) });
+export const usedFor = (run) => ({ projects: idsOf(run.projects), part: partOf(run) });
 
 /** Whether `use` is what one answer used, as `addUse` takes it. */
 export const isUse = (use) => use !== null && typeof use === "object" && Array.isArray(use.projects) && ["turn", "helper"].includes(use.part) && COUNTS.every((name) => Number.isSafeInteger(use[name]) && use[name] >= 0 && use[name] <= MAX_TOKENS);
 
 function add(sql, now, { projects, part }, { runs = 0, answers = 0, microUsd = 0, ...tokens }) {
   sql.exec(SCHEMA);
-  const named = projectsOf(projects);
+  const named = idsOf(projects);
   const shares = named.length === 0 ? [""] : named;
   const share = (value) => (value ?? 0) / shares.length;
   for (const project of shares) {

@@ -25,7 +25,7 @@ export async function approve(s, ...names) {
   return s;
 }
 
-export async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NODE_FACTS, given = null, sql = {} } = {}) {
+export async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, facts = NODE_FACTS, given = null, sql = {}, objectFacts } = {}) {
   const notesWorld = await world({ notes: { "bots/nora/ledger/about.md": onComputer(), "bots/nora/scout/about.md": onComputer({ name: "scout", holder: "Scout" }), "bots/kim/money/about.md": onComputer({ owner: "kim", name: "money", holder: "Money" }), ...notes } });
   const w = machineWorld({ workspaceId: WS });
   const servers = {};
@@ -42,7 +42,7 @@ export async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, fact
         fetch: async (request) => {
           ops.push(opOf(request));
           if (given !== null && opOf(request) === "ws.machine.given") return Response.json(given);
-          return await serveMachineCall({ machines: w.machines, machineSockets: w.sockets, sql, rows: { home: () => "object" }, texGiven: { turnStart: (...said) => noted.push(said) } }, opOf(request), JSON.parse(await request.text()));
+          return await serveMachineCall({ machines: w.machines, machineSockets: w.sockets, sql, facts: objectFacts, rows: { home: () => "object" }, texGiven: { turnStart: (...said) => noted.push(said) } }, opOf(request), JSON.parse(await request.text()));
         },
       }),
     },

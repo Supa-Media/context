@@ -186,7 +186,7 @@ function assign(store, fields) {
   const why = invalid("Assign", frame);
   if (why !== null) return refused("bad_assign", { why });
   if (node && new TextEncoder().encode(JSON.stringify(frame)).length > MAX_SERVER_FRAME_BYTES) return refused("too_large");
-  const projects = projectsOf(fields.projects);
+  const projects = bot === null ? [] : projectsFor(store, fields);
   const run = machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, memoryMb: memoryOf(size), ...(bot !== null ? { environment: ask.environment } : {}), ...(logins !== null ? { logins: logins.kept } : {}), ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}), ...(projects.length > 0 ? { projects } : {}) });
   if (!machineSockets.send(machineId, frame)) {
     machines.end(runId, { outcome: "lost", error: "offline", wallMs: 0, ...(node ? { unsent: true } : {}) });
@@ -195,6 +195,16 @@ function assign(store, fields) {
   // A longer piece of work goes on in further parts, which are the same run.
   if (bot !== null && fields.part === 1) noteRun(store, run);
   return Response.json({ ok: true, runId, deadline, powers, ...(node ? { machineId, grant: fields.grantHash ?? null } : {}) });
+}
+
+/** The projects the run is for, by id. The start stands whatever happens to the look. */
+function projectsFor(store, fields) {
+  try {
+    return projectsOf(store.facts, fields.projects);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "run_projects_unread", reason: String(error?.name ?? "Error") }));
+    return [];
+  }
 }
 
 /** Counts the run for its projects. The start stands whatever happens to the count. */
