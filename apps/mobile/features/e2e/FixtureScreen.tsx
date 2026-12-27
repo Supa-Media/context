@@ -1,3 +1,4 @@
+import { Kept2295Fixture } from "./Kept2295Fixture";
 import { LinkPagesFixture } from "./LinkPagesFixture";
 import { AgentGuideFixture } from "./AgentGuideFixture";
 import { StaffConsoleFixture } from "./StaffConsoleFixture";
@@ -307,6 +308,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     own header that it does not reproduce `AppFrame`. The folding panels are all
     layout claims, which is the one class jsdom cannot check.
   */
+  if (first(params.screen) === "kept-2295") return <Kept2295Fixture />;
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
   if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
   if (first(params.screen) === "note-page") return <NotePageFixture />;
