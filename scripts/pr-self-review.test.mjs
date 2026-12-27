@@ -320,11 +320,11 @@ test("a stale pass on an access file taken out, or moved away, is seen", () => {
   refuses(/no "Access review:"/, work, at(sha));
 });
 
-test("which files are access files: the CTO's list, not its tests or notes, and every one exists", () => {
-  for (const path of ["apps/mcp/src/workspaceStore/orgLive.js", "apps/convex/functions/lib/grants/x/y.ts", "apps/convex/functions/lib/flagConnections.ts", "apps/mcp/src/http/mailRunDoor.js", "apps/mcp/src/privacy/engine.js", "scripts/pr-self-review.mjs", "scripts/pr-access-paths.json"]) {
+test("which files are access files: the CTO's list, whatever they are called, but not a README, and every one exists", () => {
+  for (const path of ["apps/mcp/src/workspaceStore/orgLive.js", "apps/convex/functions/lib/grants/x/y.ts", "apps/convex/functions/lib/flagConnections.ts", "apps/mcp/src/http/mailRunDoor.js", "apps/mcp/src/privacy/engine.js", "apps/mcp/src/privacy/test/rules.spec.js", "scripts/pr-self-review.mjs", "scripts/pr-access-paths.json"]) {
     assert.equal(isAccess(path), true, path);
   }
-  for (const path of ["apps/mcp/src/workspaceStore/rows.js", "apps/mcp/test/access.test.mjs", "apps/convex/functions/lib/grants/x.test.ts", "apps/convex/functions/lib/grants/__tests__/x.ts", "apps/convex/functions/lib/grants/README.md", "x/apps/mcp/src/http/mailRunDoor.js"]) {
+  for (const path of ["apps/mcp/src/workspaceStore/rows.js", "apps/mcp/test/access.test.mjs", "apps/convex/functions/lib/grants/README.md", "x/apps/mcp/src/http/mailRunDoor.js"]) {
     assert.equal(isAccess(path), false, path);
   }
   // A listed file that is renamed or split takes its place on the list with it.

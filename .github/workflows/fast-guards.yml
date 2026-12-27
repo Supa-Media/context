@@ -311,6 +311,7 @@ jobs:
           TEX_PR_BODY: ${{ github.event.pull_request.body }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           HEAD_REF: ${{ github.head_ref }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |

@@ -47,10 +47,9 @@ export const isReviewed = (path) => !NOTE.test(path) && !PICTURE.test(path);
  * list. The CTO owns it. A folder ends in "/".
  */
 export const ACCESS_PATHS = JSON.parse(readFileSync(new URL("./pr-access-paths.json", import.meta.url), "utf8"));
-const TEST = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[a-z]+$/;
 
 /** Whether a change to this file needs a second bot. */
-export const isAccess = (path, paths = ACCESS_PATHS) => isReviewed(path) && !TEST.test(path) && paths.some((listed) => (listed.endsWith("/") ? path.startsWith(listed) : path === listed));
+export const isAccess = (path, paths = ACCESS_PATHS) => isReviewed(path) && paths.some((listed) => (listed.endsWith("/") ? path.startsWith(listed) : path === listed));
 
 /** The description's line that starts with `label`, or undefined. */
 function lineOf(body, label) {
