@@ -190,14 +190,14 @@ test("a streamed answer passes on unchanged and is counted once, whole or left e
   const told = [];
   const done = async (...said) => told.push(said);
   assert.equal(await new Response(countedBody(inSmallParts(), done)).text(), events);
-  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 42, cacheRead: 100, cacheWrite: 0 }]]);
+  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 42, cacheRead: 100, cacheWrite: 0, inputCached: 0 }]]);
   const reader = countedBody(new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, events.indexOf("event: content"))); } }), done).getReader();
   await reader.read();
   await reader.cancel();
-  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 1, cacheRead: 100, cacheWrite: 0 }]]);
+  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 1, cacheRead: 100, cacheWrite: 0, inputCached: 0 }]]);
   const whole = JSON.stringify({ model: "claude-opus-5-6", usage: { input_tokens: 3, output_tokens: 4 } });
   await new Response(countedBody(new Response(whole).body, done)).text();
-  assert.deepEqual(told, [["claude-opus-5-6", { input: 3, output: 4, cacheRead: 0, cacheWrite: 0 }]]);
+  assert.deepEqual(told, [["claude-opus-5-6", { input: 3, output: 4, cacheRead: 0, cacheWrite: 0, inputCached: 0 }]]);
 });
 
 test("a bot deleted for good is forgotten by Tex, asked again until Tex says so, and a live one never is", async () => {

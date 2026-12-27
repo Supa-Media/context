@@ -22,5 +22,23 @@ the kept days are left as they were.
 - **What it can't count:** a run whose container is gone before its result is read has no tokens to log, and is not
   charged either. The dollars are the ledger's estimate, which prices every cache write at 1.25 times input.
 
-Tests: `infra/bot-runner/test/usage.test.mjs`, `apps/mcp/test/botEnvironment.test.mjs`,
+## Bots on the rented server (2026-12-27)
+
+The first version covered Cloudflare's runs only, and most bots moved to the server a day later, so their tokens were
+read for the daily limit and thrown away. Seyi: "WHY ISNT IT LOGGED ON THE RENTED SERVER??"
+
+Every model answer that passes through `/machines/out` now logs a `login_out` line in `context-mcp` with `outcome:
+"counted"`: the bot, `kind` (`claude` is Claude Code, `codex` is Codex), the run, the model, and the same `fresh`,
+`cacheWrite`, `cacheRead` and `output` as `run_end` (`apps/mcp/src/http/planUsage.js` `tokenSplit`). One line an answer,
+so any hour can be added up. The model's name is held to our list here too.
+
+- **OpenAI's input count includes what it read from cache.** The log takes it out. The daily limit's dollars still price
+  all of it as new input: correcting that moves when a bot stops, which is the owner's to decide.
+- **Not counted:** an answer that was refused, or cut before the provider said its usage.
+
+Tests: `apps/mcp/test/loginOut.test.mjs` and `apps/mcp/test/botSpend.test.mjs`.
+
+## Tests of Cloudflare's runs
+
+`infra/bot-runner/test/usage.test.mjs`, `apps/mcp/test/botEnvironment.test.mjs`,
 `apps/mcp/test/botEnvironmentMultiAccount.test.mjs` and `apps/mcp/test/botRunMcp.test.mjs`.

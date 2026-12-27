@@ -13,11 +13,12 @@
  * cut says so: an event stream ends with an error event, and an answer of a known length comes up short of it.
  *
  * WHAT IS KEPT. Nothing that passes: no address, header, body or answer is written or logged. The log has ids, which
- * kind of login, how it ended and the website's status. The address comes in a header named so that Cloudflare's own
- * request logs leave it out.
+ * kind of login, how it ended and the website's status, and for a model's answer the model and how many tokens it took.
+ * The address comes in a header named so that Cloudflare's own request logs leave it out.
  */
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
@@ -33,9 +34,12 @@ import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
 import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
 import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
 import { holds, spellingsOf, withoutLogins } from "./loginScan.js";
-import { countedBody } from "./planUsage.js";
+import { countedBody, tokenSplit } from "./planUsage.js";
 
 const { environmentRef } = botEnvironment;
+const { modelOf } = botRunner;
+/** A model as the log names it: only one on our list, whatever an answer calls itself. */
+const listedModel = (name) => modelOf(name.replace(/-\d{8}$/, ""))?.id ?? "other";
 
 export const LOGIN_OUT_PATH = "/machines/out";
 const STATE = "x-context-out";
@@ -352,6 +356,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     return new Response(null, { status: response.status, headers });
   }
   const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage) => {
+    if (name !== null) log({ ...where, kind, outcome: "counted", model: listedModel(name), ...tokenSplit(usage) });
     // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
     if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`).catch(() => log({ ...where, outcome: "spend_unwritten" }));
   });
