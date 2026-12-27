@@ -77,9 +77,9 @@ export const STORY_CSS = `
 .sp-sign{display:flex;justify-content:center;margin-top:32px;text-align:left}
 .sp-end .sp-sign{margin-top:0}
 .sp-sign .tp-in{width:460px;padding:20px;border-radius:${radii.popup}px;background:var(--card);color:var(--ink);box-shadow:${lightShadows.window}}
-.sp-sign .tp-in[data-step=email]{display:grid;grid-template-columns:max(400px,250px / var(--sp-scale,1)) auto;align-items:center;gap:10px 22px;width:auto;max-width:none;padding:0;background:none;color:inherit;box-shadow:none}
+.sp-sign .tp-in[data-step=email]{display:grid;grid-template-columns:400px auto;align-items:center;gap:10px 22px;width:auto;max-width:none;padding:0;background:none;color:inherit;box-shadow:none}
 .sp-sign [data-step=email] .tp-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.sp-sign [data-step=email] .tp-row{grid-area:1/1;height:max(60px,36px / var(--sp-scale,1));padding:6px;gap:0;border-radius:${radii.popup}px;background:var(--card)}
+.sp-sign [data-step=email] .tp-row{grid-area:1/1;height:60px;padding:6px;gap:0;border-radius:${radii.popup}px;background:var(--card)}
 .sp-end [data-step=email] .tp-row{box-shadow:${ring("var(--hair)")}}
 .sp-sign [data-step=email] .tp-field{height:100%;padding:0 12px;border:0;background:none}
 .sp-sign [data-step=email] .tp-go{height:100%}
@@ -89,9 +89,16 @@ export const STORY_CSS = `
 .sp-sign [data-step=email] .tp-small{grid-area:1/2;font-size:${t.action}px;color:inherit}
 .sp-sign .tp-field input{font-size:max(${t.field}px,16px / var(--sp-scale,1))}
 .sp-sign .tp-ask{margin-left:-40px}
-.sp-sign .tp-go{font-size:max(${t.action}px,13px / var(--sp-scale,1))}
+.sp-sign .tp-go{font-size:${t.action}px}
 
 @media (max-width:1244px) and (min-width:${PHONE_MAX + 1}px){.sp-faq,.sp-foot{padding-left:32px;padding-right:32px}}
+/* The wide board shrinks to fit a tablet, and the sign-up grows back, so its words and buttons stay the size a hand needs. */
+@media (min-width:${PHONE_MAX + 1}px){
+  .sp-sign .tp-in{transform:scale(max(1,1 / var(--sp-scale,1)));transform-origin:50% 0}
+  .sp-sign .tp-in[data-step=email]{transform:scale(max(1,.85 / var(--sp-scale,1)))}
+  .sp-sign [data-step=email] .tp-field input{font-size:clamp(${t.field}px,16px / var(--sp-scale,1),19px)}
+  .sp-sign .tp-in:not([data-step=email]) .tp-field input{font-size:${t.field}px}
+}
 @media (max-width:${PHONE_MAX}px){
   .sp-nav{height:64px;padding:0 20px;gap:20px}
   .sp-track{height:1000vh}
