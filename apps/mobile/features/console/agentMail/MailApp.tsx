@@ -291,10 +291,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   };
   const closeMode = () => setMode(null);
   // In the phone's tabs this list is one of them, drawn as they are; its New key is the bar's.
-  const shell = usePhoneShell();
-  const inShell = shell !== null && stacked;
-  // Tex has a tab of its own there, so Mail is mail alone.
-  const texHere = ports.Tex !== null && !(inShell && shell.texTab);
+  const inShell = usePhoneShell() !== null && stacked;
   usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, openNew);
   useKeptNewPress(openNew);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
@@ -357,7 +354,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const split = !stacked && width >= SPLIT_FROM && opened && place?.kind !== "chat";
 
   const { fit, edge } = useEdges(width, mode !== null);
-  const { first, finding: unsure } = useFirstWays(store, state, ports, prompts.count, ports.Tex === null ? undefined : texHere ? () => go({ kind: "tex" }) : shell!.openTex);
+  const { first, finding: unsure } = useFirstWays(store, state, ports, prompts.count, ports.Tex === null ? undefined : () => go({ kind: "tex" }));
 
   // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
   const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
@@ -378,7 +375,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         return null;
       }} />
     ) : mode !== null ? (
-      <FindList mode={mode} q={words} onQ={setWords} api={ports.api} held={(q) => foundHeld(state, ports.api, q)} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={!texHere ? null : () => { closeMode(); go({ kind: "tex" }); }} onGroup={() => {
+      <FindList mode={mode} q={words} onQ={setWords} api={ports.api} held={(q) => foundHeld(state, ports.api, q)} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={ports.Tex === null ? null : () => { closeMode(); go({ kind: "tex" }); }} onGroup={() => {
         // A name is checked against every group the page knows.
         if (state.chats.team.rows === null) void store.readChats("team");
         setMode("group");
@@ -389,7 +386,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         now={now}
         asks={state.asks.sections?.you ?? null}
         waiting={asksNow}
-        tex={texHere ? ports.tex : null}
+        tex={ports.Tex === null ? null : ports.tex}
         status={status}
         ways={first?.screen ?? null}
         {...listed}

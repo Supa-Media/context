@@ -3,7 +3,9 @@
  * from inside it keeps the way back; on a phone it is a page of its own. An agent changes every fact here with the same
  * lines in the same notes (`publishPlan.ts`).
  */
+import { useRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackButton } from "../../../design/components/BackButton";
 import { Button } from "../../../design/components/Button";
 import { CloseButton } from "../../../design/components/CloseButton";
@@ -12,6 +14,7 @@ import { Icon } from "../../../design/components/Icon";
 import { anchorFromEvent } from "../../../design/components/menuAnchor";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { layout, space } from "../../../design/tokens";
+import { PhoneKey } from "../../phoneShell/PhoneKeys";
 import { useEscape } from "../../agentMail/data/useEscape";
 import { areaIn, areaName, metricIn, seatIn } from "../model";
 import { useOrg, type OrgOpen, type OrgSubject, type OrgUi } from "../orgUi";
@@ -22,7 +25,12 @@ import { SetupPanel } from "./SetupPanel";
 export function OrgPanel() {
   const ui = useOrg();
   const styles = useThemedStyles(makeStyles);
-  const { open, compact } = ui;
+  const { compact } = ui;
+  const insets = useSafeAreaInsets();
+  // A phone's page is still sliding off the screen once it is shut, and says what it said until it has gone.
+  const last = useRef(ui.open);
+  if (ui.open !== null) last.current = ui.open;
+  const open = ui.open ?? (compact ? last.current : null);
   // A menu, a question or the search has already taken the key when one of them is up.
   useEscape(() => (ui.open === null ? false : (ui.close(), true)));
   if (open === null) return null;
@@ -32,9 +40,9 @@ export function OrgPanel() {
     <View style={compact ? styles.fill : styles.panel} role="complementary" aria-label="Details" testID="org-panel">
       {/* Shut, the keyboard is back on the card or row that opened it. */}
       <FocusReturn />
-      <View style={styles.head}>
+      <View style={[styles.head, compact && [styles.headTouch, { paddingTop: insets.top, height: insets.top + layout.phoneTopBar }]]}>
         {compact ? (
-          <BackButton to={before === undefined ? pageUnder(ui) : nameOf(ui, before)} onPress={before === undefined ? ui.close : ui.back} touch testID="org-panel-back" />
+          <PhoneKey icon="chevronLeft" label={`Back to ${before === undefined ? pageUnder(ui) : nameOf(ui, before)}`} onPress={before === undefined ? ui.close : ui.back} testID="org-panel-back" />
         ) : before === undefined ? null : (
           <BackButton to={nameOf(ui, before)} onPress={ui.back} testID="org-panel-back" />
         )}
@@ -48,13 +56,14 @@ export function OrgPanel() {
             expanded={ui.menu !== null}
             icon={({ size }) => <Icon name="compose" size={size >= 18 ? 20 : 16} />}
             onPress={(event) => ui.askMenu(subject, anchorFromEvent(event))}
+            style={styles.change}
             testID="org-panel-menu"
           />
         ) : null}
         {compact ? null : <CloseButton onPress={ui.close} testID="org-panel-close" />}
       </View>
       {/* Keyed, so another thing's page starts at its top. */}
-      <ScrollView key={`${open.kind}:${open.id}`} style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView key={`${open.kind}:${open.id}`} style={styles.fill} contentContainerStyle={[styles.body, compact && [styles.bodyTouch, { paddingBottom: space.x8 + insets.bottom }]]} keyboardShouldPersistTaps="handled">
         <Opened open={open} />
       </ScrollView>
     </View>
@@ -83,13 +92,18 @@ function nameOf(ui: OrgUi, open: OrgOpen): string {
   return area === null ? "" : areaName(ui.model, area, ui.workspace.name);
 }
 /** What a phone goes back to when nothing was opened before this. */
-const pageUnder = (ui: OrgUi): string => (!ui.deep ? ui.workspace.name : ui.view === "office" ? "Office" : "Chart");
+const pageUnder = (ui: OrgUi): string => (ui.listing ? ui.workspace.name : ui.view === "office" ? "Office" : "Chart");
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { width: layout.asideWidth, alignSelf: "stretch", borderLeftWidth: 1, borderLeftColor: colors.line, backgroundColor: colors.noteSheet },
     fill: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
     head: { flexDirection: "row", alignItems: "center", minHeight: 52, paddingLeft: space.x5, paddingRight: space.x3, paddingTop: space.x2 },
+    // A phone's page keeps to the edge its other pages do.
+    headTouch: { paddingLeft: space.x4, paddingRight: space.x2 },
     grow: { flex: 1 },
+    // A button stands at the top of a row unless told otherwise.
+    change: { alignSelf: "center" },
     body: { paddingHorizontal: space.x5, paddingTop: space.x1, paddingBottom: space.x8 },
+    bodyTouch: { paddingHorizontal: space.x4 },
   });

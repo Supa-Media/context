@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
@@ -21,13 +22,21 @@ import { PhoneShellForced, usePhoneShellState } from "../console/phoneShell/useP
 import type { ConsoleData } from "../console/types";
 import { harborPlaces, harborTree } from "./phoneShellNotes";
 import { FakeTex } from "./AgentMailFixture";
+import { OrgAppFixture } from "./OrgAppFixture";
+import { ProjectsFixture } from "./projects/ProjectsFixture";
+import { layout, space } from "../design/tokens";
+import { PhoneTopSearch } from "../console/phoneShell/phoneTop";
+import { PhoneWorkLead } from "../console/phoneShell/PhoneWorkTop";
 import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
 
 /**
  * The phone shell with made-up notes, mail and Tex (`?screen=phone-shell`), for comparing with the two mocks approved on
  * 2026-12-24. `at=mail` is its Mail tab over the made-up mail; anything else is the real `ConsoleFrame` on Notes, or on
- * the note `note` names. `talk=now` has a talk with Tex going on. `notes=8` is how many notes there are.
+ * the note `note` names (`note=projects` is the Projects page). `talk=now` has a talk with Tex going on. `notes=8` is how many notes there are.
  * `mail=none` is Mail with a bot there and no mail yet, `mail=slow` one still loading and `mail=failed` one that did not load.
+ * `at=org` is its Organization page over the made-up company, with `view`, `team`, `seat`, `area` as in
+ * `?screen=org-app` and `as` for its `at`; `at=projects` its Projects page over a made-up café's, with `open` naming a
+ * project to open.
  * `mail=again` is `none`, asked for again a second after it opened, with no answer to that.
  */
 const WORKSPACE = "harbor-crew";
@@ -53,7 +62,7 @@ export function PhoneShellFixture() {
   return (
     <ConvexProvider client={client}>
       <ConsoleGrantSessionContext.Provider value="made-up">
-        <PhoneShellForced.Provider value>{at === "mail" || at === "sections" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : <InNotes />}</PhoneShellForced.Provider>
+        <PhoneShellForced.Provider value>{at === "mail" || at === "sections" || at === "nobody" || at === "nobody-member" ? <InMail at={at} /> : at === "org" ? <InWork at="org"><OrgPart /></InWork> : at === "projects" ? <InWork at="projects"><ProjectsPart /></InWork> : <InNotes />}</PhoneShellForced.Provider>
       </ConsoleGrantSessionContext.Provider>
     </ConvexProvider>
   );
@@ -151,8 +160,55 @@ function InMail({ at }: { at: string }) {
       tools={{ tex: { workspaceId: "ada", endpoint: data.endpoint }, author: "@ada" }}
       you={{ onWorkspace: none, onSettings: none }}
       makes={{ note: { onPress: none } }}
+      work={{ at: null, projects: none, org: none }}
+      goHome={() => setOpen(false)}
+      onNewWorkspace={none}
     >
       <MailApp ports={ports} onBack={none} />
+    </PhoneShell>
+  );
+}
+
+function OrgPart() {
+  const { view, team, seat, area, as } = useLocalSearchParams<{ view?: string; team?: string; seat?: string; area?: string; as?: string }>();
+  return <OrgAppFixture at={as} address={{ view, team, seat, area }} />;
+}
+
+/** The Projects page of a workspace with an org chart, under the bar the console draws over it. */
+function ProjectsPart() {
+  const { open } = useLocalSearchParams<{ open?: string }>();
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ height: layout.phoneTopBar, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: space.x3, paddingRight: space.x4 }}>
+        <PhoneWorkLead />
+        <PhoneTopSearch onSearch={() => {}} />
+      </View>
+      <ProjectsFixture redesign leads {...(open === undefined ? {} : { open })} />
+    </View>
+  );
+}
+
+/** A page of the Work tab in the shell, so what floats over it is there to be seen. */
+function InWork({ at, children }: { at: "org" | "projects"; children: ReactNode }) {
+  const data = useHarbor(null);
+  const shell = usePhoneShellState({ phone: true, signedIn: true, page: "work" });
+  const [work] = useState(() => ({ at, projects: () => {}, org: () => {} }));
+  const none = () => {};
+  return (
+    <PhoneShell
+      shell={shell}
+      data={data}
+      page="work"
+      work={work}
+      goHome={none}
+      onNewWorkspace={none}
+      mail={{ open: false, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: none, openThread: none, closeMail: none, toggle: none }}
+      files={{ onSearch: none, switcherProps: { data, label: "Harbor crew", onOpenContext: none } }}
+      tools={{ tex: { workspaceId: "ada", endpoint: data.endpoint }, author: "@ada" }}
+      you={{ onWorkspace: none, onSettings: none }}
+      makes={{ note: { onPress: none } }}
+    >
+      {children}
     </PhoneShell>
   );
 }

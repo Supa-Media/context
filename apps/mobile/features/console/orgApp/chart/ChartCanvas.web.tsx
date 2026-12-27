@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { View } from "react-native";
 import { useColors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
 import { areaIn, metricIn, seatIn, type OrgModel } from "../model";
 import { useOrg } from "../orgUi";
+import { usePhoneFoot } from "../phone/usePhoneFoot";
 import { ChartCardView, type Hauled } from "./ChartCards";
 import { ChartKey } from "./ChartKey";
 import { ChartLines } from "./ChartLines";
@@ -11,7 +12,7 @@ import { ChartPeek } from "./ChartPeek.web";
 import { ChartTools } from "./ChartTools";
 import { canLift, dropOf } from "./drops";
 import type { ChartCard } from "./forest";
-import { PANEL } from "./sizes";
+import { PANEL, PHONE_TOOLS } from "./sizes";
 import { openOn, useStill } from "./still";
 import { usePaper } from "./usePaper.web";
 import { usePlan } from "./usePlan";
@@ -28,7 +29,7 @@ const DOUBLE_PX = 8;
 const PRESSES = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"] as const;
 
 /**
- * The chart on a computer: paper that is dragged, scrolled and zoomed, with the cards on it. Cards, areas and metrics are
+ * The chart in a browser, a computer's or a phone's: paper that is dragged, scrolled and zoomed, with the cards on it. Cards, areas and metrics are
  * carried from one place to another by whoever may edit; everything a drag does is in the menus too.
  */
 export function ChartCanvas() {
@@ -37,7 +38,8 @@ export function ChartCanvas() {
   const still = useStill(ui);
   const now = useRef(ui);
   now.current = ui;
-  const { box, wide, measure } = useRoom(ui.open !== null);
+  const phoneFoot = usePhoneFoot();
+  const { box, wide, measure } = useRoom(ui.open !== null && !ui.compact, ui.compact ? phoneFoot + PHONE_TOOLS : undefined);
   const made = usePlan(box);
   const plan = made?.plan ?? null;
   const held = useRef(false);
@@ -77,12 +79,12 @@ export function ChartCanvas() {
   useEffect(() => {
     const twice = () => {
       const { id, at } = pressed.current;
-      if (Date.now() - at < DOUBLE_MS && now.current.canEdit && seatIn(now.current.model, id)?.writable === true) now.current.setNaming(id);
+      if (Date.now() - at < DOUBLE_MS && now.current.canEdit && !now.current.compact && seatIn(now.current.model, id)?.writable === true) now.current.setNaming(id);
       pressed.current = { id: "", at: 0 };
     };
     const second = (e: globalThis.MouseEvent) => {
       const { x, y, at } = spot.current;
-      if (Date.now() - at >= DOUBLE_MS || Math.hypot(e.clientX - x, e.clientY - y) > DOUBLE_PX) return;
+      if (now.current.compact || Date.now() - at >= DOUBLE_MS || Math.hypot(e.clientX - x, e.clientY - y) > DOUBLE_PX) return;
       if (paper.current === null || paper.current.contains(e.target as Node)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -104,6 +106,8 @@ export function ChartCanvas() {
     [paper, measure],
   );
 
+  // Clear of a phone's bar of tabs, which floats over the paper.
+  const up = ui.compact ? { bottom: phoneFoot } : null;
   const menu = (e: MouseEvent) => {
     const at = (e.target as Element).closest<HTMLElement>("[data-metric], [data-area], [data-seat]");
     if (at === null || !ui.canEdit) return;
@@ -149,12 +153,12 @@ export function ChartCanvas() {
         )}
       </div>
       {ui.show.areas ? (
-        <div data-still="tools" style={{ ...corner, left: space.x4, background: colors.noteSheet, borderRadius: radii.xs }}>
-          <ChartKey meanings={wide >= KEY_NEEDS} />
+        <div data-still="tools" style={{ ...corner, ...up, left: space.x4, background: ui.compact ? colors.ground : colors.noteSheet, borderRadius: radii.xs }}>
+          <ChartKey meanings={ui.compact || wide >= KEY_NEEDS} touch={ui.compact} />
         </div>
       ) : null}
-      <div data-still="tools" style={{ ...corner, right: space.x4 }}>
-        <View><ChartTools zoom={zoom} fit={fit} /></View>
+      <div data-still="tools" style={{ ...corner, ...up, right: space.x4 }}>
+        <View><ChartTools zoom={zoom} fit={fit} touch={ui.compact} /></View>
       </div>
       <ChartPeek world={world} off={carrying} />
     </div>
@@ -174,8 +178,9 @@ function concerns(hauled: Hauled | null, card: ChartCard, model: OrgModel): Haul
  * The room the chart has, and the room it would have with no panel open. The chart is laid out for the second, so opening
  * the panel covers part of it and moves nothing.
  */
-function useRoom(open: boolean): { box: Size | null; wide: number; measure: (node: HTMLElement | null) => void } {
-  const [box, setBox] = useState<Size | null>(null);
+function useRoom(open: boolean, foot: number | undefined): { box: Size | null; wide: number; measure: (node: HTMLElement | null) => void } {
+  const [size, setBox] = useState<Size | null>(null);
+  const box = useMemo(() => (size === null || foot === undefined ? size : { ...size, foot }), [size, foot]);
   const [wide, setWide] = useState(0);
   const isOpen = useRef(open);
   isOpen.current = open;

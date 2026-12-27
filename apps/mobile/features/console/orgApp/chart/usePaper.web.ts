@@ -5,7 +5,7 @@ import { motion } from "../../../design/tokens";
 import { areaIn, metricIn } from "../model";
 import { useOrg, type OrgOpen, type OrgUi } from "../orgUi";
 import type { Placed, Plan } from "./plan";
-import { fillRoom, fits, fitView, keepInSight, showRect, SMALLEST_FIT, zoomView, type Size, type View } from "./view";
+import { fillRoom, fits, fitView, keepInSight, openView, showRect, SMALLEST_FIT, wholeView, zoomView, type Size, type View } from "./view";
 
 /** The side panel is in by then, and a second press of a double press has landed. */
 const SETTLES_MS = 240;
@@ -49,7 +49,9 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
 
   const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(resting.current), []);
-  const box = () => ({ width: paper.current?.clientWidth ?? 0, height: paper.current?.clientHeight ?? 0 });
+  const foot = useRef(room?.foot);
+  foot.current = room?.foot;
+  const box = (): Size => ({ width: paper.current?.clientWidth ?? 0, height: paper.current?.clientHeight ?? 0, foot: foot.current });
   const place = useCallback((to: View, glide: boolean) => {
     if (world.current === null) return;
     at.current = to;
@@ -60,6 +62,9 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
     resting.current = setTimeout(() => world.current?.style.removeProperty("will-change"), RESTS_MS);
     world.current.style.transform = `translate(${to.x}px, ${to.y}px) scale(${to.k})`;
   }, []);
+
+  /** Where the paper lies until somebody moves it. */
+  const begin = (plan: Plan, size: Size) => (now.current.ui.compact ? openView(plan, plan.nodes.find((node) => node.key === `seat:${now.current.ui.team?.id}`), size) : fitView(plan, size));
 
   /** Brings `wanted` into sight; where it is folded in with the others, that opens and this runs again. */
   const show = useCallback(() => {
@@ -84,10 +89,10 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
     if (plan === null) return;
     const [was, size, team] = [last.current, box(), ui.team?.id ?? null];
     const doing = [ui.folded, ui.rest, ui.show, ui.pills, ui.edits, room];
-    last.current = { plan, team, ...size, doing };
+    last.current = { plan, team, width: size.width, height: size.height, doing };
     if (was === null || was.team !== team) {
       moved.current = false;
-      place(fitView(plan, room ?? size), false);
+      place(begin(plan, room ?? size), false);
       if (!reduced) rise(world.current);
       if (was === null && ui.open !== null) wanted.current = homeOf(ui, ui.open);
       return show();
@@ -95,7 +100,7 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
     if (sameShape(was.plan, plan) && was.height === size.height) return;
     // Nobody here did anything: a font, a name or a number came, or a note changed. The chart is right at once, and still.
     if (doing.every((each, i) => each === was.doing[i])) {
-      place(moved.current || ui.open !== null || held.current ? keepInSight(at.current, plan, size) : fitView(plan, room ?? size), false);
+      place(moved.current || ui.open !== null || held.current ? keepInSight(at.current, plan, size) : begin(plan, room ?? size), false);
       return show();
     }
     const [from, to] = [was.plan, plan].map((each) => each.nodes.find((node) => node.key === justPressed()));
@@ -106,7 +111,7 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
       place(fillRoom({ k, x: x + (from.x - to.x) * k, y: y + (from.y - to.y) * k }, plan, size), true);
     }
     // With the panel open, or something in hand, the chart stays under the eye.
-    else if (!moved.current && (ui.open === null || opened.current) && !held.current) place(fitView(plan, room ?? size), true);
+    else if (!moved.current && (ui.open === null || opened.current) && !held.current) place(begin(plan, room ?? size), true);
     else place(keepInSight(at.current, plan, size), true);
     opened.current = false;
     if (!reduced) slide(world.current, was.plan.nodes, plan.nodes);
@@ -145,18 +150,18 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
   const zoom = (by: number) => {
     if (plan === null) return;
     moved.current = true;
-    const { width, height } = box();
-    place(keepInSight(zoomView(at.current, by, width / 2, height / 2), plan, { width, height }), true);
+    const size = box();
+    place(keepInSight(zoomView(at.current, by, size.width / 2, (size.height - (ui.compact ? (size.foot ?? 0) : 0)) / 2), plan, size), true);
   };
   const fit = () => {
     if (plan === null) return;
     moved.current = false;
-    place(fitView(plan, box(), SMALLEST_FIT), true);
+    place(ui.compact ? wholeView(plan, box()) : fitView(plan, box(), SMALLEST_FIT), true);
   };
   /** Whatever was carried has been put down: the paper goes back to fitting, if it was. */
   const settle = useCallback(() => {
     const { ui, plan } = now.current;
-    if (plan !== null && !moved.current && ui.open === null) place(fitView(plan, box()), true);
+    if (plan !== null && !moved.current && ui.open === null) place(begin(plan, box()), true);
   }, [place]);
   /** The browser scrolls a focused card into view by moving what is inside the paper; the paper moves instead. */
   const onFocus = ({ target }: { target: EventTarget }) => {

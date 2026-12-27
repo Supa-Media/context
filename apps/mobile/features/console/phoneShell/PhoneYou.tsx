@@ -15,7 +15,7 @@ import { barRoomFor } from "./barRoom";
 import { HeadFade } from "./PageFades";
 import { PhoneRow, PhoneSection, PhoneTitle } from "./PhoneRow";
 
-/** You: whose phone this is, the workspaces to move between, Settings, and a way to say something is wrong. */
+/** Profile: whose phone this is, the workspaces to move between, Settings, and a way to say something is wrong. */
 export function PhoneYou({
   data,
   shared,
@@ -42,7 +42,7 @@ export function PhoneYou({
         contentContainerStyle={{ paddingTop: insets.top + layout.phoneTopBar, paddingBottom: barRoomFor(insets.bottom) }}
         testID="phone-you"
       >
-        <PhoneTitle>You</PhoneTitle>
+        <PhoneTitle>Profile</PhoneTitle>
         <View style={styles.me}>
           <PersonFace name={data.viewer.name} size={layout.phoneFace} />
           <Text style={styles.name} numberOfLines={1}>

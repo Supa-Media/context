@@ -1,9 +1,10 @@
 /**
  * The list on the left: how much each card shows, whose team is drawn, and what needs a look; or, once searched, whatever
- * has that name. On a phone it is the first screen, and what is picked in it opens the chart or the office.
+ * has that name. On a phone it is a page over the chart, opened by the team's name, and a team picked in it goes back.
  */
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View, type TextInput } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../../design/components/Button";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Icon } from "../../design/components/Icon";
@@ -12,9 +13,10 @@ import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { fonts, layout, leading, pointerType, space, touchType, tracking } from "../../design/tokens";
 import { useEscape } from "../agentMail/data/useEscape";
+import { PhoneBack } from "./phone/PhoneBack";
 import { Still, useStillOrg } from "./chart/still";
 import { ShowOnChart } from "./side/ShowOnChart";
-import { NeedsALook, OpenWhole, SearchResults, Teams } from "./side/SideSections";
+import { NeedsALook, SearchResults, Teams } from "./side/SideSections";
 
 /** In a window this wide or less the list gives some of its width to the chart. */
 const NARROW = 1160;
@@ -29,6 +31,7 @@ function List() {
   const field = useRef<TextInput>(null);
   const opener = useRef<View>(null);
   const phone = ui.compact;
+  const { bottom } = useSafeAreaInsets();
   const narrow = useWindowDimensions().width <= NARROW;
   const close = () => {
     setQuery(null);
@@ -38,6 +41,7 @@ function List() {
   useEscape(() => (query === null ? false : (close(), true)));
   return (
     <View style={phone ? styles.page : [styles.side, narrow && styles.slim]} role="complementary" aria-label="Organization" testID="org-side">
+      {phone ? <PhoneBack onPress={() => ui.setListing(false)} /> : null}
       <View style={[styles.head, phone && styles.headTouch]}>
         {query === null ? (
           <>
@@ -69,12 +73,11 @@ function List() {
           </>
         )}
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.body, phone && { paddingBottom: space.x6 + bottom }]} keyboardShouldPersistTaps="handled">
         {query !== null ? (
           <SearchResults query={query} />
         ) : (
           <>
-            {phone ? <OpenWhole /> : null}
             {ui.view === "office" ? null : <ShowOnChart />}
             <Teams />
             <NeedsALook />

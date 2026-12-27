@@ -24,7 +24,7 @@ import type { PickedFile } from "./appChatFiles";
 import { chatTimeline } from "./approvalTimeline";
 import { TexApprovalCard } from "./TexApprovalCard";
 import type { SeenBody } from "./appChatSeen";
-import { useChatOnPage, useTalk, type Talk } from "./chatPage";
+import { useChatOnPage } from "./chatPage";
 import { TexSays } from "./TexSays";
 
 /** How long a row stays lit after the log jumps to it. */
@@ -91,10 +91,6 @@ export interface ChatPlace {
   placeholder?: string;
   /** What stands in the middle while nothing has been said, in place of "Say hi to Tex". */
   empty?: ReactNode;
-  /** Only this part of the chat is drawn; all of it when absent. */
-  talk?: Talk;
-  /** Room over the first line, for keys that float there. */
-  headRoom?: number;
 }
 
 /** The tab's face: a header with Tex, the log, the line while Tex works, the approval, the box. */
@@ -107,8 +103,6 @@ export function TexChatView({
   aboveBox,
   placeholder,
   empty,
-  talk,
-  headRoom = 0,
 }: {
   view: AppChatView;
   approvals?: ApprovalsView;
@@ -143,22 +137,15 @@ export function TexChatView({
   const ys = useRef(new Map<string, number>());
   // The rows the first load showed. A Tex text that arrives after it types in; these never do.
   const firstLoad = useRef<Set<string> | null>(null);
-  const drawnPart = useRef("");
 
-  const shown = useTalk({ lines: view.lines, approvals, talk, listed: view.phase === "listed", busy: view.busy, active });
-  const { lines } = shown;
-  const timeline = chatTimeline(lines, shown.approvals);
+  const { lines } = view;
+  const timeline = chatTimeline(lines, approvals);
   rows.current = timeline.length;
-  // Showing what was said before draws old rows anew; they are no arrivals either.
-  const part = talk === undefined ? "" : `${talk.begun} ${talk.whole}`;
-  if ((firstLoad.current === null || drawnPart.current !== part) && view.phase === "listed") {
-    drawnPart.current = part;
-    firstLoad.current = new Set(view.lines.flatMap((line) => (isPending(line) ? [] : [line.id])));
+  if (firstLoad.current === null && view.phase === "listed") {
+    firstLoad.current = new Set(lines.flatMap((line) => (isPending(line) ? [] : [line.id])));
   }
   // "Yesterday" / "Today" above the first line of each day.
   const days = dayLabels(lines, new Date());
-  // One talk, all of it today, needs no day over it.
-  if (talk?.whole === false && days.size === 1 && [...days.values()][0] === "Today") days.clear();
   // The approval Tex is waiting on, if any: its buttons show under that row only.
   const askId = openAskRow(lines)?.id ?? null;
   // Rows from one person share a time under the last of them, read off the lines alone.
@@ -225,7 +212,7 @@ export function TexChatView({
       <ScrollView
         ref={log}
         style={styles.log}
-        contentContainerStyle={[styles.logBody, page && [styles.logPage, { paddingTop: space.x3 + headRoom }]]}
+        contentContainerStyle={[styles.logBody, page && styles.logPage]}
         onScroll={(event) => {
           const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
           stuck.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < STICK_PX;
@@ -276,8 +263,8 @@ export function TexChatView({
           const key = isPending(line) ? line.localId : line.id;
           // A person's own text with a delivery state says its time in that line, so the group's time is not said twice.
           const ownState = !isPending(line) && line.who === "me" && line.state !== undefined;
-          // On the phone's page the talk going on now says no times; they are over what was said before.
-          const timeLabel = ownState || (page && talk?.whole !== true) ? null : timeLabels.get(line) ?? null;
+          // On the phone's page a talk says no times.
+          const timeLabel = ownState || page ? null : timeLabels.get(line) ?? null;
           const reveal = !isPending(line) && line.who === "tex" && isNewArrival(firstLoad.current, line.id);
           const day = days.get(line);
           const spoke = lines[lines.indexOf(line) - 1];

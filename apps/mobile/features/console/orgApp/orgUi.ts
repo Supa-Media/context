@@ -87,8 +87,8 @@ export function useOrgUi(input: OrgUiInput) {
   const [menu, setMenu] = useState<{ subject: OrgSubject; anchor?: Anchor } | null>(null);
   const [asking, setAsking] = useState<{ what: "seat" | "area"; parent: string | null; seat?: string } | null>(null);
   const [toasts, setToasts] = useState<readonly ToastSpec[]>([]);
-  /** The page a phone shows: the list, or the chart or office picked from it. */
-  const [deep, setDeep] = useState(address.view !== "chart" || address.team !== null || address.seat !== null || address.area !== null);
+  /** On a phone, the list is a page of its own over the chart or the office. */
+  const [listing, setListing] = useState(false);
   /** The position the chart should bring into sight, and a count so asking twice does it twice. */
   const [sight, setSight] = useState<{ id: string; n: number } | null>(null);
   const made = useRef(0);
@@ -188,13 +188,13 @@ export function useOrgUi(input: OrgUiInput) {
     setView: (view: OrgAddress["view"]) => {
       setTrail([]);
       setDetail(null);
-      setDeep(true);
+      setListing(false);
       go({ ...address, view, seat: null, area: null }, "push");
     },
     setTeam: (id: string | null) => {
       setTrail([]);
       setDetail(null);
-      setDeep(true);
+      setListing(false);
       if (id !== null) setFolded((was) => new Set([...was].filter((each) => each !== id)));
       go({ ...address, team: id === top?.id ? null : id, seat: null, area: null }, "push");
     },
@@ -213,8 +213,8 @@ export function useOrgUi(input: OrgUiInput) {
     close,
     sight,
     reveal,
-    deep,
-    setDeep,
+    listing,
+    setListing,
     edits,
     setEdits,
     edit,

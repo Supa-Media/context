@@ -8,6 +8,7 @@ import { space } from "../../../design/tokens";
 import { AreaPill } from "../AreaPill";
 import { areaName, areasRunBy, loads, usualLoad } from "../model";
 import { useOrg } from "../orgUi";
+import { usePhoneFoot } from "../phone/usePhoneFoot";
 import { readingLabel } from "../readingWords";
 import { DESK_MIDDLE, OfficeDesk } from "./OfficeDesk";
 import { Plant, RoomHead, Walls } from "./OfficeFloor";
@@ -45,6 +46,9 @@ export function OrgOffice() {
   const tall = useRef({ width: 0, height: 0 });
   if (page !== null && (!replay.on || tall.current.width !== page.width)) tall.current = page;
   const height = tall.current.height;
+  // A phone's bar of tabs floats over the end of the page: the last row, or the bar that says Live, ends above it.
+  const phoneFoot = usePhoneFoot();
+  const foot = compact ? phoneFoot : 0;
   const edge = compact ? PHONE_EDGE : EDGE;
   // Who sits where is held from when Replay was pressed, whatever the live office does meanwhile.
   const held = useRef(ui.load);
@@ -103,7 +107,7 @@ export function OrgOffice() {
         testID="org-office"
       >
         {plan === null || page === null ? null : (
-          <View style={{ width: plan.width, height: plan.height, marginTop: top, marginBottom: edge, marginLeft: (page.width - plan.width) / 2 }}>
+          <View style={{ width: plan.width, height: plan.height, marginTop: top, marginBottom: edge + (replay.can ? 0 : foot), marginLeft: (page.width - plan.width) / 2 }}>
             {plan.rooms.map((room, i) => (
               <View key={room.key} role="group" aria-label={`${room.name}${room.waiting > 0 ? `, ${room.waiting} waiting` : ""}`} style={[styles.at, { left: room.x, top: room.y }]}>
                 <RoomHead room={room} past={past} phone={compact} first={i === 0} onTeam={ui.setTeam} />
@@ -147,7 +151,7 @@ export function OrgOffice() {
           </View>
         )}
       </ScrollView>
-      {replay.can ? <OfficeReplay replay={replay} phone={compact} wide={page?.width ?? 0} flying={flying} /> : null}
+      {replay.can ? <OfficeReplay replay={replay} phone={compact} foot={foot} wide={page?.width ?? 0} flying={flying} /> : null}
     </View>
   );
 }

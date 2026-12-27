@@ -14,7 +14,7 @@ import { canLift, dropOf } from "../features/console/orgApp/chart/drops";
 import { forestOf, type Branch, type ChartCard } from "../features/console/orgApp/chart/forest";
 import { planChart, type Placed, type Plan } from "../features/console/orgApp/chart/plan";
 import { EDGE, LEAST, SUB } from "../features/console/orgApp/chart/sizes";
-import { fitView, keepInSight, showRect, zoomView } from "../features/console/orgApp/chart/view";
+import { fitView, keepInSight, openView, showRect, wholeView, zoomView } from "../features/console/orgApp/chart/view";
 import { COMPANY, companyReading } from "../features/e2e/orgAppCompany";
 
 const NONE: ReadonlySet<string> = new Set();
@@ -181,6 +181,35 @@ describe("the view", () => {
     const lost = keepInSight({ x: 9000, y: -9000, k: 1 }, plan, box);
     expect(lost.x).toBeLessThan(box.width);
     expect(lost.y + plan.h).toBeGreaterThan(0);
+  });
+  describe("on a phone", () => {
+    const phone = { width: 390, height: 740, foot: 168 };
+    const top = { x: 900, y: 0, w: 199, h: 72 };
+    test("begins on the top position, in the middle, large enough to read", () => {
+      const view = openView({ w: 2000, h: 900 }, top, phone);
+      expect(view.k).toBeGreaterThan(LEAST);
+      expect(view.x + (top.x + top.w / 2) * view.k).toBeCloseTo(phone.width / 2);
+      expect(view.y).toBeGreaterThan(0);
+      expect(view.y + top.h * view.k).toBeLessThan(phone.height / 3);
+    });
+    test("begins on all of a team small enough to read whole", () => {
+      const small = { w: 420, h: 300 };
+      const view = openView(small, { x: 110, y: 0, w: 199, h: 72 }, phone);
+      expect(view.x).toBeGreaterThan(0);
+      expect(view.x + small.w * view.k).toBeLessThan(phone.width);
+    });
+    test("Fit it all shows all of it, over the key and the bar, as far out as a pinch goes", () => {
+      const view = wholeView({ w: 1500, h: 900 }, phone);
+      expect(view.x).toBeGreaterThan(0);
+      expect(view.x + 1500 * view.k).toBeLessThan(phone.width);
+      expect(view.y + 900 * view.k).toBeLessThan(phone.height - phone.foot);
+      expect(wholeView({ w: 9000, h: 900 }, phone).k).toBe(0.2);
+    });
+    test("can't be pushed under the bar, and a card brought into sight stands over it", () => {
+      expect(keepInSight({ x: 0, y: 9000, k: 1 }, plan, phone).y).toBeLessThan(phone.height - phone.foot);
+      const to = showRect({ x: 0, y: 0, k: 1 }, { x: 40, y: 800, w: 199, h: 72 }, phone);
+      expect(to.y + 872).toBeLessThanOrEqual(phone.height - phone.foot);
+    });
   });
 });
 

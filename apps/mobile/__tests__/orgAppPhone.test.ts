@@ -1,0 +1,105 @@
+/**
+ * @jest-environment jsdom
+ *
+ * The Organization page on a phone: the chart stays under whatever is opened over it, the list is a page behind the
+ * team's name, and the shell is told what the New key makes and what Back leaves.
+ *
+ * SABOTAGE: drop `usePhoneWorkPage` in `OrgPhone.tsx` and the tests of the New key and Back fail; draw the panel in the
+ * chart's place and the first fails.
+ */
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { act, createElement, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { OrgAppView } from "../features/console/orgApp/OrgApp";
+import { forgetOrgDrafts, setOrgDraft } from "../features/console/orgApp/draft";
+import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
+import { PhoneShellProvider, type PhoneShellApi, type WorkPage } from "../features/console/phoneShell/PhoneShellContext";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+jest.mock("../features/console/orgApp/chart/ChartCanvas", () => jest.requireActual("../features/console/orgApp/chart/ChartCanvas.web") as object);
+jest.mock("../features/console/phoneShell/PushedPage", () => jest.requireActual("../features/console/phoneShell/PushedPage.web") as object);
+
+let host: HTMLElement;
+let root: Root;
+let work: WorkPage | null = null;
+let busy = false;
+const toProjects = jest.fn();
+const shell = { setWorkPage: (page: WorkPage | null) => void (work = page), search: jest.fn(), work: { at: "org", projects: toProjects, org: () => {} } } as unknown as PhoneShellApi;
+
+function Page({ canEdit }: { canEdit: boolean }) {
+  const [address, go] = useState<OrgAddress>(ORG_HOME);
+  return createElement(OrgAppView, {
+    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects: COMPANY_PROJECTS, reading: companyReading, metricNames: [], workspace: { id: "ws-phone", name: "Lumio" }, me: null,
+    address, go, canEdit, compact: true, now: COMPANY_NOW, reload: async () => undefined,
+    publishing: { busy, left: null, said: null, publish: async () => true, drop: async () => undefined },
+  });
+}
+const draw = (canEdit = true) =>
+  act(async () => root.render(createElement(SafeAreaInsetsContext.Provider, { value: { top: 47, bottom: 34, left: 0, right: 0 } }, createElement(PhoneShellProvider, { value: shell }, createElement(Page, { canEdit })))));
+const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const press = (id: string) => act(async () => find(id)!.click());
+
+beforeEach(() => {
+  forgetOrgDrafts();
+  busy = false;
+  toProjects.mockClear();
+  for (const [key, value] of [["clientWidth", 390], ["clientHeight", 600]] as const) Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  for (const key of ["clientWidth", "clientHeight"]) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key];
+});
+
+test("a position opens over the chart, which stays, and Back leaves it", async () => {
+  await draw();
+  await press("org-seat-pos-3");
+  expect(find("org-panel")).not.toBeNull();
+  expect(find("org-chart")).not.toBeNull();
+  await act(async () => work!.back!());
+  expect(work!.back).toBeNull();
+});
+
+test("the team's name opens the list, and a team picked there is the one drawn", async () => {
+  await draw();
+  expect(find("org-side")).toBeNull();
+  expect(find("org-teams")!.textContent).toContain("Everyone");
+  await press("org-teams");
+  expect(find("org-team-pos-13")).not.toBeNull();
+  expect(work!.back).not.toBeNull();
+  await press("org-team-pos-13");
+  expect(work!.back).toBeNull();
+  expect(find("org-teams")!.textContent).toContain("Growth lead’s team");
+});
+
+test("the New key makes a position or an area, and nothing for somebody who can only look", async () => {
+  await draw();
+  expect(Object.keys(work!.news)).toEqual(["position", "area"]);
+  await act(async () => work!.news.position!());
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await draw(false);
+  expect(work!.news).toEqual({});
+});
+
+test("Projects is one press away, and the office another", async () => {
+  await draw();
+  await act(async () => find("phone-work")!.querySelectorAll<HTMLElement>('[role="tab"], [role="radio"], button')[0]!.click());
+  expect(toProjects).toHaveBeenCalled();
+  await press("org-app-view-office");
+  expect(find("org-office")).not.toBeNull();
+});
+
+test("while changes wait, Undo and Publish stand where Chart and Office did", async () => {
+  await draw();
+  expect(find("org-publish")).toBeNull();
+  await act(async () => setOrgDraft("ws-phone", () => ({ edits: [{ kind: "seat.set", id: "pos-6", title: "Platform lead" }] })));
+  expect(find("org-publish")).not.toBeNull();
+  expect(find("org-undo")).not.toBeNull();
+  expect(find("org-app-view")).toBeNull();
+});
