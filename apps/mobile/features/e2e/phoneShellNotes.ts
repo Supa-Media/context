@@ -31,7 +31,7 @@ Sam leads the beam work on the weekend of January 10. Everyone else paints. If t
 
 \`\`\`comments
 lin4 "rot in four of the nine cradle beams"
-- 2026-12-24T16:48:00Z @lin: Is the fifth beam safe for another year, or should we do it now while the crane is here?
+- 2026-12-24T16:48:00Z @lin: @ada Is the fifth beam safe for another year, or should we do it now while the crane is here?
 
 sam7 "about $400 of room"
 - 2026-12-23T16:48:00Z @sam: Keep $150 of this for fixings. We always forget them.

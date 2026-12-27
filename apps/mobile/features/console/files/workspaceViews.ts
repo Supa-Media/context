@@ -32,3 +32,5 @@ export { MeetingsTab } from "../aside/MeetingsTab";
 export { liveSender } from "../agentMail/live/mailSender";
 // The drawer beside a note, which opens on nothing else (`../phoneShell/PhoneToolsEntry.tsx`).
 export { PhoneTools } from "../phoneShell/PhoneTools";
+// The older Mail page, for a person without the Agent Mail app (`../mailPage/MailPageEntry.tsx`).
+export { MailPage } from "../mailPage/MailPage";

@@ -34,6 +34,9 @@ import { ThreadLog } from "./ThreadLog";
 import { WhyBox } from "./WhyBox";
 import { DROP_AREA } from "./useTakesFiles";
 
+/** Letters of a hint that fit a phone's box. */
+const HINT_FITS = 24;
+
 export function ThreadPane({
   held,
   parties,
@@ -139,6 +142,8 @@ export function ThreadPane({
   const asked = !grouped ? null : askedBy(draft, parties, { first: repliesTo(thread, held?.rows ?? [], me, parties), one: true });
   const to = asked === null ? box : asked[0] === undefined ? null : shownName(parties.find((each) => each.id === asked[0])!);
   const placeholder = closed ? "Reply to reopen" : to === null ? "Write an update" : answered ? `Ask ${to} again` : thread?.waiting_on === me ? `Answer ${to}` : `Reply to ${to}`;
+  /** A phone's box has room for about this much before the hint is cut; the button under it and the head say who. */
+  const hint = !look.compact || placeholder.length <= HINT_FITS ? placeholder : answered ? "Ask again" : thread?.waiting_on === me ? "Answer" : "Reply";
   /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
   const [added, setAdded] = useState(0);
   const latest = useRef(draft);
@@ -204,7 +209,7 @@ export function ThreadPane({
           ) : (
             <>
               {asked === null || thread === null ? null : <AskTo parties={parties} asked={asked} several={false} tagged={taggedIn(draft.words, parties)} onAsk={(next) => onDraft({ ...draft, to: next })} />}
-              <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={(sent) => onSend(sent, thread === null ? null : asked)} />
+              <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={hint} label={placeholder} note={note} onSend={(sent) => onSend(sent, thread === null ? null : asked)} />
             </>
           )}
         </WriteBox>

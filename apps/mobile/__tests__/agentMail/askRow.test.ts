@@ -100,6 +100,27 @@ describe("with a pointer", () => {
     expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "reply", answer: "cant", text: "Tansy opens it" });
     expect(told).toEqual([true]);
   });
+  test("an answer in a comment, which has no topic here, is accepted from its row", async () => {
+    const mail = fakeMail();
+    const [asks, closed]: [typeof mail.api.asks, [string[], string, boolean | undefined][]] = [mail.api.asks, []];
+    let gone = false;
+    mail.api.asks = async (...args) => {
+      const page = await asks(...args);
+      return { ...page, you: page.you.flatMap((each) => (`agent-mail-ask-${each.ask}` !== ASK ? [each] : gone ? [] : [{ ...each, thread: null, chat: null, source: "comment", from: ME, answer: "done" as const }])) };
+    };
+    mail.api.closeAsks = async (ids, reason, cant) => {
+      closed.push([[...ids], reason, cant]);
+      gone = closed.length > 1;
+      return { ok: true, results: ids.map((ask) => ({ ask, outcome: gone ? "closed" : "refused", ref: null, told: false, problem: gone ? null : "the page could not be read" })) };
+    };
+    await show(true, mail);
+    expect(find(`${ASK}-close`)!.textContent).toBe("Accept");
+    await press(`${ASK}-close`);
+    expect(document.body.textContent).toContain("isn’t accepted: the page could not be read");
+    await press(`${ASK}-close`);
+    expect(closed[1]).toEqual([[ASK.slice("agent-mail-ask-".length)], "Accepted", false]);
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
+  });
   test("an ask says what the assistant made of it, and one that waits on somebody else says nothing of theirs", async () => {
     await show(true);
     const row = (looked: (each: FakeThread) => boolean) => find(`agent-mail-ask-ob-${FAKE_THREADS.find(looked)!.thread}`)!;
