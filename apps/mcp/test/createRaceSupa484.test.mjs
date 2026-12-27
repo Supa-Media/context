@@ -5,13 +5,18 @@
  * while its save said "Saved". Creating a note never writes over another note:
  * the second create is refused with NoteNameTaken (an absent-only create gives
  * up, `null`), and the app keeps the words and saves them under the next name.
+ * An unconditional write to a held name overwrites its note.
  *
  * Two routes to the same name are covered: the control plane's row (the name is
  * taken there), and the workspace object's row, which the control plane hears
  * about only by a write-behind mirror (the name looks free there).
  *
- * Sabotage: restore the overwrite in `keyedCreate` (keyedPut to the taken note)
- * and the unconditional cases fail.
+ * Product rule (Steve Jobs, SUPA-484): a write carrying a new note's words is
+ * absent-only, and the app's create is. An unconditional write is an update: it
+ * overwrites the note holding the name, never refused, and leaves one row.
+ *
+ * Sabotage: refuse the unconditional write in `keyedCreate` (NoteNameTaken where
+ * it used to keyedPut to the holder) and the unconditional cases fail.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -98,7 +103,7 @@ function workspaceObject(store) {
       if (written === null) return null;
       const taken = rows.has(path);
       if (!taken) rows.set(path, { key, noteId, etag: written.etag });
-      return { served: true, etag: written.etag, size: text.length, adopted: !taken, ...(taken ? { reason: "taken" } : {}) };
+      return { served: true, etag: written.etag, size: text.length, adopted: !taken, ...(taken ? { reason: "taken", holder: rows.get(path) } : {}) };
     },
   };
 }
@@ -116,16 +121,15 @@ function assertOneWindowKept(store, results) {
   for (const marker of [`${loser}1`, `${loser}2`]) assert.equal(stored.filter((body) => body.includes(marker)).length, 0, `refused marker ${marker} is not stored`);
 }
 
-test("two unconditional creates of one name: one ok, the other refused as NoteNameTaken, and no note is written over", async () => {
+test("two unconditional writes to one new name: both answer ok, one row, the note holds one of the two writes (update rule)", async () => {
   const store = bucket();
   const cp = controlPlane();
   const layered = withIdLayout(store, cp.hooks);
   const results = await Promise.allSettled([layered.put(PATH, WINDOW_A, {}), layered.put(PATH, WINDOW_B, {})]);
-  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1, "exactly one create answers ok");
-  const refused = results.find((result) => result.status === "rejected");
-  assert.ok(refused?.reason instanceof NoteNameTaken, "the other create is refused as a taken name");
-  assert.equal(store.objects.size, 1, "the refused create's bytes are removed");
-  assertOneWindowKept(store, results);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 2, "both unconditional writes answer ok");
+  assert.equal(store.objects.size, 1, "one note holds the name: the second write is an update of the first");
+  const stored = [...store.objects.values()][0].body;
+  assert.ok(stored === WINDOW_A || stored === WINDOW_B, "the note holds one whole write");
   assert.ok(cp.rows.get(PATH)?.key, "the name has one live row");
 });
 
@@ -140,16 +144,15 @@ test("two absent-only creates of one name: one ok, the other gives up with null 
   assertOneWindowKept(store, values.map((value) => ({ status: value === null || value instanceof Error ? "rejected" : "fulfilled" })));
 });
 
-test("two creates of one name, the second deferred by the workspace object: one ok, one refused, one row for the name", async () => {
+test("two unconditional writes to one new name, the second deferred by the workspace object: one row, both ok (update rule)", async () => {
   const store = bucket();
   const object = workspaceObject(store);
   const cp = controlPlane();
   store.createInObject = (args) => object.createInObject(args);
   const layered = withIdLayout(store, cp.hooks);
   const results = await Promise.allSettled([layered.put(PATH, WINDOW_A, { tier: "team" }), layered.put(PATH, WINDOW_B, { tier: "team" })]);
-  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1, "exactly one create answers ok");
-  assert.ok(results.find((result) => result.status === "rejected")?.reason instanceof NoteNameTaken, "the other create is refused as a taken name");
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 2, "both unconditional writes answer ok");
   assert.equal(object.rows.size, 1, "the object holds one row for the name");
   assert.equal(cp.rows.has(PATH), false, "the control plane did not adopt a second row for the name");
-  assertOneWindowKept(store, results);
+  assert.equal(store.objects.size, 1, "the refused create's bytes are removed; one note");
 });
