@@ -22,7 +22,7 @@ export function consoleTopTrailing({
   phone,
   onOpenActions,
   actionsRef,
-  showMeetings,
+  goToMeeting,
   data,
   insideContext,
   current,
@@ -39,7 +39,7 @@ export function consoleTopTrailing({
   onOpenActions: (() => void) | undefined;
   /** The ••• button's own view, so the sheet opens from its rect (`NoteActionsSheet`). */
   actionsRef?: RefObject<View | null>;
-  showMeetings: () => void;
+  goToMeeting: () => void;
   data: ConsoleData;
   insideContext: boolean;
   current: ConsoleContext | null;
@@ -136,13 +136,8 @@ export function consoleTopTrailing({
           the light/dark switch went to the bottom bar ("find another place
           for this"), beside the save cloud. See `Status`.
         */}
-        {/*
-          A meeting that is running while the panel it lives in is folded
-          away. It draws nothing when the panel is open — the card is
-          right there — and nothing when nothing is recording, which is
-          almost always. See `ConsoleLiveMeeting`.
-        */}
-        <ConsoleLiveMeeting onOpen={showMeetings} />
+        {/* A meeting that is recording, on every page but its own. Nothing the rest of the time. */}
+        <ConsoleLiveMeeting onOpen={goToMeeting} />
         {/*
           Whether the last keystroke is in the bucket moved to the end of the
           bottom bar (Dev2, 2026-11-19: "put on the bottom"); see `Status`.

@@ -42,10 +42,14 @@ export function useExtras(
   canOpenNotes: boolean,
   /** What a screen reader calls the text box. */
   name: string,
+  meetingLength: string | null,
 ): void {
   useEffect(() => {
     bridge.setNoteName(name);
   }, [bridge, name]);
+  useEffect(() => {
+    bridge.setMeetingLength(meetingLength);
+  }, [bridge, meetingLength]);
   useEffect(() => {
     bridge.setCommenter(commenter ?? null, commentModerator);
   }, [bridge, commenter, commentModerator]);

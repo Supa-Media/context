@@ -177,8 +177,8 @@ test("holding a link opens its menu, and a tap on the page puts it away", async 
   await expect(menu).toHaveCount(0);
 });
 
-test("back retraces the way in: the note's folder, then Notes", async ({ page }) => {
-  // The note was reached Notes → areas (the folder row) → the note, and ‹ goes
+test("back retraces the way in: the note's folder, then Home", async ({ page }) => {
+  // The note was reached Home → areas (the folder row) → the note, and ‹ goes
   // back to the page before each time (Dev2, 2026-10-18: "it should take me to
   // the previous page").
   await tap(page, "Back to Areas");
@@ -186,7 +186,7 @@ test("back retraces the way in: the note's folder, then Notes", async ({ page })
   await expect(page.getByTestId("note-scroll")).toHaveCount(0);
   await expect(page.getByLabel("weekly-review", { exact: true })).toBeVisible();
 
-  await tap(page, "Back to Notes");
+  await tap(page, "Back to Home");
   await expect(page.getByTestId("phone-inbox-folders")).toBeVisible();
   await expect(page.getByTestId("phone-back")).toHaveCount(0);
 });

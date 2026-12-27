@@ -92,7 +92,7 @@ import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteCont
 import { useMailFillsWindow } from "./agentMail/fillsWindow";
 import type { MailAddress } from "./mailPage/mailAddress";
 import type { OrgAddress } from "./orgApp/orgAddress";
-import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./mailPage/MailRouteContext";
+import { MeetingRouteProvider, tabCloser } from "./meetingPage/MeetingRouteContext"; import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./mailPage/MailRouteContext";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";
@@ -103,6 +103,8 @@ import { PhoneNoteKeys, PhoneTopLead, PhoneTopSearch } from "./phoneShell/phoneT
 import { TapShield } from "./phoneShell/TapShield";
 import { useMakes } from "./phoneShell/useMakes";
 import { usePhoneShellState } from "./phoneShell/usePhoneShellState";
+import { usePhoneWork } from "./phoneShell/usePhoneWork";
+import { PhoneWorkLead } from "./phoneShell/PhoneWorkTop";
 import { usePhoneHistoryEnd, usePreviousPage } from "./home/phoneHistory";
 import { useSyncSheetRequests } from "./files/syncSheetRequest";
 
@@ -147,7 +149,7 @@ export function ConsoleFrame({
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Organization app's address before it had its own; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
+    meetingsOpen?: MeetingsPanelAsk; meetingAt?: string | null; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Organization app's address before it had its own; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
     orgAt?: OrgAddress | null; // `/org/<workspace>`: the Organization app, and what it shows
     mailAt?: MailAddress | null; // `/mail/<workspace>/<note path>`: the Mail page, and what it shows
   };
@@ -345,18 +347,19 @@ export function ConsoleFrame({
   }, [actionsEntry]);
 
   /*
-    The phone as four tabs and two drawers (`phoneShell/PhoneShell.tsx`). `phonePage` is what the
-    Notes tab is on: its own list, an open note, or a page that brings its own way back.
+    The phone as four tabs and two drawers (`phoneShell/PhoneShell.tsx`). `phonePage` is what the console is on:
+    Home's list, a page of the Work tab, an open note, or a page that brings its own way back.
   */
+  const { work, goHome } = usePhoneWork({ data, router, mail: mailRoute, org: orgRoute });
   const mapped = mapRoute?.open === true || trashRoute?.open === true || orgRoute?.open === true || params.vaultOpen === true;
-  const phonePage = !browsing || mapped || mailRoute?.open === true ? "other" : phoneNote !== null ? "note" : (data.files.selectedPath ?? "") === "" ? "list" : "other";
+  const phonePage = browsing && work.at !== null && (work.at === "org" || !mapped) ? "work" : !browsing || mapped || mailRoute?.open === true ? "other" : phoneNote !== null ? "note" : (data.files.selectedPath ?? "") === "" ? "list" : "other";
   const shell = usePhoneShellState({ phone, signedIn: visitor === undefined && !data.demo, page: `${data.selectedContextId}/${data.files.selectedPath ?? ""}/${mailRoute?.open === true}` });
   const shellBar = shell.on && browsing && !mapped && mailRoute?.open !== true;
 
   const {
-    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, meetingSheet, startMeeting,
+    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, meetingSheet, startMeeting, meetingRoute, goToMeeting,
     joinMeeting, canCreate, openAsideAt, approvals, resumeRow, voiceHost,
-  } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, vaultAsked: params.vaultOpen === true, texAsked: params.texOpen === true, approvalsOnPhone: shell.on });
+  } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, meetingAt: params.meetingAt ?? null, whole, vaultAsked: params.vaultOpen === true, texAsked: params.texOpen === true, approvalsOnPhone: shell.on });
 
   /**
    * Where the control is and where a press takes it.
@@ -418,7 +421,7 @@ export function ConsoleFrame({
       */
       router.replace(phone ? contextHrefFrom(slug) : hrefFor(next));
     },
-    // A phone has no right panel, so its Meetings is the list; elsewhere, the panel's tab (`MEETINGS_PANEL_HREF`).
+    // A phone has no right panel, so its Meetings is the list; elsewhere, the panel's tab.
     onOpenMeetings: data.demo ? undefined : phone ? () => router.push(MEETINGS_ROUTE) : showMeetings,
     onOpenTex: data.demo ? undefined : () => router.push(TEX_ROUTE),
     onClaimContext: data.demo ? undefined : () => router.push(WELCOME_ROUTE),
@@ -478,7 +481,7 @@ export function ConsoleFrame({
     <ConsoleDataProvider value={data}>
       <ChaosProvider value={chaos}>
       <MapRouteAndSideProvider value={mapRoute}>
-      <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><OrgRouteProvider value={orgRoute}><VaultRouteProvider value={vaultRoute}>
+      <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><OrgRouteProvider value={orgRoute}><VaultRouteProvider value={vaultRoute}><MeetingRouteProvider value={meetingRoute}>
       <ConsoleNavProvider value={oneNote ? null : nav}>
       <VoiceHostProvider value={voiceHost}>
       {/*
@@ -514,6 +517,8 @@ export function ConsoleFrame({
         shell={shell}
         data={data}
         page={phonePage}
+        work={work}
+        goHome={goHome}
         mail={mailRoute}
         files={{ onSearch: () => setPaletteOpen(true), switcherProps }}
         tools={{ tex: texBeside({ data, approvals, router, texSeen }), author: commenterFor(data.viewer.name, false) }}
@@ -525,6 +530,7 @@ export function ConsoleFrame({
           },
           onSettings: openSettings,
         }}
+        onNewWorkspace={switcherProps.onNewWorkspace}
         makes={makes}
       >
       <AppFrame
@@ -555,11 +561,11 @@ export function ConsoleFrame({
             <TabStrip
               state={tabs.state}
               onActivate={tabs.activate}
-              onClose={closeTab}
+              onClose={tabCloser(meetingRoute, tabs.state.activePath, closeTab)}
               onCloseOthers={tabs.closeOthers}
               onCloseToRight={tabs.closeToRight}
               onReopen={tabs.reopen}
-              relabel={mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
+              relabel={mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit, meetingRoute.label)}
             />
           ) : undefined
         }
@@ -570,7 +576,7 @@ export function ConsoleFrame({
             <PhoneNoteKeys data={data} onActions={actionsEntry === null ? undefined : openActions} actionsRef={actionsButton.ref} />
           )
         ) : consoleTopTrailing({
-          phone, showMeetings, data, insideContext, current, router,
+          phone, goToMeeting, data, insideContext, current, router,
           onOpenActions: actionsEntry === null ? undefined : openActions,
           actionsRef: actionsButton.ref,
           note: paperNote === null ? null : { entry: paperNote, contextLabel, setBarDialog },
@@ -589,7 +595,7 @@ export function ConsoleFrame({
           switching, and neither could say the other's rows). On any page below
           Home it is ‹ back instead, naming where it goes (owner, 2026-10-01).
         */
-        accountSlot={shellBar ? <PhoneTopLead data={data} list={phonePage === "list"} previous={previousPage} /> : consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage, overCover })}
+        accountSlot={shellBar && phonePage === "work" ? <PhoneWorkLead /> : shellBar ? <PhoneTopLead data={data} list={phonePage === "list"} previous={previousPage} /> : consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage, overCover })}
         /*
           `browsing`, not `insideContext`.
 
@@ -614,7 +620,7 @@ export function ConsoleFrame({
           files={data.files}
           tabs={tabs}
           nav={nav}
-          onCloseTab={closeTab}
+          onCloseTab={tabCloser(meetingRoute, tabs.state.activePath, closeTab)}
           onDialog={setBarDialog}
           picked={treePick}
           onPickSpent={() => setTreePick(NO_PICK)}
@@ -737,7 +743,7 @@ export function ConsoleFrame({
       </CustomEmojiProvider>
       </VoiceHostProvider>
       </ConsoleNavProvider>
-      </VaultRouteProvider></OrgRouteProvider></MailRouteProvider></TrashRouteProvider>
+      </MeetingRouteProvider></VaultRouteProvider></OrgRouteProvider></MailRouteProvider></TrashRouteProvider>
       </MapRouteAndSideProvider>
       </ChaosProvider>
     </ConsoleDataProvider>

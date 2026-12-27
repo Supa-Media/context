@@ -33,7 +33,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/map/live/route.ts",
         contains: [
-          'router.setParams({ map: "1", settings: undefined, trash: undefined, vault: undefined, mail: undefined, org: undefined })',
+          'router.setParams({ map: "1", settings: undefined, trash: undefined, vault: undefined, mail: undefined, org: undefined, meeting: undefined })',
         ],
       },
     ],
@@ -57,7 +57,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/trash/TrashRouteContext.tsx",
         contains: [
-          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined })',
+          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined, meeting: undefined })',
         ],
       },
     ],
@@ -78,7 +78,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/trash/TrashRouteContext.tsx",
         contains: [
-          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined })',
+          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined, meeting: undefined })',
         ],
       },
     ],

@@ -47,7 +47,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *  - **No enhancement.** The gateway's finalize runs the summary pass;
  *    `writeNote` writes what it is handed. So `## Summary` carries
  *    `note.js`'s own `_No summary yet._` placeholder until somebody wires an
- *    enhancement action, and `MeetingNoteScreen`'s Re-run still asks the
+ *    enhancement action, and the note's Redo summary still asks the
  *    controller rather than this. A meeting is not lost by that — the summary
  *    is the regenerable half, by `docs/decisions/meetings.md`'s own asymmetry,
  *    and the human's notes and the transcript are the half that is not.
@@ -105,7 +105,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *
  *    The history is worth keeping, because it is the shape a reader would
  *    reason from and get wrong twice. This paragraph first said the title was
- *    editable on `LiveMeetingScreen` and that the residual was live; that was
+ *    editable on the meeting's page and that the residual was live; that was
  *    false — the screen rendered static text and `controller.setTitle` had no
  *    callers at all, so the guarantee was stronger than claimed and rested on a
  *    surface that did not exist. It then said nothing in the app offers a
@@ -113,7 +113,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *
  *    What holds it now is a coincidence of two conditions rather than a rule
  *    somebody has to remember: `MeetingTitleField` is drawn **only** on
- *    `LiveMeetingScreen`, `app/(app)/meetings/[id].tsx` draws that screen for
+ *    `MeetingPage`, which draws it for
  *    exactly `recording` and `paused` (`isLive`), and the window this residual
  *    is about opens at the *first finalize* — which is what `end()` queues on
  *    the way out of both. A session that can be renamed has therefore never
@@ -123,10 +123,9 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *    mints a fresh id and is the only caller of the `start` event.
  *
  *    So the bound is structural, and the thing that would break it is adding a
- *    rename to `MeetingNoteScreen` or a way back from `finalizing` to
- *    `recording`. `MeetingNoteScreen` deliberately has neither: its title opens
- *    the note instead, which is `complete`'s own rule — the note is the meeting
- *    and it is edited as a note.
+ *    rename to an ended meeting's page or a way back from `finalizing` to
+ *    `recording`. `MeetingPage` has neither: the page becomes
+ *    the note once it is written, and that is renamed as a note.
  *  - **The workspace.** `resolveWorkspaceId` reads a ref that is re-assigned on
  *    every render, so a retry after the workspace list changed underneath —
  *    a membership landing, a workspace claimed between a lost answer and the next

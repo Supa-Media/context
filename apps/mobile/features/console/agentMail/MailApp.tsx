@@ -42,6 +42,7 @@ import { ACROSS_FROM, SPLIT_FROM } from "./parts/columns";
 import { useEdges } from "./parts/useEdges";
 import { usePageRoom } from "./parts/usePageRoom";
 import { rowFor, usePhoneChat } from "./parts/usePhoneChat";
+import { usePhoneList } from "./parts/usePhoneList";
 import { useFirstWays } from "./parts/FirstTime";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatHead } from "./parts/ChatHead";
@@ -53,7 +54,7 @@ import { Handed } from "./parts/Handed";
 import { useMailLook } from "./parts/look";
 import { MailList, nearEnd } from "./parts/MailList";
 import { PhoneMailList } from "./parts/PhoneMailList";
-import { usePhoneMailList, usePhoneShell } from "../phoneShell/PhoneShellContext";
+import { usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { PushedPage } from "../phoneShell/PushedPage";
 import { useHardwareBack } from "../phoneShell/useHardwareBack";
 import type { PageLink } from "./parts/MailWords";
@@ -293,11 +294,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   };
   const closeMode = () => setMode(null);
   // In the phone's tabs this list is one of them, drawn as they are; its New key is the bar's.
-  const shell = usePhoneShell();
-  const inShell = shell !== null && stacked;
-  // Tex has a tab of its own there, so Mail is mail alone.
-  const texHere = ports.Tex !== null && !(inShell && shell.texTab);
-  usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, openNew);
+  const inShell = usePhoneShell() !== null && stacked;
+  usePhoneList({ root, inShell, shown: place === null && mode === null && follow.finding === null, searching: mode !== null, openNew });
   useKeptNewPress(openNew);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
   const titleOf = (key: string): string | null => chatRow(key)?.title ?? newGroupName(key) ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
@@ -333,10 +331,11 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
 
   // From a list of asks, the list stays while the thread beside it is found.
   const opened = open !== null || asked !== null || prompts.opened || (follow.finding !== null && fromAsks);
-  // Escape closes the topmost thing. The editor and any menu take it first, by preventing it.
+  // Escape closes the topmost thing, by Back's own step on the phone. The editor and any menu take it first, by preventing it.
   useEscape(() => {
     if (mode === "group") setMode("new");
     else if (mode !== null) closeMode();
+    else if (inShell && (page !== null || file !== null || info || opened)) stepBack();
     else if (page !== null) setPage(null);
     else if (file !== null) setFile(null);
     else if (info) setInfo(false);
@@ -345,6 +344,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     else if (place?.kind === "chat" && topicPicks.picked.size > 0) topicPicks.clear();
     else if (writing !== null) setWriting(null);
     else if (picks.picking) picks.clear();
+    else if (inShell && place !== null) stepBack();
     else return false;
     return true;
   });
@@ -359,7 +359,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const split = !stacked && width >= SPLIT_FROM && opened && place?.kind !== "chat";
 
   const { fit, edge } = useEdges(width, mode !== null);
-  const { first, finding: unsure } = useFirstWays(store, state, ports, prompts.count, ports.Tex === null ? undefined : texHere ? () => go({ kind: "tex" }) : shell!.openTex);
+  const { first, finding: unsure } = useFirstWays(store, state, ports, prompts.count, ports.Tex === null ? undefined : () => go({ kind: "tex" }));
 
   // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
   const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
@@ -380,7 +380,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         return null;
       }} />
     ) : mode !== null ? (
-      <FindList mode={mode} q={words} onQ={setWords} api={ports.api} held={(q) => foundHeld(state, ports.api, q)} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={!texHere ? null : () => { closeMode(); go({ kind: "tex" }); }} onGroup={() => {
+      <FindList mode={mode} q={words} onQ={setWords} api={ports.api} held={(q) => foundHeld(state, ports.api, q)} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={ports.Tex === null ? null : () => { closeMode(); go({ kind: "tex" }); }} onGroup={() => {
         // A name is checked against every group the page knows.
         if (state.chats.team.rows === null) void store.readChats("team");
         setMode("group");
@@ -391,7 +391,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         now={now}
         asks={state.asks.sections?.you ?? null}
         waiting={asksNow}
-        tex={texHere ? ports.tex : null}
+        tex={ports.Tex === null ? null : ports.tex}
         status={status}
         ways={first?.screen ?? null}
         {...listed}

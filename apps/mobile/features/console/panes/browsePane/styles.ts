@@ -104,6 +104,8 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * cream page on every iPhone (owner, 2026-10-15).
    */
   statusBand: { backgroundColor: colors.noteSheet },
+  /** Both on the phone's Projects, which stands on the ground as its other tabs do. */
+  onGround: { backgroundColor: colors.ground },
   /**
    * No padding, and no `flex: 1`.
    *

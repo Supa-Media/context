@@ -355,7 +355,7 @@ describe("a press that cannot record says so", () => {
     /*
       `controller.start` rejects for a recorder that cannot open a device. It
       used to be an unhandled rejection behind a `void (async () => …)`, which
-      is the press that does nothing twice over — the state `RecordingBar`'s
+      is the press that does nothing twice over — the state `FloatingRecordingPill`'s
       End was rewritten to close: *"I don't know if it succeeded, if it failed.
       Just nothing at all."*
     */

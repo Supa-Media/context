@@ -65,6 +65,7 @@ export async function tableListNotes(io: ServerListIO, folder: string, subfolder
         inlineTags?: string[];
         heading?: string | null;
         lede?: string | null;
+        tasks?: { open: number; done: number };
       };
       notes.push({
         path: row.path,
@@ -74,6 +75,7 @@ export async function tableListNotes(io: ServerListIO, folder: string, subfolder
         ...(Array.isArray(parsed.inlineTags) && parsed.inlineTags.length > 0 ? { inlineTags: parsed.inlineTags } : {}),
         heading: parsed.heading ?? null,
         lede: parsed.lede ?? null,
+        ...(parsed.tasks === undefined ? {} : { tasks: parsed.tasks }),
         ...(row.text === undefined ? {} : { text: row.text }),
       });
     }

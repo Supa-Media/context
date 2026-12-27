@@ -155,8 +155,10 @@ export function mailTabLabel<T extends { path: string; label: string | null }>(
   route: MailRoute | undefined,
   activePath: string | null,
   titleEdit: T | null | undefined,
+  meeting: string | null = null,
 ): { path: string; label: string | null } | null | undefined {
   if (route?.open === true && activePath !== null) return { path: activePath, label: "Agent Mail" };
+  if (meeting !== null && activePath !== null) return { path: activePath, label: meeting };
   return titleEdit;
 }
 

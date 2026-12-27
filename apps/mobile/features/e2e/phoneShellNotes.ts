@@ -1,3 +1,4 @@
+import { MEETING_NOTE, meetingNote } from "./meetingPageFixture";
 import type { HomePin, HomeRecent } from "../console/home/homeModel";
 import { folder, listing, teamFile, type DemoContextTree } from "../console/placeholderData/treeHelpers";
 
@@ -47,7 +48,7 @@ const PATHS = {
   rota: "areas/Boat rota.md",
   handbook: "areas/Crew handbook.md",
   winter: "areas/Winter storage checklist.md",
-  meeting: "meetings/Tuesday crew meeting.md",
+  meeting: MEETING_NOTE,
 } as const;
 
 const ALL = Object.keys(PATHS).length;
@@ -73,8 +74,8 @@ export function harborTree(open: string | null, count = ALL): DemoContextTree {
       areas: listing("areas", "team", under("areas", count)),
       meetings: listing("meetings", "team", under("meetings", count)),
     },
-    notes: Object.fromEntries(listed(count).map((path) => [path, path === PATHS.refit ? REFIT : PLAIN(title(path))])),
-    defaultSelection: open === null ? "" : (PATHS[open as keyof typeof PATHS] ?? ""),
+    notes: Object.fromEntries(listed(count).map((path) => [path, path === PATHS.refit ? REFIT : path === MEETING_NOTE ? meetingNote() : PLAIN(title(path))])),
+    defaultSelection: open === null ? "" : open === "projects" ? open : (PATHS[open as keyof typeof PATHS] ?? ""),
     defaultExpanded: ["projects"],
     readOnlyReason: "",
   };
