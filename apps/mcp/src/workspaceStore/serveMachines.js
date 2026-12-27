@@ -395,7 +395,8 @@ export async function serveMachineCall(store, op, fields) {
         for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
         return Response.json({ ok: true, gone: store.machines.goneNotes() });
       case MACHINE_OPS.LOGINS:
-        return Response.json(await serveLogins(store.machines, fields, { userOf: (handle) => userOfHandle(store, store.commentPings, handle) }));
+        // A card names a person without the `@`, which a bot's name is read by.
+        return Response.json(await serveLogins(store.machines, fields, { userOf: (name) => userOfHandle(store, store.commentPings, `@${name.replace(/^@/, "")}`) }));
       case MACHINE_OPS.SIGN_IN:
         return signIn(store, fields);
       case MACHINE_OPS.INSTALL:

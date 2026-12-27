@@ -9,9 +9,11 @@ import { viaRunner } from "../src/botRunner/deliver.js";
 import { botComputers, routeMachineEvent } from "../src/botRunner/machineRun.js";
 import { endComputerGrant, finishComputerRun, startComputerRun } from "../src/botRunner/machineRunGate.js";
 import { noteSavers } from "../src/workspaceStore/noteSavers.js";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { workspaceMachines } from "../src/workspaceStore/machines.js";
 import { MACHINE_HEADER, machineSockets } from "../src/workspaceStore/machineSockets.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
+import { durableSqlite } from "./durableSqlite.mjs";
 import { FACTS, fakeSocket, keyPair, protocol } from "./machineWorld.mjs";
 
 export const WS = "ws_team";
@@ -55,7 +57,10 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     upgraded,
     notify: (event) => routeMachineEvent(event, { machines, computers, tex: (forTex) => void tex.push(forTex) }),
   });
-  const store = { machines, machineSockets: sockets, savers, commentPings: { userOf: (handle) => users[handle] ?? null } };
+  // Who a name is, as the real object keeps it: with an `@`, or it reads as a bot's (Billy, 2026-12-26).
+  const pings = commentPings(durableSqlite().sql);
+  for (const [handle, userId] of Object.entries(users)) assert.ok(pings.learn(`@${handle}`, userId), handle);
+  const store = { machines, machineSockets: sockets, savers, commentPings: pings };
   // The gate's dependencies: the control plane mints a grant only for a known handle, and the session is that person's.
   const gate = {
     now,

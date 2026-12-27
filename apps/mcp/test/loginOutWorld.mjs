@@ -11,9 +11,11 @@ import { saveEnvironmentClaude, saveEnvironmentCodex } from "../src/botRunner/en
 import { handleLoginOut } from "../src/http/loginOut.js";
 import { etagHex } from "../src/texStore/sha256.js";
 import { listMeta } from "../src/vault/entries.js";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import { createHash, randomBytes } from "node:crypto";
 import { COMPUTER, ENV, NEW, TOKEN, world as machineSide, WS } from "./botOnMachineWorld.mjs";
+import { durableSqlite } from "./durableSqlite.mjs";
 import { protocol } from "./machineWorld.mjs";
 import { logged, sessionOf, world as noteSide } from "./texBotWorld.mjs";
 
@@ -51,7 +53,9 @@ export async function loginWorld({ signIn = true, site = true, facts = {}, appro
   as("nora");
   m.gate.readNote = async (_store, _scope, path) => (notes[path] === undefined ? { isError: true, content: [{ type: "text", text: "Note not found" }] } : { opened: { text: notes[path], noteId: noteIdOf(path) }, content: [] });
   m.gate.listVault = () => listMeta(b.store, b.store.encryptionKey, WS);
-  const objects = { machines: m.machines, machineSockets: m.sockets, commentPings: { userOf: (handle) => users[handle] ?? null } };
+  const pings = commentPings(durableSqlite().sql);
+  for (const [handle, userId] of Object.entries(users)) assert.ok(pings.learn(`@${handle}`, userId), handle);
+  const objects = { machines: m.machines, machineSockets: m.sockets, commentPings: pings };
   const callWorkspace = async (_env, _workspace, op, fields) => await (await serveMachineCall(objects, op, fields)).json();
   m.gate.callWorkspace = callWorkspace;
   const app = (ask, { person = true, handle = "nora", card = { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" } } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), env, card, {
