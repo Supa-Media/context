@@ -32,6 +32,7 @@ import { toolWriteNote } from "./write.js";
 import { MACHINE_RUN_CLIENT_ID } from "../machineRun.js";
 import { botCardOf } from "./botBind.js";
 import { speakersOf } from "./botCards.js";
+import { declineOf } from "./mailDecline.js";
 import { followUpRole, roleRecipient } from "./mailRoleTo.js";
 import { alsoOfRequest, resolveAlso } from "./mailAlso.js";
 import { isDmNote, privateLine, privateOfRequest } from "./mailPrivate.js";
@@ -274,7 +275,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
   const approval = request.approval === true;
   if (approval && (joining || (request.kind !== undefined && request.kind !== "ask"))) return toolError('mail.approval goes with text and kind "ask"');
   if (approval && (request.to === undefined || request.to === EVERYONE)) return toolError("mail.approval needs mail.to: name whose yes you need");
-  const mailKind = approval ? "ask" : request.kind === undefined ? "note" : request.kind;
+  let mailKind = approval ? "ask" : request.kind === undefined ? "note" : request.kind;
   // `close` and `topic` lines come only from `close` and `rename` (`mailThread.js`), never from a kind a caller names.
   const ownKind = asLine.request !== args.mail;
   if (!joining && !["note", "ask", "interrupt", "ack"].includes(mailKind) && !ownKind) return toolError('mail.kind must be "note", "ask", "interrupt" or "ack"; pass one of those');
@@ -305,6 +306,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
   }
   store.actLaps?.lap("ready");
   let boardMade = false;
+  let declineSent = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     // A caller that has just read it hands it on (`readAhead.js`); a note changed since is a conflict, read afresh here.
     let read = (attempt === 0 ? takeRead(store, args.path) : null) ?? (await toolReadNote(store, scope, rules, overrides, args.path));
@@ -446,7 +448,13 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       // a bot's `to: "@seyi"` was refused as "nobody joined this note's mail as" (Grok Bot, 2026-12-23). The handle, with
       // or without its `@`, names that person's side, as `role:pos-N` does.
       const sides = conversationSides(events, path);
-      let asked = request.to;
+      // Work a bot can't take goes back to the bot that asked, as an ask of its own (`mailDecline.js`).
+      const declined = declineOf(events, request, { path, from, bot: helper !== null || speakingBot !== null, mailKind });
+      if (declined.error) return toolError(declined.error);
+      const declines = declined.to !== undefined;
+      declineSent = declines;
+      if (declines) mailKind = "ask";
+      let asked = declines ? declined.to : request.to;
       if (sides !== null && typeof asked === "string" && asked.trim() !== EVERYONE) {
         const person = sides.personSide(asked);
         if (person !== null) asked = person;
@@ -495,7 +503,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (used === null && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) {
         return toolError(`mail.used is required in this mail: say the share of your weekly usage this work took, a whole percent from 0 to ${MAX_USED} (0 when it took next to none), then send again`);
       }
-      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now(), settles: args[SETTLES] === true, replyTo });
+      if (declines) logNamedAsk(store, "mail_declined", from, to);
+      const refused = mailGuard({ events, from, to, mailKind: declines ? "note" : mailKind, role: store.mailTurn?.role ?? null, now: Date.now(), settles: args[SETTLES] === true, replyTo });
       if (refused) return toolError(refused);
       const unnamed = unnamedAskVerdict({ mailKind, to, replyTo });
       if (unnamed?.error) return toolError(unnamed.error);
@@ -527,14 +536,14 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         const notTheirs = await personThreadRefusal(store, { path, events, root, from });
         if (notTheirs) return toolError(notTheirs);
       }
-      if (root && request.to === undefined && !SILENT_KINDS.includes(mailKind)) {
+      if (root && !declines && request.to === undefined && !SILENT_KINDS.includes(mailKind)) {
         const current = await followUpRole(store,events,from,root);
         if (current?.error) return toolError(current.error);
         if (current) to = current.mail;
       }
       // A position conversation: a reply there that is an ask and names nobody asks the other side, so it is kept as
       // `to role:<them>` rather than to everyone, which asks nobody (Seyi, 2026-12-23).
-      if (sides !== null && root && request.to === undefined && mailKind === "ask") {
+      if (sides !== null && root && !declines && request.to === undefined && mailKind === "ask") {
         const other = sides.otherSideOf(from);
         if (other !== null) to = other;
       }
@@ -636,6 +645,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       (told ? `\nmail ${told}` : "") +
       warnings.map((warning) => `\nmail ${warning}`).join("") +
       roleNotes.map((line) => `\n${line}`).join("") +
+      (declineSent ? `\nmail: declined; ${entry.to} has it back and owes the next step` : "") +
       (unkept ? `\n${UNKEPT_LINE}` : "") +
       (autoJoin ? `\nmail: ${autoJoin.from} was not a member of this note's mail; this is its own inbox, so it was joined here` : "");
     if (!unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at, answer: sent }); // pending above

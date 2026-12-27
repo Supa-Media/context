@@ -257,6 +257,7 @@ export function noteWriteToolDefinitions() {
                   "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread; an ack in an ask you owe (or by its r_ reference) marks you working on it for two hours, without answering it. A line to one bot by name already counts as an ask on its scorecard.",
               },
               approval: { type: "boolean", description: "send, with to: true when you need a yes before something goes ahead (spending, a release, a message outside, a deletion). It is an ask, its row in Asks says Approval, and closing it never counts as a yes: wait for the answer. A formal review is an approval already." },
+              decline: { type: "boolean", description: "send, with reply_to: true when you can't take what another bot asked. Say why and which position should have it. It answers the ask and goes back to whoever sent it, who owes the next step. false: this only reads like a refusal." },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {
                 type: "string",

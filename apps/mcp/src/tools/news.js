@@ -41,6 +41,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-27",
+    text: "write action mail takes decline: true with reply_to, for work a bot can't take: say why and which position should have it. It answers the ask and goes back on the list of the bot that asked, which owes the next step. A plain reply that reads as turning the work down is sent back once to say which it is.",
+  },
+  {
     date: "2026-12-25",
     text: 'manage action mail_pins mutes mail for the person: args { op: "mute", chat }, or { op: "mute", note, thread } for one thread, keeps it from ever showing as unread for them, and unmute ends it. What waits on them still shows.',
   },
@@ -821,7 +825,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f3a16053";
+export const TOOL_SHAPE = "bbcfe7f1";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

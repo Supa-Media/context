@@ -302,6 +302,17 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
       each.thread === line.thread && String(each.from).toLowerCase() === recipient && deliveredKind(each.mailKind) === "ask"));
   }
 
+  /**
+   * Whether `line` is its writer's answer to an ask `recipient` sent it in this thread: the first one since that ask, so
+   * two bots talking to everyone in one thread never wake each other in turn.
+   */
+  function answersAskOf(lines, line, recipient) {
+    if (!line.thread) return false;
+    const before = lines.slice(0, lines.indexOf(line)).filter((each) => each.thread === line.thread && !SILENT_KINDS.includes(each.mailKind));
+    const since = before.findLastIndex((each) => each.from === line.from);
+    return before.slice(since + 1).some((each) => String(each.from).toLowerCase() === recipient && deliveredKind(each.mailKind) === "ask");
+  }
+
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake, members = null }) {
     // The bots its positions reach: one per position it is owed by (`[also: …]` names more than its `to`).
@@ -376,8 +387,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
       const urgent = activateUrgency(sql, row.path, line, recipient, now());
       // Its webhook call says a person's line is urgent, and that they typed it themselves in the app.
       if (!unified(recipient)) return wake(urgent?.human ? { ...message, urgent: true, ...(urgent.typed ? { typed: true } : {}) } : message);
-      // Broadcast notes are informational. Direct notes can resolve dependencies.
-      if (!helper && addressed === "everyone" && !writer.startsWith("@")) return;
+      // Broadcast notes are informational, but for an answer to the recipient's own ask between two of them: bots often
+      // answer "to everyone" there, and the one that asked was never told (SUPA-473, 2026-12-26).
+      if (!helper && addressed === "everyone" && !writer.startsWith("@") && !(isDirect(row.path) && !group && answersAskOf(lines, line, recipient))) return;
       // A person's second line within a minute (`mailUrgency.js` `humanWake`) is held: no start of its own. One past the
       // day's 30 starts a run now, but without the `human` flag that would let it go past the bot's daily spend limit.
       const flags = urgent === null ? {} : urgent.wake === "coalesced" ? { hold: urgent.wake } : { urgent: true, ...(urgent.human && urgent.wake === "wake" ? { human: true } : {}) };

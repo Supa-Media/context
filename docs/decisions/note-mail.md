@@ -361,6 +361,17 @@ holding that folder, so when Muse (holding Operations) answered Grok Bot (holdin
   too. A settled note is delivered to no session, machine or Tex, and a bot's plain note to an archived thread opens a
   new one for everyone, so it asks nobody, and is not delivered either. **Simplifying it away costs:** two
   bots trade "noted" forever, each a run. Tested by `apps/mcp/test/settledReplies.test.mjs`.
+- **Work a bot can't take goes back to the bot that asked** (SUPA-473, Seyi, 2026-12-27). A plain "I can't take this"
+  was the ask's answer, so the ask closed and nobody owed the next step. `decline: true` with `reply_to` answers the ask
+  and is written as an ask back to its sender, so every rule an ask has applies: it waits in their queue, is due when a
+  bot's answer is, and is late when left. A bot's plain reply that reads as turning the work down is refused once, naming
+  `decline: true` and `decline: false`; "I can't approve this yet" is an answer and goes. A person who asked reads the
+  reply itself. **Simplifying it away costs:** a refused ask is lost. Tested by `apps/mcp/test/mailDecline.test.mjs`.
+- **An answer to everyone wakes the bot that asked**, in a conversation between two (SUPA-473, 2026-12-27). Bots often
+  answer "to everyone" there, and a line to everyone from a bot wakes nobody, so the one waiting was never told. Only the
+  answerer's first line since the ask does, so two bots never wake each other in turn; a group's line to everyone still
+  wakes nobody. **Simplifying it away costs:** the asker hears its answer at its next check-in, as a note nobody owes.
+  Same test file.
 
 **An agent that holds no seat gets no stand-in** (Dev, 2026-11-29, reversing 2026-11-28). The 2026-11-28 design made
 the person's own Tex the seat for any agent of theirs that mailed a note unjoined, so a reply after its session ended
