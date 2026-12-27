@@ -310,7 +310,8 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
   const shell = usePhoneShell() !== null;
   const time = now === undefined || row.last_at === "" ? "" : rowTime(row.last_at, now);
   const box = useRef<View>(null);
-  useHoverTitle(box, trouble === null ? null : `${name}. ${trouble}`);
+  // The row cuts a long name short, so resting on it says the whole one.
+  useHoverTitle(box, trouble === null ? name : `${name}. ${trouble}`);
   const acting = (dots: typeof DOTS | null, draw: (holds: Holds) => ReactNode) =>
     onPin === undefined ? draw(NOT_HELD) : <ChatActs chat={row.chat} name={name} pinned={pinned} onPin={(byKey) => onPin(row, byKey)} sections={sections} quiet={quiet} dots={dots}>{draw}</ChatActs>;
   const ground = (lit: boolean) => (lit ? colors.rowSelected : shell ? colors.ground : look.compact ? colors.noteSheet : colors.chromeSurface);
@@ -339,7 +340,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
         <View style={styles.words}>
           <View style={styles.name}>
             {waits !== null && !mine ? (
-              <Waiting {...shown} size={look.row} bold={fresh} open={on} />
+              <Waiting {...shown} size={look.row} bold={fresh} open={on} read={!fresh && !on} />
             ) : (
               <PickedName on={on} seed={`chat:${row.chat}`}>
                 <Named {...shown} style={[fresh || on ? styles.ink : styles.read, { fontSize: look.row, lineHeight: 20 }, fresh && styles.bold]} />

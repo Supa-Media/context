@@ -41,7 +41,7 @@ const NOW = Date.parse("2026-12-25T22:00:00Z");
 function bold(on: boolean, more: Partial<ChatRow> = {}) {
   const row: ChatRow = { chat: "c1", with: [PEOPLE.marlow!, PEOPLE.quill!], title: NAME, section: "others", note: null, last_at: "2026-12-25T21:00:00Z", waiting_on_you: false, overdue: false, waiting_on: null, unread: false, ...more };
   act(() => root.render(createElement(ThemeProvider, null, createElement(ChatLine, { row, people: PEOPLE, known: null, seat: false, now: NOW, on, onChat: () => {} }))));
-  const name = [...host.querySelectorAll<HTMLElement>("[dir]")].find((each) => each.textContent === NAME)!;
+  const name = [...host.querySelectorAll<HTMLElement>("[dir]")].find((each) => each.textContent === row.title)!;
   return getComputedStyle(name).fontWeight === "600";
 }
 
@@ -60,4 +60,10 @@ test("an unread chat is bold, open, late or neither", () => {
   expect(bold(false, { unread: true })).toBe(true);
   expect(bold(true, { unread: true })).toBe(true);
   expect(bold(false, { unread: true, overdue: true, waiting_on: "quill" })).toBe(true);
+});
+
+test("a name the row may cut short is said whole on hover", () => {
+  const name = "Regatta week, the second boat and everyone who is rowing it";
+  bold(false, { title: name });
+  expect([...host.querySelectorAll("[title]")].map((each) => each.getAttribute("title"))).toEqual([name]);
 });
