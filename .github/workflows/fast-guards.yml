@@ -335,8 +335,8 @@ jobs:
           # the description names a faster lane than the change is in.
           node scripts/pr-size.mjs --self-test
           node scripts/pr-size.mjs
-          # Its builder's self-review passed, and the code has not changed since (Seyi, 2026-12-27, scripts/pr-self-review.mjs).
-          node scripts/pr-self-review.mjs --self-test
+          # Its builder's self-review passed, on the change as it is now (Seyi, 2026-12-27, scripts/pr-self-review.mjs).
+          node --test scripts/pr-self-review.test.mjs
           node scripts/pr-self-review.mjs
 
       # A pull request that adds shell logic to a workflow's run steps changes a test that runs that step, or says how

@@ -103,12 +103,9 @@ who was not here.
 **Review is self-review, and merging is yours to do.** Nobody is waiting to
 approve; a branch parked green and unmerged is not delivered, it is abandoned.
 So a change is finished when it is *merged*, and that means the self-review has
-to be real work rather than a formality — you are the only reader the diff will
-get before it lands. Read it as an adversary would: what would a reviewer catch,
-what does this file's own doc comments claim that the change now makes untrue,
-what rule stated elsewhere in this file does it quietly break. Act on what you
-find and say what you found; a self-review that finds nothing on a non-trivial
-diff is a self-review that did not happen.
+to be real work rather than a formality: nobody else reads the diff before it
+lands. Fresh subagents do it, against one guide, and you act on what they find
+and say what it was ([how](#builders-review-their-own-code)).
 
 Merge only on green CI, and never on red — this is a public repository and the
 default branch is what people clone.
@@ -459,9 +456,14 @@ owners stay as they were.
   three rounds at most. A builder rereading its own diff doesn't count.
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
-  when the pull request's own lines changed after that commit. An update from
-  main keeps the pass. Changes to notes and pictures only, reverts, a `hotfix`
-  label and pull requests opened before the rule need no line.
+  when the pull request changes anything else than it did at that commit, a
+  moved line included. An update from main keeps the pass unless it changed
+  lines right beside the change, or a file too big for GitHub to show.
+- **No line needed:** changes to notes under `docs/` and pictures only, and
+  dependabot. Other Markdown is reviewed, because something runs on it. A pull
+  request opened before the rule may merge on the approval it has for three
+  days. A `hotfix` label is for something broken now, such as a revert of a red
+  main; its self-review follows within a day.
 - **What the check can't see** is whether the reviewers were fresh or what they
   found, so each finding and its fix gets a line in the description.
 
@@ -471,8 +473,8 @@ as the rest. In a small test, fresh reviewers with the guide found 8 of 9 faults
 that bots had stopped merges for, in about three minutes each. If follow-up fixes
 rise instead of falling, bring the other bot back.
 
-`node scripts/pr-self-review.mjs --self-test` fails when a pull request with no
-line, or with code changed after its review, passes.
+`scripts/pr-self-review.test.mjs` fails when a pull request with no line, or with
+code changed after its review, passes.
 
 ## The last approval marks it ready
 
@@ -606,8 +608,10 @@ one repository and is a single line, with no two branches on the same layer.
 4. Self-review each layer separately, with its own `Self-review:` line. Each
    layer runs its own checks.
 5. Settle the lower layers before reviewing higher up. A push to a
-   lower layer means the layers above need rebasing and their checks again. A
-   rebase that leaves a layer's own lines unchanged keeps its review.
+   lower layer means the layers above need rebasing and their checks again. Once a lower
+   layer has landed, a rebased layer keeps its review if its own lines are
+   unchanged. A lower layer that was reworded, or that shares a file with it,
+   means one more look.
 6. Merge bottom-up, only when every layer being merged is reviewed, green and
    unheld. Merging a layer merges everything under it:
    `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash`.

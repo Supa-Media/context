@@ -334,9 +334,9 @@ are deliberately **not** built — do not foreclose them.
 Work goes through pull requests; do not push to `main`. **Review is self-review,
 and merging is yours to do.** Nobody is waiting to approve, so a branch parked
 green and unmerged is not delivered, it is abandoned — a change is finished when
-it is *merged*, on green CI and never on red. Read your own diff as an adversary
-would and say what you found; a self-review that finds nothing on a non-trivial
-diff did not happen.
+it is *merged*, on green CI and never on red. The self-review is done by fresh
+subagents, never by rereading your own diff, and you say what they found
+([how](./docs/decisions/repository-and-review.md#builders-review-their-own-code)).
 
 **Never ask whether to open the PR or whether to merge it. The answer is always
 yes, it was given once, and it is this paragraph.** "Implement X" means branch,
