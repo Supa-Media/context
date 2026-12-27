@@ -37,7 +37,7 @@
  * answer. And one save asks for each diff once (`rememberedDiffs`).
  */
 
-import { diffChars, diffLines } from "diff";
+import { Diff, diffLines } from "diff";
 
 /** Past this many character edits, a diff is a rewrite and goes by lines (about 0.1 s). */
 export const CHAR_EDIT_LIMIT = 1_000;
@@ -50,43 +50,55 @@ export const LINE_EDIT_LIMIT = 2_000;
  */
 export const diffCounts = { detail: 0, charSearches: 0 };
 
+/** How many code points `join` hands `String.fromCodePoint` at a time. */
+const JOIN_SLICE = 0x8000;
+
 /**
- * Past this many UTF-16 units in the two texts together, jsdiff is handed only what lies between their shared ends.
- * It makes an array entry for every character it is given: two 4 MB texts differing by one line cost about 140 MB, past
- * a workspace object's 128 MB, and the object was reset mid-save (SUPA-489). Shorter texts go whole, because trimming
- * can pick another of two equally short alignments, and `replay.js` reads the alignment.
+ * jsdiff's `diffChars`, holding each text as code points in a typed array instead of a list of one-character strings.
+ * The algorithm is jsdiff's own, so the parts are the same ones, alignment included (`replay.js` reads it); only the
+ * memory differs. Two 4 MB texts as lists cost about 140 MB, past a workspace object's 128 MB, and the object was
+ * reset mid-save (SUPA-489).
  */
-export const TRIM_ABOVE_UNITS = 512 * 1024;
+class CodePointDiff extends Diff {
+  tokenize(text) {
+    return codePoints(text);
+  }
+
+  // `diffChars` drops empty strings, and no character is one: every code point stays, a NUL too.
+  removeEmpty(points) {
+    return points;
+  }
+
+  join(points) {
+    let text = "";
+    for (let index = 0; index < points.length; index += JOIN_SLICE) text += String.fromCodePoint.apply(null, points.subarray(index, index + JOIN_SLICE));
+    return text;
+  }
+}
+
+const codePointDiff = new CodePointDiff();
 
 function charDiff(before, after) {
   diffCounts.charSearches += 1;
-  const options = { maxEditLength: CHAR_EDIT_LIMIT };
-  if (before.length + after.length <= TRIM_ABOVE_UNITS) return diffChars(before, after, options);
-  const [head, tail] = sharedEnds(before, after);
-  const middle = diffChars(before.slice(head, before.length - tail), after.slice(head, after.length - tail), options);
-  if (!middle) return middle;
-  const parts = [];
-  // One unchanged stretch stays one part: `replay.js` counts them.
-  const keep = (part) => {
-    const last = parts.at(-1);
-    if (last && !last.added && !last.removed && !part.added && !part.removed) parts[parts.length - 1] = { value: last.value + part.value };
-    else if (part.value) parts.push(part);
-  };
-  keep({ value: before.slice(0, head) });
-  middle.forEach(keep);
-  keep({ value: before.slice(before.length - tail) });
-  return parts;
+  return codePointDiff.diff(before, after, { maxEditLength: CHAR_EDIT_LIMIT });
 }
 
-/** A text as jsdiff's character diff reads it: one token per code point (`Array.from`), never per UTF-16 unit. */
+/**
+ * A text as jsdiff's character diff reads it: one token per code point (`Array.from`), never per UTF-16 unit.
+ * Pairs are joined here rather than by `codePointAt`: in optimized code V8 was seen to read past the end of a sliced
+ * string and join a lone half at its end with the next one, which made a diff that did not spell the new text.
+ */
 function codePoints(text) {
   const points = new Int32Array(text.length);
   let count = 0;
   for (let index = 0; index < text.length; index += 1) {
-    const point = text.codePointAt(index);
+    let point = text.charCodeAt(index);
+    if (isHigh(point) && index + 1 < text.length && isLow(text.charCodeAt(index + 1))) {
+      index += 1;
+      point = (point - 0xd800) * 0x400 + (text.charCodeAt(index) - 0xdc00) + 0x10000;
+    }
     points[count] = point;
     count += 1;
-    if (point > 0xffff) index += 1;
   }
   return points.subarray(0, count);
 }

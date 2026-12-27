@@ -74,6 +74,9 @@ export async function conflictRefusal(store, path, { mailOwn = false } = {}) {
   );
 }
 
+/** The engine's codes that say the storage failed, not that the note moved. */
+const STORAGE_FAILURES = new Set(["STORAGE_WRITE_FAILED", "CORRUPT_STATE", "UNSUPPORTED_STORAGE"]);
+
 /**
  * What a whole-note save is told when it failed for some other reason than a version that moved, and the log line that
  * says why. Every such failure used to be answered as a concurrent change and logged nowhere, so a storage object
@@ -81,7 +84,10 @@ export async function conflictRefusal(store, path, { mailOwn = false } = {}) {
  */
 export function failedSaveRefusal(store, error) {
   const code = typeof error?.code === "string" ? error.code : null;
-  if (code === "CONCURRENT_WRITE") return "conflict: note changed while it was being merged; re-read and try again";
+  // Every other refusal of the engine's is about the version written from (`BASE_MISSING`, `GENERATION_MISMATCH`,
+  // `CONCURRENT_WRITE`): a conflict, as before. An error that is not the engine's is the storage failing under it.
+  const failed = error?.name !== "CollaborationError" || STORAGE_FAILURES.has(code) || code === "NOTE_TOO_LARGE";
+  if (!failed) return "conflict: note changed while it was being merged; re-read and try again";
   console.log(JSON.stringify({ event: "collab_save_failed", workspace: store?.workspaceId ?? null, code, error: String(error?.message ?? "").slice(0, 160) }));
   if (code === "NOTE_TOO_LARGE") return "nothing was saved: this note is over the 4 MB a note can be. Split it into smaller notes.";
   return "the save did not finish because storage failed, not because the note changed. It may or may not have been saved: read the note before writing it again.";

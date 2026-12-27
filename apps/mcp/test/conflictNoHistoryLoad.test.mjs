@@ -11,6 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { CollaborationError } from "@context/collaboration";
 import { conflictRefusal, currentAfterConflict, failedSaveRefusal, replaceNoteText } from "../src/tools/notes/replaceInObject.js";
 
 
@@ -84,9 +85,14 @@ test("a save that failed is told why, not that the note changed, and the failure
   assert.deepEqual(reset.logged.map((line) => JSON.parse(line)), [
     { event: "collab_save_failed", workspace: "ws-test", code: null, error: "Durable Object's isolate exceeded its memory limit and was reset." },
   ]);
-  const large = await captured(() => failedSaveRefusal(store, Object.assign(new Error("too big"), { code: "NOTE_TOO_LARGE" })));
+  const large = await captured(() => failedSaveRefusal(store, new CollaborationError("NOTE_TOO_LARGE", "too big")));
   assert.match(large.result, /^nothing was saved: this note is over the 4 MB/);
-  const raced = await captured(() => failedSaveRefusal(store, Object.assign(new Error("kept changing"), { code: "CONCURRENT_WRITE" })));
-  assert.equal(raced.result, "conflict: note changed while it was being merged; re-read and try again");
-  assert.deepEqual(raced.logged, []);
+  for (const code of ["CONCURRENT_WRITE", "BASE_MISSING", "GENERATION_MISMATCH", "INITIALIZATION_CONFLICT"]) {
+    const raced = await captured(() => failedSaveRefusal(store, new CollaborationError(code, "the version moved")));
+    assert.equal(raced.result, "conflict: note changed while it was being merged; re-read and try again", code);
+    assert.deepEqual(raced.logged, []);
+  }
+  const broken = await captured(() => failedSaveRefusal(store, new CollaborationError("STORAGE_WRITE_FAILED", "could not be saved")));
+  assert.match(broken.result, /^the save did not finish because storage failed/);
+  assert.equal(broken.logged.length, 1);
 });

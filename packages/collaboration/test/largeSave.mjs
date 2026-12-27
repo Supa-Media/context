@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { diffChars } from "diff";
-import { diffTextDetail, TRIM_ABOVE_UNITS } from "../src/textDiff.js";
+import { diffTextDetail } from "../src/textDiff.js";
 import { base64ToBytes, bytesToBase64, MAX_NOTE_BYTES } from "../src/storage.js";
 
 const SAVE = `
@@ -34,18 +34,20 @@ test("a one-line change to a 4 MB note saves within 160 MB of heap", () => {
   assert.equal(run.status, 0, run.stderr.slice(-2000));
 });
 
-test("a long note's trimmed diff rebuilds both texts and is as short as the whole one's", () => {
-  const before = Array.from({ length: 12_000 }, (_, i) => `line ${i} 😀 of a long note\n`).join("");
-  assert.ok(before.length * 2 > TRIM_ABOVE_UNITS, "long enough to be trimmed");
-  const at = before.indexOf("line 6000 ");
-  const edits = (parts) => parts.reduce((sum, part) => sum + (part.added || part.removed ? [...part.value].length : 0), 0);
-  for (const after of [`${before.slice(0, at)}new words\n${before.slice(at)}`, before.slice(0, at) + before.slice(at + 40), `${before}more`, `more${before}`, before]) {
-    const { parts, tier } = diffTextDetail(before, after);
-    assert.equal(tier, "chars");
-    assert.ok(parts.filter((part) => !part.added).map((part) => part.value).join("") === before);
-    assert.ok(parts.filter((part) => !part.removed).map((part) => part.value).join("") === after);
-    assert.equal(edits(parts), edits(diffChars(before, after)));
-    assert.ok(parts.every((part, i) => i === 0 || part.added || part.removed || parts[i - 1].added || parts[i - 1].removed), "one unchanged stretch is one part");
+// `replay.js` decides a merge from which characters a diff keeps, so the parts must be `diffChars`'s own.
+test("the character diff answers exactly what diffChars does, on repeating text too", () => {
+  let seed = 7;
+  const next = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
+  const word = () => Array.from({ length: 1 + next(5) }, () => ["a", "b", " ", "\n", "😀", "\0", "\ud800"][next(7)]).join("");
+  const shape = (parts) => parts.map(({ value, added, removed, count }) => [!!added, !!removed, count, value]);
+  for (let run = 0; run < 20_000; run += 1) {
+    const before = run % 2 ? word().repeat(1 + next(30)) : Array.from({ length: next(20) }, word).join("");
+    let after = before;
+    for (let edit = next(4); edit > 0; edit -= 1) {
+      const at = next(after.length + 1);
+      after = after.slice(0, at) + (next(2) ? word() : "") + after.slice(at + next(6));
+    }
+    assert.deepEqual(shape(diffTextDetail(before, after).parts), shape(diffChars(before, after)));
   }
 });
 
