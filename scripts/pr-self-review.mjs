@@ -159,9 +159,14 @@ function historyIn(dir, url, commits) {
   };
   /** Whether `commit` is in the history of `onto`. */
   const holds = (onto, commit) => git("rev-list", "-1", commit, `^${onto}`) === "";
+  /** The files in commits on the base that are named "Revert ..." and are newer than `ours`. Another name isn't seen. */
+  const undoneSince = (ours) => {
+    const newer = git("log", "--format=%H %s", `${ours}..base`).split("\n").filter((line) => /^\w+ revert\b/i.test(line));
+    return newer.flatMap((line) => reviewed(git("diff-tree", "-r", "--no-commit-id", "--name-only", "-z", line.split(" ")[0]).split("\0")));
+  };
   /** The access list as `onto` has it: a change can add to the list for itself, but not take a file off. */
   const listAt = (onto) => (git("ls-tree", "--name-only", onto, "--", LIST) === "" ? [] : JSON.parse(git("show", `${onto}:${LIST}`)));
-  return { git, strays, undoes, unlike, holds, listAt };
+  return { git, strays, undoes, unlike, holds, undoneSince, listAt };
 }
 
 const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)].map(([, number]) => number);
@@ -193,6 +198,11 @@ function verdict(repo, live, dir) {
   const listed = [...ACCESS_PATHS, ...history.listAt(onto)];
   const decides = (path) => isAccess(path, listed);
   const access = changed.filter(decides);
+  // Git would carry a change that main took back out since its review straight in again.
+  for (const [sha, mine] of [[at, changed], [secondAt, access]]) {
+    const back = sha && mine.length > 0 ? history.undoneSince(sha).filter((path) => mine.includes(path)) : [];
+    if (back.length > 0) return { problem: `main reverted a change to ${some([...new Set(back)])} after the review at ${sha.slice(0, 8)}, so it needs a new one` };
+  }
   const stale =
     (!read.problem && staleness(history, read.sha, at, onto, head)) ||
     (access.length > 0 && !second.problem && staleness(history, second.sha, secondAt, onto, head, decides));

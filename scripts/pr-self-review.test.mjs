@@ -303,6 +303,7 @@ test("an exact revert may also drop its own line that a union merge left behind,
     ["abx", "ab", "abz", ["abzx", "abxz"], ["abx"]],
     ["abo", "abn", "abnz", ["abnzo", "abzo"], ["abz"]],
     // All of its lines or none.
+    ["ab", "abno", "abnz", ["abz"], ["abzz"]],
     ["ab", "abno", "abnoz", ["abz"], ["abnz", "aboz"]],
   ];
   for (const [before, after, now, right, wrong] of rows) {
@@ -424,6 +425,59 @@ test("the access line names a commit, who looked and a link", () => {
   for (const bad of ["", "Access review: fine", "Access review: pass at 1a2b3c4", "Access review: pass at 1a2b3c4, Bug Basher", "Access review: pass at 1a2b3c4, (https://example.invalid/r)"]) {
     assert.ok(readAccessReview(bad).problem, bad);
   }
+});
+
+test("a merge that main took back out doesn't return on its old pass", () => {
+  // The upper layer of a stack still holds the lower one's code after main reverted it.
+  const work = repo();
+  const low = work.commit({ "apps/low.js": ["low"] });
+  const up = work.commit({ "apps/up.js": ["up"] });
+  work.git("checkout", "-q", "main");
+  work.git("merge", "-q", "--squash", low);
+  work.git("commit", "-qm", "Low (#5)");
+  work.git("revert", "--no-edit", "HEAD");
+  work.git("checkout", "-q", "work");
+  refuses(/main reverted a change to apps\/low\.js/, work, at(up));
+  work.update();
+  refuses(/main reverted a change to apps\/low\.js/, work, at(up));
+  passes(work, at(work.git("rev-parse", "HEAD")));
+  // A revert of something this change doesn't touch is no matter.
+  const other = repo();
+  const first = other.commit({ "apps/x.js": plus(10) });
+  other.onMain({ "apps/z.js": plus(3) });
+  other.git("checkout", "-q", "main");
+  other.git("revert", "--no-edit", "HEAD");
+  other.git("checkout", "-q", "work");
+  other.update();
+  passes(other, at(first));
+});
+
+test("an access change that main reverted needs the second bot again too", () => {
+  const ACCESS = "apps/mcp/src/workspaceStore/access.js";
+  const work = repo();
+  const first = work.commit({ [ACCESS]: ["mine"] });
+  work.git("checkout", "-q", "main");
+  work.git("merge", "-q", "--squash", first);
+  work.git("commit", "-qm", "Mine (#5)");
+  work.git("revert", "--no-edit", "HEAD");
+  work.git("commit", "--allow-empty", "-qm", "Add a thing", "-m", "Reverting it is safe.");
+  work.git("checkout", "-q", "work");
+  work.update();
+  const now = work.git("rev-parse", "HEAD");
+  const second = (sha) => `Access review: pass at ${sha}, Bug Basher (https://example.invalid/r)`;
+  refuses(/main reverted a change to .*access\.js/, work, `${at(now)}\n${second(first)}`);
+  passes(work, `${at(now)}\n${second(now)}`);
+});
+
+test("a commit on main that only mentions a revert in its text is no matter", () => {
+  const work = repo();
+  const first = work.commit({ "apps/x.js": plus(20) });
+  work.git("checkout", "-q", "main");
+  writeFileSync(join(work.dir, "apps/x.js"), `${plus(2, "theirs").join("\n")}\n`);
+  work.git("commit", "-qam", "Add a thing", "-m", "Reverting it is safe.");
+  work.git("checkout", "-q", "work");
+  work.update();
+  passes(work, at(first));
 });
 
 test("an undoing of something that never reached this main is no exact revert", () => {
