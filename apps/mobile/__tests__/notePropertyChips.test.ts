@@ -390,3 +390,15 @@ describe("a loose note", () => {
     expect(app.anywhere("note-properties-adding")).not.toBeNull();
   });
 });
+
+/** The mock approved on 2026-12-27: a meeting's facts are one quiet line, not seven chips. SABOTAGE: `facts` always null fails both. */
+describe("a meeting's note", () => {
+  const draft = '---\ntype: meeting\nstarted: 2026-12-18T15:02:00.000Z\nduration: 32m\nattendees: [Mara, Jonah]\n---\n\n# Pricing sync\n';
+
+  test.each([1440, 390])("says when, how long and who at %i, with no chip for each", (width) => {
+    const app = mount({ width, path: "meetings/pricing.md", draft });
+    expect(app.chip("note-meeting-facts")!.textContent).toMatch(/ · 32 min · Mara, Jonah$/);
+    expect(app.chip("note-chip-type")).toBeNull();
+    expect(app.changes).toEqual([]);
+  });
+});

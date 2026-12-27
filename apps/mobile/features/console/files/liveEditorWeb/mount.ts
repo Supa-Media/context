@@ -29,6 +29,7 @@ import { propertySlot } from "./propertySlot";
 import { starterAskSlot } from "./starterAskSlot";
 import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
+import { noteTranscript } from "../transcript/extension";
 import { popover } from "../comments/popover";
 import { commentMargin } from "../comments/margin";
 import { seltool } from "../comments/seltool";
@@ -265,6 +266,8 @@ export function mountEditor({
       commentSheet({ placement: "viewport" }),
       // Mail at the note's end, folded to one line; signed like comments (files/mail/).
       noteMail(),
+      // A meeting's transcript, folded to one row (files/transcript/).
+      noteTranscript(),
       // Tex in this note: its button and host, reconfigured when a host appears or goes (comments/tex/).
       texHost.current.of(texInNoteExtension(() => handlers.current.texInNote)),
       // Folder lists. The iOS guest asks its host for the same notes over the

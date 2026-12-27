@@ -36,6 +36,8 @@ export interface HostExtras {
   setThread: (thread: string | null) => void;
   /** What a screen reader calls the text box. */
   setNoteName: (name: string) => void;
+  /** How long the open meeting ran, or `null` where the note is not one (`meeting` message). */
+  setMeetingLength: (length: string | null) => void;
   /** `readable`: an embedded CSV can be read here (`sheet-load`). */
   setLists: (available: boolean, editable: boolean, readable?: boolean) => void;
   listsChanged: () => void;
@@ -92,6 +94,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
   let bots: BotFaceMap = {};
   let noteUx = false;
   let noteName = "";
+  let meeting: string | null = null;
   let thread: string | null = null;
   const botsMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "bots", faces: bots });
   const commenter = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "commenter", author, moderator });
@@ -122,6 +125,11 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       noteName = name;
       post({ v: PROTOCOL_VERSION, type: "note-name", name });
     },
+    setMeetingLength: (length) => {
+      if (length === meeting) return;
+      meeting = length;
+      post({ v: PROTOCOL_VERSION, type: "meeting", length });
+    },
     setLists: (available, editable, readable = false) => {
       const next = { available, editable: available && editable, readable: available && readable };
       if (next.available === lists.available && next.editable === lists.editable && next.readable === lists.readable) return;
@@ -140,6 +148,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       send(listing());
       if (noteUx) send({ v: PROTOCOL_VERSION, type: "note-ux", on: true });
       if (noteName !== "") send({ v: PROTOCOL_VERSION, type: "note-name", name: noteName });
+      if (meeting !== null) send({ v: PROTOCOL_VERSION, type: "meeting", length: meeting });
       if (thread !== null) send({ v: PROTOCOL_VERSION, type: "thread", thread });
     },
     receive: (message, reply) => {
