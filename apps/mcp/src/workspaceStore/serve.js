@@ -60,6 +60,8 @@ import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "
 import { isRunFolderOp, serveRunFolder } from "./runFolders.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { rememberedSees } from "./rememberedSees.js";
+import { loggedPush, loggedRows, loggedSnapshot, watchPush } from "./moveLog.js";
+import { isLinkCall, serveMoveLinks } from "./moveLogCalls.js";
 
 export { parsedRules };
 
@@ -355,6 +357,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // Binding a connection to its bot reads no note, so it is not judged as a read is: it names no scope (2026-11-26,
     // Dev: "the workspace could not be reached" on every bind, because the read judge refused a call with no scope).
     // Comments for a reader, a mention check, Subscribe and Mute (`serveComments.js`), judged as a read is.
+    if (isLinkCall(op)) return Response.json(await serveMoveLinks(store, op, fields));
     if (isCommentOp(op)) return Response.json(serveComments(store, op, fields, judgeFor(rows, fields, store.members ?? null)));
     if (isMailOp(op)) {
       const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND ? null : judgeFor(rows, fields, store.members ?? null);
@@ -483,13 +486,14 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.visible":
         return Response.json({ visible: (await readNotes(store, fields)).notes.map((note) => note.found === true || typeof note.elsewhere === "string") });
       case "ws.rows.snapshot": {
-        const answer = rows.snapshot(fields);
+        const answer = loggedSnapshot(store, fields, () => rows.snapshot(fields));
         if (answer.swapped || fields.mode === "merge") changed(store, { paths: null, rules: false });
         return Response.json(answer);
       }
       case "ws.rows.digest":
         return Response.json(await rows.digest());
       case "ws.rows.put": {
+        const rows = loggedRows(store);
         const paths = Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : [];
         const renamed = renamedBy(rows, fields.rows);
         const answer = rows.put(fields.rows);
@@ -498,7 +502,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       }
       case "ws.rows.remove": {
         const paths = Array.isArray(fields.ids) ? pathsTouched(rows, fields.ids) : [];
-        const answer = rows.remove(fields.ids, fields.at);
+        const answer = loggedPush(store, { removed: fields.ids }, () => rows.remove(fields.ids, fields.at));
         changed(store, { paths, rules: false });
         return Response.json(answer);
       }
@@ -516,7 +520,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         ];
         const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
-          const { kept, removed, before } = keepPushRows(store, fields);
+          // Inside this call's own transaction, so the log lands with the rows (`moveLog.js`).
+          const { kept, removed, before } = watchPush(store.sql, fields, () => keepPushRows(store, fields));
           const rules = {};
           // Rules at or below a version this object minted were rendered before its own access write reached the control
           // plane: never taken, or a late push would undo that write (`accessWrite.js`).
@@ -668,7 +673,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           members: membersState(store),
         });
       case "ws.home":
-        return Response.json({ home: rows.setHome(fields.home) });
+        rows.setHome(fields.home);
+        store.moveLinks?.refresh();
+        return Response.json({ home: rows.home() });
       case "ws.encryption":
         return Response.json({ encryption: rows.setEncryption(fields.state) });
       case "ws.collab.replace":
@@ -687,7 +694,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // A new note's bytes and row in one call (`createNote.js`); `{served: false}` sends it back.
         return Response.json(await serveCreateNote(store, fields));
       case "ws.backfilled":
-        return Response.json({ backfilledAt: rows.markBackfilled(fields.at) });
+        rows.markBackfilled(fields.at);
+        store.moveLinks?.refresh();
+        return Response.json({ backfilledAt: rows.backfilledAt() });
       default:
         return Response.json({ error: "unknown_op" }, { status: 400 });
     }

@@ -93,10 +93,10 @@
  */
 export function codeRanges(text) {
   const ranges = [];
-  let offset = 0;
   let fence = null; // { char, length, start }
 
-  for (const line of text.split("\n")) {
+  // Only lines that hold a fence's characters are looked at: a note of 4 MB has a hundred thousand others.
+  for (const [offset, line] of linesWithFence(text)) {
     const opener = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
     if (fence === null) {
       if (opener) {
@@ -110,7 +110,6 @@ export function codeRanges(text) {
       ranges.push([fence.start, offset + line.length]);
       fence = null;
     }
-    offset += line.length + 1;
   }
   // An unterminated fence runs to the end of the document, which is what every
   // Markdown renderer does with one and what makes a half-written note safe.
@@ -156,15 +155,28 @@ export function codeRanges(text) {
   return ranges.sort((a, b) => a[0] - b[0]);
 }
 
+/** Every line holding three backticks or tildes in a row, with where it starts. */
+function* linesWithFence(text) {
+  let ticks = text.indexOf("```");
+  let tildes = text.indexOf("~~~");
+  while (ticks !== -1 || tildes !== -1) {
+    const next = ticks === -1 ? tildes : tildes === -1 ? ticks : Math.min(ticks, tildes);
+    const start = text.lastIndexOf("\n", next) + 1;
+    const newline = text.indexOf("\n", next);
+    const end = newline === -1 ? text.length : newline;
+    yield [start, text.slice(start, end)];
+    if (ticks !== -1 && ticks < end) ticks = text.indexOf("```", end);
+    if (tildes !== -1 && tildes < end) tildes = text.indexOf("~~~", end);
+  }
+}
+
 /** The maximal runs of backticks in `text`, in order. */
 function backtickRuns(text) {
   const runs = [];
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] !== "`") continue;
+  for (let i = text.indexOf("`"); i !== -1; i = text.indexOf("`", i)) {
     const start = i;
     while (i < text.length && text[i] === "`") i += 1;
     runs.push({ start, length: i - start });
-    i -= 1;
   }
   return runs;
 }
