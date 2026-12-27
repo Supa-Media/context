@@ -118,7 +118,8 @@ export async function writeDayPart(store, part, maxAttempts = 3) {
     }
     const result = existing
       ? await store.put(part.path, part.text, { onlyIf: { etagMatches: existing.etag } })
-      : await store.put(part.path, part.text);
+      // SUPA-484: a day note made here is a create, absent-only. `null` means it landed meanwhile; the loop re-reads it.
+      : await store.put(part.path, part.text, { onlyIf: { absent: true } });
     if (result) return { path: part.path, bytes: grownFrom(existingText), wrote: true };
     // `null` means the precondition failed — someone else wrote first.
     // Loop and re-read; the content is a pure function of Gmail's state, so

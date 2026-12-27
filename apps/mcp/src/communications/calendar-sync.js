@@ -285,7 +285,9 @@ export async function syncCalendarAccount({ connection, store, fetchImpl, now, m
       nonce: `${connection.account}:${date}`,
     });
     if (existing && existing.text === text) continue;
-    await store.put(path, text);
+    // SUPA-484: a day note made here is a create, absent-only. A note that landed since the read above is not written over.
+    if (existing) await store.put(path, text);
+    else if ((await store.put(path, text, { onlyIf: { absent: true } })) === null) continue;
     writes.push({ path, action: "write" });
   }
 

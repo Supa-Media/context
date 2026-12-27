@@ -316,6 +316,7 @@ export async function ensureFormResponseFiles(store, scope, rules, overrides, bl
     if (ownersOnly && store.rowAccess?.inherits?.(responsesPath, "private") !== true) {
       await persistExactVisibility(store, responsesPath, "private", rules);
     }
+    // SUPA-484: the create is absent-only on every store that can say so (`capabilities.conditionalCreate`, probed at boot).
     const put = await store.put(responsesPath, emptyResponsesFile(block.config), {
       ...(store?.capabilities?.conditionalCreate ? { onlyIf: { absent: true } } : {}),
       // The new sheet's tier, so the workspace object may adopt its row as private (`store/objectLookup.js` adopt).
