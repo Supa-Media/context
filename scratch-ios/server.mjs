@@ -24,7 +24,8 @@ createServer(async (q, r) => {
   if (u.pathname === "/__ask") { const id = ++nextId; const v = await new Promise((done) => { pending = { id, q: JSON.parse(u.searchParams.get("q")), done }; setTimeout(() => done(null), 6000); }); return r.end(JSON.stringify(v ?? null)); }
   if (u.pathname === "/__steps") return r.end(JSON.stringify(steps));
   if (u.pathname === "/__log") { console.log(u.searchParams.get("m")); return r.end("ok"); }
-  if (u.pathname === "/before.html") { r.setHeader("content-type", "text/html"); return r.end('<!doctype html><head><meta name="viewport" content="width=device-width,initial-scale=1">' + probe + "</head><body style='height:100vh'>before page</body>"); }
+  if (u.pathname === "/before.html") { console.log("LOAD " + q.url); const to = u.searchParams.get("to"); r.setHeader("content-type", "text/html"); return r.end('<!doctype html><head><meta name="viewport" content="width=device-width,initial-scale=1">' + probe + "</head><body style='min-height:100vh;margin:0'><p>page " + (u.searchParams.get("n") || "") + "</p>" + (to ? "<a style='display:block;margin:200px 20px;font-size:32px' href='" + to.replace(/'/g, "%27") + "'>open</a>" : "") + "</body>"); }
+  if (u.pathname === "/e2e-fixture") console.log("LOAD " + q.url);
   let f = join(root, normalize(u.pathname)); if (!existsSync(f) || statSync(f).isDirectory()) f = join(root, "index.html");
   const html = f.endsWith(".html"); r.setHeader("content-type", types[extname(f)] ?? "application/octet-stream"); r.end(html ? readFileSync(f, "utf8").replace("<head>", () => "<head>" + probe) : readFileSync(f));
 }).listen(4180);

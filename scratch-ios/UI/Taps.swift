@@ -72,6 +72,7 @@ final class Taps: XCTestCase {
       case "press":
         let b = safari.webViews.buttons[step["label"] as! String].firstMatch
         if b.waitForExistence(timeout: 5) { b.tap(); log("PRESSED \(step["label"]!)"); sleep(4) } else { log("NOTFOUND press \(step["label"]!)") }
+      case "log": log(step["m"] as! String)
       case "type": safari.typeText(step["text"] as! String); sleep(2)
       case "wait": sleep(UInt32(step["s"] as! Int))
       case "mark": _ = ask(["k": "mark"])
