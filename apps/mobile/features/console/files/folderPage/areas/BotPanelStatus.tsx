@@ -76,12 +76,9 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
     return (
       <View style={styles.box} testID="bot-panel-health">
         {paused ? (
-          <RowText style={styles.reason}>
-            <StatusWords tone="waiting" variant={variant} testID="bot-run-paused">
-              Paused
-            </StatusWords>
-            {" at today’s limit, owner mailed"}
-          </RowText>
+          <StatusWords tone="waiting" variant={variant} testID="bot-run-paused">
+            Paused at today’s limit, owner mailed
+          </StatusWords>
         ) : null}
         <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} {...(bot.mine ? {} : { whose: bot.whose || "its person" })} />
         {where === null ? null : (

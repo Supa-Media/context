@@ -206,7 +206,7 @@ describe("the panel", () => {
 
   test("paused at its limit, it says so; someone else's bot reads its spend without Raise or Setup rows", async () => {
     const { container } = await panel({ run: fakeIO(status("paused", 10)) });
-    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused");
+    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     expect(strip(one("bot-panel-health", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     const theirs = await panel({ run: fakeIO(status("idle", 1)), me: "@tess" });
     expect(all("bot-spend", theirs.container)).toHaveLength(1);
