@@ -49,6 +49,7 @@
     "delete_comment",
     "join_note_mail",
     "send_note_mail",
+    "send_to_human",
     "prepare_image_upload",
     "open_project",
     "remember",
@@ -172,7 +173,8 @@
       "capability": "write.mail",
       "tools": [
         "join_note_mail",
-        "send_note_mail"
+        "send_note_mail",
+        "send_to_human"
       ]
     },
     {
