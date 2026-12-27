@@ -6,8 +6,10 @@
 //! When the job names a repository that is already under the folder, the tool
 //! starts in that checkout. When it is not, the tool starts in the folder
 //! itself and is told the name, so it can clone it there; a missing repo never
-//! stops a run. Nothing is copied, no worktree or branch is made, and nothing
-//! is removed when the run ends.
+//! stops a run. A folder that no longer exists starts in the allowed root
+//! instead, and the repository is looked for under that root. Nothing is
+//! copied, no worktree or branch is made, and nothing is removed when the run
+//! ends.
 
 use std::path::{Path, PathBuf};
 
@@ -68,12 +70,16 @@ pub fn find_repo(root: &Path, folder: &Path, repo: &str) -> Option<PathBuf> {
 
 /// Where the tool starts, and whether the named repository was found there.
 /// Always inside the allowed root: a checkout that resolves outside it is not
-/// used, and the tool starts in the folder instead.
+/// used, and the tool starts in the folder instead. A folder that no longer
+/// exists starts in the allowed root, and the repository is looked up there.
 pub fn start_dir(root: &Path, folder: &Path, repo: Option<&str>) -> (PathBuf, bool) {
-    // A folder that is gone (a checkout moved or deleted since the job named it) can't be where a tool starts:
-    // the spawn fails with "No such file or directory". Start in the allowed root, which holds it, and look for
-    // the repo there.
-    let folder = if folder.is_dir() { folder } else { root };
+    // A folder moved or deleted since the job named it cannot be where the tool starts: the spawn
+    // fails with "No such file or directory". Only not-found falls back to the root. Any other stat
+    // error keeps the folder, so the real error still shows at the spawn, not a silent fallback.
+    let folder = match std::fs::metadata(folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => root,
+        _ => folder,
+    };
     match repo.and_then(|name| find_repo(root, folder, name)) {
         Some(dir) => (dir, true),
         None => (folder.to_path_buf(), false),
@@ -147,9 +153,9 @@ mod tests {
         assert_eq!(start_dir(&root, &root, None), (root, false));
     }
 
-    // Dec 26-27: a job named a checkout that had been moved or deleted (`/home/bot/work/context`). The tool was
-    // started in that missing folder, and every command failed "No such file or directory (os error 2)". A gone
-    // folder now starts in the allowed root, which holds it, and a repo still there is found from it.
+    // Dec 26-27: a job named a checkout that had been moved or deleted. The tool started in that
+    // missing folder, and every command failed "No such file or directory (os error 2)". A gone
+    // folder now starts in the allowed root, which holds it, and finds a repo still there from it.
     #[test]
     fn a_gone_folder_starts_in_the_root_instead() {
         let d = tempfile::tempdir().unwrap();
@@ -165,6 +171,16 @@ mod tests {
         let (dir, found) = start_dir(&root, &gone, Some("Supa-Media/context"));
         assert!(dir.is_dir());
         assert_eq!((dir.as_path(), found), (r.as_path(), true));
+    }
+
+    // Only a missing folder falls back: a file keeps its path, and its error shows at the spawn.
+    #[test]
+    fn an_existing_file_is_not_treated_as_a_gone_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let file = root.join("not-a-folder");
+        std::fs::write(&file, b"x").unwrap();
+        assert_eq!(start_dir(&root, &file, None), (file, false));
     }
 
     #[test]
