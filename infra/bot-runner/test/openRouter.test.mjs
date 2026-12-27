@@ -26,7 +26,7 @@ test("a request goes out with the real key, on DeepSeek Flash, to the named comp
   assert.equal(sent[0].redirect, "manual");
   assert.deepEqual(await sent[0].json(), {
     model: "deepseek/deepseek-v4.1-flash-1214", messages, stream: true,
-    provider: { only: ["coreweave", "digitalocean"], order: ["coreweave", "digitalocean"], data_collection: "deny" },
+    provider: { only: ["pareto-inference/fp8", "coreweave/fp8"], order: ["pareto-inference/fp8", "coreweave/fp8"], data_collection: "deny", zdr: true },
   });
 });
 
@@ -35,7 +35,7 @@ test("whatever the box asks for, no other model, company or paid extra is reache
     const { sent } = await send({ model, models: ["anthropic/claude-opus-5.6"], route: "fallback", preset: "x", plugins: [{ id: "web" }], provider: { only: ["deepseek"] }, messages: [] });
     const body = await sent[0].json();
     assert.equal(body.model, OPENROUTER_MODEL);
-    assert.deepEqual(body.provider.only, ["coreweave", "digitalocean"]);
+    assert.deepEqual(body.provider.only, ["pareto-inference/fp8", "coreweave/fp8"]);
     assert.deepEqual(Object.keys(body).sort(), ["messages", "model", "provider"]);
   }
 });

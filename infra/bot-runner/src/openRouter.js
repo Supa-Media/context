@@ -9,10 +9,13 @@ export const OPENROUTER_HOST = "openrouter.ai";
 /** The version `deepseek-flash` names on DeepSeek's own service. */
 export const OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214";
 /**
- * US companies at DeepSeek's own off-peak price, cached text included, on Dec 27, 2026. In order, not balanced: text
- * is cached only where it was sent, and most of a bot's text is cached.
+ * Who may serve it, by OpenRouter's name for each exact offer (a company may also sell a dearer, faster one). Both are
+ * US companies that OpenRouter lists as keeping nothing, serving it at 8 bits, on Dec 27, 2026. In order, not balanced:
+ * text is cached only where it was sent, and most of a bot's text is cached.
+ * - Pareto Inference: about a third of DeepSeek's own off-peak price, cached text included.
+ * - CoreWeave: DeepSeek's off-peak price. The backup.
  */
-export const OPENROUTER_PROVIDERS = Object.freeze(["coreweave", "digitalocean"]);
+export const OPENROUTER_PROVIDERS = Object.freeze(["pareto-inference/fp8", "coreweave/fp8"]);
 const PATHS = new Set(["/api/v1/messages", "/api/v1/messages/count_tokens"]);
 
 const refused = (status, type, message) => Response.json({ type: "error", error: { type, message } }, { status });
@@ -31,6 +34,6 @@ export async function openRouterRequest(request, url, headers) {
   // Fields that name other models or another route, beside the ones set here.
   for (const field of ["models", "route", "preset", "plugins"]) delete body[field];
   headers.delete("content-length");
-  const provider = { only: OPENROUTER_PROVIDERS, order: OPENROUTER_PROVIDERS, data_collection: "deny" };
+  const provider = { only: OPENROUTER_PROVIDERS, order: OPENROUTER_PROVIDERS, data_collection: "deny", zdr: true };
   return new Request(url.href, { method: "POST", headers, body: JSON.stringify({ ...body, model: OPENROUTER_MODEL, provider }), redirect: "manual" });
 }
