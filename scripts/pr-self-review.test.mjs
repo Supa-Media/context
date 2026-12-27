@@ -156,6 +156,31 @@ test("a conflict settled by hand needs another look", () => {
   refuses(/not the one reviewed.*x\.js/, work, at(first));
 });
 
+test("a file one side deleted and the other changed needs another look, whichever is kept", () => {
+  const deleted = repo();
+  const first = deleted.commit({ "apps/x.js": null, "apps/y.js": ["new"] });
+  deleted.onMain({ "apps/x.js": plus(20, "theirs") });
+  assert.throws(() => deleted.update());
+  deleted.commit({ "apps/x.js": plus(20, "theirs") });
+  refuses(/not the one reviewed.*x\.js/, deleted, at(first));
+  const kept = repo();
+  const other = kept.commit({ "apps/x.js": plus(20) });
+  kept.onMain({ "apps/x.js": null });
+  assert.throws(() => kept.update());
+  kept.commit({ "apps/x.js": plus(20) });
+  refuses(/not the one reviewed.*x\.js/, kept, at(other));
+});
+
+test("a list that .gitattributes merges by union keeps the pass", () => {
+  const work = repo();
+  work.onMain({ ".gitattributes": ["unit.list merge=union"], "unit.list": ["a", "b"] });
+  work.update();
+  const first = work.commit({ "unit.list": ["a", "b", "mine"] });
+  work.onMain({ "unit.list": ["a", "b", "theirs"] });
+  work.update();
+  passes(work, at(first));
+});
+
 test("the upper layer of a stack keeps its pass once the lower one has landed", () => {
   const work = repo();
   const low = work.commit({ "apps/low.js": ["low"], "apps/z.js": null });
@@ -206,6 +231,7 @@ test("the exact undoing of a merge needs no line; anything more, or a claim of o
   refuses(/no "Self-review:"/, work, "Undoes #5", { pulls });
   refuses(/no "Self-review:"/, work, "Reverts #6", { pulls });
   refuses(/no "Self-review:"/, work, "Reverts #5\nReverts #6", { pulls });
+  refuses(/no "Self-review:"/, work, "Reverts #5", { pulls: { 5: { ...pulls[5], body: "Reverts #4" } } });
   work.commit({ "apps/x.js": plus(3, "and one more thing") });
   refuses(/no "Self-review:"/, work, "Reverts #5's limit and adds a thing", { pulls });
 });

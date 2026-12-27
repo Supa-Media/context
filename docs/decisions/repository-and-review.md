@@ -461,10 +461,12 @@ owners stay as they were.
 - **No line needed:** a change to pictures, notes under `docs/`, and `README`,
   `CONTRIBUTING` and `CHANGELOG` files only, because other Markdown is often
   instructions that something runs; and a `Reverts #N` that is exactly the
-  undoing of #N, so a red main is fixed at once. No label skips the review.
+  undoing of #N, so a red main is fixed at once. Undoing a revert needs one, and
+  no label skips the review.
 - **For three days after the check reaches main,** a pull request opened before
   it needs no line. It should have the approval the old rule asked for, which
-  the check doesn't read.
+  the check doesn't read. One that passed Merge check in that time can still
+  merge later, until something runs the check again.
 - **What the check can't see** is whether the reviewers were fresh or what they
   found, so each finding and its fix gets a line in the description.
 

@@ -81,25 +81,37 @@ function historyIn(dir, url, commits) {
   git("config", "remote.origin.promisor", "true");
   git("config", "remote.origin.partialclonefilter", "tree:0");
   git("fetch", "-q", "--no-tags", "--filter=tree:0", "origin", ...commits);
-  /** The tree git makes of `ours` and `theirs`. A conflict leaves its marks in the file, so it never equals a clean one. */
-  const merged = (ours, theirs, ...options) => {
+  const reviewed = (paths) => paths.filter((path) => path && isReviewed(path));
+  const unlike = (one, other) => reviewed(git("diff", "--no-renames", "--name-only", "-z", one, other).split("\0"));
+  /**
+   * The reviewed files that `head` holds differently from git's own merge of `ours` into `onto`, by the merge rules in
+   * `onto`'s .gitattributes. A file in conflict always counts: git may leave one side of it there with no marks.
+   */
+  const strays = (ours, onto, head, ...options) => {
+    let said;
     try {
-      return git("merge-tree", "--write-tree", ...options, ours, theirs);
+      said = git(`--attr-source=${onto}`, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ...options, ours, onto);
     } catch (error) {
       if (error.status !== 1) throw error;
-      return error.stdout.split("\n")[0];
+      said = error.stdout;
     }
+    const [tree, ...conflicts] = said.split("\0");
+    return [...new Set([...reviewed(conflicts), ...unlike(tree, head)])];
   };
-  const unlike = (one, other) => git("diff", "--no-renames", "--name-only", "-z", one, other).split("\0").filter((path) => path && isReviewed(path));
-  return { git, merged, unlike };
+  return { git, strays, unlike };
 }
 
-/** Whether the description says "Reverts #N" and the head is exactly #N taken back out of the main it is built on. */
-function isExactRevert({ merged, unlike }, repo, body, onto, head) {
-  const named = [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)];
+const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)].map(([, number]) => number);
+
+/**
+ * Whether the description says "Reverts #N" and the head is exactly #N taken back out of the main it is built on. Not
+ * when #N was a revert itself: undoing that puts back what somebody took out.
+ */
+function isExactRevert({ strays }, repo, body, onto, head) {
+  const named = revertsIn(body);
   if (named.length !== 1) return false;
-  const { merged_at: at, merge_commit_sha: undone } = gh(`repos/${repo}/pulls/${named[0][1]}`);
-  return Boolean(at) && unlike(merged(onto, `${undone}^`, `--merge-base=${undone}`), head).length === 0;
+  const { merged_at: at, merge_commit_sha: undone, body: its } = gh(`repos/${repo}/pulls/${named[0]}`);
+  return Boolean(at) && revertsIn(its).length === 0 && strays(`${undone}^`, onto, head, `--merge-base=${undone}`).length === 0;
 }
 
 /** `{ why }` when the pull request needs no line or has the right one, or `{ problem }`. */
@@ -118,7 +130,7 @@ function verdict(repo, live, dir) {
     return read;
   }
   if (at === null) return { problem: `the reviewed commit ${read.sha} is not in this repository` };
-  const names = history.unlike(history.merged(at, onto), head);
+  const names = history.strays(at, onto, head);
   if (names.length === 0) return { why: `reviewed at ${read.sha}` };
   return { problem: `the change is not the one reviewed at ${read.sha} (${names.slice(0, 3).join(", ")}${names.length > 3 ? ", ..." : ""})` };
 }
