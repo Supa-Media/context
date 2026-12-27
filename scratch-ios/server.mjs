@@ -15,10 +15,12 @@ const sideways=[...document.querySelectorAll("body *")].filter(e=>e.scrollWidth>
 return{url:location.pathname.slice(1)+location.search,w:innerWidth,h:Math.round(vv().height),inner:innerHeight,overflowX:document.documentElement.scrollWidth-innerWidth,labels:inView("[aria-label]").map(e=>e.getAttribute("aria-label").slice(0,50)).slice(0,40),text:document.body.innerText.replace(/\\n+/g," / ").slice(0,300),scrollers,sideways,small:small.slice(0,25),mark:window.__mark||null,touch,errors}};
 const run=(q)=>{if(q.k==="rect")return find(q);if(q.k==="state")return state();if(q.k==="mark"){window.__mark="kept";return true}if(q.k==="marked")return window.__mark==="kept";if(q.k==="go"){setTimeout(()=>{location.href=q.url},50);return true}return null};
 let out=null; const tick=async()=>{try{const r=await(await fetch("/__tick",{method:"POST",body:JSON.stringify(out)})).json();out=null;if(r){let v=null;try{v=run(r.q)}catch(e){v={error:String(e)}}out={id:r.id,v}}}catch{}setTimeout(tick,150)};tick();})()</script>`;
+process.on("uncaughtException", (e) => console.log("SERVER", String(e.message)));
+process.on("unhandledRejection", (e) => console.log("SERVER", String(e?.message ?? e)));
 let pending = null, nextId = 0;
 createServer(async (q, r) => {
   const u = new URL(q.url, "http://x");
-  if (u.pathname === "/__tick") { let b = ""; for await (const c of q) b += c; const got = JSON.parse(b || "null"); if (got && pending && got.id === pending.id) { pending.done(got.v); pending = null; } r.setHeader("content-type", "application/json"); const send = pending && !pending.sent; if (send) pending.sent = true; return r.end(JSON.stringify(send ? { id: pending.id, q: pending.q } : null)); }
+  if (u.pathname === "/__tick") { let b = "", got = null; try { for await (const c of q) b += c; got = JSON.parse(b || "null"); } catch { return r.end(); } if (got && pending && got.id === pending.id) { pending.done(got.v); pending = null; } r.setHeader("content-type", "application/json"); const send = pending && !pending.sent; if (send) pending.sent = true; return r.end(JSON.stringify(send ? { id: pending.id, q: pending.q } : null)); }
   if (u.pathname === "/__ask") { const id = ++nextId; const v = await new Promise((done) => { pending = { id, q: JSON.parse(u.searchParams.get("q")), done }; setTimeout(() => done(null), 6000); }); return r.end(JSON.stringify(v ?? null)); }
   if (u.pathname === "/__steps") return r.end(JSON.stringify(steps));
   if (u.pathname === "/__log") { console.log(u.searchParams.get("m")); return r.end("ok"); }
