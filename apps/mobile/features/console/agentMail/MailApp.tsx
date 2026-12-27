@@ -28,7 +28,6 @@ import { useDoublePress } from "./data/useDoublePress";
 import { useDoneFind } from "./data/useDoneFind";
 import { useDrafts } from "./data/useDrafts";
 import { useEscape } from "./data/useEscape";
-import { useKeepsFocus } from "../../design/useKeepsFocus";
 import { useMailAddress } from "./data/useMailAddress";
 import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
@@ -42,6 +41,7 @@ import { ACROSS_FROM, SPLIT_FROM } from "./parts/columns";
 import { useEdges } from "./parts/useEdges";
 import { usePageRoom } from "./parts/usePageRoom";
 import { rowFor, usePhoneChat } from "./parts/usePhoneChat";
+import { usePhoneList } from "./parts/usePhoneList";
 import { useFirstWays } from "./parts/FirstTime";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatHead } from "./parts/ChatHead";
@@ -53,7 +53,7 @@ import { Handed } from "./parts/Handed";
 import { useMailLook } from "./parts/look";
 import { MailList, nearEnd } from "./parts/MailList";
 import { PhoneMailList } from "./parts/PhoneMailList";
-import { usePhoneMailList, usePhoneShell } from "../phoneShell/PhoneShellContext";
+import { usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { PushedPage } from "../phoneShell/PushedPage";
 import { useHardwareBack } from "../phoneShell/useHardwareBack";
 import type { PageLink } from "./parts/MailWords";
@@ -293,9 +293,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const closeMode = () => setMode(null);
   // In the phone's tabs this list is one of them, drawn as they are; its New key is the bar's.
   const inShell = usePhoneShell() !== null && stacked;
-  // The search's field goes with it: the keyboard is back on the key that opened it.
-  useKeepsFocus(root, inShell ? String(mode === null) : "", '[data-testid="agent-mail-find"]');
-  usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, openNew);
+  usePhoneList({ root, inShell, shown: place === null && mode === null && follow.finding === null, searching: mode !== null, openNew });
   useKeptNewPress(openNew);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
   const titleOf = (key: string): string | null => chatRow(key)?.title ?? newGroupName(key) ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
@@ -331,11 +329,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
 
   // From a list of asks, the list stays while the thread beside it is found.
   const opened = open !== null || asked !== null || prompts.opened || (follow.finding !== null && fromAsks);
-  // Escape closes the topmost thing. The editor and any menu take it first, by preventing it.
+  // Escape closes the topmost thing, by Back's own step on the phone. The editor and any menu take it first, by preventing it.
   useEscape(() => {
     if (mode === "group") setMode("new");
     else if (mode !== null) closeMode();
-    // On the phone each is a page, and Escape takes the step its Back does.
     else if (inShell && (page !== null || file !== null || info || opened)) stepBack();
     else if (page !== null) setPage(null);
     else if (file !== null) setFile(null);
