@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { now as clock } from "../../../observability/timing/queue";
 import { sendClock } from "../../../observability/timing/sendClock";
 import type { MailPorts } from "../ports";
-import { waitingId, waitingThread, withOutgoing } from "./outgoing";
+import { beforeOf, waitingId, waitingThread, withOutgoing, type Before } from "./outgoing";
 import { NOT_SENT, type MailState, type MailStore } from "./store";
 import { OFFLINE_AND_FULL } from "./words";
 import type { Outgoing, Sent } from "./types";
@@ -31,8 +31,17 @@ export interface Writing {
 export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" | "sides">, store: MailStore, held: MailState, open: string | null, onLanded: (landed: { thread: string; chat: string } | null) => void): Writing {
   const { outbox, offline, me, sides } = ports;
   const outgoing = useSyncExternalStore(outbox?.subscribe ?? never, outbox?.get ?? none, outbox?.get ?? none);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `sides` reads names the people map already holds.
-  const state = useMemo(() => withOutgoing(held, outgoing, me, sides), [held, outgoing, me]);
+  // What was here as each was first drawn, so the server's copy is known when it comes and only one is drawn.
+  const [before] = useState(() => new Map<string, Before>());
+  const state = useMemo(() => {
+    for (const id of before.keys()) if (!outgoing.some((each) => each.id === id)) before.delete(id);
+    for (const each of outgoing) {
+      const then = before.has(each.id) ? null : beforeOf(held, each);
+      if (then !== null) before.set(each.id, then);
+    }
+    return withOutgoing(held, outgoing, me, sides, before);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sides` reads names the people map already holds.
+  }, [held, outgoing, me]);
 
   // How long a message takes to show, and to be saved (docs/decisions/observability/app-timings.md).
   const [sends] = useState(sendClock);

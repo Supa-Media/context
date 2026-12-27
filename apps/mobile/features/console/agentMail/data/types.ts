@@ -353,6 +353,8 @@ export interface Outgoing {
   problem: string | null;
   /** Only this tab holds it, because the device is full. */
   tabOnly?: true;
+  /** What was there already that says the same, by id, as the send wrote it down (`features/offline/mailOutbox.ts`). */
+  tried?: { had: readonly string[] } | null;
   /** Where it went. */
   landed?: { thread: string; chat: string };
 }
