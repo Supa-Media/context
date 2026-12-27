@@ -148,11 +148,11 @@ hours, about 30 finished projects, in a minute and a half. `--tokens`, `--var` a
 | Simulated, 29 on seven days | 687 answers, $0.72 | 1,153 answers, $1.43 |
 | Real, all 74, priced at the older rate for each answer | 651 answers, $0.64 | 992 answers, $0.94 |
 
-The simulated average costs more mostly because an answer does: helpers now give about 15 answers a run where they gave 31
-when most of those projects were done, so more of the money goes on starting up. On Dec 27 a real helper's answer cost
-$1.43 for a thousand, $1.24 here and $0.95 before.
+A thousand helper answers cost $1.24 here, and $1.30 by the exact counts of the real bots, Dec 26 to 27. The last row uses
+an older rate, $0.95, which was partly estimated, so its dollars are too low to compare with. Compare the answers.
 
-- **Not counted for the real projects:** main chats, so only the helpers can be compared.
+- **Main chats** add 49 cents to each helper dollar here. For the real bots it was 56 over the same two days, matched to
+  projects only roughly, so a single project's share can be well off.
 - **Assumed:** a project's asks are packed into a few hours. Real ones take about 20, most of it waiting, which costs
   nothing. The longest and shortest tenth of projects are a guess.
 
