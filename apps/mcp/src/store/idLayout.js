@@ -129,11 +129,11 @@ export class KeyedRetireRefused extends Error {
 
 /** Thrown when a keyed write's name turned out to be taken by something this layer cannot write over. */
 export class NoteNameTaken extends Error {
-  /** `currentEtag`: the etag of the note that holds the name, when this layer knows it (the save route answers it). */
-  constructor(currentEtag = undefined) {
+  /** `currentEtag`: the etag of the note holding the name, when known (the save route answers it). */
+  constructor(currentEtag) {
     super("another file already has this name");
     this.name = "NoteNameTaken";
-    if (typeof currentEtag === "string") this.currentEtag = currentEtag;
+    this.currentEtag = typeof currentEtag === "string" ? currentEtag : undefined;
   }
 }
 
@@ -487,8 +487,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     // The bytes and the row in one call to the workspace object where it serves it (`workspaceRouting.js`).
     const inObject = texHome === null && tier.tier !== undefined ? await createdInObject(path, noteId, key, body, options, tier.tier) : null;
     if (inObject !== null && inObject.adopted === true) return inObject.result;
-    // The object already holds this name's row, and the control plane may not have heard yet (its mirror is written
-    // behind). Adopting here would give the name a second live row, so this create gives up and removes its bytes (SUPA-484).
+    // The object holds this name's row; the control plane may not have heard yet (write-behind mirror). No second row.
     if (inObject !== null && inObject.reason === "taken") {
       await discard(key);
       if (options?.onlyIf?.absent === true) return null;
@@ -509,7 +508,6 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     if (answer?.adopted === true) return Object.assign(result, { noteId });
     await discard(key);
     if (options?.onlyIf?.absent === true) return null;
-    // SUPA-484: a create never writes over the note that holds the name. Its words are refused, and the save says so.
     const taken = answer?.taken ?? null;
     throw new NoteNameTaken(typeof taken?.etag === "string" ? taken.etag : undefined);
   };
