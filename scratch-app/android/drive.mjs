@@ -53,11 +53,12 @@ sh("echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/loc
 sh("am set-debug-app --persistent com.android.chrome");
 sh("settings put system screen_off_timeout 1800000");
 sh("cmd overlay enable com.android.internal.systemui.navbar.gestural || true");
+sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS || true");
 adb("reverse", "tcp:4180", "tcp:4180");
 log("ANDROID " + sh("getprop ro.build.version.release") + " " + sh("getprop ro.product.model") + " chrome " + sh("dumpsys package com.android.chrome | grep -m1 versionName"));
 log("SCREEN " + sh("wm size") + " " + sh("wm density"));
 const [W, H] = sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
-start(BASE + "/before.html?n=first"); await sleep(8000); shot("000-first"); await connect(); await ready();
+start(BASE + "/before.html?n=first"); await sleep(10000); start(BASE + "/before.html?n=first"); await sleep(6000); shot("000-first"); await connect(); await ready();
 // Where the page sits on the screen: tap a known pixel and read where the page felt it.
 const dpr = await run("devicePixelRatio");
 sh(`input tap ${W / 2} ${H / 2}`); await sleep(1500);
