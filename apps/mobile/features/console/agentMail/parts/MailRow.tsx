@@ -1,6 +1,6 @@
 /** One row of the middle column: a chat's thread, or an ask. The whole row is the press; it holds no other control. */
 
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
@@ -8,7 +8,6 @@ import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { Waiting } from "./Bits";
-import { useHoverTitle } from "../../../design/useHoverTitle";
 import { useMailLook } from "./look";
 
 export interface MailRowProps {
@@ -46,14 +45,6 @@ export function MailRow({ title, line, waiting = false, lines = 1, note = null, 
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
-  const words = useRef<View>(null);
-  const [cut, setCut] = useState(false);
-  // A subject cut short says itself in full where the pointer rests. Measured then, as the keys beside it have just come.
-  useHoverTitle(words, cut ? title : null);
-  const measure = () => {
-    const drawn = (words.current as unknown as Partial<HTMLElement> | null)?.firstElementChild;
-    if (drawn != null) setCut(drawn.scrollWidth > drawn.clientWidth);
-  };
   // A chat's threads are the closer rows; an ask has its face and more to say.
   const close = read !== undefined;
   const size = narrow || close ? look.row : look.body;
@@ -63,7 +54,7 @@ export function MailRow({ title, line, waiting = false, lines = 1, note = null, 
   return (
     <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} selected={on} radius={close ? radii.card : radii.tile} style={[styles.row, narrow && styles.narrow, close && styles.close, close && narrow && styles.closeNarrow, close && look.compact && styles.closeTouch]} hoverStyle={styles.on} selectedStyle={styles.on} testID={testID}>
       {face === undefined ? null : <View style={styles.face}>{face}</View>}
-      <View ref={words} style={styles.words} onPointerEnter={measure} onPointerMove={measure}>
+      <View style={styles.words}>
         <Text numberOfLines={1} style={[quiet ? styles.quiet : styles.title, read !== undefined && (read ? styles.read : styles.unread), { fontSize: size, lineHeight: tall }]}>{title}</Text>
         {waiting ? <Waiting words={line} size={sub} /> : <Text numberOfLines={lines} style={quietLine}>{line}</Text>}
         {note === null ? null : <Text numberOfLines={2} style={quietLine}>{note}{why === null ? null : <>: <Text style={[quietLine, styles.why]}>{why}</Text></>}</Text>}

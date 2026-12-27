@@ -21,6 +21,7 @@ import { Key } from "./Bits";
 import { LaterKey, type LaterKeyProps } from "./LaterKey";
 import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
+import { spacePresses } from "./Picking";
 import { BOX } from "./TopicRow";
 
 export type TopicTab = "open" | "done";
@@ -69,7 +70,7 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
     if (Platform.OS === "web") document.querySelector<HTMLElement>('[data-testid="agent-mail-done-find"]')?.focus();
   };
   const box = !picks ? (room ? <View style={styles.room} /> : null) : (
-    <Pressable role="checkbox" aria-checked={picked > 0} accessibilityLabel={picked > 0 ? "Clear the selection" : "Select every open topic"} onPress={picked > 0 ? onClear : onAll} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} hitSlop={space.x1} style={styles.box} testID="agent-mail-topics-all">
+    <Pressable role="checkbox" aria-checked={picked > 0} accessibilityLabel={picked > 0 ? "Clear the selection" : "Select every open topic"} onPress={picked > 0 ? onClear : onAll} {...spacePresses(picked > 0 ? onClear : onAll)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} hitSlop={space.x1} style={styles.box} testID="agent-mail-topics-all">
       <CheckBox on={picked > 0} />
       <FocusRing visible={focused} radius={radii.sm} />
     </Pressable>
@@ -129,7 +130,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     head: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 40, paddingHorizontal: space.x3 },
     headTouch: { minHeight: 48, paddingHorizontal: 0 },
-    box: { height: 32, justifyContent: "center" },
+    box: { height: 32, justifyContent: "center", outlineStyle: "none" } as never,
     room: { width: BOX },
     key: { alignSelf: "center" },
     count: { color: colors.text, fontWeight: "600", marginRight: space.x1 },

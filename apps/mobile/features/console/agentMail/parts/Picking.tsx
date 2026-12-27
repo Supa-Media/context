@@ -41,6 +41,15 @@ export function Picking({ count, acts, onClear, problem = null, children }: { co
   );
 }
 
+/** Spread on a checkbox, which takes Space: React Native Web gives it only Enter. */
+export const spacePresses = (onPress: () => void): object => ({
+  onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+    if (event.key !== " ") return;
+    event.preventDefault();
+    onPress();
+  },
+});
+
 /** The mark over a row's face. Unseen until it is wanted, and always there for the keyboard. */
 export function PickMark({ label, picked, shown, ground, focused, onFocused, onPress, testID }: { label: string; picked: boolean; shown: boolean; ground: string; focused: boolean; onFocused: (focused: boolean) => void; onPress: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
@@ -51,14 +60,7 @@ export function PickMark({ label, picked, shown, ground, focused, onFocused, onP
       aria-checked={picked}
       accessibilityLabel={`Select ${label}`}
       onPress={onPress}
-      {...({
-        // A checkbox takes Space; React Native Web gives it only Enter.
-        onKeyDown: (event: { key: string; preventDefault: () => void }) => {
-          if (event.key !== " ") return;
-          event.preventDefault();
-          onPress();
-        },
-      } as object)}
+      {...spacePresses(onPress)}
       onFocus={() => onFocused(true)}
       onBlur={() => onFocused(false)}
       hitSlop={4}

@@ -165,7 +165,7 @@ test("a subject cut short says itself in full where the pointer rests, and one t
     const drawn = [...find(rowOf("Is the crane"))!.querySelectorAll("*")].find((each) => each.children.length === 0 && each.textContent!.startsWith("Is the crane"))!;
     Object.defineProperty(drawn, "scrollWidth", { configurable: true, value: wide });
     Object.defineProperty(drawn, "clientWidth", { configurable: true, value: 100 });
-    await act(async () => void drawn.dispatchEvent(new MouseEvent("pointermove", { bubbles: true })));
+    await act(async () => void drawn.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
     return drawn.closest("[title]")?.getAttribute("title") ?? null;
   };
   expect(await rest(180)).toBe("Is the crane booked for Thursday?");

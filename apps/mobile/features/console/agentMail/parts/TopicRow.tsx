@@ -18,6 +18,7 @@ import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { END_WORDS, type Ends } from "../data/ends";
 import { LaterKey, type LaterKeyProps } from "./LaterKey";
 import { useMailLook } from "./look";
+import { spacePresses } from "./Picking";
 
 export interface TopicRowProps {
   thread: string;
@@ -85,7 +86,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
         <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && { minWidth: roomFor((ends === null ? 0 : 1) + (later === null ? 0 : 1) + (fresh && !held ? 0 : 1)) }, { fontSize: look.meta }]}>{time}</Text>
       </PressRow>
       {done ? null : (
-        <Pressable role="checkbox" aria-checked={picked} accessibilityLabel={`Select ${subject}`} onPress={onPick} onFocus={() => setMarked(true)} onBlur={() => setMarked(false)} hitSlop={space.x1} style={styles.mark} testID={`agent-mail-pick-${thread}`}>
+        <Pressable role="checkbox" aria-checked={picked} accessibilityLabel={`Select ${subject}`} onPress={onPick} {...spacePresses(onPick)} onFocus={() => setMarked(true)} onBlur={() => setMarked(false)} hitSlop={space.x1} style={styles.mark} testID={`agent-mail-pick-${thread}`}>
           <CheckBox on={picked} />
           <FocusRing visible={marked} radius={radii.sm} />
         </Pressable>
@@ -123,7 +124,7 @@ const makeStyles = (colors: Colors) =>
     read: { color: colors.text2 },
     bold: { fontWeight: "600" },
     away: { opacity: 0, pointerEvents: "none" },
-    mark: { position: "absolute", left: space.x3, top: space.x1, height: 44, width: BOX, justifyContent: "center" },
+    mark: { position: "absolute", left: space.x3, top: space.x1, height: 44, width: BOX, justifyContent: "center", outlineStyle: "none" } as never,
     /** A button starts at its row's top unless told. */
     key: { alignSelf: "center" },
     held: { width: 28, height: 28 },
