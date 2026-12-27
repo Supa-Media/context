@@ -276,6 +276,7 @@ export function makeSquares(canvas: HTMLCanvasElement) {
     },
     stop(): void {
       build += 1;
+      board = null;
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restored);
       for (const step of steps) gl.deleteVertexArray(step);
