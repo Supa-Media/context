@@ -24,6 +24,7 @@ import { FILL_CARD_TOOL, FILL_LOGIN_TOOL, MAKE_LOGIN_TOOL } from "../../../../pa
 import { browserTyper, checkHandle } from "../vault/agent/browserTyper.js";
 import { fillLoginTool, savedLoginOn } from "../vault/agent/fillLogin.js";
 import { fillCardTool } from "../vault/agent/fillCard.js";
+import { savedCardSites } from "../vault/cardSites.js";
 import { makeLoginTool } from "../vault/agent/makeLogin.js";
 import { browserJar } from "../vault/agent/browserJar.js";
 import { browserGeneration, mayUseLogins, signOutEverywhere } from "../vault/agent/browserGeneration.js";
@@ -125,6 +126,12 @@ export async function toolVaultType(store, args, options = {}) {
 
   if (what === "saved_login_on") {
     return json({ saved: typeof args?.origin === "string" ? await savedLoginOn(store)(args.origin) : false });
+  }
+
+  if (what === "saved_card_sites") {
+    // The hosts a person's own saved cards can fill, for Tex's job gate (tex#1406). A group grant gets no list.
+    const sites = options.session?.actorClientId === TEXTS_GROUP_CLIENT_ID ? [] : await savedCardSites(store);
+    return json({ sites });
   }
 
   if (!FILLS.has(what)) return toolError("Pass a known do.");
