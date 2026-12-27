@@ -45,13 +45,25 @@ async function office({ texSeat = true } = {}) {
   const store = { sql: space.sql, rows: space.rows, objects: space.objects, facts, mailBots: mailBots(space.sql), areaRoutines: { bots } };
   const asked = [];
   const woken = [];
-  const flags = { on: true, refuse: false, record: true };
+  const flags = { on: true, refuse: false, record: true, askFails: 0, wakeFails: 0 };
+  const logged = [];
   const wake = texSeatWake(store, {
     ask: async (workspaceId, path, owner, since, asks) => {
       asked.push({ path, owner, since, asks });
+      if (flags.askFails > 0) {
+        flags.askFails -= 1;
+        throw new TypeError("SECRET-WORDS control plane down");
+      }
       return flags.refuse ? null : { owner: "personal-" + owner, mailboxId: "mb_00000000000000aa" };
     },
-    wake: async (owner, mailboxId) => void woken.push({ owner, mailboxId }),
+    wake: async (owner, mailboxId) => {
+      if (flags.wakeFails > 0) {
+        flags.wakeFails -= 1;
+        throw new Error("store down");
+      }
+      woken.push({ owner, mailboxId });
+    },
+    log: (fields) => logged.push(fields),
     workspaceId: () => "ws-supa",
     enabled: () => flags.on,
     now: () => space.clock.now,
@@ -76,7 +88,7 @@ async function office({ texSeat = true } = {}) {
     wake.noted("notes/" + NOTE + ".md", { changed: true });
   };
   const run = () => wake.run();
-  return { space, store, wake, asked, woken, flags, send, run };
+  return { space, store, wake, asked, woken, flags, logged, send, run };
 }
 const ask = (minute, from, to = "role:pos-12", kind = "ask") => line(at(minute, DAY), from, to, "[topic: Approval] Can you approve?", { kind });
 
@@ -241,4 +253,58 @@ test("a line saved by an account outside the workspace does not wake the seat", 
   recordSeatSave(w.space.sql, "notes/" + NOTE + ".md", { changed: true, etag: "e-outside" }, [seatLineKey(text, event)], "acct-casey");
   assert.deepEqual(await w.run(), []);
   assert.equal(w.asked.length, 0);
+});
+
+for (const [what, flag] of [["the control plane", "askFails"], ["Tex's store", "wakeFails"]]) {
+  test("a wake that " + what + " failed is logged and tried again a minute later", async () => {
+    const w = await office();
+    w.flags[flag] = 1;
+    await w.send(ask(20, "steve-jobs"));
+    assert.deepEqual(await w.run(), []);
+    assert.equal(w.logged.at(-1).outcome, "failed");
+    assert.equal(w.wake.wake(), w.space.clock.now + 60_000);
+    // Not before it is due, and a re-save adds nothing.
+    await w.send();
+    assert.deepEqual(await w.run(), []);
+    w.space.clock.now += 60_000;
+    assert.deepEqual(await w.run(), ["acct-mira"]);
+    assert.equal(w.woken.length, 1);
+    assert.equal(w.asked.at(-1).asks.length, 1);
+    assert.deepEqual(w.logged.at(-1), { outcome: "woken", asks: 1, attempt: 2 });
+    assert.equal(w.wake.wake(), null);
+  });
+}
+
+test("three failures give up, and no log carries the error's words or the note", async () => {
+  const w = await office();
+  w.flags.askFails = 9;
+  await w.send(ask(20, "steve-jobs"));
+  for (const wait of [0, 60_000, 5 * 60_000]) {
+    w.space.clock.now += wait;
+    await w.run();
+  }
+  assert.deepEqual(w.logged.map((each) => each.outcome), ["failed", "failed", "gave_up"]);
+  assert.equal(w.wake.wake(), null);
+  assert.doesNotMatch(JSON.stringify(w.logged), /SECRET|inbox\/|steve|mira/);
+});
+
+test("a refusal is logged and not tried again", async () => {
+  const w = await office();
+  w.flags.refuse = true;
+  await w.send(ask(20, "steve-jobs"));
+  await w.run();
+  assert.deepEqual(w.logged, [{ outcome: "refused", asks: 1, attempt: 1 }]);
+  assert.equal(w.wake.wake(), null);
+});
+
+test("switching the wake off drops what waits, so the alarm is not held", async () => {
+  const w = await office();
+  w.flags.askFails = 1;
+  await w.send(ask(20, "steve-jobs"));
+  await w.run();
+  w.flags.on = false;
+  w.space.clock.now += 60_000;
+  assert.deepEqual(await w.run(), []);
+  assert.equal(w.wake.wake(), null);
+  assert.equal(w.asked.length, 1);
 });

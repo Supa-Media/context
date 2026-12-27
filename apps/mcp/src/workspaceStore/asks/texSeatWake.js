@@ -16,6 +16,9 @@
  *   already read it.
  * - **Once.** Each note's lines are marked as read (`ws_tex_seat_seen`), so re-saving wakes nobody; only a line from
  *   the last hour counts; several asks to one Tex in one save make one wake.
+ * - **A failed handover is tried again.** Each one is queued in `ws_tex_seat_queue` before it is sent, so a control plane
+ *   or Tex store that fails, or an object that stops part way, does not lose the wake: `RETRY_MS` apart, `MAX_ATTEMPTS`
+ *   in all. A refusal is an answer, not a failure. Every outcome is a `tex_seat_wake` log line of codes and counts.
  * - **How.** The control plane, behind the gateway's secret, gives that person's Tex a seat mailbox on the note and
  *   keeps a seat run naming exactly these asks (`noteMail.ts` `seatAsk`); their Tex store's alarm hands it to the
  *   texting Worker. The run is bounded (Torvalds's review of #1796): its token reads only what the team can open in this
@@ -49,7 +52,13 @@ const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 export const FRESH_MS = 60 * 60 * 1000;
 /** Lines one save is read for at most, the newest kept. */
 const MAX_LINES = 20;
-const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_tex_seat_seen (note_id TEXT PRIMARY KEY, last TEXT NOT NULL)"];
+/** Tries one handover gets, and the wait after each that failed. */
+export const MAX_ATTEMPTS = 3;
+export const RETRY_MS = [60_000, 5 * 60_000];
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS ws_tex_seat_seen (note_id TEXT PRIMARY KEY, last TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS ws_tex_seat_queue (note_id TEXT NOT NULL, owner TEXT NOT NULL, since INTEGER NOT NULL, asks TEXT NOT NULL, attempts INTEGER NOT NULL, due INTEGER NOT NULL, PRIMARY KEY (note_id, owner))",
+];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const markOf = (line) => line.at + "|" + line.from;
@@ -153,11 +162,18 @@ function addressed(line) {
   return [...to, ...also];
 }
 
+/** The default log line: codes and counts only, never a note, a path, a name or an ask's words. */
+function logWake(fields) {
+  console.log(JSON.stringify({ event: "tex_seat_wake", ...fields }));
+}
+
+const errorName = (error) => String(error?.name ?? "Error").slice(0, 40);
+
 /**
  * {noted, run, pending} over the object's store. ask(workspace-relative) → control plane
  * askTexSeatMail(workspaceId, path, owner, since, asks); wake(owner, mailboxId) schedules the owner's Tex store.
  */
-export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => true, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now, log = () => {} }) {
+export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => true, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now, log = logWake }) {
   const { sql } = store;
   for (const statement of SCHEMA) sql.exec(statement);
   const pending = new Set();
@@ -170,9 +186,10 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
     const found = [];
     for (const noteId of ids) {
       try {
-        found.push(...check(noteId, now()));
-      } catch {
+        found.push(...check(noteId, now()).map((each) => ({ ...each, noteId })));
+      } catch (error) {
         // A wake never fails a save.
+        log({ outcome: "unread", error: errorName(error) });
       }
     }
     return found;
@@ -213,7 +230,10 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
       seats ??= texSeats(store);
       if (seats.size === 0) continue;
       const savedBy = seatLineSaver(store.sql, noteId, seatLineKey(noteText, line));
-      if (savedBy === null) continue;
+      if (savedBy === null) {
+        log({ outcome: "no_saver" });
+        continue;
+      }
       const writer = savedBy;
       if (savedBy !== null && !handlesKept(store.sql).some((each) => each.account === savedBy)) continue;
       for (const [owner, ids] of seats) {
@@ -229,21 +249,61 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
     return [...byOwner].map(([owner, { since, asks }]) => ({ owner, path: row.path, since, asks }));
   }
 
-  async function send(found) {
-    const id = workspaceId();
-    if (id === null || id === undefined) return [];
+  /** Each handover written down before it is sent, joined to one still waiting for the same note and person. */
+  function enqueue(found) {
+    for (const { noteId, owner, since, asks } of found) {
+      const held = all(sql.exec("SELECT since, asks FROM ws_tex_seat_queue WHERE note_id = ? AND owner = ?", noteId, owner))[0];
+      const earlier = held ? JSON.parse(held.asks) : [];
+      const added = asks.filter((ask) => !earlier.some((each) => each.at === ask.at && each.from === ask.from));
+      sql.exec(
+        "INSERT INTO ws_tex_seat_queue (note_id, owner, since, asks, attempts, due) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(note_id, owner) DO UPDATE SET since = excluded.since, asks = excluded.asks, attempts = 0, due = excluded.due",
+        noteId, owner, held ? Math.min(Number(held.since), since) : since, JSON.stringify([...earlier, ...added].slice(-MAX_LINES)), now(),
+      );
+    }
+  }
+
+  const drop = (noteId, owner) => sql.exec("DELETE FROM ws_tex_seat_queue WHERE note_id = ? AND owner = ?", noteId, owner);
+
+  async function send() {
+    const rows = all(sql.exec("SELECT note_id, owner, since, asks, attempts FROM ws_tex_seat_queue WHERE due <= ? ORDER BY due", now()));
     const woke = [];
-    for (const { owner, path, since, asks } of found) {
+    for (const row of rows) {
+      const { note_id: noteId, owner } = row;
+      const asks = JSON.parse(row.asks);
+      const attempt = Number(row.attempts) + 1;
       try {
-        const answer = await ask(id, path, owner, since, asks);
-        if (answer === null) continue;
+        // The note's path now: it may have moved since the line was read.
+        const path = store.rows?.byNoteId?.(noteId)?.path;
+        if (!isMailNote(path)) {
+          drop(noteId, owner);
+          log({ outcome: "note_gone", asks: asks.length });
+          continue;
+        }
+        const id = workspaceId();
+        if (id === null || id === undefined) throw new Error("no workspace id");
+        const answer = await ask(id, path, owner, Number(row.since), asks);
+        if (answer === null) {
+          drop(noteId, owner);
+          log({ outcome: "refused", asks: asks.length, attempt });
+          continue;
+        }
         await wake(answer.owner, answer.mailboxId);
+        drop(noteId, owner);
         woke.push(owner);
+        log({ outcome: "woken", asks: asks.length, attempt });
       } catch (error) {
-        log(String(error?.name ?? "error"));
+        if (attempt >= MAX_ATTEMPTS) drop(noteId, owner);
+        else sql.exec("UPDATE ws_tex_seat_queue SET attempts = ?, due = ? WHERE note_id = ? AND owner = ?", attempt, now() + RETRY_MS[attempt - 1], noteId, owner);
+        log({ outcome: attempt >= MAX_ATTEMPTS ? "gave_up" : "failed", asks: asks.length, attempt, error: errorName(error) });
       }
     }
     return woke;
+  }
+
+  /** When the earliest queued handover is due, or null. */
+  function queuedDue() {
+    const due = all(sql.exec("SELECT MIN(due) AS due FROM ws_tex_seat_queue"))[0]?.due;
+    return due === null || due === undefined ? null : Number(due);
   }
 
   return {
@@ -284,12 +344,17 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
       }
     },
     /** When the alarm should next run for this, or null. */
-    wake: () => (pending.size > 0 ? now() : null),
+    wake: () => (pending.size > 0 ? now() : queuedDue()),
     /** The owners' Tex woken, once the asks are handed over. */
     async run() {
-      if (pending.size === 0) return [];
-      const found = drain();
-      return enabled() ? await send(found) : [];
+      const found = pending.size > 0 ? drain() : [];
+      if (!enabled()) {
+        // Switched off: nothing waits, so the alarm is not held for it.
+        sql.exec("DELETE FROM ws_tex_seat_queue");
+        return [];
+      }
+      enqueue(found);
+      return await send();
     },
     /** For tests: what the next run would hand over. */
     drain,
