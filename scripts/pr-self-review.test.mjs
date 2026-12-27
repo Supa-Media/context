@@ -232,6 +232,7 @@ test("the exact undoing of a merge needs no line; anything more, or a claim of o
   refuses(/no "Self-review:"/, work, "Reverts #6", { pulls });
   refuses(/no "Self-review:"/, work, "Reverts #5\nReverts #6", { pulls });
   refuses(/no "Self-review:"/, work, "Reverts #5", { pulls: { 5: { ...pulls[5], body: "Reverts #4" } } });
+  refuses(/no "Self-review:"/, work, "Reverts #5", { pulls: { 5: { ...pulls[5], title: 'Revert "A thing"' } } });
   work.commit({ "apps/x.js": plus(3, "and one more thing") });
   refuses(/no "Self-review:"/, work, "Reverts #5's limit and adds a thing", { pulls });
 });
@@ -313,7 +314,7 @@ test("a stale pass on an access file taken out, or moved away, is seen", () => {
 });
 
 test("which files are access files: the CTO's list, not its tests or notes, and every one exists", () => {
-  for (const path of ["apps/mcp/src/workspaceStore/orgLive.js", "apps/convex/functions/lib/grants/x/y.ts", "apps/convex/functions/lib/flagConnections.ts", "apps/mcp/src/http/mailRunDoor.js"]) {
+  for (const path of ["apps/mcp/src/workspaceStore/orgLive.js", "apps/convex/functions/lib/grants/x/y.ts", "apps/convex/functions/lib/flagConnections.ts", "apps/mcp/src/http/mailRunDoor.js", "apps/mcp/src/privacy/engine.js", "scripts/pr-self-review.mjs"]) {
     assert.equal(isAccess(path), true, path);
   }
   for (const path of ["apps/mcp/src/workspaceStore/rows.js", "apps/mcp/test/access.test.mjs", "apps/convex/functions/lib/grants/x.test.ts", "apps/convex/functions/lib/grants/__tests__/x.ts", "apps/convex/functions/lib/grants/README.md", "x/apps/mcp/src/http/mailRunDoor.js"]) {
@@ -328,4 +329,43 @@ test("the access line names a commit, who looked and a link", () => {
   for (const bad of ["", "Access review: fine", "Access review: pass at 1a2b3c4", "Access review: pass at 1a2b3c4, Bug Basher", "Access review: pass at 1a2b3c4, (https://example.invalid/r)"]) {
     assert.ok(readAccessReview(bad).problem, bad);
   }
+});
+
+test("a merge that main took back out doesn't return on its old pass", () => {
+  // The upper layer of a stack still holds the lower one's code after main reverted it.
+  const work = repo();
+  const low = work.commit({ "apps/low.js": ["low"] });
+  const up = work.commit({ "apps/up.js": ["up"] });
+  work.git("checkout", "-q", "main");
+  work.git("merge", "-q", "--squash", low);
+  work.git("commit", "-qm", "Low (#5)");
+  work.git("revert", "--no-edit", "HEAD");
+  work.git("checkout", "-q", "work");
+  work.update();
+  refuses(/took a change to apps\/low\.js back out/, work, at(up));
+  // A revert of something this change doesn't touch is no matter.
+  const other = repo();
+  const first = other.commit({ "apps/x.js": plus(10) });
+  other.onMain({ "apps/z.js": plus(3) });
+  other.git("checkout", "-q", "main");
+  other.git("revert", "--no-edit", "HEAD");
+  other.git("checkout", "-q", "work");
+  other.update();
+  passes(other, at(first));
+});
+
+test("an undoing of something that never reached this main is no exact revert", () => {
+  const work = repo();
+  work.git("checkout", "-qb", "side");
+  work.commit({ "apps/evil.js": ["evil"] });
+  const undone = work.commit({ "apps/evil.js": null });
+  work.git("checkout", "-q", "work");
+  work.commit({ "apps/evil.js": ["evil"] });
+  refuses(/no "Self-review:"/, work, "Reverts #5", { pulls: { 5: { merged_at: "2026-12-27T14:00:00Z", merge_commit_sha: undone } } });
+});
+
+test("a leftover access line doesn't hold a change that touches no access file", () => {
+  const work = repo();
+  const first = work.commit({ "apps/x.js": plus(10) });
+  passes(work, `${at(first)}\nAccess review: pass at ${"f".repeat(40)}, Bug Basher (https://example.invalid/r)`);
 });

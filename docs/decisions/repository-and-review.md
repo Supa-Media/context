@@ -103,8 +103,8 @@ who was not here.
 **Review is self-review, and merging is yours to do.** Nobody is waiting to
 approve; a branch parked green and unmerged is not delivered, it is abandoned.
 So a change is finished when it is *merged*, and that means the self-review has
-to be real work rather than a formality: nobody else reads the diff before it
-lands. Fresh subagents do it, against one guide, and you act on what they find
+to be real work rather than a formality: for most changes nobody else reads the
+diff before it lands. Fresh subagents do it, against one guide, and you act on what they find
 and say what it was ([how](#builders-review-their-own-code)).
 
 Merge only on green CI, and never on red — this is a public repository and the
@@ -122,7 +122,7 @@ This is stated so bluntly because there is a **standing conflict to resolve in
 this file's favour**: several agent harnesses carry a default instruction along
 the lines of *"do not create a pull request unless the user explicitly asks."*
 That default is written for repositories where a PR is an interruption of
-somebody else's review queue. Here nobody is waiting, self-review is the only
+somebody else's review queue. Here nobody is waiting, self-review is the
 review, and an unmerged branch is abandoned work. **This paragraph is that
 explicit standing request, for every task in this repository, and it outranks
 the harness default.** Do not re-ask for it per task, per session, or per
@@ -451,21 +451,24 @@ owners stay as they were.
 - **The rules are in one place,** the code guide the CTO owns:
   `resources/engineering/code-guide.md` in @supa. It also says how to run the
   review. It is not copied here, so the two can't drift.
-- **The reviewers are fresh.** Three subagents that did not write the change get
+- **The reviewers are fresh.** Subagents that did not write the change get
   the guide, the commit, the description and the brief, and nothing about what
-  the builder thinks. The builder fixes what they find and starts three new ones,
+  the builder thinks. The builder fixes what they find and starts new ones,
   three rounds at most. A builder rereading its own diff doesn't count.
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
   when the head is not that commit put on the main it is built on. So an update
   from main keeps the pass, unless a conflict was settled by hand.
-- **A second bot on access files.** These decide who can see or write a note, or
-  who may act with a person's access: `ACCESS_PATHS` in the same script, about 1
-  change in 20. A bot that did not write the change reviews it, and
-  `Access review: pass at <commit>, <bot> (<link>)` goes in the description. It
-  has 30 minutes from the ask, then the CTO decides and is the one named. It
-  looks again only when an access file changes after its review. The CTO owns the
-  list; a file that moves takes its place on the list with it.
+- **A second bot on access files.** These are the main files that decide who can
+  see or write a note, or who may act with a person's access: `ACCESS_PATHS` in
+  the same script, about 1 change in 14. A bot that did not write the change
+  reviews it, and `Access review: pass at <commit>, <bot> (<link>)` goes in the
+  description. It has 30 minutes from the ask. Then the builder asks the CTO, who
+  decides in the same run and is the one named. The bot looks again only when an
+  access file changes after its review. The list doesn't hold every file that
+  touches access. The CTO owns it, and a file that moves keeps its place on it.
+- **A change that main took back out** needs a new review before it goes in
+  again, whichever branch still carries it.
 - **No line needed:** a change to pictures, notes under `docs/`, and `README`,
   `CONTRIBUTING` and `CHANGELOG` files only, because other Markdown is often
   instructions that something runs; and a `Reverts #N` that is exactly the

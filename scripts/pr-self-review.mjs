@@ -42,17 +42,18 @@ const NOTE = /^docs\/.*\.md$|(^|\/)(README|CONTRIBUTING|CHANGELOG)\.md$/;
 export const isReviewed = (path) => !NOTE.test(path) && !PICTURE.test(path);
 
 /**
- * The files that decide who can see or write a note, or who may act with a person's access: groups R1 and R2 of the CTO's
- * list (`bots/seyi/torvalds/risky-list.md` in @supa). The CTO adds to it. A folder ends in "/".
+ * The main files that decide who can see or write a note, or who may act with a person's access. The CTO owns the list
+ * (it began as groups R1 and R2 of `bots/seyi/torvalds/risky-list.md` in @supa). A folder ends in "/". This script is on
+ * it, so nobody takes a file off and changes that file with no second bot.
  */
+const under = (folder, names) => names.split(" ").map((name) => `${folder}/${name}`);
 export const ACCESS_PATHS = [
-  ...["access", "accessDrop", "accessMove", "accessRows", "accessSockets", "accessTopics", "accessWatch", "accessWrite", "orgChart", "orgLive", "orgTables", "searchAuthorize"].map(
-    (name) => `apps/mcp/src/workspaceStore/${name}.js`,
-  ),
-  ...["accessHandOff/", "authorizations/", "grants/", "grantedNames.ts", "outsideGrants.ts", "staffAccounts.ts", "featureFlagPeople.ts", "flagConnections.ts", "gatewayRoutes/flagConnections.ts"].map(
-    (name) => `apps/convex/functions/lib/${name}`,
-  ),
-  "apps/mcp/src/http/mailRunDoor.js",
+  ITSELF,
+  ...under("apps/mcp/src", "http/mailRunDoor.js http/texDoorSessions.js privacy/ session.js sessionPayload.js tools/seatRun.js"),
+  ...under("apps/mcp/src/workspaceStore", "access.js accessDrop.js accessMove.js accessRows.js accessSockets.js accessTopics.js accessWatch.js accessWrite.js"),
+  ...under("apps/mcp/src/workspaceStore", "grantView.js members.js noteVisibility.js orgChart.js orgLive.js orgTables.js searchAuthorize.js serveAccess.js shareTokens.js"),
+  ...under("apps/convex/functions/lib", "accessHandOff/ authorizations/ gatewayAuth.ts gatewayRoutes/flagConnections.ts grants/ privacy.ts shares/ workspaceAuth.ts"),
+  ...under("apps/convex/functions/lib", "featureFlagPeople.ts flagConnections.ts grantedNames.ts outsideGrants.ts staffAccounts.ts"),
 ];
 const TEST = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[a-z]+$/;
 
@@ -134,7 +135,14 @@ function historyIn(dir, url, commits) {
     const [tree, ...conflicts] = said.split("\0");
     return [...new Set([...reviewed(conflicts), ...unlike(tree, head)])];
   };
-  return { git, strays, unlike };
+  /** Whether `commit` is in the history of `onto`. */
+  const holds = (onto, commit) => git("rev-list", "-1", commit, `^${onto}`) === "";
+  /** The files taken back out of `onto`, by a commit whose subject starts with "Revert", since `ours` left it. */
+  const undoneSince = (ours, onto) => {
+    const reverts = git("log", "-i", "--format=%H", "--grep=^revert", `${ours}..${onto}`).split("\n").filter(Boolean);
+    return reverts.flatMap((sha) => reviewed(git("diff-tree", "-r", "--no-commit-id", "--no-renames", "--name-only", "-z", sha).split("\0")));
+  };
+  return { git, strays, unlike, holds, undoneSince };
 }
 
 const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)].map(([, number]) => number);
@@ -143,11 +151,12 @@ const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Rev
  * Whether the description says "Reverts #N" and the head is exactly #N taken back out of the main it is built on. Not
  * when #N was a revert itself: undoing that puts back what somebody took out.
  */
-function isExactRevert({ strays }, repo, body, onto, head) {
+function isExactRevert({ strays, holds }, repo, body, onto, head) {
   const named = revertsIn(body);
   if (named.length !== 1) return false;
-  const { merged_at: at, merge_commit_sha: undone, body: its } = gh(`repos/${repo}/pulls/${named[0]}`);
-  return Boolean(at) && revertsIn(its).length === 0 && strays(`${undone}^`, onto, head, `--merge-base=${undone}`).length === 0;
+  const { merged_at: at, merge_commit_sha: undone, body: its, title: title } = gh(`repos/${repo}/pulls/${named[0]}`);
+  if (!at || revertsIn(its).length > 0 || /^revert\b/i.test(title ?? "") || !holds(onto, undone)) return false;
+  return strays(`${undone}^`, onto, head, `--merge-base=${undone}`).length === 0;
 }
 
 /** `{ why }` when the pull request needs no line or has the right one, or `{ problem }`. */
@@ -163,6 +172,9 @@ function verdict(repo, live, dir) {
   const changed = history.unlike(onto, head);
   if (changed.length === 0) return { why: "it changes only notes or pictures" };
   const access = changed.filter(isAccess);
+  // Git would carry a change that main took back out since the review straight in again.
+  const back = at ? history.undoneSince(at, onto).filter((path) => changed.includes(path)) : [];
+  if (back.length > 0) return { problem: `main took a change to ${some([...new Set(back)])} back out after the review at ${read.sha}, so it needs a new one` };
   const stale =
     (!read.problem && staleness(history, read.sha, at, onto, head)) ||
     (access.length > 0 && !second.problem && staleness(history, second.sha, secondAt, onto, head, isAccess));
@@ -201,9 +213,10 @@ function main() {
   console.error(`::error::${said.problem}.`);
   console.error(
     [
-      "Start three fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
+      "Start fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
       'they find, and repeat until none finds a broken rule. Then add "Self-review: pass at <commit>, <n> rounds".',
-      'A missing "Access review:" line: ask another engineering bot. After 30 minutes with no answer, the CTO decides.',
+      'A missing "Access review:" line: ask another engineering bot. After 30 minutes with no answer, ask the CTO.',
+      "A file named here that isn't this change's own: a lower layer landed, so update the branch from main.",
       "A description edit re-runs this guard. Why: docs/decisions/repository-and-review.md, Builders review their own code.",
     ].join("\n"),
   );
