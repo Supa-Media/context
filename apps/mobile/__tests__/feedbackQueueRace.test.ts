@@ -547,3 +547,38 @@ test("after two accounts are joined, a waiting report goes under the one that re
   expect(mockSent).toEqual(["mine"]);
   expect(storedIds()).toEqual(["theirs"]);
 });
+
+/** An earlier build's row: the writer under `writerId`, and no `account`. */
+describe("a report saved by an earlier build, which names its writer only", () => {
+  const earlier = () =>
+    held.set(QUEUE_KEY, JSON.stringify([{ ...report("old"), account: undefined, writerId: "ada" }]));
+
+  test("is not sent under another account", async () => {
+    earlier();
+    mockAccount = "grace";
+    await openTab().drainQueue();
+    expect(mockSent).toEqual([]);
+    mockAccount = "ada";
+    await openTab().drainQueue();
+    expect(mockSent).toEqual(["old"]);
+  });
+
+  test("is counted and deleted when its writer signs out, keeping others'", async () => {
+    earlier();
+    const queue = openTab();
+    queue.setKeepOtherReports(true);
+    expect(await queue.queuedCount()).toBe(1);
+    expect(await queue.forgetQueue()).toEqual({ left: 0 });
+    expect(storedIds()).toEqual([]);
+  });
+
+  test("is not read as cleared when it cannot be deleted", async () => {
+    earlier();
+    const queue = openTab();
+    queue.setKeepOtherReports(true);
+    mockStore.remove = async () => {
+      throw new Error("refused");
+    };
+    expect(await queue.forgetQueue()).toEqual({ left: 1 });
+  });
+});

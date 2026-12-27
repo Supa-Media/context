@@ -123,11 +123,18 @@ function withTabs<T>(run: (alone: boolean) => Promise<T>): Promise<T> {
     });
 }
 
+/** A report saved by an earlier build names its writer as `writerId` only: that is its account too. */
+function parseQueue(raw: string | null): QueuedReport[] {
+  const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(parsed)) return [];
+  return (parsed as QueuedReport[]).map((item) =>
+    item.account === undefined && item.writerId !== undefined ? { ...item, account: item.writerId } : item,
+  );
+}
+
 async function readQueue(): Promise<QueuedReport[]> {
   try {
-    const raw = await openStore().get(QUEUE_KEY);
-    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as QueuedReport[]) : [];
+    return parseQueue(await openStore().get(QUEUE_KEY));
   } catch {
     return [];
   }
@@ -270,7 +277,7 @@ export async function forgetQueue({ finishing = false }: { finishing?: boolean }
   if (only !== null) {
     // Not `readQueue`: a store that cannot say must reject, never read as cleared.
     const raw = await openStore().get(QUEUE_KEY);
-    const stayed = raw === null ? [] : (JSON.parse(raw) as QueuedReport[]);
+    const stayed = parseQueue(raw);
     return { left: stayed.some((item) => item.account === only) ? 1 : 0 };
   }
   const keys = await openStore().keys();
@@ -384,9 +391,9 @@ interface Drain {
 let draining: Drain | null = null;
 
 /**
- * Send what is waiting and due, oldest first. A failure stops the run — the
- * rest wait for the next chance; the day's limit holds the report that hit it
- * until the time the server named, and stops the run too. So does the sign-in
+ * Send what is waiting and due, oldest first. One that fails waits for the
+ * next chance and the run goes on; the day's limit holds the report that hit it
+ * until the time the server named, and stops the run. So does the sign-in
  * ending, here or in another tab.
  *
  * One run at a time, except that a run left over from before a sign-out never
