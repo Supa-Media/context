@@ -59,8 +59,19 @@ final class Taps: XCTestCase {
       case "edge":
         let y = web().frame.midY
         let o = safari.coordinate(withNormalizedOffset: .zero)
-        o.withOffset(CGVector(dx: 1, dy: y)).press(forDuration: 0.05, thenDragTo: o.withOffset(CGVector(dx: safari.frame.width * 0.85, dy: y)))
+        let speed = step["speed"] as? String ?? "default"
+        let v: XCUIGestureVelocity = speed == "slow" ? .slow : speed == "fast" ? .fast : .default
+        o.withOffset(CGVector(dx: step["x"] as? Double ?? 1, dy: y)).press(forDuration: 0.05, thenDragTo: o.withOffset(CGVector(dx: safari.frame.width * 0.95, dy: y)), withVelocity: v, thenHoldForDuration: speed == "slow" ? 0.3 : 0)
         sleep(3); ready()
+      case "pull":
+        let o = safari.coordinate(withNormalizedOffset: .zero)
+        o.withOffset(CGVector(dx: safari.frame.width / 2, dy: safari.frame.height * 0.22)).press(forDuration: 0.05, thenDragTo: o.withOffset(CGVector(dx: safari.frame.width / 2, dy: safari.frame.height * 0.92)), withVelocity: .slow, thenHoldForDuration: 1.0)
+        sleep(4); ready()
+      case "dismiss":
+        if safari.buttons["Continue"].waitForExistence(timeout: 3) { safari.buttons["Continue"].tap(); log("DISMISSED keyboard tip"); sleep(2) }
+      case "press":
+        let b = safari.webViews.buttons[step["label"] as! String].firstMatch
+        if b.waitForExistence(timeout: 5) { b.tap(); log("PRESSED \(step["label"]!)"); sleep(4) } else { log("NOTFOUND press \(step["label"]!)") }
       case "type": safari.typeText(step["text"] as! String); sleep(2)
       case "wait": sleep(UInt32(step["s"] as! Int))
       case "mark": _ = ask(["k": "mark"])
