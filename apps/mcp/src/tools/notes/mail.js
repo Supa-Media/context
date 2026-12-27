@@ -57,6 +57,7 @@ import { appSigner, isPersonConnection, personThreadRefusal, withSentLine } from
 import { archivedReply } from "./mailArchived.js";
 import { ASKS_PERSON, AS_SEAT, FOUR_KINDS, REPLIED_TO, fourMessagesOn, personNamed, planLine } from "./fourMessages.js";
 import { mailGuard } from "./mailGuard.js";
+import { FROM_CONTEXT, humanLine } from "./humanLine.js";
 import { AS_IS, MORE, SETTLES, moreMail, stageMore, withLanded } from "./moreLines.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
@@ -544,6 +545,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         if (reached.warn) warnings.push(reached.warn);
         if (reached.copy && !escalationCopy) escalationCopy = reached.copy;
       }
+      // Last, so a line that would be refused anyway is not read first: a person reads this one (`humanLine.js`).
+      const human = await humanLine(store, scope, rules, overrides, { request, bot: planning.bot, to, asks: plan?.asks, reader: plan?.reader, mailKind, root, events, fromContext: args[FROM_CONTEXT] === true || args[AS_IS] === true || isTexOwnClient(store.actor?.clientId) });
+      if (human.error) return toolError(human.error);
       entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(plan?.answer === undefined ? {} : { answer: plan.answer }), ...(plan?.accepted === true ? { accepted: true } : {}), ...(plan?.asks === undefined ? {} : { asks: plan.asks }), ...(request.approval === true && !four ? { approval: true } : {}), ...(alsoTo.also.length ? { also: alsoTo.also } : {}), ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 

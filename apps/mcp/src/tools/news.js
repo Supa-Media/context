@@ -42,6 +42,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-27",
+    newTool: true,
+    text:
+      "send_to_human { creed, why, text, to or reply_to } is how a bot mails a person: the creed first, word for word, then why they need it now, then the message. " +
+      'Without the tool in your list, send mail as before with creed and why beside text.',
+  },
+  {
+    date: "2026-12-27",
     text:
       'Mail is now four messages. args { kind: "ask", to }: one named reader owes an answer. { kind: "answer", reply_to, text }, with cant: true when you can\'t: ' +
       'it always goes back to whoever asked. { kind: "accept", reply_to }: only whoever asked closes an ask, and nothing closes by itself. { kind: "update" }: nobody owes a reply. Older kinds still work.',
@@ -831,7 +838,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "bbcfe7f1";
+export const TOOL_SHAPE = "5c308786";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

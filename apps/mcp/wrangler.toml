@@ -51,7 +51,9 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Clear for rollback: the rows are dropped and mail is read from the notes.
 CONTEXT_MAIL_ROWS = "on"
 # Mail is an Ask, Answer, Accept or Update (SUPA-493, src/tools/notes/fourMessages.js). Clear to send lines as before.
+# The second: a bot writes out the creed before it mails a person (src/tools/notes/humanLine.js).
 CONTEXT_FOUR_MESSAGES = "on"
+CONTEXT_HUMAN_CREED = "on"
 # iPhone alerts (SUPA-376, workspaceStore/phoneSend.js). Clear to stop them all.
 CONTEXT_PHONE_ALERTS = "on"
 # Threads closed for a week leave their notes by themselves (src/live/mailTidy.js). Clear to stop.
@@ -94,26 +96,22 @@ TEX_REVIEW = "on"
 # to your own before serving production traffic (SETUP.md, "Configure the Worker", says what a wrong or missing one does).
 PUBLIC_ORIGIN = "https://mcp.context.lc"
 
-# OpenAI verifies ownership of the MCP hostname by reading this public token
-# from `/.well-known/openai-apps-challenge`. It is issued for the current
-# Context Plugin draft and is public by design once the endpoint is deployed.
+# OpenAI verifies ownership of the MCP hostname by reading this public token from
+# `/.well-known/openai-apps-challenge`. Issued for the current Context Plugin draft, and public by design.
 OPENAI_APPS_CHALLENGE = "mvCPz_ecepW9QtwBVmDzCk3cxzqSXHmRE0TE52cJbcc"
 
 # Browser origins permitted to reach `/mcp` and `/inbox`, matched exactly; unset means non-browser clients only, and
 # PUBLIC_ORIGIN's own needs no listing (SETUP.md, "ALLOWED_ORIGINS"). `https://tex.lc` is listed deliberately: its
 # sign-up and the Lab call Context's sign-in and API from the browser. Remove it only once nothing served there does.
 ALLOWED_ORIGINS = "https://context.lc https://tex.lc"
-# The app, named in the OAuth metadata as `context_app_origin` so the CLI can
-# send the browser to the app's "connected" page after signing in. Optional:
-# unset, the CLI shows its own plain page.
+# The app, named in the OAuth metadata as `context_app_origin` so the CLI can send the browser to the app's
+# "connected" page after signing in. Optional: unset, the CLI shows its own plain page.
 APP_ORIGIN = "https://context.lc"
 # Self-hosting: put your own console origin here, not that one.
 
-# The one workspace that receives Context-wide usage rows (the Context usage
-# source, docs/decisions/data-and-metrics.md): a slug, without "@". Only an
-# owner of that workspace can turn the source on, and its sheets must stay owners
-# only. Unset means no workspace can (decided by the owner, 2026-11-25).
-# Self-hosting: name your own workspace, or leave it out.
+# The one workspace that receives Context-wide usage rows (docs/decisions/data-and-metrics.md): a slug, without "@".
+# Only its owner can turn the source on, and its sheets must stay owners only. Unset means no workspace can (decided by
+# the owner, 2026-11-25). Self-hosting: name your own workspace, or leave it out.
 USAGE_WORKSPACE = "supa"
 
 # Bug report routing (docs/decisions/app-and-console/bug-report-routing.md): after
@@ -631,6 +629,7 @@ CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 CONTEXT_FOUR_MESSAGES = "on"
+CONTEXT_HUMAN_CREED = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner), as in production.
@@ -840,6 +839,7 @@ CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 CONTEXT_FOUR_MESSAGES = "on"
+CONTEXT_HUMAN_CREED = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in

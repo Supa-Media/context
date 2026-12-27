@@ -257,6 +257,9 @@ export function noteWriteToolDefinitions() {
                   "send: every message is one of four. \"ask\": the one reader you name owes an answer (wait to wait for it); in a thread you owe, it is a question back. \"answer\", with reply_to: settles the ask you owe and always reaches whoever asked; cant: true when you can't do it, with why. \"accept\", with reply_to, text optional: closes your own ask once its answer is good, or takes it back before then; not good enough, ask again in the thread. \"update\": wakes nobody and changes no ask; in an ask you owe it marks you working on it for two hours. Left out, a line to one reader is an ask, a reply to an ask you owe is its answer, and the rest are updates. Older kinds still work.",
               },
               cant: { type: "boolean", description: "with kind \"answer\": true when the answer is that you can't or won't do it; say why in text. Whoever asked decides what next." },
+              creed: { type: "string", description: "a bot's ask or answer to a person (send_to_human): the creed, written out word for word. A send without it is refused and answers with the creed." },
+              why: { type: "string", description: "with creed: one line on why this person needs this now. They never see it." },
+              draft: { type: "string", description: "with creed: the d_ id a message handed back for a rewrite came with; the rewrite then goes." },
               approval: { type: "boolean", description: "older name for an ask that needs a yes: send kind \"ask\" and say what you need the yes for. Only that person's own answer is a yes." },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {

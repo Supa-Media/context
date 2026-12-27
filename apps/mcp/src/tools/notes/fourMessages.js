@@ -48,8 +48,8 @@ const shown = (name) => (typeof name === "string" && name !== "" ? name.replace(
 const refuse = (error) => ({ error: `refused: ${error}` });
 
 /**
- * What this line is: `{ mailKind, text?, to?, answer?, accepted?, asks?, copy?, said? }` to send in place of what was
- * passed, `{ error }`, or null to leave it as it is.
+ * What this line is: `{ mailKind, text?, to?, answer?, accepted?, asks?, reader?, copy?, said? }` to send in place of what
+ * was passed, `{ error }`, or null to leave it as it is.
  *
  * @param {object} store
  * @param {object} line `kind` as passed (undefined when none was), `mailKind` as read, `to` the resolved reader,
@@ -85,7 +85,7 @@ export async function planLine(store, { events, path, from, names, bot, person, 
     if (!live && thread.state !== "closed" && (await mine(thread.from))) return { mailKind: "close", to: EVERYONE, text: words(text) ?? "Accepted" };
     if (asker || (live && !stillOwes && (await managesGone(store, { names, bot, asker: thread.askedBy ?? thread.from })))) return acceptOf(thread, { text, answered });
     if (closing && !live) return null;
-    if (closing && stillOwes) return { mailKind: "note", text: words(text) ?? "Can't do this one.", answer: "cant", to: addressOf(thread.askedBy ?? thread.from, sides) };
+    if (closing && stillOwes) return { mailKind: "note", text: words(text) ?? "Can't do this one.", answer: "cant", reader: askedBy, to: addressOf(askedBy, sides) };
     if (!live) return refuse("nothing in this thread is waiting for you to accept it. It is closed or asked nobody");
     if (again) return refuse(`your answer is with ${shown(thread.askedBy)}, who accepts it. There is nothing more for you to do here`);
     return refuse(`only whoever asked accepts an ask, and ${shown(thread.askedBy)} asked this one${stillOwes ? '. You owe its answer: send kind "answer", with cant: true if you can\'t do it' : ""}`);
@@ -94,7 +94,7 @@ export async function planLine(store, { events, path, from, names, bot, person, 
   const elsewhere = person && readers !== null && readers !== thread.askedBy && !(sides?.same(readers, thread.askedBy) ?? false);
   if (kind === "answer" || (stillOwes && !asking && !elsewhere) || (again && person && !asking && !elsewhere)) {
     if (!stillOwes && !again) return refuse(`nothing in this thread is waiting on you, so there is no ask to answer${asker ? '. You asked it: send kind "accept" to close it, or kind "ask" to ask again' : '. Send kind "update" to say something here'}`);
-    return { mailKind: "note", answer: cant ? "cant" : "done", to: addressOf(thread.askedBy ?? thread.from, sides) };
+    return { mailKind: "note", answer: cant ? "cant" : "done", reader: askedBy, to: addressOf(askedBy, sides) };
   }
   if (stillOwes) return await questionBack(store, { events, thread, from, bot, sides, readers });
   if (answered && asker) {

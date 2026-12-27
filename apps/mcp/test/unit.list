@@ -828,6 +828,7 @@ test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
 test/fourMessages.test.mjs
+test/humanLine.test.mjs
 test/mailHand.test.mjs
 test/closeAsks.test.mjs
 test/mailRowsClosed.test.mjs

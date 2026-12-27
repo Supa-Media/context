@@ -48,6 +48,30 @@ An answered thread is **waiting on whoever asked**, not in a state of its own. E
 who a thread waits on, so an answer to accept shows wherever an ask does. Threads from before keep the old reading: only a
 tagged line behaves the new way.
 
+## A bot writes out the creed before it mails a person
+
+Decided by the owner, 2026-12-27. Messages to people were long, full of internal codes, and not about what the person
+needed. Instructions at the start of a run did not hold, so the words come back at the moment of sending: a tool of its
+own, `send_to_human`, whose fields are filled in this order.
+
+1. **`creed`**, copied word for word. Without it the message is refused, and the refusal carries the creed.
+2. **`why`** this person needs this now. They never see it.
+3. **`text`**, and who it is for.
+
+Then a small model reads the message against the creed (`tools/notes/humanLine.js`). It hands a message back at most once,
+and with no model, or a slow one, the message goes: the check never holds an answer.
+
+- It covers every ask and answer from a bot to a person, by position, handle or thread. Ordinary mail to one is refused
+  and names the tool. An app holding an older list of tools sends the same words in ordinary mail.
+- Between bots there is no creed and no check. Nor is there on an Update, on a line Context writes itself, or on Tex's
+  own lines, which have their own rules.
+- The creed is a note, `organization/policies/company/creed.md` with `policy: creed`: its first quote. A section headed
+  with a person's handle holds what they asked for, and comes with every message to them that is handed back.
+- `CONTEXT_HUMAN_CREED = "on"`, under `CONTEXT_FOUR_MESSAGES`. The tests are `humanLine.test.mjs`.
+
+A tool of its own costs one more name in every app's list, against [six tools](./gateway-protocol/six-tools.md). The name
+and the first field are the point: an argument on `write` is read after the message is already written.
+
 ## The switch
 
 `CONTEXT_FOUR_MESSAGES = "on"` in `wrangler.toml`, and only with `CONTEXT_MAIL_ROWS`. Clearing it sends lines as before;

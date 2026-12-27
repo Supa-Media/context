@@ -374,9 +374,10 @@ test("managed helpers reconcile the addressed thread without self-referral or bl
     assert.match(prompt, /same principal.*one vote/i);
     assert.match(prompt, /original thread.*reply_to/i);
     assert.match(prompt, /never close the whole note/i);
-    // An ask settled without a reply closes its own thread, or it is listed again every run (Workhorse, 2026-12-19:
-    // 31 answered rows came back each run and the bot parked).
-    assert.match(prompt, /needs no reply.*close: "<thread id>"/i);
+    // An ask is settled by its answer, and an answer to the bot's own ask by an accept, or each is listed again every
+    // run (Workhorse, 2026-12-19: 31 answered rows came back each run and the bot parked).
+    assert.match(prompt, /settle each ask you owe with write mail \{ kind: "answer", reply_to, text \}/i);
+    assert.match(prompt, /an answer to your own ask needs \{ kind: "accept", reply_to \}/i);
     assert.match(prompt, /existing open ask.*before sending/i);
   }
 });
