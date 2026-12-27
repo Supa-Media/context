@@ -517,7 +517,12 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolDataSync(store, args, options.session);
     case "usage_pools":
       // The routed caller's session, as `data_sync` gets it: its flags, role and egress ledger.
-      return toolUsagePools(store, scope, rules, overrides, args, options.session);
+      return toolUsagePools(store, scope, rules, overrides, args, options.session, {
+        env: options.env ?? store.env,
+        callWorkspace: options.callWorkspace,
+        findCard: options.findCard,
+        readNote: options.readNote,
+      });
     case "set_area":
       // The routed caller's session too, for `bot_run` (`botRunner/mcpAct.js`) and `run_routine` (`routineRunNow.js`).
       return toolSetArea(store, scope, rules, overrides, args, options.session);

@@ -12,6 +12,7 @@ import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { saveEnvironmentClaude, saveEnvironmentCodex, restEnvironmentAccount } from "../src/botRunner/environmentSignIns.js";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { probeCandidate, toolUsagePools } from "../src/tools/usagePools.js";
+import { callTool } from "../src/tools/dispatch.js";
 import { loadPrivacyState } from "../src/privacy/state.js";
 import { APPLIED_KEY, inForce, readApplied, writeApplied } from "../src/usagePools/record.js";
 import { applyPlan, USAGE_CHANGES } from "../src/usagePools/actions.js";
@@ -366,6 +367,56 @@ test("probe resolves the card owner's environment and checks that payer's same-n
     callWorkspace: inaccessible.callWorkspace,
     readNote: async (_store, _scope, path) => ({ content: [{ type: "text", text: `path: ${path}\n\n${inaccessible.notes[path] ?? ""}` }] }),
   }), false, "a payer who is no longer a workspace member cannot supply the account");
+});
+
+test("apply resolves a shared environment through the usage-pools tool, including runner dependencies", async () => {
+  const w = await loginWorld({ approved: false });
+  const store = w.vault("nora");
+  w.notes["bots/ade/environments/prod.md"] = w.notes["bots/nora/environments/prod.md"];
+  await saveEnvironmentClaude(w.vault("nora"), "prod", `${CLAUDE}-nora`, { account: "account-1" });
+  await saveEnvironmentClaude(w.vault("ade"), "prod", `${CLAUDE}-ade`, { account: "account-1" });
+  const session = { role: "owner", scopes: ["context:read", "context:write", "context:private"], actorUserId: "user_nora", actorClientId: "mcp_client_usage", flags: [USAGE_FLAG] };
+  const state = changed([
+    ["set", { pool: { id: "shared", harness: "claude-code", account: "account-1", models: ["claude-sonnet-5-5"], bots: ["ledger"] } }],
+    ["rate", { bot: "ledger", model: "claude-sonnet-5-5" }],
+    ["read", { pool: "shared", window: "week", left_percent: 90, reset_at: RESET, points_per_hour: 0.1 }],
+  ]);
+  await store.put(USAGE_SHEET_PATH, writeUsageSheet(state));
+  await writeApplied(store, state, (await readApplied(store)).etag);
+  const card = { path: "bots/nora/ledger/about.md", props: { ...PROPS, environment: "ade/prod" }, name: "Ledger", owner: "@nora", mine: true };
+  const apply = () => callTool("usage_pools", { op: "apply" }, store, "private", {
+    session,
+    env: w.env,
+    callWorkspace: w.callWorkspace,
+    findCard: async () => card,
+    readNote: async (_store, _scope, path) => w.notes[path] === undefined
+      ? { isError: true, content: [{ type: "text", text: "Note not found" }] }
+      : { content: [{ type: "text", text: `path: ${path}\n\n${w.notes[path]}` }] },
+  });
+  const available = await apply();
+  assert.notEqual(available.isError, true, textOf(available));
+  assert.equal((await readApplied(store)).record.assignments.length, 1, textOf(available));
+  await restEnvironmentAccount(w.vault("ade"), "prod", "claude-code", "account-1");
+  await writeApplied(store, state, (await readApplied(store)).etag);
+  const resting = await apply();
+  assert.notEqual(resting.isError, true, textOf(resting));
+  assert.deepEqual((await readApplied(store)).record.assignments, [], textOf(resting));
+
+  const inaccessible = await loginWorld({ approved: false, members: ["user_nora"] });
+  inaccessible.notes["bots/ade/environments/prod.md"] = inaccessible.notes["bots/nora/environments/prod.md"];
+  const hiddenStore = inaccessible.vault("nora");
+  await saveEnvironmentClaude(inaccessible.vault("nora"), "prod", `${CLAUDE}-nora`, { account: "account-1" });
+  await hiddenStore.put(USAGE_SHEET_PATH, writeUsageSheet(state));
+  await writeApplied(hiddenStore, state, (await readApplied(hiddenStore)).etag);
+  const denied = await callTool("usage_pools", { op: "apply" }, hiddenStore, "private", {
+    session,
+    env: inaccessible.env,
+    callWorkspace: inaccessible.callWorkspace,
+    findCard: async () => card,
+    readNote: async (_store, _scope, path) => ({ content: [{ type: "text", text: `path: ${path}\n\n${inaccessible.notes[path] ?? ""}` }] }),
+  });
+  assert.notEqual(denied.isError, true, textOf(denied));
+  assert.deepEqual((await readApplied(hiddenStore)).record.assignments, [], textOf(denied));
 });
 
 /** An applied assignment made through the tool's own record and sheet, on a pool and rating set through `manage`. */

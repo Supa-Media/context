@@ -121,7 +121,7 @@ function answerRead(op, state, args, now, handEdited) {
   }
 }
 
-export async function toolUsagePools(store, scope, rules, overrides, args = {}, session = null, { now = Date.now(), probe } = {}) {
+export async function toolUsagePools(store, scope, rules, overrides, args = {}, session = null, { now = Date.now(), probe, env = store.env, callWorkspace, findCard, readNote } = {}) {
   if (!flagOn(session, USAGE_FLAG)) return toolError(OFF);
   const op = args?.op;
   const reads = op === "list" || op === "plan" || op === "what_if";
@@ -144,7 +144,7 @@ export async function toolUsagePools(store, scope, rules, overrides, args = {}, 
     if (reads) return answerRead(op, state, args, now, handEdited);
     const by = session.actorUserId ?? "owner";
     const changed = op === "apply"
-      ? await applyPlan(state, args, { now, by, probe: probe ?? ((pool, candidate) => probeCandidate(store, session, pool, candidate)) })
+      ? await applyPlan(state, args, { now, by, probe: probe ?? ((pool, candidate) => probeCandidate(store, session, pool, candidate, { env, callWorkspace, findCard, readNote })) })
       : USAGE_CHANGES[op](state, args, { now });
     if (changed.error) return toolError(changed.error);
     // An assignment its pool can no longer take is dropped, so a later change to the pool cannot bring it back.
