@@ -23,6 +23,8 @@ import { translateFetch, translateSearch } from "../src/tools/v2/searchFetch.js"
 import { openedFromObject } from "../src/store/objectBinding.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
+const DELAY = { get: 0 };
+
 async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {}) {
   const ops = [];
   const manifestFolders = [];
@@ -82,6 +84,7 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
             if (op === "ws.rows.manifest") manifestFolders.push(body.folder ?? "");
             const entry = { op: key, status: null, paths: body?.paths };
             ops.push(entry);
+            if (op === "get" && DELAY.get) await new Promise((resolve) => setTimeout(resolve, DELAY.get));
             const response = await object.fetch(request);
             entry.status = response.status;
             return response;
@@ -255,6 +258,7 @@ test("a connected app's orient receives its feature flags through callToolForSes
   const expected = await direct("orient", {}, false);
   const actual = await routed("orient", {}, false, true);
   assert.equal(same(actual.text), same(expected.text));
+  assert.deepEqual(actual.folders, expected.folders);
   assert.ok(
     total(actual.byOp) <= 12,
     `the routed flag should batch orient's reads; got ${total(actual.byOp)} calls: ${JSON.stringify(actual.byOp)}`,
@@ -274,6 +278,24 @@ test("a connected app's orient receives its feature flags through callToolForSes
   assert.equal(expectedCheck.byOp["ws.lifecycle.saved"], 10);
   const sweepLookups = (seq) => seq.slice(0, seq.indexOf("ws.bots.check")).filter((op) => op === "ws.rows.lookup").length;
   assert.equal(sweepLookups(actualCheck.seq), 1, JSON.stringify(actualCheck.seq));
+});
+
+test("a routed check-in waits for the lifecycle sweep when mcp.check-sweep-behind is on", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const routed = await fixture(10, BATCHED);
+  DELAY.get = 900;
+  try {
+    const result = await routed("orient", checkIn, true, true);
+    assert.equal(result.byOp["ws.lifecycle.saved"], 10);
+    assert.ok(
+      result.seq.indexOf("ws.bots.check") < result.seq.indexOf("ws.lifecycle.saved"),
+      JSON.stringify(result.seq),
+    );
+  } finally {
+    DELAY.get = 0;
+  }
 });
 
 test("a bot's first check-in hands over every stale lifecycle sheet with one lookup", async (t) => {
