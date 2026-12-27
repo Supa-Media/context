@@ -14,7 +14,7 @@ export const REAL = Object.freeze({
   // Asks a helper was started on.
   asks: 680,
   // The share of asks on one of a bot's few live projects, set so that a helper gets as many asks as a real one did, 1.5.
-  related: 0.8,
+  together: 0.8,
   projects: 2,
   // Requests a helper makes for one ask: the middle one, and how far they spread (the log of them is a bell curve).
   requests: Object.freeze({ median: 9, spread: 1.08, most: 500 }),
@@ -36,8 +36,9 @@ function spreadOut(random, { median, spread, most }) {
   return Math.min(most, Math.max(1, Math.round(median * Math.exp(spread * normal))));
 }
 
-/** A day of `hours` at the real pace. `load` 0.5 is half as many asks. */
-export function realDay(code, { seed, hours = REAL.hours, load = 1, bots = REAL_FLEET, ...options }) {
+/** A day of `hours` at the real pace. `load` 0.5 is half as many asks, and `together` the share
+ * of them on one of a bot's few live projects, which a helper can be given while it works. */
+export function realDay(code, { seed, hours = REAL.hours, load = 1, together = REAL.together, bots = REAL_FLEET, ...options }) {
   const world = new World(code, { seed, bots, ...options });
   const random = seeded(seed * 104_729 + 5);
   const whole = bots.reduce((sum, each) => sum + each.share, 0);
@@ -50,7 +51,7 @@ export function realDay(code, { seed, hours = REAL.hours, load = 1, bots = REAL_
     const to = pick();
     const from = random.pick(bots.filter((each) => each.mail !== to)).mail;
     const requests = spreadOut(random, REAL.requests);
-    const ask = { from, to, kind: "work", size: requests > 40 ? "large" : requests > 6 ? "medium" : "small", minutes: (requests * REQUEST_SECONDS) / 60, requests, ...(random.chance(REAL.related) ? { related: true, project: `${to}-shared-${random.whole(1, REAL.projects)}` } : {}) };
+    const ask = { from, to, kind: "work", size: requests > 40 ? "large" : requests > 6 ? "medium" : "small", minutes: (requests * REQUEST_SECONDS) / 60, requests, ...(random.chance(together) ? { related: true, project: `${to}-shared-${random.whole(1, REAL.projects)}` } : {}) };
     world.clock.at(world.start + random.between(0, hours * 60) * 60_000, () => world.context.send(ask));
   }
   return { world, minutes: hours * 60 };

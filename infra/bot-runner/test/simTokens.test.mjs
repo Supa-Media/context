@@ -8,7 +8,7 @@ import { scoreOf } from "../sim/score.mjs";
 import { CACHE_MS, MEASURED, Meter, deepseekUsd, settingsWith, tokenWords, tokensOf, totalOf } from "../sim/tokens.mjs";
 import { loadCode } from "../sim/world.mjs";
 
-const SHAPE = { shared: 100, own: 50, grows: 10, writes: 5, trim: 1_000 };
+const SHAPE = { shared: 100, own: 50, grows: 10, writes: 5, trim: 1_000, requests: 1, skips: 0 };
 const meterOf = (helper = {}) => new Meter({ "claude-code": { helper: { ...SHAPE, ...helper } } });
 const open = (meter, key = null, model = "m") => meter.open({ engine: "claude-code", kind: "helper", model, key });
 
@@ -24,8 +24,11 @@ test("a conversation left for longer than the cache keeps it is written again, a
   const meter = meterOf();
   meter.ask(open(meter, "a"), 1, 0);
   assert.deepEqual(meter.ask(open(meter, "a"), 1, CACHE_MS), { requests: 1, conversations: 0, fresh: 0, cacheWrite: 160, cacheRead: 0, output: 5 });
+  // The trim is a request of its own: it reads all there was and writes the summary the conversation goes on with.
   const short = meterOf({ trim: 165 });
-  assert.ok(short.ask(open(short), 50, 0).cacheRead <= 165 * 50);
+  const talk = open(short);
+  short.ask(talk, 2, 0);
+  assert.deepEqual(short.ask(talk, 1, 0), { requests: 2, conversations: 0, fresh: 0, cacheWrite: 10_050 + 10, cacheRead: 160 + 100, output: 10_005 });
 });
 
 test("parts of requests are carried over, never lost", () => {
@@ -36,11 +39,17 @@ test("parts of requests are carried over, never lost", () => {
   assert.equal(meter.ask(talk, 0.8, 0).requests, 1);
 });
 
+test("the share of conversations that needs no model uses nothing, spread evenly", () => {
+  const meter = meterOf({ skips: 0.25 });
+  assert.deepEqual(Array.from({ length: 8 }, () => meter.ask(open(meter), 1, 0).requests), [1, 1, 1, 0, 1, 1, 1, 0]);
+});
+
 test("--tokens changes the number it names, and says so when it names none", () => {
   assert.equal(settingsWith({ "helper.own": "1" }).codex.helper.own, 1);
   const one = settingsWith({ "codex.turn.requests": "2" });
   assert.deepEqual([one.codex.turn.requests, one["claude-code"].turn.requests], [2, MEASURED["claude-code"].turn.requests]);
   for (const wrong of [{ "helper.size": "1" }, { helper: "1" }, { "nobody.own": "1" }, { "helper.own": "" }, { "helper.own": "-1" }]) assert.throws(() => settingsWith(wrong), /names no number/);
+  assert.throws(() => settingsWith({ "helper.trim": "50000" }), /helper is trimmed at 50000/);
 });
 
 test("days add up by engine and kind, and are priced as DeepSeek does", () => {

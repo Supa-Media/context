@@ -44,7 +44,7 @@ const { values: options } = parseArgs({
     seed: { type: "string" }, days: { type: "string", default: "7" }, backlog: { type: "string" }, rule: { type: "string" }, hours: { type: "string" }, scenario: { type: "string" },
     repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true }, card: { type: "string", multiple: true },
     starts: { type: "string" }, projects: { type: "string", default: "0" }, related: { type: "string", default: "0" }, loose: { type: "string", default: "0" }, "read-in": { type: "string", default: "3" },
-    real: { type: "boolean" }, load: { type: "string", default: "1" }, tokens: { type: "string", multiple: true },
+    real: { type: "boolean" }, load: { type: "string", default: "1" }, together: { type: "string" }, tokens: { type: "string", multiple: true },
     calm: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
     // `alone` is this command's own, for the processes it shares its days out to: no other side to compare with.
     orchestrator: { type: "string" }, alone: { type: "boolean" },
@@ -86,13 +86,13 @@ const backlog = options.backlog ? JSON.parse(readFileSync(resolvePath(options.ba
 async function play(code, { name, seed }) {
   const shared = { seed, switches, cardFields, orchestrator, tokens, ...(options.starts === undefined ? {} : { starts: Number(options.starts) }) };
   const day = { ...shared, hours: Number(options.hours), projects: Number(options.projects), related: Number(options.related), loose: Number(options.loose), readIn: Number(options.related) > 0 ? Number(options["read-in"]) : 0, trouble: options.calm !== true };
-  const { world, minutes } = name ? namedDay(code, name, shared) : options.real ? realDay(code, { ...shared, hours: day.hours, load: Number(options.load) }) : backlog ? listDay(code, backlog, { ...day, rule: options.rule }) : randomDay(code, day);
+  const { world, minutes } = name ? namedDay(code, name, shared) : options.real ? realDay(code, { ...shared, hours: day.hours, load: Number(options.load), ...(options.together === undefined ? {} : { together: Number(options.together) }) }) : backlog ? listDay(code, backlog, { ...day, rule: options.rule }) : randomDay(code, day);
   await traced(world).run(minutes);
   return scoreOf(world);
 }
 
 /** This command again in a process of its own, for its JSON. */
-const passed = ["hours", "backlog", "rule", "starts", "projects", "related", "loose", "read-in", "calm", "real", "load"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card", "tokens"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
+const passed = ["hours", "backlog", "rule", "starts", "projects", "related", "loose", "read-in", "calm", "real", "load", "together"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card", "tokens"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
 const another = (args) => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, ["--no-warnings", fileURLToPath(import.meta.url), "--json", ...passed, ...args], { stdio: ["ignore", "pipe", "inherit"] });
   const parts = [];

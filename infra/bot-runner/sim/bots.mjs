@@ -9,7 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { luckOf } from "./clock.mjs";
-import { REQUEST_SECONDS } from "./tokens.mjs";
+import { MORE_GIVEN, REQUEST_SECONDS } from "./tokens.mjs";
 
 /** Tokens one turn reports, and how they are weighed as one number: a cached token costs a tenth of a fresh one. */
 export const TURN = {
@@ -33,7 +33,7 @@ const isList = (answer) => Array.isArray(answer);
 const noteOf = (answer) => (isList(answer) ? answer.map((row) => row.note).filter((note) => typeof note === "string") : [String(answer?.note ?? answer)]).join(" ");
 
 /** The model's turns for one process: each takes time, counts tokens and can meet a slow or limited provider. */
-function session(world, host, kind, say, modelName, { backup = false, key = null, talks = kind } = {}) {
+function session(world, host, kind, say, modelName, { backup = false, key = null, talks = kind, given = 1 } = {}) {
   const engine = host.bot.engine ?? "claude-code";
   const talk = world.meter.open({ engine, kind: talks, model: engine === "codex" ? "codex" : modelName, key });
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -44,7 +44,7 @@ function session(world, host, kind, say, modelName, { backup = false, key = null
     limited: () => !backup && host.limitedUntil > world.clock.now,
     async turn(low, high, attempt = null) {
       let seconds = world.random.between(low, high);
-      const requests = kind === "helper" ? seconds / REQUEST_SECONDS : (talk.shape.requests ?? 1);
+      const requests = talk.shape.requests * (kind === "helper" ? seconds / REQUEST_SECONDS : 1 + MORE_GIVEN * (Math.max(1, given) - 1));
       // "Slow down": the program is turned away once or more and tries again, so every turn takes far longer.
       if (world.slowUntil > world.clock.now) seconds += world.random.between(20, 90);
       await world.clock.sleep(seconds * 1000);
@@ -308,7 +308,7 @@ export function stagehands(world) {
    */
   async function turn({ host, say, modelName, backup = false, onCut, text, people, waiting, ended, quiet, free, adds = false, callTool }) {
     // On an orchestrator every turn is a conversation of its own; the box's coordinator goes on in one.
-    const model = session(world, host, "wake", say, modelName, { backup, ...(host.system ? { talks: "turn" } : { key: `${host.name} coordinator` }) });
+    const model = session(world, host, "wake", say, modelName, { backup, given: people.length + ended.length + waiting.length, ...(host.system ? { talks: "turn" } : { key: `${host.name} coordinator` }) });
     say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
     if (model.limited()) {
       model.end(LIMITED, { is_error: true });
