@@ -37,6 +37,12 @@ function spreadOut(random, { median, spread, most }) {
   return Math.min(most, Math.max(1, Math.round(median * Math.exp(spread * normal))));
 }
 
+/** One ask as big as a real one, between the two bots given. */
+export function askOf(random, { from, to }) {
+  const requests = spreadOut(random, REAL.requests);
+  return { from, to, kind: "work", size: requests > 40 ? "large" : requests > 6 ? "medium" : "small", minutes: (requests * REQUEST_SECONDS) / 60, requests };
+}
+
 /** A day of `hours` at the real pace. `load` 0.5 is half as many asks, and `together` the share
  * of them on one of a bot's few live projects, which a helper can be given while it works. */
 export function realDay(code, { seed, hours = REAL.hours, load = 1, together = REAL.together, bots = REAL_FLEET, ...options }) {
@@ -51,8 +57,7 @@ export function realDay(code, { seed, hours = REAL.hours, load = 1, together = R
   for (let i = 0; i < asks; i += 1) {
     const to = pick();
     const from = random.pick(bots.filter((each) => each.mail !== to)).mail;
-    const requests = spreadOut(random, REAL.requests);
-    const ask = { from, to, kind: "work", size: requests > 40 ? "large" : requests > 6 ? "medium" : "small", minutes: (requests * REQUEST_SECONDS) / 60, requests, ...(random.chance(together) ? { related: true, project: `${to}-shared-${random.whole(1, REAL.projects)}` } : {}) };
+    const ask = { ...askOf(random, { from, to }), ...(random.chance(together) ? { related: true, project: `${to}-shared-${random.whole(1, REAL.projects)}` } : {}) };
     world.clock.at(world.start + random.between(0, hours * 60) * 60_000, () => world.context.send(ask));
   }
   return { world, minutes: hours * 60 };

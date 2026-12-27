@@ -18,6 +18,7 @@
  *   pnpm sim --loose 30            each builder also gets 30 asks of a minute or two about no project
  *   pnpm sim --real                four hours as busy as a real fleet's, with its real numbers beside them (`load.mjs`)
  *   pnpm sim --real --tokens helper.own=10000  the same, with a number of the token estimate changed (`tokens.mjs`)
+ *   pnpm sim --real --project-cost whole projects among the asks, and what a finished one costs by size (`projects.mjs`)
  *   pnpm sim --orchestrator <file> an orchestrator outside the box, beside the box coordinator
  *   pnpm sim --seed 7 --trace      what the runner and its work command did, minute by minute
  */
@@ -33,6 +34,7 @@ import { SCENARIOS, namedDay, randomDay } from "./days.mjs";
 import { assumptionsOf, breakdownOf } from "./money.mjs";
 import { orchestratorOf } from "./orchestrated.mjs";
 import { REAL, realDay, realWords } from "./load.mjs";
+import { projectCosts, projectDay, projectWords } from "./projects.mjs";
 import { PARTS, scoreOf } from "./score.mjs";
 import { settingsWith, tokenAssumptions, tokenWords, tokensOf } from "./tokens.mjs";
 import { verdictOf, verdictWords } from "./verdict.mjs";
@@ -44,7 +46,7 @@ const { values: options } = parseArgs({
     seed: { type: "string" }, days: { type: "string", default: "7" }, backlog: { type: "string" }, rule: { type: "string" }, hours: { type: "string" }, scenario: { type: "string" },
     repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true }, card: { type: "string", multiple: true },
     starts: { type: "string" }, projects: { type: "string", default: "0" }, related: { type: "string", default: "0" }, loose: { type: "string", default: "0" }, "read-in": { type: "string", default: "3" },
-    real: { type: "boolean" }, load: { type: "string", default: "1" }, together: { type: "string" }, tokens: { type: "string", multiple: true },
+    real: { type: "boolean" }, "project-cost": { type: "boolean" }, load: { type: "string", default: "1" }, together: { type: "string" }, tokens: { type: "string", multiple: true },
     calm: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
     // `alone` is this command's own, for the processes it shares its days out to: no other side to compare with.
     orchestrator: { type: "string" }, alone: { type: "boolean" },
@@ -54,7 +56,7 @@ const { values: options } = parseArgs({
 /** Runner settings to try, as `--var HUMAN_REPLY_SLOT=0`; the box and gateway have none of their own. */
 const pairs = (list = []) => Object.fromEntries(list.map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
 const [switches, cardFields] = [pairs(options.var), pairs(options.card)];
-options.hours ??= options.real ? String(REAL.hours) : "24";
+options.hours ??= options.real && !options["project-cost"] ? String(REAL.hours) : "24";
 function tokensFrom(list) {
   try {
     return settingsWith(pairs(list));
@@ -76,6 +78,7 @@ if (!(Number(options.load) > 0 && Number.isFinite(Number(options.load)))) wrong(
 if (options.together !== undefined && !(options.together !== "" && Number(options.together) >= 0 && Number(options.together) <= 1)) wrong(`--together ${options.together} is not a share from 0 to 1`);
 if (!options.real && (options.load !== "1" || options.together !== undefined)) wrong("--load and --together change --real, which was not asked for");
 if (options.scenario && options.tokens) wrong("--tokens changes the estimate of whole days, and a named failure has none");
+if (options["project-cost"] && !options.real) wrong("--project-cost changes --real, which was not asked for");
 if (options.real && (many || Number(options.projects) > 0 || options.backlog || options.scenario)) wrong("--real brings its own work: leave out --projects, --related, --loose, --backlog and --scenario");
 // Only a coordinator's turn chooses what to start.
 if (options.starts !== undefined || many || options.real) cardFields.coordinator ??= "on";
@@ -104,13 +107,13 @@ const backlog = options.backlog ? JSON.parse(readFileSync(resolvePath(options.ba
 async function play(code, { name, seed }) {
   const shared = { seed, switches, cardFields, orchestrator, tokens, ...(options.starts === undefined ? {} : { starts: Number(options.starts) }) };
   const day = { ...shared, hours: Number(options.hours), projects: Number(options.projects), related: Number(options.related), loose: Number(options.loose), readIn: Number(options.related) > 0 ? Number(options["read-in"]) : 0, trouble: options.calm !== true };
-  const { world, minutes } = name ? namedDay(code, name, shared) : options.real ? realDay(code, { ...shared, hours: day.hours, load: Number(options.load), ...(options.together === undefined ? {} : { together: Number(options.together) }) }) : backlog ? listDay(code, backlog, { ...day, rule: options.rule }) : randomDay(code, day);
+  const { world, minutes } = name ? namedDay(code, name, shared) : options.real ? (options["project-cost"] ? projectDay : realDay)(code, { ...shared, hours: day.hours, load: Number(options.load), ...(options.together === undefined ? {} : { together: Number(options.together) }) }) : backlog ? listDay(code, backlog, { ...day, rule: options.rule }) : randomDay(code, day);
   await traced(world).run(minutes);
   return scoreOf(world);
 }
 
 /** This command again in a process of its own, for its JSON. */
-const passed = ["hours", "backlog", "rule", "starts", "projects", "related", "loose", "read-in", "calm", "real", "load", "together"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card", "tokens"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
+const passed = ["hours", "backlog", "rule", "starts", "projects", "related", "loose", "read-in", "calm", "real", "project-cost", "load", "together"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card", "tokens"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
 const another = (args) => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, ["--no-warnings", fileURLToPath(import.meta.url), "--json", ...passed, ...args], { stdio: ["ignore", "pipe", "inherit"] });
   const parts = [];
@@ -145,7 +148,7 @@ async function scoresOf(repo) {
   const scenarios = [];
   for (const name of names) scenarios.push({ name, ...(await play(code, { name, seed: Number(options.seed ?? 1) })) });
   const all = days.length ? days : scenarios;
-  return { tokens: tokensOf(all.map((day) => day.meter)), utilization: utilizationIn(all), batches: batchesIn(all), breakdown: breakdownOf(all), assumed: [...(Number(options.related) > 0 ? [`A helper reads for ${options["read-in"]} minutes before its first ask on a project (guessed), and the scripted bots start one ask at a time, as real ones mostly did on Dec 25, 2026`] : []), ...(backlog ? guessedWords() : []), ...assumptionsOf(all, code), ...tokenAssumptions(tokens)], score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
+  return { tokens: tokensOf(all.map((day) => day.meter)), ...(options["project-cost"] ? { projects: projectCosts(all.flatMap((day) => day.projects), tokensOf(all.map((day) => day.meter)).all) } : {}), utilization: utilizationIn(all), batches: batchesIn(all), breakdown: breakdownOf(all), assumed: [...(Number(options.related) > 0 ? [`A helper reads for ${options["read-in"]} minutes before its first ask on a project (guessed), and the scripted bots start one ask at a time, as real ones mostly did on Dec 25, 2026`] : []), ...(backlog ? guessedWords() : []), ...assumptionsOf(all, code), ...tokenAssumptions(tokens)], score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
 }
 
 /** Every day's helper minutes together (`score.mjs` `utilizationOf`), hour by hour. */
@@ -191,7 +194,7 @@ function report(result, before) {
   const played = result.days.length ? result.days.length * Number(options.hours) : null;
   // The known failures have lengths of their own, so nothing a day of them costs is said.
   if (played && result.days.length > 1) lines.push("", `All ${result.days.length} days together, ${played} hours:`);
-  if (played) lines.push("", ...tokenWords(result.tokens, played / 24, before?.tokens), ...(options.real ? ["", ...realWords(result.tokens, played)] : []));
+  if (played) lines.push("", ...tokenWords(result.tokens, played / 24, before?.tokens), ...(options.real ? ["", ...realWords(result.tokens, played)] : []), ...(result.projects ? ["", ...projectWords(result.projects)] : []));
   if (many) lines.push("", `Many small asks: ${batchWords(result.batches)}.`, ...(before ? [`  Was: ${batchWords(before.batches)}.`] : []));
   if (result.days.length > 1) {
     const worst = [...result.days].sort((a, b) => a.score - b.score).slice(0, 3);

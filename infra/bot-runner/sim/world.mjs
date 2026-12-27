@@ -14,6 +14,7 @@ import { Box } from "./box.mjs";
 import { Clock, Scope, currentScope, installGlobals, runIn, seeded } from "./clock.mjs";
 import { Context, WORKSPACE } from "./context.mjs";
 import { Orchestrated } from "./orchestrated.mjs";
+import { Ledger } from "./projects.mjs";
 import { MEASURED, Meter } from "./tokens.mjs";
 
 const MINUTE = 60_000;
@@ -260,6 +261,8 @@ export class World {
     this.turns = [];
     /** What the played conversations would use, estimated from real ones (`tokens.mjs`). */
     this.meter = new Meter(tokens);
+    /** Which project each model answer was for (`projects.mjs`). */
+    this.ledger = new Ledger();
     this.outageUntil = 0;
     this.slowUntil = 0;
     this.logs = [];

@@ -50,7 +50,8 @@ export const CACHE_MS = HOUR;
 const TRIMMED_TO = 10_000;
 
 export const FIELDS = Object.freeze({ fresh: "new input", cacheWrite: "cache writes", cacheRead: "cache reads", output: "output" });
-const none = () => ({ requests: 0, conversations: 0, fresh: 0, cacheWrite: 0, cacheRead: 0, output: 0 });
+/** An empty count. */
+export const noUsage = () => ({ requests: 0, conversations: 0, fresh: 0, cacheWrite: 0, cacheRead: 0, output: 0 });
 /** `into` with `more` added to it, field by field. */
 export const addUsage = (into, more) => {
   for (const key of Object.keys(into)) into[key] += more[key] ?? 0;
@@ -121,14 +122,14 @@ export class Meter {
   /** `count` more requests in a conversation at `now`. A part of a request is carried over to the next time. */
   ask(talk, count, now) {
     const { shape } = talk;
-    const use = none();
+    const use = noUsage();
     if (talk.skipped) return use;
     talk.owed += count;
     const whole = Math.floor(talk.owed + 1e-9);
     talk.owed -= whole;
     for (let i = 0; i < whole; i += 1) this.#request(talk, use, now);
     const name = `${talk.engine} ${talk.kind} ${talk.model}`;
-    if (!this.used.has(name)) this.used.set(name, none());
+    if (!this.used.has(name)) this.used.set(name, noUsage());
     addUsage(this.used.get(name), use);
     return use;
   }
@@ -187,11 +188,11 @@ const inWords = (use) => `${million(totalOf(use))}: ${Object.entries(FIELDS).fil
 
 /** Many days' `Meter.used`, each a list of `[name, use]`, added up: in all, and by engine and kind. */
 export function tokensOf(lists) {
-  const all = none(), parts = {};
+  const all = noUsage(), parts = {};
   for (const [name, use] of lists.flat()) {
     const [engine, kind] = name.split(" ");
     addUsage(all, use);
-    addUsage((parts[`${engine} ${kind}`] ??= none()), use);
+    addUsage((parts[`${engine} ${kind}`] ??= noUsage()), use);
   }
   return { all, parts };
 }
