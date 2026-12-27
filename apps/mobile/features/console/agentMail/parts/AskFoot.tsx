@@ -50,6 +50,8 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
 }
 
 const keyOf = (how: Ends) => (how === "done" ? "agent-mail-picking-close" : `agent-mail-picking-${how}`);
+/** What the picked ones can take, by `testID`, in the bar's order. */
+export const PICKED_KEYS = ENDS.map((how) => keyOf(how));
 
 /** Beside a count, where the picked ones can be ended in more than one way. */
 const COUNTED: Readonly<Record<Ends, (many: number) => string>> = {

@@ -20,6 +20,8 @@ import { AskLine } from "./AskRow";
 import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, Head, listInset } from "./Bits";
 import { WhenBox } from "./LaterMenu";
+import { PICKED_KEYS } from "./AskFoot";
+import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import { TopicHead } from "./TopicHead";
@@ -133,7 +135,11 @@ export function TopicRows({
       <WhenBox lead={false} back={which.length === 1 ? (turns.get(which[0]!)?.back_at ?? null) : null} clock={clock} onPick={(until) => put(which, until)} onNotNow={() => setWhen(null)} />
     </View>
   );
-  const unread = async (which: readonly string[]) => setProblem(await onUnread(which));
+  const unread = async (which: readonly string[]) => {
+    // The key goes as the topic turns unread, and its row stays.
+    keepFocus(...which.map((each) => `agent-mail-topic-${each}`));
+    setProblem(await onUnread(which));
+  };
   const line = (row: ThreadRow) => {
     const turn = turns.get(row.thread);
     const back = row.state === "closed" ? null : (turn?.back_at ?? null);
@@ -287,7 +293,7 @@ export function AskRows({
   };
   const all = (...parts: Section[]) => {
     const left = asks.next !== null || parts.some((of) => asks.sections![of].some((each) => endsOfAsk(each, me) !== null && !acts.picked.has(each.ask)));
-    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => parts.forEach(acts.pickAll)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
+    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => (parts.forEach(acts.pickAll), keepFocus(...PICKED_KEYS))} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
   };
   return (
     <>

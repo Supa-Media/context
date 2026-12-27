@@ -10,14 +10,17 @@ const EVERY_MS = 50;
  */
 export function keepFocus(...ids: readonly string[]): void {
   if (Platform.OS !== "web") return;
+  const was = document.activeElement;
   let left = TRIES;
   const look = () => {
     const held = document.activeElement;
-    if (held !== null && held !== document.body) return;
+    const again = () => void ((left -= 1) > 0 && setTimeout(look, EVERY_MS));
+    // Still on what is about to go, or, where it never goes, on what never needed this.
+    if (held !== null && held !== document.body) return held === was ? again() : undefined;
     const all = [...document.querySelectorAll<HTMLElement>("[data-testid]")];
     const to = ids.flatMap((id) => all.find((each) => each.dataset.testid === id) ?? [])[0];
     to?.focus();
-    if (document.activeElement !== to || to === undefined) if ((left -= 1) > 0) setTimeout(look, EVERY_MS);
+    if (to === undefined || document.activeElement !== to) again();
   };
   setTimeout(look, 0);
 }
