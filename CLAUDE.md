@@ -418,18 +418,20 @@ checked is not a guard.**
      `Project: none (<why>)`; CI checks its format
      ([project-ids](./docs/decisions/app-and-console/project-ids.md)).
      During the one-week trial (Dec 24 to Dec 30, 2026) it also has a `Size:` line, `Size: S`, `M` or `L`:
-     `BASE_SHA=$(git merge-base origin/main HEAD) node scripts/pr-size.mjs` prints yours. S needs no brief or
-     approval, M a half-page brief and one approval, L the usual rules
+     `BASE_SHA=$(git merge-base origin/main HEAD) node scripts/pr-size.mjs` prints yours. It decides the brief: S needs
+     none, M half a page and one approval of the brief, L the usual rules
      ([lanes](./docs/decisions/repository-and-review.md#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
   1. To iterate on code, open the pull request early as a draft, with auto-merge
      off, and push as often as you need: each push redeploys its preview
      sandbox. Mark it ready only when the work is finished: `pnpm check`
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
-     Where approvals are needed, whoever gives the last one marks it ready
-     within 15 minutes, unless something still holds it. One reviewing bot is
-     enough, an update from main keeps its approval, and there are no merge turns
-     ([last approval](./docs/decisions/repository-and-review.md#the-last-approval-marks-it-ready)).
+     Before marking it ready, run the self-review: fresh subagents check the
+     change against the code guide (`resources/engineering/code-guide.md` in
+     @supa) until none finds a broken rule. Then add `Self-review: pass at
+     <commit>, <n> rounds`; CI checks the line. No other bot approves code, and
+     there are no merge turns
+     ([self-review](./docs/decisions/repository-and-review.md#builders-review-their-own-code)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
      credentials. Auto-merge is approved for agent pull requests. Never merge
      with `GITHUB_TOKEN`; that merge does not start the deploy. Skip a pull

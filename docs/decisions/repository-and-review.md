@@ -443,7 +443,42 @@ never marked ready by the workflow: it can't tell a finished draft from an
 unfinished one, even when it is green. The person or agent who gives the last
 approval can, so that step is theirs (next section).
 
+## Builders review their own code
+
+Decided by the owner (Seyi, 2026-12-27): a builder's self-review replaces the
+other bot's approval, for every code change. This ends "one bot writes, one bot
+reviews" (2026-12-25). Brief approvals, the design score, QA, holds and code
+owners stay as they were.
+
+- **The rules are in one place,** the code guide the CTO owns:
+  `resources/engineering/code-guide.md` in @supa. It also says how to run the
+  review. It is not copied here, so the two can't drift.
+- **The reviewers are fresh.** Two subagents that did not write the change get
+  the guide, the commit, the description and the brief, and nothing about what
+  the builder thinks. The builder fixes what they find and starts two new ones,
+  three rounds at most. A builder rereading its own diff doesn't count.
+- **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
+  `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
+  when the pull request's own lines changed after that commit. An update from
+  main keeps the pass. Changes to notes and pictures only, reverts, a `hotfix`
+  label and pull requests opened before the rule need no line.
+- **What the check can't see** is whether the reviewers were fresh or what they
+  found, so each finding and its fix gets a line in the description.
+
+**Why.** Of 534 pull requests merged from Dec 24 to 27, 29% fixed something an
+earlier one broke or missed, and reviewed ones needed a later fix about as often
+as the rest. In a small test, fresh reviewers with the guide found 8 of 9 faults
+that bots had stopped merges for, in about three minutes each. If follow-up fixes
+rise instead of falling, bring the other bot back.
+
+`node scripts/pr-self-review.mjs --self-test` fails when a pull request with no
+line, or with code changed after its review, passes.
+
 ## The last approval marks it ready
+
+Since 2026-12-27 code needs no approval (section above), so for most pull
+requests the author does this step. It still holds where a person or a code
+owner has to say yes.
 
 Approved pull requests sat green in draft because nobody owned the last step:
 on 2026-12-24 two had waited over two hours, and finished drafts were 15% of
@@ -453,10 +488,8 @@ the time in the slowest tenth of pull requests that week.
   ask. An author who still has something to do first says so in the ask.
 - **Whoever gives the last required approval marks the pull request ready**
   within 15 minutes. Last means every yes it needs is in, a person's or
-  product's included. Code needs one bot that didn't write it, never two, and
-  its approval survives an update from main unless fixing a conflict changed
-  the change's own lines (decided by the owner, 2026-12-25). Any other new
-  commit needs that one reviewer again. Read the head, the description
+  product's included. An approval survives an update from main unless fixing a
+  conflict changed the change's own lines. Read the head, the description
   and the thread again just before, because marking it ready can merge it
   within seconds. Then run
   `gh pr merge <n> --auto --squash --match-head-commit <sha>`: the workflow
@@ -475,11 +508,10 @@ the time in the slowest tenth of pull requests that week.
 - **With no approval needed,** the author marks it ready within 15 minutes of
   finishing.
 - **Auto-merge does not stay on one commit.** An author who pushes again first
-  turns auto-merge off, makes it a draft and says so in the thread. The one
-  reviewer looks at what changed; an update from main keeps the approval.
+  turns auto-merge off, makes it a draft and says so in the thread.
 - **No merge turns** (decided by the owner, 2026-12-26). Nobody names a turn,
   a slot or a place in line, and a production reading doesn't reserve an hour:
-  approved, green and unheld means merge. Only a live outage may pause merges,
+  green, unheld and with every yes it needs means merge. Only a live outage may pause merges,
   until it ends. A change that needs another one in first still waits for it.
   What this gives up: when several changes land in one reading, a worse number
   has to be traced among them. Turns cost more, because approved changes sat
@@ -537,8 +569,9 @@ needed a brief and two approvals whatever its size. The lane comes from what a c
 7. It is big: more than 300 changed lines outside tests.
 8. It has no proof: a code change with no test that fails without it.
 
-- **S** trips nothing: no brief, no approval, merged on green checks. **M** trips only 7 or 8: a half-page brief and
-  one approval, with 30 minutes to answer. **L** trips any of 1 to 6: the rules that already applied.
+- **S** trips nothing: no brief. **M** trips only 7 or 8: a half-page brief and one approval of it, with 30 minutes to
+  answer. **L** trips any of 1 to 6: the brief rules that already applied. In every lane the code is
+  [self-reviewed](#builders-review-their-own-code) and merges on green checks.
 - **`scripts/pr-size.mjs`, in Fast repository guards,** works the lane out from the diff and fails only when the
   description's `Size:` line names a faster one. A missing line passes and prints the lane, so no pull request already
   open turns red. The paths behind items 2 to 6 are in `scripts/pr-size-paths.json`, which is itself on the list.
@@ -551,13 +584,13 @@ needed a brief and two approvals whatever its size. The lane comes from what a c
 - The check stops by itself after Dec 30. If the trial is not extended, delete the script, its list and this section.
 
 `node scripts/pr-size.mjs --self-test` fails when a guarded path stops tripping, a faster lane passes, or the trial
-does not end. Loosening the list to make a pull request small removes the only review it would have had.
+does not end. Loosening the list to make a pull request small removes the brief it would have had.
 
 ## Stack pull requests that build on each other
 
 Asked for by the owner (Seyi, 2026-12-25): the team stacks changes that build on
 each other, using [GitHub's stacked pull requests](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs).
-This changes no approval rule, required check or setting.
+This changes no review rule, required check or setting.
 
 **When.** Stack a change that needs an earlier, still open pull request. Keep
 unrelated changes as separate pull requests into `main`. All of a stack lives in
@@ -570,12 +603,12 @@ one repository and is a single line, with no two branches on the same layer.
    branch: `gh pr create --draft --base <lower-branch>`.
 3. Link them, listed from bottom to top:
    `gh api -X POST repos/<owner>/<repo>/stacks -F 'pull_requests[]=<bottom>' -F 'pull_requests[]=<top>'`.
-4. Review and approve each layer separately, as its size asks.
-   Each layer runs its own checks.
-5. Settle the lower layers before asking for approval higher up. A push to a
+4. Self-review each layer separately, with its own `Self-review:` line. Each
+   layer runs its own checks.
+5. Settle the lower layers before reviewing higher up. A push to a
    lower layer means the layers above need rebasing and their checks again. A
-   rebase that leaves a layer's own lines unchanged keeps its approval.
-6. Merge bottom-up, only when every layer being merged is approved, green and
+   rebase that leaves a layer's own lines unchanged keeps its review.
+6. Merge bottom-up, only when every layer being merged is reviewed, green and
    unheld. Merging a layer merges everything under it:
    `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash`.
    Then confirm each layer shows as merged.
