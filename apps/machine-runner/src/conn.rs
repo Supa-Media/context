@@ -45,16 +45,16 @@ pub fn backoff(attempt: u32) -> Duration {
     Duration::from_millis(ms - ms / 8 + jitter)
 }
 
-/// Whether a failed dial means this machine is gone, not just offline: the gateway answered the upgrade with 401
-/// (the grant is unknown or revoked) or 404 (the workspace object removed the machine, as it does a mail-only device
-/// offline past its time). Dialling again would loop forever on the same answer, so the runner treats it as a
-/// "revoked" goodbye: the grant is deleted and the next hook pairs the device again.
+/// Whether a failed dial means this machine is gone, not just offline: the gateway answered the upgrade with 401,
+/// the grant is unknown or revoked. Only that counts. A 404 (or a proxy or deploy answering in its place) is not
+/// proof the grant is dead: it is an error like any other, the runner keeps its grant and its sessions, and it dials
+/// again on the usual backoff.
 pub fn gone(err: &anyhow::Error) -> bool {
     use tokio_tungstenite::tungstenite::{http::StatusCode, Error};
     err.chain().any(|e| {
         matches!(
             e.downcast_ref::<Error>(),
-            Some(Error::Http(r)) if r.status() == StatusCode::NOT_FOUND || r.status() == StatusCode::UNAUTHORIZED
+            Some(Error::Http(r)) if r.status() == StatusCode::UNAUTHORIZED
         )
     })
 }
@@ -344,10 +344,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_machine_the_gateway_no_longer_knows_is_gone_not_offline() {
-        // 404: the workspace object removed it (a mail-only device past its time).
-        assert!(gone(&dial_error("404 Not Found").await));
         // 401: the grant is unknown or revoked.
         assert!(gone(&dial_error("401 Unauthorized").await));
+        // 404 is not proof the grant is dead (a proxy or a deploy can answer it): the grant and sessions stay.
+        assert!(!gone(&dial_error("404 Not Found").await));
         // Anything else is a bad moment, and the runner dials again.
         assert!(!gone(&dial_error("503 Service Unavailable").await));
         assert!(!gone(

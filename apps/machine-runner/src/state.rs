@@ -142,8 +142,14 @@ impl State {
         self.write_json("rules.json", r)
     }
 
+    /// The owner's narrowing. Missing means none; present but unreadable means the narrowing cannot be known, so
+    /// nothing may run here until the file is fixed (fails closed, never open).
     pub fn local(&self) -> LocalLimits {
-        self.read_json("local.json").unwrap_or_default()
+        match fs::read(self.dir.join("local.json")) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => LocalLimits::default(),
+            Err(_) => LocalLimits::closed(),
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| LocalLimits::closed()),
+        }
     }
 
     pub fn ledger(&self) -> Ledger {
@@ -288,6 +294,18 @@ mod tests {
             fs::set_permissions(s.dir.join("grant"), fs::Permissions::from_mode(0o644)).unwrap();
             assert!(s.grant(None).is_err());
         }
+    }
+
+    #[test]
+    fn an_unreadable_local_file_closes_the_machine_and_a_missing_one_narrows_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let s = State::open(Some(d.path().join("s"))).unwrap();
+        assert_eq!(s.local(), LocalLimits::default());
+        fs::write(s.dir.join("local.json"), "{ \"folders\": [").unwrap();
+        let l = s.local();
+        assert_eq!(l.when, Some(crate::protocol::When::Never));
+        assert_eq!(l.folders, Some(vec![]));
+        assert!(l.owner_only);
     }
 
     #[test]

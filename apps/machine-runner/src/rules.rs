@@ -45,6 +45,19 @@ pub struct LocalLimits {
     pub when: Option<When>,
 }
 
+impl LocalLimits {
+    /// What a `local.json` that can't be read means: no folder, no tool, no other person's run, and never.
+    pub fn closed() -> Self {
+        LocalLimits {
+            folders: Some(vec![]),
+            tools: Some(vec![]),
+            owner_only: true,
+            when: Some(When::Never),
+            ..Default::default()
+        }
+    }
+}
+
 /// Programs an `edits` run may start without asking, when `local.json` names
 /// none: version control and the usual build and test tools.
 pub const DEFAULT_COMMANDS: &[&str] = &[

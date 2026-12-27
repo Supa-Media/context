@@ -373,6 +373,9 @@ fn prepare_driver(
         // Codex's sandbox reads the whole disk, so it never runs somebody else's bot (`rules::check` refuses it first).
         Tool::Antigravity | Tool::Pi => Err("this tool can't run here"),
         Tool::Codex if place.room.is_some() => Err("this tool can't be held to a folder"),
+        Tool::Codex if codex_ignores_commands(a.permission, &ctx.allowed_commands) => {
+            Err("this computer narrows the commands an edit may run, and Codex can't hold to that; use Claude here")
+        }
         Tool::Codex => {
             let grant = run_dir.join("grant");
             write_private(&grant, a.grant.token.as_bytes()).map_err(|_| "secret write")?;
@@ -393,6 +396,33 @@ fn prepare_driver(
                 first,
             })
         }
+    }
+}
+
+/// Whether a Codex run would have to ignore the commands this computer allows. Codex's sandbox has no list of
+/// programs, so an edit run is refused when the owner has narrowed the list below the built-in one (`local.json`).
+fn codex_ignores_commands(permission: PermissionMode, allowed: &[String]) -> bool {
+    permission == PermissionMode::Edits
+        && !allowed
+            .iter()
+            .map(String::as_str)
+            .eq(crate::rules::DEFAULT_COMMANDS.iter().copied())
+}
+
+#[cfg(test)]
+mod codex_commands_tests {
+    use super::*;
+
+    #[test]
+    fn codex_edits_refuse_a_narrowed_command_list_and_only_that() {
+        let default: Vec<String> = crate::rules::DEFAULT_COMMANDS
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let narrowed = vec!["git".to_string()];
+        assert!(codex_ignores_commands(PermissionMode::Edits, &narrowed));
+        assert!(!codex_ignores_commands(PermissionMode::Edits, &default));
+        assert!(!codex_ignores_commands(PermissionMode::Read, &narrowed));
     }
 }
 
