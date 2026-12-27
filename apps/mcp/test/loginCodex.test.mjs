@@ -63,6 +63,7 @@ test("a request leaves by the runner's way out with the person's sign-in, and th
   assert.match(sent.body, new RegExp(PRIVATE));
   assert.deepEqual([out.response.headers.get("x-codex-turn-state"), out.response.headers.get("set-cookie")], ["s1", null]);
   assert.deepEqual(out.spent.map(([model, usage]) => [model, usage.input, usage.output]), [["gpt-test", 7, 3]]);
+  assert.deepEqual(out.lines.map((line) => JSON.parse(line)).filter(({ outcome }) => outcome === "counted").map(({ kind, fresh, output }) => [kind, fresh, output]), [["codex", 7, 3]]);
   // ChatGPT is asked about the account once, not before every request.
   await w.out(assign, ask);
   assert.deepEqual([c.seen.filter((each) => each.url === CHECK).length, c.asked().length], [1, 2]);

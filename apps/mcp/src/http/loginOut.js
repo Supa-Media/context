@@ -39,7 +39,7 @@ import { countedBody, tokenSplit } from "./planUsage.js";
 const { environmentRef } = botEnvironment;
 const { modelOf } = botRunner;
 /** A model as the log names it: only one on our list, whatever an answer calls itself. */
-const listedModel = (name) => modelOf(name.replace(/-\d{8}$/, ""))?.id ?? "other";
+const listedModel = (name) => modelOf(name.replace(/-\d{4}(-?)\d{2}\1\d{2}$/, ""))?.id ?? "other";
 
 export const LOGIN_OUT_PATH = "/machines/out";
 const STATE = "x-context-out";
@@ -356,7 +356,10 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     return new Response(null, { status: response.status, headers });
   }
   const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage) => {
-    if (name !== null) log({ ...where, kind, outcome: "counted", model: listedModel(name), ...tokenSplit(usage) });
+    const tokens = tokenSplit(usage);
+    // An answer cut before its count was read is not one that used nothing.
+    const outcome = Object.values(tokens).some((n) => n > 0) ? "counted" : "uncounted";
+    if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(outcome === "counted" ? tokens : {}) });
     // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
     if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`).catch(() => log({ ...where, outcome: "spend_unwritten" }));
   });

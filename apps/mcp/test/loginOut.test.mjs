@@ -48,7 +48,16 @@ test("a model's answer logs its tokens by bot, with what came from cache apart, 
   // OpenAI's input has the cached part in it.
   assert.deepEqual(await counted({ response: { model: "gpt-6-luna", usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 800 }, output_tokens: 20 } } }), [["login_out", "ledger", "claude", "gpt-6-luna", 200, 0, 800, 20]]);
   assert.deepEqual(await counted({ message: { model: "nora@example.test", usage: { input_tokens: 1, output_tokens: 1 } } }), [["login_out", "ledger", "claude", "other", 1, 0, 0, 1]]);
+  // More from cache than there was input: never a count below zero. And OpenAI writes a date with dashes.
+  assert.deepEqual(await counted({ response: { model: "gpt-6-luna-2026-11-01", usage: { input_tokens: 10, input_tokens_details: { cached_tokens: 12 }, output_tokens: 1 } } }), [["login_out", "ledger", "claude", "gpt-6-luna", 0, 0, 12, 1]]);
   assert.deepEqual(await counted({ hello: true }), [], "an answer that isn't a model's has no count");
+});
+
+test("a model's answer cut before its count is said to be uncounted, never to have used nothing", async () => {
+  const { w, assign } = await started();
+  const out = await w.out(assign, {}, { site: () => new Response(`data: ${JSON.stringify({ response: { model: "gpt-6-luna", usage: null } })}\n\n`, { headers: { "content-type": "text/event-stream" } }) });
+  const said = out.lines.map((line) => JSON.parse(line)).filter(({ outcome }) => /counted/.test(outcome));
+  assert.deepEqual(said.map(({ outcome, model, fresh, output }) => [outcome, model, fresh, output]), [["uncounted", "gpt-6-luna", undefined, undefined]]);
 });
 
 test("another website gets its own login in its own header, any method, and its redirect is handed back", async () => {
