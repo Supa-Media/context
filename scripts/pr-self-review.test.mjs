@@ -179,6 +179,11 @@ test("a list that .gitattributes merges by union keeps the pass", () => {
   work.onMain({ "unit.list": ["a", "b", "theirs"] });
   work.update();
   passes(work, at(first));
+  work.git("reset", "-q", "--hard", first);
+  work.git("rebase", "-q", "main");
+  passes(work, at(first));
+  work.commit({ "unit.list": ["a", "b", "mine"] });
+  refuses(/unit\.list/, work, at(first));
 });
 
 test("the upper layer of a stack keeps its pass once the lower one has landed", () => {
@@ -212,6 +217,8 @@ test("a commit GitHub doesn't have, and an answer it doesn't give, never pass", 
   work.commit({ "docs/a.md": ["note"] });
   passes(work, at(first));
   refuses(/is not in this repository/, work, at("f".repeat(40)));
+  work.git("branch", "deadbee");
+  refuses(/is not in this repository/, work, at("deadbee"));
   refuses(/HTTP 502/, work, at(first), { down: "/commits/" });
   refuses(/HTTP 502/, work, "", { down: "/commits?" });
   refuses(/HTTP 502/, work, at(first), { down: "/pulls/" });

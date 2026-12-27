@@ -43,8 +43,8 @@ const NOTE = /^docs\/.*\.md$|(^|\/)(README|CONTRIBUTING|CHANGELOG)\.md$/;
 export const isReviewed = (path) => !NOTE.test(path) && !PICTURE.test(path);
 
 /**
- * The main files that decide who can see or write a note, or who may act with a person's access, and this check's own.
- * The CTO owns the list. A folder ends in "/".
+ * The main files that decide who can see or write a note, or who may act with a person's access, and this script and its
+ * list. The CTO owns it. A folder ends in "/".
  */
 export const ACCESS_PATHS = JSON.parse(readFileSync(new URL("./pr-access-paths.json", import.meta.url), "utf8"));
 const TEST = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[a-z]+$/;
@@ -95,7 +95,9 @@ const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "u
 /** The full id of a commit GitHub knows, or null. It answers 422 for one it doesn't. */
 function fullSha(repo, sha) {
   try {
-    return gh(`repos/${repo}/commits/${sha}`).sha;
+    const full = gh(`repos/${repo}/commits/${sha}`).sha;
+    // GitHub also answers for a branch, which moves, that is named like a commit.
+    return full.startsWith(sha) ? full : null;
   } catch (error) {
     if (/HTTP (404|422)/.test(String(error.stderr))) return null;
     throw error;
@@ -180,7 +182,9 @@ const some = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? ", 
 /** What is wrong with a pass at `sha` (`at` in full, null when unknown) for this head, or undefined. `counts` picks files. */
 function staleness({ strays }, sha, at, onto, head, counts = () => true) {
   if (at === null) return `the reviewed commit ${sha} is not in this repository`;
-  const names = strays(at, onto, head).filter(counts);
+  // Lines that both sides added to a union-merged list come in one order from a merge and in the other from a rebase.
+  const [merged, rebased] = [strays(at, onto, head), strays(onto, at, head)];
+  const names = merged.filter((path) => rebased.includes(path) && counts(path));
   return names.length > 0 ? `the change is not the one reviewed at ${sha} (${some(names)})` : undefined;
 }
 

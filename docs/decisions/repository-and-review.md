@@ -438,8 +438,8 @@ sweep runs only main's copy: on `workflow_run` after the secretless
 once-a-day schedule as a backstop. It checks nothing out, and each run sweeps
 every open pull request into main. A draft is
 never marked ready by the workflow: it can't tell a finished draft from an
-unfinished one, even when it is green. The person or agent who gives the last
-approval can, so that step is theirs (next section).
+unfinished one, even when it is green. The author can, or whoever gives the last
+approval where one is needed ([below](#the-last-approval-marks-it-ready)).
 
 ## Builders review their own code
 
