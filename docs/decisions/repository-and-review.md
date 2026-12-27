@@ -456,10 +456,16 @@ owners stay as they were.
   the guide, the commit, the description and the brief, and nothing about what
   the builder thinks. The builder fixes what they find and starts new ones,
   three rounds at most unless the CTO allows more. A builder rereading its own diff doesn't count.
+- **Only a serious finding stops a merge** (Seyi, 2026-12-27): one that could
+  leak or lose data, break something people use, or skip a needed review. The
+  reviewers say which are, and smaller ones go in a follow-up. Holding this
+  check for every small one cost it three extra rounds, and the fix for one of
+  them brought new faults.
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
   when the head is not that commit put on the main it is built on. So an update
-  from main keeps the pass, unless a conflict was settled by hand.
+  from main keeps the pass, unless a conflict was settled by hand or main has
+  reverted a change to the same file since.
 - **A second bot on access files.** These are the main files that decide who can
   see or write a note, or who may act with a person's access:
   `scripts/pr-access-paths.json`, about 1 change in 14. A bot that did not write the change
@@ -478,8 +484,12 @@ owners stay as they were.
   it needs neither line. It should have the approval the old rule asked for, which
   the check doesn't read. One that passed Merge check in that time can still
   merge later, until something runs the check again.
-- **A merge that main reverted** can come back on its old pass, because the check
-  compares files and not history. Review it again before it does.
+- **A change that main reverted after its review** needs a new review before it
+  goes in again, whichever branch still carries it. Update the branch from main
+  first, then review it. The check sees this when it next runs, so a pull request
+  that was already green can still merge. It knows a revert by
+  a subject that starts with "Revert". It asks this of any change to the same
+  file, so now and then it costs a review that wasn't needed.
 - **Don't point an upper stack layer at `main` before the lower one has landed.**
   The line names a commit, not a branch, so the lower layer's code would come in
   under the upper layer's pass.
