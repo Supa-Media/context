@@ -58,9 +58,9 @@ export function settingsWith(changes = {}) {
     const parts = path.split(".");
     const engines = settings[parts[0]] ? [parts.shift()] : Object.keys(settings);
     const [kind, name] = parts;
-    const places = engines.map((engine) => settings[engine][kind]).filter((place) => place && name in place);
+    const places = engines.map((engine) => settings[engine][kind]).filter((place) => place && Object.hasOwn(place, name));
     const value = Number(text);
-    if (parts.length !== 2 || places.length === 0 || text === "" || !(value >= 0)) throw new Error(`--tokens ${path}=${text} names no number of the token model (tokens.mjs MEASURED)`);
+    if (parts.length !== 2 || places.length === 0 || text === "" || !(value >= 0) || (name === "skips" && value > 1)) throw new Error(`--tokens ${path}=${text} is no number the token model has or can take (tokens.mjs MEASURED)`);
     for (const place of places) place[name] = value;
   }
   for (const [engine, kinds] of Object.entries(settings)) for (const [kind, { shared, own, grows, trim }] of Object.entries(kinds)) {
@@ -98,7 +98,7 @@ export class Meter {
     const known = key === null ? undefined : this.#kept.get(key);
     if (known) return known;
     const shape = this.settings[engine][kind] ?? this.settings[engine].helper;
-    const talk = { shape, engine, kind, model, held: 0, at: -Infinity, owed: 0 };
+    const talk = { shape, engine, kind, model, begun: false, held: 0, at: -Infinity, owed: 0 };
     const place = `${engine} ${kind}`;
     const opened = (this.#opened.get(place) ?? 0) + 1;
     this.#opened.set(place, opened);
@@ -125,7 +125,10 @@ export class Meter {
   #request(talk, use, now) {
     const { shape, engine, model } = talk;
     const warmth = `${engine} ${model} ${shape.shared}`;
-    if (talk.held === 0) {
+    // What it held is read from the cache, or written again once the cache has let it go.
+    const old = now - talk.at < CACHE_MS ? "cacheRead" : "cacheWrite";
+    if (!talk.begun) {
+      talk.begun = true;
       use.conversations += 1;
       const warm = now - (this.#warm.get(warmth) ?? -Infinity) < CACHE_MS;
       use[warm ? "cacheRead" : "cacheWrite"] += shape.shared;
@@ -133,12 +136,13 @@ export class Meter {
       talk.held = shape.shared + shape.own;
     } else {
       if (talk.held + shape.grows > shape.trim) {
-        use.cacheRead += talk.held + shape.shared;
+        use[old] += talk.held;
+        use.cacheRead += shape.shared;
         use.output += TRIMMED_TO;
         use.requests += 1;
         talk.held = shape.shared + shape.own + TRIMMED_TO;
         use.cacheWrite += talk.held - shape.shared;
-      } else use[now - talk.at < CACHE_MS ? "cacheRead" : "cacheWrite"] += talk.held;
+      } else use[old] += talk.held;
       use.cacheWrite += shape.grows;
       talk.held += shape.grows;
     }
@@ -149,7 +153,8 @@ export class Meter {
   }
 }
 
-/** Per million tokens off peak, as DeepSeek listed them on Dec 27, 2026: text not in its cache, text in it, output. */
+/** Per million tokens off peak, as DeepSeek listed them on Dec 27, 2026: text not in its cache, text in it, output. The
+ * runner's own list (`botRunner.cjs`) has the peak prices, twice these, and none for cached text. */
 export const DEEPSEEK = Object.freeze({ "DeepSeek Flash": [0.15, 0.003, 0.6], "DeepSeek V4 Pro": [0.66, 0.022, 1.98] });
 export const deepseekUsd = (name, use) => {
   const [missed, hit, output] = DEEPSEEK[name];

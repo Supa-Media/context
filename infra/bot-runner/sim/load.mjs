@@ -24,10 +24,11 @@ export const REAL = Object.freeze({
 
 const SONNET = "claude-sonnet-5-6";
 const bot = (name, share, engine = "claude-code") => ({ mail: name.toLowerCase(), name, owner: "@nora", model: SONNET, helpers: 10, batch: 2, limit: 100_000, engine, share });
-/** Ten bots, each with its share of the requests, on the engine it ran on. */
+/** Ten bots, each with its share of the requests, on the engine it ran on. The shares are rounded and
+ * spread by hand, so no row is a real bot. */
 export const REAL_FLEET = Object.freeze([
-  bot("Ledger", 0.22), bot("Harbor", 0.2, "codex"), bot("Quill", 0.17, "codex"), bot("Tinder", 0.1), bot("Maple", 0.1),
-  bot("Cedar", 0.09), bot("Birch", 0.05), bot("Alder", 0.05), bot("Rowan", 0.01), bot("Hazel", 0.01),
+  bot("Ledger", 0.2), bot("Harbor", 0.2, "codex"), bot("Quill", 0.15, "codex"), bot("Tinder", 0.1), bot("Maple", 0.1),
+  bot("Cedar", 0.1), bot("Birch", 0.05), bot("Alder", 0.05), bot("Rowan", 0.025), bot("Hazel", 0.025),
 ]);
 
 /** A number around `median`, spread as `REAL.requests` says. */
@@ -61,9 +62,11 @@ export function realDay(code, { seed, hours = REAL.hours, load = 1, together = R
 export function realWords({ parts }, hours) {
   const sum = (kinds, key) => Object.entries(parts).filter(([name]) => kinds.includes(name.split(" ")[1])).reduce((all, [, use]) => all + use[key], 0);
   const chats = ["turn", "wake", "main", "reply"];
+  // A turn of the box's coordinator is a wake of one long conversation, which is not counted apart.
+  const turns = sum(["turn"], "conversations");
   const line = (name, played, real) => `  ${name}: ${Math.round(played / hours)} an hour (the real bots ${Math.round(real / REAL.hours)}, so ${(played / hours / (real / REAL.hours)).toFixed(2)} times)`;
   const { made } = REAL;
   return ["Beside the real bots, Dec 27, 2026, 11 AM to 3 PM ET:",
-    line("Main chat turns", sum(["turn"], "conversations"), made.turns), line("Their requests", sum(chats, "requests"), made.turnRequests),
-    line("Helpers", sum(["helper"], "conversations"), made.helpers), line("Their requests", sum(["helper"], "requests"), made.helperRequests)];
+    ...(turns ? [line("Main chat turns", turns, made.turns)] : []), line("Main chat requests", sum(chats, "requests"), made.turnRequests),
+    line("Helpers", sum(["helper"], "conversations"), made.helpers), line("Helpers' requests", sum(["helper"], "requests"), made.helperRequests)];
 }

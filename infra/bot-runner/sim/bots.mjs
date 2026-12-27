@@ -307,8 +307,9 @@ export function stagehands(world) {
    * orchestrators are scored on the same decisions. `text` is all it was told; `onCut` takes what to do if it is stopped.
    */
   async function turn({ host, say, modelName, backup = false, onCut, text, people, waiting, ended, quiet, free, adds = false, callTool }) {
-    // On an orchestrator every turn is a conversation of its own; the box's coordinator goes on in one.
-    const model = session(world, host, "wake", say, modelName, { backup, given: people.length + ended.length + waiting.length, ...(host.system ? { talks: "turn" } : { key: `${host.name} coordinator` }) });
+    // On an orchestrator every turn is a conversation of its own. The box's coordinator goes on in one, until a deploy
+    // takes its home. A person's message takes a step of its own below, so it is not counted among what was `given`.
+    const model = session(world, host, "wake", say, modelName, { backup, given: 1 + ended.length + waiting.length, ...(host.system ? { talks: "turn" } : { key: `${host.name} coordinator ${host.image}` }) });
     say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
     if (model.limited()) {
       model.end(LIMITED, { is_error: true });

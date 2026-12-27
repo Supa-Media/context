@@ -55,12 +55,29 @@ const { values: options } = parseArgs({
 const pairs = (list = []) => Object.fromEntries(list.map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
 const [switches, cardFields] = [pairs(options.var), pairs(options.card)];
 options.hours ??= options.real ? String(REAL.hours) : "24";
+function tokensFrom(list) {
+  try {
+    return settingsWith(pairs(list));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
+}
 /** Numbers of the token estimate to try, as `--tokens helper.own=10000`. */
-const tokens = settingsWith(pairs(options.tokens));
+const tokens = tokensFrom(options.tokens);
 /** Whether the days hold many small asks, which only coordinators bundle. */
 const many = Number(options.related) > 0 || Number(options.loose) > 0;
+/** Stops at a flag that would be read as nothing, or that the day asked for never looks at. */
+function wrong(words) {
+  console.error(words);
+  process.exit(2);
+}
+if (!(Number(options.load) > 0)) wrong(`--load ${options.load} is not a number above 0`);
+if (options.together !== undefined && !(options.together !== "" && Number(options.together) >= 0 && Number(options.together) <= 1)) wrong(`--together ${options.together} is not a share from 0 to 1`);
+if (!options.real && (options.load !== "1" || options.together !== undefined)) wrong("--load and --together change --real, which was not asked for");
+if (options.real && (many || Number(options.projects) > 0 || options.backlog || options.scenario)) wrong("--real brings its own work: leave out --projects, --related, --loose, --backlog and --scenario");
 // Only a coordinator's turn chooses what to start.
-if (options.starts !== undefined || many) cardFields.coordinator ??= "on";
+if (options.starts !== undefined || many || options.real) cardFields.coordinator ??= "on";
 
 const mean = (list) => list.reduce((sum, each) => sum + each, 0) / Math.max(1, list.length);
 const clockOf = (minute) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`;
@@ -172,6 +189,7 @@ function report(result, before) {
     `  The rest: ${one(share(used.waited, used.slots))}% had work open that nobody had started, ${one(share(used.stopped, used.slots))}% were a stopped bot's, ${one(share(used.empty, used.slots))}% had no work to do`);
   const played = result.days.length ? result.days.length * Number(options.hours) : null;
   // The known failures have lengths of their own, so nothing a day of them costs is said.
+  if (played && result.days.length > 1) lines.push("", `All ${result.days.length} days together, ${played} hours:`);
   if (played) lines.push("", ...tokenWords(result.tokens, played / 24, before?.tokens), ...(options.real ? ["", ...realWords(result.tokens, played)] : []));
   if (many) lines.push("", `Many small asks: ${batchWords(result.batches)}.`, ...(before ? [`  Was: ${batchWords(before.batches)}.`] : []));
   if (result.days.length > 1) {

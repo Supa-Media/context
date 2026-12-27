@@ -94,7 +94,7 @@ export class Context {
   hold({ bot, project, changes: [next, ...later] }) {
     const id = `t_${String(this.threads.size + 1).padStart(4, "0")}`;
     const now = this.world.clock.now;
-    this.threads.set(id, { id, note: `projects/${project}/about.md`, from: bot, to: bot, kind: "work", heavy: 0, ...next, then: [], task: id, project, held: true, later, left: next.minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null });
+    this.threads.set(id, { id, note: `projects/${project}/about.md`, from: bot, to: bot, kind: "work", heavy: 0, requests: null, ...next, then: [], task: id, project, held: true, later, left: next.minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null });
   }
 
   /** The projects `bot` holds, as `ownedProjects.js` lists one. */
