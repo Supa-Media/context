@@ -14,6 +14,7 @@
  */
 
 import { frontMatterFields } from "./about.js";
+import { withoutTextExtension } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { UNNUMBERED } from "../../workspaceStore/projectUse.js";
 import { mergeSynced } from "./keep.js";
 import { sourceFolderOf } from "./run.js";
@@ -95,7 +96,7 @@ async function teamProjects(client, reader) {
   // `seatRun` is read as a plain member (`members.js` `judgedReader`): none of the armer's own groups or an owner's reach.
   const answer = await client.facts({ ask: "projectList", index: "serve", sheets: false, ...reader, scope: "team", seatRun: true }).catch(() => null);
   if (answer?.served !== true || answer.behind === true || !Array.isArray(answer.projects)) return null;
-  return new Map(answer.projects.map(({ path, id }) => [id, path.endsWith("/about.md") ? path.split("/").at(-2) : path.split("/").at(-1).replace(/\.md$/, "")]));
+  return new Map(answer.projects.map(({ path, id }) => [id, path.endsWith("/about.md") ? path.split("/").at(-2) : withoutTextExtension(path.split("/").at(-1))]));
 }
 
 /** One day's counts as the sheet has them. A row is known by the project's id, so it stays one row whatever its folder is called. */
