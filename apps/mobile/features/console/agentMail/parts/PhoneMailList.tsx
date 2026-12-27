@@ -38,7 +38,7 @@ type Line = { key: string; draw: "head"; words: string } | { key: string; draw: 
 export const mailRead = (list: Pick<Listed<ChatRow>, "rows" | "next" | "failed">, asks: readonly AskRow[] | null): boolean =>
   asks !== null && list.rows !== null && list.next === null && !list.failed;
 
-/** The list, top to bottom. A chat already named by an ask over it is not said twice; with nothing to draw once it is all `read`, it says so. */
+/** The list, top to bottom. A chat already named by an ask over it is not said twice; with nothing to draw once it is all `read`, it says so, under Tex, who is always there to write to. */
 export function phoneMailLines({ asks, waiting, tex, pins, rows, read = false }: { asks: readonly AskRow[]; waiting: number; tex: TexTile | null; pins: readonly ChatRow[]; rows: readonly ChatRow[]; read?: boolean }): Line[] {
   const led = asks.slice(0, ASKS_SHOWN);
   const said = new Set(led.map((ask) => ask.chat));
@@ -48,7 +48,7 @@ export function phoneMailLines({ asks, waiting, tex, pins, rows, read = false }:
   const chats = unpinned(rows, pins).sort(latest).filter((row) => row.last_at !== "" && unsaid(row));
   const { pinned, sections } = sectionsOf(pins.filter(unsaid));
   const asksYou = tex?.waiting === true;
-  if (read && waiting === 0 && led.length === 0 && tex === null && chats.length === 0 && pinned.length === 0 && sections.length === 0) return [{ key: "none", draw: "none" }];
+  if (read && waiting === 0 && led.length === 0 && !asksYou && chats.length === 0 && pinned.length === 0 && sections.length === 0) return [...(tex === null ? [] : [{ key: "tex", draw: "tex" as const }]), { key: "none", draw: "none" }];
   const line = (row: ChatRow) => ({ key: `c:${row.chat}`, draw: "chat" as const, row });
   return [
     ...(waiting === 0 && !asksYou ? [] : [{ key: "h:wait", draw: "head" as const, words: "Waiting on you" }]),

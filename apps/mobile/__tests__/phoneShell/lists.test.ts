@@ -76,15 +76,15 @@ describe("the phone's Mail list", () => {
 
   test("with nothing in it, read to the end, it says so in place of Chats", () => {
     expect(draws(phoneMailLines({ ...nothing, read: true }))).toEqual(["none"]);
+    expect(draws(phoneMailLines({ ...nothing, tex: TEX, read: true }))).toEqual(["tex", "none"]);
     // Somebody there is no mail with yet is not drawn, so they don't count.
     expect(draws(phoneMailLines({ ...nothing, rows: [chat("never", "")], read: true }))).toEqual(["none"]);
   });
   test("it is never called empty before it has all been read", () => {
     expect(draws(phoneMailLines({ ...nothing, read: false }))).toEqual(["Chats"]);
   });
-  test("with one chat, with Tex, or with something waiting, Chats is said as before", () => {
+  test("with one chat, or with something waiting, Chats is said as before", () => {
     expect(draws(phoneMailLines({ ...nothing, rows: [chat("new", "2026-12-24T10:00:00Z")], read: true }))).toEqual(["Chats", "chat:new"]);
-    expect(draws(phoneMailLines({ ...nothing, tex: TEX, read: true }))).toEqual(["Chats", "tex"]);
     expect(draws(phoneMailLines({ ...nothing, asks: [ask("a", null)], waiting: 1, read: true }))).toEqual(["Waiting on you", "ask:a", "Chats"]);
     expect(draws(phoneMailLines({ ...nothing, waiting: 2, read: true }))).toEqual(["Waiting on you", "all", "Chats"]);
     // A pinned chat with no mail yet is drawn, so the list is not empty.
