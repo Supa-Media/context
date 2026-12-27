@@ -171,8 +171,52 @@ describe("a background refusal is shown only to its writer", () => {
   });
 });
 
-describe("a refused report is gone even when the refusal count cannot be saved", () => {
-  test("it is not sent again, and the reports behind it still go", async () => {
+describe("a refused report is never lost before its writer is told", () => {
+  /** A fresh process: nothing held in memory. */
+  function restart() {
+    jest.resetModules();
+    load();
+  }
+
+  /** Fails every write that would record the refusal, as a broken or full store would. */
+  function failMarking() {
+    const write = device().set.bind(device());
+    return jest.spyOn(device(), "set").mockImplementation((async (key: string, value: string) => {
+      if (value.includes('"refused":true')) throw new Error("storage full");
+      return write(key, value);
+    }) as never);
+  }
+  const stored = async () =>
+    (await Promise.all((await device().keys()).map((key) => device().get(key)))).join("\n");
+
+  test("the refusal is recorded without the words, and survives a restart", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    mockAnswer = async () => ({ kind: "rejected" });
+    await queue.drainQueue(NOON);
+    expect(await stored()).not.toContain(draft("a1", "acct-a").message);
+    restart();
+    account.setCurrentAccount("acct-a");
+    expect(await queue.queuedCount()).toBe(0);
+    expect(await queue.refusedNotice()).toBe(1);
+  });
+
+  test("when it cannot be recorded, a restart still ends with the writer told", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    mockAnswer = async () => ({ kind: "rejected" });
+    const set = failMarking();
+    await queue.drainQueue(NOON);
+    set.mockRestore();
+    restart();
+    account.setCurrentAccount("acct-a");
+    // The report is still here, not silently gone.
+    expect(await queue.queuedCount()).toBe(1);
+    mockAnswer = async () => ({ kind: "rejected" });
+    await queue.drainQueue(NOON);
+    expect(await queue.refusedNotice()).toBe(1);
+    expect(await queue.queuedCount()).toBe(0);
+  });
+
+  test("while the app stays open it is not sent again, and the reports behind it still go", async () => {
     await queue.submit(draft("a1", "acct-a"), OFFLINE);
     await queue.submit(draft("a2", "acct-a"), OFFLINE);
     const tried: string[] = [];
@@ -180,26 +224,19 @@ describe("a refused report is gone even when the refusal count cannot be saved",
       tried.push(id);
       return id === "a1" ? { kind: "rejected" } : SENT;
     };
-    const write = device().set.bind(device());
-    const set = jest.spyOn(device(), "set").mockImplementation((async (key: string, value: string) => {
-      if (key.includes("queue.v1.refused")) throw new Error("storage full");
-      return write(key, value);
-    }) as never);
+    const set = failMarking();
     await queue.drainQueue(NOON);
     await queue.drainQueue(NOON);
     set.mockRestore();
     expect(tried).toEqual(["a1", "a2"]);
     expect(await queue.queuedCount()).toBe(0);
+    expect(await queue.refusedNotice()).toBe(1);
   });
 
   test("its writer is still told, and nobody else is", async () => {
     await queue.submit(draft("a1", "acct-a"), OFFLINE);
     mockAnswer = async () => ({ kind: "rejected" });
-    const write = device().set.bind(device());
-    const set = jest.spyOn(device(), "set").mockImplementation((async (key: string, value: string) => {
-      if (key.includes("queue.v1.refused")) throw new Error("storage full");
-      return write(key, value);
-    }) as never);
+    const set = failMarking();
     const seen: Promise<number>[] = [];
     const stop = queue.onQueueChange(() => seen.push(queue.refusedNotice()));
     await queue.drainQueue(NOON);
@@ -212,6 +249,9 @@ describe("a refused report is gone even when the refusal count cannot be saved",
     expect(await queue.refusedNotice()).toBe(1);
     await queue.clearRefusedNotice();
     expect(await queue.refusedNotice()).toBe(0);
+    restart();
+    account.setCurrentAccount("acct-a");
+    expect(await queue.queuedCount()).toBe(0);
   });
 
   test("a listener told of the change can already read the refusal", async () => {

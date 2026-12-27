@@ -223,6 +223,19 @@ describe("the report screen", () => {
     expect(ui.find("feedback-later")).not.toBeNull();
   });
 
+  test("after a failed 'Send later', a retry that sends says only that it was sent", async () => {
+    mockOutcome.next = { kind: "failed" };
+    mockEnqueueFails = true;
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    await ui.press("feedback-later");
+    mockOutcome.next = { kind: "sent", code: "FB-7F2C9A" };
+    await ui.press("feedback-retry");
+    expect(ui.find("feedback-save-failed")).toBeNull();
+    expect(ui.find("feedback-sent")?.textContent).toContain("FB-7F2C9A");
+  });
+
   test("from the broken page, the error is on the list and cannot be unticked", async () => {
     await mount({ errorEventId: "0123456789abcdef" });
     expect(document.body.textContent).toContain("Report this problem");

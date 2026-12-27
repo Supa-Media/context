@@ -30,13 +30,6 @@ import { sendFeedbackReport, type SendResult } from "./transport";
 const QUEUE_KEY = "context.feedback.queue.v1";
 /** The old per-device count, before the server kept the limit. Removed on sight. */
 const LEGACY_SENT_KEY = "context.feedback.sent.v1";
-/**
- * How many of this account's waiting reports the server refused in the
- * background, kept under that account only until it is seen. Holds a count,
- * never the words or the picture.
- */
-// Under the queue's key, so the device files it per account like the queue (`filed.ts`).
-const REFUSED_KEY = `${QUEUE_KEY}.refused`;
 
 export type SubmitOutcome =
   | { kind: "sent"; code: string }
@@ -48,8 +41,25 @@ export type SubmitOutcome =
 type Listener = (count: number) => void;
 const listeners = new Set<Listener>();
 
-/** A report as the store holds it, with the sign-in it was queued under. */
-type QueuedReport = FeedbackDraft & { session?: string };
+/**
+ * A report as the store holds it, with the sign-in it was queued under. One the
+ * server refused in the background is `refused`: its words and picture are
+ * gone, it is never sent or counted as waiting, and it stays until its writer
+ * has seen the notice.
+ */
+type QueuedReport = FeedbackDraft & { session?: string; refused?: boolean };
+
+/**
+ * Refusals the device has not taken yet, by writer: the report ids. Held while
+ * the app stays open, so none is sent again and the writer is still told.
+ */
+const unmarked = new Map<string, Set<string>>();
+
+/** How many of these are still waiting to go under this sign-in. */
+function waitingIn(queue: QueuedReport[], account: string, session: string): number {
+  const held = unmarked.get(account);
+  return queue.filter((item) => belongsTo(item, session) && !item.refused && !held?.has(item.clientReportId)).length;
+}
 
 /** The account a report belongs to: the one that had the form open. Null when none did. */
 function ownerOf(draft: Pick<FeedbackDraft, "writerId">): string | null {
@@ -92,7 +102,7 @@ async function writeQueue(account: string, queue: QueuedReport[], session: strin
   } else {
     await store.set(QUEUE_KEY, JSON.stringify(queue));
   }
-  if (account === signedIn()) tell(queue.filter((item) => belongsTo(item, session)).length);
+  if (account === signedIn()) tell(waitingIn(queue, account, session));
 }
 
 function tell(count: number): void {
@@ -215,7 +225,7 @@ export async function queuedCount(): Promise<number> {
   if (account === null) return 0;
   await migrateLegacy();
   const session = await queueSession(account);
-  return (await readQueue(account)).filter((item) => belongsTo(item, session)).length;
+  return waitingIn(await readQueue(account), account, session);
 }
 
 export function onQueueChange(listener: Listener): () => void {
@@ -240,6 +250,7 @@ export async function forgetQueue(): Promise<{ left: number }> {
     return { left: 0 };
   }
   const ended = endQueueSession(account);
+  unmarked.delete(account);
   // An edit the store never answered must not hold up later ones.
   turn = Promise.resolve();
   tell(0);
@@ -369,7 +380,11 @@ async function sendWaiting(now: number): Promise<Stopped> {
     await change(account, session, (queue) => queue);
   }
   for (const item of waiting) {
-    if (!belongsTo(item, session)) continue;
+    if (!belongsTo(item, session) || item.refused) continue;
+    if (unmarked.get(account)?.has(item.clientReportId)) {
+      await markRefused(item.clientReportId, account, session);
+      continue;
+    }
     if (item.notBefore !== undefined && item.notBefore > now) continue;
     if (await over()) return "ended";
     const result = await deliver(item);
@@ -378,52 +393,69 @@ async function sendWaiting(now: number): Promise<Stopped> {
       await holdUntil(item, account, now + result.retryAfterMs, session);
       return (await over()) ? "ended" : "done";
     }
-    const removed = await discardUnder(item.clientReportId, account, session);
-    // Only after it is gone: a count that cannot be saved must never leave the report to be sent again.
-    if (removed && result.kind === "rejected") await noteRefused(account);
+    if (result.kind === "rejected") await markRefused(item.clientReportId, account, session);
+    else await discardUnder(item.clientReportId, account, session);
   }
   return "done";
 }
 
-/** Refusals the device could not save, by writer. Held while the app stays open, so the writer is still told. */
-const unsaved = new Map<string, number>();
-
-async function savedRefusals(account: string): Promise<number> {
-  const store = openStoreAs(account);
-  const raw = await (store.getOrThrow ?? store.get)(REFUSED_KEY);
-  return raw === null ? 0 : Number((JSON.parse(raw) as { count?: unknown }).count) || 0;
-}
-
-/** Counts one background refusal under its writer's account. Never rejects. */
-async function noteRefused(account: string): Promise<void> {
-  unsaved.set(account, (unsaved.get(account) ?? 0) + 1);
+/**
+ * Records a background refusal in one write that also drops the words and the
+ * picture, so the report can never be gone with its writer not told: if the
+ * write fails, the report is still on the device. Never rejects.
+ */
+async function markRefused(clientReportId: string, account: string, session: string): Promise<void> {
+  const held = unmarked.get(account) ?? new Set<string>();
+  unmarked.set(account, held.add(clientReportId));
   try {
-    const count = (await savedRefusals(account)) + (unsaved.get(account) ?? 0);
-    await openStoreAs(account).set(REFUSED_KEY, JSON.stringify({ count }));
-    unsaved.delete(account);
+    await change(account, session, (queue) =>
+      queue.map((item) =>
+        item.clientReportId === clientReportId
+          ? {
+              clientReportId,
+              writerId: item.writerId,
+              source: item.source,
+              message: "",
+              screen: "",
+              session: item.session,
+              refused: true,
+            }
+          : item,
+      ),
+    );
+    // Written, or the sign-in ended and the report went with it.
+    held.delete(clientReportId);
   } catch {
-    // It stays in `unsaved`, and the next refusal tries to save it again.
+    // It stays in `unmarked`, and the next run tries the write again. Nothing
+    // was written to announce it, so announce it here.
+    const waiting = await readQueue(account).catch(() => []);
+    if (account === signedIn()) tell(waitingIn(waiting, account, session));
   }
-  // The removal was announced before this count existed, so announce again.
-  // A queue that cannot be read now still has to tell the notice to look.
-  const waiting = await readQueue(account).catch(() => []);
-  const under = await queueSession(account).catch(() => null);
-  if (account === signedIn()) tell(waiting.filter((item) => under !== null && belongsTo(item, under)).length);
 }
 
 /** How many background refusals the signed-in account has not yet seen. */
 export async function refusedNotice(): Promise<number> {
   const account = signedIn();
   if (account === null) return 0;
-  // A count that cannot be read must not hide the ones held here.
-  const saved = await savedRefusals(account).catch(() => 0);
-  return saved + (unsaved.get(account) ?? 0);
+  const ids = new Set(unmarked.get(account));
+  // A queue that cannot be read must not hide the ones held here.
+  try {
+    const session = await queueSession(account);
+    for (const item of await readQueue(account)) {
+      if (item.refused && belongsTo(item, session)) ids.add(item.clientReportId);
+    }
+  } catch {
+    // Only what this tab holds can be counted.
+  }
+  return ids.size;
 }
 
-/** The signed-in account has seen its refusals; the count goes. */
+/** The signed-in account has seen its refusals; they go. */
 export async function clearRefusedNotice(): Promise<void> {
   const account = signedIn();
   if (account === null) return;
-  unsaved.delete(account);
-  await openStoreAs(account).remove(REFUSED_KEY);
+  const held = new Set(unmarked.get(account));
+  unmarked.delete(account);
+  const session = await queueSession(account);
+  await change(account, session, (queue) => queue.filter((item) => !item.refused && !held.has(item.clientReportId)));
 }

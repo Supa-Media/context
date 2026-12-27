@@ -95,6 +95,8 @@ export function FeedbackDialog({
   };
 
   const send = () => {
+    // A failed "Send later" says nothing about how this try ends.
+    setSaveFailed(false);
     setPhase({ kind: "sending" });
     void submit(draft(), { online }).then(setPhase, () => setPhase({ kind: "failed" }));
   };
