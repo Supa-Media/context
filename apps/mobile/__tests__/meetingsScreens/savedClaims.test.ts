@@ -17,13 +17,16 @@ const pushed: string[] = [];
 /** Mutable, so a test can put the router somewhere and see what a screen does there. */
 let mockPathname = "/";
 jest.mock("expo-router", () => {
-  const { createElement: h } = require("react") as typeof import("react");
+  const { createElement: h, useEffect } = require("react") as typeof import("react");
   return {
+    // One page is mounted at a time, so it is always the one in front.
+    useFocusEffect: (effect: () => (() => void) | undefined) => useEffect(effect, [effect]),
     Stack: () => null,
     Slot: () => null,
     Link: ({ children }: { children?: unknown }) => h("div", null, children as never),
     useRouter: () => ({
       replace: () => {},
+      canGoBack: () => true,
       push: (href: string) => pushed.push(href),
       back: () => {},
     }),
@@ -34,7 +37,7 @@ jest.mock("expo-router", () => {
 });
 
 import {
-  MeetingNoteScreen,
+  OnPage,
   RECORDED_INTO,
   configure,
   currentEpoch,
@@ -50,8 +53,10 @@ import {
   MEETING_RECORD_VERSION,
   memoryStore,
   mount,
+  becameNote,
   pendingSteps,
   press,
+  said,
   saveMeeting,
   seedSession,
   typeInto,
@@ -80,8 +85,8 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("Saved to your bucket");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(said(mounted.container)).toMatch(/^Saved/);
     expect(mounted.container.textContent).toContain(`0-inbox/meetings/${id}.md`);
     mounted.unmount();
   });
@@ -108,8 +113,8 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(mounted.container.textContent).not.toContain("Saved to your bucket");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(said(mounted.container)).not.toMatch(/^Saved/);
     expect(mounted.container.textContent).toContain("Not in your bucket yet");
     // And the person's own words are on the screen, which is the point of
     // showing them: they can see what survived.
@@ -131,10 +136,10 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(mounted.container.textContent).not.toContain("Saved to your bucket");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(said(mounted.container)).not.toMatch(/^Saved/);
     expect(mounted.container.textContent).not.toContain("Not in your bucket yet");
-    expect(mounted.container.textContent).toContain("Nothing was captured");
+    expect(mounted.container.textContent).toContain("Nothing was recorded and no notes were typed.");
     expect(mounted.container.textContent).toContain("Record again");
     mounted.unmount();
   });
@@ -174,11 +179,11 @@ describe("`saved` is said only when there is a path to print", () => {
       meetings.recoverStaleFinalizes(Date.now() + FINALIZE_TIMEOUT_MS * 3);
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(mounted.container.textContent).not.toContain("Not in your bucket yet");
-    expect(mounted.container.textContent).not.toContain("Saved to your bucket");
+    expect(said(mounted.container)).not.toMatch(/^Saved/);
     expect(mounted.container.textContent).toContain("Not filed");
-    expect(mounted.container.textContent).toContain("Retry");
+    expect(mounted.container.textContent).toContain("Try again");
     // And the words are still on the screen, which is what the Retry is for.
     expect(mounted.container.textContent).toContain("typed while the gateway was quiet");
     mounted.unmount();
@@ -207,8 +212,8 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const saved = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(saved.container.textContent).toContain("Saved to your bucket");
+    const saved = mount(createElement(OnPage, { meetingId: id }));
+    expect(said(saved.container)).toMatch(/^Saved/);
     saved.unmount();
 
     // A later write about the same meeting, refused in the way that parks it.
@@ -218,9 +223,9 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.sync();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(mounted.container.textContent).not.toContain("This meeting has not left the device");
-    expect(mounted.container.textContent).toContain("Saved to your bucket");
+    expect(said(mounted.container)).toMatch(/^Saved/);
     expect(mounted.container.textContent).toContain(`0-inbox/meetings/${id}.md`);
     expect(mounted.container.textContent).toContain("Part of this meeting was not sent");
     // The gateway's own sentence, which this app could not see at all until
@@ -307,9 +312,9 @@ describe("`saved` is said only when there is a path to print", () => {
     });
 
     const sending = mount(
-      createElement(MeetingNoteScreen, { meetingId: "mtg_tailtailtailtailx" }),
+      createElement(OnPage, { meetingId: "mtg_tailtailtailtailx" }),
     );
-    expect(sending.container.textContent).toContain("Saved to your bucket");
+    expect(said(sending.container)).toMatch(/^Saved/);
     expect(sending.container.textContent).toContain(
       "The rest of this meeting is still being sent from this device",
     );
@@ -324,8 +329,8 @@ describe("`saved` is said only when there is a path to print", () => {
       meetings.setNotes(id, "the decision");
       await meetings.end();
     });
-    const settled = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(settled.container.textContent).toContain("Saved to your bucket");
+    const settled = mount(createElement(OnPage, { meetingId: id }));
+    expect(said(settled.container)).toMatch(/^Saved/);
     expect(settled.container.textContent).not.toContain("still being sent");
     settled.unmount();
   });
@@ -334,7 +339,7 @@ describe("`saved` is said only when there is a path to print", () => {
     /*
       THE SEAM THE POST-MEETING NOTEPAD OPENS, AND THE ONE ANSWER THAT IS TRUE.
 
-      `MeetingNoteScreen` takes notes while a meeting is `finalizing`, because
+      `OnPage` takes notes while a meeting is `finalizing`, because
       the note is composed from the session when the finalize runs. A keystroke
       landing in the seconds *after* that has missed it: the gateway's notes
       route refuses a complete session in its own words — "this session is
@@ -364,7 +369,7 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.sync();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     // Kept, and visible: the words are not thrown away to keep a queue tidy.
     expect(mounted.container.textContent).toContain("the bit I remembered after");
     expect(mounted.container.textContent).toContain("on this device only");
@@ -403,10 +408,10 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(mounted.container.textContent).toContain("This meeting has not left the device");
     expect(mounted.container.textContent).toContain("Connect it again");
-    expect(mounted.container.textContent).not.toContain("Saved to your bucket");
+    expect(said(mounted.container)).not.toMatch(/^Saved/);
 
     /*
       AND A WAY TO SAY "DONE, TRY IT NOW".
@@ -484,7 +489,7 @@ describe("`saved` is said only when there is a path to print", () => {
       });
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(mounted.container.textContent).toContain("Nothing was captured");
     expect(mounted.container.textContent).not.toContain("try again");
     expect(mounted.container.textContent).not.toContain("several times");
@@ -500,7 +505,7 @@ describe("`saved` is said only when there is a path to print", () => {
       a fallback nobody hears about is exactly the destination control that
       appears to work and does nothing.
 
-      The path is still printed and still says `Saved to your bucket`, because
+      The path is still printed and still says `Saved`, because
       it is: the note exists and this is where it is. What is added is why it is
       not where they pointed.
     */
@@ -520,8 +525,8 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("Saved to your bucket");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(said(mounted.container)).toMatch(/^Saved/);
     expect(mounted.container.textContent).toContain(
       "did not file this meeting in the folder you chose",
     );
@@ -563,13 +568,13 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("Saved to your bucket");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(said(mounted.container)).toMatch(/^Saved/);
     expect(mounted.container.textContent).not.toContain("not the folder you chose");
     mounted.unmount();
   });
 
-  test("the human's notes are drawn beside the generated ones, labelled unchanged", async () => {
+  test("the human's notes are drawn beside the generated ones", async () => {
     await configure();
     let id = "";
     await act(async () => {
@@ -578,8 +583,8 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("My notes, unchanged");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(mounted.container.textContent).toContain("My notes");
     expect(mounted.container.textContent).toContain("Phil 1:6 — he who began a good work");
     mounted.unmount();
   });
@@ -608,7 +613,7 @@ describe("`saved` is said only when there is a path to print", () => {
     });
     expect(meetings.getSnapshot().records[0]?.session.state).toBe("finalizing");
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     typeInto(
       field<HTMLTextAreaElement>(mounted.container, "meeting-own-notes-pad"),
       "what I managed during\n\nand the three things I remembered after",
@@ -619,18 +624,15 @@ describe("`saved` is said only when there is a path to print", () => {
     mounted.unmount();
   });
 
-  test("a meeting whose note landed offers the note instead of a pad", async () => {
+  test("a meeting whose note landed becomes the note, and leaves no pad behind", async () => {
     /*
-      `complete` is terminal by the contract, and deliberately: *"once the note
-      is in the customer's bucket, the note is the meeting and it is edited as
-      a note."* That decision was missing its other half — the screen printed
-      the address and offered no door, so the title, the summary, the notes and
-      the transcript were all visibly there and all read-only.
-
-      Both halves are asserted together because each without the other is a
-      defect: a pad here would collect words nothing will ever write out, and
-      no door leaves somebody looking at a file they own and cannot open.
+      `complete` is terminal by the contract: *"once the note is in the
+      customer's bucket, the note is the meeting and it is edited as a note."*
+      So the page asks its route for that note, addressed by the context the
+      meeting was recorded into and the path the gateway answered with. A pad
+      left here would collect words nothing will ever write out.
     */
+    becameNote.length = 0;
     await configure();
     let id = "";
     await act(async () => {
@@ -641,29 +643,33 @@ describe("`saved` is said only when there is a path to print", () => {
     const record = meetings.getSnapshot().records[0];
     expect(record?.session.state).toBe("complete");
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(has(mounted.container, "meeting-own-notes-pad")).toBe(false);
-    expect(has(mounted.container, "meeting-edit-note")).toBe(true);
-
-    press(mounted.container, "meeting-edit-note");
-    /*
-      The console's own file page, addressed by the context this meeting was
-      recorded into and the path the gateway answered with — a deep link, which
-      grants nothing, rather than a meetings-only editor with its own idea of
-      conflicts and its own audit trail.
-    */
-    expect(pushed).toEqual([
+    expect(becameNote).toEqual([
       `/console/@${RECORDED_INTO.contextSlug}?note=${encodeURIComponent(record!.session.notePath!)}`,
     ]);
-
-    // And the name, because pressing a thing's name is how people rename it.
-    pushed.length = 0;
-    press(mounted.container, "meeting-title");
-    expect(pushed).toHaveLength(1);
     mounted.unmount();
   });
 
-  test("a meeting with no note to open keeps its name as a heading", async () => {
+  test("a saved meeting with a loose end stays, says so, and still has the way to its note", async () => {
+    becameNote.length = 0;
+    const { gateway } = await configure();
+    let id = "";
+    await act(async () => {
+      id = await meetings.start({ title: "Pricing, round two", destination: RECORDED_INTO });
+      meetings.setNotes(id, "the decision");
+      await meetings.end();
+      gateway.failNext("meeting_invalid", "these segments were minted for another meeting");
+      meetings.setNotes(id, "the decision, expanded");
+      await meetings.sync();
+    });
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(becameNote).toEqual([]);
+    expect(has(mounted.container, "meeting-edit-note")).toBe(true);
+    mounted.unmount();
+  });
+
+  test("a meeting with no note yet offers none to open", async () => {
     /*
       The link needs two facts and neither is guessed: the path is the
       gateway's answer and the context is the destination the recording was
@@ -671,6 +677,7 @@ describe("`saved` is said only when there is a path to print", () => {
       there is nothing to open — and a heading that is not a control is the
       honest shape for that, rather than a button that goes nowhere.
     */
+    becameNote.length = 0;
     const { gateway } = await configure();
     let id = "";
     await act(async () => {
@@ -679,10 +686,9 @@ describe("`saved` is said only when there is a path to print", () => {
       meetings.setNotes(id, "something");
       await meetings.end();
     });
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(has(mounted.container, "meeting-edit-note")).toBe(false);
-    press(mounted.container, "meeting-title");
-    expect(pushed).toEqual([]);
+    expect(becameNote).toEqual([]);
     mounted.unmount();
   });
 
@@ -696,7 +702,7 @@ describe("`saved` is said only when there is a path to print", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(has(mounted.container, "meeting-transcript")).toBe(false);
     press(mounted.container, "meeting-transcript-toggle");
     expect(has(mounted.container, "meeting-transcript")).toBe(true);

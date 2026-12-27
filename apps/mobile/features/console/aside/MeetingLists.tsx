@@ -3,11 +3,12 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { nextMeeting } from "@context/meetings/scheduled";
 
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { callName, startsWhen } from "../../meetings/join";
+import { parseDuration } from "@context/meetings/note";
 import { duration } from "../../meetings/format";
-import { noteEditorHref } from "../../meetings/noteLink";
 import { folderLabel, newestMeetings, pastWhenLabel, type PastMeeting } from "../../meetings/pastMeetings";
 import type { CalendarEvent } from "../../meetings/protocol";
 import type { MeetingRecord } from "../../meetings/record";
@@ -16,7 +17,7 @@ import { useScheduledMeetings } from "../../meetings/scheduled";
 import { useTick } from "../../meetings/useMeetings";
 import { usePastMeetings, type PastWorkspace } from "../../meetings/usePastMeetings";
 import { noteHref } from "../nav";
-import { JoinPill, MeetingRow, OpenNoteButton, SectionHead } from "./MeetingRows";
+import { JoinPill, MeetingRow, PastRow, SectionHead } from "./MeetingRows";
 import { NO_MEETING } from "./tabs";
 
 /**
@@ -34,17 +35,23 @@ export function MeetingLists({
   onOpenNote,
   onJoin,
   pastFrom,
+  onSeeAll = null,
+  running = false,
 }: {
   records: readonly MeetingRecord[];
   onOpenRecord: (id: string) => void;
   onOpenNote: ((href: string, path: string) => void) | null;
   onJoin: ((meeting: CalendarEvent) => void) | null;
   pastFrom: readonly PastWorkspace[] | null;
+  /** The table of every meeting; `null` where there is none. */
+  onSeeAll?: (() => void) | null;
+  /** Whether one is being recorded, which an empty list then says nothing about. */
+  running?: boolean;
 }) {
   return pastFrom === null || pastFrom.length === 0 ? (
-    <Lists records={records} onOpenRecord={onOpenRecord} onOpenNote={onOpenNote} onJoin={onJoin} notes={[]} />
+    <Lists records={records} onOpenRecord={onOpenRecord} onOpenNote={onOpenNote} onJoin={onJoin} notes={[]} onSeeAll={onSeeAll} running={running} />
   ) : (
-    <WithNotes records={records} onOpenRecord={onOpenRecord} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} />
+    <WithNotes records={records} onOpenRecord={onOpenRecord} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} onSeeAll={onSeeAll} running={running} />
   );
 }
 
@@ -55,15 +62,17 @@ function WithNotes(props: {
   onOpenNote: ((href: string, path: string) => void) | null;
   onJoin: ((meeting: CalendarEvent) => void) | null;
   pastFrom: readonly PastWorkspace[];
+  onSeeAll: (() => void) | null;
+  running: boolean;
 }) {
   const notes = usePastMeetings(props.pastFrom);
   return <Lists {...props} notes={notes} />;
 }
 
-/** Past rows drawn before Show more, and how many each press adds. */
+/** Past rows drawn. The table has the rest; where there is no table, More adds this many again. */
 export const PAST_SHOWN = 8;
 
-type PastRow =
+type PastEntry =
   | { kind: "note"; key: string; when: string; meeting: PastMeeting }
   | { kind: "record"; key: string; when: string; record: MeetingRecord };
 
@@ -73,6 +82,8 @@ function Lists({
   onOpenNote,
   onJoin,
   notes,
+  onSeeAll,
+  running,
 }: {
   records: readonly MeetingRecord[];
   onOpenRecord: (id: string) => void;
@@ -80,6 +91,8 @@ function Lists({
   onJoin: ((meeting: CalendarEvent) => void) | null;
   /** `null` while the server has not answered. */
   notes: readonly PastMeeting[] | null;
+  onSeeAll: (() => void) | null;
+  running: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const scheduled = useScheduledMeetings();
@@ -91,11 +104,11 @@ function Lists({
   // The first one still to come, however far off: the one row whose Join shows without hover.
   const next = nextMeeting(today, now, Number.POSITIVE_INFINITY);
 
-  const past = useMemo<PastRow[]>(() => {
+  const past = useMemo<PastEntry[]>(() => {
     const local = oneRowPerMeeting([...records]).filter((record) => record.session.state !== "recording" && record.session.state !== "paused");
     const filed = new Set(local.map((record) => record.session.notePath).filter((path): path is string => path !== null));
     const fromNotes = newestMeetings(notes ?? [], now, 200).filter((meeting) => !filed.has(meeting.path));
-    const rows: PastRow[] = [
+    const rows: PastEntry[] = [
       ...local.map((record) => ({ kind: "record" as const, key: `r:${record.session.id}`, when: record.session.startedAt, record })),
       ...fromNotes.map((meeting) => ({ kind: "note" as const, key: `n:${meeting.workspaceId}:${meeting.path}`, when: meeting.when, meeting })),
     ];
@@ -107,7 +120,7 @@ function Lists({
   const unanswered = scheduled.unanswered ?? [];
   const unavailable = scheduled.unavailable === true;
   const trouble = scheduled.reconnect.length > 0 || unanswered.length > 0 || unavailable;
-  const empty = today.length === 0 && past.length === 0 && notes !== null && !trouble;
+  const empty = !running && today.length === 0 && past.length === 0 && notes !== null && !trouble;
 
   return (
     <ScrollView contentContainerStyle={styles.body} testID="aside-meetings">
@@ -174,10 +187,14 @@ function Lists({
             row.kind === "note" ? (
               <NoteRow key={row.key} meeting={row.meeting} now={now} onOpenNote={onOpenNote} />
             ) : (
-              <RecordRow key={row.key} record={row.record} now={now} onOpen={onOpenRecord} onOpenNote={onOpenNote} />
+              <RecordRow key={row.key} record={row.record} now={now} onOpen={onOpenRecord} />
             ),
           )}
-          {past.length <= shown ? null : (
+          {onSeeAll !== null ? (
+            <View style={styles.more}>
+              <TextLink label="See all" accessibilityLabel="See all meetings" onPress={onSeeAll} testID="aside-past-all" />
+            </View>
+          ) : past.length <= shown ? null : (
             <Pressable
               onPress={() => setShown((n) => n + PAST_SHOWN)}
               role="button"
@@ -208,21 +225,12 @@ function NoteRow({
   const open = onOpenNote === null ? null : () => onOpenNote(noteHref(meeting.slug, meeting.path), meeting.path);
   const detail = [meeting.duration ?? "", meeting.folder].filter((p) => p !== "").join(" · ");
   return (
-    <MeetingRow
-      when={pastWhenLabel(meeting.when, now)}
+    <PastRow
+      line={[pastWhenLabel(meeting.when, now), meeting.duration === null ? "" : duration(parseDuration(meeting.duration))].filter((p) => p !== "").join(" · ")}
       title={meeting.title}
       onPress={open}
       accessibilityLabel={`Open the note for ${meeting.title}${detail === "" ? "" : `, ${detail}`}`}
       testID={`aside-past-note-${meeting.path}`}
-      end={
-        open === null ? null : (
-          <OpenNoteButton
-            onPress={open}
-            accessibilityLabel={`Open the note for ${meeting.title}`}
-            testID={`aside-past-open-${meeting.path}`}
-          />
-        )
-      }
     />
   );
 }
@@ -231,37 +239,26 @@ function RecordRow({
   record,
   now,
   onOpen,
-  onOpenNote,
 }: {
   record: MeetingRecord;
   now: number;
   onOpen: (id: string) => void;
-  onOpenNote: ((href: string, path: string) => void) | null;
 }) {
-  const href = noteEditorHref(record);
   const path = record.session.notePath;
+  const ran = record.session.recordedMs > 0 ? duration(record.session.recordedMs) : "";
   const detail = [
-    record.session.recordedMs > 0 ? duration(record.session.recordedMs) : "",
+    ran,
     path === null ? "Not filed yet" : folderLabel(path),
   ]
     .filter((p) => p !== "")
     .join(" · ");
   return (
-    <MeetingRow
-      when={pastWhenLabel(record.session.startedAt, now)}
+    <PastRow
+      line={[pastWhenLabel(record.session.startedAt, now), ran, path === null ? "Not filed yet" : ""].filter((p) => p !== "").join(" · ")}
       title={record.session.title}
       onPress={() => onOpen(record.session.id)}
       accessibilityLabel={`${record.session.title}, ${detail}`}
       testID={`aside-meeting-row-${record.session.id}`}
-      end={
-        href === null || onOpenNote === null ? null : (
-          <OpenNoteButton
-            onPress={() => onOpenNote(href, path ?? "")}
-            accessibilityLabel={`Open the note for ${record.session.title}`}
-            testID={`aside-meeting-row-open-${record.session.id}`}
-          />
-        )
-      }
     />
   );
 }

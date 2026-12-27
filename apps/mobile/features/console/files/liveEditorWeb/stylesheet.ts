@@ -5,6 +5,7 @@ import { setMockTheme, themeOfGround } from "../mockFrame/host";
 import { popoverStyles } from "../comments/popoverStyles";
 import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
+import { transcriptStyles } from "../transcript/styles";
 import { fonts, layout, touchType } from "../../../design/tokens";
 import type { Colors } from "../../../design/theme";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
@@ -328,5 +329,6 @@ ${mockPinStyles(colors, fonts.body)}
 ${popoverStyles(colors, fonts.body)}
 ${texInNoteStyles({ text: colors.text, ground: colors.ground, ins: `color-mix(in srgb, ${colors.ok} 18%, ${colors.ground})`, del: `color-mix(in srgb, ${colors.crit} 15%, ${colors.ground})`, crit: colors.crit })}
 ${mailStyles(colors, fonts.body)}
+${transcriptStyles(colors, fonts.body)}
 `;
 }

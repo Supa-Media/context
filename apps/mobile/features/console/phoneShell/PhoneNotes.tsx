@@ -1,3 +1,4 @@
+import { namedAsMeeting } from "../../meetings/pastMeetings";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -53,6 +54,9 @@ export function PhoneNotes({
   onShownNotes,
   entryOf,
   bulk,
+  onMeetings,
+  countMeetings = true,
+  recording = null,
 }: {
   source: HomeSource;
   pins: readonly HomePin[];
@@ -69,6 +73,12 @@ export function PhoneNotes({
   entryOf?: (path: string) => FileEntry | null | undefined;
   /** What can be done to the notes picked; absent for somebody who may change none. */
   bulk?: (entries: readonly FileEntry[]) => BulkActions;
+  /** Every meeting, on a page of their own. */
+  onMeetings?: () => void;
+  /** Whether the ones here are all of them, so their number is the page's. */
+  countMeetings?: boolean;
+  /** The meeting recording now, which has no note yet: it leads Today. */
+  recording?: { title: string; paused: boolean; onOpen: () => void } | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -123,21 +133,39 @@ export function PhoneNotes({
       testID="phone-note-row"
     />
   );
-  const empty = list.pinned.length === 0 && list.groups.length === 0;
+  // One row for all of them, whatever folders they are in, once there is one to find.
+  const meetingsHeld = useMemo(() => source.notes.filter((note) => namedAsMeeting(note.path)).length, [source.notes]);
+  const meetingsRow = onMeetings !== undefined && meetingsHeld > 0 && !selecting;
+  const today = named === null && list.groups[0]?.label === "Today";
+  const recordingRow =
+    recording === null || selecting ? null : (
+      <PhoneRow mark={<Icon name="file" size={20} color={colors.muted} />} title={recording.title} end={recording.paused ? "Paused" : "Recording"} onPress={recording.onOpen} testID="phone-recording-row" />
+    );
+  const empty = recordingRow === null && list.pinned.length === 0 && list.groups.length === 0;
   return (
     <View style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
       <PhoneTitle>{!selecting ? HOME_LABEL : picked.length === 0 ? "Select notes" : `${picked.length} selected`}</PhoneTitle>
-      {list.pinned.length === 0 ? null : <PhoneSection>Pinned</PhoneSection>}
+      {list.pinned.length === 0 && !meetingsRow ? null : <PhoneSection>Pinned</PhoneSection>}
+      {!meetingsRow ? null : (
+        <PhoneRow mark={<Icon name="calendar" size={20} color={colors.muted} />} title="Meetings" {...(countMeetings ? { end: `${meetingsHeld}`, label: `Meetings, ${meetingsHeld}` } : {})} onPress={() => onMeetings?.()} testID="phone-meetings-row" />
+      )}
       {list.pinned.map(row(howLongAgo))}
+      {recordingRow === null || today ? null : (
+        <>
+          <PhoneSection>Today</PhoneSection>
+          {recordingRow}
+        </>
+      )}
       {named === null || named.length === 0 ? null : (
         <>
           <PhoneSection>A to Z</PhoneSection>
           {named.map(row(howLongAgo))}
         </>
       )}
-      {(named === null ? list.groups : []).map((group) => (
+      {(named === null ? list.groups : []).map((group, at) => (
         <View key={group.label}>
           <PhoneSection>{EARLIER[group.label] ?? group.label}</PhoneSection>
+          {at === 0 && today ? recordingRow : null}
           {group.notes.map(row(underDay))}
         </View>
       ))}

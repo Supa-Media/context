@@ -91,6 +91,8 @@ export interface ListNote {
   readonly heading?: string | null;
   /** The note's first paragraph, which a folder page draws under its title. */
   readonly lede?: string | null;
+  /** A meeting's to-dos, counted where its note was read; no other note carries them. */
+  readonly tasks?: { readonly open: number; readonly done: number };
   /**
    * The note's whole text, where the read that listed it had it anyway: a
    * front note read by name (`serverFrontNotes`). A folder page draws its

@@ -332,7 +332,7 @@ describe("a phone", () => {
   /**
    * ANYTHING FLOATING ABOVE THIS FRAME HAS TO KNOW THE TOOLBAR IS THERE.
    *
-   * The persistent recording bar is mounted at the root of `(app)` — above every
+   * The persistent recording pill is mounted at the root of `(app)` — above every
    * route, so a recording is visible from wherever somebody is — which puts it
    * above this frame in the tree and out of reach of any context it provides. It
    * is a pill of exactly these dimensions in exactly this slot, so without this

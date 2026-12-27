@@ -14,6 +14,7 @@ import { useNewMail } from "../mailPage/useNewMail";
 import { TexHomeProvider } from "../../tex/chat/texHome";
 import type { ConsoleData } from "../types";
 import { entryAt } from "../files/tree";
+import { useOffersPillRoom } from "../../meetings/components/pillRoom";
 import { barGapFor } from "./barRoom";
 import { Covered } from "./Covered";
 import { DragTrack } from "./DragTrack";
@@ -91,6 +92,8 @@ function Drawn({ shell, data, page, work, goHome, mail, files, tools, you, onNew
   useEffect(() => {
     if (shell.side !== "right") setWanted(null);
   }, [shell.side]);
+  // How much of the top bar the recording pill may have, over each page.
+  useOffersPillRoom(tab === "work" && workPage?.back == null ? "beside" : note || tab === "work" || (mailOpen && !list) ? "time" : "words");
   const canLeft = tab === "home" && page !== "other";
   const drawer = (shell.side === "left" && canLeft) || (shell.side === "right" && note);
   const picking = useSelectBar();
