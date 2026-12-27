@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { FACTS, machineWorld, sqlite } from "./machineWorld.mjs";
-import { arm, dataObject, NOW, noteId, skip, world } from "./dataSyncWorld.mjs";
+import { arm, dataObject, NOW, noteId, RULES, skip, world } from "./dataSyncWorld.mjs";
 import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
 import { LOOK_MS, serverWatch } from "../src/workspaceStore/serverWatch.js";
 import { keptForAll } from "../src/workspaceStore/machineRoom.js";
@@ -17,6 +17,8 @@ import worker from "../src/index.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import areaRoutinesLib from "../../../packages/shared/src/areaRoutines.cjs";
 
+import { addRun, addUse, projectsOf } from "../src/workspaceStore/projectUse.js";
+import { durableSqlite } from "./durableSqlite.mjs";
 const { areaRoutineNext, areaRoutineOf, areaRoutineWhen } = areaRoutinesLib;
 const MINUTE = 60_000;
 const READY = { type: "status", ready: true, busy: 0, freeMemoryMb: 4096 };
@@ -178,6 +180,9 @@ test("what waits for the server goes to whoever holds the seats now, and nothing
   assert.equal(routines.state().routines.find(({ path }) => path === DOWN).problem, undefined);
 });
 
+/** The workspace's own project label, as its counter keeps it once it has handed a number out. */
+const sqlLabel = (store) => store.facts.projectIdNext({ label: "ALICE" });
+
 /** Alice's workspace with the bots' server source, and a sheet somebody already keeps two columns of. */
 async function sheetWorld() {
   const w = await world();
@@ -210,6 +215,94 @@ test("the sheet takes each day's minutes, and the columns somebody else keeps st
   w.clock.now += 60 * MINUTE;
   await dataObject(w, w.alice.pwid).instance.alarm();
   assert.deepEqual((await sheet())[1], { day: "2026-11-25", turns: "10", answered: "9", minutes: "120", up: "115" });
+});
+
+test("what each project used goes into the sheet beside it, once somebody makes that sheet", { skip }, async () => {
+  const { w } = await sheetWorld();
+  const { object, bucket } = w.alice;
+  const sql = durableSqlite().sql;
+  const use = (projects, fresh, part = "helper") => addUse(sql, { projects, part, fresh, cacheWrite: 0, cacheRead: 100, output: 3 }, 2_000_000, w.clock.now);
+  const asked = [];
+  const real = object.store.sql;
+  // The object's own rows stay; only the count is read from here.
+  object.store.sql = new Proxy(real, { get: (target, name) => (name === "exec" ? (text, ...values) => (text.includes("ws_project_use") ? (asked.push(text), sql.exec(text, ...values)) : target.exec(text, ...values)) : target[name]) });
+  assert.equal((await arm(w, w.alice, "data/bots/about.md")).body.last?.outcome, "ok");
+  assert.deepEqual(asked, [], "a workspace with no such sheet is asked nothing");
+
+  const project = async (n, slug, held) => {
+    object.store.rows.put([{ id: `f-${n}`, path: `projects/${slug}/about.md`, kind: "file", at: w.clock.now, storageKey: `notes/${noteId(n)}.md`, noteId: noteId(n), etag: `e-${n}` }]);
+    await object.store.objects.put(`notes/${noteId(n)}.md`, `---\nid: ${held}\nstatus: in progress\n---\n\nA project.\n`);
+  };
+  await project(60, "org-app", "ALICE-7");
+  await project(61, "secret-deal", "ALICE-8");
+  await project(62, "group-deal", "ALICE-9");
+  // The person who started the sync is in the group, and most who read the sheet are not.
+  object.store.members.put("members", [{ userId: w.alice.user, personalWorkspaceId: w.alice.pwid, role: "owner", groups: ["deals"], at: 2 }]);
+  const rules = (version, ...hidden) => object.store.rows.putRules({ ...RULES, etag: `m.${version}`, accessVersion: version, folders: [...RULES.folders, { prefix: "projects", visibility: "team" }], notes: [...RULES.notes, { path: "projects/group-deal/about.md", visibility: "@deals" }, ...hidden.map((slug) => ({ path: `projects/${slug}/about.md`, visibility: "private" }))] });
+  rules(2, "secret-deal");
+  sqlLabel(object.store);
+  // A start's folder names are looked up in the object's own projects, and it answers nobody with them.
+  assert.deepEqual(projectsOf(object.store.facts, ["org-app", "secret-deal", "nowhere"]), ["ALICE-7", "ALICE-8", "?"]);
+  addRun(sql, { kind: "helper", projects: ["ALICE-7"] }, w.clock.now);
+  use(["ALICE-7"], 16);
+  use(["ALICE-8"], 4);
+  use(["ALICE-9"], 2);
+  use(["?"], 1);
+  use([], 6, "turn");
+
+  const id = noteId(52);
+  object.store.rows.put([{ id: "f-pdays", path: "data/bots/project-days.csv", kind: "file", at: 4, storageKey: `files/${id}.csv`, noteId: id, etag: "e-p" }]);
+  // `note` is a column somebody added, and the last row is theirs.
+  await bucket.put(`files/${id}.csv`, "row,day,id,project,part,runs,answers,new_tokens,cached_tokens,output_tokens,list_usd,note\n2026-10-01 ALICE-7 helper,2026-10-01,ALICE-7,org-app,helper,1,1,7,0,0,1.1,launch\n,2026-10-01,,mine,,,,,,,,total\n");
+  let puts = 0;
+  const put = bucket.put.bind(bucket);
+  bucket.put = async (...args) => ((puts += String(args[0]).includes(id) ? 1 : 0), await put(...args));
+  const synced = async () => {
+    w.clock.now += 60 * MINUTE;
+    await dataObject(w, w.alice.pwid).instance.alarm();
+    const text = await (await bucket.get(`files/${id}.csv`)).text();
+    return { text, rows: parseSheet(text).rows.map((row) => ({ ...row })) };
+  };
+  const said = (rows) => rows.map(({ day, id: held, project: name, new_tokens, note }) => [day === "2026-10-01" ? "old" : "new", held, name, new_tokens, note].join("|")).sort();
+  const first = await synced();
+  assert.deepEqual(said(first.rows), ["new||no id|1|", "new||none|6|", "new|ALICE-7|org-app|16|", "new|ALICE-8|not listed|4|", "new|ALICE-9|not listed|2|", "old|ALICE-7|org-app|7|launch", "old||mine||total"].sort());
+  const { row, day, ...counts } = first.rows.find((each) => each.new_tokens === "16");
+  assert.equal(row, `${day} ALICE-7 helper`);
+  assert.deepEqual(counts, { id: "ALICE-7", project: "org-app", part: "helper", runs: "1", answers: "1", new_tokens: "16", cached_tokens: "100", output_tokens: "3", list_usd: "2", note: "" });
+  assert.deepEqual([puts, (await synced()).text, puts], [1, first.text, 1], "nothing new is not written");
+
+  // Renamed: every row of it, old ones too, goes by the new name, and what somebody wrote beside it stays.
+  await put(`files/${id}.csv`, first.text.replace(/(ALICE-7 helper.*,2),/, "$1,mine"));
+  await project(60, "org-suite", "ALICE-7");
+  assert.deepEqual(said((await synced()).rows).filter((each) => each.includes("ALICE-7")), ["new|ALICE-7|org-suite|16|mine", "old|ALICE-7|org-suite|7|launch"]);
+  // Hidden: its name goes from every row and its history stays. Shown again, so does its name.
+  rules(3, "secret-deal", "org-suite");
+  const hidden = await synced();
+  assert.doesNotMatch(hidden.text, /org-|secret-deal|group-deal/);
+  assert.deepEqual(said(hidden.rows).filter((each) => each.includes("ALICE-7")), ["new|ALICE-7|not listed|16|mine", "old|ALICE-7|not listed|7|launch"]);
+  rules(4, "secret-deal");
+  assert.equal((await synced()).rows.filter(({ project: name }) => name === "org-suite").length, 2);
+
+  // When the projects or the counts can't be read, the sheet stays as it is, and the run says so.
+  const kept = await (await bucket.get(`files/${id}.csv`)).text();
+  const outcome = async () => {
+    const { text } = await synced();
+    assert.equal(text, kept);
+    const { last } = (await arm(w, w.alice, "data/bots/about.md")).body;
+    return [last.outcome, last.said];
+  };
+  const { projectList } = object.store.facts;
+  object.store.facts.projectList = () => ({ served: false });
+  assert.match((await outcome()).join(" "), /^partial server-days\.csv is up to date, but .*couldn't read this workspace's projects/);
+  object.store.facts.projectList = projectList;
+  const counting = object.store.sql;
+  object.store.sql = new Proxy(real, { get: (target, name) => (name === "exec" ? (text, ...values) => { if (text.includes("ws_project_use")) throw new Error("no"); return target.exec(text, ...values); } : target[name]) });
+  assert.match((await outcome()).join(" "), /^partial .*couldn't read what each project used/);
+  object.store.sql = counting;
+  // So does one somebody changed by hand.
+  await put(`files/${id}.csv`, "day,project\n2026-10-01,mine\n");
+  await synced();
+  assert.match((await arm(w, w.alice, "data/bots/about.md")).body.last.said, /project-days\.csv is missing the column/);
 });
 
 test("when Context can't say how the server was, nothing is written", { skip }, async () => {
