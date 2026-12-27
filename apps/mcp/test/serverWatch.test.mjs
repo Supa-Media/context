@@ -271,6 +271,11 @@ test("what each project used goes into the sheet beside it, once somebody makes 
   assert.doesNotMatch(hidden.text, /org-app/);
   assert.deepEqual(hidden.all.map(({ project, new_tokens, list_usd }) => [project, new_tokens, list_usd]).sort(), [["none", "6", "0"], ["not listed", "10", "1.3"], ["not listed", "22", "2"]]);
 
+  // Everything shown: the days still held have no `not listed` row left behind.
+  object.store.rows.putRules({ ...RULES, etag: "m.4", accessVersion: 4, folders: [...RULES.folders, { prefix: "projects", visibility: "team" }] });
+  const shown = (await synced()).all.filter(({ day }) => day !== "2026-10-01").map(({ project, new_tokens }) => [project, new_tokens]).sort();
+  assert.deepEqual(shown, [["group-deal", "2"], ["none", "6"], ["org-app", "16"], ["secret-deal", "4"]]);
+
   // A sheet somebody changed by hand is left alone, and said, with the server's own still written.
   await bucket.put(`files/${id}.csv`, "day,project\n2026-10-01,mine\n");
   w.clock.now += 60 * MINUTE;
