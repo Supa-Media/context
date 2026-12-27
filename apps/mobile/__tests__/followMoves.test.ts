@@ -34,7 +34,7 @@ type Trashed = { trash: string; at: number; byYou: boolean; byName: string | nul
 
 function harness(read: (path: string) => Promise<{ path: string }>, lookUp: (path: string) => Promise<Trashed | null> = async () => null) {
   const listeners = new Set<Listener>();
-  const editorRef = { current: { path: "a/note.md" as string | null } };
+  const editorRef = { current: { path: "a/note.md" as string | null, etag: "stored-version" as string | null } };
   const openRun = { current: 1 };
   const renamingRef = { current: null as unknown };
   const notices: string[] = [];
@@ -97,6 +97,18 @@ describe("following the open note", () => {
     h.vanish(["a/note.md"]);
     await h.settle();
     expect(h.follows).toEqual([["a/note.md", "b/note.md"]]);
+    h.unmount();
+  });
+
+  test("a new note on no server does not follow another note taking its name", async () => {
+    const read = jest.fn(async () => ({ path: "a/Somebody else's note.md" }));
+    const h = harness(read);
+    h.editorRef.current.etag = null;
+    h.vanish(["a/note.md"]);
+    await h.settle();
+    expect(read).not.toHaveBeenCalled();
+    expect(h.follows).toEqual([]);
+    expect(h.held).toEqual(["a/note.md"]);
     h.unmount();
   });
 
