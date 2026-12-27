@@ -84,6 +84,9 @@ jobs:
           node scripts/check-workflow-shell.mjs --self-test
           node scripts/check-workflow-shell.mjs
           node scripts/check-workflow-yaml.mjs --self-test
+          # The no-PyYAML fallback (SUPA-496): a runner whose python3 has no PyYAML must still pass the samples,
+          # and a python3 failing for any other reason must fail the guard.
+          node --test scripts/check-workflow-yaml.test.mjs
           node scripts/check-workflow-yaml.mjs
           node scripts/check-workflow-triggers.mjs --self-test
           node scripts/check-workflow-triggers.mjs
