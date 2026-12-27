@@ -908,6 +908,7 @@ test/searchSplitFoundation.test.mjs
 test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
 test/checkInChatgpt.test.mjs
+test/previewSharingJudge.test.mjs
 test/serverForAllTurns.test.mjs
 test/workspaceEnvironments.test.mjs
 test/askedOnce.test.mjs

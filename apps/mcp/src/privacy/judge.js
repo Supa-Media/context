@@ -26,7 +26,8 @@
  *   `armSharingJudge`) arms a judge that refuses every such call and logs
  *   `sharing_judge_unconfigured` (Sayo, 2026-11-29). A self-hosted
  *   gateway without our AI gateway that wants such calls to run at once
- *   leaves `SHARING_JUDGE` off.
+ *   leaves `SHARING_JUDGE` off. A preview has no gateway token and asks the
+ *   same model through the Workers AI binding (`bindingRoad`).
  *
  * Where the words come from is the caller's business and the weak point,
  * named in `docs/decisions/privacy-and-sharing/agent-egress.md`: a turn this
@@ -106,8 +107,40 @@ export const SAVED_KEY_RULES = [
  */
 export function judgeFor(env, { fetchImpl } = {}) {
   const config = modelConfig(env);
-  if (!config) return null;
-  return (input) => judgeWords(input, config, { fetchImpl });
+  if (config) return (input) => judgeWords(input, config, { fetchImpl });
+  const road = bindingRoad(env);
+  if (!road) return null;
+  return (input) => judgeWords(input, road.config, { fetchImpl: road.fetchImpl });
+}
+
+const BINDING_MODEL = /^anthropic\/claude-[a-z0-9.-]{1,64}$/;
+
+/**
+ * The judge's road on a preview (SUPA-453, Torvalds, 2026-12-27: the judge
+ * stays on there). A preview's gateway runs a pull request's code and holds no
+ * AI gateway token (context#808), so it asks through the Workers AI binding:
+ * no key on the Worker, billed to the account's AI Gateway credits. Named by
+ * `SHARING_JUDGE_BINDING_MODEL`, the binding catalog's name for the judge's
+ * model, which only `[env.preview.vars]` sets. The request and the reading of
+ * the answer are `askModel`'s own, so anything but a clear yes is still a no.
+ */
+function bindingRoad(env) {
+  const model = env?.SHARING_JUDGE_BINDING_MODEL;
+  const ai = env?.AI;
+  if (typeof model !== "string" || !BINDING_MODEL.test(model) || typeof ai?.run !== "function") return null;
+  return {
+    config: { url: "https://workers-ai.invalid", token: "", creditKey: null },
+    fetchImpl: async (_url, { body, signal }) => {
+      // The binding takes the model as its own argument, not in the request.
+      const { model: _named, ...input } = JSON.parse(body);
+      // The binding takes no abort signal, so the round's time limit is kept here.
+      const timedOut = new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new DOMException("timed out", "AbortError")), { once: true });
+      });
+      const run = ai.run(model, input, { gateway: { id: "default", collectLog: false } });
+      return new Response(JSON.stringify(await Promise.race([run, timedOut])), { status: 200 });
+    },
+  };
 }
 
 /** The words as the judge reads them: the end of them, as one plain block, or "" when there are none. */

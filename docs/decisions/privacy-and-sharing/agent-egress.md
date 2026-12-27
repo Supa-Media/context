@@ -163,6 +163,15 @@ subfolder of a team one, is judged as before, and so is anything beside it in
 the same call (naming people, a link, a picture's address), a folder's own
 visibility, and every move (`apps/mcp/test/judgeFolderDefault.test.mjs`).
 
+**A preview's judge is on too** (Torvalds, 2026-12-27, SUPA-453). A preview
+runs a pull request's code, so its gateway holds no AI gateway token
+(context#808). It asks the same model through the Workers AI binding it already
+has (`SHARING_JUDGE_BINDING_MODEL`, set only in `[env.preview.vars]`): no key on
+the Worker, billed to the account's AI Gateway credits, request logging off.
+Turning the judge off on previews was tried on a draft and refused in review:
+a preview answers for any workspace, and nothing enforced that it held only
+made-up data. If the binding's call fails, sharing is held.
+
 Without `SHARING_JUDGE`, nothing is judged and such calls run at once as
 before. With it on and no AI gateway to ask, sharing fails closed: every such
 call is refused and logged as `sharing_judge_unconfigured` (Sayo, 2026-11-29;
