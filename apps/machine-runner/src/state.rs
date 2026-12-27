@@ -339,7 +339,11 @@ mod tests {
             tools: vec![crate::protocol::Tool::Claude],
             ..Default::default()
         };
-        for damaged in [&b"{ \"folders\": ["[..], b"{\"maxSlots\": \"two\"}", b"\xff\xfe"] {
+        for damaged in [
+            &b"{ \"folders\": ["[..],
+            b"{\"maxSlots\": \"two\"}",
+            b"\xff\xfe",
+        ] {
             write_private(&s.dir.join("local.json"), damaged).unwrap();
             let local = s.local();
             assert_eq!(local, LocalLimits::closed());
