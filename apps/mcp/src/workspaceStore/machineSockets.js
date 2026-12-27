@@ -375,7 +375,7 @@ export function machineSockets(state, sql, machines, deps = {}) {
 
     /**
      * Mail-only devices whose time is up or whose session is gone (`machines.leaving`), removed with a goodbye.
-     * Run before anything lists, mails or lets one in, so a gone device is never shown or written to. True when one went.
+     * Run before anything lists, mails or lets one in, so a gone device is never shown or written to. The ids removed.
      */
     prune() {
       const gone = machines.leaving((machineId) => socketFor(machineId) !== null);
