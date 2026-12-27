@@ -83,6 +83,7 @@ export function dropBotSpend(sql, bot) {
 /** The answer on its projects' count. The bot's own, which its limit is held to, is kept whatever happens to it. */
 function countUse(sql, { use, microUsd }, now) {
   try {
+    if (!isUse(use)) throw new TypeError("not a use");
     addUse(sql, use, microUsd, now);
   } catch (error) {
     console.log(JSON.stringify({ event: "project_use_uncounted", reason: String(error?.name ?? "Error") }));
@@ -100,7 +101,7 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
     store.transact(() => {
       if (fields.key !== undefined && !firstTime(store.sql, held.bot, fields.key, now)) return;
       addSpend(store.sql, held.bot, fields.microUsd, now);
-      if (fields.own === true && isUse(fields.use)) countUse(store.sql, fields, now);
+      if (fields.own === true && fields.use !== undefined) countUse(store.sql, fields, now);
     });
     return { served: true, bot: held.bot, usd: botSpentToday(store.sql, held.bot, now).usd };
   }

@@ -80,7 +80,9 @@ export async function runServerSource(deps) {
     const wrote = await writeOver({ store: opened.store, client, workspaceId, armedBy: source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
     if (wrote !== null) return wrote.result;
   }
-  return (await writeProjects({ deps, client, reader, folder, store: opened.store, now })) ?? { outcome: "ok", rows: merged.rows, path };
+  const unwritten = await writeProjects({ deps, client, reader, folder, store: opened.store, now });
+  // The server's own sheet is written by now, so what went wrong with the other is only part of the run.
+  return unwritten === null ? { outcome: "ok", rows: merged.rows, path } : { outcome: "partial", rows: merged.rows, path, said: `${FILE} is up to date, but ${PROJECT_FILE} isn't. ${unwritten.said}` };
 }
 
 /** What the sheet says of a project the whole team can't see, or of a name that is no project's. */
@@ -114,7 +116,25 @@ export function projectRowsOf(days, listed) {
   }));
 }
 
-/** The projects' sheet, where there is one: null when it is written or not there, or the run's outcome when it failed. */
+const COUNTED = PROJECT_COLUMNS.filter(({ type }) => type === "number").map(({ name }) => name);
+
+/**
+ * The sheet's rows of the days this run has no counts for. A day it does have is written anew, so a project renamed,
+ * numbered or hidden since is never there under both names. In the older days a name the team can't see any more goes.
+ */
+function olderRows(rows, days, names) {
+  const kept = new Map();
+  for (const row of rows) {
+    if (days.has(row.day)) continue;
+    const project = ["none", NOT_LISTED].includes(row.project) || names.has(row.project) ? row.project : NOT_LISTED;
+    const key = `${row.day} ${project} ${row.part}`;
+    const same = kept.get(key);
+    kept.set(key, { ...row, row: key, project, ...(same === undefined ? {} : Object.fromEntries(COUNTED.map((name) => [name, String(Math.round(((Number(row[name]) || 0) + (Number(same[name]) || 0)) * 100) / 100)]))) });
+  }
+  return [...kept.values()];
+}
+
+/** The projects' sheet, where there is one: null when it is written or not there, or why it was not. */
 async function writeProjects({ deps, client, reader, folder, store, now }) {
   const path = `${folder}/${PROJECT_FILE}`;
   const row = await sheetRowAt(client, reader, path, "");
@@ -127,7 +147,8 @@ async function writeProjects({ deps, client, reader, folder, store, now }) {
   const listed = await teamProjects(client, reader);
   if (listed === null) return failed("Context couldn't read this workspace's projects just now; it will try again within the hour.");
   const incoming = projectRowsOf(answer.days, listed);
-  const merged = mergeSynced({ path, sheet: sheet.sheet.columns.length > 0 ? sheet.sheet : null, columns: PROJECT_COLUMNS, incoming, key: "row", dateColumn: "day", now });
+  const held = sheet.sheet.columns.length > 0 ? { ...sheet.sheet, rows: olderRows(sheet.sheet.rows, new Set(answer.days.map(({ day }) => day)), new Set(listed.values())) } : null;
+  const merged = mergeSynced({ path, sheet: held, columns: PROJECT_COLUMNS, incoming, key: "row", dateColumn: "day", now });
   if (!merged.ok) return failed(`Nothing was written: ${merged.refused}.`);
   if (merged.text === sheet.text) return null;
   const wrote = await writeOver({ store, client, workspaceId: deps.workspaceId, armedBy: deps.source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });

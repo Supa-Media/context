@@ -5,6 +5,7 @@
  * login, and a login or a private word in an answer or a log. The world (`loginOutWorld.mjs`) looks through the log of
  * every request here.
  */
+import { opOf } from "../src/texStore/move.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -65,6 +66,20 @@ test("a request is counted on the projects its run was started for", async () =>
   // The log has how many, never which: a project's name is a folder's.
   assert.ok(out.lines.length > 0 && out.lines.every((line) => !line.includes("org-app")));
   assert.equal(JSON.parse(out.lines.at(-1)).projects, 1);
+});
+
+test("the gateway's own count carries the answer's tokens and the run's projects to the workspace", async () => {
+  const { w, assign } = await started();
+  w.machines.update(assign.runId, { kind: "helper", projects: ["org-app"] });
+  const calls = [];
+  w.env.WORKSPACE_STORE = {
+    idFromName: (name) => name,
+    get: () => ({ fetch: async (request) => (calls.push({ op: opOf(request), body: JSON.parse(await request.text()) }), Response.json({ served: true, bot: "b1", usd: 0, limitUsd: 5, over: false })) }),
+  };
+  const said = { message: { model: "claude-test", usage: { input_tokens: 5, cache_read_input_tokens: 40, output_tokens: 2 } } };
+  await w.out(assign, {}, { site: () => new Response(`data: ${JSON.stringify(said)}\n\n`, { headers: { "content-type": "text/event-stream" } }), deps: { spendOf: undefined } });
+  const { body } = calls.find(({ op }) => op === "ws.botspend.add");
+  assert.deepEqual(body.use, { projects: ["org-app"], part: "helper", fresh: 5, cacheWrite: 0, cacheRead: 40, output: 2 });
 });
 
 test("a model's answer cut before its count is said to be uncounted, never to have used nothing", async () => {

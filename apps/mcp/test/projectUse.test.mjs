@@ -61,6 +61,8 @@ test("a helper's start keeps its projects on the run's row and counts the run, a
   assert.deepEqual(w.machines.run(first.runId).projects, ["org-app"]);
   // Asked again it is the same run, counted once.
   assert.equal((await ask("assign", helper({ projects: ["another"] }))).runId, first.runId);
+  // A further part of the same work is the same run.
+  assert.equal((await ask("assign", helper({ part: 2, projects: ["org-app"] }))).ok, true);
   const second = await ask("assign", helper({ jobId: "thread_2", projects: "org-app" }));
   assert.equal(second.ok, true, JSON.stringify(second));
   assert.equal(w.machines.run(second.runId).projects, undefined);

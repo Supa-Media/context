@@ -261,7 +261,7 @@ test("the control plane's door can't count or read a bot's spend", async () => {
     return (await handleWorkspaceStoreDoor(request, { ...w.env, GATEWAY_SECRET: "s" }, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: WS, owners: [] }) } })).status;
   };
   assert.equal(await through("ws.home"), 200, "the same call, for an op the control plane may ask");
-  for (const op of ["ws.botspend.add", "ws.botspend.check"]) assert.equal(await through(op), 403, op);
+  for (const op of ["ws.botspend.add", "ws.botspend.check", "ws.machine.projectDays"]) assert.equal(await through(op), 403, op);
 });
 
 test("during a turn, a raise counts for the bot, and a person's urgent run past the limit goes on alone", async () => {

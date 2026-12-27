@@ -233,6 +233,7 @@ test("what each project used goes into the sheet beside it, once somebody makes 
   // Two names of one project everybody sees, and one only its owner does.
   addUse(sql, { projects: ["ALICE-7"], part: "helper", fresh: 1, cacheWrite: 0, cacheRead: 0, output: 0 }, 0, w.clock.now);
   addUse(sql, { projects: ["secret-deal"], part: "helper", fresh: 4, cacheWrite: 0, cacheRead: 0, output: 0 }, 0, w.clock.now);
+  addUse(sql, { projects: ["group-deal"], part: "helper", fresh: 2, cacheWrite: 0, cacheRead: 0, output: 0 }, 0, w.clock.now);
   addUse(sql, { projects: [], part: "turn", fresh: 6, cacheWrite: 0, cacheRead: 0, output: 0 }, 0, w.clock.now);
   const project = async (n, slug, held) => {
     object.store.rows.put([{ id: `f-${slug}`, path: `projects/${slug}/about.md`, kind: "file", at: 2, storageKey: `notes/${noteId(n)}.md`, noteId: noteId(n), etag: `e-${n}` }]);
@@ -240,18 +241,42 @@ test("what each project used goes into the sheet beside it, once somebody makes 
   };
   await project(60, "org-app", "ALICE-7");
   await project(61, "secret-deal", "ALICE-8");
-  object.store.rows.putRules({ ...RULES, etag: "m.2", accessVersion: 2, folders: [...RULES.folders, { prefix: "projects", visibility: "team" }], notes: [...RULES.notes, { path: "projects/secret-deal/about.md", visibility: "private" }] });
+  await project(62, "group-deal", "ALICE-9");
+  // The person who started the sync is in the group, and most who read the sheet are not.
+  object.store.members.put("members", [{ userId: w.alice.user, personalWorkspaceId: w.alice.pwid, role: "owner", groups: ["deals"], at: 2 }]);
+  const rules = (version, ...hidden) => object.store.rows.putRules({ ...RULES, etag: `m.${version}`, accessVersion: version, folders: [...RULES.folders, { prefix: "projects", visibility: "team" }], notes: [...RULES.notes, { path: "projects/group-deal/about.md", visibility: "@deals" }, ...hidden.map((slug) => ({ path: `projects/${slug}/about.md`, visibility: "private" }))] });
+  rules(2, "secret-deal");
   sqlLabel(object.store);
   object.store.rows.put([{ id: "f-pdays", path: "data/bots/project-days.csv", kind: "file", at: 4, storageKey: `files/${id}.csv`, noteId: id, etag: "e-p" }]);
-  await bucket.put(`files/${id}.csv`, "row,day,project,part,runs,answers,new_tokens,cached_tokens,output_tokens,list_usd\n");
-  w.clock.now += 60 * MINUTE;
-  await dataObject(w, w.alice.pwid).instance.alarm();
-  const { rows } = parseSheet(await (await bucket.get(`files/${id}.csv`)).text());
-  assert.ok(!rows.some((row) => Object.values(row).some((value) => value.includes("secret-deal"))));
-  assert.deepEqual(rows.map(({ project, part, new_tokens }) => [project, part, new_tokens]).sort(), [["none", "turn", "6"], ["not listed", "helper", "4"], ["org-app", "helper", "16"]]);
+  await bucket.put(`files/${id}.csv`, "row,day,project,part,runs,answers,new_tokens,cached_tokens,output_tokens,list_usd\n2026-10-01 org-app helper,2026-10-01,org-app,helper,1,1,7,0,0,1.1\n2026-10-01 not listed helper,2026-10-01,not listed,helper,1,1,3,0,0,0.2\n");
+  const synced = async () => {
+    w.clock.now += 60 * MINUTE;
+    await dataObject(w, w.alice.pwid).instance.alarm();
+    const text = await (await bucket.get(`files/${id}.csv`)).text();
+    return { text, all: parseSheet(text).rows.map((row) => ({ ...row })) };
+  };
+  const { text, all } = await synced();
+  const [older, rows] = [all.filter(({ day }) => day === "2026-10-01"), all.filter(({ day }) => day !== "2026-10-01")];
+  assert.deepEqual(older.map(({ project, new_tokens }) => [project, new_tokens]), [["org-app", "7"], ["not listed", "3"]]);
+  assert.ok(!rows.some((row) => Object.values(row).some((value) => /secret-deal|group-deal/.test(value))));
+  assert.deepEqual(rows.map(({ project, part, new_tokens }) => [project, part, new_tokens]).sort(), [["none", "turn", "6"], ["not listed", "helper", "6"], ["org-app", "helper", "16"]]);
   const { row, day, ...counts } = { ...rows.find((each) => each.project === "org-app") };
   assert.equal(row, `${day} org-app helper`);
   assert.deepEqual(counts, { project: "org-app", part: "helper", runs: "1", answers: "2", new_tokens: "16", cached_tokens: "100", output_tokens: "3", list_usd: "2" });
+  assert.equal((await synced()).text, text, "nothing new is written as it was");
+
+  // Hidden since: its name goes from every day, and nothing it used is there twice.
+  rules(3, "secret-deal", "org-app");
+  const hidden = await synced();
+  assert.doesNotMatch(hidden.text, /org-app/);
+  assert.deepEqual(hidden.all.map(({ project, new_tokens, list_usd }) => [project, new_tokens, list_usd]).sort(), [["none", "6", "0"], ["not listed", "10", "1.3"], ["not listed", "22", "2"]]);
+
+  // A sheet somebody changed by hand is left alone, and said, with the server's own still written.
+  await bucket.put(`files/${id}.csv`, "day,project\n2026-10-01,mine\n");
+  w.clock.now += 60 * MINUTE;
+  await dataObject(w, w.alice.pwid).instance.alarm();
+  const { last } = (await arm(w, w.alice, "data/bots/about.md")).body;
+  assert.deepEqual([last.outcome, /project-days\.csv is missing the column/.test(last.said)], ["partial", true], JSON.stringify(last));
 });
 
 test("when Context can't say how the server was, nothing is written", { skip }, async () => {

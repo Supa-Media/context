@@ -10,13 +10,15 @@ afterwards from the helpers' own words left about a tenth of the spending matche
 - **The gateway counts it.** The run's row keeps the names. As each model answer's tokens are counted on the bot
   (`botRunner/spend.js`), the same report counts them on the projects (`workspaceStore/projectUse.js`), in the workspace
   object's own table: one row a day for each project and part. A report sent twice counts once. A run for several
-  projects is shared evenly, so the rows add up to what was used, and it counts as a run of each.
+  projects is shared evenly, so the rows add up to what was used, and it counts as a run of each. Work that goes on in
+  further parts is one run.
 - **Overhead has its own rows.** `turn` is a bot's own turn, which reads mail and decides what to do. `helper` is the work it
   started. A helper that names no project is under the empty name and never guessed.
 - **It is read in a sheet.** The hourly `source: server` sync writes `project-days.csv` beside `server-days.csv`, for a
   workspace that made that sheet. It names only the projects every member can see, an id under its folder's name; the rest
-  are one row, `not listed`. The object keeps 35 days and the sheet 400. Dollars are at list price, as in a bot's daily
-  limit; the token columns are there so any other price can be worked out.
+  are one row, `not listed`. Each hour writes the days the object holds anew, so a project renamed or made private since is
+  never there twice, and an older day's row loses a name the team can no longer see. Whoever is given the sheet reads all of it. The object keeps 35 days and the sheet 400. Dollars are at list price, as in a bot's daily
+  limit, which counts OpenAI's cached input at full price: work out money from the token columns when engines are compared.
 - **Names stay out of the logs.** `login_out` says the part and how many projects, not which: a project's name is a
   folder's.
 

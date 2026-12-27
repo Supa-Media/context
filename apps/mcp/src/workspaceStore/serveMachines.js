@@ -192,7 +192,8 @@ function assign(store, fields) {
     machines.end(runId, { outcome: "lost", error: "offline", wallMs: 0, ...(node ? { unsent: true } : {}) });
     return refused("offline");
   }
-  if (bot !== null) noteRun(store, run);
+  // A longer piece of work goes on in further parts, which are the same run.
+  if (bot !== null && fields.part === 1) noteRun(store, run);
   return Response.json({ ok: true, runId, deadline, powers, ...(node ? { machineId, grant: fields.grantHash ?? null } : {}) });
 }
 
