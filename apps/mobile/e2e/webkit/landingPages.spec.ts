@@ -44,6 +44,31 @@ test("/ is page a: it says what Context is, asks for an email, and each part sho
   await expect(page.getByRole("heading", { name: "What is Context.LC?" })).toBeAttached();
 });
 
+test("a homepage nobody is scrolling asks for no frames, and scrolling wakes it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const ask = window.requestAnimationFrame.bind(window);
+    const counted = window as unknown as { asked: number };
+    counted.asked = 0;
+    window.requestAnimationFrame = (run) => {
+      counted.asked += 1;
+      return ask(run);
+    };
+  });
+  await page.goto("/");
+  await expect(page.locator("#tp-email")).toBeVisible({ timeout: 15_000 });
+  const inASecond = () =>
+    page.evaluate(async () => {
+      const counted = window as unknown as { asked: number };
+      const before = counted.asked;
+      await new Promise((done) => setTimeout(done, 1000));
+      return counted.asked - before;
+    });
+  await expect.poll(inASecond, { timeout: 15_000 }).toBeLessThan(5);
+  await scrollTo(page, 3.05);
+  await expect(page.getByRole("heading", { name: "Track things in sheets." })).toHaveCSS("opacity", "1");
+  await expect.poll(inASecond, { timeout: 15_000 }).toBeLessThan(5);
+});
+
 test("under reduce motion each part is simply there, and nothing flies", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");

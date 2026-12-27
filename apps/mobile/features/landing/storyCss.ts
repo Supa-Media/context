@@ -41,7 +41,7 @@ export const STORY_CSS = `
 .sp-cursor b{position:absolute;left:0;bottom:100%;padding:0 7px;font:600 ${t.cursor}px/20px var(--sans);color:var(--white);background:inherit;border-radius:${radii.sm}px ${radii.sm}px ${radii.sm}px 0}
 .sp-text{position:absolute;color:var(--white)}
 .sp-text>*{opacity:0;will-change:transform,opacity}
-.sp-text:first-of-type,.sp-text[data-part="6"]{visibility:hidden}
+.sp-text[data-part="6"]{visibility:hidden}
 .sp-text:not([data-part="0"],[data-part="6"]){pointer-events:none}
 .sp-text :is(h1,h2){font-family:var(--serif);font-weight:600;letter-spacing:-.04em;line-height:1.02;text-wrap:balance}
 .sp-text>p{margin-top:22px;max-width:400px;font-size:${t.lede}px;line-height:1.45;text-wrap:pretty}

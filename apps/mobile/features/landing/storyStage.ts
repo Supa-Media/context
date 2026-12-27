@@ -79,7 +79,7 @@ export function playStory(page: HTMLElement): () => void {
     laid = now;
     width = page.clientWidth;
     height = pin.clientHeight;
-    const next = width <= PHONE_MAX ? PHONE : WIDE;
+    const next = innerWidth <= PHONE_MAX ? PHONE : WIDE;
     const changed = first || next !== board;
     board = next;
     ratio = Math.min(devicePixelRatio || 1, 2);
@@ -123,7 +123,7 @@ export function playStory(page: HTMLElement): () => void {
       const [x, y] = board.cards.note;
       place(cursor, x + board.cursors[i]![0], y + board.cursors[i]![1]);
     });
-    if (changed) squares?.lay(board).catch(() => {});
+    if (changed) squares?.lay(board).then(redraw, () => {});
   }
 
   const show = (el: HTMLElement, opacity: number, down?: number) => {
@@ -302,17 +302,24 @@ export function playStory(page: HTMLElement): () => void {
 
   let frame = 0;
   let stopped = false;
+  /** The faces and the first picture are in, so the opening may start. */
+  let ready = false;
   let opened = still ? LONG_OPEN : 0;
   let at = 0;
   let target = 0;
   let before = 0;
   let seen = -1;
 
-  /** Whether anything on screen moves by itself: the opening, the sound and the map. Otherwise a still page costs nothing. */
+  /** Whether anything on screen moves by itself: the opening, the sound and the map. */
   const alive = () => opened < OPENED || at !== seen || (!still && ((at > 0.85 && at < 1.4) || (at > 5.85 && at < 6.35)));
 
+  /** Draw the next frame. A page that has settled asks for none, so a still page costs nothing until it scrolls. */
+  function wake(): void {
+    if (ready && !stopped && frame === 0) frame = requestAnimationFrame(step);
+  }
+
   function step(ms: number): void {
-    if (stopped) return;
+    frame = 0;
     const now = ms / 1000;
     const passed = Math.min(0.05, now - (before || now));
     const box = track.getBoundingClientRect();
@@ -323,16 +330,23 @@ export function playStory(page: HTMLElement): () => void {
       at = opened >= LONG_OPEN ? target : 0;
     }
     before = now;
+    let settled = true;
     if (opened < LONG_OPEN) opened += passed * (target > 0.03 ? 3 : 1);
     if (still) at = Math.round(target) > 6 ? END : Math.round(target);
     else {
       const goal = opened < OPENED - 0.1 ? Math.min(target, 0.28) : target;
       at += (goal - at) * (1 - Math.exp(-passed * 10));
       if (Math.abs(goal - at) < 0.0004) at = goal;
+      settled = at === goal;
     }
     if (alive() && (box.bottom > 0 || at !== seen)) draw(opened, at, still ? 0 : now);
     seen = at;
-    frame = requestAnimationFrame(step);
+    if (!settled || alive()) wake();
+  }
+
+  function redraw(): void {
+    seen = -1;
+    wake();
   }
 
   let settling: ReturnType<typeof setTimeout> | undefined;
@@ -341,10 +355,11 @@ export function playStory(page: HTMLElement): () => void {
     settling = setTimeout(() => {
       if (stopped || laid === "") return;
       layout();
-      seen = -1;
+      redraw();
     }, 120);
   });
   watch.observe(pin);
+  page.addEventListener("scroll", wake, { passive: true });
 
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, PICTURE_WAIT_MS));
   const faces = Promise.all([
@@ -359,7 +374,8 @@ export function playStory(page: HTMLElement): () => void {
       return Promise.race([picture("win").decode(), timeout]).catch(() => {});
     })
     .then(() => {
-      if (!stopped) frame = requestAnimationFrame(step);
+      ready = true;
+      wake();
     });
 
   return () => {
@@ -367,6 +383,7 @@ export function playStory(page: HTMLElement): () => void {
     cancelAnimationFrame(frame);
     clearTimeout(settling);
     watch.disconnect();
+    page.removeEventListener("scroll", wake);
     squares?.stop();
   };
 }
