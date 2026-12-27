@@ -113,8 +113,12 @@ export const PHONE_MAX = 760;
 /** Cards with a picture of their own for the phone. */
 const PHONE_PICTURES: ReadonlySet<CardName> = new Set(["win", "meet", "note", "sheet", "find"]);
 
+/**
+ * Under `/static/`, which the router always gives to the app: `/home/win.webp` reads as a page of a workspace
+ * named home, and was a 404. Not `/assets/`, whose files the offline shell keeps for good.
+ */
 export const pictureOf = (card: CardName, phone: boolean) =>
-  `/home/${card}${phone && PHONE_PICTURES.has(card) ? "-m" : ""}.webp`;
+  `/static/home/${card}${phone && PHONE_PICTURES.has(card) ? "-m" : ""}.webp`;
 
 /** The cards the squares land on in each part. The second part is sound and the last is the map. */
 export const PARTS: readonly (readonly CardName[] | null)[] = [

@@ -35,7 +35,7 @@ for all of them.
   scrolling draws nothing. The squares are one WebGL draw; without WebGL 2 the
   pictures fade in, and under reduce motion each part is simply shown.
 - **Its screens are pictures of the real app**, with made-up notes, in
-  `public/home/`, as the owner approved them. They do not change when the
+  `public/static/home/`, as the owner approved them. They do not change when the
   console does, so a change to how a note, a sheet, sharing, search or the
   recorder looks takes new ones. The footer says the people and notes are
   examples.
