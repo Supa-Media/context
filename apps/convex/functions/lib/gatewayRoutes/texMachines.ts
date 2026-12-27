@@ -43,9 +43,6 @@ const REFUSAL_STATUS = new Map<string, number>([
   ["INSUFFICIENT_ROLE", 403],
   ["MACHINE_RUN_PARENT_INVALID", 401],
   ["BAD_RUN", 400],
-  ["CHAT_NOT_FOUND", 404],
-  ["TOO_MANY_MACHINES", 409],
-  ["LENDING_OFF", 410],
   ["UNAUTHORIZED", 401],
   ["WORKSPACE_MISMATCH", 404],
   ["RATE_LIMITED", 429],
@@ -276,20 +273,6 @@ async function revokeRunGrantHandler(ctx: ActionCtx, body: Record<string, unknow
   return json(await ctx.runMutation(internal.functions.texMachines.revokeTexMachineRunGrant, { runId }));
 }
 
-async function attachChatHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  const userId = stringField(body, "userId");
-  const machineId = stringField(body, "machineId");
-  const groupKey = stringField(body, "groupKey");
-  if (userId === null || machineId === null || groupKey === null) return badRequest();
-  try {
-    return json(
-      await ctx.runMutation(internal.functions.texMachineChats.attachTexMachineToChatAs, { userId, machineId, groupKey }),
-    );
-  } catch (error) {
-    return refusal(error);
-  }
-}
-
 async function detachChatHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const userId = stringField(body, "userId");
   const machineId = stringField(body, "machineId");
@@ -305,24 +288,15 @@ async function detachChatHandler(ctx: ActionCtx, body: Record<string, unknown>):
 }
 
 /**
- * The machines lent to a group chat grant's own chat, for that grant's person: `{ hashedAccessToken }`, the hash of
+ * The machines once lent to a group chat grant's own chat, for that grant's person: `{ hashedAccessToken }`, the hash of
  * the token the gateway's session presented. The chat and the person are resolved from the grant here, never taken
- * from the body. Any other grant, a dead one, or a chat its person left is an empty list. `started: true` asks which
- * computers a run already going there may still be read, stopped or messaged on (`texMachinesForGrant`).
+ * from the body. Any other grant, a dead one, or a chat its person left is an empty list, and so is a body without
+ * `started: true`: only a run already going there is read, stopped or messaged this way (`texMachinesForGrant`).
  */
 async function machinesForChatHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const hashedAccessToken = tokenHashField(body, "hashedAccessToken");
   if (hashedAccessToken === null) return badRequest();
   return json({ machines: await ctx.runQuery(internal.functions.texMachineChats.texMachinesForGrant, { hashedAccessToken, ...(body.started === true ? { started: true } : {}) }) });
-}
-
-/** A chat's people with their ids, for one of them choosing who may use their computer there; 404 for anyone else. */
-async function chatPeopleHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  const userId = stringField(body, "userId");
-  const groupKey = stringField(body, "groupKey");
-  if (userId === null || groupKey === null) return badRequest();
-  const people = await ctx.runQuery(internal.functions.texMachineChats.chatPeopleAs, { userId, groupKey });
-  return people === null ? json({ code: "CHAT_NOT_FOUND" }, 404) : json({ people });
 }
 
 /** The paths http.ts registers, each POST and each behind `gatewayRoute`. */
@@ -339,8 +313,6 @@ export const TEX_MACHINE_GATEWAY_ROUTES: ReadonlyArray<readonly [string, Handler
   ["/gateway/machines/revoke", revokeHandler],
   ["/gateway/machines/run-grant", issueRunGrantHandler],
   ["/gateway/machines/run-grant/revoke", revokeRunGrantHandler],
-  ["/gateway/machines/chat/attach", attachChatHandler],
   ["/gateway/machines/chat/detach", detachChatHandler],
   ["/gateway/machines/for-chat", machinesForChatHandler],
-  ["/gateway/machines/chat/people", chatPeopleHandler],
 ];
