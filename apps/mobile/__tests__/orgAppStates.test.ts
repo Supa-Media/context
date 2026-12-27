@@ -53,7 +53,7 @@ test("Try again stands under what went wrong, not at the page's edge", async () 
 test("a publish that stopped says all of it, however narrow the bar", async () => {
   const said = "Change DevOps lead didn’t go through. Try again. 2 changes left to publish.";
   function Page() {
-    const ui = useOrgUi({ model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null, address: ORG_HOME, go: () => undefined, canEdit: true, compact: true, now: COMPANY_NOW });
+    const ui = useOrgUi({ model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects: { kind: "loading" }, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null, address: ORG_HOME, go: () => undefined, canEdit: true, compact: true, now: COMPANY_NOW });
     const publishing = { busy: false, left: 2, said, publish: async () => false, drop: async () => undefined };
     return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgBar, { publishing, onPublish: () => undefined, onDrop: () => undefined, areasFailed: false }));
   }
