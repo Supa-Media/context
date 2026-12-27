@@ -85,6 +85,19 @@ describe("Tex in mail", () => {
     expect(await claim(t, devWs)).toEqual([]);
   });
 
+  test("the lines their person sent are noted on the mailbox, even while a run already waits", async () => {
+    const { t, devWs, mailboxId } = await world();
+    const line = async (accessToken: string, sent: string) =>
+      await gatewayPost(t, "/gateway/mail/tex", { accessToken, workspaceId: devWs, path: PATH, mailboxId, line: sent });
+    await line(BOT, "a".repeat(64));
+    await line(BOT, "b".repeat(64));
+    await line(STRANGER, "c".repeat(64));
+    await line(TEX, "d".repeat(64));
+    await line(BOT, "not a digest");
+    const got = (await bodyOf(await gatewayPost(t, "/gateway/mail/get", { accessToken: TEX, mailboxId }))) as { mailbox: { ownerLines: string[] } };
+    expect(got.mailbox.ownerLines).toEqual(["a".repeat(64), "b".repeat(64)]);
+  });
+
   test("Tex never wakes itself", async () => {
     const { t, devWs, mailboxId } = await world();
     expect(await ask(t, TEX, devWs, mailboxId)).toBeNull();
