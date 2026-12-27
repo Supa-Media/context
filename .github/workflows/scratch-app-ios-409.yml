@@ -22,10 +22,8 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           if [ -s scratch-app/ios/reuse-run ]; then gh run download "$(cat scratch-app/ios/reuse-run)" -n app -D built; echo "have=1" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.reuse.outputs.have != '1'
-        uses: pnpm/action-setup@v4
-      - if: steps.reuse.outputs.have != '1'
-        uses: actions/setup-node@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: pnpm }
       - name: Build the app for the simulator
         if: steps.reuse.outputs.have != '1'
@@ -44,6 +42,20 @@ jobs:
       - if: steps.reuse.outputs.have != '1'
         uses: actions/upload-artifact@v4
         with: { name: app, path: built/app.tgz, retention-days: 7 }
+      - name: Put this commit's JavaScript into the earlier native build
+        if: steps.reuse.outputs.have == '1'
+        run: |
+          set -eo pipefail
+          pnpm install --frozen-lockfile
+          cd apps/mobile
+          pnpm run drawing-assets
+          mkdir -p ../../app && tar xzf ../../built/app.tgz -C ../../app
+          A=$(ls -d "$GITHUB_WORKSPACE"/app/*.app)
+          npx expo export:embed --platform ios --dev false --minify false --entry-file "$(node -p "require.resolve('expo-router/entry')")" --bundle-output "$GITHUB_WORKSPACE/main.js" --assets-dest "$A"
+          H=$(find "$GITHUB_WORKSPACE/node_modules" -path '*hermesc/osx-bin/hermesc' -type f | head -1)
+          "$H" -emit-binary -O -out "$A/main.jsbundle" "$GITHUB_WORKSPACE/main.js"
+          tar czf "$GITHUB_WORKSPACE/built/app.tgz" -C "$GITHUB_WORKSPACE/app" $(ls "$GITHUB_WORKSPACE/app")
+          rm -rf "$GITHUB_WORKSPACE/app"
       - name: Start a simulated iPhone and install the app
         run: |
           mkdir -p app && tar xzf built/app.tgz -C app

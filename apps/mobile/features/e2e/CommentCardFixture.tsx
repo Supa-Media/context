@@ -50,7 +50,7 @@ const WAITS: Readonly<Record<string, { lines: readonly string[]; viewer: string 
   accept: { lines: [ASKED, ANSWERED], viewer: "@grace" },
   draft: { lines: [ASKED], viewer: "@jon" },
 };
-const waitsNow = () => new URLSearchParams(window.location.search).get("waits") ?? "";
+const waitsNow = () => new URLSearchParams(window.location?.search ?? "").get("waits") ?? "";
 const noteOf = (waits: string) => (WAITS[waits] === undefined ? NOTE : NOTE.replace(/- 2026[\s\S]*?(?=\n```)/, WAITS[waits]!.lines.join("\n")));
 
 const noop = () => null;
