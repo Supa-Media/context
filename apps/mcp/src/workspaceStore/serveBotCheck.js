@@ -9,6 +9,7 @@
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { askedOnce } from "./askedOnce.js";
 import { botCommentItems } from "./serveComments.js";
 import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
@@ -60,6 +61,13 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
       : () => cursors.newSince(name, base, sees) || botCommentItems(store, bot, sees).some((item) => Number(item.at) > start);
     ({ held } = await cursors.hold(ready, waitMs));
   }
+  // From here nothing waits and no note changes, so where a note is and the org chart are each looked up once.
+  return askedOnce(store.sql, () => answerNow(store, fields, sees, { now, judge, bot, name, cursors, after, previousAt, held }));
+}
+
+/** The check-in's answer, once anything it was held for is there. Never waits (`askedOnce.js`). */
+function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after, previousAt, held }) {
+  const inbox = store.areaRoutines.inbox;
   // Asks whose bot is offline or was replaced move to a same-owner bot before this check reads them (`botHandover.js`).
   try {
     store.areaRoutines.handover?.sweep();

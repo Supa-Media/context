@@ -277,8 +277,6 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  // One kind of bot (SUPA-367; Seyi, 2026-12-25): what a person texting Tex could notice is on for staff until it has worked for real once. docs/decisions/app-and-console/one-kind-of-bot.md
-  "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
 });
 
 /**
