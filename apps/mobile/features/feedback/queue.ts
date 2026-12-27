@@ -1,3 +1,4 @@
+import { homeOf } from "../offline/account";
 import { openStore } from "../offline/store";
 import { currentEpoch } from "../offline/epoch";
 import { base64ToBytes, reportCode, type FeedbackDraft } from "./model";
@@ -8,9 +9,9 @@ import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transpor
  * Sending a report, and keeping it on this device when it cannot go yet.
  *
  * Three reasons a report waits: the device is offline, the server said it is
- * past the day's limit, or the person pressed "Send later" after a failure.
- * All three put it in one queue, which `drainQueue` empties when the app
- * starts and whenever the device comes back online. A queued report leaves
+ * past the day's limit, or a send failed. All three put it in one queue, which
+ * `drainQueue` empties when the app starts, when the device comes back online
+ * and every fifteen minutes while it stays open. A queued report leaves
  * the queue only once the server has taken it — or refused it for good, which
  * a report this app built should never be.
  *
@@ -210,7 +211,8 @@ export async function enqueue(draft: FeedbackDraft): Promise<void> {
 function keep(draft: FeedbackDraft, session: string): Promise<void> {
   return change(session, (queue) => [
     ...queue.filter((item) => item.clientReportId !== draft.clientReportId),
-    { ...draft, session },
+    // A send that failed across a join is saved under the account that remains.
+    { ...draft, account: homeOf(draft.account ?? null) ?? undefined, session },
   ]);
 }
 

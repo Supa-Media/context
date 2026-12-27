@@ -22,11 +22,16 @@ import { createRoot, type Root } from "react-dom/client";
 
 let mockToken: string | null = null;
 let mockServerUp = true;
+/** Run once inside the next send, before the server answers. */
+let mockDuringSend: (() => Promise<void>) | null = null;
 const mockFiled: string[] = [];
 /** The account each send asked the server to check it against. */
 const mockCheckedAgainst: unknown[] = [];
 const mockConvex = {
   action: async (_name: unknown, args: Record<string, unknown>) => {
+    const during = mockDuringSend;
+    mockDuringSend = null;
+    await during?.();
     if (!mockServerUp) throw new Error("no answer");
     if ("account" in args) throw new Error("the account must stay on the device");
     mockFiled.push(args.clientReportId as string);
@@ -161,4 +166,17 @@ test("a waiting report follows its account into the one it is joined to", async 
   await act(() => queue.drainQueue());
   expect(mockFiled).toEqual(["one"]);
   expect(mockCheckedAgainst).toEqual([GRACE]);
+});
+
+test("a send that fails across a join is saved under the account that remains", async () => {
+  await open(ADA);
+  mockDuringSend = async () => {
+    await moveFiledWork(ADA, GRACE);
+    throw new Error("no answer");
+  };
+  expect(await write("two")).toEqual({ kind: "failed", saved: true });
+  await leave();
+  await open(GRACE);
+  await act(() => queue.drainQueue());
+  expect(mockFiled).toEqual(["two"]);
 });
