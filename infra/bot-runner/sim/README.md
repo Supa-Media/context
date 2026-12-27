@@ -131,7 +131,8 @@ kept in another repository, so `<file>` is that one; without one, the box coordi
 and says what a finished one costs by size and by kind of work (asked for by Dev, 2026-12-27). It plays seven days of 8
 hours, about 30 finished projects, in a minute and a half. `--tokens`, `--var` and `--load` work as above.
 
-- **To compare two runs, use the first line,** the price of a project of the real average length. `--against` and an orchestrator without `--alone` print
+- **To compare two runs, use the first line,** the price of a project of the real average length. It counts the
+  work that got done, so answers a change makes needless show as a saving. `--against` and an orchestrator without `--alone` print
   the other side's beside it. A slower system leaves the
   longest projects unfinished, which makes the average of the finished ones look cheaper than it is.
 - **Counted** (`PROJECTS` in `projects.mjs`): how many model answers a project's helpers take, by size, and how they fall

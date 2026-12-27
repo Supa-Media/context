@@ -70,6 +70,8 @@ export function projectDay(code, { seed, hours, load = 1, ...options }) {
   for (const project of projects) {
     const builder = random.pick(bots).mail;
     const left = chainOf(random, project.answers);
+    const asked = left.reduce((sum, { requests }) => sum + requests, 0);
+    project.work = 0;
     const together = Math.max(1, Math.ceil((project.answers * REQUEST_SECONDS) / (hours * 3600 * PROJECTS.fills)));
     let open = 0;
     const next = () => {
@@ -82,6 +84,7 @@ export function projectDay(code, { seed, hours, load = 1, ...options }) {
       const look = () => world.clock.after(60_000, () => {
         if (thread.open) return look();
         open -= 1;
+        project.work += (project.answers * ask.requests) / asked;
         return next();
       });
       look();
@@ -115,7 +118,7 @@ export class Ledger {
 export function projectsOf({ projects = [], ledger }) {
   if (projects.length === 0) return [];
   const own = new Set(projects.map(({ name }) => name));
-  return [...projects.map(({ name, size, answers: planned, finishedAt = null }) => ({ size, planned, finished: finishedAt !== null, used: [...(ledger.placed.get(name) ?? [])] })),
+  return [...projects.map(({ name, size, answers: planned, work = 0, finishedAt = null }) => ({ size, planned, work, finished: finishedAt !== null, used: [...(ledger.placed.get(name) ?? [])] })),
     { size: null, finished: false, used: [...ledger.placed].filter(([name]) => !own.has(name)).flatMap(([, parts]) => [...parts]) }];
 }
 
@@ -126,17 +129,18 @@ const sumOf = (uses) => uses.reduce((sum, use) => addUsage(sum, use), noUsage())
 const priceOf = (use) => deepseekUsd("DeepSeek Flash", use);
 const helping = (key) => key.endsWith(" helper");
 
-/** What a project of the real average length would cost, main chats included, at what an answer cost here. */
+/** What a project of the real average length would cost, main chats included. It is priced by the `work` that got done, in
+ * the answers a real project's helpers took for it, so answers a change makes needless are a saving. */
 function usualOf(list) {
-  const answers = list.reduce((sum, each) => sum + each.answers, 0);
-  return answers === 0 ? null : (list.reduce((sum, { usd }) => sum + usd, 0) / answers) * REAL_PROJECTS.counted.average;
+  const work = list.reduce((sum, each) => sum + each.work, 0);
+  return work === 0 ? null : (list.reduce((sum, { usd }) => sum + usd, 0) / work) * REAL_PROJECTS.counted.average;
 }
 
 /** Many days' projects together: by size, by stage, and where the rest of the tokens went. `all` is all that was used. */
 export function projectCosts(projects, all) {
-  const priced = projects.map(({ size, finished, used }) => {
+  const priced = projects.map(({ size, finished, used, work = 0 }) => {
     const [total, helpers] = [sumOf(used.map(([, use]) => use)), sumOf(used.filter(([key]) => helping(key)).map(([, use]) => use))];
-    return { size, finished, used, usd: priceOf(total), helperUsd: priceOf(helpers), tokens: totalOf(total), answers: helpers.requests };
+    return { size, finished, used, work, usd: priceOf(total), helperUsd: priceOf(helpers), tokens: totalOf(total), answers: helpers.requests };
   });
   const done = priced.filter(({ finished }) => finished);
   const told = (list) => ({ finished: list.length, usd: middle(list.map((each) => each.usd)), averageUsd: average(list.map((each) => each.usd)), helperUsd: middle(list.map((each) => each.helperUsd)), averageHelperUsd: average(list.map((each) => each.helperUsd)), tokens: middle(list.map((each) => each.tokens)), answers: middle(list.map((each) => each.answers)), averageAnswers: average(list.map((each) => each.answers)) });
@@ -163,7 +167,7 @@ export function projectWords({ sizes, all, usual, stages, share }, before) {
   const { counted, heldBack } = REAL_PROJECTS;
   const late = Object.values(sizes).reduce((sum, { started, finished }) => sum + started - finished, 0);
   return ["What a finished project costs at DeepSeek Flash's off-peak prices, its share of the main chats included:",
-    ...(usual === null ? [] : [`  To compare runs: ${dollars(usual)} for a project of the real average length, ${counted.average} helper answers${before?.usual ? `  (was ${dollars(before.usual)}, ${Math.round((usual / before.usual - 1) * 100)}%)` : ""}`]),
+    ...(usual === null ? [] : [`  To compare runs: ${dollars(usual)} for a project of the real average length, the work of ${counted.average} helper answers${before?.usual ? `  (was ${dollars(before.usual)}, ${Math.round((usual / before.usual - 1) * 100)}%)` : ""}`]),
     ...(late === 0 ? [] : [`  ${late} did not finish in time. Those are mostly the long ones, so the numbers of finished projects below are too low beside a run in which they did`]),
     ...(all.finished === 0 ? ["  None finished."] : [
       `  Any size: ${line(all)}. ${all.finished} finished`,

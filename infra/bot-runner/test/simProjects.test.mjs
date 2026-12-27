@@ -27,11 +27,11 @@ test("a conversation about several pieces of work is shared evenly, and the shar
 });
 
 test("finished projects are priced by size, and what went on open ones and on none is told apart", () => {
-  const project = (size, output, finished = true) => ({ size, finished, used: [["build helper", use(output)], ["build turn", use(output)]] });
+  const project = (size, output, finished = true) => ({ size, finished, work: 10, used: [["build helper", use(output)], ["build turn", use(output)]] });
   const costs = projectCosts([project("S", 1e6), project("S", 3e6), project("L", 4e6, false), project(null, 1e6, false)], use(20e6));
   const { sizes, all, usual, stages, share } = costs;
-  // 9.6 dollars over three projects of one helper answer each, finished or not.
-  assert.ok(Math.abs(usual - 3.2 * REAL_PROJECTS.counted.average) < 1e-6);
+  // 9.6 dollars for the work of 30 answers, however few were given, finished or not.
+  assert.ok(Math.abs(usual - 0.32 * REAL_PROJECTS.counted.average) < 1e-6);
   assert.match(projectWords(costs).join("\n"), /1 did not finish in time/);
   assert.deepEqual([sizes.S.started, sizes.S.finished, sizes.S.usd, sizes.S.helperUsd, sizes.S.answers, sizes.S.tokens], [2, 2, 2.4, 1.2, 1, 4e6]);
   assert.deepEqual([sizes.L.started, sizes.L.finished, all.finished], [1, 0, 2]);
@@ -63,7 +63,9 @@ const doneIn = ({ days: [{ projects }] }) => projects.filter(({ finished }) => f
 
 test("whole projects finish among the other asks, with helpers and main chats on them, and never more than was used", async () => {
   const day = async (...args) => JSON.parse((await run("--real", "--project-cost", "--hours", "4", "--load", "0.5", "--seed", "1", "--alone", "--json", ...args)).stdout);
-  const [orchestrated, boxed] = await Promise.all([day("--orchestrator", ORCHESTRATOR), day()]);
+  const [orchestrated, boxed, lean] = await Promise.all([day("--orchestrator", ORCHESTRATOR), day(), day("--orchestrator", ORCHESTRATOR, "--tokens", "helper.skips=0.5")]);
+  // Helpers that need no model for half their work make a project cheaper, though it is the same work.
+  assert.ok(lean.projects.usual < orchestrated.projects.usual * 0.85, `${lean.projects.usual} beside ${orchestrated.projects.usual}`);
   for (const [{ projects, days, tokens }, chat] of [[orchestrated, "turn"], [boxed, "wake"]]) {
     assert.ok(projects.all.finished > 0);
     for (const share of Object.values(projects.share)) assert.ok(share > 0 && share < 1);
