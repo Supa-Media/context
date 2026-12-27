@@ -20,7 +20,7 @@ import { withIdentityHint } from "../live/identityHint.js";
 import { prefetchBoundBots, withWaitingLine } from "../mail/waiting.js";
 import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
-import { callTool } from "./dispatch.js";
+import { callTool, TREE_LISTING_TOOLS } from "./dispatch.js";
 import { closePlanningAfterTool } from "../projects/planningClose.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
@@ -774,8 +774,14 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Data sync, owner actions and note versions use the routed target, never the caller's original session.
   const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
     : params?.name === "read_note" || params?.name === "fetch" ? { ...options, readWorkspace: workspaceNameOf(target) }
-    // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
-    : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
+    // Tree-listing tools read flags from the routed session; a check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
+    : TREE_LISTING_TOOLS.has(params?.name)
+      ? {
+          ...options,
+          session: target,
+          ...(params?.name === "orient" ? { onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : {}),
+        }
+      : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
   if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);

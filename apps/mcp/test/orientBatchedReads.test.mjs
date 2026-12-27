@@ -18,6 +18,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { storeForSession } from "../src/sessionStore.js";
 import { decorateRequestStore } from "../src/http/requestStore.js";
 import { callTool } from "../src/tools/dispatch.js";
+import { callToolForSession } from "../src/tools/session.js";
 import { translateFetch, translateSearch } from "../src/tools/v2/searchFetch.js";
 import { openedFromObject } from "../src/store/objectBinding.js";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -147,7 +148,7 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
     privacy, idLayout: "keys", keyed: true, encryptionKey: null, rotation: null, managedEncryption: null,
   });
   assert.equal(kept.kept, true);
-  return async function run(name, args, bound = true) {
+  return async function run(name, args, bound = true, viaSession = false) {
     ops.length = 0;
     manifestFolders.length = 0;
     const grantId = bound ? "grant_bound" : "grant_plain";
@@ -166,7 +167,9 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
     const translator = { fetch: translateFetch, search: translateSearch }[name];
     const tool = translator?.(args) ?? { name, arguments: args };
     assert.ok(tool.name, tool.error);
-    const result = await callTool(tool.name, tool.arguments, store, "team", { session: requestSession });
+    const result = viaSession
+      ? await callToolForSession(tool, store, requestSession)
+      : await callTool(tool.name, tool.arguments, store, "team", { session: requestSession });
     await Promise.all(deferred);
     assert.equal(fallbacks, 0);
     const text = result.content?.map((part) => part.text).join("\n") ?? "";
@@ -180,7 +183,7 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
 
 
 const FLAGS = ["mcp.orient-narrow-listing", "mcp.review-sheet-once", "mcp.authority-markdown-reads"];
-const BATCHED = [...FLAGS, "mcp.orient-batched-reads"];
+const BATCHED = [...FLAGS, "mcp.orient-batched-reads", "mcp.check-sweep-behind"];
 const checkIn = { for: "Grok Bot", check: true };
 const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
 // The minute can turn between the two answers, so "as of" is left out too. A batched sweep hands its lifecycle sheets
@@ -225,6 +228,29 @@ test("orient with mcp.orient-batched-reads gives the same answers and asks the w
       assert.ok((after.byOp["ws.facts:jobs"] ?? 0) <= 1, `jobs asked once: ${JSON.stringify(after.byOp)}`);
     });
   }
+});
+
+test("a connected app's orient receives its feature flags through callToolForSession", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const direct = await fixture(10, BATCHED);
+  const routed = await fixture(10, BATCHED);
+  const expected = await direct("orient", {}, false);
+  const actual = await routed("orient", {}, false, true);
+  assert.equal(same(actual.text), same(expected.text));
+  assert.ok(
+    total(actual.byOp) <= 12,
+    `the routed flag should batch orient's reads; got ${total(actual.byOp)} calls: ${JSON.stringify(actual.byOp)}`,
+  );
+
+  const expectedList = await direct("list_notes", { prefix: "areas/" }, false);
+  const actualList = await routed("list_notes", { prefix: "areas/" }, false, true);
+  assert.equal(same(actualList.text), same(expectedList.text));
+  assert.ok(
+    total(actualList.byOp) <= total(expectedList.byOp),
+    `the routed flag should keep tree listing narrow; got ${total(actualList.byOp)} calls vs ${total(expectedList.byOp)}`,
+  );
 });
 
 test("a bot's first check-in hands over every stale lifecycle sheet with one lookup", async (t) => {
