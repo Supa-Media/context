@@ -34,6 +34,7 @@ import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
+import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FileEntry } from "../../types";
@@ -53,6 +54,7 @@ import {
   healthOf,
   inQuick,
   NO_AREA,
+  NO_FILTER,
   PRIORITY_GROUPS,
   priorityKey,
   projectName,
@@ -95,6 +97,7 @@ export const RANKED_WIDTH = NAME_WIDTH + 620;
 export const RANKED_PANEL_WIDTH = 380;
 
 const GROUP_WORDS: Record<ProjectGroupBy, string> = { priority: "Priority", status: "Status", owner: "Owner", area: "Area" };
+const MENU_TITLES = { filter: "Filter", group: "Group" } as const;
 const BYS: readonly ProjectGroupBy[] = ["priority", "status", "owner", "area"];
 
 export interface RankedListProps {
@@ -233,8 +236,8 @@ export function RankedList(props: RankedListProps) {
   ));
   const tools = (
     <View style={styles.tools}>
-      <Anchored label="Filter" filtering={filtering} onOpen={(anchor) => setMenu({ kind: "filter", anchor })} testID="projects-filter" />
-      <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} onOpen={(anchor) => setMenu({ kind: "group", anchor })} testID="projects-group" />
+      <Anchored label="Filter" filtering={filtering} open={menu?.kind === "filter"} onOpen={(anchor) => setMenu({ kind: "filter", anchor })} testID="projects-filter" />
+      <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} open={menu?.kind === "group"} onOpen={(anchor) => setMenu({ kind: "group", anchor })} testID="projects-group" />
     </View>
   );
 
@@ -286,7 +289,7 @@ export function RankedList(props: RankedListProps) {
         <Menu
           items={menuItems}
           anchor={menu.anchor}
-          title={menu.kind === "group" ? "Group" : "Filter"}
+          title={MENU_TITLES[menu.kind]}
           onSelect={(id: string) => {
             pick(id);
             setMenu(null);
@@ -295,9 +298,22 @@ export function RankedList(props: RankedListProps) {
         />
       )}
       {groups.length === 0 ? (
-        <Text variant="meta" style={styles.empty} testID="projects-empty">
-          Nothing matches the filter.
-        </Text>
+        <View style={styles.empty}>
+          <Text variant="meta" style={styles.emptyWords} testID="projects-empty">
+            Nothing matches the filter.
+          </Text>
+          <View style={styles.emptyWay}>
+            <TextLink
+              label="Show every project"
+              tone="quiet"
+              onPress={() => {
+                setQuick("active");
+                setFilter(NO_FILTER);
+              }}
+              testID="projects-show-all"
+            />
+          </View>
+        </View>
       ) : null}
       {groups.map((group) => {
         const groupDrop = canDrop ? (path: string) => drop(path, group, true, false) : undefined;
@@ -415,7 +431,7 @@ function fallbackRow(item: FolderItem): FileEntry {
   };
 }
 
-function Anchored({ label, filtering, onOpen, testID }: { label: string; filtering: boolean; onOpen: (anchor: Anchor) => void; testID: string }) {
+function Anchored({ label, filtering, open, onOpen, testID }: { label: string; filtering: boolean; open: boolean; onOpen: (anchor: Anchor) => void; testID: string }) {
   const ref = useRef<View>(null);
   return (
     <View ref={ref}>
@@ -423,6 +439,8 @@ function Anchored({ label, filtering, onOpen, testID }: { label: string; filteri
         label={label}
         kind="quiet"
         size="sm"
+        hasPopup="menu"
+        expanded={open}
         trailing={filtering ? <Text variant="meta">•</Text> : undefined}
         onPress={() => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }))}
         testID={testID}
@@ -593,7 +611,8 @@ const makeStyles = (colors: Colors) =>
     toolbar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2 },
     // The choices carry 6 of their own room for the highlighter; the first word still starts on the title's line.
     chips: { marginLeft: -6, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, flexGrow: 1, flexShrink: 1, maxWidth: "100%" },
-    tools: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    // Wraps: a lead's long name on a phone sends Group to a line of its own rather than off the edge.
+    tools: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2 },
     /** Short of the table there is no row of names between the filters and the first group. */
     toolsAlone: { marginBottom: space.x2 },
     group: { marginBottom: space.x4 },
@@ -603,7 +622,10 @@ const makeStyles = (colors: Colors) =>
     ruled: { borderBottomWidth: 1, borderBottomColor: colors.line },
     priority: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     priorityTop: { color: colors.text, fontWeight: "600" },
-    empty: { paddingVertical: space.x3, color: colors.chromeMuted },
+    empty: { paddingVertical: space.x3 },
+    // A row, so the link starts at the words' left edge.
+    emptyWay: { flexDirection: "row" },
+    emptyWords: { color: colors.chromeMuted },
     emptyGroup: {
       paddingVertical: space.x3,
       paddingHorizontal: space.x3,

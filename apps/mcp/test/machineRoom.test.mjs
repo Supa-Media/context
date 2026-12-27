@@ -79,6 +79,18 @@ test("long work stops at three for every four threads, light or heavy, and quick
   }
 });
 
+test("a bot's own turn, kept as a helper with the turn it answers, has the turns' room when memory is full too", () => {
+  const own = { kind: "helper", turn: { id: "bot_1" }, memoryMb: 6144 };
+  const live = fill(byUse(64), { kind: "helper" });
+  for (let n = 0; n < 4; n += 1) {
+    assert.equal(fitsMemory(byUse(64), live, own), true, `own turn ${n + 1}`);
+    live.push(own);
+  }
+  assert.equal(fitsMemory(byUse(64), live, own), false);
+  live.shift();
+  assert.equal(fitsMemory(byUse(64), live, { kind: "helper" }), true);
+});
+
 test("there, heavy work starts only where its whole size is free beside the system's share", () => {
   const at = (freeMemoryMb) => byUse(128, { status: { freeMemoryMb } });
   const fits = (free, ask) => fitsMemory(at(free), [heavy], ask);
@@ -161,6 +173,14 @@ test("only a runner that keeps runs to a size is told one, and memory alone hold
   const busy = await paired({ sizedRuns: true, keepsMb: 2048, memoryMb: 128 * GB });
   for (let n = 0; n < 12; n += 1) assert.equal((await busy.start({ bot: { ownerId: OWNER, name: `bot${n % 3}` } })).ok, true, `long ${n + 1}`);
   assert.deepEqual([(await busy.start()).code, (await busy.start({ weight: "light" })).code, busy.listed().freeMb], ["busy", "busy", 0]);
+  // Each start it had no room for is said once in the log, in counts.
+  const said = [];
+  const log = console.log;
+  console.log = (line) => said.push(JSON.parse(line));
+  try { await busy.start(); } finally { console.log = log; }
+  assert.equal(said.length, 1);
+  assert.deepEqual(Object.keys(said[0]).sort(), ["event", "freeMb", "jobId", "long", "machineId", "own", "turns"]);
+  assert.deepEqual([said[0].event, said[0].own, said[0].long, said[0].turns], ["computer_full", false, 12, 0]);
   busy.w.machines.end(busy.w.machines.liveRuns("mch_1")[0].runId, { outcome: "finished" });
   assert.equal(busy.listed().freeMb >= 6144, true);
   assert.equal((await busy.start()).ok, true);

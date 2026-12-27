@@ -58,6 +58,32 @@ beforeEach(async () => {
 });
 
 describe("sending", () => {
+  // The phone app has no `navigator.locks`, and can draw two consoles that each send (SUPA-490).
+  test("with no lock from the platform, two senders at once send a message once", async () => {
+    const store = memoryStore();
+    const at = server();
+    // A send takes time: an instant one is gone before the other sender looks, lock or not.
+    const slow: MailSender = { find: at.find, send: async (mail) => (await new Promise((done) => setTimeout(done, 20)), at.send(mail)) };
+    expect((navigator as { locks?: unknown }).locks).toBeUndefined();
+    await keepMail(W, ME, reply("one"), store);
+    const both = await Promise.all([sendWaitingMail(() => slow, { store, now }), sendWaitingMail(() => slow, { store, now })]);
+    expect(at.has.map((each) => each.text)).toEqual(["one"]);
+    // The one that stood aside says to look again, as a second tab does.
+    expect(both).toEqual([false, true]);
+    // And once the first is done, the next pass sends.
+    await keepMail(W, ME, reply("two"), store);
+    expect(await sendWaitingMail(() => slow, { store, now })).toBe(false);
+    expect(at.has.map((each) => each.text)).toEqual(["one", "two"]);
+  });
+  test("a pass that fails leaves the next one free to send", async () => {
+    const store = memoryStore();
+    const at = server();
+    await keepMail(W, ME, reply("one"), store);
+    const broken = { ...store, keys: async () => Promise.reject(new Error("unreadable")) };
+    await expect(sendWaitingMail(() => at, { store: broken, now })).rejects.toThrow("unreadable");
+    expect(await sendWaitingMail(() => at, { store, now })).toBe(false);
+    expect(at.has.map((each) => each.text)).toEqual(["one"]);
+  });
   test("in the order it was written, each once, and then it is gone from the device", async () => {
     const store = memoryStore();
     const at = server();

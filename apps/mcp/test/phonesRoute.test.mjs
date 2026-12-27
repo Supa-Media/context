@@ -1,9 +1,9 @@
 /**
- * `POST /files/phones` (`src/live/phonesRoute.js`, SUPA-376): only the app, only for people the feature is on for, only
- * for the person the token is; and a tapped alert names a note only to somebody who may open it now, every refusal alike.
+ * `POST /files/phones` (`src/live/phonesRoute.js`, SUPA-376): only the app, only for the person the token is; and a
+ * tapped alert names a note only to somebody who may open it now, every refusal alike.
  *
- * Sabotage, each confirmed to fail here: dropping the console-client check ("only the app"), dropping the flag check
- * ("off for a person"), answering the path without asking the workspace's object ("closed to them since").
+ * Sabotage, each confirmed to fail here: dropping the console-client check ("only the app"), answering the path without
+ * asking the workspace's object ("closed to them since").
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -55,13 +55,6 @@ test("only the app may, and a body that is not one of the four is refused", { sk
   assert.equal(w.logs.join("\n").includes("PushToken"), false);
 });
 
-test("off for a person: nothing is saved, and turning off still works", { skip }, async (t) => {
-  const w = await world(t, { flags: [] });
-  const ada = await signedIn(w, "ada");
-  assert.deepEqual(await ada({ save: phone("one"), platform: "ios" }), { status: 409, body: { error: "not_on" } });
-  assert.deepEqual(await ada({ remove: phone("one") }), { status: 200, body: { removed: true } });
-});
-
 test("a tapped alert opens its note, and says the same nothing once it is closed to them, gone, or somebody else's", { skip }, async (t) => {
   const w = await world(t);
   const bo = await signedIn(w, "bo");
@@ -84,8 +77,8 @@ test("a tapped alert opens its note, and says the same nothing once it is closed
   assert.deepEqual(await bo({ open: data.alert }), nothing);
 });
 
-test("somebody alerts are off for frees the phone the last person left, whose own sign-out never reached us", { skip }, async (t) => {
-  const w = await world(t, { flags: ["bo"] });
+test("somebody who never turned alerts on frees the phone the last person left, whose own sign-out never reached us", { skip }, async (t) => {
+  const w = await world(t);
   const bo = await signedIn(w, "bo");
   await bo({ save: phone("one"), platform: "ios" });
   const cy = await signedIn(w, "cy");

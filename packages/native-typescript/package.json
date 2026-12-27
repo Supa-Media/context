@@ -1,0 +1,9 @@
+{
+  "name": "@context/native-typescript",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TypeScript 7 for scripts/quick-check.mjs, kept out of the root so the root's tsc stays TypeScript 5",
+  "devDependencies": {
+    "typescript-native": "npm:typescript@7.1.2"
+  }
+}

@@ -17,7 +17,7 @@
 
 import { withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { toolError, toolText } from "../tools/results.js";
-import { boundBotsForCheck, boundBotsOf } from "../mail/boundBot.js";
+import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
@@ -58,8 +58,7 @@ export const withHandovers = (result, lines) => withLine(result, lines.length > 
 
 /**
  * Marks the notices in `answer` told, once the reply that shows them is built (SUPA-380): a call that fails, or a
- * reply that never shows them, leaves them for the next check-in. With flag `mcp.handover-told-after` off they carry
- * no id, the read having marked them, and nothing is asked.
+ * reply that never shows them, leaves them for the next check-in.
  */
 async function markShown(store, bot, answer) {
   const ids = (Array.isArray(answer?.handovers) ? answer.handovers : []).map((notice) => notice?.id).filter(Number.isSafeInteger);
@@ -333,12 +332,11 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
   const checkable = typeof store?.objectBots?.check === "function";
   // Each part of a check-in timed as `phase:check_<part>` (`mcp/phase.js`), so a production read names the slow one.
-  // With flag `mcp.orient-bound-held` the binding is the one kept a minute per grant (`boundBotsForCheck`), as fetch's is.
+  // The binding is read afresh each time, never the one fetch keeps a minute, so a removed one stops at the next check-in.
   const work = hold.work === true || hold.work === "true";
-  // Handover notices are left untold until the reply shows them, unless `mcp.handover-told-after` is off.
-  const keep = store.orientToldOnRead === true ? {} : { keepNotices: true };
-  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf ? boundBotsForCheck : boundOf;
-  const bound = checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
+  // Handover notices are left untold until the reply shows them (SUPA-380).
+  const keep = { keepNotices: true };
+  const bound = checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundOf)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   if (bound?.refused) return toolError(bound.refused);
@@ -469,7 +467,7 @@ export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
   const boundMail = await boundAs(store, rawBot, boundOf);
   if (typeof boundMail !== "string") return typeof boundMail?.refused === "string" ? { ...none, refused: boundMail.refused } : none;
   try {
-    const answer = await store.objectBots.check(boundMail, store.orientToldOnRead === true ? {} : { keepNotices: true });
+    const answer = await store.objectBots.check(boundMail, { keepNotices: true });
     const previousAt = typeof answer?.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
     return { recorded: true, previousAt, handovers: handoverLines(answer), told: () => markShown(store, boundMail, answer) };
   } catch {

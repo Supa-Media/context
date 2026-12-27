@@ -49,18 +49,26 @@ const DICTIONARY = path.join(__dirname, "..", "node_modules", "dictionary-en");
 const aff = readFileSync(path.join(DICTIONARY, "index.aff"), "utf8");
 const dic = readFileSync(path.join(DICTIONARY, "index.dic"), "utf8");
 
+/** Whether this test's note asked for the dictionary: one nobody may write never does. */
+let asked = false;
+
 const teardown: (() => void)[] = [];
 afterEach(() => {
   while (teardown.length > 0) teardown.pop()?.();
 });
 
 beforeEach(() => {
-  resetSpellingForTests(async () => ({ aff, dic }));
+  asked = false;
+  resetSpellingForTests(async () => {
+    asked = true;
+    return { aff, dic };
+  });
 });
 
-/** Let the dictionary promise, the store's microtask and React settle. */
+/** Let the store's microtask and React settle, and the dictionary, built in idle moments, where it was asked for. */
 const settle = () => act(async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
+  for (let i = 0; i < 400 && asked && getSpelling().status === "loading"; i++) await new Promise((done) => setTimeout(done, 5));
 });
 
 async function mount(options: { value: string; editable?: boolean }) {

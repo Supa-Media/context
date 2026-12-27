@@ -1,4 +1,4 @@
-// A handover notice is marked told only once an answer has shown it (flag `mcp.handover-told-after`, SUPA-380).
+// A handover notice is marked told only once an answer has shown it (SUPA-380).
 // Made-up values only. Sabotage: mark at the read again in `botHandover.js` `noticesFor` → cases 1 to 3 fail; mark on
 // every work list page in `workList.js` → the two-page test fails; drop `sender = ?` in `told` → the other-bot test fails.
 import test from "node:test";
@@ -59,15 +59,6 @@ test("a call that marks the notice and fails shows it again, never loses it", { 
   await shownOnceNext(w);
 });
 
-test("with the flag off a notice is told as it is read", { skip }, async () => {
-  const w = await settled();
-  w.handOver();
-  const told = await w.checkIn({ toldOnRead: true });
-  assert.match(told.text, NOTICE);
-  assert.ok(!told.ops.includes("ws.bots.told"));
-  assert.deepEqual(w.told(), [true]);
-});
-
 test("a comment that is settled leaves the notice for the next check-in", async () => {
   const comment = { kind: "comment", note: "areas/ops/plan.md", thread: "abc1", at: 1, workKey: ["areas/ops/plan.md", "abc1", "forge"] };
   const [task] = await workTasks("forge", { items: [comment] });
@@ -109,15 +100,14 @@ test("one bot cannot mark another bot's notice told", { skip }, async () => {
   assert.deepEqual(w.told(), [true]);
 });
 
-// The check-ins above hand `botCheckAnswer` a marked store; this one comes in through the tool entry, where the flag is read.
-test("case 2 through the tool entry: the caller's own flags decide", { skip }, async () => {
+// The check-ins above call `botCheckAnswer`; this one comes in through the tool entry.
+test("case 2 through the tool entry, whatever flags the caller carries", { skip }, async () => {
   const block = { id: "none", version: "none", on: "Ada", until: Date.now() + 3_600_000 };
-  const caller = (flags) => ({ workspaceId: "w", scope: "team", grantId: "g1", clientId: "claude", flags });
-  for (const [flags, kept] of [[["mcp.handover-told-after"], true], [[], false]]) {
+  for (const flags of [[], undefined]) {
     const w = await settled();
     w.handOver();
-    const session = { ...caller(flags), workspaceId: w.workspaceId };
+    const session = { workspaceId: w.workspaceId, scope: "team", grantId: "g1", clientId: "claude", flags };
     assert.match((await w.checkIn({ session, hold: { work: true, block } })).text, /^Stale/);
-    assert.deepEqual(w.told(), [!kept]);
+    assert.deepEqual(w.told(), [false]);
   }
 });

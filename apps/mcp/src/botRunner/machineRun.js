@@ -574,3 +574,13 @@ function log(fields) {
     // Logging never breaks the queue.
   }
 }
+
+/**
+ * A machine run's event, handed to the texting Worker, which passes it to the
+ * job's own object. Absent the binding (a self-hosted gateway without Tex, most
+ * tests) it is only kept on the run's row, where the job reads it.
+ */
+export async function machineEvent(env, event) {
+  if (typeof env?.TEXTING?.machineEvent !== "function") return;
+  await env.TEXTING.machineEvent(event);
+}

@@ -16,6 +16,7 @@ import type { CardRow } from "./cardRows";
 import { AreaButton, mark, MetricLine, ringed, waitSaid, WaitLine } from "./cardParts";
 import type { ChartCard } from "./forest";
 import type { Placed } from "./plan";
+import { MoreLine, ProjectLine, projectsSaid, ProjectsLine } from "./projectParts";
 import { SeatNameField } from "./SeatNameField";
 import { StillCard, useCardOrg, type StillOrg } from "./still";
 import { FACE, FOOT, HEAD, INSET, LINE } from "./sizes";
@@ -51,11 +52,17 @@ export const ChartCardView = memo(function ChartCardView({ still, open, naming, 
   );
 });
 
-function Rows({ rows, seat, hauled }: { rows: readonly CardRow[]; seat: string | null; hauled: Hauled | null }) {
+function Rows({ rows, seat, hauled, onPress }: { rows: readonly CardRow[]; seat: string | null; hauled: Hauled | null; /** What a press on the card itself does. */ onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   return rows.map((row, i) =>
     row.kind === "wait" ? (
       <WaitLine key="wait" seat={seat ?? ""} holder={row.holder} />
+    ) : row.kind === "projects" ? (
+      <ProjectsLine key="projects" seat={seat ?? ""} holder={row.holder} onPress={onPress} />
+    ) : row.kind === "project" ? (
+      <ProjectLine key={row.project.path} project={row.project} onPress={onPress} />
+    ) : row.kind === "more" ? (
+      <MoreLine key="more" count={row.count} onPress={onPress} />
     ) : row.kind === "metric" ? (
       <MetricLine key={row.metric.id} metric={row.metric} gone={hauled?.kind === "metric" && hauled.id === row.metric.id} />
     ) : (
@@ -80,6 +87,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
   const picked = ui.open?.kind === "seat" && ui.open.id === seat.id;
   const drop = hauled !== null && hauled.kind !== "metric" && hauled.over === seat.id;
   const waits = rows.some((row) => row.kind === "wait") ? `, ${waitSaid(ui, seat.id, seat.holder!)}` : "";
+  const projects = rows.some((row) => row.kind === "projects") ? `, ${projectsSaid(ui, seat.id, seat.holder!)}` : "";
   // A name cut on the card is whole on hover.
   useHoverTitle(whole, `${seat.title}, ${holder}`);
   const naming = ui.canEdit && ui.naming === seat.id;
@@ -95,7 +103,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
       <Pressable
         ref={whole}
         role="button"
-        aria-label={`${seat.title}, ${holder}${waits}`}
+        aria-label={`${seat.title}, ${holder}${waits}${projects}`}
         aria-current={picked}
         onPress={() => onPressSeat(seat.id)}
         onFocus={() => setFocused("card")}
@@ -112,7 +120,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
           {ui.show.holders ? <Text numberOfLines={1} style={styles.holder}>{holder}</Text> : null}
         </View>}
       </View>
-      <Rows rows={rows} seat={seat.id} hauled={hauled} />
+      <Rows rows={rows} seat={seat.id} hauled={hauled} onPress={() => onPressSeat(seat.id)} />
       {ui.canEdit && !naming ? (
         <Pressable
           ref={more}
@@ -185,7 +193,7 @@ function LooseCard({ node, rows, hauled }: CardProps) {
       <View style={styles.head}>
         <Text style={[styles.title, styles.quiet]}>Areas nobody runs</Text>
       </View>
-      <Rows rows={rows} seat={null} hauled={hauled} />
+      <Rows rows={rows} seat={null} hauled={hauled} onPress={() => undefined} />
     </View>
   );
 }
