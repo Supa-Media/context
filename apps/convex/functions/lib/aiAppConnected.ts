@@ -7,7 +7,7 @@
  * never read. `null` is "couldn't tell" (a read filled up before one was found), which is never "none".
  */
 
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { AFTER_OWN, clientLookup, CLIENT_LOOKUPS, isOutsideClient, OWN_PREFIX } from "./outsideGrants";
 
@@ -22,7 +22,7 @@ export async function aiAppConnected(ctx: QueryCtx, userId: Id<"users">, clientL
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(AI_APP_WORKSPACES_MAX);
   let full = memberships.length === AI_APP_WORKSPACES_MAX;
-  const clients = clientLookup(ctx, clientLookupLimit);
+  const grantRows: Doc<"oauthGrants">[] = [];
   for (const { workspaceId } of memberships) {
     const before = await ctx.db
       .query("oauthGrants")
@@ -33,15 +33,18 @@ export async function aiAppConnected(ctx: QueryCtx, userId: Id<"users">, clientL
       .withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).gte("clientId", AFTER_OWN))
       .take(AI_APP_GRANTS_MAX);
     if (before.length === AI_APP_GRANTS_MAX || after.length === AI_APP_GRANTS_MAX) full = true;
-    for (const grant of [...before, ...after]) {
-      if (grant.status !== "active") continue;
-      const client = await clients.get(grant.clientId);
-      if (client === undefined) {
-        full = true;
-        continue;
-      }
-      if (isOutsideClient(grant.clientId, client)) return true;
-    }
+    grantRows.push(...before, ...after);
+  }
+  const active = grantRows.filter((grant) => grant.status === "active");
+  const clientIds = [...new Set(active.map((grant) => grant.clientId))];
+  const clients = clientLookup(ctx, clientLookupLimit);
+  const idsToLookUp = clientIds.slice(0, clientLookupLimit);
+  const registrations = await Promise.all(idsToLookUp.map((clientId) => clients.get(clientId)));
+  if (clientIds.length > idsToLookUp.length || clients.capped()) full = true;
+  for (let i = 0; i < idsToLookUp.length; i += 1) {
+    const client = registrations[i];
+    if (client === undefined) continue;
+    if (isOutsideClient(idsToLookUp[i], client)) return true;
   }
   return full ? null : false;
 }
