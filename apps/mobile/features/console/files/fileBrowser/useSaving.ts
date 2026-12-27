@@ -426,6 +426,34 @@ export function useSaving(deps: SavingDeps) {
             Nobody chose that name, so the note moves to the next one and
             saves there, as the press used to before it opened at once.
           */
+          /*
+            SUPA-484 (review of the save retry, #2432): an earlier attempt of
+            this create failed with its answer lost, so its bytes may already
+            sit at this name. The retry then finds the name taken by this
+            device's own note. Moving on would write the same words a second
+            time under the next name. So when the name holds the text this
+            device sent, that note is taken as saved; when it holds other
+            words, nothing moves and the draft stays on the device.
+          */
+          if (
+            unsent !== undefined && failure.code === "CONFLICT" && (firstSaveTries.current.get(unsent) ?? 0) > 0 &&
+            editorRef.current.path === path
+          ) {
+            unsentCreates.current.delete(path);
+            void readRaw(path)
+              .then((now) => {
+                const shown = editorRef.current;
+                if (now !== null && shown.path === path && (now.text === text || now.text === shown.draft)) {
+                  performSaveRef.current(path, shown.draft, now.etag, session);
+                } else if (editorRef.current.path === path) {
+                  dispatch({ type: "saveFailed", error: failure });
+                }
+              })
+              .catch(() => {
+                if (editorRef.current.path === path) dispatch({ type: "saveFailed", error: failure });
+              });
+            return;
+          }
           if (unsent !== undefined && failure.code === "CONFLICT" && editorRef.current.path === path) {
             const to = unsent.retarget();
             if (to !== null) {

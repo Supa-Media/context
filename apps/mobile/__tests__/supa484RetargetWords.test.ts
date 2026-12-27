@@ -307,3 +307,71 @@ describe("SUPA-484: the person switches notes before the retarget", () => {
     expect(kept || browser.notice !== null).toBe(true);
   });
 });
+
+describe("SUPA-484: a create whose answer was lost is not copied to the next name", () => {
+  let unmount: (() => void) | null = null;
+
+  beforeEach(() => {
+    calls.length = 0;
+    files = new Map([["index.md", "# index\n"]]);
+    actions[name("listFiles")] = async (args: never) => listing((args as { path: string }).path);
+    actions[name("readNote")] = async (args: never) => {
+      const path = (args as { path: string }).path;
+      return { path, text: files.get(path) ?? "", etag: `etag:${path}`, visibility: "private", inherited: "private", exception: false, readOnly: false };
+    };
+    actions[name("writeNote")] = async (args: never) => {
+      const { path, text, expectedEtag } = args as { path: string; text: string; expectedEtag?: string };
+      if (expectedEtag === undefined && files.has(path)) throw taken();
+      files.set(path, text);
+      return { kind: "written", path, etag: `etag:${path}:${text.length}`, bytes: text.length, conflictCheck: "conditional", forms: [] };
+    };
+  });
+
+  afterEach(() => {
+    unmount?.();
+    unmount = null;
+  });
+
+  test("the first create landed but its answer was lost: the retry takes the name as saved, no second copy", async () => {
+    const container = mount();
+    unmount = container;
+    await settle();
+    await act(async () => {
+      browser.ensureListing(FOLDER);
+    });
+    await settle();
+
+    // The first attempt writes its bytes, then its answer is lost.
+    const real = actions[name("writeNote")]!;
+    let lost = false;
+    actions[name("writeNote")] = async (args: never) => {
+      const { path, expectedEtag } = args as { path: string; expectedEtag?: string };
+      if (!lost && path === MADE && expectedEtag === undefined) {
+        lost = true;
+        files.set(MADE, (args as { text: string }).text);
+        throw new ConvexError({ code: "STORAGE_FAILED", message: "Your bucket did not complete that request. Try again." });
+      }
+      return real(args);
+    };
+
+    await act(async () => {
+      browser.createUntitled(FOLDER, "note");
+    });
+    await act(async () => {
+      browser.setDraft(`# \n\nOnce\n`);
+    });
+    await act(async () => {
+      browser.save();
+    });
+    await settle();
+    // The retry after the first delay (FIRST_SAVE_RETRY_MS[0]).
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_300));
+    });
+    await settle();
+
+    expect(lost).toBe(true);
+    expect(files.get(MADE)).toBe(`# \n\nOnce\n`);
+    expect(files.has(NEXT)).toBe(false);
+  });
+});
