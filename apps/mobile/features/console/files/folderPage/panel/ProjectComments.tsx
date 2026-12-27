@@ -17,6 +17,7 @@ import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MailNoteIO } from "../../../mailPage/MailThread";
 import { personName } from "../../../mailPage/commentInbox";
 import { CommentBox, CommentMessage, MentionPicks } from "../../../mailPage/CommentParts";
+import { askLine, mayResolve, NO_ONE_TAGGED, untagged } from "../../comments/askState";
 import { whenLabel } from "../../comments/model";
 import { delegateLabel, filterRows, mentionRows, stepActive, type MentionRow } from "../../comments/mentions";
 import type { Mentionable } from "../../comments/tex/contract";
@@ -27,7 +28,6 @@ import {
   insertMention,
   mentionAt,
   projectThreads,
-  waitingNames,
   withNewProjectComment,
   withProjectEvent,
   type ProjectComment,
@@ -50,6 +50,8 @@ export interface ProjectCommentsProps {
   io: Pick<MailNoteIO, "read" | "write">;
   /** The viewer's handle, signed on what they write; null where they may not write. */
   me: string | null;
+  /** A workspace owner, who may resolve any thread. */
+  moderator: boolean;
   /** The people and bots a comment may @mention (`useMentionables`). */
   people: readonly Mentionable[];
   /** The face an author is drawn with (`faceFor`). */
@@ -68,6 +70,8 @@ export interface ProjectCommentsHost {
   readonly io: Pick<MailNoteIO, "read" | "write">;
   /** The viewer's @handle; null where they may not write. */
   readonly me: string | null;
+  /** A workspace owner, who may resolve any thread. */
+  readonly moderator?: boolean;
   readonly members: readonly { handle?: string; name?: string }[];
   /** Bots the page knows without the Areas folder's cards (the fixture's); listed after the ones `useMentionables` finds. */
   readonly bots?: readonly Mentionable[];
@@ -91,10 +95,10 @@ export function ProjectCommentsFor({
 }) {
   const found = useMentionables(host.members, source);
   const people = useMemo(() => (host.bots === undefined ? found : [...found, ...host.bots]), [found, host.bots]);
-  return <ProjectComments path={path} io={host.io} me={host.me} people={people} faceOf={faceOf} phone={phone} owners={owners} />;
+  return <ProjectComments path={path} io={host.io} me={host.me} moderator={host.moderator === true} people={people} faceOf={faceOf} phone={phone} owners={owners} />;
 }
 
-export function ProjectComments({ path, io, me, people, faceOf, phone, owners }: ProjectCommentsProps) {
+export function ProjectComments({ path, io, me, moderator, people, faceOf, phone, owners }: ProjectCommentsProps) {
   const styles = useThemedStyles(makeStyles);
   const [note, setNote] = useState<NoteState | null>(null);
   const [showResolved, setShowResolved] = useState(false);
@@ -233,14 +237,14 @@ export function ProjectComments({ path, io, me, people, faceOf, phone, owners }:
   };
 
   const threadBlock = (thread: ProjectThread) => {
-    const waiting = waitingNames(thread.waitingOn, people);
+    const waiting = askLine(thread.source, me, people);
     return (
       <View key={thread.id} style={styles.thread} testID={`project-comment-thread-${thread.id}`}>
         {thread.messages.map((each, at) => message(each, at > 0))}
         <View style={styles.foot}>
-          {waiting.length > 0 ? (
+          {waiting !== null ? (
             <Text variant="treeMeta" style={styles.muted} testID="project-comment-waiting">
-              {`Waiting on ${waiting.join(", ")}`}
+              {waiting}
             </Text>
           ) : null}
           {writable && thread.status === "open" ? (
@@ -253,7 +257,7 @@ export function ProjectComments({ path, io, me, people, faceOf, phone, owners }:
               testID="project-comment-reply"
             />
           ) : null}
-          {writable && thread.status === "open" ? (
+          {writable && thread.status === "open" && mayResolve(thread.source, me, moderator) ? (
             <TextLink label="Resolve" onPress={() => void settle(thread.id, "resolved")} testID="project-comment-resolve" />
           ) : null}
           {writable && thread.status === "resolved" ? (
@@ -327,6 +331,10 @@ export function ProjectComments({ path, io, me, people, faceOf, phone, owners }:
       {writable && owners.length === 0 && !/(^|\s)@[A-Za-z0-9]/.test(draft) ? (
         <Text variant="treeMeta" style={styles.warn} testID="project-comment-no-owner">
           No owner: a comment here reaches nobody unless you @mention someone
+        </Text>
+      ) : writable && replyThread === null && untagged(draft) ? (
+        <Text variant="treeMeta" style={styles.muted} testID="project-comment-untagged">
+          {NO_ONE_TAGGED}
         </Text>
       ) : null}
       {problem === null ? null : (

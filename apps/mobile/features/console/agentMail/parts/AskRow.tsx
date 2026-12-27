@@ -82,7 +82,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const time = back === null ? rowTime(ask.since, now) : look.compact || narrow ? "" : backDay(back, now);
   const ends = endsOfAsk(ask, me);
   const settles = ends !== null;
-  const accepts = ends === "accept" && ask.thread !== null && ask.chat !== null;
+  const accepts = ends === "accept";
   const pointer = !look.compact && pageOnComputer();
   // Its thread is open beside the list, with a box of its own to answer in.
   const beside = on && narrow && ask.thread !== null;
@@ -92,7 +92,12 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const reply = ends === "accept" ? "Ask again" : "Answer";
   const close = ends === null ? "" : ends === "done" ? "Done" : END_WORDS[ends].label;
   /** Accepted or taken back in one press; the others say why first. */
-  const end = () => (ends === "accept" || ends === "take_back" ? acts.markDone([ask.thread!], ask.chat!, null, ends) : acts.open(ask.ask, "close"));
+  const end = () => {
+    if (ends !== "accept" && ends !== "take_back") return acts.open(ask.ask, "close");
+    // One asked in a comment has no topic here: its row is what is accepted.
+    if (ask.thread === null || ask.chat === null) return acts.endRow(ask, ends);
+    acts.markDone([ask.thread], ask.chat, null, ends);
+  };
   const asker = ask.from === "" || ask.from === me ? null : nameOf(ask.from, people);
   const picking = acts.picked.size > 0;
   const picked = acts.picked.has(ask.ask);

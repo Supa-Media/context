@@ -4,6 +4,7 @@
  * stylesheet, on a thread with a delegate's reply, and a mention list of people whose cards name a delegate, a bot,
  * and one person who can't open the note; above it, the note's icon row with the Subscribe bell on. Type `@` in the
  * box to see the list, `@Ada ` for the refusal. Web only; nothing is written anywhere.
+ * `&waits=` draws a thread by who owes what (SUPA-493): `you`, `them`, `answered`, `accept`, or `draft`, a new comment.
  */
 
 import { useEffect, useRef } from "react";
@@ -16,7 +17,8 @@ import { popoverStyles } from "../console/files/comments/popoverStyles";
 import { texInNoteHost, type Mentionable, type TexInNoteHost } from "../console/files/comments/tex/contract";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { comments, setActiveThread } from "../console/files/comments/extension";
+import { askLine, mayResolve } from "../console/files/comments/askState";
+import { comments, setActiveThread, setDraft } from "../console/files/comments/extension";
 import { commentSheet } from "../console/files/comments/sheet";
 import { useColors } from "../design/theme";
 import { fonts, space } from "../design/tokens";
@@ -39,16 +41,30 @@ const PEOPLE: Mentionable[] = [
   { handle: "@ada", name: "Ada", cantOpen: true },
 ];
 
+const ASKED = "- 2026-12-27T09:00:00Z @jon: @grace should this default on for the doc owner?";
+const ANSWERED = "- 2026-12-27T09:20:00Z @grace: No, owners already get new threads.";
+const WAITS: Readonly<Record<string, { lines: readonly string[]; viewer: string }>> = {
+  you: { lines: [ASKED], viewer: "@grace" },
+  them: { lines: [ASKED], viewer: "@jon" },
+  answered: { lines: [ASKED, ANSWERED], viewer: "@jon" },
+  accept: { lines: [ASKED, ANSWERED], viewer: "@grace" },
+  draft: { lines: [ASKED], viewer: "@jon" },
+};
+const waitsNow = () => new URLSearchParams(window.location.search).get("waits") ?? "";
+const noteOf = (waits: string) => (WAITS[waits] === undefined ? NOTE : NOTE.replace(/- 2026[\s\S]*?(?=\n```)/, WAITS[waits]!.lines.join("\n")));
+
 const noop = () => null;
 
 /** A phone: the note in the editor with the thread open in its bottom sheet (`sheet.ts`), the same list in it. */
 function mountSheet(root: HTMLElement, style: HTMLStyleElement) {
   const host: TexInNoteHost = { run: async function* () {}, runs: async () => [], note: () => null, people: () => PEOPLE };
+  const waits = waitsNow();
+  const doc = noteOf(waits);
   const view = new EditorView({
     parent: root,
-    state: EditorState.create({ doc: NOTE, extensions: [EditorView.lineWrapping, comments({ author: () => "@jon" }), commentSheet({ placement: "viewport" }), texInNoteHost.of(host)] }),
+    state: EditorState.create({ doc, extensions: [EditorView.lineWrapping, comments({ author: () => WAITS[waits]?.viewer ?? "@jon" }), commentSheet({ placement: "viewport" }), texInNoteHost.of(host)] }),
   });
-  view.dispatch({ effects: setActiveThread.of("fw12") });
+  view.dispatch({ effects: waits === "draft" ? setDraft.of({ from: 0, to: 7 }) : setActiveThread.of("fw12") });
   return () => {
     view.destroy();
     style.remove();
@@ -66,12 +82,17 @@ export function CommentCardFixture() {
     style.textContent = `${commentStyles(colors, fonts.body)}\n${popoverStyles(colors, fonts.body)}`;
     document.head.append(style);
     if (window.innerWidth < 600) return mountSheet(root, style);
-    const thread = parseComments(NOTE).threads[0] ?? null;
+    const waits = waitsNow();
+    const viewer = WAITS[waits]?.viewer ?? "@jon";
+    const thread = waits === "draft" ? null : (parseComments(noteOf(waits)).threads[0] ?? null);
     const model: CardModel = {
-      draft: false,
+      draft: thread === null,
       thread,
       prefill: "",
-      viewer: "@jon",
+      viewer,
+      ask: thread && askLine(thread, viewer, PEOPLE),
+      mayResolve: thread === null || mayResolve(thread, viewer, false),
+      asks: true,
       editable: true,
       tex: false,
       people: PEOPLE,

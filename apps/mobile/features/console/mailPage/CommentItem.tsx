@@ -21,6 +21,7 @@ import { fonts, pointerType, radii, space, touchType } from "../../design/tokens
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { follow, type CommentsAsk } from "../files/comments/commentsRoute";
+import { askLine, mayResolve } from "../files/comments/askState";
 import { delegateLabel } from "../files/comments/mentions";
 import { commentKey, docTitle, overdueLine, personName, viaSubscription, type CommentInboxItem } from "./commentInbox";
 import { itemThread, withThreadEvent, type ItemThread } from "./commentThread";
@@ -84,6 +85,7 @@ export function CommentItem({
   const resolved = ready !== null ? ready.thread.thread.status === "resolved" : item.resolved;
   const title = docTitle(item.path, ready?.thread.heading ?? null);
   const overdue = overdueLine(item);
+  const waits = ready === null ? null : askLine(ready.thread.thread, me ?? null);
   const writable = ready !== null && !ready.readOnly && me !== undefined;
 
   /** Writes one event into the thread, tells the door it was answered, and reads the note again. */
@@ -223,6 +225,11 @@ export function CommentItem({
           );
         })
       )}
+      {waits === null ? null : (
+        <Text variant="treeMeta" style={styles.muted} testID="comment-item-waits">
+          {waits}
+        </Text>
+      )}
       {problem !== null ? (
         <Text variant="treeMeta" style={styles.problem}>
           {problem}
@@ -247,7 +254,7 @@ export function CommentItem({
           sendTestID="comment-send"
         />
       )}
-      <Button
+      {!resolved && !mayResolve(ready.thread.thread, me ?? null, false) ? null : <Button
         kind="quiet"
         size="lg"
         label={resolved ? "Reopen" : "Resolve"}
@@ -255,7 +262,7 @@ export function CommentItem({
         onPress={() => void write(resolved ? "reopened" : "resolved")}
         style={resolved ? styles.reopen : { alignSelf: "center" }}
         testID={resolved ? "comment-reopen" : "comment-resolve"}
-      />
+      />}
     </View>
   ) : null;
 

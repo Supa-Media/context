@@ -33,6 +33,7 @@ import {
   setDraft,
   sendComment,
 } from "./extension";
+import { askLine, mayResolve } from "./askState";
 import { hasMargin } from "./model";
 import { marginColumn } from "./margin";
 import { buildCard, type CardActions, type CardModel } from "./popoverDom";
@@ -135,14 +136,19 @@ class Popover implements PluginValue {
     const host = state.facet(texInNoteHost);
     const runs = state.field(texRuns, false);
     const thread = target.kind === "thread" ? target.thread : null;
+    const { author, moderator } = state.facet(commentHost);
+    const people = host ? host.people() : [];
     return {
       draft: target.kind === "draft",
       thread,
       prefill: target.kind === "draft" ? target.prefill : "",
-      viewer: state.facet(commentHost).author(),
+      viewer: author(),
+      ask: thread && askLine(thread, author(), people),
+      mayResolve: thread === null || mayResolve(thread, author(), moderator?.() ?? false),
+      asks: true,
       editable: canComment(state),
       tex: host !== null,
-      people: host ? host.people() : [],
+      people,
       run: thread && runs ? (runs.get(thread.id) ?? null) : null,
       texStates: thread
         ? thread.events.map((event, index) => (event.kind === "comment" && event.author === TEX_AUTHOR ? texMessageState(thread, index) : null))

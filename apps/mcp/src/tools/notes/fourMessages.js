@@ -15,6 +15,7 @@
  * for. `null` leaves the line as it was sent. Off (`CONTEXT_FOUR_MESSAGES`), nothing here runs.
  */
 import mail from "../../../../../packages/shared/src/mail.cjs";
+import commentAsks from "../../../../../packages/shared/src/commentAsks.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { conversationSides } from "../../../../../packages/shared/src/texShared/mailConversation.cjs";
 import { above, recipientSeat } from "../../mail/mailReach.js";
@@ -24,6 +25,7 @@ import { botCardOf } from "./botBind.js";
 import { AGENT_MAIL_NOTE, rootOf } from "./mailThread.js";
 
 const { EVERYONE, mailName } = mail;
+const { isThanks } = commentAsks;
 
 export { fourMessagesOn };
 /** The kinds only these rules take; off, `mail.js` refuses them. */
@@ -36,11 +38,6 @@ export const ASKS_PERSON = Symbol("asks person");
 export const REPLIED_TO = Symbol("replied to");
 /** How many questions back whoever owes an ask may send before its manager is told: the third goes to them. */
 export const QUESTIONS_BACK = 3;
-
-/** "Thanks!", "Perfect, thank you" and the like, and nothing else in it: a person accepting an answer in words. */
-const WORD = "(?:thanks|thank you|thx|ty|perfect|great|awesome|love it|looks good|all good|got it|sounds good|nice|👍|🙏|❤️)";
-const THANKS = new RegExp(`^${WORD}(?:[\\s!.,]*(?:and\\s+)?(?:so much|a lot|for (?:this|that)|${WORD}))*[\\s!.]*$`, "iu");
-export const isThanks = (text) => typeof text === "string" && text.length <= 60 && THANKS.test(text.trim());
 
 /** A bot's or a person's name as a refusal shows it. */
 const shown = (name) => (typeof name === "string" && name !== "" ? name.replace(/^role:/, "") : "someone else");

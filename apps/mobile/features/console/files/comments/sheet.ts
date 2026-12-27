@@ -52,6 +52,7 @@ import {
   sendComment,
 } from "./extension";
 import { authorShown, button, carryOver, composer, el, message, report } from "./dom";
+import { askLine, mayResolve } from "./askState";
 import { sheetMentions } from "./mentionMenu";
 import { texInNoteHost } from "./tex/contract";
 import { eventsKey, hasMargin, messages, quoteLabel, resolvedBy } from "./model";
@@ -211,9 +212,9 @@ class Sheet implements PluginValue {
   }
 
   /** The margin's @ list and refusal on this box: the same people, at the touch size (`mentionMenu.ts`). */
-  private mentions(root: HTMLElement, box: HTMLTextAreaElement) {
+  private mentions(root: HTMLElement, box: HTMLTextAreaElement, starts = false) {
     const host = this.view.state.facet(texInNoteHost);
-    const mentions = sheetMentions(box, host ? host.people() : [], host !== null);
+    const mentions = sheetMentions(box, host ? host.people() : [], host !== null, starts);
     root.prepend(mentions.menu);
     root.append(mentions.line);
     return mentions;
@@ -235,7 +236,7 @@ class Sheet implements PluginValue {
 
     if (content.kind === "draft") {
       const { root, input: box } = composer("Add a comment…", (text) => sendComment(this.view, null, text), () => this.close());
-      const mentions = this.mentions(root, box);
+      const mentions = this.mentions(root, box, true);
       const actions = el("div", "cm-cmt-actions");
       actions.append(
         button("Cancel", "cm-cmt-link", () => this.close()),
@@ -269,12 +270,18 @@ class Sheet implements PluginValue {
       body.append(line);
       return;
     }
+    const { author, moderator } = this.view.state.facet(commentHost);
+    const viewer = author();
+    const waits = askLine(thread, viewer, this.view.state.facet(texInNoteHost)?.people() ?? []);
+    if (waits !== null) body.append(el("div", "cm-cmt-waits", waits));
     if (editable) {
       const { root, input: box } = composer("Reply…", (text) => sendComment(this.view, thread.id, text), () => this.close());
       const mentions = this.mentions(root, box);
       const actions = el("div", "cm-cmt-actions");
+      if (mayResolve(thread, viewer, moderator?.() ?? false)) {
+        actions.append(button("Resolve", "cm-cmt-resolve", () => report(body, addToThread(this.view, thread.id, "resolved"))));
+      }
       actions.append(
-        button("Resolve", "cm-cmt-resolve", () => report(body, addToThread(this.view, thread.id, "resolved"))),
         button("Reply", "cm-cmt-primary", () => {
           const input = body.querySelector("textarea");
           const text = input?.value.trim() ?? "";

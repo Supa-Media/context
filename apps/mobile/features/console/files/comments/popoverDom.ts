@@ -76,6 +76,12 @@ export interface CardModel {
   texStates: TexState[];
   /** Per event of `thread.events`: whether the viewer may delete it. */
   deletable: boolean[];
+  /** What the thread waits on (`askLine`), or null. A sheet cell's thread asks nobody and leaves it out. */
+  ask?: string | null;
+  /** Whether the viewer may resolve it (`mayResolve`); left out, they may. */
+  mayResolve?: boolean;
+  /** Whether to say that a new comment tags nobody. */
+  asks?: boolean;
   /** Where the thread is when its words are not beside it: a sheet cell's "In a group · row 2". */
   context?: string;
 }
@@ -123,6 +129,7 @@ function subtitle(model: CardModel): string {
 }
 
 function invitation(model: CardModel): string {
+  if (model.ask) return model.ask;
   // As in the mock, Tex is in the thread from the moment a message asks it, before it has answered.
   if (model.run !== null || model.thread?.events.some((event) => event.author === TEX_AUTHOR || /(^|\s)@tex\b/i.test(event.text ?? ""))) {
     return "Tex is in this thread";
@@ -145,9 +152,11 @@ function header(model: CardModel, actions: CardActions, report: (error: string |
   const thread = model.thread;
   if (thread && model.editable) {
     const closed = resolvedBy(thread) !== null;
-    head.append(
-      button(closed ? "Reopen" : "Resolve", "cm-btn cm-btn-sec", () => report(actions.resolve(thread.id, !closed))),
-    );
+    if (closed || model.mayResolve !== false) {
+      head.append(
+        button(closed ? "Reopen" : "Resolve", "cm-btn cm-btn-sec", () => report(actions.resolve(thread.id, !closed))),
+      );
+    }
   }
   const close = button("", "cm-cwx", () => actions.close());
   close.append(drawnIcon("close", "cm-cwx-icon"));
@@ -298,7 +307,7 @@ function composer(
   mic.addEventListener("mousedown", (event) => event.preventDefault());
   const engine = dictationEngine();
   mic.hidden = !engine.available;
-  const refused = refusal(model.people, input);
+  const refused = refusal(model.people, input, model.draft && model.asks === true);
   const field = el("div", "cm-cwfield");
   field.append(refused.mirror, input);
   box.append(field, mic, send);

@@ -112,6 +112,13 @@ describe("the thread sheet", () => {
     expect(parseComments(view.state.doc.toString()).threads[0]!.status).toBe("resolved");
   });
 
+  test("who it waits on is said over the reply, and only whoever asked has Resolve", () => {
+    const { open, layer } = mount(NOTE.replace("eh, I don't really care", "@dev2 shall I soften it?").replace("```\n", "- 2026-09-27T07:32:00Z @dev2: Please.\n```\n"));
+    open("k7f2");
+    expect(layer().querySelector(".cm-cmt-waits")!.textContent).toBe("Waiting for @jon to accept the answer");
+    expect([...layer().querySelectorAll("button")].map((node) => node.textContent)).not.toContain("Resolve");
+  });
+
   test("the reply box has the margin's @ list, and a mention of someone who can't open the note never sends", () => {
     const people = [
       { handle: "@tess", name: "Tess", delegate: "Billy" },

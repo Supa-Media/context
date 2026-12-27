@@ -8,6 +8,7 @@
  * DOM with `createElement` and `textContent` only (`dom.ts`): every name here came from a note or a card.
  */
 
+import { NO_ONE_TAGGED, untagged } from "./askState";
 import { avatar, el } from "./dom";
 import { filterRows, mentionRows, refusalCopy, refusedMentions, stepActive, type MentionRow } from "./mentions";
 import type { Mentionable } from "./tex/contract";
@@ -122,7 +123,7 @@ export function mentionMenu(people: readonly Mentionable[], tex: boolean, onPick
  * the text transparent and only the refused mentions underlined, since an input's own text can't be styled in part.
  * `check(value)` redraws both and answers whether anything is refused.
  */
-export function refusal(people: readonly Mentionable[], input: HTMLInputElement): { line: HTMLElement; mirror: HTMLElement; check(value: string): boolean } {
+export function refusal(people: readonly Mentionable[], input: HTMLInputElement, starts = false): { line: HTMLElement; mirror: HTMLElement; check(value: string): boolean } {
   const line = el("div", "cm-cmt-problem cm-refusal");
   line.setAttribute("role", "status");
   line.hidden = true;
@@ -137,13 +138,19 @@ export function refusal(people: readonly Mentionable[], input: HTMLInputElement)
     check(value) {
       const names = refusedMentions(value, people);
       const copy = refusalCopy(names);
-      line.replaceChildren();
-      line.hidden = copy === null;
-      if (copy !== null) line.append(document.createTextNode(`${copy.lead} `), el("span", "cm-refusal-hint", copy.hint));
+      fillLine(line, copy, starts && untagged(value));
       mirror.replaceChildren(...mirrorNodes(value, people, names.length > 0));
       return copy !== null;
     },
   };
+}
+
+/** The line under a box: who can't open the note, else that a new comment asks nobody, else nothing. */
+function fillLine(line: HTMLElement, copy: ReturnType<typeof refusalCopy>, asksNobody: boolean) {
+  line.replaceChildren();
+  line.hidden = copy === null && !asksNobody;
+  if (copy !== null) line.append(document.createTextNode(`${copy.lead} `), el("span", "cm-refusal-hint", copy.hint));
+  else if (asksNobody) line.append(el("span", "cm-refusal-hint", NO_ONE_TAGGED));
 }
 
 /** The input's text with each refused `@mention` in its own underlined span. */
@@ -171,6 +178,7 @@ export function sheetMentions(
   input: HTMLTextAreaElement,
   people: readonly Mentionable[],
   tex: boolean,
+  starts = false,
 ): { menu: HTMLElement; line: HTMLElement; blocked(): boolean } {
   const mentions = mentionMenu(people, tex, (name) => pick(name));
   const line = el("div", "cm-cmt-problem cm-refusal");
@@ -183,9 +191,7 @@ export function sheetMentions(
     mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
     const copy = refusalCopy(refusedMentions(value, people));
     refused = copy !== null;
-    line.replaceChildren();
-    line.hidden = copy === null;
-    if (copy !== null) line.append(document.createTextNode(`${copy.lead} `), el("span", "cm-refusal-hint", copy.hint));
+    fillLine(line, copy, starts && untagged(value));
   };
   const pick = (name: string) => {
     const value = input.value;

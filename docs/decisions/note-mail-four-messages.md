@@ -90,6 +90,12 @@ Undo is offered only for `done`. An accept, a take back or a can't has been told
 is a reply. In a group the box says "To" and who it asks (`parts/AskTo.tsx`): a tag picks them, a reply starts from
 whoever is replied to, and with no one the box says that no one will answer.
 
+## Comments
+
+A comment thread is the same four messages, read from its own lines: a tag asks, a reply answers, and whoever asked
+resolves it to accept ([comments](./comments.md#a-tag-asks-a-reply-answers-resolving-accepts)). An answer in a comment
+waits in its asker's list and is accepted from there too.
+
 ## The switch
 
 `CONTEXT_FOUR_MESSAGES = "on"` in `wrangler.toml`, and only with `CONTEXT_MAIL_ROWS`. Clearing it sends lines as before;

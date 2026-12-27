@@ -2,8 +2,7 @@
  * A project's comments are the comment threads of its front note (`projects/` plan, 2026-12-07): read them out of the
  * note, start one anchored on its title, reply, resolve, and say who a thread is waiting on.
  *
- * Sabotage: dropping the `mailJoinName` match in `waitingOn` fails "a bot's reply, signed with its name, answers the
- * tag"; anchoring on the body instead of the H1 fails "a new comment is anchored on the title words".
+ * Sabotage: anchoring on the body instead of the H1 fails "a new comment is anchored on the title words".
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -16,6 +15,7 @@ import {
   withNewProjectComment,
   withProjectEvent,
 } from "../features/console/files/folderPage/projects/projectComments";
+import { askLine } from "../features/console/files/comments/askState";
 
 // Fake names only (an e2eFixtureNames check refuses real people): Ada, Bo, Lint Bot, Mail Bot.
 const HARBOR = `---
@@ -40,6 +40,8 @@ ef56 "before the season"
 \`\`\`
 `;
 
+const line = (thread: { source: Parameters<typeof askLine>[0] }) => askLine(thread.source, "@cy", [{ handle: "@mail-bot", name: "Mail Bot" }, { handle: "@ada", name: "Ada" }]);
+
 describe("a project's threads", () => {
   test("open threads, newest activity first; resolved ones apart", () => {
     const { open, resolved } = projectThreads(HARBOR);
@@ -58,14 +60,14 @@ describe("a project's threads", () => {
 
   test("a thread waits on a tagged bot that has not answered since its tag", () => {
     const threads = projectThreads(HARBOR).open;
-    expect(threads.find((thread) => thread.id === "cd34")!.waitingOn).toEqual(["mail-bot"]);
+    expect(line(threads.find((thread) => thread.id === "cd34")!)).toBe("Waiting for Mail Bot");
   });
 
-  test("a bot's reply, signed with its name, answers the tag: nothing is waited on", () => {
-    expect(projectThreads(HARBOR).open.find((thread) => thread.id === "ab12")!.waitingOn).toEqual([]);
+  test("a bot's reply, signed with its name, answers the tag, and thanks accept it: nothing is waited on", () => {
+    expect(line(projectThreads(HARBOR).open.find((thread) => thread.id === "ab12")!)).toBeNull();
   });
 
-  test("a person tagged who has written since is not waited on, and nothing is waited on without a tag", () => {
+  test("a person tagged who has answered leaves it with whoever asked, and nothing is waited on without a tag", () => {
     const text = `\`\`\`comments
 kk11 "Kitchen"
 - 2026-12-07T09:00:00Z Ada: @bo can you price the hood?
@@ -75,9 +77,9 @@ kk22 "Hood"
 \`\`\`
 `;
     const { open } = projectThreads(text);
-    expect(open.map((thread) => [thread.id, thread.waitingOn])).toEqual([
-      ["kk22", []],
-      ["kk11", []],
+    expect(open.map((thread) => [thread.id, line(thread)])).toEqual([
+      ["kk22", null],
+      ["kk11", "Waiting for Ada to accept the answer"],
     ]);
   });
 

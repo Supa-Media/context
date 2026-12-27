@@ -9,18 +9,24 @@ import { fonts, layout, radii, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { PersonFace } from "../faces/PersonFace";
 import { BotAvatar } from "../faces/BotAvatar";
+import { askLine, mayResolve } from "../files/comments/askState";
 import { isPerson, messages, quoteLabel, whenLabel } from "../files/comments/model";
 
 /** The open note's comments: the words each is about, what was said, Reply and Resolve. */
 export function PhoneComments({
   threads,
   wanted,
+  me,
+  moderator,
   onReply,
   onResolve,
 }: {
   threads: readonly CommentThread[];
   /** The thread whose words were pressed in the note: brought to the top. */
   wanted: string | null;
+  /** The reader as they sign, and whether they own the workspace: who may resolve what (`mayResolve`). */
+  me: string | null;
+  moderator: boolean;
   /** Why not, or `null`. Absent for somebody who may only read. */
   onReply?: (thread: string, body: string) => string | null;
   onResolve?: (thread: string) => string | null;
@@ -70,7 +76,7 @@ export function PhoneComments({
             if (thread.id === open.current) keepReply();
           }}
         >
-          <Thread thread={thread} onReply={onReply} onResolve={onResolve} replying={replying === thread.id} onReplying={(on) => setReplying(on ? thread.id : null)} />
+          <Thread thread={thread} waits={askLine(thread, me)} onReply={onReply} onResolve={mayResolve(thread, me, moderator) ? onResolve : undefined} replying={replying === thread.id} onReplying={(on) => setReplying(on ? thread.id : null)} />
         </View>
       ))}
     </ScrollView>
@@ -79,12 +85,15 @@ export function PhoneComments({
 
 function Thread({
   thread,
+  waits,
   onReply,
   onResolve,
   replying,
   onReplying,
 }: {
   thread: CommentThread;
+  /** What it waits on, in words, or null. */
+  waits: string | null;
   onReply?: (thread: string, body: string) => string | null;
   onResolve?: (thread: string) => string | null;
   replying: boolean;
@@ -122,6 +131,7 @@ function Thread({
           <Text style={styles.words}>{event.text}</Text>
         </View>
       ))}
+      {waits === null ? null : <Text style={styles.waits}>{waits}</Text>}
       {!replying ? (
         <View style={[styles.acts, styles.links]}>
           {onReply === undefined ? null : <TextLink label="Reply" onPress={() => onReplying(true)} style={styles.act} testID={`phone-reply-${thread.id}`} />}
@@ -154,6 +164,7 @@ const makeStyles = (colors: Colors) =>
     name: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.meta, fontWeight: "600", color: colors.text },
     when: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted },
     words: { fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 23, color: colors.text },
+    waits: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted },
     acts: { flexDirection: "row", gap: space.x5 },
     // The words are a finger tall; the air round them is the card's own, not that and the card's as well.
     links: { marginVertical: -space.x2 },

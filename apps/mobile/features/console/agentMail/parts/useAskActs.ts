@@ -42,6 +42,8 @@ export interface AskActs {
   later(asks: readonly AskRow[], until: number | null, chat?: string | null): void;
   /** Ends these topics of `chat` as the reader may (`ends.ts`): done, accepted or taken back. They go at once, and one that would not comes back, with why in `notDone`. `from` is the chat it was done in, or null for Needs you. */
   markDone(threads: readonly string[], chat: string, from: string | null, how?: Ends): void;
+  /** The same for one ask of the list that has no topic in mail, such as one asked in a comment. */
+  endRow(ask: AskRow, how: "accept" | "take_back"): void;
   /** Answers that the reader can't do what waits on them in this thread, and why, then leaves it. `from` as for `markDone`. Answers the problem in words, or null when it went. */
   cant(thread: string, chat: string, from: string | null, why: string, leave: () => void): Promise<string | null>;
   /** Topics that were not marked done, or not opened again, each with why. They stay until put away. */
@@ -255,6 +257,17 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
           setSaid({ words: done.length === 1 ? "Open again." : `${done.length} open again.`, chat: from });
           void each(done, store.reopen.bind(store), "didn’t open again", NOT_REOPENED).then((opened) => opened.length < done.length && setSaid(null));
         } });
+      });
+    },
+    endRow: (ask, how) => {
+      const after = rowAfter(store, ask.ask);
+      if (after !== null) setNext({ ask: after, from: null });
+      setSaid({ words: END_WORDS[how].going });
+      void store.closeAsks([ask.ask], PLAIN_REASON[how]!, false).then((done) => {
+        const result = done.ok ? done.results[0] : undefined;
+        if (result !== undefined && result.outcome !== "refused") return setSaid({ words: END_WORDS[how].did });
+        setSaid(null);
+        setNotDone((was) => [...was, `“${ask.topic}” ${END_WORDS[how].not}${because(done.ok ? result?.problem : done.problem, NOT_CLOSED)}`]);
       });
     },
     cant: async (thread, chat, from, why, leave) => {
