@@ -14,7 +14,8 @@
  *
  * Each line is about one commit. The check puts that commit on the main this head is built on, as git would, and fails
  * when the result is not the head. So an update from main keeps the pass, and so does a rebase, unless a conflict had
- * to be settled by hand; any other difference is a change nobody reviewed. For the access line only access files count.
+ * to be settled by hand or main has reverted a change to the same file since; any other difference is a change nobody
+ * reviewed. For the access line only access files count.
  *
  * Needs neither line: a change to notes and pictures only (`isReviewed`); a "Reverts #N" that is exactly the undoing of #N;
  * and, for three days after this file reaches main, a pull request opened before it did.
@@ -29,6 +30,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { mergeGroupPr } from "./merge-group.mjs";
+import { isRevertSubject } from "./revert-red-main.mjs";
 
 const ITSELF = "scripts/pr-self-review.mjs";
 const LIST = "scripts/pr-access-paths.json";
@@ -159,9 +161,15 @@ function historyIn(dir, url, commits) {
   };
   /** Whether `commit` is in the history of `onto`. */
   const holds = (onto, commit) => git("rev-list", "-1", commit, `^${onto}`) === "";
+  /** The files in commits on the base that are named "Revert ..." and are newer than `ours`. Another name isn't seen. */
+  const undoneSince = (ours) => {
+    const newer = git("log", "--format=%H %s", `${ours}..base`).split("\n").map((line) => [line.slice(0, 40), line.slice(41)]);
+    const reverts = newer.filter(([, subject]) => isRevertSubject(subject));
+    return reverts.flatMap(([sha]) => reviewed(git("diff-tree", "-r", "--no-commit-id", "--name-only", "-z", sha).split("\0")));
+  };
   /** The access list as `onto` has it: a change can add to the list for itself, but not take a file off. */
   const listAt = (onto) => (git("ls-tree", "--name-only", onto, "--", LIST) === "" ? [] : JSON.parse(git("show", `${onto}:${LIST}`)));
-  return { git, strays, undoes, unlike, holds, listAt };
+  return { git, strays, undoes, unlike, holds, undoneSince, listAt };
 }
 
 const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)].map(([, number]) => number);
@@ -193,6 +201,11 @@ function verdict(repo, live, dir) {
   const listed = [...ACCESS_PATHS, ...history.listAt(onto)];
   const decides = (path) => isAccess(path, listed);
   const access = changed.filter(decides);
+  // Git would carry a change that main took back out since its review straight in again.
+  for (const [sha, mine] of [[at, changed], [secondAt, access]]) {
+    const back = sha && mine.length > 0 ? history.undoneSince(sha).filter((path) => mine.includes(path)) : [];
+    if (back.length > 0) return { problem: `main reverted a change to ${some([...new Set(back)])} after the review at ${sha.slice(0, 8)}: update this branch from main, then review it again` };
+  }
   const stale =
     (!read.problem && staleness(history, read.sha, at, onto, head)) ||
     (access.length > 0 && !second.problem && staleness(history, second.sha, secondAt, onto, head, decides));
@@ -234,7 +247,7 @@ function main() {
   console.error(
     [
       "Start fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
-      'they find, and repeat until none finds a broken rule. Then add "Self-review: pass at <commit>, <n> rounds".',
+      'they find, and repeat until none finds a serious one. Then add "Self-review: pass at <commit>, <n> rounds".',
       'A missing "Access review:" line: ask another engineering bot. After 30 minutes with no answer, ask the CTO.',
       "A file named above that isn't this change's own: main, or a layer under this one, has changed. Update this branch",
       "from main. If a layer under it is still open, update that layer first.",
