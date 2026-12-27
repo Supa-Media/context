@@ -13,7 +13,7 @@ import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress
 import { OrgSide } from "../features/console/orgApp/OrgSide";
 import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
-import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,7 +24,7 @@ let ui: OrgUi;
 function Side({ start, compact }: { start: Partial<OrgAddress>; compact: boolean }) {
   const [address, go] = useState<OrgAddress>({ ...ORG_HOME, ...start });
   ui = useOrgUi({
-    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
+    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects: COMPANY_PROJECTS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
     address, go, canEdit: true, compact, now: COMPANY_NOW,
   });
   return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgSide));
@@ -60,6 +60,17 @@ test("with the areas off their numbers can't be asked for, and everybody is show
   expect([box("numbers"), box("unheld")]).toEqual([["true", false], ["false", false]]);
   await press("org-show-waiting");
   expect(ui.show.waiting).toBe(true);
+});
+
+test("project names wait for Projects, and with Projects on everybody is shown", async () => {
+  await draw();
+  expect([box("projects"), box("titles"), box("unheld")]).toEqual([["false", false], ["false", true], ["false", false]]);
+  await press("org-show-titles");
+  expect(ui.show.titles).toBe(false);
+  await press("org-show-projects");
+  expect([box("projects"), box("titles"), box("unheld")]).toEqual([["true", false], ["false", false], ["true", true]]);
+  await press("org-show-titles");
+  expect(ui.show.titles).toBe(true);
 });
 
 test("the office has nothing to show more of, and a phone's list already has everybody", async () => {

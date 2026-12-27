@@ -15,11 +15,12 @@ the same day, and bots on the shared server have worked this way since. It was b
 
 ## Who may use one
 
-- **Only the person who saved it, on their own computer, for their own bots.** The computer must be marked as kept for its
+- **The bots of the person who saved it, and any bot here whose card names that person's environment**
+  ([workspace-environments](./workspace-environments.md), 2026-12-26; only their own bots until then). The computer must be marked as kept for its
   owner's bots, which only that owner can do in the app. A server that gives each run its own box may be kept for every bot
-  of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there still
-  gets its own person's logins alone. In a shared workspace a colleague's login for an environment of the
-  same name is neither named nor opened.
+  of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there gets
+  the logins of the one environment its card names. A colleague's login for an environment of the same name is neither named
+  nor opened, unless the card says it is theirs.
 - **Only on a Linux computer.** Nobody has used a real login on a person's own Mac yet, so a bot that needs one doesn't
   start there and says it needs secrets (`machineRoom.js` `takesLogins`). A bot whose environment has no login runs on a
   Mac as before. The rule goes once somebody has tried it on a real Mac.

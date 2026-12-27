@@ -364,7 +364,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     // An ask from one bot to the other is owed by that bot until it answers in the thread, or the thread is closed
     // (`obligations.js`: every line's receipt is written in `indexPositionLine` above), so it shows in the Owed view.
     if ((pair || (group && members.includes(line.to))) && ask && typeof line.to === "string" && line.to !== writer && !line.to.startsWith("role:") && line.to !== mail.EVERYONE && bots.cardOfMail(line.to) !== null && Number.isSafeInteger(at)) {
-      obligations(sql).open({ source: "mail", noteId, thread: line.thread, owedBy: line.to, at, due });
+      obligations(sql).open({ source: "mail", noteId, thread: line.thread, owedBy: line.to, at, due, askedBy: line.from });
     }
     // A helper's note is never an ask: its lines reach the bot (`tell`), and the inbox refuses them (`isOwedAsk`).
     const helper = helperOfNote(row.path) !== null;

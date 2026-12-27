@@ -193,6 +193,9 @@ Built 2026-12-24 (`apps/mcp/src/botRunner/texBots.js`; the shapes are `texContra
   was reported lost, tried once more, and then shown as stopped. A turn whose computer goes away in the middle is still
   never repeated, as nobody can say what it did; mail it left open wakes the bot again as any open work does.
   `apps/mcp/test/texAwayComputer.test.mjs` holds this.
+- **A turn that never began is offered until it is taken** (2026-12-26). The room can go between the gateway's look and the
+  start. When the workspace's object itself refused that start as full or out of touch, nothing ran, so the messages wait
+  as above, however often it happens. Before, the one redelivery was used up and the second refusal lost the message.
 - **It waits for its person's Approve the same way** (2026-12-26). A computer kept for bots starts one only as its person
   approved its card and environment ([computer-logins](./computer-logins.md)). The gateway asks with the version it has now
   before Tex is handed anything, because a turn refused there is over with its message read. What waits is offered again as

@@ -19,6 +19,7 @@ import { environmentNeedsSecrets } from "./machineRunGate.js";
 import { cardOnOurModels, helpersBoxOn } from "./onTex.js";
 import { runnerBound } from "./runnerClient.js";
 import { boxPropsOf, helperComputerOf } from "./texBotCard.js";
+import { keyOf, vaultFor } from "./workspaceEnvironments.js";
 
 const { boxFor, fallbacksOf, runSettings } = botRunner;
 /** The tools a helper can be started with in a bot's box; Antigravity can't be messaged or stopped there. */
@@ -34,7 +35,7 @@ async function environmentRunner({ store, session, env, bot, card, picked, setti
   const lines = boxPropsOf(card.props);
   const chain = [runSettings(lines), ...fallbacksOf(lines)].map(({ harness }) => harness);
   const tools = BOX_ENGINES.filter((engine) => chain.includes(engine));
-  const facts = environment && environmentSignInsOn(env) ? await environmentSignInFacts(store, environment.name) : [];
+  const facts = environment && environmentSignInsOn(env) ? await environmentSignInFacts(vaultFor(store, environment.payer), environment.name) : [];
   const signedIn = await Promise.all(tools.map(async (engine) => ({ engine, own: await ownSignInPresent(store, bot, engine), shared: facts.find((fact) => fact.harness === engine) })));
   const usable = signedIn.filter(({ own, shared }) => own || shared?.connected === true);
   const resting = usable.length > 0 && usable.every(({ own, shared }) => !own && shared.resting === true);
@@ -64,11 +65,11 @@ async function environmentRunner({ store, session, env, bot, card, picked, setti
  * person approves, the environment, and which tools that environment has a login for. A place that would refuse the start
  * then says so here, and a server with nothing signed in is offered for the tools Context adds a login for.
  */
-async function loginsAsked(card, { store, session, env, needs, readNote, listVault }) {
-  const read = await readForLogins(card, { store, session, env, readNote });
+async function loginsAsked(card, { store, session, env, needs, readNote, listVault, callWorkspace }) {
+  const read = await readForLogins(card, { store, session, env, readNote, callWorkspace });
   if (read.skip) throw new Error("card unread");
   const logins = needs ? await loginsFor(store, read.environment, env, { list: listVault }) : null;
-  return { version: read.version, wide: read.wide, environment: read.environment?.name ?? null, logins: logins !== null, loginTools: ["claude", "codex"].filter((tool) => logins?.[tool] !== undefined) };
+  return { version: read.version, wide: read.wide, environment: keyOf(read.environment), logins: logins !== null, loginTools: ["claude", "codex"].filter((tool) => logins?.[tool] !== undefined) };
 }
 
 /**
@@ -77,12 +78,12 @@ async function loginsAsked(card, { store, session, env, needs, readNote, listVau
  */
 export async function botRunners({ store, session, env, bot, card }, { readNote = readNoteForGateway, listVault = listMeta, callWorkspace = call } = {}) {
   const settings = runSettings(card.props);
-  const picked = await environmentOf(card, { store, session, readNote });
+  const picked = await environmentOf(card, { store, session, readNote, env, callWorkspace });
   const box = await environmentRunner({ store, session, env, bot, card, picked, settings });
   const machineId = helperComputerOf(card.props);
   if (machineId === null) return [box];
   const needs = !picked.skip && (await environmentNeedsSecrets(store, picked.environment, { list: listVault }));
-  const asked = picked.skip ? {} : await loginsAsked(card, { store, session, env, needs, readNote, listVault });
+  const asked = picked.skip ? {} : await loginsAsked(card, { store, session, env, needs, readNote, listVault, callWorkspace });
   const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId, ...asked });
   if (answer?.ok !== true) throw new Error("computers unread");
   // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, so a

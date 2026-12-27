@@ -72,6 +72,9 @@ the owner's own do: its own environment, its own logins, no share of the owner's
   person approved in the app. The server's owner can't approve for them.
 - **A bot comes there by name.** "Any" still means its person's own computers, so its card names the server. Naming it changes
   the card, so its person approves it for that server, and is told what whoever runs it could do.
+- **It counts as theirs once named** (2026-12-26): their bot's own turns run there as well as its helpers, `only_my_computers`
+  allows it, and a bot held to it waits for it as for a computer of theirs. Until then only helpers could, so a colleague's
+  bot on Tex had no place to answer from. A laptop lent to every bot, and a server kept for its owner's own, still don't.
 - **Several environments at once,** because no two runs share a box. A computer without boxes still keeps to one.
 
 What it costs: whoever runs the server controls it. They could read what every bot there writes while it runs, and its
@@ -97,3 +100,16 @@ alone, and the runner. Only Linux can be a server.
 Reversing any of this fails a test in `src/boxes/tests.rs`, `src/boxes/room.rs`, `src/boxes/filter.rs` or
 `src/forwarder/tests/boxes.rs`. The last one starts real boxes and tries every wall from inside; it runs on Linux in the
 full checks.
+
+How often long work waits is in the log: `computer_full` for each start refused for room, with the long work and turns
+running then, and `freeMb` on every `tex_bot_runners` line. Context doesn't know the processor's load; a runner would
+have to send it.
+
+## One full plan never stops the server
+
+2026-12-26, 4:51 PM ET: one person's Claude plan reached 95%, the runner paused Claude until its reset three days later,
+and the server refused every bot, those on ChatGPT too. "Pause near my plan's limit" is for somebody's own computer, where
+the computer's login is that person's. A server has none: each run brings its environment's. So Context tells a server's
+runner not to pause and keeps no pause it names (`workspaceStore/machineRoom.js` `pausesWhole`); a login Claude refuses
+rests alone, and another saved for the same environment is tried (`http/claudeSignIn.js`). Reversing it fails
+`apps/mcp/test/machineSockets.test.mjs`.

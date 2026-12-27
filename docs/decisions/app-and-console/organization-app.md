@@ -87,3 +87,23 @@ writes), `orgAppPublish.test.ts` (the same writes run over notes in
 memory, with other people's changes and lost answers), `orgAppChartPlan.test.ts` (nothing overlaps, nobody is missing), `orgAppPanel.test.ts`, `orgAppSide.test.ts`,
 `orgAppOfficePlan.test.ts`, `orgAppOfficeView.test.ts`, `orgAppAreasRoot.test.ts` (Areas inside another folder),
 `keptMetricReadings.test.ts`, and `apps/mcp/test/orgLive.test.mjs`.
+
+## Projects on the chart (2026-12-26)
+
+Seyi, 2026-12-26: "can you add projects to the org chart as well?", then a yes to a drawing with two boxes on the left,
+Projects and Project names, both off at first.
+
+- **A project is its assignee's.** One being worked on with no `assignee:` is its first builder's, then its owner's, the
+  same ladder a bot's check-in uses (`ownedProjects.js`), so the chart and the check-in agree. The chart keeps no count
+  of its own. Finished, parked, paused and backlog projects are nobody's work now, so they are left out.
+- **One line a card, or up to five names.** The line says how many and how many are started. With names on, a card lists
+  the five most urgent and "3 more"; the panel lists all of them with their state, in the Projects page's own words. A
+  holder of several positions has one pile, so it is on the first of them and the others say which.
+- **With Projects on, everybody is drawn.** Somebody with projects and no area would otherwise be folded into "4 others".
+- **One read.** The project index answers every project at once (`loadProjects`), as the app opens and at most once a
+  minute after a change. No project's own note is opened.
+- **News still moves nothing.** The line is there before the count comes. While names are shown, projects that would
+  make a card taller or shorter wait until the reader changes what is shown (`sameProjectLines`).
+- **An index that could not be read says so**, and the panel offers Try again. It never reads as "No projects".
+
+`orgAppProjects.test.ts` holds whose is whose, and `orgAppChartView.test.ts` that nothing moves.

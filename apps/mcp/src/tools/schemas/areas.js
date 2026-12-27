@@ -81,7 +81,7 @@ export function areaToolDefinitions() {
               },
               environment: {
                 type: ["string", "null"],
-                description: "On the Cloudflare runner, which of your environments its runs get (bots/<you>/environments/<name>.md); null for none. Only the bot's own person sets it.",
+                description: "On the Cloudflare runner, which environment its runs get: the name of one of yours (bots/<you>/environments/<name>.md), or <owner>/<name> for a colleague's in this workspace, whose saved logins it then uses; null for none. Only the bot's own person sets it.",
               },
             },
             required: ["name"],

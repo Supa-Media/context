@@ -34,6 +34,7 @@ import { listMeta } from "../vault/entries.js";
 import { runnerCard } from "./cards.js";
 import { boxOf, some } from "./boxEnvironment.js";
 import { loginsFor, readForLogins } from "./computerLogins.js";
+import { keyOf } from "./workspaceEnvironments.js";
 import { gitIdentityOf } from "./github.js";
 import { openForBot, saveTranscript } from "./gate.js";
 import { heldForTex } from "./onTex.js";
@@ -164,6 +165,7 @@ const defaults = (env, deps) => ({
   callTool: deps.callTool ?? callToolForSession,
   readNote: deps.readNote ?? readNoteForGateway,
   listVault: deps.listVault ?? listMeta,
+  callWorkspace: deps.callWorkspace,
   now: deps.now ?? Date.now,
 });
 
@@ -241,7 +243,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   };
   if (ownerId === "") return refuse("noSession");
   // Everything below is read from the words the person approves, and from nothing else: never a run with less fencing than they wrote.
-  const read = await readForLogins(card, { store, session, env, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
+  const read = await readForLogins(card, { store, session, env, readNote: d.readNote, callWorkspace: d.callWorkspace }).catch(() => ({ skip: "unread" }));
   if (read.skip) return refuse("environment");
   const { version, wide, environment } = read;
   card = { ...card, props: read.props };
@@ -266,7 +268,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     return refuse("vaultUnread");
   }
   const bot = { ownerId, name: ask.bot };
-  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, version, wide, environment: environment?.name ?? null, logins: logins !== null };
+  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, version, wide, environment: keyOf(environment), logins: logins !== null };
   // On a computer kept for this person's bots a run may last as long as in the cloud, so its grant does too. Minted only
   // once that computer is the one that would take it.
   let run = opened;
@@ -309,7 +311,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
           doneWhen: "The mail and asks waiting for you in Context are answered or handed on, and MEMORY.md says what you learned.",
           grant: { token: grant.accessToken, expiresAt: grantEnds, mcpUrl: mcpUrlOf(env) },
           deadline,
-          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { owner, grantHash: mine.grants[0], repos: environment?.repos ?? [] } } } : {}),
+          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { owner, grantHash: mine.grants[0], repos: environment?.repos ?? [], ...(environment?.payer ? { payer: environment.payer } : {}) } } } : {}),
           ...(box !== null ? { box: { environment: box.environment, systemPrompt: computerSystemPrompt({ ...who, box: box.words }) } } : {}),
           settings: { systemPrompt: computerSystemPrompt({ ...who, own: needs || kept ? { repos: environment?.repos ?? [], secrets, logins, author } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
         },

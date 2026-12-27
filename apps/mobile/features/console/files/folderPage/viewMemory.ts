@@ -15,9 +15,11 @@ import type { FolderPageView } from "./model";
 import type { ProjectFilter, ProjectGroupBy } from "./projects/projectFilters";
 
 const PREFIX = "context.folderView";
-const VIEWS: readonly FolderPageView[] = ["list", "board", "chart", "lanes"];
+const VIEWS: readonly FolderPageView[] = ["list", "board", "chart", "lanes", "areas"];
 const LOOK_PREFIX = "context.projectsLook";
+const FOCUS_PREFIX = "context.projectsFocus";
 const looks = new Map<string, ProjectsLook>();
+const focuses = new Map<string, readonly string[]>();
 const GROUPS: readonly ProjectGroupBy[] = ["priority", "status", "owner", "area"];
 
 /** How the Projects List is grouped and filtered, remembered per viewer, per workspace, per folder. */
@@ -81,9 +83,7 @@ export function rememberedProjectsLook(workspaceId: string, folder: string): Pro
     if (typeof stored !== "string") return DEFAULT_PROJECTS_LOOK;
     const parsed = JSON.parse(stored) as { by?: unknown; filter?: Partial<Record<keyof ProjectFilter, unknown>> };
     const by = GROUPS.find((each) => each === parsed.by) ?? DEFAULT_PROJECTS_LOOK.by;
-    const filter = { owner: words(parsed.filter?.owner), status: words(parsed.filter?.status), area: words(parsed.filter?.area) };
-    const lead = parsed.filter?.lead;
-    return { by, filter: typeof lead === "string" && lead !== "" ? { ...filter, lead } : filter };
+    return { by, filter: { owner: words(parsed.filter?.owner), status: words(parsed.filter?.status), area: words(parsed.filter?.area) } };
   } catch {
     return DEFAULT_PROJECTS_LOOK;
   }
@@ -99,8 +99,35 @@ export function rememberProjectsLook(workspaceId: string, folder: string, look: 
   }
 }
 
+function focusKey(workspaceId: string, folder: string): string {
+  return `${FOCUS_PREFIX}\u001f${workspaceId}\u001f${folder}`;
+}
+
+/** The lead or area the Projects page was last left on (`FocusPlace.id`s, outermost first); none for the page of all of them. */
+export function rememberedFocus(workspaceId: string, folder: string): readonly string[] {
+  const key = focusKey(workspaceId, folder);
+  const held = focuses.get(key);
+  if (held !== undefined) return held;
+  try {
+    return words(JSON.parse(storage()?.getItem(key) ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
+export function rememberFocus(workspaceId: string, folder: string, at: readonly string[]): void {
+  const key = focusKey(workspaceId, folder);
+  focuses.set(key, at);
+  try {
+    storage()?.setItem(key, JSON.stringify(at));
+  } catch {
+    // Remembered for this session only.
+  }
+}
+
 /** For tests: forget everything held in memory. */
 export function forgetViews(): void {
+  focuses.clear();
   memory.clear();
   looks.clear();
 }

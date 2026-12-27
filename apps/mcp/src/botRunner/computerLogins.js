@@ -4,8 +4,8 @@
  * - `readForLogins` reads the card and its environment once and answers from those very words: the settings, the
  *   environment, and `version`, the hash the person approves. An edit between two reads can't slip past the approval, and
  *   a yes given before GitHub was offered there doesn't cover it.
- * - `loginsFor` names the websites whose login this person saved for the environment, from the vault's own list. One a
- *   colleague saved is never named, so nothing of theirs can be spent.
+ * - `loginsFor` names the websites whose login the environment's own person saved for it, from the vault's own list: the
+ *   bot's person, or the member whose environment the card names (`workspaceEnvironments.js`). Nobody else's is named.
  *
  * Which path of which website a login may be sent to is `allowedAddress`, asked again on every request (`http/loginOut.js`).
  */
@@ -21,6 +21,7 @@ import { GITHUB_HOSTS, githubFor, githubRequest } from "../http/githubOut.js";
 import { contextHostOf } from "./environment.js";
 import { environmentSignInsOn } from "./environmentSignIns.js";
 import { readNoteText } from "./texBotCard.js";
+import { withPayer } from "./workspaceEnvironments.js";
 
 const { cardEnvironment, environmentPathOf, hostOf, parseEnvironment } = botEnvironment;
 
@@ -32,7 +33,7 @@ const GITHUBS = ["github.com", "githubusercontent.com"];
 const under = (host, parent) => host === parent || host.endsWith(`.${parent}`);
 
 /** `{version, parts, props, environment}` from one read of each note, or `{skip}` when either isn't there or can't be read. */
-export async function readForLogins(card, { store, session, env, readNote }) {
+export async function readForLogins(card, { store, session, env, readNote, callWorkspace }) {
   const note = await readNoteText(store, session, card.path, readNote).catch(() => null);
   if (note === null) return { skip: "no card" };
   const props = { ...noteProperties(note.text) };
@@ -49,7 +50,9 @@ export async function readForLogins(card, { store, session, env, readNote }) {
     place = path;
     const parsed = parseEnvironment(words, name);
     if (parsed.error) return { skip: "bad environment" };
-    ({ environment } = parsed);
+    environment = await withPayer(parsed.environment, card.path, name, { env, store, callWorkspace }).catch(() => undefined);
+    if (environment === undefined) return { skip: "unread" };
+    if (environment === null) return { skip: "no environment" };
   }
   const github = await githubFor(env, store.actor?.workspaceId, environment?.repos);
   // `parts` only say which of the two changed since a yes; picking another environment is a change of the card.
@@ -67,9 +70,9 @@ function hostAllowed(host, env) {
   return host !== own && !under(host, "context.lc") && !under(host, CHATGPT_HOST) && !GITHUBS.some((each) => under(host, each));
 }
 
-/** `{hosts, claude?, codex?}` for this person's `environment`, as an assignment says it, or null when there is none. */
+/** `{hosts, claude?, codex?}` for `environment`, from what its own person saved, as an assignment says it, or null when there is none. */
 export async function loginsFor(store, environment, env, { list = listMeta } = {}) {
-  const user = store?.actor?.userId;
+  const user = environment?.payer ?? store?.actor?.userId;
   if (environment === null || typeof user !== "string" || user === "") return null;
   const mine = (await list(store, store.encryptionKey, store.actor.workspaceId)).map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
   const saved = mine.flatMap(({ runnerNetwork: each }) => (each?.environment === environment.name && hostAllowed(each.host, env) ? [each] : []));

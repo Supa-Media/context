@@ -44,6 +44,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A move between the owner's own buckets is a third direction, and never touches the old one
 - [The tree is parent pointers, and note files need not work outside Context](./storage-and-credentials/paths-on-read.md) (2026-10-25)
 - [Editing history is filed by note id](./storage-and-credentials/paths-on-read.md#editing-history-is-filed-by-note-id) (2026-10-25)
+- [Links follow a note that moves, by a log of moves](./storage-and-credentials/moved-note-links.md) (2026-12-24)
 - [Pictures and files stay in each workspace's own bucket, and pictures are kept compressed](./storage-and-credentials/files-bucket.md) (2026-11-01)
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
@@ -491,6 +492,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
 - [On a server, every run is in a box of its own](./app-and-console/server-boxes.md) (2026-12-25)
 - [An environment's logins on its person's own computer](./app-and-console/computer-logins.md) (2026-12-25)
+- [An environment is the workspace's to use, logins included](./app-and-console/workspace-environments.md) (2026-12-26)
 - [A run uses a login its computer never holds](./app-and-console/login-forwarder.md) (2026-12-25)
 - [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
 - [Runners say what they can do, and threads go where they fit](./app-and-console/runners.md) (2026-12-24)

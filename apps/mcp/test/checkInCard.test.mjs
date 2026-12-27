@@ -51,16 +51,6 @@ test("the rightful bot checks in with the answer it had", { skip }, async () => 
   await admits("a new name it is bound as", { cards: { [HOME]: card("Forge", { mail_name: "forge-ada" }) }, bound: [["forge-ada", "Forge"]] }, "forge-ada");
   await admits("in an older folder", { cards: { "bots/forge/about.md": card("Forge") } });
   await admits("a person's card beside it", { cards: { ...good.cards, "areas/people/forge.md": "---\nkind: person\n---\n# Forge\n" } });
-  const strip = (text) => text.replace(/cursor: "\d+"/, "cursor");
-  for (const way of ["check"]) {
-    const told = [];
-    for (const off of [true, false]) {
-      const w = await world(good);
-      await w.checkIn(way, { off });
-      told.push(strip((await w.checkIn(way, { off })).text));
-    }
-    assert.equal(told[1], told[0], way);
-  }
 });
 
 test("a read that fails once is tried again, and the bot checks in once", { skip }, async () => {
@@ -69,17 +59,6 @@ test("a read that fails once is tried again, and the bot checks in once", { skip
     const w = await world({ cards: { [HOME]: card("Forge") } });
     w.faulty([fault]);
     assert.equal((await w.checkIn("check")).ops.filter((op) => op === "ws.bots.check").length, 1);
-  }
-});
-
-test("with the flag off the earlier lookup answers", { skip }, async () => {
-  for (const way of ["check"]) {
-    for (const [text, says] of [[card("Forge"), IN], [card("Forge", RUNNER), EXCLUSIVE], [card("Forge", { mail_name: "forge-ada" }), STALE]]) {
-      const w = await world({ cards: { [HOME]: text } });
-      const answer = await w.checkIn(way, { off: true });
-      assert.match(answer.text, says);
-      assert.deepEqual(w.checks(), says === IN ? ["forge"] : []);
-    }
   }
 });
 

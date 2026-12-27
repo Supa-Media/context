@@ -295,6 +295,14 @@ export function workspaceClient(env, workspaceId, slug = null) {
       readMany: async (fields) => await ask("ws.collab.readMany", fields),
       create: async (fields) => await ask("ws.create", fields),
     },
+    // A moved note's links, followed by the control plane's repair (`workspaceStore/moveLogCalls.js`).
+    links: {
+      waiting: async (fields = {}) => await ask("ws.links.waiting", fields),
+      live: async (fields) => await ask("ws.links.live", fields),
+      settle: async (fields) => await ask("ws.links.settle", fields),
+      save: async (fields) => await ask("ws.links.save", fields),
+      expire: async () => await ask("ws.links.expire"),
+    },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
     botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
     // The live office (`workspaceStore/orgLive.js`): positions, obligations, bot status and recent mail, at a reader's

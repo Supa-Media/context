@@ -8,9 +8,17 @@ orient met its target without it, so the flag and its code were removed rather t
 `projects/flags-due-dec-31`). A check-in takes its three trips. Pull requests #1610 and #1622 hold the removed design,
 including how a lost answer was asked for again.
 
+## The two binding flags were removed (2026-12-26)
+
+`mcp.orient-bound-held` kept a bot's binding for a minute between check-ins and `mcp.orient-parallel-binding` read its
+card beside it. Neither showed a gain in production, so both went with their code (SUPA-322, SUPA-483, from pull request
+#1788). A check-in reads its binding afresh each time, so a removed one stops at the next; fetch still keeps its own.
+
 ## The bot's card settles a check-in
 
-Built 2026-12-24 (SUPA-365), behind the flag `mcp.orient-card-answer`, on for everyone and kept only to turn it off.
+Built 2026-12-24 (SUPA-365). It shipped behind `mcp.orient-card-answer`; that switch and the lookup it went back to
+were removed (SUPA-483), so the way back is a revert. `orient` over MCP is handed no flags (SUPA-468), so until the
+switch was removed, MCP connections were still answered by the older lookup.
 
 Which bot a check-in is for is one ask of the workspace object (`botCard`, `workspaceStore/botCardFacts.js`), because the
 object holds every card. A check-in and `orient { for }` use its answer, and it makes no more calls.
