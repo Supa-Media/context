@@ -193,34 +193,6 @@ export async function callTool(name, args, store, scope, options = {}) {
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
     // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
-    if (name === "orient" && flagOn(options.session, "mcp.orient-parallel-binding")) {
-      oriented = Object.create(oriented);
-      oriented.orientParallelBinding = true;
-    }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-bound-held")) {
-      oriented = Object.create(oriented);
-      oriented.orientHeldBinding = true;
-    }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-one-trip-check")) {
-      oriented = Object.create(oriented);
-      oriented.orientOneTripCheck = true;
-    }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-check-once")) {
-      oriented = Object.create(oriented);
-      oriented.orientCheckOnce = true;
-    }
-    // On for everyone; only its rollback is marked, so a store nobody marked is judged the new way (`orient/boundAs.js`).
-    if (name === "orient" && !flagOn(options.session, "mcp.orient-card-answer")) {
-      oriented = Object.create(oriented);
-      oriented.orientCardAnswerOff = true;
-    }
-    // On for everyone too: off, a check-in marks a handover notice told as it reads it, shown or not (SUPA-380).
-    // `noticeFlags` is the caller's session (`session.js`). `orient` is handed no `options.session` from there, so
-    // the other flags read here are off over MCP; passing this one alone leaves them as they are.
-    if (name === "orient" && !flagOn(options.noticeFlags ?? options.session, "mcp.handover-told-after")) {
-      oriented = Object.create(oriented);
-      oriented.orientToldOnRead = true;
-    }
     const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
@@ -305,7 +277,7 @@ async function runTool(name, args, store, scope, options = {}) {
       }
       return store.suggestDestination(args);
     case "list_meetings":
-      return toolListMeetings(store, scope, rules, overrides, args.limit);
+      return toolListMeetings(store, scope, rules, overrides, args);
     case "read_calendar":
       return toolReadCalendar(store, scope, rules, overrides, args);
     case "read_meeting":

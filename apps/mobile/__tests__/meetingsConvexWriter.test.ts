@@ -632,7 +632,7 @@ describe("the drain drives it end to end", () => {
 
 describe("Copy note and the file in the bucket", () => {
   /**
-   * `MeetingNoteScreen`'s Copy is the only way a meeting gets off this device
+   * `MeetingPage`'s Copy is the only way a meeting gets off this device
    * when nothing filed it, and the claim made for it is that "what they paste
    * into their vault is the note they would have had". That is worth pinning
    * rather than asserting, because it was two different notes.
@@ -650,7 +650,7 @@ describe("Copy note and the file in the bucket", () => {
     const finished = session();
     const ack = await gateway.finalize(null, finished);
 
-    // What `MeetingNoteScreen` copies: the record's own session, which is what
+    // What `MeetingPage` copies: the record's own session, which is what
     // the `written` fold leaves behind. Rendered at the same instant so the one
     // field that is genuinely a render timestamp is held still.
     const onScreen = renderMeetingNote(

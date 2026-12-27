@@ -1,9 +1,10 @@
 /**
  * The list on the left: how much each card shows, whose team is drawn, and what needs a look; or, once searched, whatever
- * has that name. On a phone it is the first screen, and what is picked in it opens the chart or the office.
+ * has that name. On a phone it is a page over the chart, opened by the team's name, and a team picked in it goes back.
  */
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View, type TextInput } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../../design/components/Button";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Icon } from "../../design/components/Icon";
@@ -12,15 +13,26 @@ import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { fonts, layout, leading, pointerType, space, touchType, tracking } from "../../design/tokens";
 import { useEscape } from "../agentMail/data/useEscape";
-import { Still, useStillOrg } from "./chart/still";
+import { PhoneBack } from "./phone/PhoneBack";
+import { Still, useOpenNow, useStillOrg } from "./chart/still";
 import { ShowOnChart } from "./side/ShowOnChart";
-import { NeedsALook, OpenWhole, SearchResults, Teams } from "./side/SideSections";
+import { NeedsALook, SearchResults, Teams } from "./side/SideSections";
 
 /** In a window this wide or less the list gives some of its width to the chart. */
 const NARROW = 1160;
 
 /** Drawn again when what it lists changes, not with every key pressed or paper moved. */
 export const OrgSide = () => <Still>{LIST}</Still>;
+
+/**
+ * Escape leaves the search, and on a phone then the list, but never from under the page that covers them. By itself, so
+ * opening a page does not draw the list again.
+ */
+function EscapeList({ phone, onClose }: { phone: boolean; onClose: (() => void) | null }) {
+  const covered = useOpenNow() !== null && phone;
+  useEscape(() => (covered || onClose === null ? false : (onClose(), true)));
+  return null;
+}
 
 function List() {
   const ui = useStillOrg();
@@ -29,15 +41,17 @@ function List() {
   const field = useRef<TextInput>(null);
   const opener = useRef<View>(null);
   const phone = ui.compact;
+  const { bottom } = useSafeAreaInsets();
   const narrow = useWindowDimensions().width <= NARROW;
   const close = () => {
     setQuery(null);
     // The button is drawn again in the field's place: the keyboard goes to it once it is there.
     setTimeout(() => (opener.current as { focus?: () => void } | null)?.focus?.(), 0);
   };
-  useEscape(() => (query === null ? false : (close(), true)));
   return (
     <View style={phone ? styles.page : [styles.side, narrow && styles.slim]} role="complementary" aria-label="Organization" testID="org-side">
+      <EscapeList phone={phone} onClose={query !== null ? close : phone ? () => ui.setListing(false) : null} />
+      {phone ? <PhoneBack onPress={() => ui.setListing(false)} /> : null}
       <View style={[styles.head, phone && styles.headTouch]}>
         {query === null ? (
           <>
@@ -69,12 +83,11 @@ function List() {
           </>
         )}
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.body, phone && { paddingBottom: space.x6 + bottom }]} keyboardShouldPersistTaps="handled">
         {query !== null ? (
           <SearchResults query={query} />
         ) : (
           <>
-            {phone ? <OpenWhole /> : null}
             {ui.view === "office" ? null : <ShowOnChart />}
             <Teams />
             <NeedsALook />
@@ -104,7 +117,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     slim: { width: 220 },
     side: { width: 264, alignSelf: "stretch", borderRightWidth: 1, borderRightColor: colors.line, backgroundColor: colors.chromeSurface },
-    page: { flex: 1, backgroundColor: colors.noteSheet },
+    page: { flex: 1, backgroundColor: colors.ground },
     head: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 56, paddingLeft: space.x4, paddingRight: space.x2 },
     headTouch: { minHeight: layout.minTouchTarget + space.x4 },
     title: { flex: 1, minWidth: 0, fontFamily: fonts.reading, fontSize: pointerType.h3, lineHeight: leading(pointerType.h3, 1.3), fontWeight: "600", letterSpacing: tracking(pointerType.h3, -0.01), color: colors.text },

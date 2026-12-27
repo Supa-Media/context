@@ -44,6 +44,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A move between the owner's own buckets is a third direction, and never touches the old one
 - [The tree is parent pointers, and note files need not work outside Context](./storage-and-credentials/paths-on-read.md) (2026-10-25)
 - [Editing history is filed by note id](./storage-and-credentials/paths-on-read.md#editing-history-is-filed-by-note-id) (2026-10-25)
+- [Links follow a note that moves, by a log of moves](./storage-and-credentials/moved-note-links.md) (2026-12-24)
 - [Pictures and files stay in each workspace's own bucket, and pictures are kept compressed](./storage-and-credentials/files-bucket.md) (2026-11-01)
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
@@ -190,6 +191,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Blocking is per recipient, and a report is never an oracle](./privacy-and-sharing/reporting-and-blocking.md) (2026-10-15)
 - [The share dialog writes a list and its base together, and a domain is never a grantee](./privacy-and-sharing/share-dialog-lists.md) (2026-10-17)
 - [Copy link waits for a public link that is still being made](./privacy-and-sharing/share-dialog-lists.md) (2026-12-26)
+- [A public link opens one note](./privacy-and-sharing/share-dialog-lists.md) (2026-12-26)
 - [A note shared by name through its access list is reported and blocked the same way](./privacy-and-sharing/reporting-and-blocking.md) (2026-10-17)
 - [Sharing runs when the person's own words ask for it, read by a judge](./privacy-and-sharing/agent-egress.md) (2026-10-18)
 - [A job on a person's own computer shares nothing and starts no routine](./privacy-and-sharing/agent-egress.md) (2026-12-25)
@@ -257,7 +259,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every change ends with its outcome, as data](./gateway-protocol/change-outcomes.md)
 - [Orient again with `since`, and only what changed comes back](./gateway-protocol/orient-since.md)
 - [Each workspace draws orient's map in its own object](./gateway-protocol/orient-map-in-object.md)
-- [A bot's check-in is one trip to its workspace object](./gateway-protocol/check-in-one-trip.md)
+- [A bot's check-in and its card](./gateway-protocol/check-in-one-trip.md)
 - [A note is read inside its workspace object in one call](./gateway-protocol/note-read-in-object.md)
 - [The gateway runs beside its workspace objects](./gateway-protocol/gateway-placement.md)
 - [An edit's row lookup carries the note's Markdown](./gateway-protocol/edit-lookup-body.md)
@@ -268,7 +270,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [What an AI client reads is kept, in the customer's bucket](./gateway-protocol/stored-reads.md)
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
-- [A bot's check-in looks each thing up once](./gateway-protocol/check-in-reads-once.md)
+- [What a bot's check-in costs](./gateway-protocol/check-in-reads-once.md)
 - [A handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
 
 ## [Markdown forms](./forms.md)
@@ -370,6 +372,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [People in a group, started from Agent Mail](./note-mail-groups.md#people-in-a-group-started-from-agent-mail-seyi-2026-12-24) (2026-12-24)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
+- [Agent Mail is four messages: Ask, Answer, Accept, Update](./note-mail-four-messages.md) (2026-12-27)
 - [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
 - [A bot answers another bot in 30 minutes](./ask-rules.md#a-bot-answers-another-bot-in-30-minutes-seyi-2026-12-24) (2026-12-24)
@@ -491,6 +494,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
 - [On a server, every run is in a box of its own](./app-and-console/server-boxes.md) (2026-12-25)
 - [An environment's logins on its person's own computer](./app-and-console/computer-logins.md) (2026-12-25)
+- [An environment is the workspace's to use, logins included](./app-and-console/workspace-environments.md) (2026-12-26)
 - [A run uses a login its computer never holds](./app-and-console/login-forwarder.md) (2026-12-25)
 - [A chat turn or a helper on a person's own computer](./app-and-console/node-runs.md) (2026-12-24)
 - [Runners say what they can do, and threads go where they fit](./app-and-console/runners.md) (2026-12-24)
@@ -512,6 +516,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
 - [A bot has one panel, wherever it opens](./app-and-console/one-bot-panel.md) (2026-12-24)
 - [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
+- [Everyone in a workspace sees how every bot is doing](./app-and-console/bots-are-open.md) (2026-12-27)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
@@ -658,6 +663,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - No UI ships without a design audit first
 - Every unasked message goes through one path, one at a time, answered per account
 - [The phone as four tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
+- [Home, Mail, Work and Profile](./app-and-console/phone-shell.md#home-mail-work-and-profile-2026-12-27) (2026-12-27)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)
@@ -720,6 +726,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer
+- A meeting is the note page with a little added ([meeting-page](./meetings/meeting-page.md))
 - Join and take notes is one press, never none ([joining-from-the-calendar](./meetings/joining-from-the-calendar.md))
 - No audio goes to cloud transcription without the account's current yes ([transcription-consent](./meetings/transcription-consent.md))
 
@@ -897,9 +904,12 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Mac jobs are decided on Linux](./testing/ci-pipelines.md)
 - [The fast checks run locally before a push](./testing/ci-pipelines.md)
 - [Required checks run on the merge queue's trial commit](./testing/ci-pipelines.md)
+- [The server runs a one-minute check](./testing/ci-pipelines.md)
+- [Test files share what they load](./testing/ci-pipelines.md)
 - [A pull request runs the Convex tests its change reaches](./testing/convex-test-impact.md)
 - [The report-only policy is enforced against the browser specs before production](./testing/csp-candidate.md)
 - [Per-branch preview environments (2026-11-19)](./testing/preview-environments.md)
+- [A red main mails the bots that must act](./testing/red-main-mail.md)
 
 ## [Vocabulary and the workspace model](./vocabulary-and-workspaces.md)
 
@@ -919,6 +929,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
 - Auto-merge turns itself on when a pull request is ready
+- Builders review their own code
 - The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 - Stack pull requests that build on each other

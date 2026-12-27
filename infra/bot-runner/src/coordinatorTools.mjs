@@ -11,18 +11,18 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { canAdd } from "./coordinatorLedger.mjs";
 import { projectOf } from "./keepBusy.mjs";
-import { MAX_ROWS, mayJoin } from "./threadMore.mjs";
+import { MAX_ROWS, isLoose, mayJoin } from "./threadMore.mjs";
 import { closedFor, currentOf, findRecords, readRecords, recordsOn } from "./threadRecords.mjs";
 import { WAITS_ON, WHICH, overAlready } from "./blockers.mjs";
 
 const text = (description) => ({ type: "string", description });
 const THREAD = text("The thread's id, such as t-3.");
 const SIZE = { type: "string", enum: ["small", "medium", "large"], description: "small, medium or large: how capable a model the work needs." };
-const APART = { type: "string", enum: ["independent_review", "different_code", "cannot_wait"], description: "Only to give rows of a project another thread is on, or some of a project's rows, a thread of their own, and why: independent_review (the thread that did the work can't also judge it), different_code (it changes none of the same files), cannot_wait (it is due before that thread could be through)." };
+const APART = { type: "string", enum: ["independent_review", "different_code", "cannot_wait"], description: "Only to give rows a thread of their own, apart from the thread on their project or on other small asks, and why: independent_review (the thread that did the work can't also judge it), different_code (it changes none of the same files), cannot_wait (it is due before that thread could be through)." };
 const tool = (name, description, properties, required) => ({ name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } });
 
 export const TOOLS = [
-  tool("start_thread", "Start a thread on a batch of related work. Pass the keys of all the work rows it covers, copied exactly; leave keys out for a task that has no row. Rows of a project that a thread is already on go to that thread instead, and a project's other open rows come along.",
+  tool("start_thread", "Start a thread on a batch of related work. Pass the keys of all the work rows it covers, copied exactly; leave keys out for a task that has no row. Rows of a project that a thread is already on go to that thread instead, small asks about no project share one, and a project's other open rows come along.",
     { name: text("What a person would call the task, a few words."), description: text("One sentence saying what it is about, for finding this thread again later."), brief: text("What done looks like, what is known, limits, and where to reply."), size: SIZE, keys: { type: "array", items: { type: "string" }, description: "Work row keys." }, apart: APART }, ["name", "description", "brief", "size"]),
   tool("add_to_thread", "Give a running thread more to do, with the work rows it covers. It does this in the same conversation once it is through with what it is on, so it is never stopped for it.",
     { thread: THREAD, message: text("What to do, and where to reply."), keys: { type: "array", items: { type: "string" }, description: "Work row keys, copied exactly." } }, ["thread", "message"]),
@@ -90,12 +90,32 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
     }
     const own = keys.filter((key) => !given.has(key));
     if (!own.length) return { ok: true, text: said.join(" ") };
+    // Small asks started one by one share a thread too: told to bundle them, bots still gave 3 in 5 helpers a single ask.
+    const small = !given.size && args.size === "small" && own.every((key) => rows.has(key) && mayJoin(rows.get(key)) && isLoose(rows.get(key)));
+    const shared = small && now.threads.find((t) => !t.ended && t.takes >= own.length);
+    if (shared && (await work(["add", shared.id, `${args.name}: ${args.brief}`, ...own])).ok) {
+      return { ok: true, text: `Given to ${shared.id}, which is on other small asks and does ${own.length === 1 ? "this one" : "these"} next. To give it a thread of its own, say why in apart.` };
+    }
     const projects = new Set(own.map((key) => projectOf(rows.get(key)?.note)).filter(Boolean));
     const along = [...rows.values()].filter((row) => !own.includes(row.key) && row.disposition === "actionable" && mayJoin(row) && !row.onIt && !row.with && projects.has(projectOf(row.note)))
       .map((row) => row.key).slice(0, Math.max(0, MAX_ROWS - own.length));
     const started = await start(args.size, args.name, args.brief + (along.length ? "\n\nThe project's other open rows are yours too: do what each asks." : ""), [...own, ...along], { description: args.description });
     if (!started.ok) return said.length ? { ok: true, text: `${said.join(" ")} The others were not started: ${started.text}` } : started;
     return { ok: true, text: [started.text, ...(along.length ? [`It also took the project's other ${along.length === 1 ? "open row" : `${along.length} open rows`}.`] : []), ...said].join(" ") };
+  };
+  /**
+   * A row about to be blocked goes to the thread already on its project (SUPA-473, 2026-12-26: rows were recorded as
+   * blocked while the bot's own thread was doing what they waited for). Null when the block may stand: no thread is on
+   * it, the thread has just ended, or the row may not join one (`mayJoin`).
+   */
+  const joinInstead = async (now) => {
+    if (!canAdd(env)) return null;
+    const row = [...(now?.people ?? []), ...(now?.work ?? []), ...(now?.rest ?? [])].find((each) => each.key === args.key);
+    if (!row?.with || !mayJoin(row) || !now.threads.some((t) => t.id === row.with && !t.ended)) return null;
+    const waits = [args.waits_on, args.which].filter(Boolean).join(" ");
+    const given = await work(["add", row.with, `This row is about the project you are on. Your coordinator was about to record it as blocked${waits ? ` on ${waits}` : ""}: ${args.evidence}\nDo what it asks if your work settles it. If it still waits, say in your report on what.`, args.key]);
+    if (given.ok) return { ok: true, text: `Not blocked: ${row.with} is on that project, so it was given that row and does it next. You are woken when it ends.` };
+    return /as many rows as one takes/.test(given.error) ? fail(`${row.with} is on that project, and has all the rows it can take. Leave this row: it comes back to you when that thread ends.`) : null;
   };
   switch (name) {
     case "start_thread": {
@@ -181,12 +201,15 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
       return { ok: true, text: started.text + (closed ? `. It is a new thread with the old brief and result, not the old conversation, because ${closed}.` : `. It is ${record.id} reopened, with its whole conversation.`) };
     }
     case "settle_work": {
+      const now = await snapshot("--all");
+      const held = now?.threads.find((t) => t.keys.includes(args.key));
+      if (held && !held.ended) return fail(`${held.id} is still working on that. Stop it first.`);
       if (args.outcome === "blocked") {
+        const joined = held ? null : await joinInstead(now);
+        if (joined) return joined;
         const over = await overAlready(args.waits_on, args.which, gh);
         if (over) return fail(over);
       }
-      const held = (await snapshot("--all"))?.threads.find((t) => t.keys.includes(args.key));
-      if (held && !held.ended) return fail(`${held.id} is still working on that. Stop it first.`);
       // An ended thread lets the row go first, so a failed or stopped thread's work can be settled too.
       if (held) await work(["retry", args.key, "Let go: " + args.evidence]);
       const claimed = await work(["claim", args.key]);

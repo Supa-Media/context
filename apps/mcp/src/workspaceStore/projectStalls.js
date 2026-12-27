@@ -23,10 +23,9 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
-import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects } from "./ownedProjects.js";
+import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "./ownedProjects.js";
 import { roomNow } from "./projectRoom.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
-import { isReadingOnce } from "./readOnce.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
@@ -200,17 +199,18 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
    * the stall alerts and the limits on one nobody moves:
    * `{projects, propsAt, nextOf, updatedAt}`, or null when the table can't answer for certain and the notes are read
    * instead. A row's front matter is as written, so what reads a note's reads it the same. A sub-project is not listed,
-   * as it never was, and a step of a sheet the reader may not see is not in its row.
+   * as it never was, and a step of a sheet the reader may not see is not in its row. With `mine`, a row it turns down is
+   * not read (`projectRows.js`).
    */
-  function fromTable(root, sees) {
+  function fromTable(root, sees, isListed = isOwnedProjectAbout, mine = null) {
     let found;
     try {
-      found = facts.projectRows?.({ open: true }, sees) ?? null;
+      found = facts.projectRows?.({ open: true, page: (path) => isListed(path, root), mine }, sees) ?? null;
     } catch {
       return null;
     }
     if (found === null) return null;
-    const byPath = new Map(found.filter((row) => isOwnedProjectAbout(row.path, root)).slice(0, MAX_PROJECTS).map((row) => [row.path, row]));
+    const byPath = new Map(found.filter((row) => isListed(row.path, root)).slice(0, MAX_PROJECTS).map((row) => [row.path, row]));
     return {
       projects: [...byPath.values()].map((row) => ({ path: row.path, noteId: row.note })),
       propsAt: (path) => byPath.get(path) ?? null,
@@ -237,7 +237,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (Number.isFinite(time) && time > at && (next === null || time < next)) next = time;
     };
     // Which projects and their front matter come from the projects table; only one still going is opened, for its steps.
-    const table = fromTable(root, () => true);
+    const table = fromTable(root, () => true, isProjectAbout);
     const projects = (table?.projects ?? listedNow(root)).filter((row) => isProjectAbout(row.path, root));
     const readProps = table?.propsAt ?? propsAt;
     const lastUpdate = table?.updatedAt ?? updatedAt;
@@ -348,17 +348,32 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (root === null || typeof rows?.filesUnder !== "function") return [];
       const mail = mailJoinName(bot);
       if (mail === "") return [];
-      const table = fromTable(root, sees);
-      const listed = table === null ? listedNow(root) : table.projects;
-      const together = table === null && isReadingOnce(sql) ? propsTogether(listed.map((row) => row.path).filter(sees)) : null;
-      const readProps = table?.propsAt ?? (together === null ? propsAt : (path) => together.get(path) ?? null);
       const raised = raisedNow();
-      /** How much room each bot has, or each of `only`. */
+      const who = {
+        // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
+        isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
+        raisedFor: (noteId, name) => raised(noteId, botMail(name) ?? mailJoinName(name)),
+        isKnown: (name) => botMail(name) !== null,
+        ladder: ladderAt(at),
+      };
+      // Only this bot's own rows are read whole: it owns, builds or holds a few of them, and every bot checks in.
+      // The first look at a row says enough for whose it is, and for how much room each bot has.
+      const looked = new Map();
+      const table = fromTable(root, sees, isOwnedProjectAbout, (row) => {
+        if (!sees(row.path)) return false;
+        looked.set(row.path, row);
+        return partIn(row, { path: row.path, noteId: row.note }, mail, who) !== null;
+      });
+      const listed = table === null ? listedNow(root) : table.projects;
+      const readProps = table?.propsAt ?? propsAt;
+      /** How much room each bot has, or each of `only`: every project counts, not only this bot's. */
       const roomFor = (only = null) => {
-        const paths = listed.map((row) => row.path).filter(sees);
-        const props = table === null ? together ?? propsTogether(paths) : null;
+        const paths = table === null ? listed.map((row) => row.path).filter(sees) : [];
+        const together = table === null ? propsTogether(paths) : null;
+        for (const { path } of table === null ? [] : listed) looked.set(path, readProps(path));
+        const projects = table !== null ? [...looked.values()] : paths.map((path) => (together === null ? readProps(path) : together.get(path) ?? null));
         const directory = bots();
-        return roomNow({ projects: paths.map((path) => (props === null ? readProps(path) : props.get(path) ?? null)), seats: (chainAt(at).seats ??= seats()), mailOf: botMail, cardOf: (name) => directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null, only });
+        return roomNow({ projects, seats: (chainAt(at).seats ??= seats()), mailOf: botMail, cardOf: (name) => directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null, only });
       };
       const owned = ownedProjects(
         {
@@ -367,11 +382,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
           more: table === null ? readProps : propsAt,
           ...(table === null ? {} : { nextOf: table.nextOf }),
           textOf,
-          // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
-          isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
-          raisedFor: (noteId, name) => raised(noteId, botMail(name) ?? mailJoinName(name)),
-          isKnown: (name) => botMail(name) !== null,
-          ladder: ladderAt(at),
+          ...who,
           openStep,
           roomFor: () => roomFor(),
           updatedAt: table?.updatedAt ?? updatedAt,
@@ -381,7 +392,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
         sees,
         at,
       );
-      // Counts only: how many projects were listed, from where, and how many are this bot's, for the check-in's own health.
+      // Counts only: how many projects were read whole, from where, and how many are this bot's, for the check-in's own health.
       console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, from: table === null ? "notes" : "table", projects: listed.length, owned: owned.length }));
       // The projects table set beside the notes themselves, now and then (`projectRowsCheck.js`, SUPA-474).
       checkRows(() => listedNow(root), (most) => propsTogether(most.map((row) => row.path)), at);

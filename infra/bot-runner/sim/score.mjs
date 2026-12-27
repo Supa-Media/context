@@ -133,10 +133,10 @@ export function scoreOf(world) {
   };
 }
 
-/** How the related asks were shared out over helpers, one conversation each, however often it went on (`--related`). */
+/** How the related and loose asks were shared out over helpers, one conversation each, however often it went on (`--related`). */
 function batchesOf(world, threads) {
   const helpers = [...world.conversations.values()].filter(({ asks }) => asks.size > 0);
-  const related = threads.filter((thread) => thread.related);
+  const related = threads.filter((thread) => thread.related || thread.loose);
   return {
     helpers: helpers.length, asks: helpers.reduce((sum, { asks }) => sum + asks.size, 0), one: helpers.filter(({ asks }) => asks.size === 1).length,
     minutes: helpers.map((each) => Math.round(each.minutes)), together: world.samples.reduce((sum, sample) => sum + sample.together, 0),

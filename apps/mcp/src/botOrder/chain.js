@@ -14,6 +14,7 @@ import { credentialFacts } from "../botRunner/credential.js";
 import { environmentSignInFacts, ownSignInPresent } from "../botRunner/environmentSignIns.js";
 import { harnessOf } from "../botRunner/harnesses.js";
 import { chooseSignIn } from "../botRunner/signInSteps.js";
+import { vaultFor } from "../botRunner/workspaceEnvironments.js";
 
 const { ANTIGRAVITY_SIGN_IN, CHATGPT_SIGN_IN, CLAUDE_SIGN_IN, fallbacksOf, runSettings } = botRunner;
 
@@ -29,13 +30,13 @@ const quiet = () => {};
 
 /**
  * What is saved for the bot and its environment: `{own, shared}`, by harness. Facts only. Throws where the bot's own
- * sign-ins can't be read, as the gate then can't say either.
+ * sign-ins can't be read, as the gate then can't say either. `payer`: whose environment it is, when another member's.
  */
-export async function savedLogins(store, bot, environment) {
+export async function savedLogins(store, bot, environment, payer) {
   const own = {};
   for (const { harness } of PROVIDERS) own[harness] = await ownSignInPresent(store, bot, harness);
   const shared = {};
-  for (const { harness, accounts } of environment === null ? [] : await environmentSignInFacts(store, environment)) shared[harness] = accounts;
+  for (const { harness, accounts } of environment === null ? [] : await environmentSignInFacts(vaultFor(store, payer), environment)) shared[harness] = accounts;
   return {
     own,
     shared,

@@ -3,7 +3,6 @@ import { Pressable, View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { layout } from "../../design/tokens";
 import type { FrameState, Regions } from "../frame";
-import { STEPS_BACK } from "../../design/typingDim";
 import { asideUnfolded } from "./useFrameController";
 import { CARD_LEFT } from "./noteCardStyles";
 
@@ -100,7 +99,6 @@ export function frameBody({
         testID="frame-explorer-column"
         inPage={explorerInPage}
         onLeftFocused={focusPage}
-        {...STEPS_BACK}
         /*
           What is left where the tree was: a seam that is wider than the one
           between two panels, because it is the only thing standing where a

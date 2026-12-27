@@ -61,8 +61,9 @@ const param = (name: string) => (typeof window === "undefined" ? null : new URLS
  * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
  * `&logins=ask|changed|approved`: its environment's logins reach that computer, and Ada's approval is asked for, asked for
  * again, or given (docs/decisions/app-and-console/computer-logins.md); `none|many` asks with no saved login, or eight;
- * `bare` asks for a bot with no environment; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
+ * `lins` asks for a bot on Lin's environment, `bare` for one with none; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
  * `server` asks for a server somebody else runs, kept for every bot (server-boxes.md).
+ * `all` asks once for all of Ada's bots, on her own server, and `others` again for a card somebody else changed since.
  * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
  */
 const COMPUTERS: RunComputer[] = [
@@ -71,7 +72,7 @@ const COMPUTERS: RunComputer[] = [
   { id: "m-laptop", name: "Lin's laptop", state: "online", bots: "none", canBots: true, mine: false },
 ];
 const computerRun = (): Record<string, Record<string, string>> =>
-  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null || param("logins") === "bare" ? {} : { environment: "web-app" }) } };
+  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null || param("logins") === "bare" ? {} : { environment: param("logins") === "lins" ? "lin/web-app" : "web-app" }) } };
 
 /** Ada's approval of Capabilities' logins, kept in memory. */
 function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdraw"> {
@@ -80,9 +81,10 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
   const REPOS = ["example-org/web", "example-org/shared", "example-org/customer-billing-and-invoices", "example-org/warehouse-inventory-synchronisation", "example-org/mobile-app-release-automation", "example-organisation-research/monthly-reporting-pipeline", "example-org/design-system", "example-org/internal-developer-documentation"];
   const many = [...HOSTS, "api.openai.com", "api.cloudflare.com", "sentry.example", "docs.example", "calendar.example", "warehouse.internal.example"];
   const at = new Date(2026, 11, 25, 14, 15).getTime();
-  let given: number | null = which === "approved" || which === "changed" ? at : null;
+  const every = which === "all" || which === "others";
+  let given: number | null = which === "approved" || which === "changed" || which === "others" ? at : null;
   let approved = which === "approved";
-  let changed: "card" | null = which === "changed" ? "card" : null;
+  let changed: "card" | "others" | null = which === "changed" ? "card" : which === "others" ? "others" : null;
   let moved = which !== "moved";
   const set = (to: boolean) => async () => {
     if (to && !moved) {
@@ -96,7 +98,7 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
     logins: async () => {
       if (which === "checking") return new Promise(() => undefined);
       if (which === "unread") return { error: "Check your connection, then try again." };
-      return { version: "a".repeat(64), approved, changed, theirServer: which === "server", approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
+      return { version: "a".repeat(64), approved, changed, theirServer: which === "server", ...(every ? { all: true, byAll: given !== null, backAll: given !== null } : {}), approvedAt: given, environment: which === "bare" ? null : which === "lins" ? "lin/web-app" : "web-app", ...(which === "lins" ? { environmentOwner: "@lin" } : {}), hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
     },
     loginsApprove: set(true),
     loginsWithdraw: set(false),
@@ -146,6 +148,7 @@ const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
 const PLACES: Record<string, Record<string, string>> = {
   architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
   pipeline: { system: "tex", harness: "pi", runs_on: "" },
+  ...(param("theirs") === null ? {} : { socials: { system: "tex", harness: "pi", runs_on: "" } }),
 };
 
 /**
@@ -191,6 +194,12 @@ const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: n
   run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
   key: { saved: ends !== null, billing: null, ends },
 });
+/** `?theirs=paused|needs|unread`: the day of Socials, Lin's bot, as a teammate's gateway answers it: nothing of its sign-ins. */
+function theirsNow(): RunStatus {
+  const which = param("theirs");
+  const { manual: _, ...rest } = run(which === "paused" ? "paused" : "idle", which === "paused" ? 5.1 : 0.4, 300_000, 40_000, null, which === "needs" ? HEALTH["no-sign-in"] : { ok: true }) as Extract<RunStatus, { on: true }>;
+  return which === "unread" ? { ...rest, run: { ...rest.run, state: "off", unread: true } } : rest;
+}
 /** The gateway offers no Wake now for a bot on a computer. */
 const noWake = (status: RunStatus): RunStatus => {
   const { manual: _, ...rest } = status as RunStatus & { manual?: true };
@@ -202,7 +211,7 @@ const STATUS = (): Record<string, RunStatus> => ({
   architect: run(param("chats") === "seed" ? "running" : "idle", 4.2, 1_200_000, 80_000, "x7Qa", HEALTH[param("health") ?? ""] ?? { ok: true }, Date.now() - 2 * HOUR),
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
-  socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
+  socials: theirsNow(),
   ...(param("computer") === "idle" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: null, chosen: param("computers") === "studio" ? { id: "m-studio", name: "Studio Mac" } : { id: "any", name: null } } } as RunStatus } : {}),
   ...(param("computer") === "waiting" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000, ...(param("logins") === null ? {} : { reason: "loginApproval" }) } } } as RunStatus } : {}),
   ...(param("computer") === "running" ? { capabilities: { ...noWake(run("running", 0, 0, 0, null)), place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),

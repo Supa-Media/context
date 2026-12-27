@@ -23,6 +23,8 @@ its next hourly look.
 - **Waiting on another bot is a handoff, not a block** (`projectHandoff.js` `refusedFor`). The holder's block is refused,
   with the bot to pass it to, found by its name or the position it holds. The runner keeps the claim and shows those
   words. A wait on a date, a check or somebody outside is still a block, because nobody here could go on.
+- **A bot written as a person is still a bot** (`botByHandle`). On 2026-12-26 a block on another bot was refused, and a
+  minute later the same bot recorded it on "@" and that bot's name. A handle no person card here has is read as the bot's.
 - **Waiting on a person with a mailbox gives them the project** (2026-12-26; Seyi: "if its a person, why isnt the person
   the assignee and therefore in that persons mail"). The holder's block is refused with their handle, found by handle,
   the name on their card or their position. `assignee:` naming them is an ask on them, shown as the project's title and
@@ -56,6 +58,14 @@ its next hourly look.
   name that is nobody never checks in here. While anything in the project's folder is saved it stays theirs; after a day of
   nothing it goes up the ladder (from a person, first to the bot that passed it), and the bot it reaches first finds out if they are still on it. A save of the note
   gives it back.
+- **"Can't" goes back to whoever asked** (SUPA-493, 2026-12-27). A holder writes `cant:` with why in the project's page,
+  and it is at once with the bot that passed it to them, else up the ladder, with those words. The words are kept with
+  who said them, so a line left on the page says nothing about the next holder. A step's owner sets its state to
+  `can't`: the sheet reads it as blocked, and it is on the project's holder instead of its owner (`lifecycleAsks.js`).
+- **A finished project waits for whoever asked for it** (`projectFinished.js`; SUPA-493). Marking it finished is its
+  holder's Answer, so it goes to the first name on its `owner:` line: a bot accepts it with an `accepted:` line, a
+  person from Needs you. Not done is the status set back. One its own owner finished waits for nobody. Its steps don't
+  come here, because their reviewers accept those, and nothing else waits for the yes.
 - **What waits to be assigned or started goes up too,** when the one it waits on is offline or away, but never because
   it was left: a full list is no reason to hand it to the next owner. One put off, or with a later `look_again:`, stays.
 - **Two hours** came from `pnpm sim:handoffs`. If the next bot sits on 1 hand-off in 10 (assumed), a project takes 22.5

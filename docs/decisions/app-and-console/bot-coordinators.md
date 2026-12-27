@@ -44,6 +44,15 @@ turning that off with the shell took away Context and the threads as well. The f
 (2026-12-24, 12:22 AM ET) said it could not reach its tools, did nothing and still ended clean. Code mode gives no shell:
 its scripts can call only the tools the run has. `test/coordinator.test.mjs` fails if it is turned off again.
 
+**A person who writes mid-turn is told to that turn (SUPA-430, 2026-12-25).** The loop reads the inbox between turns, so
+a message sent during one waited for the whole of it: of 12 replies slower than a minute that could be placed, 9 had a
+bot that was up and in a turn. Claude Code now runs `midTurnPeople.mjs` after each tool call. It says who wrote and
+where, never the words, and the turn answers before it goes on. The message still gets a next turn, at once, unless this
+one sent its thread an answer and the work list, read again since, no longer has it. So an ack without a thread is not
+lost, nor is a message the list shows late. The turn is not stopped instead: a stop in the middle of a call leaves nobody sure what was done. A second answerer beside it was ruled out
+above. Codex has no hooks here and works as before. Off switch: `MID_TURN_PEOPLE` on the runner Worker.
+`test/midTurnPeople.test.mjs` fails if this is reversed.
+
 **A coordinator that reaches no tool has failed.** That first Codex run ended clean, so nothing tried again. A run in
 which no tool call was ever answered, and which failed or left work it was shown, now ends as `error_no_tools`: a failure
 with words of its own, its session dropped so the next one doesn't start by believing it has no tools, and the next runs
@@ -90,7 +99,12 @@ on the afternoon of 2026-12-25 about 12% of the helpers the bots may run were ru
   in the bot's own reason, and Seyi turned that down the same night: "we have to limit the options and make the llm
   choose from a list of valid options". No free helper isn't on the list, so there is no wording to get past. Naming
   itself, a date gone by, or a pull request or run that is over is refused too. A name's form is checked, not that
-  somebody has it.
+  somebody has it. The gateway logs each block that reaches it from a runner's bot as `work_block`: which
+  choice, the name, until when, and whether it was kept or handed over (`apps/mcp/src/orient/blockLog.js`). One the list
+  refuses never leaves the box, so only the run's session note has it.
+- **A row whose project a thread is on isn't blocked, it is given to that thread** (`settle_work`). On 2026-12-26, 4 of 50
+  blocks waited on work the bot's own thread was doing. The block stands for a person's or an urgent row, a check of the
+  work, and once the thread has ended.
 - **A wake says how many threads the box has room for** (`room`) when that is fewer than the limit leaves free. With none,
   the loop spends no turn asking for starts: it tries again every minute and when a thread ends.
 
@@ -117,6 +131,10 @@ project had to wait for its end or go to somebody new, who read the project from
   other files, or something that can't wait. A person's message, an urgent row and a QA, UX or
   live check are never moved: the first two can't wait, and who did the work can't check it.
 - **Something new in a row a thread has is shown at once** (`news`), where it used to stay hidden until the thread ended.
+- **Small asks started one by one share a thread.** In the first four hours of the rules above, 3 in 5 helpers still did a
+  single ask, and 1 in 4 did one and was over within 2 minutes. A bot that starts a small thread on mail or a comment about no
+  project now has it given, with its brief, to a small one that started less than 5 minutes ago, up to 5 asks. The same
+  list of reasons keeps one apart.
 - **What a bot leaves is batched as well**: a project's rows go to its thread, and mail about no project three to a
   thread. Three, because nobody has read how big each is; at five, bots with free helpers finished later in the simulator.
 

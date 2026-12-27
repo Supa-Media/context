@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fromPerson } from "./personFirst.mjs";
+import { projectOf } from "./keepBusy.mjs";
 
 /** Rows one thread may hold at a time: past this a second thread is quicker than waiting for the first. */
 export const MAX_ROWS = 10;
@@ -21,6 +22,12 @@ export const MAX_ROWS = 10;
  * wait, or a check of the work (QA, UX, live), which the thread that did that work can't make.
  */
 export const mayJoin = (row) => !fromPerson(row) && !row.urgent && (!row.step || row.step === "code");
+/** Small asks about no project that one thread is given, each with its bot's own brief. */
+export const SMALL_ROWS = 5;
+/** How long after it started a thread on small asks is still given others: past this, one of them wasn't small. */
+export const SMALL_MINUTES = 5;
+/** Whether a row, or what the ledger keeps of one (`route`), is mail or a comment about no project. */
+export const isLoose = (row) => ["mail", "comment"].includes(row?.kind) && !row.step && !projectOf(row.note);
 /** Of the reports a thread already gave, how much is kept in front of the last one. */
 const EARLIER = 1200;
 

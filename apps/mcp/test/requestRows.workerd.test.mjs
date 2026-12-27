@@ -4,7 +4,7 @@
 // `scripts/check-do-sqlite-scans.mjs` passed too: it finds a new full scan, not an old one run more often. This counts
 // what a whole request reads, so either fails here. Fake values only.
 //
-// The sizes matter: 172 projects of which 40 have nobody, 30 bots of 4 people, 400 areas, 1,200 asks in
+// The sizes matter: 172 projects of which 40 have nobody, 300 more inside them, 30 bots of 4 people, 400 areas, 1,200 asks in
 // mail, 24,000 notes and 16,000 access rows. Each request is measured right after a note is saved, as it would be in a busy workspace.
 //
 // Not covered: text search (its engine is WebAssembly, which this bundle leaves out), saves, other alarms and open sockets.
@@ -15,7 +15,8 @@
 // before (SUPA-460, SUPA-474) (Seyi, 2026-12-26: "make sure you arent blowing up the DO").
 //
 // Sabotage, confirmed: `readers` in `projectLadder.js` keyed by the bot, not its person, fails "a bot checks in". Reading the org
-// chart from its notes each time (`orgTables.js`) fails "a bot checks in, nothing looked up once" and "the list of asks".
+// chart from its notes each time (`orgTables.js`) fails "a bot checks in" and "the list of asks".
+// `sentBy` in `askStates.js` reading every open ask, as it did, fails "a bot checks in"; so does a check-in outside `askedOnce`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -32,23 +33,24 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * statements that read most. Raise one only with the reason, in the same pull request; lower it when a request gets cheaper.
  */
 const MOST_ROWS = {
-  "a bot checks in": 30_000,
-  "a bot checks in, nothing looked up once": 40_000,
+  "a bot checks in": 24_500,
   "what waits for a bot": 1_400,
   "opening the workspace": 50,
   "opening a note": 50,
-  "opening a folder": 500,
+  "opening a folder": 800,
   "a page of the file list": 6_500,
   "the file tree": 50,
   "the project list": 3_000,
+  "one area's projects": 4_000,
   "one note's facts": 50,
   "the lifecycle check": 50,
-  "a search": 1_000,
+  "a moved project's links": 1_500,
+  "a search": 1_400,
   "the bots page": 1_300,
   // The week's events are held in memory; what is left is where each of 3,000 notes is now, 3 rows a note.
   "the bots' work log": 13_000,
   "the list of asks": 11_000,
-  "the stall alerts": 4_700,
+  "the stall alerts": 5_000,
   "the organization page's areas": 600,
   "the organization page's bot cards": 100,
   "the live office": 9_000,
@@ -65,7 +67,7 @@ import { logCheck } from "./src/workspaceStore/botCheckLog.js";
 import { indexPositionLine } from "./src/workspaceStore/positionMail.js";
 import { commentPings } from "./src/workspaceStore/commentPings.js";
 
-const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PROJECT_FILES = 6_000, AREAS = 400, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000;
+const BOTS = 30, PEOPLE = 4, PROJECTS = 172, UNASSIGNED = 40, PARTS = 300, PROJECT_FILES = 6_000, AREAS = 400, NOTES = 18_000, ACCESS_ROWS = 16_000, MAIL_NOTES = 60, ASKS_EACH = 20, OLD_EVENTS = 40_000, OPEN_ASKS = 3_000;
 const DAY = 86_400_000, OFFICE_DAYS = 30, BOT_LINES = 45_000, ASK_LINES = 40_000;
 let seen = null, later = 0, ahead = 0;
 // What the object keeps for a moment (the bots' cards, 2 seconds) is past it at every count, never only on a slow machine.
@@ -94,9 +96,7 @@ export class WorkspaceStore extends Real {
     const client = workspaceClient({ WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: (each) => super.fetch(each) }) } }, "ws_big");
     const who = { scope: "team", groups: [], audience: "member", userId: "acct-p0" };
     const requests = {
-      "a bot checks in": () => client.botsCheck({ bot: "bot0", once: true, work: true, ...who }),
-      // As production runs it while flag \`mcp.orient-check-once\` is off: whatever it asks for twice, it looks up twice.
-      "a bot checks in, nothing looked up once": () => client.botsCheck({ bot: "bot0", work: true, ...who }),
+      "a bot checks in": () => client.botsCheck({ bot: "bot0", work: true, ...who }),
       "what waits for a bot": () => client.mail.waiting({ bot: "bot0", ...who }),
       "opening the workspace": () => client.open("acct-p0"),
       "opening a note": () => client.rows.lookup({ paths: ["projects/p3/about.md"], withBody: true, ...who }),
@@ -104,8 +104,10 @@ export class WorkspaceStore extends Real {
       "a page of the file list": () => client.rows.files({ limit: 1000 }),
       "the file tree": () => client.rows.tree({ ...who }),
       "the project list": () => client.facts({ ask: "projectList", index: "serve", ...who }),
+      "one area's projects": () => client.facts({ ask: "areaProjects", area: "areas/a0", ...who }),
       "one note's facts": () => client.facts({ ask: "props", paths: ["projects/p3/about.md"], ...who }),
       "the lifecycle check": () => client.lifecycle.stale({ ...who }),
+      "a moved project's links": () => client.factRows({ ask: "moveLinks", sources: ["projects/p3/about.md"], names: ["about"], shared: ["about"], folders: ["projects/p3"] }),
       "a search": () => client.search([{ table: "notes_team_fts", match: '"note"', prefix: "", limit: 20 }]),
       "the bots page": () => client.botsState({ ...who, scorecards: true }),
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
@@ -211,11 +213,13 @@ export class WorkspaceStore extends Real {
       const free = index < UNASSIGNED;
       await put("projects/p" + index + "/about.md", "id: BIG-" + (index + 1), "title: P" + index, "status: " + (free ? "backlog" : "in progress"), "owner: " + bots[index % BOTS], ...(free ? [] : ["assignee: " + bots[(index + 1) % BOTS]]));
     }
+    // Projects inside projects: most rows of the projects table, and none of them listed at a check-in.
+    for (let index = 0; index < PARTS; index++) await put("projects/p" + (index % PROJECTS) + "/part" + index + "/about.md", "title: Part " + index, "status: in progress", "owner: " + bots[index % BOTS]);
     let minute = Date.now() - 86_400_000;
     for (let index = 0; index < MAIL_NOTES; index++) {
       let text = "# Mail\\n";
       for (let n = 0; n < ASKS_EACH; n++) {
-        const made = mail.appendMail(text, { from: bots[(index + 1) % BOTS], to: "role:pos-" + (index % 2 === 0 ? 1 : 2), at: new Date((minute += 30_000)).toISOString(), mailKind: "ask", text: "[topic: T" + n + "] Is BIG-" + (n + 1) + " done?" });
+        const made = mail.appendMail(text, { from: bots[(index + 1) % BOTS], to: "role:pos-" + (index % 2 === 0 ? 1 : 2), at: new Date((minute += 30_000)).toISOString(), mailKind: "ask", text: "[topic: BIG-" + (n + 1) + " T" + n + "] Is BIG-" + (n + 1) + " done?" });
         for (const change of made.changes) text = text.slice(0, change.from) + change.insert + text.slice(change.to);
       }
       const path = "bots/p0/bot0/mail/n" + index + ".md";
@@ -231,6 +235,8 @@ export class WorkspaceStore extends Real {
     sql.exec(many + "INSERT INTO ws_rows (id, note_id, path, kind, storage_key, etag, size, uploaded, at) SELECT 'area' || x, 'area' || x, 'areas/a' || x || '/about.md', 'file', 'notes/area' || x || '.md', 'e', 1, 1, 1 FROM n", AREAS);
     // What each bot read and answered over the last year, none of it recent.
     sql.exec(many + "INSERT INTO ws_bot_events (bot, event, note_key, note, at) SELECT 'bot' || (x % ?), CASE x % 2 WHEN 0 THEN 'read' ELSE 'answered' END, 'notes/n' || x || '.md', 'notes/n' || x || '.md', ? + x FROM n", OLD_EVENTS, BOTS, Date.now() - 200 * 86_400_000);
+    // Asks still open that other bots sent, a third of them handed up: one bot's list reads its own names' alone (SUPA-476).
+    sql.exec(many + "INSERT INTO ws_ask_states (bot, note_key, thread_key, note_id, note, sender, kind, sent_at, limit_at, seen_at, escalated_at, escalated_to) SELECT 'bot' || (x % ?), 'notes/n' || x, 't' || x, 'n' || x, 'notes/n' || x || '.md', 'bot' || (x % ? + 1), 'mail', 1, 1, 2, CASE x % 3 WHEN 0 THEN 3 END, CASE x % 3 WHEN 0 THEN 'bot' || (x % ? + 1) END FROM n", OPEN_ASKS, BOTS, BOTS - 1, BOTS - 1);
     sql.exec(many + "INSERT INTO ws_access (token, kind, path, base, grantees) SELECT 'notes/n' || x, 'file', 'notes/n' || x || '.md', 'team', '[]' FROM n", ACCESS_ROWS);
   }
 }

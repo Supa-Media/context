@@ -25,7 +25,7 @@ import {
  *
  * ## A recording outlives the screens that started it, and so must its parts
  *
- * `RecordingBar` is mounted at `app/(app)/_layout.tsx` — above every route —
+ * `FloatingRecordingPill` is mounted at `app/(app)/_layout.tsx` — above every route —
  * precisely because "a recording session with no visible indicator is a bug,
  * not a mode" (`docs/decisions/meetings.md`). Two things the recording needs
  * were wired to `app/(app)/meetings/_layout.tsx` instead, which is the half
@@ -62,7 +62,7 @@ import {
  *    which passes either way and is there to show the retention is scoped to a
  *    live recording rather than permanent.
  *  - `useTranscriptionClient()` removed from `app/(app)/_layout.tsx`: 2 —
- *    **"the layout that mounts the recording bar is the one that installs
+ *    **"the layout that mounts the recording pill is the one that installs
  *    it"** and **"leaving the meetings section does not switch transcription
  *    off"**. The second is the bug as it was reported; the first is what makes
  *    the fix a placement rather than an accident.
@@ -185,7 +185,7 @@ describe("the transcription client outlives the meetings section", () => {
    * a recording is visible from wherever somebody is, and a recording that is
    * visible from there has to be *working* from there.
    */
-  test("the layout that mounts the recording bar is the one that installs it", async () => {
+  test("the layout that mounts the recording pill is the one that installs it", async () => {
     const app = mount(createElement(AppLayout));
     await settle();
     expect(resolveTranscriber()).not.toBeNull();

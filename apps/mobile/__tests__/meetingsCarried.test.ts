@@ -7,7 +7,7 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 /**
  * ONE INDICATOR PER SURFACE, AND IT IS THE ONE YOU CAN WORK IN.
  *
- * The floating recording bar is mounted above every route because "a recording
+ * The floating recording pill is mounted above every route because "a recording
  * with no visible indicator is a bug and not a mode"
  * (`docs/decisions/meetings.md`). The console's right panel is now a place a
  * meeting is *worked* — named, noted in, stopped — with the note still open
@@ -30,8 +30,8 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
  *
  * Applied, suite run, named test observed failing, reverted.
  *
- *  1. `|| carried` dropped from `RecordingBar`'s yield.
- *     → `a surface that is already showing the meeting takes the bar down`
+ *  1. `|| carried` dropped from `FloatingRecordingPill`'s yield.
+ *     → `a surface that is already showing the meeting takes the pill down`
  *     fails, with two indicators for one recording.
  *  2. `useCarriesMeeting`'s cleanup dropped, so the claim survives the console.
  *     → `and the claim goes with the surface that made it` fails — which is
@@ -58,6 +58,7 @@ jest.mock("../features/meetings/useMeetings", () => ({
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
   usePathname: () => "/console/@nora",
+  useGlobalSearchParams: () => ({}),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -68,7 +69,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { RecordingBar } from "../features/meetings/components/RecordingBar";
+import { FloatingRecordingPill } from "../features/meetings/components/RecordingPill";
 import {
   meetingCarried,
   setMeetingCarried,
@@ -119,7 +120,7 @@ function mount(element: Parameters<typeof createRoot>[0] extends never ? never :
   });
   return {
     container,
-    bar: () => container.querySelector('[data-testid="recording-bar"]'),
+    pill: () => container.querySelector('[data-testid="recording-pill"]'),
     rerender: (next: ReturnType<typeof createElement>) => act(() => root.render(next)),
   };
 }
@@ -132,35 +133,35 @@ function Carrier({ carries }: { carries: boolean }) {
 
 /* -------------------------------------------------------------------------- */
 
-describe("the bar and the surface that is already showing the meeting", () => {
-  test("with nothing claiming it, the bar is the indicator", () => {
+describe("the pill and the surface that is already showing the meeting", () => {
+  test("with nothing claiming it, the pill is the indicator", () => {
     mockLive = recording();
-    const app = mount(createElement(RecordingBar, {}));
-    expect(app.bar()).not.toBeNull();
+    const app = mount(createElement(FloatingRecordingPill, {}));
+    expect(app.pill()).not.toBeNull();
   });
 
-  test("a surface that is already showing the meeting takes the bar down", () => {
+  test("a surface that is already showing the meeting takes the pill down", () => {
     mockLive = recording();
-    const app = mount(createElement(RecordingBar, {}));
-    expect(app.bar()).not.toBeNull();
+    const app = mount(createElement(FloatingRecordingPill, {}));
+    expect(app.pill()).not.toBeNull();
 
     act(() => setMeetingCarried(true));
-    expect(app.bar()).toBeNull();
+    expect(app.pill()).toBeNull();
   });
 
   test("and it comes straight back when that surface stops carrying it", () => {
     mockLive = recording();
-    const app = mount(createElement(RecordingBar, {}));
+    const app = mount(createElement(FloatingRecordingPill, {}));
     act(() => setMeetingCarried(true));
     act(() => setMeetingCarried(false));
-    expect(app.bar()).not.toBeNull();
+    expect(app.pill()).not.toBeNull();
   });
 
-  test("a claim with nothing recording behind it draws no bar either way", () => {
-    const app = mount(createElement(RecordingBar, {}));
-    expect(app.bar()).toBeNull();
+  test("a claim with nothing recording behind it draws no pill either way", () => {
+    const app = mount(createElement(FloatingRecordingPill, {}));
+    expect(app.pill()).toBeNull();
     act(() => setMeetingCarried(true));
-    expect(app.bar()).toBeNull();
+    expect(app.pill()).toBeNull();
   });
 });
 
@@ -187,7 +188,7 @@ describe("the claim belongs to whatever made it", () => {
   });
 
   test("publishing the same answer twice wakes nobody", () => {
-    // The store is read on every render of the bar; a version that notified
+    // The store is read on every render of the pill; a version that notified
     // unconditionally would re-render it on every render of the console.
     let woken = 0;
     const stop = subscribeMeetingCarried(() => {

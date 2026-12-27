@@ -10,17 +10,13 @@
  * no row or in `people` mode; a row set to `off` turns it off for them too. `peopleWithFlag` does not add staff: it
  * serves flags with no staff default (`mail.in-notes`).
  *
- * The two check-in flags (`switchedOff`) also have an off switch a workflow can press
- * (`.github/workflows/check-in-flags-off.yml`): while a flag's own setting holds anything, the flag is off for
- * everyone, whatever its row or the code says. It can only turn those two off.
- *
  * Off is the answer for anything unsure: an id not on the list (a typo, or a flag already launched or removed), a flag
  * with no row, a flag in `people` mode the person is not on.
  */
 
 import type { QueryCtx } from "../../_generated/server";
 import type { Doc, Id } from "../../_generated/dataModel";
-import { FLAGS, isFlagId, type FlagMode } from "@context/shared/src/flags.cjs";
+import { FLAGS, LAUNCHED_FLAGS_OLD_APPS_ASK, isFlagId, type FlagMode } from "@context/shared/src/flags.cjs";
 import { userIsStaff } from "./admin";
 
 type Db = Pick<QueryCtx, "db">;
@@ -28,20 +24,6 @@ type Db = Pick<QueryCtx, "db">;
 /** The ids on the list, read through here so a test can stand in its own (`vi.mock` of `flags.cjs`). */
 export function flagIds(): string[] {
   return Object.keys(FLAGS);
-}
-
-/**
- * The off switch's settings: these flags change how bots check in, so a bot must be able to stop them in minutes.
- * One Convex setting per flag, so two runs at once cannot undo each other. It holds the time it was switched off.
- */
-export const ONE_TRIP_OFF_ENV_VAR = "CHECK_IN_FLAGS_OFF_ONE_TRIP";
-export const CHECK_ONCE_OFF_ENV_VAR = "CHECK_IN_FLAGS_OFF_CHECK_ONCE";
-
-/** Whether the off switch holds `flagId` off for everyone. */
-export function switchedOff(flagId: string, env: Record<string, string | undefined> = process.env): boolean {
-  if (flagId === "mcp.orient-one-trip-check") return Boolean(env[ONE_TRIP_OFF_ENV_VAR]);
-  if (flagId === "mcp.orient-check-once") return Boolean(env[CHECK_ONCE_OFF_ENV_VAR]);
-  return false;
 }
 
 /** Whether the list turns `flagId` on for everyone in code (`defaultOn: true`). */
@@ -56,7 +38,7 @@ function staffDefault(flagId: string): boolean {
 
 /** A flag's mode; `everyone` when `defaultOn: true` and no row exists, else `off` for a missing row or unknown id. */
 export async function flagMode(ctx: Db, flagId: string): Promise<FlagMode> {
-  if (!isFlagId(flagId) || switchedOff(flagId)) return "off";
+  if (!isFlagId(flagId)) return "off";
   const row = await ctx.db
     .query("featureFlags")
     .withIndex("by_flag", (q) => q.eq("flagId", flagId))
@@ -66,7 +48,7 @@ export async function flagMode(ctx: Db, flagId: string): Promise<FlagMode> {
 
 /** Whether `userId` has `flagId` on. */
 export async function flagOnFor(ctx: Db, userId: Id<"users">, flagId: string): Promise<boolean> {
-  if (!isFlagId(flagId) || switchedOff(flagId)) return false;
+  if (!isFlagId(flagId)) return false;
   const row = await ctx.db
     .query("featureFlags")
     .withIndex("by_flag", (q) => q.eq("flagId", flagId))
@@ -127,9 +109,9 @@ export async function peopleWithFlag(
   return { everyone: false, userIds: [...userIds] };
 }
 
-/** Every flag `userId` has on, sorted. */
+/** Every flag `userId` has on, sorted, with the launched ones an earlier app update still asks about. */
 export async function flagsFor(ctx: Db, userId: Id<"users">): Promise<string[]> {
-  const ids = new Set(flagIds().filter((flagId) => !switchedOff(flagId)));
+  const ids = new Set(flagIds());
   const modes = new Map<string, FlagMode>();
   for (const row of await ctx.db.query("featureFlags").collect()) {
     if (ids.has(row.flagId)) modes.set(row.flagId, row.mode);
@@ -150,6 +132,7 @@ export async function flagsFor(ctx: Db, userId: Id<"users">): Promise<string[]> 
   }
   const staffFlags = [...ids].filter((flagId) => staffDefault(flagId) && !on.has(flagId) && (modes.get(flagId) ?? "people") === "people");
   if (staffFlags.length > 0 && (await userIsStaff(ctx, userId))) for (const flagId of staffFlags) on.add(flagId);
+  for (const flagId of LAUNCHED_FLAGS_OLD_APPS_ASK) on.add(flagId);
   return [...on].sort();
 }
 
@@ -166,7 +149,7 @@ export async function flagOnForEveryMember(
   flagId: string,
   { maxMembers, everyoneUnbounded = false }: { maxMembers: number; everyoneUnbounded?: boolean },
 ): Promise<boolean> {
-  if (!isFlagId(flagId) || switchedOff(flagId)) return false;
+  if (!isFlagId(flagId)) return false;
   const row = await ctx.db
     .query("featureFlags")
     .withIndex("by_flag", (q) => q.eq("flagId", flagId))

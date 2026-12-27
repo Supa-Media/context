@@ -7,11 +7,11 @@ import { useColors, type Colors } from "../../design/theme";
  *
  * ## WHY THIS IS ITS OWN FILE, AND IT IS THE SECOND REASON THAT DECIDED IT
  *
- * The first is ordinary: `RecordingBar` and `LiveMeetingScreen` both draw this
+ * The first is ordinary: The meeting's foot and the panel both draw this
  * control, the bar had its own `PauseBars` and `Play`, and two drawings of one
  * mark drift.
  *
- * The second is the defect. **`LiveMeetingScreen`'s pause button drew a
+ * The second is the defect. **The live meeting's pause button drew a
  * `Waveform`** — the same five-bar mark the live meter beside it is drawn from
  * — so the transport carried two equalizers, one of which was a button's icon
  * and one of which was a meter. The owner read it exactly as it looks:
@@ -35,7 +35,7 @@ import { useColors, type Colors } from "../../design/theme";
  *
  * Every number is a fraction of `size`, so the silhouette is the same at every
  * size — the property `icons.test.ts` asserts of the icon set — and at the
- * default it is exactly the geometry `RecordingBar` drew before this existed.
+ * default it is exactly the geometry `RecordingPill` drew before this existed.
  */
 export interface TransportMarkProps {
   /**
@@ -47,12 +47,14 @@ export interface TransportMarkProps {
    * state rather than the action.
    */
   paused: boolean;
+  /** `ink` for the meeting's own row, whose keys are plain; the state's colour otherwise. */
+  tone?: "state" | "ink";
   /** Height of the mark. The default is the bar's own 16. */
   size?: number;
   testID?: string;
 }
 
-export function TransportMark({ paused, size = 16, testID }: TransportMarkProps) {
+export function TransportMark({ paused, size = 16, tone = "state", testID }: TransportMarkProps) {
   const colors = useColors();
   /*
     Memoised on the two things it is built from. `useThemedStyles` is the app's
@@ -61,7 +63,7 @@ export function TransportMark({ paused, size = 16, testID }: TransportMarkProps)
     re-renders once a second while a meeting runs, and rebuilding three
     `StyleSheet` entries on each of those is a cost for nothing.
   */
-  const styles = useMemo(() => marksFor(colors, size), [colors, size]);
+  const styles = useMemo(() => marksFor(tone === "ink" ? { okText: colors.text, warnText: colors.text } : colors, size), [colors, size, tone]);
   return paused ? (
     <View style={styles.play} aria-hidden testID={testID} />
   ) : (
@@ -77,7 +79,7 @@ export function TransportMark({ paused, size = 16, testID }: TransportMarkProps)
  * and that hook memoises on the theme alone — it would hand one caller the
  * other caller's geometry. The `useMemo` above is the cache this needs.
  */
-function marksFor(colors: Colors, size: number) {
+function marksFor(colors: Pick<Colors, "okText" | "warnText">, size: number) {
   return StyleSheet.create({
     row: { flexDirection: "row", gap: size * 0.1875 },
     bar: {

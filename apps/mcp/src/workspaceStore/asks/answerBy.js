@@ -48,7 +48,7 @@ export function dueWithin(minutes, text, at) {
 
 /** When a bot owes the answer to this mail line, or null: no limit here, not an ask, or a person wrote it. */
 export function answerBy(facts, line, at, person = null) {
-  if (person !== null || String(line.from).startsWith("@") || !["ask", "interrupt"].includes(line.mailKind)) return null;
+  if (person !== null || String(line.from).startsWith("@") || (line.answer === undefined && !["ask", "interrupt"].includes(line.mailKind))) return null;
   return dueWithin(policyHere(facts, () => true)?.policy.answerMinutes, line.text, at);
 }
 
@@ -69,6 +69,10 @@ function askerOf(sql, row) {
   return kept[0]?.sender ?? null;
 }
 
+const LATE = "SELECT * FROM ws_obligations INDEXED BY ws_obligations_asked WHERE receipt IS NULL AND source = 'mail' AND power IS NULL AND via != 'returned'";
+/** One asker's late asks, and those from before a row said who asked, whose asker is looked up (`askerOf`). */
+const LATE_OF = `${LATE} AND asked_by = ? AND due_at < ? UNION ALL ${LATE} AND asked_by IS NULL AND due_at < ? ORDER BY due_at, id`;
+
 /**
  * The asks `asker` sent to bots that are past due, in notes `sees` lets it read, as `askStates.js` `sentBy` lists one. One
  * whose bot said what it waits on is left out: asking again would not move it.
@@ -76,7 +80,7 @@ function askerOf(sql, row) {
 export function lateAnswers(store, asker, sees, now) {
   const { sql, rows } = store;
   const late = [];
-  for (const row of all(sql.exec("SELECT * FROM ws_obligations WHERE receipt IS NULL AND source = 'mail' AND power IS NULL AND via != 'returned' AND due_at < ? ORDER BY due_at, id", now))) {
+  for (const row of all(sql.exec(LATE_OF, asker, now, now))) {
     if (askerOf(sql, row) !== asker || row.handled_by === asker || blockerOf(row, now) !== null) continue;
     const note = rows.byNoteId(row.note_id)?.path ?? null;
     if (note === null || !sees(note)) continue;

@@ -18,10 +18,9 @@ import { restEnvironmentAccount, saveEnvironmentClaude, saveEnvironmentCodex } f
 import { texBotAction } from "../src/tools/texBot.js";
 import { machinesForBot } from "../src/workspaceStore/machines.js";
 import { FACTS, machineWorld } from "./machineWorld.mjs";
-import { card, FLAGS, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
+import { ANYONE, card, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
 
 const NODE_FACTS = { ...FACTS, whenRule: true, botRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true };
-const ON = [...FLAGS, "bots.own-computers"];
 const TOKEN = `synthetic-${"x".repeat(40)}`;
 function jwt(label) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -44,7 +43,7 @@ async function setup({ lines = {}, environment = null, computers = {}, signedIn 
   }
   const asked = [];
   const deps = { listVault: async () => [], callWorkspace: async (_env, workspaceId, op, fields) => (asked.push([workspaceId, op, fields]), await m.call(op, fields)) };
-  const ask = async (session = runOf("ledger", { flags: ON }), more = {}, name = "@nora") => await texBotAction(w.as(session, name), session, { op: "runners", bot: "ledger" }, { env: ENV, controlPlane: {}, ...more.door }, { ...deps, ...more.deps });
+  const ask = async (session = runOf("ledger"), more = {}, name = "@nora") => await texBotAction(w.as(session, name), session, { op: "runners", bot: "ledger" }, { env: ENV, controlPlane: {}, ...more.door }, { ...deps, ...more.deps });
   if (signedIn) assert.equal((await saveEnvironmentClaude(w.as(sessionOf()), "web", TOKEN)).ok, true);
   return { w, m, asked, deps, ask, runners: async (...args) => (await ask(...args)).structuredContent.runners };
 }
@@ -79,11 +78,11 @@ test("an environment with no sign-in has no tool, one resting is closed for now,
 });
 
 test("a bot's box is closed to Tex for any card but one on Tex with our own models, and names only the tools its card gives it", async () => {
-  const box = async (lines, flags = ON) => byId(await (await setup({ lines, environment: environmentNote(), signedIn: true })).runners(runOf("ledger", { flags }))).environment;
+  const box = async (lines, over = {}) => byId(await (await setup({ lines, environment: environmentNote(), signedIn: true })).runners(runOf("ledger", over))).environment;
   assert.equal((await box({})).closed, null);
   for (const lines of [{ harness: "claude-code" }, { harness: "codex", billing: "subscription" }, COMPUTER, { only_my_computers: "on" }]) assert.equal((await box(lines)).closed, "off", JSON.stringify(lines));
   // Our cloud's box is for our own bots: anyone else's helpers run on a computer of their own.
-  assert.equal((await box({}, ON.filter((flag) => flag !== "bots.helpers-box"))).closed, "off");
+  assert.equal((await box({}, { workspaces: ANYONE })).closed, "off");
   // Codex signed in beside Claude Code: named only where the card falls back to it.
   const both = async (lines) => {
     const s = await setup({ lines, environment: environmentNote(), signedIn: true });
@@ -122,19 +121,19 @@ test("a computer that can take no helper says so: switched off, too old, or barr
 
 test("a bot that needs secrets is offered only a computer kept for its person's bots, and never hears which that is", async () => {
   const kept = { patch: { bots: "mine", dedicated: true } };
-  const flags = [...ON, "bots.dedicated-computers"];
   const s = await setup({ lines: COMPUTER, environment: environmentNote(), computers: { mac_a: {}, srv: kept } });
-  const closed = async (on) => Object.fromEntries((await s.runners(runOf("ledger", { flags: on }))).filter(({ place }) => place === "computer").map((runner) => [runner.computer, runner.closed]));
-  assert.deepEqual(await closed(flags), { mac_a: "needsSecrets", srv: null });
-  assert.deepEqual(await closed(ON), { mac_a: "needsSecrets", srv: "needsSecrets" });
-  for (const runner of await s.runners(runOf("ledger", { flags }))) assert.ok(!("dedicated" in runner) && !("mine" in runner));
+  const closed = async () => Object.fromEntries((await s.runners()).filter(({ place }) => place === "computer").map((runner) => [runner.computer, runner.closed]));
+  // As every bot there, it waits for its person's yes (the next test).
+  assert.deepEqual(await closed(), { mac_a: "needsSecrets", srv: "loginApproval" });
+  s.m.machines.logins.approve(NORA, "ledger", s.asked.at(-1)[2].version);
+  assert.deepEqual(await closed(), { mac_a: "needsSecrets", srv: null });
+  for (const runner of await s.runners()) assert.ok(!("dedicated" in runner) && !("mine" in runner));
   // An environment that is gone or broken closes it as it closes every other.
   const gone = await setup({ lines: { ...COMPUTER, environment: "web" }, computers: { srv: kept } });
-  assert.equal(byId(await gone.runners(runOf("ledger", { flags })))["computer:srv"].closed, "badEnvironment");
+  assert.equal(byId(await gone.runners())["computer:srv"].closed, "badEnvironment");
 });
 
 test("a server nothing is signed in on is offered for the tools its person's environment has a login for, once they approved the bot", async () => {
-  const flags = [...ON, "bots.dedicated-computers", "bots.computer-logins"];
   const tools = [{ name: "claude", installed: true, signedIn: false }, { name: "codex", installed: true, signedIn: false }];
   const server = { ...NODE_FACTS, tools, loginForwarder: true, sizedRuns: true, memoryMb: 65_536 };
   const kept = { bots: "mine", dedicated: true };
@@ -142,24 +141,21 @@ test("a server nothing is signed in on is offered for the tools its person's env
   const s = await setup({
     lines: COMPUTER,
     environment: environmentNote(),
-    computers: { srv: { patch: kept, facts: server }, old: { patch: kept, facts: { ...server, loginForwarder: false } }, bare: { patch: kept, facts: { ...server, tools: [{ ...tools[0], installed: false }] } }, mac: { facts: server } },
+    computers: { srv: { patch: kept, facts: server }, old: { patch: kept, facts: { ...server, loginForwarder: false } }, bare: { patch: kept, facts: { ...server, tools: [{ ...tools[0], installed: false }] } }, mac: { facts: server }, kept_mac: { patch: kept, facts: { ...server, os: "macos" } } },
   });
   // Nora's key for Claude, and Kim's for OpenAI in an environment of the same name.
   s.deps.listVault = async () => [key(NORA, "api.anthropic.com", "x-api-key"), key(KIM, "api.openai.com", "Authorization")];
-  const said = async (on = flags) => Object.fromEntries((await s.runners(runOf("ledger", { flags: on }))).filter(({ place }) => place === "computer").map(({ computer, engines, closed }) => [computer, [engines, closed]]));
+  const said = async () => Object.fromEntries((await s.runners()).filter(({ place }) => place === "computer").map(({ computer, engines, closed }) => [computer, [engines, closed]]));
   // Not approved, a start there is refused, so it is closed here. It is no lasting reason: the thread waits for the yes.
   assert.deepEqual((await said()).srv, [["claude-code"], "loginApproval"]);
   assert.ok(!nodeRunner.LASTING.includes("loginApproval"));
   const { version } = s.asked.at(-1)[2];
   s.m.machines.logins.approve(NORA, "ledger", version);
   // Only the tool Nora has a login for, only where the runner passes requests on, and only on a computer kept for her bots.
-  assert.deepEqual(await said(), { srv: [["claude-code"], null], old: [[], "runnerTooOld"], bare: [[], null], mac: [[], "needsSecrets"] });
+  assert.deepEqual(await said(), { srv: [["claude-code"], null], old: [[], "runnerTooOld"], bare: [[], null], mac: [[], "needsSecrets"], kept_mac: [[], "needsSecrets"] });
   // Names of tools alone went to the object, and no host or login came back.
   assert.deepEqual(s.asked.at(-1)[2].loginTools, ["claude"]);
-  assert.ok(!JSON.stringify(await s.runners(runOf("ledger", { flags }))).includes("anthropic"));
-  // With the switch off nothing of this is asked, and only what is signed in counts.
-  assert.deepEqual((await said(flags.slice(0, -1))).srv, [[], null]);
-  assert.deepEqual(Object.keys(s.asked.at(-1)[2]).sort(), ["bot", "machineId"]);
+  assert.ok(!JSON.stringify(await s.runners()).includes("anthropic"));
 });
 
 test("a computer nobody lent to the bot is not there, and a colleague's only when the card names it", async () => {
@@ -181,18 +177,15 @@ test("a computer nobody lent to the bot is not there, and a colleague's only whe
   assert.equal("mine" in theirs, false);
 });
 
-test("only the bot's person and its own run may ask, and own-computers off lists no computer", async () => {
+test("only the bot's person and its own run may ask", async () => {
   const s = await setup({ lines: COMPUTER, computers: { mac_a: {} } });
-  assert.equal((await s.runners(sessionOf({ flags: ON }))).length, 2);
-  for (const session of [runOf("money", { flags: ON }), runOf("ledger", { flags: ON, helper: { name: "Helper" } }), sessionOf({ flags: ON, texChatId: "chat1" }), sessionOf({ flags: ON, actorClientId: "context_console" })]) {
+  assert.equal((await s.runners(sessionOf())).length, 2);
+  for (const session of [runOf("money"), runOf("ledger", { helper: { name: "Helper" } }), sessionOf({ texChatId: "chat1" }), sessionOf({ actorClientId: "context_console" })]) {
     const refused = await s.ask(session);
     assert.deepEqual([refused.isError, refused.structuredContent], [true, undefined]);
   }
-  const kim = sessionOf({ flags: ON, actorUserId: KIM });
+  const kim = sessionOf({ actorUserId: KIM });
   assert.equal((await s.ask(kim, {}, "@kim")).structuredContent.why, "no such bot");
-  s.asked.length = 0;
-  assert.deepEqual((await s.runners(runOf("ledger", { flags: FLAGS }))).map(({ id }) => id), ["environment"]);
-  assert.deepEqual(s.asked, []);
 });
 
 test("what couldn't be read is an error, never a shorter list", async () => {

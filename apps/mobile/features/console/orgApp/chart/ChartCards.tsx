@@ -16,6 +16,7 @@ import type { CardRow } from "./cardRows";
 import { AreaButton, mark, MetricLine, ringed, waitSaid, WaitLine } from "./cardParts";
 import type { ChartCard } from "./forest";
 import type { Placed } from "./plan";
+import { MoreLine, ProjectLine, projectsSaid, ProjectsLine } from "./projectParts";
 import { SeatNameField } from "./SeatNameField";
 import { StillCard, useCardOrg, type StillOrg } from "./still";
 import { FACE, FOOT, HEAD, INSET, LINE } from "./sizes";
@@ -39,6 +40,8 @@ interface CardProps {
   onPressSeat: (id: string) => void;
 }
 
+/** Round the small button that folds a team, so a thumb finds it. */
+const THUMB = 12;
 /** With no pointer to rest on a card, its buttons are always shown. */
 const HOVERS = Platform.OS === "web";
 
@@ -51,11 +54,17 @@ export const ChartCardView = memo(function ChartCardView({ still, open, naming, 
   );
 });
 
-function Rows({ rows, seat, hauled }: { rows: readonly CardRow[]; seat: string | null; hauled: Hauled | null }) {
+function Rows({ rows, seat, hauled, onPress }: { rows: readonly CardRow[]; seat: string | null; hauled: Hauled | null; /** What a press on the card itself does. */ onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   return rows.map((row, i) =>
     row.kind === "wait" ? (
       <WaitLine key="wait" seat={seat ?? ""} holder={row.holder} />
+    ) : row.kind === "projects" ? (
+      <ProjectsLine key="projects" seat={seat ?? ""} holder={row.holder} onPress={onPress} />
+    ) : row.kind === "project" ? (
+      <ProjectLine key={row.project.path} project={row.project} onPress={onPress} />
+    ) : row.kind === "more" ? (
+      <MoreLine key="more" count={row.count} onPress={onPress} />
     ) : row.kind === "metric" ? (
       <MetricLine key={row.metric.id} metric={row.metric} gone={hauled?.kind === "metric" && hauled.id === row.metric.id} />
     ) : (
@@ -80,9 +89,11 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
   const picked = ui.open?.kind === "seat" && ui.open.id === seat.id;
   const drop = hauled !== null && hauled.kind !== "metric" && hauled.over === seat.id;
   const waits = rows.some((row) => row.kind === "wait") ? `, ${waitSaid(ui, seat.id, seat.holder!)}` : "";
+  const projects = rows.some((row) => row.kind === "projects") ? `, ${projectsSaid(ui, seat.id, seat.holder!)}` : "";
   // A name cut on the card is whole on hover.
   useHoverTitle(whole, `${seat.title}, ${holder}`);
   const naming = ui.canEdit && ui.naming === seat.id;
+  // A phone's card has no button of its own on it, where a thumb would press it unseen: the page it opens has "Change it".
   const shows = !HOVERS || near || focused !== null;
   return (
     <View
@@ -95,7 +106,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
       <Pressable
         ref={whole}
         role="button"
-        aria-label={`${seat.title}, ${holder}${waits}`}
+        aria-label={`${seat.title}, ${holder}${waits}${projects}`}
         aria-current={picked}
         onPress={() => onPressSeat(seat.id)}
         onFocus={() => setFocused("card")}
@@ -105,15 +116,15 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
       >
         <FocusRing visible={focused === "card"} radius={radii.xl} />
       </Pressable>
-      <View style={[styles.head, ui.canEdit && shows && !naming && styles.beside]}>
+      <View style={[styles.head, ui.canEdit && shows && !naming && !ui.compact && styles.beside]}>
         <HolderFace holder={seat.holder} size={FACE} />
         {naming ? <SeatNameField seat={seat} /> : <View style={styles.words}>
           <Text numberOfLines={ui.show.holders ? 1 : 2} style={styles.title}>{seat.title}</Text>
           {ui.show.holders ? <Text numberOfLines={1} style={styles.holder}>{holder}</Text> : null}
         </View>}
       </View>
-      <Rows rows={rows} seat={seat.id} hauled={hauled} />
-      {ui.canEdit && !naming ? (
+      <Rows rows={rows} seat={seat.id} hauled={hauled} onPress={() => onPressSeat(seat.id)} />
+      {ui.canEdit && !naming && !ui.compact ? (
         <Pressable
           ref={more}
           role="button"
@@ -138,6 +149,7 @@ function SeatCard({ node, rows, card, hauled, onPressSeat }: CardProps & { card:
           onPress={() => ui.toggleFold(seat.id)}
           onFocus={() => setFocused("fold")}
           onBlur={() => setFocused(null)}
+          hitSlop={ui.compact ? THUMB : undefined}
           style={[ringed, styles.fold, !folded && !shows && styles.hidden]}
           testID={`org-fold-${seat.id}`}
           {...mark({ still: "" })}
@@ -185,7 +197,7 @@ function LooseCard({ node, rows, hauled }: CardProps) {
       <View style={styles.head}>
         <Text style={[styles.title, styles.quiet]}>Areas nobody runs</Text>
       </View>
-      <Rows rows={rows} seat={null} hauled={hauled} />
+      <Rows rows={rows} seat={null} hauled={hauled} onPress={() => undefined} />
     </View>
   );
 }

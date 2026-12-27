@@ -6,7 +6,7 @@
 import type { ComponentType } from "react";
 import { lazyView } from "../../app/lazyView";
 import type { FolderListSource } from "../files/listBlock/model";
-import { drawsArrivedViewsAtOnce, workspaceViewsNow } from "../files/workspaceViewsNow";
+import { workspaceViewsNow } from "../files/workspaceViewsNow";
 import type { MailRoute } from "../mailPage/MailRouteContext";
 import type { Presence } from "../presence/usePresence";
 import { MailFrame } from "./MailFrame";
@@ -40,5 +40,5 @@ export const AgentMailPage: ComponentType<AgentMailPageProps> =
         async () => (require("./live/LiveAgentMail") as typeof import("./live/LiveAgentMail")).LiveAgentMail,
         MailFrame,
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        () => (drawsArrivedViewsAtOnce() ? (require("./live/LiveAgentMail") as typeof import("./live/LiveAgentMail")).LiveAgentMail : null),
+        () => (require("./live/LiveAgentMail") as typeof import("./live/LiveAgentMail")).LiveAgentMail,
       );

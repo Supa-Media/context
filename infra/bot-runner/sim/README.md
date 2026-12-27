@@ -30,7 +30,8 @@ the rules that start the rest (`keepBusy.mjs`). `--scenario left-slots` and `nex
 of them open as the day starts, and a helper reads for 3 minutes before its first ask on a project (`--read-in`, a guess).
 The report then says how many asks each helper did, how long it worked, how long an ask waited, and for how many hours two
 helpers were on one project. The scripted bots start one ask at a time, as real ones mostly did on Dec 25, 2026, so it
-shows what the runner's own batching does, not how well a model divides its list. `--var THREAD_MORE=0` turns that off.
+shows what the runner's own batching does, not how well a model divides its list. `--var THREAD_MORE=0` turns that off. `--loose 30` gives
+each builder 30 asks of a minute or two about no project instead, half of them open as the day starts.
 
 `pnpm sim` and `pnpm sim:org` each take under a minute on 4 processors (41 and 43 seconds on Dec 25, 2026). If one
 gets slower, profile a single day: `node --cpu-prof infra/bot-runner/sim/run.mjs --seed 1`. A simulated box must never

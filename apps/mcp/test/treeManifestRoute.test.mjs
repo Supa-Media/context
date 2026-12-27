@@ -118,16 +118,15 @@ test("a session without read access is refused before anything is asked", async 
   assert.equal(asked.length, 0);
 });
 
-// What changed since a marker (flag `mcp.tree-changes`, SUPA-203). The object's half is `treeChanges.test.mjs`.
+// What changed since a marker (SUPA-203). The object's half is `treeChanges.test.mjs`.
 //
 // Sabotage (each run alone, reverted): `agreed` always true fails "a changed name the gateway refuses gives the whole
-// list"; the flag not read fails "turned off, nobody is given a marker"; `refused` not counted fails "a refused name on
+// list"; `refused` not counted fails "a refused name on
 // any page of a whole list takes the marker with it"; the reason sent on fails "why a whole list is wanted is logged".
-const ON = { ...TEAM, flags: ["mcp.tree-changes"] };
 const MARK = "object:0123456789abcdef0123";
 const NEXT = "object:abcdef01234567890123";
 const changed = (over = {}) => ({ served: true, changes: true, entries: [entry("areas/a.md")], gone: ["areas/b.md"], folders: [{ path: "areas/new", visibility: "team" }], goneFolders: ["areas/old"], marker: NEXT, manifestUsable: true, ...over });
-const askedSince = async (page, session = ON, body = { since: MARK }) => {
+const askedSince = async (page, session = TEAM, body = { since: MARK }) => {
   const made = handlerStore(page);
   const lines = [];
   const log = console.log;
@@ -191,40 +190,32 @@ test("why a whole list is wanted is logged and never sent", async () => {
 });
 
 test("a whole list's first page is asked for a marker and hands it on; a later page is not", async () => {
-  const first = await askedSince({ ...served([entry("areas/a.md")]), marker: MARK }, ON, {});
+  const first = await askedSince({ ...served([entry("areas/a.md")]), marker: MARK }, TEAM, {});
   assert.equal(first.asked[0].mark, true);
   assert.equal(first.body.marker, MARK);
   assert.equal(first.body.unsure, undefined);
-  const later = await askedSince({ ...served([entry("areas/a.md")]), marker: MARK }, ON, { cursor: "areas/0.md" });
+  const later = await askedSince({ ...served([entry("areas/a.md")]), marker: MARK }, TEAM, { cursor: "areas/0.md" });
   assert.equal(later.asked[0].mark, undefined);
   assert.equal(later.body.marker, undefined);
 });
 
 test("a refused name on any page of a whole list takes the marker with it", async () => {
   for (const page of [served([entry("private/b.md", "private")]), served([], [{ path: "private", visibility: "private" }])]) {
-    const first = await askedSince({ ...page, marker: MARK }, ON, {});
+    const first = await askedSince({ ...page, marker: MARK }, TEAM, {});
     assert.deepEqual([first.body.marker, first.body.unsure], [undefined, true]);
-    const later = await askedSince(page, ON, { cursor: "areas/0.md" });
+    const later = await askedSince(page, TEAM, { cursor: "areas/0.md" });
     assert.equal(later.body.unsure, true);
   }
 });
 
-test("turned off, nobody is given a marker, and an app holding one is told to take the whole list", async () => {
-  const first = await askedSince({ ...served([entry("areas/a.md")]), marker: MARK }, TEAM, {});
-  assert.deepEqual([first.asked[0].mark, first.body.marker], [undefined, undefined]);
-  const since = await askedSince(changed(), TEAM);
-  assert.deepEqual([since.status, since.body, since.asked.length], [200, { full: true, source: "object" }, 0]);
-  assert.equal(since.lines.at(-1).reason, "flag_off");
-});
-
 test("a marker of another kind, or beside a cursor, is refused; a failing object is unavailable, not a whole list", async () => {
   for (const body of [{ since: "nodes:0123456789abcdef0123" }, { since: "object:short" }, { since: 5 }, { since: "" }, { since: MARK, cursor: "a" }]) {
-    const { status, asked } = await askedSince(changed(), ON, body);
+    const { status, asked } = await askedSince(changed(), TEAM, body);
     assert.deepEqual([status, asked.length], [400, 0], JSON.stringify(body));
   }
   const failing = handlerStore(changed());
   failing.store.objectReading.client.rows.tree = async () => {
     throw new Error("overloaded");
   };
-  assert.equal((await handleTreeManifest(request({ since: MARK }), failing.store, ON)).status, 503);
+  assert.equal((await handleTreeManifest(request({ since: MARK }), failing.store, TEAM)).status, 503);
 });

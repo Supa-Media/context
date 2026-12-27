@@ -1,6 +1,6 @@
 /**
  * A chat's turn or a helper on the person's own computer, asked for by whatever drives it in the cloud
- * (docs/decisions/app-and-console/node-runs.md). Behind `bots.own-computers`: with it off, `notOn` and nothing else.
+ * (docs/decisions/app-and-console/node-runs.md).
  *
  * - `POST /agent/machine/assign` with `kind: "turn"` `{ workspaceId, machineId, turnId, attempt, tool, permission,
  *   brief, system?, resumeSession?, deadline? }` or `kind: "helper"` `{ ..., jobId, part, folder? }` → `{ ok, runId, machineId,
@@ -14,7 +14,6 @@
  */
 
 import { sha256Hex } from "../controlPlane.js";
-import { flagOn } from "../flags.js";
 import { json } from "../http/responses.js";
 import { TEXTS_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { isNode } from "../workspaceStore/nodeRuns.js";
@@ -23,7 +22,6 @@ import { bodyOf, call, callerWorkspace, grantFrame, ID, invalid, mintRunId, ownR
 import { readComputerJobSettings } from "./jobSettings.js";
 import { jobChatOf, reachedWorkspace } from "./reach.js";
 
-const OWN_COMPUTERS_FLAG = "bots.own-computers";
 const TOOLS = new Set(["claude", "codex"]);
 const MAX_PARTS = 200;
 const MAX_TURN_ID = 256;
@@ -113,20 +111,19 @@ export async function startOf(body) {
 }
 
 export async function assignNode(body, { env, session, controlPlane, origin, now, store }) {
-  if (!flagOn(session, OWN_COMPUTERS_FLAG)) return refused("notOn");
   if (typeof body.machineId !== "string" || !ID.test(body.machineId)) return invalid("machineId");
   const { key, answer } = await startOf(body);
   if (answer) return answer;
-  // A group's grant acts for whoever tagged Tex there, on computers lent to the chat: never theirs alone.
+  // A group's grant acts for whoever tagged Tex there: never theirs alone.
   if (session.actorClientId !== TEXTS_CLIENT_ID) return refused("not_owner");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId, body.machineId);
+  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
   if (covered === null) return refused("unknown_machine");
   const { workspaceId } = covered;
   const machine = await call(env, workspaceId, "ws.machine.get", { id: body.machineId });
   if (machine?.ok !== true) return refused("unknown_machine");
   if (machine.machine.ownerId !== session.actorUserId) return refused("not_owner");
   // With a system prompt of its own the brief is only what is new; without one the tool is told who it works for.
-  const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? backgroundedBrief(session, body.brief, { machineName: machine.machine.name, fromOwner: true }) : body.brief;
+  const brief = body.system === undefined && typeof body.brief === "string" && body.brief.trim() !== "" ? backgroundedBrief(body.brief, { machineName: machine.machine.name, fromOwner: true }) : body.brief;
   return await startNode({
     env,
     controlPlane,
@@ -141,7 +138,6 @@ export async function assignNode(body, { env, session, controlPlane, origin, now
 }
 
 export async function statusRoute(request, env, session, controlPlane) {
-  if (!flagOn(session, OWN_COMPUTERS_FLAG)) return refused("notOn");
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
   const covered = await callerWorkspace(session, controlPlane, body.workspaceId);

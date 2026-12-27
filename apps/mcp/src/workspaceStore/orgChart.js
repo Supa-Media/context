@@ -17,10 +17,11 @@
 import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js";
 import { isLinkedActor, positionsFromNotes } from "../projects/positionsFromNotes.js";
 import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
+import { lookedUp } from "./askedOnce.js";
 import { workspaceFacts } from "./facts.js";
-import { once } from "./readOnce.js";
 import { IS_ABOUT } from "./rows.js";
 import { hasTable } from "./hasTable.js";
+import { botCardsSaved } from "./botCards.js";
 import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -32,8 +33,8 @@ const ASK_PATHS = 1_000;
 const sources = new WeakMap();
 
 /** The object's `workspaceFacts`, registered as its org chart's source (`workspaceStore.js` builds its store with it). */
-export function orgChartFacts(sql, objects, orgCore, actorLinks) {
-  const facts = workspaceFacts(sql, objects);
+export function orgChartFacts(sql, objects, orgCore, actorLinks, moveLog) {
+  const facts = workspaceFacts(sql, objects, { followsMoves: moveLog === "on" });
   prepareActorLinks(sql, actorLinks === "on");
   registerOrgSource(sql, { facts, orgCore, actorLinks });
   prepareOrgTables(sql);
@@ -96,8 +97,9 @@ export function seatsFromNotes(sql) {
   return hasTable(sql, "ws_rows") ? readSeats(sql, source).seats : [];
 }
 
-/** A note was saved, moved or deleted: where the chart is read from it, its rows are written again now, in the same step. */
+/** A note was saved, moved or deleted: where the chart or a bot's card (`botCards.js`) is read from it, its rows are written again now, in the same step. */
 export function orgSaved(sql) {
+  botCardsSaved(sql);
   if (orgStale(sql)) seatsFromNotes(sql);
 }
 
@@ -211,11 +213,8 @@ export function withTexSeats(seats) {
 
 /** The chart as mail, asks and reviews read it: `orgChartAsWritten`, each position Tex holds worked by its person. */
 export function orgChart(sql, now = Date.now()) {
-  const chart = once(sql, "chart", "", () => {
-    const written = orgChartAsWritten(sql, now);
-    return { ...written, seats: withTexSeats(written.seats) };
-  });
-  return { ...chart, seats: chart.seats.map((seat) => ({ ...seat })) };
+  const chart = orgChartAsWritten(sql, now);
+  return { ...chart, seats: withTexSeats(chart.seats) };
 }
 
 /**
@@ -223,6 +222,12 @@ export function orgChart(sql, now = Date.now()) {
  * `handle` of a person, since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
  */
 export function orgChartAsWritten(sql, now = Date.now()) {
+  const chart = lookedUp(sql, "chart", () => chartNow(sql, now));
+  // Each caller gets seats of its own, whoever else was handed the same chart.
+  return { ...chart, seats: chart.seats.map((seat) => ({ ...seat, areas: [...seat.areas] })) };
+}
+
+function chartNow(sql, now) {
   const { version, record } = grantsRow(sql);
   const seats = sinceOf(sql, seatsFromNotes(sql), record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
     id,

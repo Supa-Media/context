@@ -1,17 +1,16 @@
 /**
  * Whose rows judge an outsider's grant (SUPA-93 step 2, `docs/decisions/storage-and-credentials/
- * privacy-from-the-object.md`, the 2026-12-24 entry): for a workspace on its object with `shares.grants-from-object`
- * on for it, the granted read, save and listing (`lib/shares/grantedRead.ts`) ask the workspace object
+ * privacy-from-the-object.md`, the 2026-12-24 entry): for a workspace on its object, the granted read, save and listing (`lib/shares/grantedRead.ts`) ask the workspace object
  * (`ws.grants.view`, `apps/mcp/src/workspaceStore/grantView.js`) instead of Convex's copy (`authorizeGrant`,
  * `./outsider.ts`). A grant the owner took back in the object is then refused at once, whatever the copy still says.
  *
  * Nothing about who may see what changes: the object renders the same guest rules from the same rows and applies the
  * same block rule (parity run 51500817774: 98 workspaces, 109 pairs, 0 differ). Only the source moves.
  *
- * - Off, or a workspace not on its object: Convex's `authorizeGrant`, as before.
- * - On: the object's answer. `served: false` (it does not hold the access set yet, a narrowing is still landing, or
+ * - A workspace not on its object: Convex's `authorizeGrant`.
+ * - On its object: the object's answer. `served: false` (it does not hold the access set yet, a narrowing is still landing, or
  *   the reader blocked somebody and the held set does not name each grant's writer) asks Convex, as before.
- * - The tree copy stopped (`copyStale`): the object's answer whatever the flag, and `served: false` refuses, because
+ * - The tree copy stopped (`copyStale`): the object's answer alone, and `served: false` refuses, because
  *   the copy is then the stale side. Convex's rows are never read for that workspace.
  * - An object that cannot be reached throws (`ObjectUnreachable`): the read fails, as an outage does, and opens
  *   nothing. It is not told apart from a revoked grant, nor answered from the copy.
@@ -21,14 +20,9 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { normalizePath } from "../fileOps";
-import { flagOnForEveryMember } from "../featureFlags";
 import { objectHomeNow } from "../nodes/listing";
 import { copyStale } from "../nodes/treeCopyStop";
 import { objectDoor, ObjectUnreachable } from "../rowWatch/objectDoor";
-
-export const GRANTS_FROM_OBJECT_FLAG = "shares.grants-from-object";
-/** The most members a workspace may have and still be switched by a `people` (staff) row. */
-const GRANTS_FROM_OBJECT_MAX_MEMBERS = 25;
 
 /** The object's grant view refuses a locator outside these at its door (`grantView.js` `checkFields`). */
 const NOTE_ID = /^[a-z0-9-]{1,64}$/;
@@ -39,12 +33,7 @@ export type GrantJudge = "convex" | "object" | "object-only";
 
 export async function grantJudgeOf(ctx: Pick<QueryCtx, "db">, workspaceId: Id<"workspaces">): Promise<GrantJudge> {
   if (!(await objectHomeNow(ctx.db, workspaceId))) return "convex";
-  if (await copyStale(ctx, workspaceId)) return "object-only";
-  const on = await flagOnForEveryMember(ctx, workspaceId, GRANTS_FROM_OBJECT_FLAG, {
-    maxMembers: GRANTS_FROM_OBJECT_MAX_MEMBERS,
-    everyoneUnbounded: true,
-  });
-  return on ? "object" : "convex";
+  return (await copyStale(ctx, workspaceId)) ? "object-only" : "object";
 }
 
 /** A grant as `authorizeGrant` answers it, and, for a folder listed by the object, the entry paths it lets the reader see. */
@@ -124,7 +113,7 @@ export async function resolveGrant(
 
 /**
  * Of the grants Convex's copy lists for `userId` in one workspace (Shared with me, `grantedItemsFor`), the note ids the
- * judge keeps. `null`: Convex judges this workspace's grants (the flag off, not on its object, or the reader unknown),
+ * judge keeps. `null`: Convex judges this workspace's grants (not on its object, or the reader unknown),
  * so its own list stands as it is.
  *
  * Each grant is asked of the object by its note id (`ws.grants.view`), as the granted read asks it, so the list never

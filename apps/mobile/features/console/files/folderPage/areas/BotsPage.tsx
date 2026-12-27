@@ -455,7 +455,7 @@ export function BotsPage(props: BotsPageProps) {
           </GroupHeading>
           <ListGroup>
           {list.map((each) => (
-            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer") ? rowRun : undefined} helpers={liveLine(helpersOf(each, notes))} place={onTex === undefined ? null : botPlaceWords(notes.find((note) => note.path === each.card.path)?.properties, each.mine)} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn && onPanel === undefined) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer") ? rowRun : undefined} helpers={liveLine(helpersOf(each, notes))} place={onTex === undefined ? null : botPlaceWords(notes.find((note) => note.path === each.card.path)?.properties, each.mine)} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn && onPanel === undefined) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
           {addsToMine && key === "mine" && !adding ? adder : null}
           </ListGroup>
@@ -479,9 +479,10 @@ function chatItemOf(bot: Bot, lasts: ReadonlyMap<string, ChatListItem["last"]>):
 
 function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPress }: { bot: Bot; compact: boolean; io: BotRunIO | undefined; face: Face; selected: boolean; helpers: string | null; /** Where it runs, under one kind of bot; null draws today's row. */ place: string | null; last: ChatListItem | null; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  // The runner's own check, read only for the reader's own Cloudflare bots (`io` is undefined for the rest).
+  // The runner's own check, for every bot Context runs, as its panel has it (`io` is undefined for the rest).
   const runner = useBotRun(io, bot.slug);
   const needs = runner.status?.on === true ? healthLine(runner.status.run.health) : null;
+  const whom = bot.mine ? "you" : bot.whose || "its person";
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
   // A bot on a lent computer says where its run is, from the gateway: waiting for a computer, or running on one. Idle,
   // it says what every bot's row says.
@@ -492,7 +493,8 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
   // Its health is read off its webhook, its check-ins or the bot runner. A bot on a computer or our models has none of
   // them, so its health is unknown here and not drawn, unless its card pauses it.
   const known = place === null || place === ELSEWHERE || bot.run?.runsOn === "cloudflare" || health?.state === "paused" ? health : undefined;
-  const now = botStatusNow(known, runner.status?.on === true ? runner.status.run.state : null);
+  // Its runner gave no answer, so nothing here calls it online.
+  const now = runner.status?.on === true && runner.status.run.unread === true && known?.bad !== true && known?.state !== "paused" ? null : botStatusNow(known, runner.status?.on === true ? runner.status.run.state : null);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   const unread = (mail?.unread ?? 0) > 0;
   // On a computer it is what runs there, as its panel says, never the app its card once named.
@@ -503,7 +505,7 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
   const under =
     needs !== null ? (
       <StatusWords tone="waiting" variant="treeMeta" numberOfLines={compact ? 2 : 1} testID={`areas-bot-needs-${bot.name}`}>
-        {`Needs you: ${needs.reason}`}
+        {`Needs ${whom}: ${needs.reason}`}
       </StatusWords>
     ) : helpers !== null ? (
       <RowFact testID={`areas-bot-helpers-${bot.name}`}>{helpers}</RowFact>
@@ -519,7 +521,7 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
       sub={under}
       fresh={unread}
       picked={selected}
-      label={`${bot.name}, ${kind}${now === null ? "" : `, ${now.word}`}${needs === null ? "" : `, Needs you, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
+      label={`${bot.name}, ${kind}${now === null ? "" : `, ${now.word}`}${needs === null ? "" : `, Needs ${whom}, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       onPress={onPress}
       testID={`areas-bot-${bot.name}`}
       side={

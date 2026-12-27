@@ -32,6 +32,7 @@ import { mergeSynced } from "./keep.js";
 import { routeBugReports } from "./bugRouting.js";
 import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
+import { redMainIndex } from "../../workspaceStore/redMainIndex.js";
 import { sourceFolderOf } from "./run.js";
 import { writeSignupTotal } from "./signupTotal.js";
 import { ownerReader } from "./runApp.js";
@@ -601,6 +602,8 @@ async function runUsageOnce(deps) {
   const opened = await openStoreFor(deps, workspaceId, source.armedBy);
   if (opened.result) return opened.result;
   const { store } = opened;
+  // This workspace and owner, both just checked, are where the red-main mail goes (`redMain/door.js`). Never fails a run.
+  if (env?.CONTEXT_RED_MAIN_MAIL === "on") await redMainIndex(env)?.arm({ workspaceId, userId: source.armedBy }).catch(() => console.log(JSON.stringify({ event: "red_main_arm_failed" })));
   const read = {};
   for (const name of present) {
     const sheet = await readSheet(store, rowOf[name].key, pathOf[name]);
@@ -674,9 +677,13 @@ async function runUsageOnce(deps) {
     }
   }
   if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
-  if (exported.cut === true) return failed(cutSaid(exported));
+  // A cut guest count alone is not a failed run: that would read every other sheet further back each hour and send the
+  // stuck-sync notice. An older control plane sends no `listsCut`, and then any cut fails the run.
+  const guestsOnly = exported.guestChatsCut === true && exported.listsCut === false;
+  if (exported.cut === true && !guestsOnly) return failed(cutSaid(exported));
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
-  const said = exported.guestStretchCut === true ? [STRETCH_CUT] : [];
+  const said = guestsOnly ? [cutSaid(exported)] : [];
+  if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
   for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "partial", rows: total, path: folder, said: said.join(" ") };
