@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { codexTokens, sessionCounts } from "./codexUsage.mjs";
 import { fieldWithoutSecret, withoutSecrets } from "./scrub.mjs";
 
 /** Records older than this, or past this many, are forgotten with their conversations. */
@@ -85,6 +86,16 @@ function linkSessions(env) {
   if (!existsSync(join(env.CODEX_HOME, "sessions"))) symlinkSync(root, join(env.CODEX_HOME, "sessions"));
 }
 
+/**
+ * What a kept Codex session had used by now, to take off its next total; null for a harness that counts each turn. A
+ * file that can't be read counts that total whole, as before: a count never stops a thread.
+ */
+function usedBefore(harness, session, env) {
+  const file = harness === "codex" ? sessionFiles(harness, env).get(session) : undefined;
+  if (!file) return null;
+  try { return codexTokens(sessionCounts(readFileSync(join(rootOf(harness, env), file), "utf8"))?.total_token_usage); } catch { return null; }
+}
+
 // ── The pool's side ──
 
 const rowsOf = (tasks) => tasks.filter((task) => task.kind !== "task" && task.note).map(({ note, thread }) => ({ note, ...(thread ? { thread } : {}) }));
@@ -135,13 +146,14 @@ export function threadRecords(env = process.env, now = Date.now) {
       return {
         env: harness === "codex" ? { HELPER_EPHEMERAL: "", ...(from ? { HELPER_RESUME: "resume", HELPER_SESSION: session } : {}) }
           : { HELPER_SESSION: (from ? "--resume " : "--session-id ") + session },
+        before: from ? usedBefore(harness, session, env) : null,
         prompt: from ? reopenedPrompt(from, group) : "",
         /** What the same thread goes on with once it was given more (`threadMore.mjs`); `fresh` when its session is unknown. */
         next: env.THREAD_MORE === "0" ? null : (added) => {
           record.rows = [...record.rows, ...rowsOf(added)].slice(0, 20);
           save();
           const known = Boolean(record.session);
-          return { fresh: !known, env: harness === "codex" ? { HELPER_EPHEMERAL: "", ...(known ? { HELPER_RESUME: "resume", HELPER_SESSION: record.session } : {}) } : { HELPER_SESSION: "--resume " + record.session } };
+          return { fresh: !known, before: known ? usedBefore(harness, record.session, env) : null, env: harness === "codex" ? { HELPER_EPHEMERAL: "", ...(known ? { HELPER_RESUME: "resume", HELPER_SESSION: record.session } : {}) } : { HELPER_SESSION: "--resume " + record.session } };
         },
         /** The session id the harness chose itself (Codex). */
         session(id) {

@@ -22,6 +22,30 @@ the kept days are left as they were.
 - **What it can't count:** a run whose container is gone before its result is read has no tokens to log, and is not
   charged either. The dollars are the ledger's estimate, which prices every cache write at 1.25 times input.
 
+## Codex counted once (2026-12-27)
+
+On Dec 26, 47 Codex runs logged 10 billion tokens. Codex differs from Claude Code in two ways, both seen on the real
+program (0.177.4) against a stand-in model: a resumed session's `turn.completed` has the total of every turn so far, and
+its input count includes the cached part, under names of its own. The coordinator's own turns were read right. A helper's
+were not: each time a thread was given more, or reopened, everything before was added again, and its cached input was
+logged and priced as new input. So was the cached input of a run that is one Codex turn.
+
+`infra/bot-runner/src/codexUsage.mjs` is the bot runner's one reader of Codex's counts: it takes the cached part out of the input and
+the session's earlier total off a later one. A session whose earlier total can't be read counts whole.
+
+- **A Codex bot's dollars on Cloudflare fall with it**, so its daily limit is reached later, at what it really used.
+- **Not counted:** a helper's Codex turn, or a run that is one Codex turn, says no usage when it is stopped or fails. If
+  that helper's thread is resumed, those tokens are taken off with the rest of the earlier total.
+- **The server's own reader** (`apps/machine-runner/src/codex.rs`, `drive.rs`) still adds the session's whole cached and
+  cache-write totals at every turn, and leaves the cached part in the input. The log below doesn't go through it.
+- **Sent into the box by its source text**, `codexTokens` met a helper the bundle adds (`__name`) and the box lacks, which
+  would have emptied every such run's result. `resultCommand` now has a stand-in. A failed or cut Codex turn's result was
+  already emptied that way: it now has its reason and its tokens, so it is charged, and a run stopped by a usage limit
+  moves to another sign-in at once.
+- **Codex counts logged before this are wrong** and are not corrected: don't compare across the change.
+
+Tests: `infra/bot-runner/test/codexUsage.test.mjs`.
+
 ## Bots on the rented server (2026-12-27)
 
 The first version covered Cloudflare's runs only, and most bots moved to the server a day later, so their tokens were
