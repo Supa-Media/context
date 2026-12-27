@@ -105,9 +105,10 @@
  *
  * ## Why Python
  *
- * Node has no YAML parser in its standard library and the guards in this repo
- * take no dependencies. `python3` with PyYAML is present on the runners and is
- * what the inline version used, so this spawns it — the same shape as
+ * Node has no YAML parser in its standard library, so the primary probe is
+ * `python3` with PyYAML, which is present on the runners and is what the inline
+ * version used. Where PyYAML is missing, `nodeProbe` falls back to the `yaml`
+ * package the install already has — the same shape as
  * `check-workflow-shell.mjs` spawning `bash -n`.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -225,7 +226,7 @@ function contextsIn(expression) {
 
 /**
  * The Python probe's answer, worked out in Node with the `yaml` package, or
- * null when the package is not installed. Used only where python3 is missing.
+ * null when the package is not installed. Used where python3 or its PyYAML is missing.
  */
 function nodeProbe(text) {
   let YAML;
