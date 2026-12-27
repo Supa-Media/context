@@ -70,6 +70,10 @@ pub fn find_repo(root: &Path, folder: &Path, repo: &str) -> Option<PathBuf> {
 /// Always inside the allowed root: a checkout that resolves outside it is not
 /// used, and the tool starts in the folder instead.
 pub fn start_dir(root: &Path, folder: &Path, repo: Option<&str>) -> (PathBuf, bool) {
+    // A folder that is gone (a checkout moved or deleted since the job named it) can't be where a tool starts:
+    // the spawn fails with "No such file or directory". Start in the allowed root, which holds it, and look for
+    // the repo there.
+    let folder = if folder.is_dir() { folder } else { root };
     match repo.and_then(|name| find_repo(root, folder, name)) {
         Some(dir) => (dir, true),
         None => (folder.to_path_buf(), false),
@@ -141,6 +145,23 @@ mod tests {
             (root.clone(), false)
         );
         assert_eq!(start_dir(&root, &root, None), (root, false));
+    }
+
+    // Dec 26-27: a job named a checkout that had been moved or deleted (`/home/bot/work/context`). The tool was
+    // started in that missing folder, and every command failed "No such file or directory (os error 2)". A gone
+    // folder now starts in the allowed root, which holds it, and a repo still there is found from it.
+    #[test]
+    fn a_gone_folder_starts_in_the_root_instead() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let gone = root.join("context");
+        assert_eq!(start_dir(&root, &gone, None), (root.clone(), false));
+        assert_eq!(start_dir(&root, &gone, Some("context")), (root.clone(), false));
+        let r = root.join("checkout/context");
+        repo(&r);
+        let (dir, found) = start_dir(&root, &gone, Some("Supa-Media/context"));
+        assert!(dir.is_dir());
+        assert_eq!((dir.as_path(), found), (r.as_path(), true));
     }
 
     #[test]
