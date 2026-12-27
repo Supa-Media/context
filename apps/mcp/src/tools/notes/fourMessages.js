@@ -8,8 +8,8 @@
  *   Update   for whoever reads it. It asks nobody, wakes nobody and changes no ask
  *
  * The caller says which with `kind`, and what a line is follows from the thread it is in where it says nothing or uses
- * an older kind: a plain reply by whoever owes the ask is their Answer, and a close by them is a "can't", so an answer is
- * never lost for want of a word. People never pick: a reply to an answer asks again, and a plain thanks accepts it.
+ * an older kind: a plain reply by whoever owes the ask is their Answer, and so is a close by them (a bot's is a "can't", a
+ * person's "done"), so an answer is never lost for want of a word. People never pick: a reply to an answer asks again, and a plain thanks accepts it.
  *
  * `planLine` says what a line is before any guard of `mail.js` runs, from the note's own lines and who the sender speaks
  * for. `null` leaves the line as it was sent. Off (`CONTEXT_FOUR_MESSAGES`), nothing here runs.
@@ -85,7 +85,8 @@ export async function planLine(store, { events, path, from, names, bot, person, 
     if (!live && thread.state !== "closed" && (await mine(thread.from))) return { mailKind: "close", to: EVERYONE, text: words(text) ?? "Accepted" };
     if (asker || (live && !stillOwes && (await managesGone(store, { names, bot, asker: thread.askedBy ?? thread.from })))) return acceptOf(thread, { text, answered });
     if (closing && !live) return null;
-    if (closing && stillOwes) return { mailKind: "note", text: words(text) ?? "Can't do this one.", answer: "cant", reader: askedBy, to: addressOf(askedBy, sides) };
+    // A person marks an ask done; a bot's close of one it owes gives it up.
+    if (closing && stillOwes) return { mailKind: "note", text: words(text) ?? (person && !cant ? "Done." : "Can't do this one."), answer: person && !cant ? "done" : "cant", reader: askedBy, to: addressOf(askedBy, sides) };
     if (!live) return refuse("nothing in this thread is waiting for you to accept it. It is closed or asked nobody");
     if (again) return refuse(`your answer is with ${shown(thread.askedBy)}, who accepts it. There is nothing more for you to do here`);
     return refuse(`only whoever asked accepts an ask, and ${shown(thread.askedBy)} asked this one${stillOwes ? '. You owe its answer: send kind "answer", with cant: true if you can\'t do it' : ""}`);

@@ -36,7 +36,7 @@ export async function moreMail(text, asked, { plan = null, request: led, events,
   const more = { changes: [], entries: [], at: [] };
   for (const [index, asking] of asked.entries()) {
     const { request: sent, error: wrong } = threadLineRequest(asking);
-    const planned = plan === null || wrong !== undefined ? null : await plan({ kind: asking.kind, mailKind: sent.kind ?? "note", text: sent.text, to: sent.to ?? mail.EVERYONE, named: sent.to !== undefined, replyTo: sent.reply_to ?? null, closing: sent !== asking && sent.kind === "close" });
+    const planned = plan === null || wrong !== undefined ? null : await plan({ kind: asking.kind, mailKind: sent.kind ?? "note", text: sent.text, to: sent.to ?? mail.EVERYONE, named: sent.to !== undefined, replyTo: sent.reply_to ?? null, cant: sent.cant === true, closing: sent !== asking && sent.kind === "close" });
     const error = wrong ?? planned?.error;
     const request = planned === null || error !== undefined ? sent : { ...sent, kind: planned.mailKind, text: planned.text ?? sent.text, ...(planned.to === undefined ? {} : { to: planned.to }) };
     const marks = { answer: planned?.answer, accepted: planned?.accepted, asks: planned?.asks };

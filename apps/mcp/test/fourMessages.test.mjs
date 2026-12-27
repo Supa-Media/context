@@ -53,6 +53,9 @@ test("an answer from a bot goes to whoever asked, even sent to everyone, and sta
   const later = threads.threadsOf(mail.parseMail(w.textAt(PAIR)).events, Date.now() + 30 * 86_400_000, PAIR).at(-1);
   assert.equal(later.state, "waiting");
 
+  // What each side may do to end it, as the page offers it.
+  const ends = async (who) => (await w.page(who, { ask: "thread", thread })).thread.ends;
+  assert.equal(await ends("nora"), "accept");
   // The bot that answered can't close it.
   no(await w.atlas(PAIR, { close: id, reason: "done" }), /your answer is with @nora, who accepts it/);
   assert.equal(w.stands(PAIR)[0], "waiting");
@@ -104,6 +107,7 @@ test("whoever asked may take an ask back before its answer; nobody else ends it,
   const w = await world();
   const { thread } = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Can you check it?" } });
   const id = thread.split(":")[1];
+  assert.equal((await w.page("nora", { ask: "thread", thread })).thread.ends, "take_back");
   ok(await w.atlas(PAIR, { kind: "update", reply_to: id, text: "Halfway." }));
   assert.deepEqual([w.lines(PAIR).at(-1).mailKind, ...w.stands(PAIR)], ["ack", "waiting", "role:pos-2", null]);
   const kim = await w.act("kim", { close: thread });
@@ -187,15 +191,24 @@ test("a person's answered ask is on their own list, with the answer, until they 
   assert.deepEqual((await w.page("nora", { ask: "asks" })).you, []);
 });
 
-test("closing an ask of yours from the list answers it can't, and whoever asked still has it", async () => {
+test("closing an ask of yours from the list answers it done, or can't, and whoever asked still has it", async () => {
   const w = await world();
   ok(await w.atlas("inbox/mail/direct", { to: "role:pos-1", kind: "ask", topic: "Yes?", text: "May I?" }));
   const { you } = await w.page("nora", { ask: "asks" });
-  const closed = await w.act("nora", { closeAsks: { asks: [you[0].ask], reason: "Not this week" } });
+  const closed = await w.act("nora", { closeAsks: { asks: [you[0].ask], reason: "Not this week", cant: true } });
   assert.deepEqual(closed.results.map((each) => each.outcome), ["closed"], JSON.stringify(closed));
   assert.deepEqual([w.lines(PAIR).at(-1).text, ...w.stands(PAIR)], ["[answer: can't] Not this week", "waiting", "role:pos-2", "cant"]);
   assert.deepEqual(await waits(w), [["pos-2", "accept"]]);
   assert.deepEqual((await w.page("nora", { ask: "asks" })).you, []);
+  // Marked done, by a button that says so, is never sent as a refusal.
+  for (const [topic, act, said] of [["Book", (ask) => ({ closeAsks: { asks: [ask.ask], reason: "Booked it" } }), "[answer] Booked it"], ["Sign", (ask) => ({ close: ask.thread }), "[answer] Done."], ["Call", (ask) => ({ reply: { thread: ask.thread, text: "Away all week", cant: true } }), "[answer: can't] Away all week"]]) {
+    ok(await w.atlas("inbox/mail/direct", { to: "role:pos-1", kind: "ask", topic, text: `${topic}?` }));
+    const [ask] = (await w.page("nora", { ask: "asks" })).you;
+    assert.equal((await w.page("nora", { ask: "thread", thread: ask.thread })).thread.ends, "cant");
+    const sent = await w.act("nora", act(ask));
+    assert.equal(sent.status, 200, JSON.stringify(sent));
+    assert.equal(w.lines(PAIR).at(-1).text, said);
+  }
 });
 
 test("close: true answers can't to each ask the bot owes in the note", async () => {

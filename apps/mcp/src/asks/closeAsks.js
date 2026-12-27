@@ -5,6 +5,7 @@
  *   closeAsks(store, session, { asks, reason, acting })
  *     asks     1 to 50 ids as the list gives them: "ob-12", or "wait-<thread id>"
  *     reason   why, one line of at most 200 characters; the asker reads it
+ *     cant      true where whoever owes them can't or won't do them, rather than has
  *     acting   null when the person closes it themselves, or { person, bot, power, rule, ruleName }: the account a bot
  *              acts for, the bot's mail name, and the power or rule it says it acts under. By a standing rule, `bot` is
  *              null where the person's own app runs it, and `reason` is left out: the rule's own words are the reason
@@ -290,7 +291,7 @@ async function ruleOver(act, asks) {
   return { fits: new Set(found.map(([ask]) => ask)), say: found[0]?.[1].say ?? "" };
 }
 
-export async function closeAsks(store, session, { asks, reason, acting = null, wakeAsker = false, quiet = false } = {}) {
+export async function closeAsks(store, session, { asks, reason, cant = false, acting = null, wakeAsker = false, quiet = false } = {}) {
   if (!Array.isArray(asks) || asks.length < 1 || asks.length > MAX_ASKS || !asks.every((ask) => text(ask))) return { problem: SAID.asks };
   const as = actingOf(acting);
   if (as === false) return { problem: SAY.unreadable };
@@ -302,15 +303,15 @@ export async function closeAsks(store, session, { asks, reason, acting = null, w
   const rule = byRule ? await ruleOver(act, asks) : null;
   if (rule?.problem !== undefined) return rule;
   const words = rule?.say ?? reason.trim();
-  // Work that is finished ends its asks by itself; any other close is an Accept by whoever asked, or a "can't" by whoever
-  // owes it, which the send itself says and delivers (`tools/notes/fourMessages.js`).
+  // Work that is finished ends its asks by itself; any other close is an Accept by whoever asked, or the answer of whoever
+  // owes it ("can't" where they say so), which the send itself says and delivers (`tools/notes/fourMessages.js`).
   const four = !quiet && !wakeAsker && fourMessagesOn(store.env);
   const tell = (said, batch) => {
     // Closing an approval is never a yes, and its line says so.
     const lead = said.approval ? "Closed without an answer" : "Closed this ask";
     if (said.source === "comment") return said.comment === null ? {} : { comment: { thread: said.comment, text: `${lead}: ${words}` }, told: true };
     if (!said.live) return {};
-    if (four) return { mail: { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words }, told: true };
+    if (four) return { mail: { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words, ...(cant || said.approval ? { cant: true } : {}) }, told: true };
     // Somebody else still owes an answer here: an `ack` leaves the thread as it stands, where a close would end theirs.
     const shared = said.owing.some((ask) => !batch.has(ask));
     const line = shared ? { text: `${said.approval ? lead : "Closed one ask here"}: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words };

@@ -7,9 +7,10 @@
  *   { group: { chat, name?, add?, remove? } }   a group renamed, or members added and taken out → { ok: true, chat }
  *   { reply: { thread, text, key? } }       a line in a thread. `key`, here and on `start`, is the app's own id for the send
  *     `to` is who it asks, a member's name or handle, and `update: true` sends it to nobody (`tools/notes/fourMessages.js`).
+ *     `cant: true` answers that they can't or won't do it, `text` saying why.
  *     With neither, what the thread waits on says what it is: an answer, the same ask again, or an ask to who wrote last
  *   { accept: { thread, text? } }           the answer to an ask of theirs accepted, or an ask nobody answered taken back
- *   { close: thread }                       a thread closed by its id: an Accept by whoever asked, else a "can't"
+ *   { close: thread }                       a thread closed by its id: an Accept by whoever asked, else done by whoever owes it
  *   { hand: { thread, chat | to, name } }   a thread handed to somebody else (`mailHand.js`) → { ok: true, …, open? }
  *   { rename: { thread, topic } }           a thread renamed by its id
  *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
@@ -20,7 +21,7 @@
  *   { mute: { thread | chat, on } }        a topic or a chat of theirs muted, or heard again (`mailRows/mute.js`) → { ok: true }
  *   { later: { asks, until } }             asks of theirs put off until then, in milliseconds, or brought back with null
  *     (`mailRows/later.js`) → { ok: true }
- *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
+ *   { closeAsks: { asks, reason, cant? } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
  *   { answerAsk: { ask, text } }            one ask answered where it sits
  *   { reopen: asks, reason? }               closed asks opened again (`asks/reopenAsks.js`)
  *     → { ok: true, results: [{ ask, outcome, ref, told, problem? }] }, one for each ask
@@ -285,9 +286,9 @@ function askAhead(open) {
 const landed = (line, row) => (line !== null && line.path === row.path ? { ...line, row } : line);
 
 async function reply(open, value) {
-  const { thread, text, key, to: named, update } = fieldsOf(value, ["thread", "text", "key", "to", "update"]);
+  const { thread, text, key, to: named, update, cant } = fieldsOf(value, ["thread", "text", "key", "to", "update", "cant"]);
   const words = messageOf(text);
-  if ((named !== undefined && typeof named !== "string") || (update !== undefined && update !== true) || (named !== undefined && update)) return stop(SAY.unreadable);
+  if ((named !== undefined && typeof named !== "string") || (update !== undefined && update !== true) || (named !== undefined && update) || (cant !== undefined && (cant !== true || named !== undefined || update !== undefined))) return stop(SAY.unreadable);
   const at = await threadAt(open, thread);
   open.store.actLaps.lap("find");
   const { path, id } = at;
@@ -301,6 +302,7 @@ async function reply(open, value) {
   const { events } = note;
   const line = { text: words, reply_to: id, ...keyed(key) };
   if (fourMessagesOn(open.store.env)) {
+    if (cant) return landed(await open.send(path, { ...line, kind: "answer", cant }), at);
     if (update) return landed(await open.send(path, { ...line, kind: "update" }), at);
     const person = named?.startsWith("@") ? named.toLowerCase() : null;
     if (person !== null && !note.members.includes(person)) return stop(SAY.left, 409);
@@ -386,7 +388,7 @@ async function putOff(store, value) {
 
 /** Several asks closed with one reason, or one answered, from the Asks list (`asks/closeAsks.js`). */
 async function settleAsks(store, session, act, value, laps) {
-  if (act === "closeAsks") return await closeAsks(store, session, fieldsOf(value, ["asks", "reason"]));
+  if (act === "closeAsks") return await closeAsks(store, session, fieldsOf(value, ["asks", "reason", "cant"]));
   const { ask, text } = fieldsOf(value, ["ask", "text"]);
   if (typeof ask !== "string") return stop(SAY.unreadable);
   const words = messageOf(text);

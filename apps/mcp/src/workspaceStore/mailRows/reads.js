@@ -187,6 +187,20 @@ function closedCount(ctx, note) {
   return Math.max(0, note.threads - open - hidden);
 }
 
+/**
+ * How the reader may end a thread (SUPA-493): accept the answer they were sent, take back an ask of theirs nobody has
+ * answered, or say they can't do what waits on them. "done" is a thread nobody owes anything in, which anyone may put
+ * away. Null for one that is closed, or between others.
+ */
+function endsFor(ctx, row, { state, waiting_on }) {
+  if (state === "closed") return null;
+  if (state !== "waiting") return "done";
+  if (ctx.reader.isMe(waiting_on)) return row.answer ? "accept" : "cant";
+  if (row.answer) return null;
+  const asked = all(ctx.sql.exec(`SELECT sender FROM ${T.messages} WHERE thread = ? AND kind = 'ask' ORDER BY recipient = ? DESC, seq DESC LIMIT 1`, row.id, waiting_on))[0];
+  return ctx.reader.isMe(asked?.sender ?? row.opened_by) ? "take_back" : null;
+}
+
 function threadOf(ctx, row) {
   ctx.draws(row);
   const stands = standing(row, ctx.now);
@@ -199,6 +213,7 @@ function threadOf(ctx, row) {
     waiting_on: ctx.id(stands.waiting_on),
     ...progressOf(ctx, row.id, stands.waiting_on),
     closed_by: ctx.id(stands.closed_by),
+    ends: endsFor(ctx, row, stands),
     // An Answer whoever it waits on may accept, or ask again (SUPA-493).
     ...(row.answer && stands.state === "waiting" ? { answer: row.answer } : {}),
     last_at: row.last_at,
