@@ -18,7 +18,7 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
   hint: string;
   action: string;
   /** Closes; answers why not, in words, or null. */
-  onClose: () => Promise<string | null>;
+  onClose: (words: string) => Promise<string | null>;
   onNotNow: () => void;
   /** Why it did not close the last time, where this was put away meanwhile. */
   problem?: string | null;
@@ -31,7 +31,7 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
     if (words.trim() === "") return setProblem("Say why in a few words.");
     setSending(true);
     setProblem(null);
-    const said = await onClose();
+    const said = await onClose(words.trim());
     setSending(false);
     setProblem(said);
   };
@@ -60,7 +60,7 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
         testID="agent-mail-ask-why"
       />
       <View style={styles.row}>
-        <Button kind="primary" size={look.compact ? "lg" : "md"} label={sending ? "Marking done" : action} disabled={sending} onPress={() => void close()} testID="agent-mail-ask-close" />
+        <Button kind="primary" size={look.compact ? "lg" : "md"} label={sending ? "Sending" : action} disabled={sending} onPress={() => void close()} testID="agent-mail-ask-close" />
         <TextLink label="Not now" onPress={onNotNow} testID="agent-mail-ask-not-now" />
       </View>
     </>

@@ -15,6 +15,7 @@ import { Text } from "../../../design/components/Text";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { END_WORDS, type Ends } from "../data/ends";
 import { LaterKey, type LaterKeyProps } from "./LaterKey";
 import { useMailLook } from "./look";
 
@@ -43,12 +44,14 @@ export interface TopicRowProps {
   onIntent?: () => void;
   onPick: () => void;
   onDone: () => void;
+  /** How the reader ends it, on its last key; null where that is somebody else's to do, or needs a word first. */
+  ends: Exclude<Ends, "cant"> | null;
   onUnread: () => void;
   /** Putting it off, where it is the reader's turn; null for any other. */
   later: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen"> | null;
 }
 
-export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted, done, picked, picking, label, onPress, onIntent, onPick, onDone, onUnread, later }: TopicRowProps) {
+export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted, done, picked, picking, label, onPress, onIntent, onPick, onDone, ends, onUnread, later }: TopicRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -78,7 +81,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
         <Text numberOfLines={1} style={[styles.subject, fresh || mine ? styles.ink : styles.read, fresh && styles.bold, { fontSize: look.row }]}>{subject}</Text>
         <Text numberOfLines={1} style={[styles.words, { fontSize: look.row }]}>{words}</Text>
         {muted ? <Icon name="bellOff" size={16} color={colors.muted} /> : null}
-        <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && { minWidth: roomFor(1 + (later === null ? 0 : 1) + (fresh && !held ? 0 : 1)) }, { fontSize: look.meta }]}>{time}</Text>
+        <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && { minWidth: roomFor((ends === null ? 0 : 1) + (later === null ? 0 : 1) + (fresh && !held ? 0 : 1)) }, { fontSize: look.meta }]}>{time}</Text>
       </PressRow>
       {done ? null : (
         <Pressable role="checkbox" aria-checked={picked} accessibilityLabel={`Select ${subject}`} onPress={onPick} onFocus={() => setMarked(true)} onBlur={() => setMarked(false)} hitSlop={space.x1} style={styles.mark} testID={`agent-mail-pick-${thread}`}>
@@ -89,10 +92,10 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
       {done || picking ? null : (
         // Always there for the keyboard, which shows it by reaching it. A menu that closes under a pointer leaves the focus here too.
         <View style={[styles.keys, shown ? null : styles.away]} onFocus={() => setFocused(focusFromKeyboard())} onBlur={() => setFocused(false)}>
-          {/* Only what this topic can take, and never a gap: Mark done is at the end of every row, so it is in one spot down the list. */}
+          {/* Only what this topic can take, and never a gap: what ends it is last, so it is in one spot down the list. */}
           {fresh ? (held ? <View style={styles.held} testID={`agent-mail-held-${thread}`} /> : null) : <Button kind="icon" size="sm" label={`Mark as unread: ${subject}`} tip="Mark as unread" onPress={unread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-unread-${thread}`} />}
           {later === null ? null : <LaterKey {...later} subject={subject} onOpen={chose} testID={`agent-mail-later-${thread}`} />}
-          <Button kind="icon" size="sm" label={`Mark done: ${subject}`} tip="Mark done" onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />
+          {ends === null ? null : <Button kind="icon" size="sm" label={`${END_WORDS[ends].label}: ${subject}`} tip={END_WORDS[ends].label} onPress={onDone} icon={({ color }) => <Icon name={END_WORDS[ends].icon} size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />}
         </View>
       )}
     </View>

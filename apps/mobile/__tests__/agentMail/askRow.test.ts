@@ -81,19 +81,24 @@ afterEach(() => {
 });
 
 describe("with a pointer", () => {
-  test("an ask closes with a reason from its row: it leaves the list, the count drops, and the line says who was told", async () => {
+  test("what the reader can't do is answered with why from its row: it leaves the list, the count drops, and the line says who was told", async () => {
     const mail = await show(true);
     await press(`${ASK}-close`);
     expect(document.activeElement).toBe(find("agent-mail-ask-why"));
     expect(find(`${ASK}-box`)!.textContent).toContain("Juniper reads this.");
     await type("agent-mail-ask-why", "Tansy opens it");
+    const told: (boolean | undefined)[] = [];
+    const real = mail.api.closeAsks;
+    mail.api.closeAsks = (ids, reason, cant) => (told.push(cant), real(ids, reason, cant));
     // It leaves as the close is answered, not when the list has been read again.
     mail.api.asks = () => new Promise(() => {});
     await press("agent-mail-ask-close");
     expect(find(ASK)).toBeNull();
-    expect(find("agent-mail-ask-said")!.textContent).toBe("Done. Juniper was told why.Undo");
+    // The answer waits on Juniper now, so there is nothing to undo.
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Answered Juniper.");
     expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
-    expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "close", text: "Tansy opens it" });
+    expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "reply", answer: "cant", text: "Tansy opens it" });
+    expect(told).toEqual([true]);
   });
   test("an ask says what the assistant made of it, and one that waits on somebody else says nothing of theirs", async () => {
     await show(true);
@@ -139,7 +144,9 @@ describe("with a pointer", () => {
     await type("agent-mail-words", "Put Tansy down.");
     await key("agent-mail-words", "Enter");
     await settle();
-    expect(find(ASK)).toBeNull();
+    // It is Juniper's to accept now, and nothing the reader can end.
+    expect(find(ASK)!.textContent).toContain("Waiting for Juniper to accept");
+    expect(find(`${ASK}-close`)).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("Answered Juniper.");
     expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "reply", text: "Put Tansy down." });
   });
@@ -173,7 +180,7 @@ describe("with a pointer", () => {
     await settle();
     expect((find("agent-mail-words") as HTMLInputElement).value).toBe("Half");
     expect(find(`${ASK}-box`)).toBeNull();
-    expect(find("agent-mail-ask-said")!.textContent).toContain("isn’t marked done: This note is locked.");
+    expect(find("agent-mail-ask-said")!.textContent).toContain("wasn’t answered: This note is locked.");
     await press(`${ASK}-close`);
     expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("Old");
   });
@@ -237,13 +244,23 @@ describe("with a pointer", () => {
 
 describe("undo", () => {
   const listed = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|when|pick|more|box)$/.test(id));
+  /** Asks made on a page have nowhere to answer: they are done, which can be undone. */
+  const pages = () => {
+    const mail = fakeMail();
+    const read = mail.api.asks;
+    mail.api.asks = async (next) => {
+      const had = await read(next);
+      return { ...had, you: had.you.map((each) => ({ ...each, by: "assignee" as const })) };
+    };
+    return show(true, mail);
+  };
   const closeOne = async () => {
     await press(`${ASK}-close`);
     await type("agent-mail-ask-why", "Not needed");
     await press("agent-mail-ask-close");
   };
   test("a close is undone from its own line, and the row is back before the server has answered", async () => {
-    const mail = await show(true);
+    const mail = await pages();
     const before = listed();
     await closeOne();
     expect(find(ASK)).toBeNull();
@@ -260,7 +277,7 @@ describe("undo", () => {
     expect(find("agent-mail-ask-said")!.textContent).toBe("Open again.");
   });
   test("several closed together open together, and one that would not says why and goes again", async () => {
-    const mail = await show(true);
+    const mail = await pages();
     const [first] = listed().filter((id) => id !== ASK) as [string];
     await press(`${ASK}-pick`);
     await press(first);
@@ -297,14 +314,15 @@ describe("several at once", () => {
     await press(second);
     await press(second);
     expect(find("agent-mail-picking")!.textContent).toContain("2 selected");
-    await press("agent-mail-picking-close");
+    await press("agent-mail-picking-cant");
     await type("agent-mail-ask-why", "All stale");
     await press("agent-mail-ask-close");
     expect(mail.asked.filter((each) => each === "closeAsks")).toHaveLength(1);
-    expect([find(ASK), find(first)]).toEqual([null, null]);
+    expect([ASK, first].map((id) => find(`${id}-close`))).toEqual([null, null]);
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 1 waiting on you");
     expect(find(second)).not.toBeNull();
     expect(find("agent-mail-picking")).toBeNull();
-    expect(find("agent-mail-ask-said")!.textContent).toBe("2 done. Whoever asked was told why.Undo");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("2 answered. Whoever asked was told why.");
   });
   test("Select all takes the asks that were not read yet too, and a refresh keeps them all", async () => {
     const mail = fakeMail();
@@ -343,13 +361,13 @@ describe("several at once", () => {
     await press(`${ASK}-pick`);
     await press("agent-mail-select-all");
     const count = document.querySelectorAll('[role="checkbox"][aria-checked="true"]').length;
-    await press("agent-mail-picking-close");
+    await press("agent-mail-picking-cant");
     await type("agent-mail-ask-why", "All stale");
     await press("agent-mail-ask-close");
-    expect(find("agent-mail-picking-problem")!.textContent).toBe(`${count - 1} done. One not marked done: This note is locked.`);
+    expect(find("agent-mail-picking-problem")!.textContent).toBe(`${count - 1} answered. One not answered: This note is locked.`);
     expect(find(`${ASK}-pick`)!.getAttribute("aria-checked")).toBe("true");
     // Tried again with the words already written.
-    await press("agent-mail-picking-close");
+    await press("agent-mail-picking-cant");
     expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("All stale");
     await key("agent-mail-ask-why", "Escape");
     await key("agent-mail", "Escape");
@@ -363,15 +381,15 @@ describe("several at once", () => {
     const [first] = asks().filter((id) => id !== ASK) as [string];
     await press(`${ASK}-pick`);
     await press(first);
-    await press("agent-mail-picking-close");
+    await press("agent-mail-picking-cant");
     await type("agent-mail-ask-why", "All stale");
     await press("agent-mail-ask-close");
     expect([find(ASK), find(first)]).toEqual([null, null]);
-    expect(find("agent-mail-ask-said")!.textContent).toBe("Marking 2 done.");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Answering 2.");
     await act(async () => mail.push({ t: "back" }));
     expect([find(ASK), find(first)]).toEqual([null, null]);
     await act(async () => answer());
-    expect(find("agent-mail-ask-said")!.textContent).toBe("2 done. Whoever asked was told why.Undo");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("2 answered. Whoever asked was told why.");
   });
   test("where nothing closed, every row is back, still picked, with the reason said", async () => {
     const mail = await show(true);
@@ -380,21 +398,21 @@ describe("several at once", () => {
     const [first] = before.filter((id) => id !== ASK) as [string];
     await press(`${ASK}-pick`);
     await press(first);
-    await press("agent-mail-picking-close");
+    await press("agent-mail-picking-cant");
     await type("agent-mail-ask-why", "All stale");
     await press("agent-mail-ask-close");
     expect(asks()).toEqual(before);
-    expect(find("agent-mail-picking")!.textContent).toContain("2 not marked done: Mail is busy. Try again in a moment.2 selected");
+    expect(find("agent-mail-picking")!.textContent).toContain("2 not answered: Mail is busy. Try again in a moment.2 selected");
   });
   test("letting the last one go puts the reason box away, so the next pick starts at the bar", async () => {
     await show(true);
     await press(`${ASK}-pick`);
-    await press("agent-mail-picking-close");
+    await press("agent-mail-picking-cant");
     await press(ASK);
     expect(find("agent-mail-picking")).toBeNull();
     await press(`${ASK}-pick`);
     expect(find("agent-mail-ask-why")).toBeNull();
-    expect(find("agent-mail-picking-close")).not.toBeNull();
+    expect(find("agent-mail-picking-cant")).not.toBeNull();
   });
   test("more than one call holds are closed fifty at a time", async () => {
     const mail = fakeMail();
@@ -413,8 +431,8 @@ test("on a phone the row's key opens both, and the box is under the row", async 
   await press(`${ASK}-close`);
   await type("agent-mail-ask-why", "Tansy opens it");
   await press("agent-mail-ask-close");
-  expect(find(ASK)).toBeNull();
-  expect(find("agent-mail-ask-said")!.textContent).toContain("Done.");
+  expect(find(ASK)!.textContent).toContain("Waiting for Juniper to accept");
+  expect(find("agent-mail-ask-said")!.textContent).toBe("Answered Juniper.");
 });
 
 describe("Later", () => {
@@ -507,10 +525,9 @@ describe("Later", () => {
     const [one] = mine as [FakeThread];
     await press(`agent-mail-chat-${MARLOW}`);
     expect(find(`agent-mail-later-${other.thread}`)).toBeNull();
-    // Mark done is last on both, and nothing keeps the place of a key a topic can't take.
-    const keys = (thread: string) => [...find(`agent-mail-done-${thread}`)!.parentElement!.children].map((each) => (each as HTMLElement).dataset.testid?.replace(`-${thread}`, "").replace("agent-mail-", ""));
-    expect(keys(one.thread).at(-1)).toBe("done");
-    expect(keys(one.thread)).toContain("later");
+    // Mark done is last on one nobody owes anything in; one that waits on the reader takes a word, so its row has none.
+    const keys = (thread: string) => [...find(`agent-mail-pick-${thread}`)!.nextElementSibling!.children].map((each) => (each as HTMLElement).dataset.testid?.replace(`-${thread}`, "").replace("agent-mail-", ""));
+    expect(keys(one.thread).at(-1)).toBe("later");
     expect([...keys(one.thread), ...keys(other.thread)]).not.toContain(undefined);
     expect(keys(other.thread).at(-1)).toBe("done");
     await press(`agent-mail-later-${one.thread}`);

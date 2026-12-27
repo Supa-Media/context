@@ -1,0 +1,21 @@
+/** Made-up mail the reader asked for and has back: one done, one that can't be, one not answered yet, and one they owe. */
+
+import { at, thread, type FakeThread } from "./mail";
+import { ME } from "./people";
+
+export const ANSWER_THREADS: FakeThread[] = [
+  thread("marlow", ME, "Is the crane booked for Thursday?", [
+    [ME, at(9, 12), "Can you book the crane for Thursday morning?", { kind: "ask" }],
+    ["marlow", at(11, 40), "The crane is booked for Thursday at 8. It stays until noon.", { kind: "reply", answer: "done" }],
+  ], { waiting_on: ME, answer: "done", unread: true }),
+  thread("quill", ME, "Paint the buoys before Friday", [
+    [ME, at(8, 30), "Please have the buoys painted before Friday.", { kind: "ask" }],
+    ["quill", at(12, 5), "The paint comes on Monday. I can do them that day.", { kind: "reply", answer: "cant" }],
+  ], { waiting_on: ME, answer: "cant", unread: true }),
+  thread("juniper", ME, "Open the gate at ten?", [
+    ["juniper", at(13, 1), "Can you open the harbor gate at ten tomorrow?", { kind: "ask" }],
+  ], { waiting_on: ME }),
+  thread("tansy", ME, "Who has the spare key?", [
+    [ME, at(13, 20), "Who has the spare key to the boathouse?", { kind: "ask" }],
+  ], { waiting_on: "tansy" }),
+];

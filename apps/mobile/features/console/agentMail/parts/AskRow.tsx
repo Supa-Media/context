@@ -1,5 +1,6 @@
 /**
- * One ask in the Needs you list, with its actions: Answer, Later (`LaterMenu.tsx`), and Done with a reason whoever asked reads. A pointer sees
+ * One ask in the Needs you list, with its actions: Answer, Later (`LaterMenu.tsx`), and Can't do with a reason whoever asked reads.
+ * An answer to the reader's own ask is accepted in one press, or asked again. A pointer sees
  * them over the row as it passes; a finger opens them from the row's "more" key. Each opens a box under the row, so an
  * ask is settled without leaving the list. A row can also be picked, to close several at once (`AskFoot.tsx`).
  */
@@ -17,6 +18,7 @@ import { focusFromKeyboard } from "../../../design/focusModality";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { lookedWords } from "../data/looked";
+import { END_WORDS, endsOfAsk } from "../data/ends";
 import { backDay, backWords } from "../data/later";
 import type { AskRow, MailParty, PeopleMap } from "../data/types";
 import { namesOf, sameSides, useBotCards } from "../data/names";
@@ -71,19 +73,25 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const back = ask.back_at ?? null;
   // One put off says when it is back, and nothing else until then.
   const note = mine && back === null ? lookedWords(ask) : null;
-  const says = ask.excerpt !== undefined && ask.thread !== null && ask.from !== me ? askedWords(ask, people) : null;
+  const says = ask.answer !== undefined || ask.excerpt !== undefined && ask.thread !== null && ask.from !== me ? askedWords(ask, people) : null;
   const words = back !== null ? backWords(back, now) : !mine ? `${late ? `${dueWords(ask.due_at!, now)}. ` : ""}${owesWords(ask, me, people)}` : late ? dueWords(ask.due_at!, now) : says !== null ? says : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
   // What kind of ask it is comes first: an approval holds something up until it is answered.
   const said = [ask.approval && back === null ? "Approval" : null, note?.words].filter(Boolean).join(". ") || null;
   // On a phone or beside a thread the line has said it, and needs the room.
   const time = back === null ? rowTime(ask.since, now) : look.compact || narrow ? "" : backDay(back, now);
-  const settles = ask.settles !== false;
+  const ends = endsOfAsk(ask, me);
+  const settles = ends !== null;
+  const accepts = ends === "accept" && ask.thread !== null && ask.chat !== null;
   const pointer = !look.compact && pageOnComputer();
   // Its thread is open beside the list, with a box of its own to answer in.
   const beside = on && narrow && ask.thread !== null;
   const box = acts.at?.ask !== ask.ask || (beside && acts.at.kind === "answer") ? null : acts.at.kind;
   // A line of a page, or a page given to somebody, has no comment to answer in: it is answered on the page.
-  const answers = ask.by == null && !beside;
+  const answers = (ends === "cant" || ends === "accept") && !beside;
+  const reply = ends === "accept" ? "Ask again" : "Answer";
+  const close = ends === null ? "" : ends === "cant" ? "Can’t do" : ends === "done" ? "Done" : END_WORDS[ends].label;
+  /** Accepted or taken back in one press; the others say why first. */
+  const end = () => (ends === "accept" || ends === "take_back" ? acts.markDone([ask.thread!], ask.chat!, null, ends) : acts.open(ask.ask, "close"));
   const asker = ask.from === "" || ask.from === me ? null : nameOf(ask.from, people);
   const picking = acts.picked.size > 0;
   const picked = acts.picked.has(ask.ask);
@@ -102,9 +110,10 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time the keyboard is sent here.
   }, [wanted]);
   const face = parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} /></View> : <ChatFace parties={parties} size={36} ground={lit ? colors.surface3 : colors.noteSheet} />;
-  const key = (kind: AskKind, label: string) => (
-    <Button size="sm" kind={kind === "answer" && acts.at === null ? "primary" : "quiet"} label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => acts.open(ask.ask, kind)} style={kind === "answer" && acts.at === null ? styles.middle : styles.key} testID={`${id}-${kind}`} />
-  );
+  const key = (kind: AskKind, label: string) => {
+    const first = kind === (accepts ? "close" : "answer") && ends !== "take_back" && acts.at === null;
+    return <Button size="sm" kind={first ? "primary" : "quiet"} label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => (kind === "answer" ? acts.open(ask.ask, kind) : end())} style={first ? styles.middle : styles.key} testID={`${id}-${kind}`} />;
+  };
   const put = (pick: LaterItem) => (pick === "custom" ? acts.open(ask.ask, "when") : acts.later([ask], untilOf(pick, acts.now())));
   return (
     <View
@@ -122,28 +131,30 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
         {!settles || box !== null || picking ? null : pointer ? (
           // Always there for the keyboard, which shows them by reaching them.
           <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onLayout={(event) => setRoom(Math.ceil(event.nativeEvent.layout.width))} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-            {answers ? key("answer", "Answer") : null}
+            {accepts ? key("close", close) : null}
+            {answers ? key("answer", reply) : null}
             {!mine ? null : (
               <Button size="sm" label="Later" accessibilityLabel={`Later: ${title}`} hasPopup="menu" expanded={when !== null} icon={({ size, color }) => <Icon name="clock" size={size} color={color} />} onPress={(event) => setWhen({ anchor: anchorFromEvent(event) })} style={styles.key} testID={`${id}-when`} />
             )}
-            {key("close", "Done")}
+            {accepts ? null : key("close", close)}
           </View>
         ) : (
           <View style={[styles.more, narrow && styles.moreNarrow]}>
-            <Button kind="icon" size="lg" label={`Answer, later or done: ${title}`} tip="Answer, later or done" hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={{ width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />
+            <Button kind="icon" size="lg" label={`What to do with ${title}`} tip="More" hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={{ width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />
           </View>
         )}
       </View>
       {menu === null ? null : (
         <Menu<"ask-answer" | "ask-later" | "ask-done" | "select" | LaterItem>
           items={[
-            ...(answers ? [{ id: "ask-answer" as const, label: "Answer", testID: `${id}-answer` }] : []),
+            ...(accepts ? [{ id: "ask-done" as const, label: close, testID: `${id}-close` }] : []),
+            ...(answers ? [{ id: "ask-answer" as const, label: reply, testID: `${id}-answer` }] : []),
             ...(mine ? [{ id: "ask-later" as const, label: "Later", items: laterItems(back !== null, acts.now()), testID: `${id}-when` }] : []),
-            { id: "ask-done", label: "Done", testID: `${id}-close` },
+            ...(accepts ? [] : [{ id: "ask-done" as const, label: close, testID: `${id}-close` }]),
             { id: "select", label: "Select", testID: `${id}-select` },
           ]}
           anchor={menu.anchor}
-          onSelect={(kind) => (kind === "select" ? acts.pick(ask.ask) : kind === "ask-answer" ? acts.open(ask.ask, "answer") : kind === "ask-done" ? acts.open(ask.ask, "close") : kind === "ask-later" ? undefined : put(kind))}
+          onSelect={(kind) => (kind === "select" ? acts.pick(ask.ask) : kind === "ask-answer" ? acts.open(ask.ask, "answer") : kind === "ask-done" ? end() : kind === "ask-later" ? undefined : put(kind))}
           onDismiss={() => setMenu(null)}
         />
       )}
@@ -154,7 +165,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       }} />}
       {box === null ? null : (
         <View style={[styles.box, narrow && styles.boxNarrow]} testID={`${id}-box`}>
-          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later([ask], until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} asker={asker} acts={acts} />}
+          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later([ask], until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} cant={ends === "cant"} asker={asker} acts={acts} />}
         </View>
       )}
     </View>
@@ -170,7 +181,8 @@ interface BoxProps {
 
 function AnswerBox({ ask, asker, acts }: BoxProps) {
   const styles = useThemedStyles(makeStyles);
-  const label = asker === null ? "Answer" : `Answer ${asker}`;
+  const again = ask.answer !== undefined;
+  const label = asker === null ? (again ? "Ask again" : "Answer") : again ? `Ask ${asker} again` : `Answer ${asker}`;
   return (
     <>
       <Composer
@@ -192,14 +204,14 @@ function AnswerBox({ ask, asker, acts }: BoxProps) {
   );
 }
 
-function CloseBox({ ask, asker, acts }: BoxProps) {
+function CloseBox({ ask, cant, asker, acts }: BoxProps & { cant: boolean }) {
   return (
     <WhyBox
       words={acts.words(ask.ask, "close")}
       onWords={(words) => acts.write(ask.ask, "close", words)}
-      label="Why is it done?"
+      label={cant ? "Why can’t you do this?" : "Why is it done?"}
       hint={asker === null ? "Kept with the ask." : `${asker} reads this.`}
-      action="Mark done"
+      action={cant ? "Send" : "Mark done"}
       onClose={() => acts.send(ask, "close", asker)}
       onNotNow={acts.shut}
       problem={acts.problem(ask.ask, "close")}
