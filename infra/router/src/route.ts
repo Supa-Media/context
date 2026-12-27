@@ -344,6 +344,9 @@ export function route(
   if (pathname === INDEXNOW_KEY_PATH) return { kind: "indexnow-key" };
   const publicPage = publicPageFor(pathname);
   if (publicPage !== null) return { kind: "public-page", page: publicPage };
+  // There is no Markdown index at /guides.md. Do not send a .md URL to the
+  // app's link-preview fallback, which would return HTML with a root canonical.
+  if (pathname === "/guides.md") return { kind: "not-found" };
 
   // The legal pages have one complete public document each
   // (`apps/mobile/public/legal/`). The short addresses are the app's screens
