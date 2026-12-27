@@ -93,6 +93,7 @@ mobile:
   - 'apps/mcp/src/workspaceStore/projectSheets.js'
   - 'apps/mcp/test/encryptionPassphraseVector.fixtures.json'
   - 'infra/email-worker/src/note.ts'
+  - 'infra/router/src/agentFront.ts'
   - 'infra/router/src/cspReport.ts'
   - 'infra/router/src/download.ts'
   - 'infra/router/src/homeSite.ts'
