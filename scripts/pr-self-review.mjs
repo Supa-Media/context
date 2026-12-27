@@ -152,7 +152,7 @@ function main() {
   console.error(`::error::${said.problem}.`);
   console.error(
     [
-      "Start two fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
+      "Start three fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
       'they find, and repeat until neither finds a broken rule. Then add "Self-review: pass at <commit>, <n> rounds".',
       "A description edit re-runs this guard. Why: docs/decisions/repository-and-review.md, Builders review their own code.",
     ].join("\n"),

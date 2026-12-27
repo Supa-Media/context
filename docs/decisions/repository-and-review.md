@@ -450,9 +450,9 @@ owners stay as they were.
 - **The rules are in one place,** the code guide the CTO owns:
   `resources/engineering/code-guide.md` in @supa. It also says how to run the
   review. It is not copied here, so the two can't drift.
-- **The reviewers are fresh.** Two subagents that did not write the change get
+- **The reviewers are fresh.** Three subagents that did not write the change get
   the guide, the commit, the description and the brief, and nothing about what
-  the builder thinks. The builder fixes what they find and starts two new ones,
+  the builder thinks. The builder fixes what they find and starts three new ones,
   three rounds at most. A builder rereading its own diff doesn't count.
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
