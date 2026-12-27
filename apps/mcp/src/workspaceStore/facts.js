@@ -12,7 +12,10 @@
  *
  * Parsed by the same `linkRowsOf` and `propsOf` the control plane runs (`tree/links.js`, `tree/props.js`), so the two
  * agree on what a note links to and what a List shows. A link is kept by the note's key, never its path: a move is a
- * row change, and a note's links follow it without a write here, exactly as the control plane renames `source`.
+ * row change, and a note's links follow it without a write here, exactly as the control plane renames `source`. A note
+ * with a relative link also keeps the place it was read at (`place`), and is read again once it stands elsewhere: the
+ * same text names other notes from there (SUPA-378). Only with `followsMoves`, the move log's switch: without the log,
+ * the place a link was read at is how a repair still finds a moved note.
  *
  * Every answer is judged by the caller's `sees` (the object's `canSee` over its own rows and rules,
  * `workspaceStore/serve.js`): a note the reader may not see is never named, and a hidden seed answers what a missing
@@ -21,6 +24,7 @@
 
 import { linkRowsOf } from "../tree/links.js";
 import { bareNameOf } from "../tree/links.js";
+import { isRelativeKey, linkCounts } from "../moves/linkReplay.js";
 import { propsOf } from "../tree/props.js";
 import { resolveNeighbors } from "../tree/neighbors.js";
 import { indexableText } from "../encryption/format.js";
@@ -60,9 +64,11 @@ const SCHEMA = [
     etag TEXT NOT NULL,
     props TEXT,
     sealed INTEGER NOT NULL DEFAULT 0,
-    whole INTEGER NOT NULL DEFAULT 1
+    whole INTEGER NOT NULL DEFAULT 1,
+    place TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS ws_links (key TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS ws_facts_unlisted ON ws_facts (key) WHERE whole = 0`,
   `CREATE INDEX IF NOT EXISTS ws_links_key ON ws_links (key)`,
   `CREATE INDEX IF NOT EXISTS ws_links_target ON ws_links (kind, target)`,
 ];
@@ -77,6 +83,8 @@ export class FactAskRefused extends Error {
 
 const NOT_SERVED = Object.freeze({ served: false });
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+/** Whether a text holds a link read from its own folder. Parsed only where one could be: most notes hold no `./`. */
+const holdsRelativeLink = (text) => (text.includes("./") || text.includes("%2F") || text.includes("%2f")) && [...linkCounts(text).keys()].some(isRelativeKey);
 /** The key a row's text is stored at, as `ws.read` finds it. */
 const KEY = "COALESCE(r.storage_key, CASE WHEN r.note_id IS NULL THEN NULL ELSE 'notes/' || r.note_id || '.md' END)";
 
@@ -90,14 +98,19 @@ function pathList(value, cap) {
  * The facts half of a workspace object. `sql` is the object's SQLite; `objects` is its key store
  * (`texStore/objects.js`), whose `objects` table the stale check joins.
  */
-export function workspaceFacts(sql, objects) {
+export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
+  if (all(sql.exec("SELECT 1 FROM pragma_table_info('ws_facts') WHERE name = 'place'")).length === 0) {
+    sql.exec("ALTER TABLE ws_facts ADD COLUMN place TEXT");
+    // Read before their place was kept: an empty one is nowhere a note stands, so each is read again once it is asked for.
+    sql.exec("UPDATE ws_facts SET place = '' WHERE key IN (SELECT key FROM ws_links WHERE kind = 'path')");
+  }
 
   /** Every live note row, later rows winning a path: `{path, key, etag, parsed, whole, at}`. */
   function notes(where = "", ...binds) {
     const found = all(
       sql.exec(
-        `SELECT r.path AS path, ${KEY} AS key, o.etag AS etag, f.etag AS parsed, f.whole AS whole, r.at AS at
+        `SELECT r.path AS path, ${KEY} AS key, o.etag AS etag, f.etag AS parsed, f.whole AS whole, f.place AS place, r.at AS at
          FROM ws_rows r
          LEFT JOIN objects o ON o.key = ${KEY}
          LEFT JOIN ws_facts f ON f.key = ${KEY}
@@ -112,9 +125,11 @@ export function workspaceFacts(sql, objects) {
   }
 
   const local = (note) => typeof note.key === "string" && isWorkspaceObjectKey(note.key) && typeof note.etag === "string";
-  const stale = (note) => local(note) && note.parsed !== note.etag;
+  /** Where this note's relative links were read from, when it has any: elsewhere now, they name other notes. */
+  const movedSince = (note) => followsMoves && typeof note.place === "string" && note.place !== note.path;
+  const stale = (note) => local(note) && (note.parsed !== note.etag || movedSince(note));
   /** Facts a reader can trust for this note: read at its current text, and not cut short. */
-  const parsed = (note) => local(note) && note.parsed === note.etag && Number(note.whole) === 1;
+  const parsed = (note) => local(note) && note.parsed === note.etag && !movedSince(note) && Number(note.whole) === 1;
 
   /** Read one note's text and keep what it says. */
   function read(note) {
@@ -127,21 +142,25 @@ export function workspaceFacts(sql, objects) {
     const text = new TextDecoder().decode(found.body);
     const props = propsOf(text);
     // An encrypted note's links are inside its ciphertext: none kept, which is what a rewrite does with it too.
-    const links = linkRowsOf(note.path, indexableText(text));
+    const plain = indexableText(text);
+    const links = linkRowsOf(note.path, plain);
+    const place = holdsRelativeLink(plain) ? note.path : null;
     const json = props === null ? null : JSON.stringify(props);
     const whole = links.length <= LINK_ROWS && (json === null || json.length <= PROPS_BYTES);
     for (const [kind, target] of links.slice(0, LINK_ROWS)) {
       if (kind === "path" || kind === "name") sql.exec("INSERT INTO ws_links (key, kind, target) VALUES (?, ?, ?)", note.key, kind, target);
     }
     sql.exec(
-      `INSERT INTO ws_facts (key, etag, props, sealed, whole) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET etag = excluded.etag, props = excluded.props, sealed = excluded.sealed, whole = excluded.whole`,
+      `INSERT INTO ws_facts (key, etag, props, sealed, whole, place) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET etag = excluded.etag, props = excluded.props, sealed = excluded.sealed, whole = excluded.whole, place = excluded.place`,
       note.key,
       found.etag,
       whole ? json : null,
       props === null ? 1 : 0,
       whole ? 1 : 0,
+      place,
     );
+    note.place = place;
     note.parsed = found.etag;
     note.etag = found.etag;
     note.whole = whole ? 1 : 0;
@@ -198,6 +217,8 @@ export function workspaceFacts(sql, objects) {
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return {
+    /** Read again every note whose links may have changed, for the move log's sweep (`linkSweep.js`): whether all are current. */
+    linkIndexCurrent: () => current() !== null,
     // A note's text changed or went (the object's `onPut` / `onDelete`, `workspaceStore.js`): its project id is read again.
     projectIndexNoted: index.noted,
     // A lifecycle sheet's open steps changed (`lifecycleAsks.js`): the project beside it is read again.
