@@ -10,7 +10,11 @@ permissions:
 jobs:
   run:
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [home, long, mail, work]
     env:
       EXPO_PUBLIC_E2E_FIXTURE: "1"
       EXPO_PUBLIC_CONVEX_URL: "https://e2e-fixture.invalid"
@@ -72,10 +76,12 @@ jobs:
           nohup xcrun simctl spawn "$ID" log stream --level debug --style compact --predicate 'process == "Context"' > shots/device.log 2>&1 &
           echo "SIM=$ID" >> "$GITHUB_ENV"
       - name: Touch through the app with Apple's UI tests
+        timeout-minutes: 50
+        env: { PART: "${{ matrix.part }}" }
         run: |
           brew install xcodegen >/dev/null
           mkdir -p shots
-          node -e 'import("./scratch-app/ios/steps.mjs").then(m=>require("fs").writeFileSync("steps.json",JSON.stringify(m.default)))'
+          node -e 'import("./scratch-app/ios/steps.mjs").then(m=>require("fs").writeFileSync("steps.json",JSON.stringify(m.default[process.env.PART])))'
           cd scratch-app/ios && xcodegen generate
           set +e
           TEST_RUNNER_STEPS="$GITHUB_WORKSPACE/steps.json" TEST_RUNNER_OUT="$GITHUB_WORKSPACE/shots" xcodebuild test -project Taps.xcodeproj -scheme Taps -destination "id=$SIM" > ../../xcode.log 2>&1
@@ -84,4 +90,4 @@ jobs:
           cp ~/Library/Logs/DiagnosticReports/*.ips ../../shots/ 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: shots, path: shots, retention-days: 7 }
+        with: { name: "shots-${{ matrix.part }}", path: shots, retention-days: 7 }
