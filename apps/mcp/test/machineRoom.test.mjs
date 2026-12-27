@@ -173,6 +173,14 @@ test("only a runner that keeps runs to a size is told one, and memory alone hold
   const busy = await paired({ sizedRuns: true, keepsMb: 2048, memoryMb: 128 * GB });
   for (let n = 0; n < 12; n += 1) assert.equal((await busy.start({ bot: { ownerId: OWNER, name: `bot${n % 3}` } })).ok, true, `long ${n + 1}`);
   assert.deepEqual([(await busy.start()).code, (await busy.start({ weight: "light" })).code, busy.listed().freeMb], ["busy", "busy", 0]);
+  // Each start it had no room for is said once in the log, in counts.
+  const said = [];
+  const log = console.log;
+  console.log = (line) => said.push(JSON.parse(line));
+  try { await busy.start(); } finally { console.log = log; }
+  assert.equal(said.length, 1);
+  assert.deepEqual(Object.keys(said[0]).sort(), ["event", "freeMb", "jobId", "long", "machineId", "own", "turns"]);
+  assert.deepEqual([said[0].event, said[0].own, said[0].long, said[0].turns], ["computer_full", false, 12, 0]);
   busy.w.machines.end(busy.w.machines.liveRuns("mch_1")[0].runId, { outcome: "finished" });
   assert.equal(busy.listed().freeMb >= 6144, true);
   assert.equal((await busy.start()).ok, true);

@@ -14,7 +14,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
-import { boxesRuns, memoryOf, pairedByService, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, memoryOf, pairedByService, runsThere, worksAsOwn } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
 import { serveLogins } from "./loginRuns.js";
 import { userOfHandle } from "./commentReach.js";
@@ -49,6 +49,7 @@ export const MACHINE_OPS = Object.freeze({
   RUNNERS: "ws.machine.runners",
   NOTES: "ws.machine.notes",
   LOGINS: "ws.machine.logins",
+  UPTIME: "ws.machine.uptime",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
 
@@ -128,9 +129,11 @@ function assign(store, fields) {
   const size = { kind: fields.kind, weight: fields.weight, turn: fields.turn };
   const held = machines.admit(machineId, { ...ask, ...size }, machineSockets.online(machineId));
   if (held?.code === "ask_first") {
-    const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName, chatKey: fields.chatKey });
-    return refused(waiting.state === "no" ? "declined" : "ask_first", { askId: waiting.id, ...(waiting.fresh === true ? { fresh: true } : {}) });
+    const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName });
+    return refused(waiting.state === "no" ? "declined" : "ask_first", { askId: waiting.id });
   }
+  // Counts and ids only: how often work waits, and for what, is read from here (server-boxes.md).
+  if (held?.code === "busy") console.log(JSON.stringify({ event: "computer_full", machineId, jobId: asked.jobId, own: fields.turn !== undefined && fields.turn !== null, ...runsThere(machine, machines.liveRuns(machineId)) }));
   if (held !== null) return refused(held.code, held.until ? { until: held.until } : {});
   if (node && !takesNode(machine, fields.kind)) return refused("runnerTooOld");
   const powers = machines.powers(machineId, ask);
@@ -366,7 +369,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, machine: shown(store, machine) });
       }
       case MACHINE_OPS.ANSWER: {
-        // The owner's answer from the app or their 👍 in the chat; who is answering was checked by the gateway (`machines/appRoutes.js`, `machines/groupAsk.js`).
+        // The owner's answer from the app; who is answering was checked by the gateway (`machines/appRoutes.js`).
         const answered = store.machines.answer(fields.id, fields.askId, fields.yes === true);
         if (answered === null) return refused("unknown_ask");
         if (answered.state === "yes" && fields.always === true) {
@@ -392,8 +395,12 @@ export async function serveMachineCall(store, op, fields) {
         // the disconnected ones whose note is still to be put away.
         for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
         return Response.json({ ok: true, gone: store.machines.goneNotes() });
+      case MACHINE_OPS.UPTIME:
+        // How much of each day the bots' server could take work, for the `source: server` sync (`serverWatch.js`).
+        return Response.json({ ok: true, days: store.serverWatch.days() });
       case MACHINE_OPS.LOGINS:
-        return Response.json(await serveLogins(store.machines, fields, { userOf: (handle) => userOfHandle(store, store.commentPings, handle) }));
+        // A card names a person without the `@`, which a bot's name is read by.
+        return Response.json(await serveLogins(store.machines, fields, { userOf: (name) => userOfHandle(store, store.commentPings, `@${name.replace(/^@/, "")}`) }));
       case MACHINE_OPS.SIGN_IN:
         return signIn(store, fields);
       case MACHINE_OPS.INSTALL:

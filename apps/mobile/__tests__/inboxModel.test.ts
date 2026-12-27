@@ -145,6 +145,29 @@ describe("the notes people wrote by hand", () => {
     expect(result.groups).toEqual([]);
   });
 
+  describe("leave mail to the Mail tab (Dev, 2026-12-27)", () => {
+    const MAIL = ["inbox/mail/direct/pos-3--pos-9.md", "bots/nora/quill/mail/hermes.md", "2-areas/finance/mail/nora.md", "projects/harbor/mail.md", "inbox/mail/groups/crew.md", "mail/direct/pos-1--pos-2.md", "mail/ada.md"];
+    const withMail = [...NOTES, ...MAIL.map((path) => note(path, `Mail in ${path}`, NOW))];
+    const shown = (entries: InboxActivity[], extra = {}) => inbox(entries, [], [], { notes: withMail, ...extra }).groups.flatMap((group) => group.notes.map((each) => each.path));
+
+    test("a tidy of mail written under your name is not a note you wrote", () => {
+      expect(shown([wrote(at(12, 50), MAIL), wrote(at(9), ["projects/dc-chapter.md"])])).toEqual(["projects/dc-chapter.md"]);
+    });
+
+    test("nothing but mail is no hand edit, and the newest notes that stand in hold none either", () => {
+      const paths = shown([wrote(at(12, 50), MAIL)]);
+      expect(paths).toContain("inbox/sermon.md");
+      expect(paths.filter((path) => MAIL.includes(path))).toEqual([]);
+    });
+
+    test("one you pinned stays pinned, and a note only named for mail is a note", () => {
+      const named = [note("projects/mail-plan.md", "Mail plan"), note("3-resources/mail/templates/letter.md", "Letter")];
+      const page = inbox([wrote(at(9), named.map((each) => each.path))], [], [], { notes: [...withMail, ...named], pins: [{ path: MAIL[0]!, kind: "note" }] });
+      expect(page.pinned.map((each) => each.path)).toEqual([MAIL[0]]);
+      expect(page.groups.flatMap((group) => group.notes.map((each) => each.path))).toEqual(["3-resources/mail/templates/letter.md", "projects/mail-plan.md"]);
+    });
+  });
+
   test("fall back to the newest notes when no hand edit is known, never an empty page over notes", () => {
     // Urkel's audit (2026-12-01): a phone said "Nothing you've handwritten yet"
     // over an account with 101 notes an import and agents wrote.

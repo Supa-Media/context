@@ -5,6 +5,7 @@
  * the rules every operation keeps.
  */
 
+import type { SaveNames } from "../nodes/movedNames";
 import { isEncryptedNote } from "../noteEncryption";
 import { canSee, effectiveVisibility, isPlumbing, narrowerVisibility } from "../privacy";
 import { type Clearance } from "../clearance";
@@ -97,15 +98,18 @@ export async function rewriteReferences(
     only?: readonly string[];
     /**
      * Rewrite the links to what moved and nothing else: a moved note's own relative links are left as written
-     * (`movedNotes`). `queued` is both ends of the moves still waiting; `null` for too many to say.
+     * (`movedNotes`). `queued` is both ends of the moves still waiting; `null` for too many to say. `names`: only
+     * bare names and `area:` lines, saved its way, where the object's log follows the paths (`lib/nodes/movedNames.ts`); with `paths`, those too, for a move from before the log.
      */
-    inbound?: { queued: readonly string[] | null };
+    inbound?: { queued: readonly string[] | null; names?: { save: SaveNames; paths?: boolean } };
   },
 ): Promise<ReferenceRewrite> {
   if (options.renames.size === 0) return { notes: 0, links: 0, capped: false, failed: [] };
 
   const isInbound = options.inbound !== undefined;
-  const known = await lookedUp(store, options.renames, isInbound);
+  // Where the object's log follows the paths, only bare names (and `area:` lines) are this rewrite's to write.
+  const namesOnly = options.inbound?.names !== undefined && options.inbound.names.paths !== true;
+  const known = await lookedUp(store, options.renames, isInbound, namesOnly);
   let keys: string[] | null;
   try {
     keys = known === null
@@ -123,11 +127,11 @@ export async function rewriteReferences(
   const byName = indexByName([...new Set(keys.map((key) => wasAt.get(key) ?? key))]);
   const names = indexByName(keys); // as they are after the move
   const only = options.only === undefined ? null : new Set(options.only);
+  const candidates = known === null && only === null ? await linkCandidates(store, options.renames, isInbound, namesOnly) : null;
   if (known !== null) {
     // Already at their names after the move, so no rename is applied to them again.
     keys = visibleKeys(new Set(only ?? known.reads), options.clearance, options.state, new Map(), isInbound).sort();
   }
-  const candidates = known === null && only === null ? await linkCandidates(store, options.renames, isInbound) : null;
   if (known === null && only !== null) {
     keys = keys.filter((key) => only.has(key));
   } else if (candidates !== null) {
@@ -160,10 +164,19 @@ export async function rewriteReferences(
     if (ahead === null) continue;
     const renames = reachable(key);
     const fromPath = hasMoved === null ? (wasAt.get(key) ?? key) : key;
-    const inbound = hasMoved === null ? undefined : { relative: hasMoved(key) ? ("keep" as const) : ("rooted" as const), names };
+    const inbound = hasMoved === null ? undefined : { relative: hasMoved(key) ? ("keep" as const) : ("rooted" as const), names, ...(namesOnly ? { namesOnly: true as const } : {}) };
     const linksOf = (text: string) =>
       withAreaLine(rewriteLinks(text, { fromPath, toPath: key, renames, byName, names, inbound }), text, renames);
     if (linksOf(ahead) === null) continue;
+    if (options.inbound?.names !== undefined) {
+      const changed = await options.inbound.names.save(key, linksOf).catch(() => null);
+      if (changed === null) failed.push(key);
+      else if (changed > 0) {
+        notes += 1;
+        links += changed;
+      }
+      continue;
+    }
     // A note read ahead may have been edited since. Read it again before
     // writing, so a repair is never built on a version older than it was.
     let object: Awaited<ReturnType<FileStore["get"]>>;
@@ -312,7 +325,7 @@ const CANDIDATE_BATCH = 1_000;
  * note that holds links of its own (its relative links move with it). `null` where the facts cannot answer
  * (not whole yet), and every visible note is read as before.
  */
-async function linkCandidates(store: FileStore, renames: ReadonlyMap<string, string>, inbound = false): Promise<Set<string> | null> {
+async function linkCandidates(store: FileStore, renames: ReadonlyMap<string, string>, inbound = false, namesOnly = false): Promise<Set<string> | null> {
   const tree = attachedTree<TreeNames>(store);
   if (typeof tree.links !== "function" || typeof tree.linking !== "function") return null;
   const sources = [...renames.keys()];
@@ -324,7 +337,7 @@ async function linkCandidates(store: FileStore, renames: ReadonlyMap<string, str
     if (inbound) found.add(path);
   };
   try {
-    for (const [list, kind] of [[sources, "sources"], [names, "names"]] as const) {
+    for (const [list, kind] of [[namesOnly ? [] : sources, "sources"], [names, "names"]] as const) {
       for (let at = 0; at < list.length; at += CANDIDATE_BATCH) {
         const batch = list.slice(at, at + CANDIDATE_BATCH);
         const answer = await tree.links(kind === "sources" ? { sources: batch, names: [] } : { sources: [], names: batch });
@@ -332,6 +345,7 @@ async function linkCandidates(store: FileStore, renames: ReadonlyMap<string, str
         for (const path of [...answer.pointing, ...answer.unparsed]) add(path);
       }
     }
+    if (namesOnly) return found;
     // A moved note's own links are kept under either name, as far as the facts have followed the move.
     const ends = [...new Set([...renames.keys(), ...renames.values()])];
     for (let at = 0; at < ends.length; at += CANDIDATE_BATCH) {
@@ -348,18 +362,18 @@ async function linkCandidates(store: FileStore, renames: ReadonlyMap<string, str
  * after the move, and `shared`, every note whose name loosely matches one that moved, before it or after. `null` where
  * the tree cannot look them up (`TreeNames.moveLinks`), and the rewrite lists.
  */
-async function lookedUp(store: FileStore, renames: ReadonlyMap<string, string>, inbound: boolean): Promise<{ reads: string[]; shared: string[] } | null> {
+async function lookedUp(store: FileStore, renames: ReadonlyMap<string, string>, inbound: boolean, namesOnly: boolean): Promise<{ reads: string[]; shared: string[] } | null> {
   const tree = attachedTree<TreeNames>(store);
   if (typeof tree.moveLinks !== "function" || typeof tree.linking !== "function") return null;
   const sources = [...renames.keys()];
   const ends = [...new Set([...sources, ...renames.values()])];
   const bare = (paths: readonly string[]) => [...new Set(paths.map((path) => bareNameOf(path) as string))];
   try {
-    const found = await tree.moveLinks({ sources, names: bare(sources), shared: bare(ends), folders: movedAreaFolders(renames) });
+    const found = await tree.moveLinks({ sources: namesOnly ? [] : sources, names: bare(sources), shared: bare(ends), folders: movedAreaFolders(renames) });
     if (found === null) return null;
     const reads = new Set<string>();
     const linking: string[] = [];
-    for (let at = 0; at < ends.length; at += CANDIDATE_BATCH) linking.push(...(await tree.linking(ends.slice(at, at + CANDIDATE_BATCH))));
+    for (let at = 0; !namesOnly && at < ends.length; at += CANDIDATE_BATCH) linking.push(...(await tree.linking(ends.slice(at, at + CANDIDATE_BATCH))));
     for (const path of [...found.pointing, ...found.unparsed, ...linking, ...areaLineCandidates(found.areas, renames)]) {
       reads.add(renames.get(path) ?? path);
       // The note may have moved back since, as `visibleNoteKeys` says.

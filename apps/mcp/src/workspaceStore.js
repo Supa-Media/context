@@ -28,7 +28,7 @@ import { orgCoreOn } from "./projects/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
-import { BOT_COMPUTER_OP, botComputers, routeMachineEvent } from "./botRunner/machineRun.js";
+import { BOT_COMPUTER_OP, botComputers, machineEvent, routeMachineEvent } from "./botRunner/machineRun.js";
 import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
@@ -76,7 +76,7 @@ import { keepBotLogins } from "./workspaceStore/botLogins.js";
 import { sendBackoff } from "./workspaceStore/sendBackoff.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
-import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
+import { countNoteWrite, countObjectCall, countHeavyStatements, countLookups, countObjectCost, namesLookups, objectCaller } from "./observability/callCounts.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { dropSearchOutbox, searchOutbox, searchOutboxMode } from "./workspaceStore/searchOutbox.js";
@@ -102,6 +102,7 @@ import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf, userOfHandle } from "./workspaceStore/commentReach.js";
 import { commentRoles, commentRolesOn } from "./workspaceStore/commentRoles.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
+import { serverWatchHere } from "./workspaceStore/serverWatch.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
@@ -115,6 +116,7 @@ import { projectLadderHere } from "./workspaceStore/projectLadder.js";
 import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
 import { shareWorkHere } from "./workspaceStore/shareWork.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
+import { moveLogLinks } from "./workspaceStore/moveLogCalls.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
 import { forgetSeatNote, recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
 import seatMail from "../../../packages/shared/src/mail.cjs";
@@ -163,9 +165,10 @@ export class WorkspaceStore {
   /** What one call cost this object, written as it ends (`countObjectCost`). Never throws. */
   costed(op, caller, started) {
     try {
-      const { read, written, heavy } = this.meter?.take() ?? { read: 0, written: 0, heavy: [] };
+      const { read, written, heavy, lookups } = this.meter?.take({ all: namesLookups(op) }) ?? { read: 0, written: 0, heavy: [] };
       countObjectCost(this.env, this.state.id?.toString?.(), op, caller, Date.now() - started, read, written);
       if (heavy.length > 0) countHeavyStatements(this.env, this.state.id?.toString?.(), op, heavy);
+      if (lookups) countLookups(this.env, this.state.id?.toString?.(), op, lookups);
     } catch {
       // Counting never fails a call.
     }
@@ -220,12 +223,16 @@ export class WorkspaceStore {
     let stalls = null;
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
+    // And when each link was written, so it can be followed through a move (`workspaceStore/moveLogCalls.js`, SUPA-378).
+    let moves = null;
     // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
     const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
     const objects = texObjects(sql, {
       together: allOrNone(this.state.storage),
+      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
       onDelete: (key) => {
+        moves?.removed(key);
         mailRows?.removed(key);
         this.store?.facts?.projectIndexNoted?.(key);
         this.store?.grepBuild?.saved([key]);
@@ -285,7 +292,7 @@ export class WorkspaceStore {
       rows,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
       // What its notes say about themselves, read from the text held here (`facts.js`); the org chart reads them too.
-      facts: orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE, this.env?.CONTEXT_POSITION_ACTOR_LINKS),
+      facts: orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE, this.env?.CONTEXT_POSITION_ACTOR_LINKS, this.env?.CONTEXT_MOVE_LOG),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
       forwarding: workspaceForwarding(sql),
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
@@ -421,6 +428,8 @@ export class WorkspaceStore {
         forms: { wake: () => store.formRows?.wake() ?? null },
         // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
+        // The move log emptied here when no repair has for a week (`workspaceStore/linkSweep.js`).
+        movelog: { wake: () => store.moveLinks?.wake() ?? null },
         // Bot logins whose connection has ended, cleared once a day (`workspaceStore/botLogins.js`).
         botlogins: { wake: () => store.botLogins?.wake() ?? null },
         // New messages waiting to alert a person's phone (`workspaceStore/phoneAlertWatch.js`); never due while off.
@@ -433,6 +442,8 @@ export class WorkspaceStore {
         botcomputers: { wake: () => store.botComputers?.wake() ?? null },
         // Work sent to a computer that has not said it took it (`workspaceStore/acceptWait.js`).
         acceptwait: { wake: () => store.machineSockets?.wake() ?? null },
+        // Whether the bots' server takes work, looked at every five minutes (`workspaceStore/serverWatch.js`).
+        serverwatch: { wake: () => store.serverWatch?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -682,6 +693,10 @@ export class WorkspaceStore {
     store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, { store, enabled: () => phoneAlertsOn(this.env), arm: () => this.armFor("phonealerts") });
     mailRows?.changes.listen((change) => store.phoneAlerts.mailChanged(change));
     store.erasedBotStores = erasedBotStores(sql, this.env, rows);
+    // `CONTEXT_MOVE_LOG` is "on", or anything else for off, which forgets the log and leaves links as before it.
+    moves = moveLogLinks(sql, { store: () => store, on: this.env?.CONTEXT_MOVE_LOG === "on", arm: () => this.armFor("movelog") });
+    store.moveLinks = moves;
+    moves.refresh();
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     store.botStates = botStates(store);
@@ -701,6 +716,7 @@ export class WorkspaceStore {
       // A move may make routines or stalls read their folders again, which they mark without arming: ask both again.
       store.due.touch("routines");
       store.due.touch("stalls");
+      store.due.touch("movelog");
       // A new mail note's row lands after its bytes: its first line is told then (`botMail.js`).
       botMail.treeChanged(change);
       this.store?.texSeatWake?.treeChanged(change);
@@ -724,6 +740,7 @@ export class WorkspaceStore {
       arm: () => this.armFor("acceptwait"),
     });
     this.store.machineSockets = this.machines;
+    this.store.serverWatch = serverWatchHere(this.store);
     // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
     this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
@@ -906,12 +923,14 @@ export class WorkspaceStore {
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
+    await runIfDue("movelog", "move_log_failed", () => store.transact(() => store.moveLinks.run()));
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
     await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
     await runIfDue("phonesgone", "phones_gone_failed", () => store.person.phones.clear());
     await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
     // First, so what a computer never took waits again before what waits is tried.
     await runIfDue("acceptwait", "accept_wait_failed", () => store.machineSockets.giveUp());
+    await runIfDue("serverwatch", "server_watch_failed", () => store.serverWatch.run());
     // Bots waiting for a lent computer are tried again, and a run whose result never came is settled.
     await runIfDue("botcomputers", "bot_computers_failed", () => store.botComputers.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
@@ -968,14 +987,4 @@ export class WorkspaceStore {
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
-}
-
-/**
- * A machine run's event, handed to the texting Worker, which passes it to the
- * job's own object. Absent the binding (a self-hosted gateway without Tex, most
- * tests) it is only kept on the run's row, where the job reads it.
- */
-async function machineEvent(env, event) {
-  if (typeof env?.TEXTING?.machineEvent !== "function") return;
-  await env.TEXTING.machineEvent(event);
 }

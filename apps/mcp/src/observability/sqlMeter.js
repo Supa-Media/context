@@ -20,7 +20,8 @@ export function meteredSql(sql) {
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
-  const take = () => {
+  /** With `all`, `lookups` also names every statement shape that read `LOOKUP_ROWS` or more, with how often it ran. */
+  const take = ({ all = false } = {}) => {
     let read = 0;
     let written = 0;
     // By the statement's own text first (the code's few strings), so the shape is worked out once a statement, not once a run.
@@ -30,18 +31,22 @@ export function meteredSql(sql) {
       const w = Number(cursor?.rowsWritten);
       if (Number.isFinite(r)) {
         read += r;
-        if (r > 0) byQuery.set(query, (byQuery.get(query) ?? 0) + r);
+        const kept = byQuery.get(query) ?? { rows: 0, runs: 0 };
+        byQuery.set(query, { rows: kept.rows + r, runs: kept.runs + 1 });
       }
       if (Number.isFinite(w)) written += w;
     }
     cursors = [];
     const byShape = new Map();
-    for (const [query, rows] of byQuery) {
+    for (const [query, { rows, runs }] of byQuery) {
+      if (rows === 0) continue;
       const shape = statementShape(query);
-      byShape.set(shape, (byShape.get(shape) ?? 0) + rows);
+      const kept = byShape.get(shape) ?? { rows: 0, runs: 0 };
+      byShape.set(shape, { rows: kept.rows + rows, runs: kept.runs + runs });
     }
-    const heavy = [...byShape].filter(([, rows]) => rows >= HEAVY_ROWS).sort((a, b) => b[1] - a[1]).slice(0, HEAVY_KEPT).map(([shape, rows]) => ({ shape, rows }));
-    return { read, written, heavy };
+    const most = [...byShape].map(([shape, { rows, runs }]) => ({ shape, rows, runs })).sort((a, b) => b.rows - a.rows);
+    const heavy = most.filter(({ rows }) => rows >= HEAVY_ROWS).slice(0, HEAVY_KEPT).map(({ shape, rows }) => ({ shape, rows }));
+    return { read, written, heavy, ...(all ? { lookups: most.filter(({ rows }) => rows >= LOOKUP_ROWS).slice(0, LOOKUPS_KEPT) } : {}) };
   };
   return { sql: metered, take };
 }
@@ -50,6 +55,9 @@ export function meteredSql(sql) {
 export const HEAVY_ROWS = 5_000;
 /** At most this many statement shapes a take names, the heaviest first. */
 const HEAVY_KEPT = 3;
+/** The least a shape reads to be one of a take's `lookups`, and the most of them it names. */
+export const LOOKUP_ROWS = 100;
+const LOOKUPS_KEPT = 25;
 
 /**
  * A statement as code wrote it, never a value: quoted strings and numbers become `?`, whitespace one space, cut to 160

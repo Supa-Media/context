@@ -203,6 +203,26 @@ test("a run asks no more than the machine's longest job, and a plan-limit signal
   assert.equal(held.until, world.clock.at + 7200000);
 });
 
+test("a server keeps taking work when one plan runs out: its runner is told not to pause, and a pause it names is not kept", async () => {
+  const world = machineWorld();
+  const machine = await world.add();
+  const paused = { type: "status", ready: true, busy: 0, freeMemoryMb: 90_000, pausedUntil: world.clock.at + 72 * 3600000 };
+  const socket = await world.connect(machine, { hello: { facts: { ...FACTS, memoryMb: 128_000, sizedRuns: true, environments: true, keepsMb: 2048 } } });
+  assert.equal(world.machines.get(machine.id).limits.pauseNearPlanLimit, true, "its owner's setting is left as it is");
+  assert.equal(socket.last().rules.limits.pauseNearPlanLimit, false);
+  await world.frame(socket, paused);
+  const one = await world.call("ws.machine.assign", world.assignment(machine.id, { jobId: "job_one" }));
+  assert.equal(one.ok, true, one.code);
+  await world.frame(socket, { type: "usage", runId: one.runId, wallMs: 1000, planLimited: true, planResetsAt: paused.pausedUntil });
+  assert.equal((await world.call("ws.machine.assign", world.assignment(machine.id, { jobId: "job_two" }))).ok, true);
+  // Somebody's own computer, whose own login it is, still pauses.
+  const laptop = await world.add("mch_laptop");
+  const own = await world.connect(laptop);
+  assert.equal(own.last().rules.limits.pauseNearPlanLimit, true);
+  await world.frame(own, paused);
+  assert.equal((await world.call("ws.machine.assign", world.assignment(laptop.id, { jobId: "job_own" }))).code, "plan_limit");
+});
+
 test("after a dropped connection the job resumes the same session; a run the runner lost ends as lost", async () => {
   const world = machineWorld();
   const machine = await world.add();

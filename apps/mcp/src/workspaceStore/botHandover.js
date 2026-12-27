@@ -172,7 +172,7 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
     /**
      * The handovers `sender` has not been told yet, for the notes `sees` lets it read, oldest first, at most 20:
      * `[{note, thread, from, to, why, at}]`. With `keep` they stay untold and carry their `id`, for `told` once an
-     * answer shows them; without it (flag `mcp.handover-told-after` off) they are marked told when handed here. Why: a sender learns where its ask went,
+     * answer shows them; without it they are marked told when handed here (no check-in asks that way since SUPA-483). Why: a sender learns where its ask went,
      * once, and never from a note it may not read (agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`).
      */
     noticesFor(sender, sees = () => true, { keep = false } = {}) {

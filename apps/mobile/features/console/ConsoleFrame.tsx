@@ -89,7 +89,6 @@ import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
-import { drawsArrivedViewsAtOnce } from "./files/workspaceViewsNow";
 import { useMailFillsWindow } from "./agentMail/fillsWindow";
 import type { MailAddress } from "./mailPage/mailAddress";
 import type { OrgAddress } from "./orgApp/orgAddress";
@@ -565,7 +564,7 @@ export function ConsoleFrame({
           ) : undefined
         }
         wholePage={whole || (oneNote && !phone)}
-        explorerWithPage={drawsArrivedViewsAtOnce()}
+        explorerWithPage
         topTrailing={whole ? undefined : shellBar ? (
           phonePage === "list" ? <PhoneNotesKeys data={data} makes={makes} onSearch={() => setPaletteOpen(true)} /> : phoneNote === null ? <PhoneTopSearch onSearch={() => setPaletteOpen(true)} /> : (
             <PhoneNoteKeys data={data} onActions={actionsEntry === null ? undefined : openActions} actionsRef={actionsButton.ref} />

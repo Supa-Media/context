@@ -46,7 +46,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
-import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, takesLogins, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, pausesWhole, takesLogins, worksAsOwn } from "./machineRoom.js";
 
 export { dedicatedTo };
 
@@ -230,7 +230,7 @@ export function rulesOf(machine, at = Date.now()) {
     folders: machine.folders,
     tools: machine.tools,
     // Today's raise rides on the day's limit: the runner's copy is a ceiling, and the next rules it gets drop it.
-    limits: { ...machine.limits, dayMs: dayLimitOf(machine, at) },
+    limits: { ...machine.limits, dayMs: dayLimitOf(machine, at), pauseNearPlanLimit: pausesWhole(machine) },
     computerUse: machine.computerUse,
     ...(machine.trustedRepos.length > 0 ? { trustedRepos: machine.trustedRepos } : {}),
     // Only to a runner that says it enforces it: an older one refuses a field it does not know, and with it the whole frame.
@@ -566,7 +566,7 @@ export function workspaceMachines(sql, deps = {}) {
       if (!online) return { code: "offline" };
       if (isBot && (!pairedByService(machine) || machine.facts?.botRuns !== true || (ask.logins === true && machine.facts?.loginForwarder !== true))) return { code: "runnerTooOld" };
       if (machine.status && machine.status.ready === false) return { code: "not_ready" };
-      if (machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
+      if (pausesWhole(machine) && machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
       if (!machine.tools.includes(ask.tool)) return { code: "tool" };
       // Somebody else's bot is held to a folder of its own, which only Claude Code can be (`machine-runner/src/confine.rs`).
       if (isBot && !own && ask.tool !== "claude") return { code: "tool" };
@@ -648,10 +648,9 @@ export function workspaceMachines(sql, deps = {}) {
       const found = all(sql.exec("SELECT id, state, row, at FROM ws_machine_asks WHERE machine = ? AND chat = ? AND asker = ? AND job = ? AND at > ? ORDER BY at DESC LIMIT 1", machineId, fields.chat, fields.askerId, fields.jobId, now() - ASK_KEPT_MS))[0];
       if (found) return { ...JSON.parse(found.row), id: found.id, state: found.state };
       const id = `ask_${Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-      const row = { machineId, chat: fields.chat, askerId: fields.askerId, jobId: fields.jobId, title: typeof fields.title === "string" ? fields.title.slice(0, 200) : null, chatName: typeof fields.chatName === "string" ? fields.chatName.slice(0, 100) : null, ...(typeof fields.chatKey === "string" && /^[0-9a-f]{64}$/.test(fields.chatKey) ? { chatKey: fields.chatKey } : {}), askedAt: now() };
+      const row = { machineId, chat: fields.chat, askerId: fields.askerId, jobId: fields.jobId, title: typeof fields.title === "string" ? fields.title.slice(0, 200) : null, chatName: typeof fields.chatName === "string" ? fields.chatName.slice(0, 100) : null, askedAt: now() };
       sql.exec("INSERT INTO ws_machine_asks (id, machine, chat, asker, job, state, row, at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)", id, machineId, fields.chat, fields.askerId, fields.jobId, JSON.stringify(row), now());
-      // `fresh`: made just now, so the chat is asked once (`machines/groupAsk.js`), never at each look.
-      return { ...row, id, state: "pending", fresh: true };
+      return { ...row, id, state: "pending" };
     },
 
     /** Whether the owner said yes to this job, chat and asker on a machine, within the day. */

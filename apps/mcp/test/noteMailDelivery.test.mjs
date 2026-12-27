@@ -24,6 +24,8 @@ import worker from "../src/index.js";
 import mail from "../../../packages/shared/src/mail.cjs";
 import comments from "../../../packages/shared/src/comments.cjs";
 import { deliverMail } from "../src/mail/deliver.js";
+import { lineKey } from "../src/mail/lineKey.js";
+import { mailTurn } from "../src/http/mailRunDoor.js";
 import { mailGuard, JOB_MAIL_RHYTHM } from "../src/tools/notes/mail.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -262,4 +264,21 @@ test("the twenty-first line to one agent in an hour is refused", async () => {
   const all = await call(TOKEN_LEAD, "write_note", { path: PLAN, mailbox: lead, mail: { text: "to all" } });
   assert.ok(!all.isError, all.text);
   assert.equal(comments.stripComments(bucket.get(PLAN).body).includes("to all"), false, "mail stays out of what is published");
+});
+
+// Sabotage: hand `deliver` a digest of `request.text`, or none → this fails.
+test("a line sent to the person's own Tex is noted by a digest the run finds again in the note", async () => {
+  const TOKEN_TEX = `cat_deliv_tex___${"0".repeat(24)}`;
+  await controlPlane.addGrant({ workspaceId: "ws_deliv", role: "owner", userId: "user_nora", accessToken: TOKEN_TEX, scopes: ["context:read", "context:write"], clientId: "context_texts", clientName: "Tex" });
+  const joined = await call(TOKEN_TEX, "write_note", { path: PLAN, mail: { join: "tex" } });
+  assert.ok(mailboxOf(joined.text), joined.text);
+  // Words the note's format rewrites (more lines than one, a subject), so the digest must be of the line as read back.
+  const sent = await call(TOKEN_LEAD, "write_note", { path: PLAN, mailbox: lead, mail: { text: "[topic: Dates] Tex, two things:  \r\nwhen do we ship?\n\nwho owns it?", to: "tex", kind: "ask" } });
+  assert.ok(!sent.isError, sent.text);
+  const noted = controlPlane.texAsks.at(-1);
+  const note = bucket.get(PLAN).body;
+  const line = mail.parseMail(note).events.findLast((event) => event.to === "tex");
+  assert.equal(noted.line, await lineKey(line));
+  const turn = await mailTurn(note, new Date(Date.parse(line.at) - 1).toISOString(), [noted.line]);
+  assert.match(turn.ask, /when do we ship\?\n\nwho owns it\?/);
 });

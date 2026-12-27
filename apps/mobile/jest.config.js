@@ -45,7 +45,8 @@ module.exports = {
   // auth client (see `patches/`) to prove a cold load no longer spends the
   // refresh token, and the package ships ESM that node's require can't read.
   transformIgnorePatterns: [
-    "/node_modules/(?!(\\.pnpm/)?(expo(@|/)|@convex-dev(\\+|/)auth|is-network-error))",
+    // Expo Router and what it loads, for `alertStack.test.ts`, which runs the real navigators (SUPA-490).
+    "/node_modules/(?!(\\.pnpm/)?(expo(@|/|-)|@expo|@react-navigation|react-native-screens|react-native-safe-area|@convex-dev(\\+|/)auth|is-network-error))",
   ],
   // Render React Native components as `react-native-web` does, which is how
   // this app already ships to the browser. It costs no new dependency and no
@@ -53,7 +54,7 @@ module.exports = {
   // no transform, and it renders real DOM with the real text in it — which is
   // what lets a test assert that a screen does *not* show somebody a capture
   // address for a name the field is rejecting.
-  moduleNameMapper: { "^react-native$": "react-native-web" },
+  moduleNameMapper: { "^react-native$": "react-native-web", "\\.png$": "<rootDir>/jest.image.js" },
   /**
    * Resolve `.web.ts` / `.web.tsx` ahead of the bare extension, the way Metro
    * does when it bundles for the browser.
