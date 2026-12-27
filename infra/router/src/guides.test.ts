@@ -56,17 +56,16 @@ describe("the guides", () => {
       expect(serve(guide.path, "POST").status).toBe(405);
     });
 
-    it("calls Cursor by its new name", () => {
+    it("leaves ChatGPT out and calls Cursor by its new name", () => {
+      expect(guide.markdown).not.toContain("ChatGPT");
       expect(guide.markdown).toContain("Grok Build (formerly Cursor)");
     });
   });
 
-  it("claude-code scopes automatic chat capture to the coding-tool plugin", () => {
+  it("claude-code says a connected tool can save a chat, and that the plugin does unless it is turned off", () => {
     const { markdown } = GUIDE_PAGES.find(({ path }) => path === "/guides/claude-code")!;
-    expect(markdown).not.toContain("A note saved by a tool with private access may be private");
-    expect(markdown).not.toContain("Context doesn't copy your chats automatically");
-    expect(markdown).toContain("this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection");
-    expect(markdown).toContain("Capture is on by default; turn it off with `npx @supa-media/context config set capture off`.");
+    expect(markdown).toContain("A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked");
+    expect(markdown).toContain("it saves your messages and the tool's replies when a session ends, unless you turn that off");
   });
 
   it("zero-curation says Tex tidies without asking, and how to turn it off", () => {

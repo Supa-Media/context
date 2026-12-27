@@ -52,12 +52,12 @@ Use the same address each time and sign in to the same Context account.
 1. In Claude Code, ask: "Save a note in Context: we chose Postgres for this project because the team already knows it."
 2. In your other tool, ask: "Check my Context notes. Which database did we choose for this project?"
 
-The second tool should find the note the first one saved. If it doesn't, check that both are signed in to the same Context account and that you let both read private notes.
+The second tool should find the note the first one saved. If it doesn't, check that both are signed in to the same Context account and that you let both read private notes. A note saved by a tool with private access may be private, and a tool without that access can't find it.
 
 ## What gets shared, and what doesn't
 
 - **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it.
-- **Your chats:** a connected tool can save a summary of what matters as a note, because Context tells it to save what matters. Our separate Context plugin for coding tools works differently, and this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection: once you sign in to it, it saves your messages and the tool's replies when a session ends. Capture is on by default; turn it off with \`npx @supa-media/context config set capture off\`.
+- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
 
 ## Questions
 
