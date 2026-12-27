@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { Circle, Path, Svg } from "react-native-svg";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { fonts, pointerType, radii, space, touchType } from "../../../design/tokens";
+import { useHoverTitle } from "../../../design/useHoverTitle";
 import { counted } from "../readingWords";
 import { wallPaths } from "./floorDrawing";
 import { ROOM, type FloorPlan, type PlacedRoom } from "./floorPlan";
@@ -12,7 +13,7 @@ import { ROOM, type FloorPlan, type PlacedRoom } from "./floorPlan";
 /** A room's floor, its name, which picks its team, and what waits in it. The desks are drawn over it by the office. */
 export function RoomHead({ room, phone, first, past, onTeam }: { room: PlacedRoom; /** A day is played again. */ past: boolean; phone: boolean; first: boolean; onTeam: (lead: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const name = <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.name, phone && styles.touchName]}>{room.name}</Text>;
+  const name = <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.name, room.rest && styles.keeps, phone && styles.touchName]}>{room.name}</Text>;
   const people = room.desks.filter(({ seat }) => seat.holder !== null).length;
   return (
     <View
@@ -26,8 +27,20 @@ export function RoomHead({ room, phone, first, past, onTeam }: { room: PlacedRoo
           </PressRow>
         )}
         {room.waiting > 0 && !room.rest ? <Text variant="rowSub" style={[styles.waiting, phone && styles.touchWaiting]}>{`${room.waiting} waiting`}</Text> : null}
-        {room.rest ? <Text variant="rowSub" numberOfLines={1} style={[styles.waiting, phone && styles.touchWaiting]}>{past ? "On a break now" : "Nothing waiting or under way"}</Text> : null}
+        {room.rest ? <RestNote words={past ? "On a break now" : "Nothing waiting or under way"} phone={phone} /> : null}
       </View>
+    </View>
+  );
+}
+
+/** The break room's line. A narrow room cuts this, never its name, and hovering says all of it. */
+function RestNote({ words, phone }: { words: string; phone: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  const box = useRef<View | null>(null);
+  useHoverTitle(box, words);
+  return (
+    <View ref={box} style={styles.note}>
+      <Text variant="rowSub" numberOfLines={1} style={[styles.waiting, styles.note, phone && styles.touchWaiting]}>{words}</Text>
     </View>
   );
 }
@@ -69,6 +82,8 @@ const makeStyles = (colors: Colors) =>
     press: { flexShrink: 1, minWidth: 0, minHeight: 28, justifyContent: "center", marginHorizontal: -space.x1, paddingHorizontal: space.x1, borderRadius: radii.xs },
     touch: { minHeight: 44 },
     hover: { backgroundColor: colors.chipFill },
+    keeps: { flexShrink: 0 },
+    note: { flexShrink: 1, minWidth: 0 },
     name: { flexShrink: 1, fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 22, fontWeight: "600", color: colors.text },
     touchName: { fontSize: touchType.ui },
     waiting: { flexShrink: 0, fontVariant: ["tabular-nums"] },

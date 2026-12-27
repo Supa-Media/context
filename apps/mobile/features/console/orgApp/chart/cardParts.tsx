@@ -116,7 +116,8 @@ export function WaitLine({ seat, holder, touch = false }: { seat: string; holder
   return (
     <View ref={line} style={[styles.sub, touch && styles.touch]}>
       <Icon name="clock" size={12} color={isBusy(ui.load.get(holder.id), ui.usual) ? colors.statusWarn : colors.muted} />
-      <Text numberOfLines={1} style={[words, styles.muted, styles.shrinks]}>
+      {/* A finger has no hover, and the row is tall enough for two. */}
+      <Text numberOfLines={touch ? 2 : 1} style={[words, styles.muted, styles.shrinks]}>
         {count === 0 ? null : <Text style={[words, styles.strong]}>{`${count} `}</Text>}
         {rest}
       </Text>

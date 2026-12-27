@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
-import { OrgAppView } from "../console/orgApp/OrgApp";
+import { OrgAppUnready, OrgAppView } from "../console/orgApp/OrgApp";
 import type { OrgMetric } from "../console/orgApp/model";
 import { ORG_HOME, orgAddressFrom, type OrgAddress } from "../console/orgApp/orgAddress";
+import type { OrgRead } from "../console/orgApp/useOrgData";
 import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
 import { useColors } from "../design/theme";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading, companyReplay } from "./orgAppCompany";
@@ -31,7 +32,9 @@ export function OrgAppFixture({ at, address: first = {} }: { at?: string; addres
     <OrgRouteProvider value={route}>
       <View style={[styles.page, { backgroundColor: colors.ground }]}>
         <View style={styles.app}>
-          {open ? (
+          {open && at !== undefined && at in UNREAD ? (
+            <OrgAppUnready read={UNREAD[at]!} reload={async () => undefined} />
+          ) : open ? (
             <OrgAppView
               model={model}
               live={COMPANY_LIVE}
@@ -78,6 +81,11 @@ function useLanded(slowly: boolean): number {
   }, [lots]);
   return lots;
 }
+const UNREAD: Record<string, OrgRead> = {
+  loading: { kind: "loading" },
+  failed: { kind: "failed", said: "The chart couldn’t be read." },
+  empty: { kind: "ready", model: { ...COMPANY, seats: [] } },
+};
 const waits = () => new Promise<null>(() => undefined);
 const fails = async () => null;
 const styles = StyleSheet.create({ page: { flex: 1, flexDirection: "row" }, app: { flex: 1, minWidth: 0 } });

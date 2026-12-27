@@ -60,6 +60,7 @@ export function Row({
   label,
   detail,
   value,
+  whole = false,
   accessibilityLabel,
   leading,
   gutter = false,
@@ -83,6 +84,8 @@ export function Row({
   detail?: string;
   /** What the row is set to now, at its right. See `MenuItem.value`. */
   value?: string;
+  /** On touch, the label wraps. See `MenuItem.whole`. */
+  whole?: boolean;
   /** The accessible name, where the visible label is not a whole one. */
   accessibilityLabel?: string;
   /** A mark before the label. Decorative — the accessible name is `label`. */
@@ -150,7 +153,7 @@ export function Row({
         <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={[styles.held, checked === true && styles.pickedReach]}>
           <Text
             variant={touch ? "treeTouch" : "tree"}
-            numberOfLines={1}
+            numberOfLines={touch && whole ? 2 : 1}
             testID={`menu-label-${id}`}
             style={[styles.label, danger && styles.dangerLabel, checked === true && styles.pickedLabel]}
           >
@@ -241,6 +244,7 @@ export function ItemRow({
       label={item.label}
       detail={item.detail}
       value={item.value}
+      whole={item.whole}
       leading={item.leading}
       gutter={gutter}
       ruled={!first && item.separatorBefore !== true}

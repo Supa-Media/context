@@ -16,6 +16,8 @@ export interface MenuAct {
   readonly id: Act;
   readonly label: string;
   readonly detail?: string;
+  /** It names somebody else, so it can be long: a phone wraps it. */
+  readonly whole?: boolean;
 }
 
 /** The areas beside this one on its position's card, in order; the workspace's own always stands first. */
@@ -38,7 +40,7 @@ export function menuActs(model: OrgModel, subject: OrgSubject): MenuAct[] {
     if (next === null) return [];
     // Moved one place, the one passed is now on its other side.
     const passed = next[next.indexOf(subject.id) - by]!;
-    return [{ id: by === -1 ? "before" : "after", label: `Move ${by === -1 ? "before" : "after"} ${name(passed)}` }];
+    return [{ id: by === -1 ? "before" : "after", label: `Move ${by === -1 ? "before" : "after"} ${name(passed)}`, whole: true }];
   };
   if (subject.kind === "seat") {
     const seat = seatIn(model, subject.id);

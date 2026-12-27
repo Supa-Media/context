@@ -9,6 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const MOVED = [
+  "features/console/orgApp/OrgApp.tsx",
   "features/console/trash/TrashPage.tsx",
   "features/tex/conversations/ConversationsList.tsx",
   "features/tex/history/HistoryFileView.tsx",
@@ -27,6 +28,12 @@ describe("screens moved onto the kit Loading", () => {
     const source = readFileSync(join(root, file), "utf8");
     expect(source).not.toMatch(/\bActivityIndicator\b/);
     expect(source).toMatch(/from "(\.\.\/)+design\/components\/Loading"/);
+  });
+
+  // A blank view is not a spinner, so the rule above never caught it: the Organization app drew nothing while it read.
+  it("the Organization app's first wait is a pane Loading, not a blank page", () => {
+    const app = readFileSync(join(root, "features/console/orgApp/OrgApp.tsx"), "utf8");
+    expect(app).toContain('<Loading place="pane" words="Loading the organization" testID="org-app-loading" />');
   });
 
   it("no screen draws the platform's spinner", () => {

@@ -39,6 +39,8 @@ export interface MenuItem<Id extends string = MenuActionId> {
    * row is no longer in sight to read it from.
    */
   value?: string;
+  /** A finger has no hover, so this row's label wraps on touch instead of being cut. */
+  whole?: boolean;
   /** Printed on the right on web. Absent on touch. */
   shortcut?: string;
   /**

@@ -21,7 +21,7 @@ export function HolderProjects({ holder }: { holder: OrgHolder }) {
           key={path}
           name={name}
           sub={priority === null ? "" : priorityWord(priority)}
-          right={<View style={styles.state}><StatusWords tone={state.tone} numberOfLines={1}>{state.words}</StatusWords></View>}
+          right={<View style={styles.state}><StatusWords tone={state.tone} numberOfLines={2}>{state.words}</StatusWords></View>}
           says={state.words}
           {...(openNote === undefined ? {} : { onPress: () => openNote(path) })}
           testID={`org-panel-row-${path}`}
