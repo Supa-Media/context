@@ -843,9 +843,11 @@ CONTEXT_MAIL_TIDY = "on"
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.
 SIMULATOR = "on"
-# SUPA-453 (option B, Torvalds 2026-12-26): the preview has no model to judge sharing, so the judge is off here for
-# synthetic data only. The judge path is not exercised on a preview; production and staging keep it on.
-SHARING_JUDGE = "off"
+# The sharing judge is on, as in staging and production. A preview runs a pull request's code and holds no AI
+# gateway token (context#808), so its judge asks the same model through the [env.preview.ai] binding instead
+# (`src/privacy/judge.js`, SUPA-453). Without this line every sharing call is held.
+SHARING_JUDGE = "on"
+SHARING_JUDGE_BINDING_MODEL = "anthropic/claude-haiku-5.5"
 HANDBACK_JUDGE = "on"
 TEX_REVIEW = "on"
 PUBLIC_ORIGIN = "https://context-mcp-__PREVIEW__.__WORKERS_DEV__"
