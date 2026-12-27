@@ -26,13 +26,21 @@ the kept days are left as they were.
 
 On Dec 26, 47 Codex runs logged 10 billion tokens. Codex differs from Claude Code in two ways, both seen on the real
 program (0.177.4) against a stand-in model: a resumed session's `turn.completed` has the total of every turn so far, and
-its input count includes the cached part, under names of its own. So each time a thread was given more, everything before
-was added again, and a helper's cached input was logged and priced as new input.
+its input count includes the cached part, under names of its own. The coordinator's own turns were read right. A helper's
+were not: each time a thread was given more, or reopened, everything before was added again, and its cached input was
+logged and priced as new input. So was the cached input of a run that is one Codex turn.
 
-`infra/bot-runner/src/codexUsage.mjs` is the one reader of Codex's counts: it takes the cached part out of the input and
-the session's earlier total off a later one. A session whose earlier total can't be read counts whole, as before.
+`infra/bot-runner/src/codexUsage.mjs` is the bot runner's one reader of Codex's counts: it takes the cached part out of the input and
+the session's earlier total off a later one. A session whose earlier total can't be read counts whole.
 
 - **A Codex bot's dollars on Cloudflare fall with it**, so its daily limit is reached later, at what it really used.
+- **Not counted:** a Codex turn that was stopped or failed says no usage, and if its thread is resumed those tokens are
+  taken off with the rest of the earlier total.
+- **The server's own reader** (`apps/machine-runner/src/codex.rs`) still adds the cached part each time. The log below
+  doesn't go through it.
+- **Sent into the box by its source text**, `codexTokens` met a helper the bundle adds (`__name`) and the box lacks, which
+  would have emptied every such run's result. `resultCommand` now has a stand-in, which also gives a failed Codex turn
+  its reason back.
 - **Codex counts logged before this are wrong** and are not corrected: don't compare across the change.
 
 Tests: `infra/bot-runner/test/codexUsage.test.mjs`.

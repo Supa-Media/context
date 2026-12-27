@@ -2,7 +2,8 @@
  * What Codex says it used, as this runner counts it. Codex 0.177.4 differs from Claude Code in two ways, both seen on
  * the real program (2026-12-27): its input count includes the cached part, and a resumed session's `turn.completed`
  * has the total of every turn so far, not of this one. Counted as they came, 47 runs on Dec 26 logged 10 billion tokens.
- * Nothing here reads a file: `scripts.js` runs in the Worker and sends `codexTokens` into the box by its source text.
+ * Nothing here reads a file: `scripts.js` runs in the Worker and sends `codexTokens` into the box by its source text, so
+ * that one names nothing outside itself.
  */
 
 const FIELDS = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];

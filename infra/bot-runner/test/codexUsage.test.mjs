@@ -9,8 +9,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { codexTokens, sessionCounts, usedSince } from "../src/codexUsage.mjs";
+import { COORDINATOR_MODELS } from "../src/coordinatorModels.mjs";
 import { resultCommand } from "../src/scripts.js";
-import { readRecords } from "../src/threadRecords.mjs";
+import { readRecords, threadRecords } from "../src/threadRecords.mjs";
 import { linux, scratch } from "./coordinatorBox.mjs";
 
 const said = (n) => ({ input_tokens: 1000 * n, cached_input_tokens: 800 * n, cache_write_input_tokens: 50 * n, output_tokens: 20 * n, reasoning_output_tokens: 0 });
@@ -71,8 +72,32 @@ test("a thread given more, and one reopened in a later run, count each turn once
   assert.deepEqual(second.usage, turns(1));
 });
 
-test("a bot's own Codex turn is counted the same way", () => {
-  const script = resultCommand()[2].replace('"/tmp/botrun/out.jsonl"', "0");
-  const said1 = JSON.parse(execFileSync("bash", ["-c", script], { input: JSON.stringify({ type: "turn.completed", usage: said(1) }), encoding: "utf8" }));
-  assert.deepEqual(said1.usage, turns(1));
+test("a session's file that can't be read never stops a coordinator's turn or a thread", (t) => {
+  const base = scratch(t, "codex-unread-"), id = "0199aaaa-2222-7333-8444-555555555555", file = `rollout-2027-01-02T03-04-05-${id}.jsonl`;
+  // A folder by the file's name: found, and impossible to read.
+  mkdirSync(join(base, "sessions", "2027", "01", "02", file), { recursive: true });
+  const stdout = [{ type: "thread.started", thread_id: id }, { type: "turn.completed", usage: said(1) }].map((row) => JSON.stringify(row)).join("\n");
+  const { usage } = COORDINATOR_MODELS.codex.outcome({ stdout, code: 0 }, { sessions: join(base, "sessions") }, { id: null });
+  assert.equal(usage.cache_read_input_tokens, 800);
+  mkdirSync(join(base, "kept", "thread-sessions", "2027", "01", "02", file), { recursive: true });
+  const thread = threadRecords({ HOME: base, COORDINATOR_HOME: join(base, "kept"), COORDINATOR: "1", HELPER_HARNESS: "codex", CODEX_HOME: join(base, "codex-home") }).open({ group: 1, model: "m", tasks: [] });
+  thread.session(id);
+  assert.equal(thread.next([]).before, null);
+});
+
+/** `resultCommand` as Wrangler ships it: its bundle keeps names, so a function's source can call esbuild's `__name`. */
+async function shipped() {
+  const { build } = await import("esbuild");
+  const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL("../src/scripts.js", import.meta.url))], bundle: true, format: "esm", platform: "node", keepNames: true, write: false });
+  return (await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].text).toString("base64"))).resultCommand;
+}
+
+test("a bot's own Codex turn is counted the same way, from the Worker's bundle too, and a failed one says why", async () => {
+  const bundled = await shipped();
+  assert.match(bundled()[2], /__name\(/, "the bundle did not keep names, so this test proves nothing");
+  for (const command of [resultCommand, bundled]) {
+    const result = (row) => JSON.parse(execFileSync("bash", ["-c", command()[2].replace('"/tmp/botrun/out.jsonl"', "0")], { input: JSON.stringify(row), encoding: "utf8" }));
+    assert.deepEqual(result({ type: "turn.completed", usage: said(1) }).usage, turns(1));
+    assert.ok(Object.keys(result({ type: "turn.failed", error: { message: "You've hit your usage limit." } })).length > 0);
+  }
 });

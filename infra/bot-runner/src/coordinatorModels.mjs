@@ -83,6 +83,11 @@ function rolloutOf(sessions, id) {
   return walk(sessions, 0);
 }
 
+/** The counts in a session's file, or null when it can't be read: the turn's own event then says them. */
+function countsOf(file) {
+  try { return sessionCounts(readFileSync(file, "utf8")); } catch { return null; }
+}
+
 const CODEX_LIMIT = /usage.limit|quota|rate.limit|too many requests|\b429\b/i;
 
 /** What one `codex exec` turn did. `counts` is the session's total and last request, `before` its total before the turn. */
@@ -130,7 +135,7 @@ const codex = {
   outcome(result, { sessions }, session) {
     const started = codexOutcome(result, null, null).sessionId ?? session.id;
     const file = started ? rolloutOf(sessions, started) : null;
-    return codexOutcome(result, file ? sessionCounts(readFileSync(file, "utf8")) : null, session.id === started ? session.total : null);
+    return codexOutcome(result, file ? countsOf(file) : null, session.id === started ? session.total : null);
   },
   drop(id, { sessions }) {
     const file = rolloutOf(sessions, id);
