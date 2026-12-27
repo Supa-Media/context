@@ -7,8 +7,6 @@
  * No price but zero, no limit, no listing in any client's directory.
  */
 
-import { CLAUDE_CODE_ADD, MCP_ENDPOINT } from "./agentFront";
-
 export interface FaqEntry {
   readonly question: string;
   readonly answer: string;
@@ -20,23 +18,26 @@ export const HOME_FAQ: readonly FaqEntry[] = [
   {
     question: "What is Context.LC?",
     answer:
-      "Context.LC is a shared notes workspace for people, groups, and the AI tools they use. " +
-      "ChatGPT (on plans that allow custom servers), Claude, Grok Build (formerly Cursor), and other MCP-compatible clients can read and write the same plain Markdown notes over MCP.",
+      "Context.LC is one place for notes, sheets and meetings that you share with other people. " +
+      "Record a meeting, write a note, keep a sheet, and pick who sees each one.",
   },
   {
-    question: "How do I add Context to Claude?",
+    question: "Do I need AI?",
     answer:
-      `In claude.ai, add a custom connector with the server URL ${MCP_ENDPOINT}, let Claude register the OAuth client automatically, ` +
-      `then sign in to Context and approve. In Claude Code, run ${CLAUDE_CODE_ADD}, then /mcp to sign in. ` +
-      "The full steps are at https://context.lc/claude.",
+      "No. If you do use one, like Claude, ChatGPT, Codex, Grok Build or Gemini CLI, you can let it read your " +
+      "notes, so you don't have to explain everything twice. Connect a tool",
+  },
+  {
+    question: "Where do my files live?",
+    answer: "With us, as plain Markdown and CSV. Download the whole thing as folders whenever you want.",
+  },
+  {
+    question: "Who can see my stuff?",
+    answer: "You, until you share it. Then whoever you picked, and only what you picked.",
   },
   {
     question: "Is Context free?",
     answer: FREE_ACCOUNT_SENTENCE,
-  },
-  {
-    question: "Where do my notes live?",
-    answer: "Notes are plain Markdown files in storage you own. You can download everything as folders.",
   },
 ];
 
