@@ -148,13 +148,28 @@ describe("an answer waits with whoever asked", () => {
 test("Not now on several puts the keyboard back on the key that opened the box", async () => {
   await show(1400, answered());
   await press("agent-mail-asks");
-  await press(`${rowOf("Open the gate")}-pick`);
+  // Space, which is a checkbox's own key.
+  await act(async () => void find(`${rowOf("Open the gate")}-pick`)!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })));
   await press("agent-mail-picking-cant");
   expect(document.activeElement).toBe(find("agent-mail-ask-why"));
   await press("agent-mail-ask-not-now");
   expect(document.activeElement).toBe(find("agent-mail-picking-cant"));
   await press("agent-mail-picking-clear");
   expect(document.activeElement).toBe(find(rowOf("Open the gate")));
+});
+
+test("a subject cut short says itself in full where the pointer rests, and one that fits doesn't", async () => {
+  await show(1400, answered());
+  await press("agent-mail-asks");
+  const rest = async (wide: number) => {
+    const drawn = [...find(rowOf("Is the crane"))!.querySelectorAll("*")].find((each) => each.children.length === 0 && each.textContent!.startsWith("Is the crane"))!;
+    Object.defineProperty(drawn, "scrollWidth", { configurable: true, value: wide });
+    Object.defineProperty(drawn, "clientWidth", { configurable: true, value: 100 });
+    await act(async () => void drawn.dispatchEvent(new MouseEvent("pointermove", { bubbles: true })));
+    return drawn.closest("[title]")?.getAttribute("title") ?? null;
+  };
+  expect(await rest(180)).toBe("Is the crane booked for Thursday?");
+  expect(await rest(100)).toBeNull();
 });
 
 describe("in the thread", () => {
