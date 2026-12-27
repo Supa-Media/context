@@ -1,7 +1,7 @@
 /**
- * Whether a person has an AI app of their own (Claude, ChatGPT, ...) connected right now, for their own Tex, so it
- * never offers to connect one to somebody who has it (SUPA-349). What counts as one is the staff console's rule
- * (`outsideGrants.ts` `isOutsideClient`): never Context's own clients or our desktop app.
+ * Whether a person has an AI app of their own (Claude, ChatGPT, ...) connected right now, as information for their own
+ * Tex's future offer decision (SUPA-349). This read does not change what Tex offers today. What counts as one is the
+ * staff console's rule (`outsideGrants.ts` `isOutsideClient`): never Context's own clients or our desktop app.
  *
  * Read for each workspace they are in, on either side of Context's own clients, so the many grants those make are
  * never read. `null` is "couldn't tell" (a read filled up before one was found), which is never "none".
