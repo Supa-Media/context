@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useConvex, useQueries } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import { FEEDBACK_LIMITS } from "@context/shared";
 import { reportDevice } from "./device";
@@ -41,12 +42,8 @@ export type SendResult =
   /** The server will never take this report as it is. */
   | { kind: "rejected" };
 
-type SubmitArgs = Omit<FeedbackReport, "screenshot"> & {
-  screenshot?: ArrayBuffer;
-  screenshotType?: string;
-  app: { platform: string; build?: string };
-  system?: { family: string; version?: string };
-};
+/** The server's own argument list, so a field it does not take fails the typecheck. */
+type SubmitArgs = FunctionArgs<typeof api.functions.feedback.submitFeedback>;
 
 export type FeedbackSubmitter = (args: SubmitArgs) => Promise<{ eventId: string }>;
 
@@ -144,7 +141,8 @@ export async function sendFeedbackReport(
       : undefined;
   const args: SubmitArgs = {
     clientReportId: report.clientReportId,
-    writerId: account,
+    // The server refuses the report unless this is the account that is signed in.
+    authorAccountId: account,
     message: report.message,
     source: report.source,
     screen: report.screen,
