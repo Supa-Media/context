@@ -111,10 +111,6 @@ already works changes:
   allow-listed details — never note content, never a transcript fragment.
 - **`list_meetings` and `read_meeting` are ordinary MCP tools** over ordinary
   notes, filtered by the same privacy engine as everything else.
-  `list_meetings` narrows by person, words and days with the rule the app's
-  Meetings table uses, `packages/meetings/src/filter.js`, so a person and their
-  AI app are never shown different meetings for the same words. How many to-dos
-  a meeting has left is read from its note (`meetingTasks`), never stored apart.
 
 ## The customer's bucket
 

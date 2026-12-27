@@ -27,23 +27,21 @@ import { isEncryptedNote } from "../encryption/format.js";
 import { countLines } from "../chaos/rubric.js";
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { siteFlagsOf } from "./siteFlags.js";
-import { meetingTasks } from "../../../../packages/meetings/src/tasks.js";
 
 /**
  * What one note's text becomes: its properties, first heading and first
  * paragraph, or `null` for an encrypted note.
  *
  * @param {string} text
- * @returns {{ properties: Record<string, unknown>, inlineTags: string[], heading: string | null, lede: string | null, lines?: number, site?: { draft: boolean, restricts: boolean }, tasks?: { open: number, done: number } } | null}
+ * @returns {{ properties: Record<string, unknown>, inlineTags: string[], heading: string | null, lede: string | null, lines?: number, site?: { draft: boolean, restricts: boolean } } | null}
  */
 export function propsOf(text) {
   if (typeof text !== "string") {
     return { properties: {}, inlineTags: [], heading: null, lede: null, lines: 0, site: { draft: false, restricts: false } };
   }
   if (isEncryptedNote(text)) return null;
-  const properties = noteProperties(text);
   return {
-    properties: { ...properties },
+    properties: { ...noteProperties(text) },
     // The `#tags` in its text, kept beside the front matter (`lists/inlineTags.js`).
     inlineTags: inlineTags(text),
     heading: noteHeading(text),
@@ -54,7 +52,5 @@ export function propsOf(text) {
     // Whether a website may still publish it (`siteFlags.js`): a public list
     // asks the tree this rather than opening the page.
     site: siteFlagsOf(text),
-    // A meeting's to-dos, open and done, for the Meetings table and `list_meetings`; no other note carries them.
-    ...(String(properties.type ?? "").trim().toLowerCase() === "meeting" ? { tasks: meetingTasks(text) } : {}),
   };
 }

@@ -17,9 +17,7 @@
     "./session": "./src/session.js",
     "./recovery": "./src/recovery.js",
     "./summary": "./src/summary.js",
-    "./scheduled": "./src/scheduled.js",
-    "./filter": "./src/filter.js",
-    "./tasks": "./src/tasks.js"
+    "./scheduled": "./src/scheduled.js"
   },
   "scripts": {
     "test": "node test/test.mjs",

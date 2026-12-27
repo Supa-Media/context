@@ -17,9 +17,7 @@ export function communicationsToolDefinitions() {
         "they can reach: what each was called, when it started, how long it ran and who was there. " +
         "Reach for this first whenever a question turns on a call: their last meeting with someone, " +
         "yesterday's call, what was decided or who owes what. The newest one that names the person " +
-        "(in its title, its folder or its attendees) is the last meeting with them: pass person to " +
-        "get only those, query for words in the title, people or path, and from and to for a run " +
-        "of days. Each entry " +
+        "(in its title, its folder or its attendees) is the last meeting with them. Each entry " +
         "carries the note path to pass to read_meeting. A meeting is listed when its note says it " +
         "is one (type: meeting in its front matter) or it is a dated note in a folder named for " +
         "meetings, so a call somebody wrote up by hand in an ordinary note may not appear: if one " +
@@ -28,10 +26,6 @@ export function communicationsToolDefinitions() {
         type: "object",
         properties: {
           limit: { type: "integer", minimum: 1, maximum: 25, description: "Default 10" },
-          person: { type: "string", description: "Only meetings naming this person, in the attendees, title or folder" },
-          query: { type: "string", description: "Only meetings with all these words in the title, people or path" },
-          from: { type: "string", description: "The first day, YYYY-MM-DD" },
-          to: { type: "string", description: "The last day, YYYY-MM-DD" },
         },
         additionalProperties: false,
       },

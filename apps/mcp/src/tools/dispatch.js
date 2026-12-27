@@ -277,7 +277,7 @@ async function runTool(name, args, store, scope, options = {}) {
       }
       return store.suggestDestination(args);
     case "list_meetings":
-      return toolListMeetings(store, scope, rules, overrides, args);
+      return toolListMeetings(store, scope, rules, overrides, args.limit);
     case "read_calendar":
       return toolReadCalendar(store, scope, rules, overrides, args);
     case "read_meeting":

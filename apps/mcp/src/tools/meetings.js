@@ -8,12 +8,8 @@ import { everyWorkspace } from "./everyWorkspace.js";
 import { factProps } from "../tree/facts.js";
 import { meetingFileName } from "./communicationsSupport.js";
 import { normalizePath } from "../notes/paths.js";
-import { isDay, meetingMatches, meetingPeople } from "../../../../packages/meetings/src/filter.js";
 import { splitTranscript } from "../../../../packages/meetings/src/note.js";
 import { toolError, toolText } from "./results.js";
-
-/** The words a filter may hold: a name or a few words, not a note. */
-const FILTER_LENGTH = 200;
 
 /** Notes whose props one listing asks the tree for, at most: a few requests' worth. */
 export const MEETING_SCAN_NOTES = 1_500;
@@ -55,37 +51,16 @@ const MEETINGS_FOLDER_NAME = /(^|\/)[^/]*meeting[^/]*\//i;
  * is opened the way `search_notes` everywhere opens it (`tools/search.js`):
  * under the person's role there, its own tree and its own rules — a
  * workspace that cannot be read right now left out, never guessed at.
- *
- * `person`, `query`, `from` and `to` narrow it by the rule the app's Meetings
- * table uses (`packages/meetings/src/filter.js`), after `canSee`, over every
- * meeting found rather than the newest few, so "the last one with Mara" is
- * found however far back it is.
- *
- * @param {{ limit?: number, person?: string, query?: string, from?: string, to?: string }} args
  */
-export async function toolListMeetings(store, scope, rules, overrides, args = {}) {
-  const limit = Number.isInteger(args.limit) ? args.limit : 10;
+export async function toolListMeetings(store, scope, rules, overrides, limitArg) {
+  const limit = Number.isInteger(limitArg) ? limitArg : 10;
   if (limit < 1 || limit > 25) return toolError("limit must be between 1 and 25; pass a number in that range");
-  const filter = {};
-  for (const name of ["person", "query"]) {
-    const words = typeof args[name] === "string" ? args[name].trim() : "";
-    if (words.length > FILTER_LENGTH) return toolError(`${name} is too long; pass a name or a few words`);
-    if (words !== "") filter[name] = words;
-  }
-  for (const name of ["from", "to"]) {
-    if (args[name] === undefined || args[name] === "") continue;
-    if (!isDay(args[name])) return toolError(`${name} must be a day, as YYYY-MM-DD`);
-    filter[name] = args[name];
-  }
-  if (filter.from && filter.to && filter.from > filter.to) return toolError("from is after to; swap them");
-  const filtered = Object.keys(filter).length > 0;
   const found = await everyWorkspace(store, scope, rules, overrides, async (...where) => ({ meetings: await meetingsIn(...where) }));
   const meetings = found
     .flatMap(({ name, meetings: list }) => (name === null ? list : list.map((meeting) => ({ ...meeting, key: `${name}/${meeting.key}` }))))
-    .filter((meeting) => !filtered || meetingMatches(factsFor(meeting), filter))
     .sort((a, b) => b.when.localeCompare(a.when) || a.key.localeCompare(b.key))
     .slice(0, limit);
-  if (!meetings.length) return toolText(filtered ? "(no meetings match; try fewer words, or a wider range of days)" : "(no meetings recorded yet)");
+  if (!meetings.length) return toolText("(no meetings recorded yet)");
 
   const crossWorkspace = meetings.some(({ key }) => key.startsWith("@"));
   return toolText(
@@ -124,22 +99,15 @@ async function meetingsIn(store, scope, rules, overrides) {
   return found;
 }
 
-/** A meeting as the filter reads it. A sealed note, or one still loading, is known by its path and date alone. */
-function factsFor({ key, when, fact, front }) {
-  return { title: fact?.props?.heading ?? "", people: meetingPeople(front.attendees), path: key, when };
-}
-
-/** One listing line: when, what, how long, who, how many to-dos are open, then the path to read. */
+/** One listing line: when, what, how long, who, then the path to read. */
 function rowFor({ key, when, fact, front }) {
   const shown = when || "undated";
   if (!fact) return `${shown} · (details still loading)\n  ${key}`;
   if (fact.sealed) return `${shown} · (encrypted)\n  ${key}`;
-  const attendees = meetingPeople(front.attendees).join(", ");
-  const open = fact.props.tasks?.open ?? 0;
+  const attendees = Array.isArray(front.attendees) ? front.attendees.join(", ") : String(front.attendees || "");
   const parts = [shown, fact.props.heading || "(untitled meeting)"];
   if (front.duration) parts.push(String(front.duration));
   if (attendees) parts.push(attendees);
-  if (open > 0) parts.push(open === 1 ? "1 open to-do" : `${open} open to-dos`);
   return `${parts.join(" · ")}\n  ${key}`;
 }
 
