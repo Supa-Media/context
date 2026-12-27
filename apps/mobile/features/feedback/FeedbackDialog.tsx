@@ -196,8 +196,8 @@ function Outcome({
           </>
         ) : phase.kind === "offline" ? (
           <>
-            <Button label="Delete report" variant="dialog" onPress={onDelete} testID="feedback-delete" />
-            <Button label="Keep and close" variant="dialogPrimary" onPress={onDone} testID="feedback-keep" />
+            <Button label="Delete report" variant="dialogDanger" onPress={onDelete} testID="feedback-delete" />
+            <Button label="Done" variant="dialogPrimary" onPress={onDone} testID="feedback-keep" />
           </>
         ) : (
           <Button label="Done" variant="dialogPrimary" onPress={onDone} testID="feedback-done" />

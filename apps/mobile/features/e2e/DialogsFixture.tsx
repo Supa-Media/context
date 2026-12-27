@@ -41,12 +41,13 @@ import { RefusedDialog } from "../feedback/RefusedNotice";
  */
 /** The note behind the dialogs: fake, but as full as a real one. */
 const BACKDROP: [string, string][] = [
-  ["Saturday", "The sign-up page and the starter notes go out together. Ada checks the preview at 9 AM; if the phone sheet still clips, we hold the sheet and ship the rest."],
-  ["Who checks what", "Lin reads every dialog at 390 in both themes. Marisol owns the copy. Tomas watches the error rate for the first two hours after the release."],
-  ["Waiting for Monday", "The bulk invite flow, the second plugin settings page and the storage move for the last 71 workspaces. None of these block Saturday."],
-  ["Open questions", "Do we keep the old share link format for a week? Does the feedback dialog need the activity log on a phone, or only on desktop?"],
-  ["Rollback", "Each change sits behind its own flag. Turning one off takes a minute and needs no deploy; the release notes name the flag beside each line."],
-  ["After the release", "A short write-up on Tuesday: what people opened first, which dialogs they closed without acting, and the three slowest screens."],
+  ["Saturday release", "The sign-up page and starter notes go out together. Ada checks the preview at 9 AM; if the phone dialog clips, we hold that change and ship the rest. The release is staged by workspace and each rollout has an owner, a first check and a rollback note."],
+  ["Release checklist", "Preview build passed on iOS, Android and web. Check invitation links, account switching, export, offline saves and the feedback queue. The help note is updated, support has the release summary, and the known issues list names every item still waiting."],
+  ["Who checks what", "Lin reads every dialog at 390 in both themes. Marisol owns the copy. Tomas watches the error rate and queue depth for the first two hours after release. Ada confirms that account switching never shows another person's reports."],
+  ["Work still moving", "The bulk invite flow has 18 of 24 cases complete. The second plugin settings page needs a keyboard pass. Storage migration is complete for 71 workspaces, with 12 waiting for their next sign-in. Each item has a next owner and a dated update."],
+  ["Open questions", "Do we keep the old share link format for one week? Does the feedback dialog need the activity log on a phone, or only on desktop? Can support reproduce the failed-save case without network access? These are recorded for Monday's review."],
+  ["Service notes", "Sign-in p95 is 420 ms against a 500 ms target. Preview failures: 2 of 186 builds, both recovered on retry. Feedback reports waiting: 7 across 5 test accounts. No customer reports were lost in the latest queue restart check."],
+  ["Rollback and follow-up", "Each change sits behind its own flag. Turning one off needs no deploy; the release note names the flag beside each change. On Tuesday, review what people opened first, which dialogs they closed without acting, and the three slowest screens."],
 ];
 
 const FEEDBACK_RESULTS: Record<string, { kind: "offline" | "limited" | "failed"; saveFailed?: boolean }> = {
@@ -62,7 +63,7 @@ export function DialogsFixture({ at }: { at?: string }) {
   const { width } = useWindowDimensions();
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }} testID="dialogs-fixture">
-      <ScrollView contentContainerStyle={{ padding: 32, gap: 12, maxWidth: 720 }}>
+      <ScrollView contentContainerStyle={{ padding: 32, gap: 12, width: "100%" }}>
         <Text variant="paneTitle">Launch plan</Text>
         <Text variant="body">
           Notes for the team: what ships Saturday, who checks the preview, and what waits for Monday.
