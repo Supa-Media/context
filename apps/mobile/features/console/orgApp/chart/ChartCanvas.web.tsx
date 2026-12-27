@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { useColors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
 import { areaIn, metricIn, seatIn, type OrgModel } from "../model";
+import { FootFade } from "../../phoneShell/PageFades";
 import { useOrg } from "../orgUi";
 import { usePhoneFoot } from "../phone/usePhoneFoot";
 import { ChartCardView, type Hauled } from "./ChartCards";
@@ -152,6 +153,7 @@ export function ChartCanvas() {
           </>
         )}
       </div>
+      {ui.compact ? <FootFade over={PHONE_TOOLS} /> : null}
       {ui.show.areas ? (
         <div data-still="tools" style={{ ...corner, ...up, left: space.x4, background: ui.compact ? colors.ground : colors.noteSheet, borderRadius: radii.xs }}>
           <ChartKey meanings={ui.compact || wide >= KEY_NEEDS} touch={ui.compact} />

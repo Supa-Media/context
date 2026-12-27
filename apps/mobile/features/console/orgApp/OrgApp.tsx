@@ -48,10 +48,10 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
   const styles = useThemedStyles(makeStyles);
   // A phone has its own way to the Projects over the app, whatever came of the read.
   const over = compact ? <PhoneWorkTop /> : null;
-  if (data.read.kind === "loading") return <View style={[styles.page, styles.down]} testID="org-app-loading">{over}</View>;
+  if (data.read.kind === "loading") return <View style={[styles.page, styles.down, compact && styles.ground]} testID="org-app-loading">{over}</View>;
   if (data.read.kind === "failed")
     return (
-      <View style={[styles.page, styles.down]}>
+      <View style={[styles.page, styles.down, compact && styles.ground]}>
         {over}
         <View style={styles.said} testID="org-app-failed">
           <Text variant="paneSub" style={styles.crit}>{data.read.said}</Text>
@@ -61,7 +61,7 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
     );
   if (data.read.model.seats.length === 0)
     return (
-      <View style={[styles.page, styles.down]}>
+      <View style={[styles.page, styles.down, compact && styles.ground]}>
         {over}
         <View style={styles.said}>
           <EmptyState
@@ -139,7 +139,7 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
   const drawn = ui.view === "office" ? <OrgOffice /> : <ChartCanvas />;
   return (
     <OrgUiContext.Provider value={shared}>
-      <View style={styles.page} testID="org-app">
+      <View style={[styles.page, phone && styles.ground]} testID="org-app">
         {phone ? (
           <OrgPhone bar={bar}>{drawn}</OrgPhone>
         ) : (
@@ -165,6 +165,7 @@ const makeStyles = (colors: Colors) =>
     page: { flex: 1, minHeight: 0, flexDirection: "row", backgroundColor: colors.noteSheet },
     main: { flex: 1, minWidth: 0 },
     view: { flex: 1, minHeight: 0 },
+    ground: { backgroundColor: colors.ground },
     down: { flexDirection: "column" },
     said: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.x4, padding: space.x8 },
     crit: { color: colors.critText },

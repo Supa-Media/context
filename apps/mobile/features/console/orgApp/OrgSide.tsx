@@ -107,7 +107,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     slim: { width: 220 },
     side: { width: 264, alignSelf: "stretch", borderRightWidth: 1, borderRightColor: colors.line, backgroundColor: colors.chromeSurface },
-    page: { flex: 1, backgroundColor: colors.noteSheet },
+    page: { flex: 1, backgroundColor: colors.ground },
     head: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 56, paddingLeft: space.x4, paddingRight: space.x2 },
     headTouch: { minHeight: layout.minTouchTarget + space.x4 },
     title: { flex: 1, minWidth: 0, fontFamily: fonts.reading, fontSize: pointerType.h3, lineHeight: leading(pointerType.h3, 1.3), fontWeight: "600", letterSpacing: tracking(pointerType.h3, -0.01), color: colors.text },

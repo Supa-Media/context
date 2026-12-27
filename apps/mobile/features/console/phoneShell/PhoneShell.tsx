@@ -93,6 +93,9 @@ function Drawn({ shell, data, page, work, goHome, mail, files, tools, you, onNew
   const picking = useSelectBar();
   const selecting = tab === "home" && page === "list" && shell.selecting;
   useHardwareBack(drawer || over !== null || selecting, () => (drawer ? setSide("page") : over !== null ? setOver(null) : shell.setSelecting(false)));
+  // What is open over a page of Work may have no address to go back from: a project beside its list, a metric, the teams.
+  const workBack = tab === "work" ? (workPage?.back ?? null) : null;
+  useHardwareBack(workBack !== null, () => workBack?.());
   // The app leaves its keyboard up over a drawer for a box that has gone off the screen with the page; a browser's is its own.
   const lastSide = useRef(shell.side);
   useEffect(() => {
@@ -163,7 +166,7 @@ function Drawn({ shell, data, page, work, goHome, mail, files, tools, you, onNew
               <PhoneYou data={data} {...you} />
             </TabFade>
           ) : null}
-          {list && !(tab === "work" && work.at === "org") ? <FootFade /> : null}
+          {list && !(tab === "work" && work.at === "org") ? <FootFade /> : null /* The chart has one of its own, under its key. */}
           {selecting && picking !== null ? (
             <View style={[styles.picking, { bottom: barGapFor(insets.bottom) }]}>
               <SelectActionsBar bar={picking} glass />

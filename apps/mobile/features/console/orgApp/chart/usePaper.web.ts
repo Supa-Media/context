@@ -2,8 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import { useSharedReducedMotion } from "../../../design/components/Reveal";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { motion } from "../../../design/tokens";
-import { areaIn, metricIn } from "../model";
-import { useOrg, type OrgOpen, type OrgUi } from "../orgUi";
+import { homeOf, useOrg, type OrgUi } from "../orgUi";
 import type { Placed, Plan } from "./plan";
 import { fillRoom, fits, fitView, keepInSight, openView, showRect, SMALLEST_FIT, wholeView, zoomView, type Size, type View } from "./view";
 
@@ -15,7 +14,6 @@ const PRESS_MS = 600;
 /** Moved no more for this long, the paper is at rest. */
 const RESTS_MS = 300;
 
-const homeOf = (ui: OrgUi, open: OrgOpen): string | null => (open.kind === "seat" ? open.id : open.kind === "area" ? (areaIn(ui.model, open.id)?.seat ?? null) : (metricIn(ui.model, open.id)?.area.seat ?? null));
 const sameShape = (a: Plan, b: Plan) => a.w === b.w && a.h === b.h && a.nodes.length === b.nodes.length && a.nodes.every((node, i) => { const was = b.nodes[i]!; return node.key === was.key && node.x === was.x && node.y === was.y && node.h === was.h; });
 
 /**

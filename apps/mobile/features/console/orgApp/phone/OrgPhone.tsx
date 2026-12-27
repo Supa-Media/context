@@ -13,7 +13,6 @@ import { layout, leading, space, touchType } from "../../../design/tokens";
 import { usePhoneWorkPage } from "../../phoneShell/PhoneShellContext";
 import { PhoneWorkTop } from "../../phoneShell/PhoneWorkTop";
 import { PushedPage } from "../../phoneShell/PushedPage";
-import { useHardwareBack } from "../../phoneShell/useHardwareBack";
 import { OrgSide } from "../OrgSide";
 import { teamLine, teamWords, useOrg } from "../orgUi";
 import { OrgPanel } from "../panel/OrgPanel";
@@ -26,15 +25,16 @@ export function OrgPhone({ bar, children }: { bar: OrgBarProps; children: ReactN
   const back = ui.open !== null ? ui.back : ui.listing ? () => ui.setListing(false) : null;
   const add = (what: "seat" | "area") => () => ui.setAsking({ what, parent: null });
   usePhoneWorkPage(true, { back, news: ui.canEdit ? { position: add("seat"), area: add("area") } : {} });
-  // What is open has an address, which Android's own Back leaves; the list has none.
-  useHardwareBack(ui.listing && ui.open === null, () => ui.setListing(false));
   return (
-    <PushedPage over={ui.open !== null ? <OrgPanel /> : ui.listing ? <OrgSide /> : null} onBack={() => back?.()}>
-      <View style={styles.page}>
-        <PhoneWorkTop />
-        <TeamRow {...bar} />
-        <View style={styles.view}>{children}</View>
-      </View>
+    // Two, one in the other: what was found in the list is still there on the way back from it.
+    <PushedPage over={ui.open !== null ? <OrgPanel /> : null} onBack={ui.back}>
+      <PushedPage over={ui.listing ? <OrgSide /> : null} onBack={() => ui.setListing(false)}>
+        <View style={styles.page}>
+          <PhoneWorkTop />
+          <TeamRow {...bar} />
+          <View style={styles.view}>{children}</View>
+        </View>
+      </PushedPage>
     </PushedPage>
   );
 }
@@ -83,6 +83,7 @@ const makeStyles = (colors: Colors) =>
     team: { flexShrink: 1, minWidth: 0, minHeight: layout.minTouchTarget, flexDirection: "row", alignItems: "center", gap: space.x2 },
     pressed: { opacity: 0.6 },
     name: { flexShrink: 1, fontSize: touchType.ui, lineHeight: leading(touchType.ui, 1.4), fontWeight: "600", color: colors.text },
-    count: { fontSize: layout.phoneRowSub, lineHeight: leading(layout.phoneRowSub, 1.5), color: colors.muted },
+    // It gives way before the name does.
+    count: { flexShrink: 1000, fontSize: layout.phoneRowSub, lineHeight: leading(layout.phoneRowSub, 1.5), color: colors.muted },
     failed: { color: colors.muted, paddingHorizontal: space.x4, paddingBottom: space.x2 },
   });

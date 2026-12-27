@@ -37,7 +37,7 @@ export function OrgPanel() {
   const before = ui.trail[ui.trail.length - 1];
   const subject: OrgSubject = { kind: open.kind === "setup" ? "metric" : open.kind, id: open.id };
   return (
-    <View style={compact ? styles.fill : styles.panel} role="complementary" aria-label="Details" testID="org-panel">
+    <View style={compact ? [styles.fill, styles.ground] : styles.panel} role="complementary" aria-label="Details" testID="org-panel">
       {/* Shut, the keyboard is back on the card or row that opened it. */}
       <FocusReturn />
       <View style={[styles.head, compact && [styles.headTouch, { paddingTop: insets.top, height: insets.top + layout.phoneTopBar }]]}>
@@ -63,7 +63,7 @@ export function OrgPanel() {
         {compact ? null : <CloseButton onPress={ui.close} testID="org-panel-close" />}
       </View>
       {/* Keyed, so another thing's page starts at its top. */}
-      <ScrollView key={`${open.kind}:${open.id}`} style={styles.fill} contentContainerStyle={[styles.body, compact && [styles.bodyTouch, { paddingBottom: space.x8 + insets.bottom }]]} keyboardShouldPersistTaps="handled">
+      <ScrollView key={`${open.kind}:${open.id}`} style={[styles.fill, compact && styles.ground]} contentContainerStyle={[styles.body, compact && [styles.bodyTouch, { paddingBottom: space.x8 + insets.bottom }]]} keyboardShouldPersistTaps="handled">
         <Opened open={open} />
       </ScrollView>
     </View>
@@ -98,6 +98,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { width: layout.asideWidth, alignSelf: "stretch", borderLeftWidth: 1, borderLeftColor: colors.line, backgroundColor: colors.noteSheet },
     fill: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
+    ground: { backgroundColor: colors.ground },
     head: { flexDirection: "row", alignItems: "center", minHeight: 52, paddingLeft: space.x5, paddingRight: space.x3, paddingTop: space.x2 },
     // A phone's page keeps to the edge its other pages do.
     headTouch: { paddingLeft: space.x4, paddingRight: space.x2 },

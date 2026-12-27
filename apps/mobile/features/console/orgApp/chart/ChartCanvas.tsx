@@ -4,6 +4,7 @@ import { GestureDetector, GestureHandlerRootView } from "react-native-gesture-ha
 import Animated from "react-native-reanimated";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
+import { FootFade } from "../../phoneShell/PageFades";
 import { useOrg } from "../orgUi";
 import { usePhoneFoot } from "../phone/usePhoneFoot";
 import { ChartCardView } from "./ChartCards";
@@ -61,6 +62,7 @@ export function ChartCanvas() {
           )}
         </View>
       </GestureDetector>
+      {ui.compact ? <FootFade over={PHONE_TOOLS} /> : null}
       {ui.show.areas ? <View style={[styles.key, { bottom }]}><ChartKey touch={ui.compact} /></View> : null}
       <View style={[styles.tools, { bottom }]}><ChartTools zoom={zoom} fit={fit} touch /></View>
     </GestureHandlerRootView>

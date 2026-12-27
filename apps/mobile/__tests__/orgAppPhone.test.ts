@@ -103,3 +103,34 @@ test("while changes wait, Undo and Publish stand where Chart and Office did", as
   expect(find("org-undo")).not.toBeNull();
   expect(find("org-app-view")).toBeNull();
 });
+
+test("what was found in the list is still there on the way back from it", async () => {
+  await draw();
+  await press("org-teams");
+  await press("org-search");
+  await act(async () => {
+    const field = find("org-search-field") as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "pipeline");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await press("org-found-pos-3");
+  expect(find("org-panel")).not.toBeNull();
+  await act(async () => work!.back!());
+  expect((find("org-search-field") as HTMLInputElement).value).toBe("pipeline");
+  await act(async () => work!.back!());
+  expect(work!.back).toBeNull();
+});
+
+test("a metric, which has no address, goes back a step at a time", async () => {
+  await draw();
+  const area = COMPANY.areas.find((each) => each.seat !== null && each.metrics.length > 1)!;
+  await act(async () => (find(`org-area-${area.id}`) ?? find(`org-seat-${area.seat}`))!.click());
+  if (find(`org-panel-row-${area.metrics[1]!.id}`) === null) await press(`org-panel-row-${area.metrics[0]!.id}`);
+  const under = find("org-panel")!.textContent;
+  await press(`org-panel-row-${area.metrics[1]!.id}`);
+  expect(find("org-panel")!.textContent).not.toBe(under);
+  await act(async () => work!.back!());
+  expect(find("org-panel")!.textContent).toBe(under);
+  await act(async () => work!.back!());
+  expect(work!.back).toBeNull();
+});

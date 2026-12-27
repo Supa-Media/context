@@ -137,8 +137,6 @@ export function useOrgUi(input: OrgUiInput) {
     detail !== null ? detail : address.seat !== null ? { kind: "seat", id: address.seat } : address.area !== null ? { kind: "area", id: address.area } : null;
   const there = (open: OrgOpen) => (open.kind === "seat" ? seatIn(model, open.id) : open.kind === "area" ? areaIn(model, open.id) : metricIn(model, open.id)) !== null;
   const open = shown !== null && there(shown) ? shown : null;
-  const homeOf = (next: OrgOpen): string | null =>
-    next.kind === "seat" ? next.id : next.kind === "area" ? (areaIn(model, next.id)?.seat ?? null) : (metricIn(model, next.id)?.area.seat ?? null);
   const put = (next: OrgOpen | null, widen = false) => {
     // A thing with no permanent id yet can't be in an address.
     const lasting = next !== null && !next.id.startsWith("new:") && (next.kind === "area" ? areaIn(base, next.id) !== null : next.kind === "seat" && seatIn(base, next.id) !== null);
@@ -149,7 +147,7 @@ export function useOrgUi(input: OrgUiInput) {
   /** Opens the panel. `inside`: pressed in the panel itself, so its Back returns to what was open. */
   const openPanel = (next: OrgOpen, inside = false) => {
     setTrail(inside && open !== null ? [...trail, open] : []);
-    const home = homeOf(next);
+    const home = homeOf({ model }, next);
     // Found by a search outside the team that is drawn: draw everyone, so it is on the chart too.
     put(next, home !== null && !inTeam.has(home));
     if (home !== null) reveal(home);
@@ -245,6 +243,9 @@ export function useOrg(): OrgUi {
 
 /* ----------------------------- words shared ----------------------------- */
 
+/** The position something open is on; a metric or area nobody runs has none. */
+export const homeOf = ({ model }: Pick<OrgUi, "model">, open: OrgOpen): string | null =>
+  open.kind === "seat" ? open.id : open.kind === "area" ? (areaIn(model, open.id)?.seat ?? null) : (metricIn(model, open.id)?.area.seat ?? null);
 export const holderWords = (holder: OrgHolder | null): string => holder?.name ?? "Nobody yet";
 /** "Everyone", or whose team it is: "Product lead's team". */
 export const teamWords = (ui: Pick<OrgUi, "everyone" | "team">): string => (ui.everyone || ui.team === null ? "Everyone" : `${ui.team.title}’s team`);

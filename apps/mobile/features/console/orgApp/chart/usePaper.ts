@@ -4,7 +4,7 @@ import { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "r
 import { useSharedReducedMotion } from "../../../design/components/Reveal";
 import { motion } from "../../../design/tokens";
 import { chainOf } from "../model";
-import { useOrg } from "../orgUi";
+import { homeOf, useOrg } from "../orgUi";
 import type { Plan } from "./plan";
 import { fitView, keepInSight, openView, showRect, SMALLEST_FIT, wholeView, zoomView, type Size, type View } from "./view";
 
@@ -68,6 +68,8 @@ export function usePaper(plan: Plan | null, box: Size | null, foot: number | und
     if (was === null || was.team !== team) {
       moved.current = false;
       place(begin(plan, room), false);
+      // Opened by its address: it is in sight once its page is put away.
+      if (was === null && ui.open !== null) wanted.current = homeOf(ui, ui.open);
       return show();
     }
     if (was.plan === plan && was.room === room) return;
