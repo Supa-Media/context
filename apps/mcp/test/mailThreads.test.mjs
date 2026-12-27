@@ -278,7 +278,7 @@ test("through the worker: open with a topic, answer by thread id, ack, rename an
   assert.deepEqual([thread.topic, thread.state, thread.reason], ["Hourly routine, from tonight", "closed", "settled (answer: 1-projects/caps/plan.md)"]);
   // A caller never names the close or topic kinds itself, and close with a thread goes alone.
   const forged = await send(TOKEN, { args: { text: "x", kind: "close", reply_to: opener.thread, used: 0 } });
-  assert.match(forged.text, /must be one of: note, ask, interrupt, ack/);
+  assert.match(forged.text, /must be one of: ask, answer, accept, update, note, interrupt, ack/);
   assert.equal(lines().length, 5, "nothing landed");
   const mixed = await send(TOKEN, { args: { close: opener.thread, text: "x", used: 0 } });
   assert.match(mixed.text, /goes alone with reason and where: drop text/);

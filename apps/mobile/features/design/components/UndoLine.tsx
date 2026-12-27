@@ -26,6 +26,8 @@ export function UndoLine({
   undoLabel = "Undo",
   icon,
   touch = false,
+  whole = false,
+  bare = false,
   style,
   testID,
   undoTestID,
@@ -41,6 +43,10 @@ export function UndoLine({
   icon?: QuietIconName;
   /** On a phone: the word is a full 44pt target, without moving it. */
   touch?: boolean;
+  /** Every word, however many lines it takes: for a reason somebody has to read before choosing. */
+  whole?: boolean;
+  /** Undo alone, where there is no room for the words: they are still in its name. */
+  bare?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   undoTestID?: string;
@@ -52,9 +58,11 @@ export function UndoLine({
   return (
     <View style={[styles.line, style]} {...(announce ? { role: "status" as const, accessibilityLiveRegion: "polite" as const } : {})} testID={testID}>
       {icon === undefined ? null : <QuietIcon name={icon} />}
-      <Text variant="paneSub" numberOfLines={2} style={[styles.message, tones[tone]]}>
-        {message}
-      </Text>
+      {bare ? null : (
+        <Text variant="paneSub" {...(whole ? {} : { numberOfLines: 2 })} style={[styles.message, tones[tone]]}>
+          {message}
+        </Text>
+      )}
       {onUndo === undefined ? null : (
         <Text
           variant="rowTitle"

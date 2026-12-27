@@ -74,7 +74,7 @@ export function harborTree(open: string | null, count = ALL): DemoContextTree {
       meetings: listing("meetings", "team", under("meetings", count)),
     },
     notes: Object.fromEntries(listed(count).map((path) => [path, path === PATHS.refit ? REFIT : PLAIN(title(path))])),
-    defaultSelection: open === null ? "" : (PATHS[open as keyof typeof PATHS] ?? ""),
+    defaultSelection: open === null ? "" : open === "projects" ? open : (PATHS[open as keyof typeof PATHS] ?? ""),
     defaultExpanded: ["projects"],
     readOnlyReason: "",
   };

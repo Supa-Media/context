@@ -170,6 +170,9 @@ built field by field so a caller cannot slip words in.
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing
   from the reader. Threads the reader may not see are never counted.
+- **In the chat list bold means unread, and nothing else** (Seyi, 2026-12-25: a read chat turned bold when pressed, which
+  "makes it feel like its unread"). The open chat has the highlighter alone, and a late one its clock alone. Reversing it
+  fails `apps/mobile/__tests__/agentMail/boldMeansUnread.test.ts`.
 
 ## What a person may do from the page
 
@@ -195,6 +198,9 @@ session and never from the body.
 All of it, the subject rule included, waits on `CONTEXT_MAIL_ROWS`.
 
 ## Whoever may edit the note may close its asks (Seyi, 2026-12-22)
+
+Since 2026-12-27 only whoever asked closes an open ask ([four messages](./note-mail-four-messages.md)). What follows is the
+rule before it, which still holds for a thread that asks nobody.
 
 Decided by the owner, 2026-12-22, 10:56 PM ET: "I don't think we should have like access rules, hard rules in the MCP
 stopping asks from being closed. Like, it should be like as easy to edit like a regular note, like everyone can see it,

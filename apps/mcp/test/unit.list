@@ -707,6 +707,7 @@ test/botRunnerNotices.test.mjs
 test/botGithub.test.mjs
 test/botRunMcp.test.mjs
 test/mailOwnerWake.test.mjs
+test/botTeamRead.test.mjs
 test/botTranscript.test.mjs
 test/botEnvironment.test.mjs
 test/botEnvironmentAntigravity.test.mjs
@@ -827,6 +828,8 @@ test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/fourMessages.test.mjs
+test/humanLine.test.mjs
 test/mailHand.test.mjs
 test/closeAsks.test.mjs
 test/mailRowsClosed.test.mjs
@@ -866,6 +869,7 @@ test/texSeatRunObject.test.mjs
 test/texBatch.test.mjs
 test/texLimits.test.mjs
 test/texBots.test.mjs
+test/texSigns.test.mjs
 test/texBots.workerd.test.mjs
 test/savesInPlace.test.mjs
 test/savesTogether.workerd.test.mjs
@@ -880,6 +884,7 @@ test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/hasTable.test.mjs
 test/texAwayComputer.test.mjs
+test/cloudBackup.test.mjs
 test/texBotBox.test.mjs
 test/mailSearchNames.test.mjs
 test/texSeatAnswerDelivery.test.mjs
@@ -906,3 +911,4 @@ test/serverForAllTurns.test.mjs
 test/workspaceEnvironments.test.mjs
 test/askedOnce.test.mjs
 test/namesOnce.test.mjs
+test/serverWatch.test.mjs

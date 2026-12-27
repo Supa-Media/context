@@ -48,7 +48,7 @@ export function dueWithin(minutes, text, at) {
 
 /** When a bot owes the answer to this mail line, or null: no limit here, not an ask, or a person wrote it. */
 export function answerBy(facts, line, at, person = null) {
-  if (person !== null || String(line.from).startsWith("@") || !["ask", "interrupt"].includes(line.mailKind)) return null;
+  if (person !== null || String(line.from).startsWith("@") || (line.answer === undefined && !["ask", "interrupt"].includes(line.mailKind))) return null;
   return dueWithin(policyHere(facts, () => true)?.policy.answerMinutes, line.text, at);
 }
 
