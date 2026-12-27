@@ -4,8 +4,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { asksInOrder, orderThreads } from "../data/words";
+import { asksInOrder, orderThreads, pageName } from "../data/words";
 import { focusFromKeyboard } from "../../../design/focusModality";
+import { keepFocus } from "./keepFocus";
 import type { Section } from "../data/askList";
 import { backWords } from "../data/later";
 import { END_WORDS, endsOfAsk, PLAIN_REASON, type Ends } from "../data/ends";
@@ -112,6 +113,12 @@ function nextTo(store: MailStore, threads: readonly string[], chat: string, from
   return [...rows.slice(last + 1), ...rows.slice(0, Math.max(last, 0)).reverse()].find((each) => !threads.includes(each.thread))?.thread ?? TABS;
 }
 
+/** The row the keyboard goes to, or with none left in Needs you, what stands in the list's place. */
+function onward(to: string | null, setNext: (next: AskActs["next"]) => void): void {
+  if (to !== null) setNext({ ask: to, from: null });
+  else if (focusFromKeyboard()) keepFocus("agent-mail-to-closed", "agent-mail-asks");
+}
+
 /** Why it did not happen, after what did not: the plain "try again" is not said twice over. */
 const because = (problem: string | null | undefined, plain: string) => (problem == null || problem === plain ? ". Try again in a moment." : `: ${problem}`);
 
@@ -207,7 +214,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       const closing = store.closeAsks(asks, PLAIN_REASON[how] ?? (drafts[key(PICKED, "close")] ?? "").trim(), how === "cant");
       const left = store.get().asks.sections;
       const first = left === null ? undefined : asksInOrder(left)[0];
-      if (first !== undefined) setNext({ ask: first.ask, from: null });
+      onward(first?.ask ?? null, setNext);
       void closing.then((done) => {
         const results = done.ok ? done.results : [];
         const refused = results.filter((each) => each.outcome === "refused");
@@ -237,10 +244,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       const rows = orderThreads(store.get().threads[chat]?.open.rows ?? []);
       const nameOfTopic = (thread: string) => rows.find((each) => each.thread === thread)?.topic ?? store.get().mail[thread]?.thread?.topic ?? "It";
       const named = new Map(threads.map((thread) => [thread, `“${nameOfTopic(thread)}”`]));
-      if (focusFromKeyboard()) {
-        const to = nextTo(store, threads, chat, from);
-        if (to !== null) setNext({ ask: to, from: null });
-      }
+      if (focusFromKeyboard()) onward(nextTo(store, threads, chat, from), setNext);
       const going = { words: threads.length === 1 ? END_WORDS[how].going : MANY[how].going(threads.length), chat: from };
       setSaid(going);
       /** Those that would not are kept in sight. */
@@ -260,14 +264,15 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       });
     },
     endRow: (ask, how) => {
-      const after = rowAfter(store, ask.ask);
-      if (after !== null) setNext({ ask: after, from: null });
+      onward(rowAfter(store, ask.ask), setNext);
       setSaid({ words: END_WORDS[how].going });
       void store.closeAsks([ask.ask], PLAIN_REASON[how]!, false).then((done) => {
         const result = done.ok ? done.results[0] : undefined;
         if (result !== undefined && result.outcome !== "refused") return setSaid({ words: END_WORDS[how].did });
         setSaid(null);
-        setNotDone((was) => [...was, `“${ask.topic}” ${END_WORDS[how].not}${because(done.ok ? result?.problem : done.problem, NOT_CLOSED)}`]);
+        if (focusFromKeyboard()) setNext({ ask: ask.ask, from: null });
+        const title = ask.topic !== "" || ask.note === null ? ask.topic : pageName(ask.note);
+        setNotDone((was) => [...was, `“${title}” ${END_WORDS[how].not}${because(done.ok ? result?.problem : done.problem, NOT_CLOSED)}`]);
       });
     },
     cant: async (thread, chat, from, why, leave) => {
@@ -290,7 +295,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       const mine = (was: AskActs["at"]) => was?.ask === ask.ask;
       setRefused(null);
       setAt((was) => (mine(was) ? null : was));
-      if (after !== null) setNext({ ask: after, from: null });
+      onward(after, setNext);
       setSaid({ words: kind === "close" && !cant ? "Marking it done." : ask.answer !== undefined ? "Asking again." : asker === null ? "Sending your answer." : `Answering ${asker}.` });
       const done = await (kind === "close" ? store.closeAsks([ask.ask], words, cant) : store.answerAsk(ask.ask, words));
       const result = done.ok ? done.results[0] : undefined;

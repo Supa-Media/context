@@ -134,7 +134,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
   transition: transform ${motion.quickMs}ms ${motion.ease};
 }
 .cm-send svg { width: 16px; height: 16px; }
-.cm-send:disabled { background: ${colors.primaryDisabledFill}; color: ${colors.primaryDisabledLabel}; cursor: default; }
+.cm-send:disabled { background: transparent; border: 1px solid ${colors.lineStrong}; color: ${colors.muted}; cursor: default; }
 .cm-send:not(:disabled):active { transform: scale(0.9); }
 /* The comments margin (margin.ts): the text steps left and the threads live in a column on its right. */
 .cm-scroller.cm-cmt-margin > .cm-content {
