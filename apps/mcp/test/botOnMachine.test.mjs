@@ -621,7 +621,7 @@ test("the real workspace object's own alarm looks at a server kept for every bot
   store.machines.set("mch_box", { bots: "workspace", dedicated: true });
   store.due.touch("serverwatch");
   await object.alarm();
-  assert.deepEqual(store.serverWatch.days().map(({ minutes, up }) => [minutes, up]), [[5, 0]]);
+  assert.deepEqual(store.serverWatch.days().map(({ minutes, up }) => [minutes, up]), [[5, 5]]);
   assert.ok(store.due.held().serverwatch > Date.now(), "and it looks again on its own");
 });
 

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { STEPS_BACK } from "../../design/typingDim";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AccessoryGlyph, type AccessoryGlyphName } from "../files/AccessoryGlyph";
 import { Dot } from "../../design/components/Dot";
@@ -138,7 +137,7 @@ export function AsideStrip({
       ) : null,
   };
   return (
-    <View style={[styles.strip, open && styles.stripBeside]} testID="aside-strip" {...STEPS_BACK}>
+    <View style={[styles.strip, open && styles.stripBeside]} testID="aside-strip">
       <Pressable
         onPress={() => (open ? onFold() : onUnfold(null))}
         accessibilityRole="button"

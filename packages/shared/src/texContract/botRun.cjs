@@ -39,6 +39,9 @@
  *    Context shows those tools to that run's grant alone. Tex takes a call only for the turn it is running now. No
  *    answer means it may have been done.
  *
+ * 6. `person: true` on `/agent/machine/assign`, for a bot's turn or helper: it answers a person. Context runs it on the
+ *    card's `model_people:` where there is one. Left out, or read by a Context from before it, nothing changes.
+ *
  * Pure, with no imports. It holds no wording and no secret.
  */
 "use strict";
