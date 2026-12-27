@@ -67,7 +67,8 @@ test("a finished project is in its asker's work list, who is started, until they
 test("sent back, it leaves the list; finished again, it waits again, whatever an accepted line from before says", () => {
   const w = world({ accepted: "boss" });
   w.save({ status: "finished" });
-  assert.equal(w.waits("boss").length, 1);
+  w.save({});
+  assert.equal(w.waits("boss").length, 1, "the line was there before it was finished");
   w.save({ status: "in progress" });
   assert.deepEqual(w.waits("boss"), []);
   w.save({ status: "finished" });
