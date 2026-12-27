@@ -5,7 +5,8 @@
  * team's name, and the shell is told what the New key makes and what Back leaves.
  *
  * SABOTAGE: drop `usePhoneWorkPage` in `OrgPhone.tsx` and the tests of the New key and Back fail; draw the panel in the
- * chart's place and the first fails; drop `clearToasts` from `publish` in `OrgApp.tsx` and the half-published one fails.
+ * chart's place and the first fails; drop the focus from `PushedPage.web.tsx` or `useKeepsFocus` from `OrgPhone.tsx` and the
+ * keyboard's tests fail; drop `clearToasts` from `publish` in `OrgApp.tsx` and the half-published one fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
@@ -132,6 +133,41 @@ test("nothing is taken back while it is being published or is half published", a
   await act(async () => setOrgDraft("ws-phone", () => ({ busy: false })));
   await press("org-undo");
   expect(orgDraft("ws-phone").edits).toHaveLength(0);
+});
+
+const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 400))));
+
+test("the keyboard goes along to a page over the chart, and back to what opened it", async () => {
+  await draw();
+  find("org-seat-pos-3")!.focus();
+  await press("org-seat-pos-3");
+  await settle();
+  expect(document.activeElement).toBe(find("org-panel-back"));
+  await press("org-panel-back");
+  await settle();
+  expect(document.activeElement).toBe(find("org-seat-pos-3"));
+  find("org-teams")!.focus();
+  await press("org-teams");
+  await settle();
+  expect(document.activeElement).toBe(find("org-back"));
+  await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  await settle();
+  expect(find("org-side")).toBeNull();
+  expect(document.activeElement).toBe(find("org-teams"));
+});
+
+test("the keyboard follows Undo and Publish as they come and go", async () => {
+  await draw();
+  find("org-seat-pos-13")!.focus();
+  await press("org-seat-pos-13");
+  await settle();
+  find("org-remove-seat")!.focus();
+  await press("org-remove-seat");
+  await settle();
+  expect(document.activeElement).toBe(find("org-undo"));
+  await press("org-undo");
+  await settle();
+  expect(document.activeElement).not.toBe(document.body);
 });
 
 test("what was found in the list is still there on the way back from it", async () => {

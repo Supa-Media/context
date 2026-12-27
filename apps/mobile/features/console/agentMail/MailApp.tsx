@@ -28,6 +28,7 @@ import { useDoublePress } from "./data/useDoublePress";
 import { useDoneFind } from "./data/useDoneFind";
 import { useDrafts } from "./data/useDrafts";
 import { useEscape } from "./data/useEscape";
+import { useKeepsFocus } from "../../design/useKeepsFocus";
 import { useMailAddress } from "./data/useMailAddress";
 import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
@@ -292,6 +293,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const closeMode = () => setMode(null);
   // In the phone's tabs this list is one of them, drawn as they are; its New key is the bar's.
   const inShell = usePhoneShell() !== null && stacked;
+  // The search's field goes with it: the keyboard is back on the key that opened it.
+  useKeepsFocus(root, inShell ? String(mode === null) : "", '[data-testid="agent-mail-find"]');
   usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, openNew);
   useKeptNewPress(openNew);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);

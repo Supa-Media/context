@@ -14,13 +14,16 @@ export interface OrgBarProps {
   readonly areasFailed: boolean;
 }
 
-/** The changes that wait: how many, Undo, and Publish, the one solid button of the page. */
-export function Waiting({ publishing, onPublish }: Pick<OrgBarProps, "publishing" | "onPublish">) {
+/** The narrowest phone with room for a count beside the team's name and what else stands in its row (pt). */
+export const COUNT_FITS = 360;
+
+/** The changes that wait: how many, Undo, and Publish, the one solid button of the page. Not `said`, how many is only in Undo's name. */
+export function Waiting({ publishing, onPublish, said = true }: Pick<OrgBarProps, "publishing" | "onPublish"> & { said?: boolean }) {
   const ui = useOrg();
   const changes = counted(ui.edits.length, "change");
   return (
     <View style={styles.ends}>
-      {publishing.left === null ? <UndoLine message={ui.compact || ui.open !== null ? changes : `${changes} not published`} onUndo={publishing.busy ? undefined : ui.undo} touch={ui.compact} testID="org-waiting" undoTestID="org-undo" /> : null}
+      {publishing.left === null ? <UndoLine message={ui.compact || ui.open !== null ? changes : `${changes} not published`} onUndo={publishing.busy ? undefined : ui.undo} touch={ui.compact} bare={!said} testID="org-waiting" undoTestID="org-undo" /> : null}
       <Button kind="primary" label={publishing.busy ? "Publishing…" : "Publish"} disabled={publishing.busy} onPress={onPublish} style={styles.publish} testID="org-publish" />
     </View>
   );

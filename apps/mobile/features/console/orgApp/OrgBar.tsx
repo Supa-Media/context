@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { measureAnchor } from "../../design/components/menuAnchor";
@@ -7,6 +7,7 @@ import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { leading, pointerType, space } from "../../design/tokens";
 import { useHoverTitle } from "../../design/useHoverTitle";
+import { useKeepsFocus } from "../../design/useKeepsFocus";
 import { teamLine, teamWords, useOrg } from "./orgUi";
 import { standingOf } from "./readingWords";
 import { PublishFailed, Waiting, type OrgBarProps } from "./Waiting";
@@ -29,6 +30,7 @@ export function OrgBar(props: OrgBarProps) {
   const title = useRef<View | null>(null);
   const line = areasFailed ? "The areas could not be read just now" : teamLine(ui, (reading) => standingOf(reading) === "good");
   useHoverTitle(title, `${teamWords(ui)}, ${line}`);
+  // Add, Undo and Publish take each other's place, and a panel closes with what it was about.
   const ends = useRef<View | null>(null);
   useKeepsFocus(ends, `${waiting} ${publishing.busy} ${ui.open?.id ?? ""} ${ui.asking === null}`);
   return (
@@ -68,25 +70,6 @@ export function OrgBar(props: OrgBarProps) {
       <PublishFailed {...props} />
     </View>
   );
-}
-
-/**
- * Add, Undo and Publish take each other's place as changes are made, undone and published, and a panel closes with what
- * it was about. The keyboard goes to whichever stands here now, and only when that left it nowhere.
- */
-function useKeepsFocus(ends: RefObject<View | null>, moved: string): void {
-  const last = useRef(moved);
-  useEffect(() => {
-    // Opening the app is not a change: the keyboard stays where it was.
-    if (last.current === moved || typeof document === "undefined" || typeof document.querySelector !== "function") return;
-    last.current = moved;
-    // After a dialog or a panel that closed has given the focus back itself, where it still could.
-    const timer = setTimeout(() => {
-      if (document.activeElement !== null && document.activeElement !== document.body) return;
-      (ends.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>("[role=button], button")?.focus();
-    }, 80);
-    return () => clearTimeout(timer);
-  }, [ends, moved]);
 }
 
 const makeStyles = (colors: Colors) =>

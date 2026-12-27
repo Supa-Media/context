@@ -40,6 +40,26 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
     [width, reduced],
   );
 
+  const under = useRef<View | null>(null);
+  /** What the keyboard was on when a page came over it. */
+  const before = useRef<HTMLElement | null>(null);
+  const had = useRef(shown);
+  useLayoutEffect(() => {
+    if (had.current === shown) return;
+    had.current = shown;
+    const at = document.activeElement;
+    const nowhere = at === null || at === document.body;
+    // The page left behind is inert, and what was pressed there with it: the keyboard comes along, unless a field here has it.
+    if (shown && (nowhere || element(under)?.contains(at) === true)) {
+      before.current = nowhere ? null : (at as HTMLElement);
+      element(page)?.querySelector<HTMLElement>(PRESSABLE)?.focus({ preventScroll: true });
+    }
+    if (!shown && (nowhere || element(page)?.contains(at) === true)) {
+      if (before.current?.isConnected === true) before.current.focus({ preventScroll: true });
+      before.current = null;
+    }
+  }, [shown]);
+
   const was = useRef(shown);
   useLayoutEffect(() => {
     if (was.current === shown) return;
@@ -89,7 +109,7 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
   const drawn = over ?? (gone ? null : kept.current);
   return (
     <View ref={root} style={styles.root}>
-      <View style={styles.fill} {...(shown ? INERT : null)}>
+      <View ref={under} style={styles.fill} {...(shown ? INERT : null)}>
         {children}
       </View>
       {drawn === null ? null : (
@@ -104,6 +124,7 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
   );
 }
 
+const PRESSABLE = "[role=button], button, a[href]";
 const CLIP = { overflow: "clip" } as unknown as ViewStyle;
 
 const makeStyles = (colors: Colors) =>
