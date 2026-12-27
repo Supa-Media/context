@@ -57,17 +57,23 @@ export async function orphanKeysIn(listed, { holds, now = Date.now(), graceMs = 
 }
 
 /**
- * One full pass over a store's `notes/` keys: list a page, find the orphans, remove them, go on to the next page.
- * Answers `{deleted, kept}` counts. A failed delete is counted in `kept` and left for the next pass.
+ * One pass over a store's `notes/` keys: list a page, find the orphans, remove them, go on to the next page, until
+ * the keys are done or `maxKeys` have been listed. Answers `{deleted, kept, next}`: `next` is the cursor to resume
+ * from on the next run, or `null` once a full pass is done. A failed delete is counted in `kept` and left for the next
+ * pass. `after` resumes from a cursor an earlier run returned.
  */
-export async function sweepOrphanKeys(store, { holds, now = Date.now(), graceMs = ORPHAN_GRACE_MS, page = ORPHAN_PAGE } = {}) {
+export async function sweepOrphanKeys(store, { holds, now = Date.now(), graceMs = ORPHAN_GRACE_MS, page = ORPHAN_PAGE, maxKeys = Infinity, after = undefined } = {}) {
   if (typeof store?.list !== "function" || typeof store?.delete !== "function") throw new Error("the orphan pass needs list and delete");
   let deleted = 0;
   let kept = 0;
-  let cursor;
+  let listed = 0;
+  let cursor = after;
   do {
-    const listing = await store.list({ prefix: "notes/", limit: page, ...(cursor === undefined ? {} : { cursor }) });
+    // Never list past the run's budget: a page is sized to what is left of it.
+    const limit = Math.max(1, Math.min(page, maxKeys - listed));
+    const listing = await store.list({ prefix: "notes/", limit, ...(cursor === undefined ? {} : { cursor }) });
     const keys = (listing?.objects ?? []).map((object) => object.key);
+    listed += keys.length;
     kept += keys.length;
     const orphans = await orphanKeysIn(keys, { holds, now, graceMs });
     for (const key of orphans) {
@@ -80,6 +86,6 @@ export async function sweepOrphanKeys(store, { holds, now = Date.now(), graceMs 
       }
     }
     cursor = listing?.truncated === true ? listing.cursor : undefined;
-  } while (cursor !== undefined);
-  return { deleted, kept };
+  } while (cursor !== undefined && listed < maxKeys);
+  return { deleted, kept, next: cursor ?? null };
 }

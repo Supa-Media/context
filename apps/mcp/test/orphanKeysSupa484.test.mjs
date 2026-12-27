@@ -61,7 +61,7 @@ test("a sweep removes the orphans across pages and keeps the rest", async () => 
   const HELD = newNoteId(NOW - 3 * ORPHAN_GRACE_MS);
   const store = bucket([...OLDER.map((id) => `notes/${id}.md`), `notes/${HELD}.md`, `notes/${FRESH}.md`]);
   const result = await sweepOrphanKeys(store, { holds: holding(HELD), now: NOW, page: 2 });
-  assert.deepEqual(result, { deleted: 5, kept: 2 });
+  assert.deepEqual(result, { deleted: 5, kept: 2, next: null });
   assert.deepEqual([...store.objects].sort(), [`notes/${FRESH}.md`, `notes/${HELD}.md`].sort());
 });
 
@@ -69,5 +69,17 @@ test("a delete that fails is kept and counted, and the pass goes on", async () =
   const store = bucket([`notes/${OLD}.md`]);
   store.delete = async () => { throw new Error("flaky"); };
   const result = await sweepOrphanKeys(store, { holds: holding(), now: NOW });
-  assert.deepEqual(result, { deleted: 0, kept: 1 });
+  assert.deepEqual(result, { deleted: 0, kept: 1, next: null });
+});
+
+test("a capped run stops with a cursor and the next run resumes after it", async () => {
+  const ids = [1, 2, 3, 4].map((n) => newNoteId(NOW - 2 * ORPHAN_GRACE_MS - n * 1000));
+  const store = bucket(ids.map((id) => `notes/${id}.md`));
+  const first = await sweepOrphanKeys(store, { holds: holding(), now: NOW, page: 2, maxKeys: 2 });
+  assert.equal(first.deleted, 2);
+  assert.notEqual(first.next, null);
+  const second = await sweepOrphanKeys(store, { holds: holding(), now: NOW, page: 2, after: first.next });
+  assert.equal(second.deleted, 2);
+  assert.equal(second.next, null);
+  assert.equal(store.objects.size, 0);
 });

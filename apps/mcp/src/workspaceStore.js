@@ -123,6 +123,7 @@ import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js
 import { forgetSeatNote, recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
 import seatMail from "../../../packages/shared/src/mail.cjs";
 import { ownerName, texStoreStub, texTimers } from "./texStore/wire.js";
+import { orphanKeysJob } from "./workspaceStore/orphanKeysJob.js";
 import { TEX_MAIL_ALARM } from "./mail/deliver.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
@@ -373,6 +374,7 @@ export class WorkspaceStore {
     };
     // The search indexes caught up on the alarm while changes wait, not only behind a search.
     store.indexBuild = indexBuilder(store);
+    store.orphanKeys = orphanKeysJob({ sql, objects, home: () => rows.home(), log });
     // Grep's own index, kept and served as `CONTEXT_GREP_INDEX` says, on its own clock (`workspaceStore/indexBuild.js`).
     const grepMode = grepIndexMode(this.env);
     store.grepIndex = null;
@@ -434,6 +436,7 @@ export class WorkspaceStore {
         movelog: { wake: () => store.moveLinks?.wake() ?? null },
         // Bot logins whose connection has ended, cleared once a day (`workspaceStore/botLogins.js`).
         botlogins: { wake: () => store.botLogins?.wake() ?? null },
+        orphankeys: { wake: () => store.orphanKeys?.wake() ?? null },
         // New messages waiting to alert a person's phone (`workspaceStore/phoneAlertWatch.js`); never due while off.
         phonealerts: { wake: () => store.phoneAlerts?.wake() ?? null },
         // A person's phones whose time is up, deleted (`workspaceStore/personPhones.js`).
@@ -930,6 +933,7 @@ export class WorkspaceStore {
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
     await runIfDue("movelog", "move_log_failed", () => store.transact(() => store.moveLinks.run()));
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
+    await runIfDue("orphankeys", "orphan_keys_failed", () => store.orphanKeys.run());
     await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
     await runIfDue("phonesgone", "phones_gone_failed", () => store.person.phones.clear());
     await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
