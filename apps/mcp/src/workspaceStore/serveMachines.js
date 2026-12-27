@@ -49,6 +49,7 @@ export const MACHINE_OPS = Object.freeze({
   RUNNERS: "ws.machine.runners",
   NOTES: "ws.machine.notes",
   LOGINS: "ws.machine.logins",
+  UPTIME: "ws.machine.uptime",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
 
@@ -394,6 +395,9 @@ export async function serveMachineCall(store, op, fields) {
         // the disconnected ones whose note is still to be put away.
         for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
         return Response.json({ ok: true, gone: store.machines.goneNotes() });
+      case MACHINE_OPS.UPTIME:
+        // How much of each day the bots' server could take work, for the `source: server` sync (`serverWatch.js`).
+        return Response.json({ ok: true, days: store.serverWatch.days() });
       case MACHINE_OPS.LOGINS:
         // A card names a person without the `@`, which a bot's name is read by.
         return Response.json(await serveLogins(store.machines, fields, { userOf: (name) => userOfHandle(store, store.commentPings, `@${name.replace(/^@/, "")}`) }));

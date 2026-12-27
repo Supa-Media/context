@@ -277,8 +277,6 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
-  "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
 });
 
 /**
