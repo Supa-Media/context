@@ -58,6 +58,7 @@ export const RETRY_MS = [60_000, 5 * 60_000];
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_tex_seat_seen (note_id TEXT PRIMARY KEY, last TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS ws_tex_seat_queue (note_id TEXT NOT NULL, owner TEXT NOT NULL, since INTEGER NOT NULL, asks TEXT NOT NULL, attempts INTEGER NOT NULL, due INTEGER NOT NULL, PRIMARY KEY (note_id, owner))",
+  "CREATE INDEX IF NOT EXISTS ws_tex_seat_queue_due ON ws_tex_seat_queue (due)",
 ];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
