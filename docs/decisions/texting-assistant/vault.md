@@ -159,7 +159,7 @@ Everyone in a group chat steers the same Tex, so a payment there is the yes of t
 - **Somebody else's answer changes nothing.** Their yes, no or tapback leaves the question open. It closes when its ten minutes end, when the asker answers it, or when Tex asks that chat something else. What the asker is asked in another chat leaves it open. A question in the app closes only when answered or out of time.
 - **One yes, one purchase.** A newer question in the chat replaces that person's earlier one there. A texted yes with two open pays nothing. An Allow in the app answers only the question it names. A question's id is kept beside its yes, so a second answer finds it taken.
 - **What Tex may learn.** `tex_asks` `pay_state` says how the asker's own last question stands, and of anybody else's only that one is open: never whose, nor the card, shop or total. An accepted yes is read from the card itself, and a yes that was cut short answers `unclear`, so nobody is told nothing was paid when it might have been.
-- **The switch.** `tex.group-chat-cards`, off by default, holds the cards whose yes was always refused before: shared only with the chat, or the asker's own. It is read when asking, on the yes and on the fill. The check on who answers has no switch.
+- **No switch.** A card shared only with the chat, and the asker's own, waited behind `tex.group-chat-cards`. Seyi launched it for everyone on 2026-12-26 (SUPA-483). The way back is a revert.
 
 **What a simplification would cost:** checking the account alone lets one person's yes pay for another's request. Checking after the question is taken lets anyone in the chat close it. Leaving the chat out of the yes lets one given in one chat pay in another.
 

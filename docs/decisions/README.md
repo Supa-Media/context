@@ -44,6 +44,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A move between the owner's own buckets is a third direction, and never touches the old one
 - [The tree is parent pointers, and note files need not work outside Context](./storage-and-credentials/paths-on-read.md) (2026-10-25)
 - [Editing history is filed by note id](./storage-and-credentials/paths-on-read.md#editing-history-is-filed-by-note-id) (2026-10-25)
+- [Links follow a note that moves, by a log of moves](./storage-and-credentials/moved-note-links.md) (2026-12-24)
 - [Pictures and files stay in each workspace's own bucket, and pictures are kept compressed](./storage-and-credentials/files-bucket.md) (2026-11-01)
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
@@ -371,6 +372,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [People in a group, started from Agent Mail](./note-mail-groups.md#people-in-a-group-started-from-agent-mail-seyi-2026-12-24) (2026-12-24)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
+- [Agent Mail is four messages: Ask, Answer, Accept, Update](./note-mail-four-messages.md) (2026-12-27)
 - [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
 - [A bot answers another bot in 30 minutes](./ask-rules.md#a-bot-answers-another-bot-in-30-minutes-seyi-2026-12-24) (2026-12-24)
@@ -513,6 +515,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
 - [A bot has one panel, wherever it opens](./app-and-console/one-bot-panel.md) (2026-12-24)
 - [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
+- [Everyone in a workspace sees how every bot is doing](./app-and-console/bots-are-open.md) (2026-12-27)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
@@ -659,6 +662,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - No UI ships without a design audit first
 - Every unasked message goes through one path, one at a time, answered per account
 - [The phone as four tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
+- [Home, Mail, Work and Profile](./app-and-console/phone-shell.md#home-mail-work-and-profile-2026-12-27) (2026-12-27)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)
@@ -721,6 +725,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer
+- A meeting is the note page with a little added ([meeting-page](./meetings/meeting-page.md))
 - Join and take notes is one press, never none ([joining-from-the-calendar](./meetings/joining-from-the-calendar.md))
 - No audio goes to cloud transcription without the account's current yes ([transcription-consent](./meetings/transcription-consent.md))
 
@@ -923,6 +928,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
 - Auto-merge turns itself on when a pull request is ready
+- Builders review their own code
 - The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 - Stack pull requests that build on each other

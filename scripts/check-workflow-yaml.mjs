@@ -315,12 +315,16 @@ function problemWith(text) {
     { input: text, encoding: "utf8" }
   );
   let answer;
-  if (probe.error?.code === "ENOENT") {
-    // No python3 on this machine (a bot runner): the same probe in Node, with
+  // python3 is there but PyYAML is not (a box whose pip is missing) is the same case as no python3 at all.
+  const noPyYaml = probe.status !== 0 && /No module named ['"]yaml['"]/.test(probe.stderr ?? "");
+  if (probe.error?.code === "ENOENT" || noPyYaml) {
+    // No python3, or no PyYAML, on this machine (a bot runner): the same probe in Node, with
     // the `yaml` package the install already has, read as YAML 1.1 as PyYAML
     // reads it. With neither, the guard still fails below, never passes.
     answer = nodeProbe(text);
-    if (answer === null) return `could not run the YAML parser: python3 is missing and the \`yaml\` package is not installed`;
+    if (answer === null) {
+      return "could not run the YAML parser: python3 has no PyYAML (or is missing) and the `yaml` package is not installed";
+    }
   } else if (probe.error || probe.status !== 0) {
     // The parser itself failing is not "the file is fine". Without this the
     // whole guard reports OK on a runner with no python3 — green because it

@@ -56,7 +56,7 @@ const STATEMENTS = [
      id TEXT PRIMARY KEY, note_id TEXT NOT NULL, chat TEXT NOT NULL, topic TEXT NOT NULL, opened_by TEXT NOT NULL,
      state TEXT NOT NULL, waiting_on TEXT, since INTEGER, closes_at INTEGER, last_at INTEGER NOT NULL,
      last_from TEXT NOT NULL, excerpt TEXT NOT NULL, count INTEGER NOT NULL, closed_by TEXT, reason TEXT,
-     archived TEXT
+     archived TEXT, answer TEXT
    ) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_chat ON ws_mail_threads (chat, last_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_note ON ws_mail_threads (note_id, state, last_at DESC, id DESC)",
@@ -127,6 +127,8 @@ export function ensureMailRows(sql) {
   if (made.has(sql)) return;
   for (const statement of STATEMENTS) sql.exec(statement);
   const columnsOf = (table) => sql.exec(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((column) => column.name);
+  // `answer`: what the Answer a thread waits to have accepted said, "done" or "cant" (SUPA-493); null on any other.
+  if (!columnsOf("ws_mail_threads").includes("answer")) sql.exec("ALTER TABLE ws_mail_threads ADD COLUMN answer TEXT");
   const columns = columnsOf("ws_mail_notes");
   if (!columns.includes("gone")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN gone TEXT");
   if (!columns.includes("grouped")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN grouped TEXT");

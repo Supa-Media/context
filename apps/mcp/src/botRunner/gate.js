@@ -16,6 +16,7 @@ import { flagOn } from "../flags.js";
  *   mailed once a day, by the bot, in its own mail. The run's `secrets` (header values for the runner's outbound
  *   intercept, such as the bots' GitHub App token, `github.js`) and its non-secret `gitIdentity` come with it; a
  *   secret is never in `env`.
+ *   A bot held to a computer that is away is started too, when its card has that backup (`cloudBackup.js`).
  *   `helper: true` asks for the box of a bot that runs on Tex, for the helpers Tex starts in it, and nothing else does.
  * - `POST /runner/end` `{workspaceId, bot, owner, grants?}` → `{ok}`: the run's grants expire now. `grants` are the
  *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. With
@@ -50,6 +51,7 @@ import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
 import { keepState, MAX_STATE_BODY_BYTES, RUNNER_STATE_PATH } from "./state.js";
 import { runnerCard } from "./cards.js";
+import { backupNow } from "./cloudBackup.js";
 import { mayHaveReadOwnFolder, ownFolderOfRun } from "./ownFolder.js";
 import { noticeToManager, noticeToPerson } from "./notices.js";
 import { unifiedInbox } from "./unified.js";
@@ -180,7 +182,7 @@ async function mintRunGrant(once, wait) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep, callWorkspace } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep, callWorkspace, standIn = backupNow } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -228,11 +230,14 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
   let onTex = { usd: 0, limitUsd: 0 };
-  if (body.helper === true) {
+  // A bot whose computer is away, answered here meanwhile (`cloudBackup.js`).
+  const backed = body.helper === true ? null : await standIn(env, { workspaceId: body.workspaceId, bot: body.bot, session, card });
+  if (backed === "unread") return end("workspace busy");
+  if (body.helper === true || backed !== null) {
     // A box for the helpers Tex starts (`infra/bot-runner/src/texHelpers.js`): only of a bot that runs on Tex.
-    if (!cardOnOurModels(card) || !helpersBoxOn(session)) return end("not on tex");
-    card = { ...card, props: boxPropsOf(card.props) };
-    // One day's limit for its helpers and what it spends on Tex. A count that can't be read is never nothing spent.
+    if (backed === null && (!cardOnOurModels(card) || !helpersBoxOn(session))) return end("not on tex");
+    card = backed ?? { ...card, props: boxPropsOf(card.props) };
+    // One day's limit for what runs in its box and what it spends on Tex. A count that can't be read is never nothing spent.
     const counted = await botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => null);
     if (counted === null) return end("workspace busy");
     onTex = counted;

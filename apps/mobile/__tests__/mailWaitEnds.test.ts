@@ -6,7 +6,7 @@
  *
  *  1. The map, the trash, the org chart, Settings or a panel.
  *  2. The row in the tree that is already selected.
- *  3. A tab of the phone's bar, Notes included, which is the one on screen.
+ *  3. A tab of the phone's bar, Home included, which is the one on screen.
  *
  * SABOTAGE: drop `beside` from the effect in `useConsoleMailRoute` and 1 fails; drop `stopWaitingForMail` from
  * `leaveFullPages` or `activate` in `useTabs.ts` and 2 fails; from `go` in `PhoneShell.tsx` and 3 fails.
@@ -23,7 +23,6 @@ jest.mock("../features/console/files/prefetchWorkspaceViews", () => ({ loadWorks
 jest.mock("../features/console/phoneShell/DragTrack", () => ({ DragTrack: ({ children }: { children: unknown }) => children }));
 jest.mock("../features/console/phoneShell/PhoneFiles", () => ({ PhoneFiles: () => null }));
 jest.mock("../features/console/phoneShell/PhoneToolsEntry", () => ({ PhoneTools: () => null }));
-jest.mock("../features/console/phoneShell/PhoneTexEntry", () => ({ PhoneTex: () => null }));
 jest.mock("../features/console/phoneShell/PhoneYou", () => ({ PhoneYou: () => null }));
 jest.mock("../features/console/mailPage/useNewMail", () => ({ useNewMail: () => 0 }));
 
@@ -41,9 +40,9 @@ function Console({ params = {}, phone = false, note = "plan.md" }: { params?: Pa
   mail = useConsoleMailRoute(router, null, { available: true, workspaceId: "w1", selectedPath: note, slug: "supa" }, openBeside(params))!;
   if (!phone) return null;
   const nothing = () => {};
-  const shell = { on: true, side: "page", over: null, pane: "tex", selecting: false, mailNew: null, setSide: nothing, setPane: nothing, setOver: nothing, setSelecting: nothing, openFiles: nothing, openTools: nothing, setMailList: nothing };
+  const shell = { on: true, side: "page", over: null, pane: "tex", selecting: false, mailNew: null, setSide: nothing, setPane: nothing, setOver: nothing, workPage: null, setWorkPage: nothing, setSelecting: nothing, openFiles: nothing, openTools: nothing, setMailList: nothing };
   const data = { files: { selectedPath: null, listings: {} }, viewer: { name: "@ada" } };
-  const props = { shell, data, page: "list", mail, files: {}, tools: { tex: {} }, you: {}, makes: {}, children: null };
+  const props = { shell, data, page: "list", mail, files: {}, tools: { tex: {} }, you: {}, makes: {}, work: { at: null, projects: nothing, org: nothing }, goHome: nothing, children: null };
   return createElement(PhoneShell, props as unknown as ComponentProps<typeof PhoneShell>);
 }
 
@@ -116,7 +115,7 @@ test("a conversation asked for and then taken back is not what Mail opens on nex
   expect(takeWantedThread()).toBeNull();
 });
 
-test.each(["notes", "tex", "you"])("3: on a phone, %s pressed after Mail stays", (tab) => {
+test.each(["home", "work", "you"])("3: on a phone, %s pressed after Mail stays", (tab) => {
   draw({ phone: true });
   const press = (id: string) => act(() => host.querySelector<HTMLElement>(`[data-testid="phone-tab-${id}"]`)!.click());
   press("mail");

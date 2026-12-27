@@ -173,7 +173,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const wrong =
     asking ||
     (managed
-      ? !live.run.health.ok || (!paused && (live.place?.waiting ?? null) !== null) || (live.run.state === "paused" && !paused) || (health?.bad === true && !paused && live.run.state !== "running")
+      ? live.run.unread === true || !live.run.health.ok || (!paused && (live.place?.waiting ?? null) !== null) || (live.run.state === "paused" && !paused) || (health?.bad === true && !paused && live.run.state !== "running")
       : managedCard && run !== undefined
         ? true
         : health !== undefined && !paused && (health.bad || health.state === "not set up" || health.state === "not checking"));
@@ -229,7 +229,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     ),
   };
 
-  const view = tex === null ? base : texBotView(tex, base, { editable: editsCaps, write: writeRun, rows });
+  const view = tex === null ? base : texBotView(tex, base, { editable: editsCaps, write: writeRun, rows, onRaise: runner.raise, now: live?.run ?? null });
 
   const unreplied = waiting?.unreplied ?? 0;
   const links: PanelLink[] = [
@@ -275,7 +275,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 function signOf(card: Record<string, unknown>, settings: RunSettings, mine: boolean, live: { active?: { harness: string; model: string }; run: { state: string } } | null): BotSign {
   const now = Date.now();
   const running = live?.run.state === "running" ? { model: live.active?.model ?? null, backup: live.active !== undefined && live.active.model !== settings.model, until: now + 60_000 } : null;
-  const sign = botSign({ props: { ...card, harness: settings.harness, model: settings.model }, health: { running, problem: null, backup: null, spend: null }, mine, now });
+  const sign = botSign({ props: { ...card, harness: settings.harness, model: settings.model }, health: { running, problem: null, backup: null, spend: null }, tellWhy: mine, now });
   if (live !== null && live.run.state !== "off") return sign;
   // Nothing answers for it here, so only its models are said.
   const { model, backup, first } = sign;

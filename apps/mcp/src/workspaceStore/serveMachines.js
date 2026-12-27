@@ -21,6 +21,7 @@ import { userOfHandle } from "./commentReach.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
+import { awaySince } from "./serverWatch.js";
 import { turnStart } from "./texGiven.js";
 
 const { invalid, MAX_SERVER_FRAME_BYTES } = protocol;
@@ -49,6 +50,7 @@ export const MACHINE_OPS = Object.freeze({
   RUNNERS: "ws.machine.runners",
   NOTES: "ws.machine.notes",
   LOGINS: "ws.machine.logins",
+  UPTIME: "ws.machine.uptime",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
 
@@ -128,8 +130,8 @@ function assign(store, fields) {
   const size = { kind: fields.kind, weight: fields.weight, turn: fields.turn };
   const held = machines.admit(machineId, { ...ask, ...size }, machineSockets.online(machineId));
   if (held?.code === "ask_first") {
-    const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName, chatKey: fields.chatKey });
-    return refused(waiting.state === "no" ? "declined" : "ask_first", { askId: waiting.id, ...(waiting.fresh === true ? { fresh: true } : {}) });
+    const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName });
+    return refused(waiting.state === "no" ? "declined" : "ask_first", { askId: waiting.id });
   }
   // Counts and ids only: how often work waits, and for what, is read from here (server-boxes.md).
   if (held?.code === "busy") console.log(JSON.stringify({ event: "computer_full", machineId, jobId: asked.jobId, own: fields.turn !== undefined && fields.turn !== null, ...runsThere(machine, machines.liveRuns(machineId)) }));
@@ -207,11 +209,12 @@ async function turnNoted(store, fields, answer) {
   return answer;
 }
 
-/** The computers that would take a bot now. `starting`: its own turn picks one of them to start on, so none is a refusal of it. */
+/** The computers that would take a bot now, and since when all of its own have been away (`serverWatch.js`). `starting`: its own turn picks one of them to start on, so none is a refusal of it. */
 function forBot(store, fields) {
   const machines = machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, onlyOwn: fields.onlyOwn === true, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight, environment: fields.environment, version: fields.version, wide: fields.wide, logins: fields.logins === true });
   if (fields.starting === true && machines.length === 0) noteTurn(store, fields.bot, "busy");
-  return Response.json({ ok: true, machines });
+  const since = awaySince(store.machines, (id) => store.machineSockets.online(id), fields.bot, fields, Date.now());
+  return Response.json({ ok: true, machines, ...(since === null ? {} : { awaySince: since }) });
 }
 
 /** A frame for one live run, sent to its machine; refused when the run is not live. */
@@ -368,7 +371,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, machine: shown(store, machine) });
       }
       case MACHINE_OPS.ANSWER: {
-        // The owner's answer from the app or their 👍 in the chat; who is answering was checked by the gateway (`machines/appRoutes.js`, `machines/groupAsk.js`).
+        // The owner's answer from the app; who is answering was checked by the gateway (`machines/appRoutes.js`).
         const answered = store.machines.answer(fields.id, fields.askId, fields.yes === true);
         if (answered === null) return refused("unknown_ask");
         if (answered.state === "yes" && fields.always === true) {
@@ -394,6 +397,9 @@ export async function serveMachineCall(store, op, fields) {
         // the disconnected ones whose note is still to be put away.
         for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
         return Response.json({ ok: true, gone: store.machines.goneNotes() });
+      case MACHINE_OPS.UPTIME:
+        // How much of each day the bots' server could take work, for the `source: server` sync (`serverWatch.js`).
+        return Response.json({ ok: true, days: store.serverWatch.days() });
       case MACHINE_OPS.LOGINS:
         // A card names a person without the `@`, which a bot's name is read by.
         return Response.json(await serveLogins(store.machines, fields, { userOf: (name) => userOfHandle(store, store.commentPings, `@${name.replace(/^@/, "")}`) }));

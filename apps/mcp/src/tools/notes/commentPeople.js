@@ -12,12 +12,15 @@
  */
 
 import commentTagsModule from "../../../../../packages/shared/src/commentTags.cjs";
+import commentAsks from "../../../../../packages/shared/src/commentAsks.cjs";
+import { fourMessagesOn } from "../../workspaceStore/mailRows/switch.js";
 import { toolError, toolText } from "../results.js";
 import { readerOf } from "../../store/objectComments.js";
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
 import { boundBotsOf, botFor } from "../../mail/boundBot.js";
 
 const { commentTags, commentRoles, MAX_TAGS } = commentTagsModule;
+const { resolvedOnlyBy } = commentAsks;
 const { botShortName } = areaRoutines;
 
 export const FOLLOW_ACTIONS = new Set(["subscribe", "unsubscribe", "mute", "unmute"]);
@@ -97,6 +100,19 @@ export async function refusedMention(store, path, text) {
     ...positions.map((each) => (each.off === true ? `${each.name}: comments can't ask a position in this workspace yet; mention its holder instead` : each.unknown === true ? `${each.name} isn't a position you can see here; manage project_authority { action: "chart" } lists them` : `whoever holds ${each.name} can't open this note, so it isn't asked here: share the note first (only an owner can), or leave the mention out`)),
   ];
   return toolError(`not written: ${said.join("; ")}.`);
+}
+
+/**
+ * Why `author` may not resolve `thread`, or null (SUPA-493): resolving accepts the answer, so it is for whoever asked,
+ * and a bot never puts away what a person began. Anyone may once whoever asked can no longer open the note.
+ */
+export async function refusedResolve(store, path, thread, author) {
+  if (!fourMessagesOn(store.env) || thread === undefined) return null;
+  const whose = resolvedOnlyBy(thread, author);
+  if (whose === null) return null;
+  const known = await Promise.resolve(store.objectComments?.check?.(path, [whose.replace(/^@/, "")])).catch(() => null);
+  if (known?.found === true && known.names?.[0]?.ok === false) return null;
+  return toolError(`refused: ${whose} wrote what this thread waits on, so only they resolve it. Reply in it with your answer instead: it reaches them, and stays with them until they accept it or ask again.`);
 }
 
 /** Subscribe, Unsubscribe, Mute or Unmute: asked of the object for this connection's person, or its bound bot. */

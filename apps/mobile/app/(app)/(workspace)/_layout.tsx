@@ -51,7 +51,7 @@ import {
  * for which context you are in — both unchanged.
  */
 export default function ConsoleLayout() {
-  const { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, orgOpen, texOpen } = useConsoleParams();
+  const { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, meetingAt, vaultOpen, mailOpen, orgOpen, texOpen } = useConsoleParams();
   const router = useRouter();
   const pathname = usePathname();
   const mailAt = useMailAt(pathname);
@@ -83,7 +83,7 @@ export default function ConsoleLayout() {
       data={data}
       route={route}
       router={frameRouter}
-      params={{ openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, orgOpen, texOpen, mailAt, orgAt }}
+      params={{ openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, meetingAt, vaultOpen, mailOpen, orgOpen, texOpen, mailAt, orgAt }}
     >
       <Slot />
       {/*

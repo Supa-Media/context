@@ -7,7 +7,7 @@ import { connectionLine, queueLine, type SyncFacts } from "../../offline/copy";
 import { archiveFolderNow } from "../files/jobIcons/jobFoldersNow";
 import type { MenuItem } from "../files/menuItem";
 import type { ConsoleData } from "../types";
-import { InkIcon, makeIds, makeItem, runMake, type MakeId, type Makes } from "./makeMenu";
+import { InkIcon, makeIds, makeItem, type MakeId, type Makes } from "./makeMenu";
 import { setNotesSort, useNotesSort, type NotesSort } from "./notesSort";
 import { CapsuleKey, PhoneCapsule } from "./PhoneKeys";
 import { usePhoneShell } from "./PhoneShellContext";
@@ -25,7 +25,7 @@ export function syncWords(sync: SyncFacts | undefined): string {
 
 /** What the three dots beside Search offer over Notes: what can be begun, then what can be done with the list. */
 export function notesMenuItems({ makes, sort, selects, archive, sync }: { makes: Makes; sort: NotesSort; /** There is a note to pick, and somebody who may change it. */ selects: boolean; archive: boolean; sync: string }): MenuItem<Act>[] {
-  const made: MenuItem<Act>[] = makeIds(makes, false).map(makeItem);
+  const made: MenuItem<Act>[] = makeIds(makes).map(makeItem);
   const list: MenuItem<Act>[] = [
     { id: "sort", label: "Sort by", value: SORTS[sort], leading: <InkIcon name="sort" />, testID: "phone-notes-sort", items: (["edited", "name"] as const).map((each) => ({ id: `by:${each}` as const, label: SORTS[each], checked: sort === each, testID: `phone-notes-by-${each}` })) },
     ...(selects ? [{ id: "select" as const, label: "Select notes", leading: <InkIcon name="checkCircle" />, testID: "phone-notes-select" }] : []),
@@ -63,7 +63,7 @@ export function PhoneNotesKeys({ data, makes, onSearch }: { data: ConsoleData; m
             if (id === "by:edited" || id === "by:name") setNotesSort(id === "by:name" ? "name" : "edited");
             else if (id === "select") shell?.setSelecting(true);
             else if (id === "archive") files.select(archive);
-            else if (id === "note" || id === "folder" || id === "record" || id === "photo") runMake(makes, id);
+            else if (id === "folder" || id === "record" || id === "photo") makes[id]?.();
           }}
           onDismiss={() => setAt(null)}
         />

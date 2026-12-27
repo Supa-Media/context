@@ -71,6 +71,7 @@ import { rowExtras, RowExtrasProvider, type RowEdit } from "./rowExtras";
 import { faceFor } from "./taskFace";
 import { useTaskOwners } from "./useTaskOwners";
 import { estimateOf } from "./taskProps";
+import { PhoneWorkPage, usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { AREA_VIEWS, FOCUS_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasView } from "./areas/AreasView";
 import { areaTree } from "./areas/seat";
@@ -260,6 +261,8 @@ export function FolderPage({
   const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
   const leads = useLeadChart(host?.leadChart, host?.workspaceId ?? null, projectsList);
   // Leads, Areas and Board, in place of List, Board and Lanes, where the workspace has an org chart; while it is still asked for, too.
+  /** The Projects half of the phone's Work tab: its bar over the page says Projects, and its New key makes one. */
+  const workTab = usePhoneShell()?.work.at === "projects" && folder === projectsRoot;
   const focusHere = projectsList && (!leads.known || (leads.chart !== null && leads.chart.positions.length > 0));
   // While the folder listing is still on its way, draw from the notes already loaded (e.g. from preload or mirror)
   // rather than throwing them away and rendering an empty Projects List.
@@ -468,6 +471,7 @@ export function FolderPage({
           icon={icon}
           switcher={null}
           large={compact}
+          untitled={workTab}
           actions={titleActions}
           plain={!isProjectsFolder(folder) && folder !== areasFolderNow()}
         >
@@ -526,8 +530,8 @@ export function FolderPage({
   // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
   // writes it), named "Untitled project" in its first To do, and opened so the person can name it.
   const projectControls = tasks.controls;
-  const addProject =
-    writer && projectControls !== null && drawsRedesign && boardLike
+  const makeProject =
+    writer && projectControls !== null && drawsRedesign
       ? () => {
           const planned = planNewTask(
             { title: NEW_PROJECT_NAME, status: projectControls.firstToDo, folder, project: true },
@@ -536,6 +540,7 @@ export function FolderPage({
           void projectControls.perform(planned, { after: (path) => (panel.fits ? panel.show(path) : onSelect(path)) });
         }
       : null;
+  const addProject = boardLike ? makeProject : null;
   const choose = (view: FolderPageView) => {
     setPicked(view);
     rememberView(host.workspaceId, folder, view);
@@ -645,7 +650,7 @@ export function FolderPage({
             perform={tasks.controls?.perform ?? null}
             choose={tasks.choose}
             projects={projectWrites}
-            {...(phoneList ? { onBack: panel.close } : {})}
+            {...(phoneList ? { onBack: panel.close, ...(workTab ? { backInBar: true } : {}) } : {})}
             paths={pending.rows.map((row) => row.path)}
             now={now}
             source={host.source}
@@ -730,6 +735,7 @@ export function FolderPage({
 
   return (
     <>
+      {workTab ? <PhoneWorkPage back={phonePanelOpen ? panel.close : null} news={makeProject === null ? {} : { project: makeProject }} /> : null}
       {phonePanelOpen ? null : (
       <View style={headShift !== 0 ? { marginLeft: headShift } : headBoard ? [styles.wide, { width: wideBoard }] : undefined}>
       {focused && !waiting && couldNotLoad === null && focus.trail.length > 0 ? (
@@ -737,6 +743,7 @@ export function FolderPage({
       ) : (
       <FolderHead
         large={compact}
+        untitled={workTab}
         plain={plainHead}
         countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
         title={botsShelf?.bot === null && host?.botsOnTex?.tex === true ? TEX_AND_BOTS : (summary?.title ?? fallbackTitle)}

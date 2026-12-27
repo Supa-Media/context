@@ -6,9 +6,11 @@
  */
 
 import { editsPinnedContext } from "../context/identity.js";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import engineChoice from "../../../../packages/shared/src/texContract/engineChoice.cjs";
 
 const { engineLinesOf } = engineChoice;
+const { runsOnCloudflare } = botRunner;
 
 const placeOnTex = (card) => {
   const { system, choice } = engineLinesOf(card?.props, "bot");
@@ -34,9 +36,22 @@ export function onlyComputerOf(card) {
   return { machineId: choice.computer, tool: choice.engine === "codex" ? "codex" : "claude", onlyOwn: true, kind: "turn" };
 }
 
+/** How long its computer has said nothing before Cloudflare answers for it (`cloudBackup.js`). */
+export const BACKUP_AFTER_MS = 5 * 60 * 1000;
+
+/** The card as its backup box reads it, or null for a bot with no such backup, or whose tool no box here can start. */
+export function backupCardOf(card) {
+  if (card?.props?.computer_backup !== "cloudflare" || onlyComputerOf(card) === null) return null;
+  const props = { ...card.props, runs_on: "cloudflare", warm_minutes: "0" };
+  return runsOnCloudflare(props) ? { ...card, props } : null;
+}
+
+/** Whether the computers `answer` (`ws.machine.forBot`) looked at have been away long enough for the box. */
+export const awayLongEnough = (answer, now = Date.now()) => Number.isSafeInteger(answer?.awaySince) && now - answer.awaySince >= BACKUP_AFTER_MS;
+
 /**
  * Whether Tex may start this person's bot's helpers in our cloud's box. For our own bots alone, by the rule Tex's staff
- * switches read: their person is an owner or editor of `@context-lc`. It is going away, and no switch opens it to anybody
+ * switches read: their person is an owner or editor of `@context-lc`. No switch opens it to anybody
  * else, whose helpers run on a computer of their own.
  */
 export const helpersBoxOn = (session) => editsPinnedContext(session);

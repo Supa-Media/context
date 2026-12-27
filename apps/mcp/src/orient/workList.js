@@ -41,7 +41,7 @@ function blockerOf(item, due) {
 }
 
 function disposition(kind, item, blocker) {
-  if (kind === "board" || kind === "handover") return "info";
+  if (kind === "board" || kind === "handover" || (kind === "comment" && item.ask === false)) return "info";
   // An ask another bot is late on is the asker's to move, until it writes in that thread after the due time
   // (`workspaceStore/asks/answerBy.js`). Every other ask it sent only waits.
   if (kind === "sent") return item.chase === true ? "actionable" : "waiting";
@@ -121,6 +121,7 @@ async function taskOf(bot, item, kind = item.kind) {
     "unassigned",
     "overloaded",
     "group",
+    "expects",
   ]) {
     if (item[field] != null) task[field] = item[field];
   }

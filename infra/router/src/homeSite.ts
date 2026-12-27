@@ -308,7 +308,7 @@ export async function homeDocumentResponse(
   const type = upstream.headers.get("Content-Type") ?? "";
   if (upstream.status !== 200 || !type.toLowerCase().includes("text/html")) return upstream;
   const site = await snapshot;
-  // `/` and `/a` are the notes page. The agent block goes in even when the
+  // `/` and `/a` are the homepage (`StoryPage.web`). The agent block goes in even when the
   // live site cannot be read, so a fetch of the homepage still says how to
   // connect. Any other address carries the site only when the site has that
   // page, and is left as it came otherwise.
