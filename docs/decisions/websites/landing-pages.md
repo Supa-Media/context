@@ -1,7 +1,7 @@
 # The front door is three landing pages under test
 
-_Page a was replaced by the Tex page on 2026-10-18, then by the notes page on
-2026-10-21; see its entry below._
+_Page a was replaced by the Tex page on 2026-10-18, by the notes page on
+2026-10-21, then by today's homepage on 2026-12-27; see its entry below._
 
 _Decided 2026-10-11, by the owner, replacing the five pages of 2026-10-09:
 "a more simple design for the landing page similar to thebrowser.company and
@@ -19,37 +19,32 @@ and a cast preview (`/#cast-preview=…`) and the cast studio's stage are
 recordings of it, so `landingFor` (`features/landing/route.ts`) answers null
 for all of them.
 
-- **a is the notes page** (decided by the owner, 2026-10-21, replacing the
-  Tex page of 2026-10-18 now that tex.lc has its own: "since we have tex.lc
-  and that is more text focused, context.lc's homepage should look more notes
-  focused", then, picking option A of four, "I like A, but also want to show
-  that you can create different workspaces for free"). The headline is the
-  owner's own words from the 2026-10-11 page, "Context gives your brain that
-  feeling you have when your room is clean.", with its second sentence under
-  it (decided by the owner, 2026-10-29: the old "A notes app that every AI you
-  use can read." was "terrible - i wouldnt sign up for that", and the sign-up
-  asks for an email, since tex.lc is the texting one), then the sign-up, the editor as
-  a still picture (folders, one shared note, who and which AI is in it), four
-  lines of what Context is, a workspace for each part of your life with the
-  free line, and "Tex comes built in", which links to tex.lc rather than
-  drawing a conversation (`NotesPage.web.tsx`, `notesParts.web.tsx`,
-  `notesCss.ts`). It is on the brand's Paper, Libron for headlines, Instrument
-  Sans for the rest, light only. It scrolls; what must fit the first screen,
-  laptop or phone, is the sign-up. Drawing a chat here again makes context.lc
-  a second tex.lc, which is what this reversed.
-- **The free line is the server's numbers.** "Free: up to 10 workspaces, 1,000
-  notes in each" is `MAX_WORKSPACES_PER_USER` and `FREE_MANAGED_NOTE_CAP`;
-  `notesLanding.test.ts` fails if either moves without the page. Every person,
-  note and workspace drawn is made up, and each picture says so (never the
-  owner's own name).
-- **a's sign-up button says what it does.** A labelled phone field with +1
-  and a country drop-down, and beside it a solid "Join the waitlist" button
-  ("Sign in" on the code step), full width on a narrow phone. The bare › of
-  2026-10-12 was the thing nobody saw. The rules are still the sign-in page's
-  (`usePhoneSignIn`), and "Use email instead" still swaps in the `JoinCard`.
-  Its styles are its own (`signUpCss.ts`). Rows recorded as `a` before
-  2026-10-18 saw the page of prose and its graph, from 2026-10-18 to
-  2026-10-21 the Tex page.
+- **a is one blue page that scrolls through what Context does** (decided by
+  the owner, 2026-12-27: "lets go with this for now", replacing the notes page
+  of 2026-10-21 and its headline). It is made of the logo's square: a screen
+  breaks into squares, the squares write the next part's hand-drawn icon, and
+  the icon breaks into the next screen (`StoryPage.web.tsx`,
+  `storyStage.ts`, `storySquares.ts`). Seven parts, each headed by the thing
+  itself ("Record your meetings."), because the owner found clever lines and a
+  running story hard to follow. AI is one part near the end and names no tool
+  first ("it connects to basically any ai tool"). No agent characters.
+- **Its motion is the app's.** Flat squares, the app's icons and its live map,
+  one soft curve, no 3D, glow or bounce: a glossier version was turned down
+  because it "doesnt match the app aesthetic". Scrolling is the only clock but
+  for the opening, the bars of sound and the map, and a page nobody is
+  scrolling draws nothing. The squares are one WebGL draw; without WebGL 2 the
+  pictures fade in, and under reduce motion each part is simply shown.
+- **Its screens are pictures of the real app**, with made-up notes, in
+  `public/home/`, as the owner approved them. They do not change when the
+  console does, so a change to how a note, a sheet, sharing, search or the
+  recorder looks takes new ones. The footer says the people and notes are
+  examples.
+- **a's sign-up asks for an email, twice.** `InlineSignUp` opens the page and
+  closes it, with the sign-in page's rules; each later step opens on a sheet
+  of paper over the page. Its field is never drawn under 16px on a phone, where an
+  iPhone would zoom the page. Rows recorded as `a` before 2026-12-27 saw the
+  notes page, before 2026-10-21 the Tex page, and before 2026-10-18 the page
+  of prose and its graph.
 - **b is the page `/` showed until 2026-10-11, unchanged** ("b/ should be the
   current default page"): tab.bot's shape in our colours, the live map behind
   "Less chaos", the real editor playing a demo, the prose, and the sign-up
@@ -92,11 +87,12 @@ for all of them.
 
 Test: `apps/mobile/__tests__/landingRoute.test.ts` and `landingPages.test.ts`
 (which address is which page, and how a campaign is read and cleaned),
+`storyLanding.test.ts` (a's words, pictures and boards),
 `landingEditorScene.test.ts` (b's editor scene), `landingInlineSignUp.test.ts`
 (a's sign-up), `chaosFigure.test.ts` (Tex), `adCampaign.test.ts`,
 `loginScreen.test.ts` (a phone join fires both pixels),
 `adminWaitlistRender.test.ts`, the waitlist tests in
 `apps/convex/__tests__/waitlist.test.ts` and `phoneSignIn.test.ts`, and
-`e2e/webkit/landingPages.spec.ts` (a opens on Dev's line, the whole conversation shows at once
-with nothing animating, a phone from 375 to 430 wide gets the phone sizes with the button under the field, the sign-up and the conversation fit a laptop's first screen, the button says "Get started",
+`e2e/webkit/landingPages.spec.ts` (a shows each part as it scrolls, its sign-up
+is in the first screen of a laptop and a phone,
 b is the old page with its map and editor, c is the shell, retired letters go home).

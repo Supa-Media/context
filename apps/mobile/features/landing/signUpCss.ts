@@ -4,8 +4,7 @@ import { motion } from "../design/tokens/motion";
  * The landing sign-up's stylesheet (`InlineSignUp.web`): a labelled email
  * field (or phone field with its country), a button that says what it does, and each later
  * step drawn in the same place. The page that holds it sets the colours
- * (`--card`, `--hair`, `--ink`, `--ink2`, `--paper`, `--bad`,
- * `--blue`) and `--sans`. Classes start `tp-`, the sign-up's own since
+ * (`--card`, `--hair`, `--ink`, `--ink2`, `--bad`, `--blue`) and `--sans`. Classes start `tp-`, the sign-up's own since
  * page a was the Tex page.
  */
 export const SIGN_UP_CSS = `
@@ -22,8 +21,8 @@ export const SIGN_UP_CSS = `
 .tp-field input::placeholder{color:#7A766E;opacity:1}
 .tp-ask input::placeholder{font-family:var(--sans);font-size:15px}
 .tp-code input{letter-spacing:.32em}
-.tp-go{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;justify-content:center;height:52px;padding:0 20px;border-radius:10px;background:var(--ink);color:var(--paper);font-family:var(--sans);font-size:16px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background ${motion.quickMs}ms ${motion.ease},opacity ${motion.quickMs}ms ${motion.ease}}
-.tp-go:hover{background:#000}
+.tp-go{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;justify-content:center;height:52px;padding:0 20px;border-radius:10px;background:var(--blue);color:var(--card);font-family:var(--sans);font-size:16px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background ${motion.quickMs}ms ${motion.ease},opacity ${motion.quickMs}ms ${motion.ease}}
+.tp-go:hover{filter:brightness(.92)}
 .tp-go:disabled{cursor:default;opacity:.55}
 .tp-go:focus-visible,.tp-link:focus-visible,.tp a:focus-visible,.tp-cc:focus-within{outline:2px solid var(--ink);outline-offset:3px;border-radius:10px}
 .tp-small,.tp-err{margin:0;text-wrap:pretty;font-family:var(--sans);font-size:13px;line-height:1.5;color:var(--ink2)}
