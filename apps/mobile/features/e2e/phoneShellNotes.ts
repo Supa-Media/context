@@ -21,6 +21,38 @@ Replace the four beams, service the winch and repaint the hull of the workboat w
 - [ ] Approve the paint order
 - [ ] Ask Lin about closing the slip for a week
 
+## Week 1
+
+This part is made up to give the note some length. The crew met on the slip, checked the cradle beams, and wrote down what was left to do before the next tide. Nobody had to stay late, and the list for the following week was short enough to fit on the shed door.
+
+## Week 2
+
+This part is made up to give the note some length. The crew met on the slip, checked the winch, and wrote down what was left to do before the next tide. Nobody had to stay late, and the list for the following week was short enough to fit on the shed door.
+
+## Week 3
+
+This part is made up to give the note some length. The crew met on the slip, checked the hull paint, and wrote down what was left to do before the next tide. Nobody had to stay late, and the list for the following week was short enough to fit on the shed door.
+
+## Week 4
+
+This part is made up to give the note some length. The crew met on the slip, checked the rope stock, and wrote down what was left to do before the next tide. Nobody had to stay late, and the list for the following week was short enough to fit on the shed door.
+
+## Week 5
+
+This part is made up to give the note some length. The crew met on the slip, checked the mast fittings, and wrote down what was left to do before the next tide. Nobody had to stay late, and the list for the following week was short enough to fit on the shed door.
+
+## Week 6
+
+This part is made up to give the note some length. The crew met on the slip, checked the anchor chain, and wrote down what was left to do before the next tide. Nobody had to stay late, and the list for the following week was short enough to fit on the shed door.
+
+## Week 7
+
+This part is made up to give the note some length. The crew met on the slip, checked the lamp oil, and wrote down what was left to do before the next tide. Nobody had to stay late, and the list for the following week was short enough to fit on the shed door.
+
+## Week 8
+
+This part is made up to give the note some length. The crew met on the slip, checked the sail covers, and wrote down what was left to do before the next tide. Nobody had to stay late, and the list for the following week was short enough to fit on the shed door.
+
 ## Costs
 
 Beams $1,840, crane $650, paint $612, winch service $300. That is $3,402 against a budget of $3,800, so there is <!--c:sam7-->about $400 of room<!--/c:sam7--> for surprises.
@@ -28,6 +60,10 @@ Beams $1,840, crane $650, paint $612, winch service $300. That is $3,402 against
 ## Next steps
 
 Sam leads the beam work on the weekend of January 10. Everyone else paints. If the weather turns, we move one week and tell the harbor office by Thursday.
+
+Harbor paint is kept in the shed.
+
+Paint colours are in [[Paint order]].
 
 \`\`\`comments
 lin4 "rot in four of the nine cradle beams"
