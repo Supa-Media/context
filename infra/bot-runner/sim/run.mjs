@@ -56,7 +56,7 @@ const { values: options } = parseArgs({
 /** Runner settings to try, as `--var HUMAN_REPLY_SLOT=0`; the box and gateway have none of their own. */
 const pairs = (list = []) => Object.fromEntries(list.map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
 const [switches, cardFields] = [pairs(options.var), pairs(options.card)];
-options.hours ??= options.real && !options["project-cost"] ? String(REAL.hours) : "24";
+options.hours ??= options["project-cost"] ? "8" : options.real ? String(REAL.hours) : "24";
 function tokensFrom(list) {
   try {
     return settingsWith(pairs(list));

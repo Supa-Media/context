@@ -5,7 +5,8 @@ import { execFile } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { CHAINS, Ledger, projectCosts, projectWords, projectsOf, stagesOf } from "../sim/projects.mjs";
+import { seeded } from "../sim/clock.mjs";
+import { Ledger, PROJECTS, REAL_PROJECTS, atShare, chainOf, projectCosts, projectWords, projectsOf } from "../sim/projects.mjs";
 import { noUsage, totalOf } from "../sim/tokens.mjs";
 
 const use = (output, requests = 1) => ({ ...noUsage(), output, requests });
@@ -20,23 +21,34 @@ test("a conversation about several pieces of work is shared evenly, and the shar
   assert.deepEqual([...ledger.placed].map(([name, each]) => [name, each.output]), [["a build turn", 30], ["b plan turn", 30], ["a build helper", 10]]);
   // One project's name may begin another's.
   ledger.place("helper", use(7), [on("a2")]);
-  assert.deepEqual(projectsOf({ ledger, projects: [{ name: "a", size: "S", finishedAt: 1 }, { name: "c", size: "L" }] }).map(({ finished, used }) => [finished, used.length]), [[true, 2], [false, 0]]);
+  assert.deepEqual(projectsOf({ ledger, projects: [{ name: "a", size: "S", finishedAt: 1 }, { name: "c", size: "L" }] }).map(({ finished, used }) => [finished, used.length]), [[true, 2], [false, 0], [false, 2]]);
 });
 
-test("finished projects are priced by size, and what went on unfinished ones and on none is told apart", () => {
-  const project = (size, output, finished = true) => ({ size, finished, used: [["build helper", use(output)]] });
-  const costs = projectCosts([project("S", 1e6), project("S", 3e6), project("L", 4e6, false)], use(20e6));
-  assert.deepEqual(costs.sizes.S, { started: 2, finished: 2, usd: 1.2, tokens: 2e6, requests: 1 });
-  assert.equal(costs.sizes.L.finished, 0);
-  assert.ok(Math.abs(costs.direct - 1.2) < 1e-9 && Math.abs(costs.withShared - 6) < 1e-9);
-  assert.deepEqual(Object.values(costs.share).map((share) => Math.round(share * 100)), [20, 20, 60]);
-  assert.match(projectWords(costs).join("\n"), /Large: none finished, 0 of 1/);
-  assert.match(projectWords(projectCosts([], use(1))).join("\n"), /100% on no project/);
+test("finished projects are priced by size, and what went on open ones and on none is told apart", () => {
+  const project = (size, output, finished = true) => ({ size, finished, used: [["build helper", use(output)], ["build turn", use(output)]] });
+  const costs = projectCosts([project("S", 1e6), project("S", 3e6), project("L", 4e6, false), project(null, 1e6, false)], use(20e6));
+  const { sizes, all, usual, stages, share } = costs;
+  // 9.6 dollars over three projects of one helper answer each, finished or not.
+  assert.ok(Math.abs(usual - 3.2 * REAL_PROJECTS.counted.average) < 1e-6);
+  assert.match(projectWords(costs).join("\n"), /1 did not finish in time/);
+  assert.deepEqual([sizes.S.started, sizes.S.finished, sizes.S.usd, sizes.S.helperUsd, sizes.S.answers, sizes.S.tokens], [2, 2, 2.4, 1.2, 1, 4e6]);
+  assert.deepEqual([sizes.L.started, sizes.L.finished, all.finished], [1, 0, 2]);
+  assert.ok(Math.abs(stages.build - 2.4) < 1e-9);
+  assert.deepEqual(Object.values(share).map((each) => Math.round(each * 100)), [40, 50, 10]);
+  assert.match(projectWords(costs).join("\n"), /Large .*: none finished\. 0 of 1/);
+  assert.match(projectWords(projectCosts([], use(1))).join("\n"), /None finished[^]*100% on no project/);
 });
 
-test("a project's asks follow its size", () => {
-  assert.deepEqual(stagesOf("S"), [...CHAINS.before, ...CHAINS.each, ...CHAINS.after]);
-  assert.equal(stagesOf("L").filter((stage) => stage === "build").length, CHAINS.pulls.L);
+test("a project's asks add up to its answers, plan first and close last, and the spread gives back the counted one", () => {
+  const asks = chainOf(seeded(1), 1000);
+  assert.ok(Math.abs(asks.reduce((sum, { requests }) => sum + requests, 0) - 1000) <= 3);
+  const stages = asks.map(({ stage }) => stage);
+  assert.ok(stages.lastIndexOf("plan") < stages.indexOf("review") && stages.lastIndexOf("review") < stages.indexOf("close"));
+  const { answers } = PROJECTS.sizes.M;
+  assert.deepEqual([0.1, 0.5, 0.9].map((share) => Math.round(atShare(answers, share))), [answers[0], answers[2], answers[4]]);
+  // Over all sizes the average is the one of the real projects that were kept back, within a tenth.
+  const mean = Object.values(PROJECTS.sizes).reduce((sum, { share, answers: points }) => sum + share * Array.from({ length: 100 }, (_, i) => atShare(points, (i + 0.5) / 100)).reduce((all, each) => all + each / 100, 0), 0);
+  assert.ok(Math.abs(mean / REAL_PROJECTS.heldBack.average - 1) < 0.1, `${mean}`);
 });
 
 const run = (...args) => promisify(execFile)(process.execPath, ["--no-warnings", fileURLToPath(new URL("../sim/run.mjs", import.meta.url)), ...args], { maxBuffer: 64e6 });
@@ -45,15 +57,14 @@ const ORCHESTRATOR = fileURLToPath(new URL("../sim/exampleOrchestrator.mjs", imp
 test("whole projects finish among the other asks, with helpers and main chats on them, and never more than was used", async () => {
   const day = async (...args) => JSON.parse((await run("--real", "--project-cost", "--hours", "4", "--load", "0.5", "--seed", "1", "--alone", "--json", ...args)).stdout);
   const [orchestrated, boxed] = await Promise.all([day("--orchestrator", ORCHESTRATOR), day()]);
-  for (const { projects, days, tokens } of [orchestrated, boxed]) {
-    assert.ok(projects.finished > 0);
-    assert.ok(projects.share.finished > 0 && projects.share.shared > 0);
-    const placed = days[0].projects.flatMap(({ used }) => used.map(([, each]) => totalOf(each))).reduce((sum, each) => sum + each, 0);
-    assert.ok(placed > 0 && placed < totalOf(tokens.all));
+  for (const [{ projects, days, tokens }, chat] of [[orchestrated, "turn"], [boxed, "wake"]]) {
+    assert.ok(projects.all.finished > 0);
+    for (const share of Object.values(projects.share)) assert.ok(share > 0 && share < 1);
+    const used = days[0].projects.flatMap((each) => each.used);
+    assert.deepEqual(new Set(used.map(([part]) => part.split(" ")[1])), new Set(["helper", chat]));
+    assert.ok(used.reduce((sum, [, each]) => sum + totalOf(each), 0) < totalOf(tokens.all));
   }
-  assert.deepEqual(Object.keys(orchestrated.projects.kinds).sort(), ["helper", "turn"]);
-  assert.deepEqual(Object.keys(boxed.projects.kinds).sort(), ["helper", "wake"]);
-  assert.deepEqual(new Set(Object.keys(orchestrated.projects.stages)), new Set([...CHAINS.before, ...CHAINS.each, ...CHAINS.after]));
+  assert.deepEqual(new Set(Object.keys(orchestrated.projects.stages)), new Set(Object.keys(PROJECTS.stages)));
 });
 
 test("--project-cost needs --real", async () => {
