@@ -16,7 +16,7 @@
 //
 // Sabotage, confirmed: `readers` in `projectLadder.js` keyed by the bot, not its person, fails "a bot checks in". Reading the org
 // chart from its notes each time (`orgTables.js`) fails "a bot checks in" and "the list of asks".
-// `sentBy` in `askStates.js` reading every open ask, as it did, fails "a bot checks in".
+// `sentBy` in `askStates.js` reading every open ask, as it did, fails "a bot checks in"; so does a check-in outside `askedOnce`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -33,7 +33,7 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * statements that read most. Raise one only with the reason, in the same pull request; lower it when a request gets cheaper.
  */
 const MOST_ROWS = {
-  "a bot checks in": 34_500,
+  "a bot checks in": 24_500,
   "what waits for a bot": 1_400,
   "opening the workspace": 50,
   "opening a note": 50,

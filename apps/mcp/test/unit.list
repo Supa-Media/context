@@ -900,4 +900,5 @@ test/searchStoreShadow.test.mjs
 test/checkInChatgpt.test.mjs
 test/serverForAllTurns.test.mjs
 test/workspaceEnvironments.test.mjs
+test/askedOnce.test.mjs
 test/namesOnce.test.mjs
