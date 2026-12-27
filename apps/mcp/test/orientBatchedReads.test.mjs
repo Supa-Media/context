@@ -251,6 +251,13 @@ test("a connected app's orient receives its feature flags through callToolForSes
     total(actualList.byOp) <= total(expectedList.byOp),
     `the routed flag should keep tree listing narrow; got ${total(actualList.byOp)} calls vs ${total(expectedList.byOp)}`,
   );
+  const expectedCheck = await direct("orient", checkIn, true);
+  const actualCheck = await routed("orient", checkIn, true, true);
+  assert.equal(same(actualCheck.text), same(expectedCheck.text));
+  assert.equal(actualCheck.byOp["ws.lifecycle.saved"], 10);
+  assert.equal(expectedCheck.byOp["ws.lifecycle.saved"], 10);
+  const sweepLookups = (seq) => seq.slice(0, seq.indexOf("ws.bots.check")).filter((op) => op === "ws.rows.lookup").length;
+  assert.equal(sweepLookups(actualCheck.seq), 1, JSON.stringify(actualCheck.seq));
 });
 
 test("a bot's first check-in hands over every stale lifecycle sheet with one lookup", async (t) => {
