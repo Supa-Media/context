@@ -194,7 +194,7 @@ function report(result, before) {
   const played = result.days.length ? result.days.length * Number(options.hours) : null;
   // The known failures have lengths of their own, so nothing a day of them costs is said.
   if (played && result.days.length > 1) lines.push("", `All ${result.days.length} days together, ${played} hours:`);
-  if (played) lines.push("", ...tokenWords(result.tokens, played / 24, before?.tokens), ...(options.real ? ["", ...realWords(result.tokens, played)] : []), ...(result.projects ? ["", ...projectWords(result.projects)] : []));
+  if (played) lines.push("", ...tokenWords(result.tokens, played / 24, before?.tokens), ...(options.real ? ["", ...realWords(result.tokens, played)] : []), ...(result.projects ? ["", ...projectWords(result.projects, before?.projects)] : []));
   if (many) lines.push("", `Many small asks: ${batchWords(result.batches)}.`, ...(before ? [`  Was: ${batchWords(before.batches)}.`] : []));
   if (result.days.length > 1) {
     const worst = [...result.days].sort((a, b) => a.score - b.score).slice(0, 3);

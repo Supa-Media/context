@@ -95,27 +95,28 @@ export function projectDay(code, { seed, hours, load = 1, ...options }) {
 
 /** Tokens by project and stage. What is never put on one stays in the meter's own total, which is how the rest is known. */
 export class Ledger {
-  /** `project stage kind`, to what it used. */
+  /** By project, and in it by `stage kind`, what was used. */
   placed = new Map();
 
   /** Puts `use` on `threads`, evenly; one of no project keeps its share out. */
   place(kind, use, threads) {
     for (const thread of threads) {
       if (!thread?.project) continue;
-      const name = `${thread.project} ${thread.stage ?? "other"} ${kind}`;
-      if (!this.placed.has(name)) this.placed.set(name, noUsage());
-      addUsage(this.placed.get(name), Object.fromEntries(Object.entries(use).map(([key, value]) => [key, value / threads.length])));
+      if (!this.placed.has(thread.project)) this.placed.set(thread.project, new Map());
+      const [parts, part] = [this.placed.get(thread.project), `${thread.stage ?? "other"} ${kind}`];
+      if (!parts.has(part)) parts.set(part, noUsage());
+      addUsage(parts.get(part), Object.fromEntries(Object.entries(use).map(([key, value]) => [key, value / threads.length])));
     }
   }
 }
 
-/** One day's projects, each with what it used by stage and by kind of conversation, for `scoreOf`. The last has no size: every project that was open before and stays open. */
+/** One day's projects, each with what it used by stage and by kind of conversation, for `scoreOf`: none on a day without
+ * whole ones. The last has no size: every project that was open before and stays open. No name is given out. */
 export function projectsOf({ projects = [], ledger }) {
+  if (projects.length === 0) return [];
   const own = new Set(projects.map(({ name }) => name));
-  const placed = [...ledger.placed].map(([key, use]) => ({ project: key.split(" ")[0], part: key.split(" ").slice(1).join(" "), use }));
-  const used = (is) => placed.filter(is).map(({ part, use }) => [part, use]);
-  return [...projects.map(({ name, size, finishedAt = null }) => ({ size, finished: finishedAt !== null, used: used(({ project }) => project === name) })),
-    { size: null, finished: false, used: used(({ project }) => !own.has(project)) }];
+  return [...projects.map(({ name, size, answers: planned, finishedAt = null }) => ({ size, planned, finished: finishedAt !== null, used: [...(ledger.placed.get(name) ?? [])] })),
+    { size: null, finished: false, used: [...ledger.placed].filter(([name]) => !own.has(name)).flatMap(([, parts]) => [...parts]) }];
 }
 
 const ascending = (list) => [...list].sort((a, b) => a - b);
@@ -142,7 +143,7 @@ export function projectCosts(projects, all) {
   const stages = {};
   for (const [key, use] of done.flatMap((each) => each.used)) addUsage((stages[key.split(" ")[0]] ??= noUsage()), use);
   const whole = priceOf(all);
-  const share = (list) => list.reduce((sum, { usd }) => sum + usd, 0) / whole;
+  const share = (list) => list.reduce((sum, { usd }) => sum + usd, 0) / (whole || 1);
   return {
     sizes: Object.fromEntries(Object.keys(PROJECTS.sizes).map((size) => [size, { started: priced.filter((each) => each.size === size).length, ...told(done.filter((each) => each.size === size)) }])),
     all: told(done),
@@ -156,13 +157,13 @@ export function projectCosts(projects, all) {
 const dollars = (value) => `$${value.toFixed(2)}`;
 const percent = (value) => `${Math.round(value * 100)}%`;
 
-/** The report's lines. */
-export function projectWords({ sizes, all, usual, stages, share }) {
+/** The report's lines. `before` is the other side's costs, when there is one. */
+export function projectWords({ sizes, all, usual, stages, share }, before) {
   const line = ({ usd, averageUsd, tokens, answers }) => `${dollars(usd)} in the middle case, ${dollars(averageUsd)} on average; ${(tokens / 1e6).toFixed(0)}M tokens and ${Math.round(answers)} helper answers in the middle case`;
   const { counted, heldBack } = REAL_PROJECTS;
   const late = Object.values(sizes).reduce((sum, { started, finished }) => sum + started - finished, 0);
   return ["What a finished project costs at DeepSeek Flash's off-peak prices, its share of the main chats included:",
-    ...(usual === null ? [] : [`  To compare runs: ${dollars(usual)} for a project of the real average length, ${counted.average} helper answers`]),
+    ...(usual === null ? [] : [`  To compare runs: ${dollars(usual)} for a project of the real average length, ${counted.average} helper answers${before?.usual ? `  (was ${dollars(before.usual)}, ${Math.round((usual / before.usual - 1) * 100)}%)` : ""}`]),
     ...(late === 0 ? [] : [`  ${late} did not finish in time. Those are mostly the long ones, so the numbers of finished projects below are too low beside a run in which they did`]),
     ...(all.finished === 0 ? ["  None finished."] : [
       `  Any size: ${line(all)}. ${all.finished} finished`,

@@ -18,9 +18,11 @@ test("a conversation about several pieces of work is shared evenly, and the shar
   ledger.place("helper", use(10), [on("a")]);
   ledger.place("helper", use(50), [null]);
   ledger.place("turn", use(50), []);
-  assert.deepEqual([...ledger.placed].map(([name, each]) => [name, each.output]), [["a build turn", 30], ["b plan turn", 30], ["a build helper", 10]]);
-  // One project's name may begin another's.
-  ledger.place("helper", use(7), [on("a2")]);
+  assert.deepEqual([...ledger.placed].map(([name, parts]) => [name, [...parts].map(([part, each]) => [part, each.output])]), [["a", [["build turn", 30], ["build helper", 10]]], ["b", [["plan turn", 30]]]]);
+  // A real list's project names may hold spaces, and never come out.
+  ledger.place("helper", use(7), [on("a secret name")]);
+  assert.deepEqual(projectsOf({ ledger }), []);
+  assert.doesNotMatch(JSON.stringify(projectsOf({ ledger, projects: [{ name: "a", size: "S" }] })), /secret|name/);
   assert.deepEqual(projectsOf({ ledger, projects: [{ name: "a", size: "S", finishedAt: 1 }, { name: "c", size: "L" }] }).map(({ finished, used }) => [finished, used.length]), [[true, 2], [false, 0], [false, 2]]);
 });
 
@@ -36,6 +38,8 @@ test("finished projects are priced by size, and what went on open ones and on no
   assert.ok(Math.abs(stages.build - 2.4) < 1e-9);
   assert.deepEqual(Object.values(share).map((each) => Math.round(each * 100)), [40, 50, 10]);
   assert.match(projectWords(costs).join("\n"), /Large .*: none finished\. 0 of 1/);
+  assert.match(projectWords(costs, { usual: usual * 2 }).join("\n"), /\(was \$[\d.]+, -50%\)/);
+  assert.doesNotMatch(projectWords(projectCosts([], noUsage())).join("\n"), /NaN/);
   assert.match(projectWords(projectCosts([], use(1))).join("\n"), /None finished[^]*100% on no project/);
 });
 
@@ -54,6 +58,9 @@ test("a project's asks add up to its answers, plan first and close last, and the
 const run = (...args) => promisify(execFile)(process.execPath, ["--no-warnings", fileURLToPath(new URL("../sim/run.mjs", import.meta.url)), ...args], { maxBuffer: 64e6 });
 const ORCHESTRATOR = fileURLToPath(new URL("../sim/exampleOrchestrator.mjs", import.meta.url));
 
+/** The finished projects of a one-day result: the helpers' answers they took, and the ones they were made of. */
+const doneIn = ({ days: [{ projects }] }) => projects.filter(({ finished }) => finished).map(({ planned, used }) => ({ planned, answers: used.filter(([part]) => part.endsWith(" helper")).reduce((sum, [, each]) => sum + each.requests, 0) }));
+
 test("whole projects finish among the other asks, with helpers and main chats on them, and never more than was used", async () => {
   const day = async (...args) => JSON.parse((await run("--real", "--project-cost", "--hours", "4", "--load", "0.5", "--seed", "1", "--alone", "--json", ...args)).stdout);
   const [orchestrated, boxed] = await Promise.all([day("--orchestrator", ORCHESTRATOR), day()]);
@@ -64,7 +71,18 @@ test("whole projects finish among the other asks, with helpers and main chats on
     assert.deepEqual(new Set(used.map(([part]) => part.split(" ")[1])), new Set(["helper", chat]));
     assert.ok(used.reduce((sum, [, each]) => sum + totalOf(each), 0) < totalOf(tokens.all));
   }
+  // Finished means every one of its asks was done: its helpers gave the answers it was made of.
+  const whole = doneIn(orchestrated), [answers, planned] = ["answers", "planned"].map((key) => whole.reduce((sum, each) => sum + each[key], 0));
+  assert.ok(whole.length > 0 && Math.abs(answers / planned - 1) < 0.05, `${answers} answers of ${planned}`);
   assert.deepEqual(new Set(Object.keys(orchestrated.projects.stages)), new Set(Object.keys(PROJECTS.stages)));
+});
+
+test("days shared out to other processes hold projects too, and two sides are compared", async () => {
+  const flags = ["--real", "--project-cost", "--hours", "3", "--load", "0.6", "--days", "2", "--orchestrator", ORCHESTRATOR];
+  const [apart, words] = await Promise.all([run(...flags, "--alone", "--json"), run(...flags)]);
+  const { projects, days } = JSON.parse(apart.stdout);
+  assert.ok(days.some((each) => each.projects.length > 1) && projects.usual > 0);
+  assert.match(words.stdout, /To compare runs: \$[\d.]+ for .* helper answers {2}\(was \$/);
 });
 
 test("--project-cost needs --real", async () => {
