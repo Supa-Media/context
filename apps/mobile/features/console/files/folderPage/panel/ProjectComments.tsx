@@ -9,12 +9,13 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View, type TextInput } from "react-native";
+import { StyleSheet, useWindowDimensions, View, type TextInput } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { layout, pointerType, space, touchType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { focusFromKeyboard } from "../../../../design/focusModality";
+import { densityFor } from "../../../../app/frame";
 import type { MailNoteIO } from "../../../mailPage/MailThread";
 import { personName } from "../../../mailPage/commentInbox";
 import { CommentBox, CommentMessage, MentionPicks } from "../../../mailPage/CommentParts";
@@ -101,6 +102,7 @@ export function ProjectCommentsFor({
 
 export function ProjectComments({ path, io, me, moderator, people, faceOf, phone, owners }: ProjectCommentsProps) {
   const styles = useThemedStyles(makeStyles);
+  const windowWidth = useWindowDimensions().width;
   const [note, setNote] = useState<NoteState | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -231,7 +233,9 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
     void send();
   };
 
-  const act = phone ? styles.act : undefined;
+  // A side panel is as narrow as a phone on a computer too, where nothing needs a finger's room.
+  const touch = phone && densityFor(windowWidth) === "compact";
+  const act = touch ? styles.act : undefined;
   const canSend = draft.trim() !== "" && !busy;
   const count = threads.open.length;
 
@@ -331,7 +335,7 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
             onSend={() => void send()}
             onSubmit={onSubmit}
             size={phone ? touchType.ui : pointerType.ui}
-            touch={phone}
+            touch={touch}
             inputTestID="project-comment-input"
             sendTestID="project-comment-send"
             inputRef={box}

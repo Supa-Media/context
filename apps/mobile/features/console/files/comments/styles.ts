@@ -158,7 +158,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-sheet .cm-cmt-confirm { font-size: ${typeScale.ui}px; }
 .cm-cmt-sheet .cm-cmt-resolve { border-color: ${colors.line}; }
 .cm-cmt-sheet .cm-cmt-primary { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; font-weight: 600; }
-.cm-cmt-sheet .cm-cmt-danger { background: ${colors.critText}; color: ${colors.surface}; font-weight: 600; }
+.cm-cmt-sheet .cm-cmt-danger { border-color: ${colors.lineStrong}; color: ${colors.critText}; font-weight: 600; }
 .cm-cmt-sheet .cm-cmt-close { padding: 2px 10px; color: ${colors.accent}; }
 .cm-cmt-close-icon { width: 20px; height: 20px; display: block; }
 .cm-cmt-sheet .cm-cmt-input, .cm-cmt-sheet .cm-cmt-signin {

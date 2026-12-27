@@ -90,7 +90,7 @@ export function CommentCardFixture() {
       thread,
       prefill: "",
       viewer,
-      ask: thread && askLine(thread, viewer, PEOPLE),
+      ask: thread && askLine(thread, viewer),
       mayResolve: thread === null || mayResolve(thread, viewer, false),
       asks: true,
       editable: true,

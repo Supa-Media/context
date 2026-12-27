@@ -9,8 +9,8 @@
  * (`commentsRoute.ts`), each also an MCP action. Without a door, Mute and Unsubscribe are not drawn.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text as Span, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text as Span, View, type TextInput } from "react-native";
 import { CloseButton } from "../../design/components/CloseButton";
 import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
@@ -19,6 +19,7 @@ import { Button } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { fonts, pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { focusFromKeyboard } from "../../design/focusModality";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { follow, type CommentsAsk } from "../files/comments/commentsRoute";
 import { askLine, mayResolve } from "../files/comments/askState";
@@ -62,6 +63,7 @@ export function CommentItem({
   const colors = useColors();
   const [read, setRead] = useState<Read>({ status: "reading" });
   const [draft, setDraft] = useState("");
+  const box = useRef<TextInput>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -101,6 +103,8 @@ export function CommentItem({
       // The workspace object sees the note saved and marks the item answered; the list says so at once.
       onAnswered(commentKey(item), kind === "comment" ? null : kind === "resolved");
       await load();
+      // Send goes off with the words it sent: the cursor stays in the box for the next line.
+      if (kind === "comment" && focusFromKeyboard()) box.current?.focus();
     } catch {
       setProblem("This couldn't be saved just now. Try again.");
     } finally {
@@ -251,6 +255,7 @@ export function CommentItem({
           onSend={() => void write("comment", draft.trim())}
           size={wide ? pointerType.ui : 16}
           touch={!wide}
+          inputRef={box}
           inputTestID="comment-reply"
           sendTestID="comment-send"
         />

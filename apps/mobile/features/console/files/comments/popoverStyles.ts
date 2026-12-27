@@ -48,7 +48,8 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-btn-pri { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; }
 .cm-cw .cm-btn-sec { padding: 3px 9px; border: 1px solid ${colors.lineStrong}; color: ${colors.text}; }
 .cm-btn-sec:hover { background: ${colors.chipFill}; }
-.cm-btn-danger { background: ${colors.critText}; color: ${colors.surface}; }
+.cm-cw .cm-btn-danger { padding: 3px 9px; border: 1px solid ${colors.lineStrong}; color: ${colors.critText}; }
+.cm-btn-danger:hover { background: ${colors.chipFill}; }
 .cm-cwlog { max-height: 200px; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .cm-cwlog:empty { display: none; }
 .cm-cmsg { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; font-size: ${typeScale.ui}px; flex-shrink: 0; }
@@ -67,7 +68,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-cav { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: ${typeScale.label}px; font-weight: 600; flex-shrink: 0; }
 .cm-cav-tex { background: transparent; }
 .cm-cconfirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; font-size: ${typeScale.meta}px; color: ${colors.text2}; }
-.cm-cconfirm > button { margin-left: 6px; }
+.cm-cconfirm-acts { display: flex; gap: 6px; margin-left: auto; }
 .cm-cacts { display: flex; gap: 6px; margin-top: 6px; }
 .cm-cdone { font-size: ${typeScale.label}px; color: ${colors.okText}; margin-top: 4px; font-weight: 600; }
 .cm-cwresolved { font-size: ${typeScale.meta}px; color: ${colors.okText}; }

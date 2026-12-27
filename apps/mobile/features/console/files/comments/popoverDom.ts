@@ -107,6 +107,13 @@ export function buildCard(model: CardModel, actions: CardActions): BuiltCard {
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-label", "Comment");
   const report = (error: string | null) => reportTo(root, error);
+  // From one of its keys; the box answers Escape itself, its list first.
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    actions.close();
+  });
 
   root.append(header(model, actions, report));
   const log = el("div", "cm-cwlog");
@@ -207,10 +214,12 @@ function personRow(model: CardModel, thread: CommentThread, event: CommentEvent,
       ask.hidden = true;
       const box = el("div", "cm-cconfirm");
       const question = el("span", "cm-cconfirm-q", index === 0 ? "Delete this thread and its replies?" : "Delete this comment?");
-      const no = button("Cancel", "cm-btn cm-btn-sec", () => {
+      const cancel = () => {
         box.remove();
         ask.hidden = false;
-      });
+        ask.focus({ preventScroll: true });
+      };
+      const no = button("Cancel", "cm-btn cm-btn-sec", cancel);
       const yes = button("Delete", "cm-btn cm-btn-danger", () => {
         const error = actions.remove(thread.id, index, event);
         if (error !== null) {
@@ -218,8 +227,16 @@ function personRow(model: CardModel, thread: CommentThread, event: CommentEvent,
           question.classList.add("cm-cmt-problem");
         }
       });
-      box.append(question, no, yes);
+      box.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        cancel();
+      });
+      const acts = el("div", "cm-cconfirm-acts");
+      acts.append(no, yes);
+      box.append(question, acts);
       main.append(box);
+      no.focus({ preventScroll: true });
     });
     ask.setAttribute("aria-label", index === 0 ? "Delete this thread" : "Delete this comment");
     who.append(ask);

@@ -153,7 +153,7 @@ function Thread({
         </View>
       ) : (
         <View style={styles.reply}>
-          <TextField label="Reply" labelHidden value={reply} onChangeText={setReply} placeholder="Reply" multiline autoFocus testID={`phone-reply-box-${thread.id}`} />
+          <TextField label="Reply" labelHidden value={reply} onChangeText={setReply} placeholder="Reply" multiline autoFocus onKeyPress={(event) => event.nativeEvent.key === "Escape" && stop()} testID={`phone-reply-box-${thread.id}`} />
           <View style={styles.acts}>
             <Button kind="primary" size="lg" label="Send" disabled={reply.trim() === ""} onPress={send} testID={`phone-reply-send-${thread.id}`} />
             <Button kind="quiet" size="lg" label="Cancel" onPress={stop} />
