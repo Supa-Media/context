@@ -30,6 +30,7 @@ import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { BOT_COMPUTER_OP, botComputers, machineEvent, routeMachineEvent } from "./botRunner/machineRun.js";
 import { texBatchHere } from "./workspaceStore/texBatch.js";
+import { signsOf } from "./workspaceStore/texSigns.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { noteSavers, watchMovedCards } from "./workspaceStore/noteSavers.js";
@@ -737,7 +738,7 @@ export class WorkspaceStore {
     this.store.machines = workspaceMachines(sql, { savers, isMember: (userId) => this.store.members.home() === ACCESS_HOMES.OBJECT && this.store.members.member(userId) !== null });
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
-      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),
+      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex), sign: (run, said) => signsOf(this.store).heard(run, said) }),
       arm: () => this.armFor("acceptwait"),
     });
     this.store.machineSockets = this.machines;
