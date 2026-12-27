@@ -51,7 +51,13 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
           open -a Simulator --args -CurrentDeviceUDID "$ID" || true
-          xcrun simctl install "$ID" app/*.app
+          A=$(ls -d app/*.app)
+          plutil -p "$A/Expo.plist" || true
+          plutil -replace EXUpdatesEnabled -bool NO "$A/Expo.plist"
+          codesign -f -s - "$A"
+          xcrun simctl install "$ID" "$A"
+          mkdir -p shots
+          nohup xcrun simctl spawn "$ID" log stream --level debug --style compact --predicate 'process == "Context"' > shots/device.log 2>&1 &
           echo "SIM=$ID" >> "$GITHUB_ENV"
       - name: Touch through the app with Apple's UI tests
         run: |
