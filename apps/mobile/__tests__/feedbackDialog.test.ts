@@ -24,6 +24,7 @@ jest.mock("react-native-safe-area-context", () => ({
 const mockSubmits: Array<{ draft: Record<string, unknown>; online: boolean }> = [];
 const mockOutcome: { next: unknown } = { next: { kind: "sent", code: "FB-7F2C9A" } };
 const mockDeleted: string[] = [];
+const mockSettled = new Set<(id: string, outcome: unknown) => void>();
 
 jest.mock("../features/feedback/queue", () => ({
   submit: async (draft: Record<string, unknown>, options: { online: boolean }) => {
@@ -32,6 +33,10 @@ jest.mock("../features/feedback/queue", () => ({
   },
   discard: async (id: string) => {
     mockDeleted.push(id);
+  },
+  onReportSettled: (listener: (id: string, outcome: unknown) => void) => {
+    mockSettled.add(listener);
+    return () => mockSettled.delete(listener);
   },
 }));
 
@@ -205,6 +210,53 @@ describe("the report screen", () => {
     ui.type("Hi");
     await ui.press("feedback-send");
     expect(document.activeElement).toBe(ui.find(id));
+  });
+
+  /** The queue sent or refused a waiting report behind the open dialog. */
+  const settle = (outcome: SubmitOutcome, id = mockSubmits[0]!.draft.clientReportId as string) =>
+    act(async () => {
+      for (const listener of mockSettled) listener(id, outcome);
+    });
+
+  test.each<[SubmitOutcome]>([[{ kind: "offline" }], [{ kind: "failed", saved: true }], [{ kind: "limited" }]])(
+    "a waiting report sent while %o is on screen stops being offered for deletion",
+    async (outcome) => {
+      mockOutcome.next = outcome;
+      const ui = await mount();
+      ui.type("Hi");
+      await ui.press("feedback-send");
+      await settle({ kind: "sent", code: "FB-7F2C9A" });
+      expect(ui.find("feedback-sent")?.textContent).toContain("FB-7F2C9A");
+      expect(document.body.textContent).toContain("Thanks, we got it");
+      expect(ui.find("feedback-delete")).toBeNull();
+      expect(ui.find("feedback-retry")).toBeNull();
+      expect(document.activeElement).toBe(ui.find("feedback-done"));
+    },
+  );
+
+  test("a waiting report refused behind the dialog says so, and another report's news changes nothing", async () => {
+    mockOutcome.next = { kind: "offline" };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    await settle({ kind: "sent", code: "FB-000000" }, "someone-else");
+    expect(ui.find("feedback-offline")).not.toBeNull();
+    await settle({ kind: "rejected" });
+    expect(ui.find("feedback-rejected")).not.toBeNull();
+    expect(ui.find("feedback-delete")).toBeNull();
+  });
+
+  test("a report sent while Try again is still under way ends on sent", async () => {
+    mockOutcome.next = { kind: "failed", saved: true };
+    const ui = await mount();
+    ui.type("Hi");
+    await ui.press("feedback-send");
+    let answer!: (outcome: unknown) => void;
+    mockOutcome.next = new Promise((resolve) => (answer = resolve));
+    await ui.press("feedback-retry");
+    await settle({ kind: "sent", code: "FB-7F2C9A" });
+    await act(async () => answer({ kind: "failed", saved: true }));
+    expect(ui.find("feedback-sent")).not.toBeNull();
   });
 
   test("a failed send says the report is saved, and closing keeps it", async () => {

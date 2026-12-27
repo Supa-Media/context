@@ -99,6 +99,21 @@ describe("the report's own rules", () => {
 });
 
 describe("sending, and keeping what cannot go", () => {
+  test("a waiting report that goes, or is refused, is announced to whoever is watching it", async () => {
+    await queue.submit(draft("told-sent"), { online: false, now: NOON });
+    await queue.submit(draft("told-refused"), { online: false, now: NOON });
+    await queue.submit(draft("told-failed"), { online: false, now: NOON });
+    mockAnswer = (id) => (id === "told-refused" ? { kind: "rejected" } : id === "told-failed" ? { kind: "failed" } : SENT());
+    const heard: unknown[] = [];
+    const stop = queue.onReportSettled((id, outcome) => heard.push([id, outcome]));
+    await queue.drainQueue(NOON);
+    stop();
+    expect(heard).toEqual([
+      ["told-sent", { kind: "sent", code: "FB-7F2C9A" }],
+      ["told-refused", { kind: "rejected" }],
+    ]);
+  });
+
   test("online, it goes at once and nothing is left waiting", async () => {
     const outcome = await queue.submit(draft("a"), { online: true, now: NOON });
     expect(outcome).toEqual({ kind: "sent", code: "FB-7F2C9A" });

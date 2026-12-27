@@ -9,7 +9,7 @@ import { useReachability } from "../offline/reachability";
 import { formatActivity, recentActivity } from "../observability/activity";
 import { FeedbackForm, type ShotState } from "./FeedbackForm";
 import { bytesToBase64, newClientReportId, type FeedbackDraft } from "./model";
-import { discard, submit, type SubmitOutcome } from "./queue";
+import { discard, onReportSettled, submit, type Settled, type SubmitOutcome } from "./queue";
 import { captureScreen } from "./screenshot";
 import { feedbackAccount } from "./transport";
 import type { OpenReport } from "./request";
@@ -50,6 +50,18 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
   const [includeShot, setIncludeShot] = useState(true);
   const [shot, setShot] = useState<ShotState>({ kind: "taking" });
   const [phase, setPhase] = useState<Phase>({ kind: "editing" });
+
+  // A retry behind the dialog can send, or be refused, a report it still calls
+  // waiting. Its answer then wins: there is nothing left to delete or retry.
+  const [settled, setSettled] = useState<Settled | null>(null);
+  useEffect(
+    () =>
+      onReportSettled((id, outcome) => {
+        if (id === clientReportId) setSettled(outcome);
+      }),
+    [clientReportId],
+  );
+  const shown: Phase = settled ?? phase;
 
   useEffect(() => {
     let live = true;
@@ -97,11 +109,11 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
     void submit(draft(writtenIn), { online }).then(setPhase, () => setPhase({ kind: "failed", saved: false }));
   };
 
-  const editing = phase.kind === "editing" || phase.kind === "sending";
+  const editing = shown.kind === "editing" || shown.kind === "sending";
   // A tap outside never throws away words somebody typed, nor a report this device could not keep.
   const dismissable = editing
-    ? message.trim() === "" && phase.kind === "editing"
-    : phase.kind !== "failed" || phase.saved;
+    ? message.trim() === "" && shown.kind === "editing"
+    : shown.kind !== "failed" || shown.saved;
 
   return (
     <Dialog
@@ -110,7 +122,7 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
           ? report.errorEventId === undefined
             ? "Send feedback"
             : "Report this problem"
-          : outcomeCopy(phase).title
+          : outcomeCopy(shown).title
       }
       onClose={onClose}
       dismissable={dismissable}
@@ -131,13 +143,13 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
             includeShot={includeShot}
             onIncludeShot={setIncludeShot}
             onShowText={showText}
-            sending={phase.kind === "sending"}
+            sending={shown.kind === "sending"}
             onCancel={onClose}
             onSend={send}
           />
         ) : (
           <Outcome
-            phase={phase}
+            phase={shown}
             onDone={onClose}
             onRetry={send}
             onDelete={() => {

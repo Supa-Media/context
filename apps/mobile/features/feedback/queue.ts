@@ -41,6 +41,16 @@ export type SubmitOutcome =
 type Listener = (count: number) => void;
 const listeners = new Set<Listener>();
 
+/** A waiting report leaving the queue with an answer: the server took it, or refused it. */
+export type Settled = Extract<SubmitOutcome, { kind: "sent" | "rejected" }>;
+const watchers = new Set<(clientReportId: string, outcome: Settled) => void>();
+
+/** For a screen still calling a report "waiting" when a retry behind it has settled it. */
+export function onReportSettled(watcher: (clientReportId: string, outcome: Settled) => void): () => void {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+}
+
 /** A report as the store holds it, with the sign-in it was queued under. */
 type QueuedReport = FeedbackDraft & { session?: string; kept?: true };
 
@@ -359,6 +369,9 @@ async function sendWaiting(now: number): Promise<Stopped> {
       await holdUntil(item, now + result.retryAfterMs, session, true);
       return (await over()) ? "ended" : "done";
     }
+    const settled: Settled =
+      result.kind === "sent" ? { kind: "sent", code: reportCode(result.eventId) } : { kind: "rejected" };
+    for (const watcher of watchers) watcher(item.clientReportId, settled);
     await change(session, (queue) => queue.filter((entry) => entry.clientReportId !== item.clientReportId));
   }
   return "done";
