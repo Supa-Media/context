@@ -115,8 +115,13 @@ The design was approved on the private-beta artboard (2026-09-29).
   default), it deletes only the signed-out account's reports: another account's
   wait for its own sign-in, and one naming no account stays unsent. With it on,
   the browser's tabs also take turns at the queue where it has Web Locks, so
-  another tab's edit cannot drop what a sign-out keeps. A browser without them,
-  or a tab holding its turn over a second, leaves that gap open. If the app
+  another tab's edit is less likely to drop what a sign-out keeps; a browser
+  without them, or a tab holding its turn over a second, leaves that gap open.
+  A sign-out notes on the device whose reports it deleted, so it does not depend
+  on its tab staying open: a write that lands afterwards takes them out again,
+  and so does the app as it next starts (`feedback/queueSession.ts`). A tab
+  still running an older version does neither. Where the flag has not answered
+  yet, the sign-out goes by its last answer on this device. If the app
   cannot tell who is signing out, or the device cannot save the others' even
   without their pictures, every waiting report is deleted. The dialog offers to
   delete it. A report the server refuses on shape is not

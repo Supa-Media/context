@@ -21,6 +21,7 @@ import { HoverLabel } from "../features/design/components/HoverLabel";
 import { listenForHoverNames } from "../features/design/hoverNames";
 import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
+import { prune as pruneSignedOutReports } from "../features/feedback/queueSession";
 import { useColors, useScheme } from "../features/design/theme";
 import { useConvex, useConvexAuth } from "convex/react";
 import { useEffect, useMemo, useState } from "react";
@@ -166,6 +167,12 @@ function AppGround() {
   useEffect(() => {
     if (!isLoading && appearanceReady) releaseSplash();
   }, [isLoading, appearanceReady]);
+
+  // A sign-out can leave a waiting feedback report behind if its tab, or the one
+  // writing the queue, was closed partway. Signed in or not, take it out now.
+  useEffect(() => {
+    void pruneSignedOutReports().catch(() => {});
+  }, []);
 
   // An expired or remotely-revoked session has no sign-out button to run its
   // cleanup. Clear vendor identity as soon as Convex resolves that state, so a
