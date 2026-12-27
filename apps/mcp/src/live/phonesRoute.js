@@ -13,13 +13,11 @@
  */
 
 import { sha256Hex } from "../controlPlane/client.js";
-import { flagOn } from "../flags.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, sessionForContext } from "../session.js";
 import { parseToken } from "../workspaceStore/access.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { CONSOLE_CLIENT_ID } from "../workspaceStore/personRows.js";
-import { PHONE_ALERTS_FLAG } from "../workspaceStore/phoneSend.js";
 
 export const PHONES_PATH = "/files/phones";
 const MAX_BODY_BYTES = 1024;
@@ -57,8 +55,6 @@ export async function handlePhones(request, session, { env, client = (workspaceI
   if (!hasScope(session, SCOPE_READ) || session.actorClientId !== CONSOLE_CLIENT_ID || session.helper !== undefined) return answer({ error: "forbidden" }, 403);
   const asked = await askOf(request);
   if (asked === null) return answer({ error: "invalid_request" }, 400);
-  // Turning off always works; the rest is for people the feature is on for.
-  if (asked.act !== "remove" && !flagOn(session, PHONE_ALERTS_FLAG)) return answer({ error: "not_on" }, 409);
   const named = parseToken(session.accessToken);
   const phones = named?.format === "object" && named.kind === "access" ? client(named.personalWorkspaceId)?.access?.phones : null;
   if (!phones) return answer({ error: "not_on" }, 409);

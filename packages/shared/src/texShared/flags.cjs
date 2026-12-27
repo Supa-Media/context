@@ -66,7 +66,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  */
 const FLAGS = Object.freeze({
   "mobile.small-page-fixes": { label: "Small page fixes", description: "Show the empty Mail message and align the Notes and welcome card layouts. Off returns to the previous layouts.", added: "2026-12-26", expires: "2027-01-02", defaultOn: false },
-  "mobile.message-alerts": { label: "Phone alerts for new messages", description: "A new message to a person shows on their iPhone, with who wrote it and never what it says. Off by default; the gateway also needs CONTEXT_PHONE_ALERTS on.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
   "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
@@ -153,20 +152,6 @@ const FLAGS = Object.freeze({
     expires: "2026-12-29",
     // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
     longLived: true,
-    defaultOn: true,
-  },
-  "console.growth-no-staff": {
-    label: "Growth leaves staff out",
-    description: "The staff console's Growth page leaves our own team and synthetic accounts, and the workspaces they made, out of its figures and lists. On for everyone; set its console row to off to count them again.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-    defaultOn: true,
-  },
-  "console.growth-page": {
-    label: "New Growth page",
-    description: "The staff console's Growth page answers whether we are growing, where people come from, whether they stay and where they stop, with one list of people to follow up with. On for everyone who can open the console; set its console row to off for the page before it.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
     defaultOn: true,
   },
   "design.kit-loading": {
@@ -287,19 +272,6 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
-  "notes.editor-ux": {
-    label: "Highlight and links that make the note",
-    description: "The note editor offers Highlight on the phone's writing bar, in the right-click menu and on a shortcut (SUPA-341). Off for everyone until QA passes.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-  },
-  "notes.editor-ux-web": {
-    label: "Highlight and links that make the note, web only",
-    description: "The same controls as notes.editor-ux, on the web and in the desktop app only; the iPhone app ignores this one (SUPA-341).",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-    defaultOn: true,
-  },
   "notes.dictionary-after-note": {
     label: "Dictionary built after the note shows",
     description: "The spelling dictionary, which holds the browser for about a tenth of a second, is built once the note is on screen, a little at a time. Off: it is built in one go as soon as it arrives (SUPA-430).",
@@ -336,24 +308,6 @@ const FLAGS = Object.freeze({
   "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
-  "tex.group-roster": { guarded: true, label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
-  // Thin WorkspaceStore search split (SUPA-461): both default off for staged rollout and safe rollback.
-  "search.split-shadow": {
-    guarded: true,
-    label: "SearchStore shadow mode",
-    description: "Runs SearchStore beside WorkspaceStore (trigger outbox, text copy, pull, and authorize parity checks) without answering searches (SUPA-461). Off by default.",
-    added: "2026-12-25",
-    expires: "2027-01-01",
-    defaultOn: false,
-  },
-  "search.split-serve": {
-    guarded: true,
-    label: "SearchStore serves agent and Tex search",
-    description: "Routes agent and Tex exact-text, word and meaning searches through SearchStore with WorkspaceStore as the only access judge (SUPA-461). Off by default until shadow parity holds.",
-    added: "2026-12-25",
-    expires: "2027-01-01",
-    defaultOn: false,
-  },
   "bots.run-order": {
     guarded: true,
     label: "Bot run order",
@@ -363,6 +317,13 @@ const FLAGS = Object.freeze({
     defaultOn: false,
   },
 });
+
+/**
+ * Launched flags that app builds still running from before their launch ask about (an iPhone's earlier update, a browser
+ * tab left open). Everybody is told they have them, so those builds keep the feature until they take the newer one.
+ * No code here may read one. Take them all out from 2027-01-14.
+ */
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["mobile.message-alerts", "notes.editor-ux-web"]);
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 
@@ -418,4 +379,4 @@ function flagProblems(flags, today) {
   return problems;
 }
 
-module.exports = { FLAGS, FLAG_MODES, MAX_FLAG_DAYS, FLAG_DUE_DAYS, isFlagId, daysLeft, todayOf, flagProblems };
+module.exports = { FLAGS, LAUNCHED_FLAGS_OLD_APPS_ASK, FLAG_MODES, MAX_FLAG_DAYS, FLAG_DUE_DAYS, isFlagId, daysLeft, todayOf, flagProblems };

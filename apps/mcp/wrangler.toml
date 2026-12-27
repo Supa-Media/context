@@ -53,7 +53,7 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
 # the rows are dropped and mail is read from the notes as before.
 CONTEXT_MAIL_ROWS = "on"
-# iPhone alerts (SUPA-376, workspaceStore/phoneSend.js), for people whose `mobile.message-alerts` is on. Clear to stop them all.
+# iPhone alerts (SUPA-376, workspaceStore/phoneSend.js). Clear to stop them all.
 CONTEXT_PHONE_ALERTS = "on"
 # Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
 # (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
@@ -379,7 +379,7 @@ new_sqlite_classes = ["BotStore"]
 
 # Each workspace's search copy: note text plus the word, grep and meaning indexes, one SQLite-backed object per
 # workspace (src/searchStore.js, SUPA-461). It pulls WorkspaceStore's trigger outbox in shadow only while
-# `search.split-shadow` and CONTEXT_SEARCH_OUTBOX are on, both off by default, and answers no search.
+# CONTEXT_SEARCH_SPLIT_SHADOW and CONTEXT_SEARCH_OUTBOX are on, both off by default, and answers no search.
 [[durable_objects.bindings]]
 name = "SEARCH_STORE"
 class_name = "SearchStore"
