@@ -467,6 +467,15 @@ test("an access change that main reverted needs the second bot again too", () =>
   const second = (sha) => `Access review: pass at ${sha}, Bug Basher (https://example.invalid/r)`;
   refuses(/main reverted a change to .*access\.js/, work, `${at(now)}\n${second(first)}`);
   passes(work, `${at(now)}\n${second(now)}`);
+  // For the second bot only a reverted access file counts.
+  const other = repo();
+  const early = other.commit({ [ACCESS]: ["mine"], "apps/x.js": plus(20) });
+  other.onMain({ "apps/x.js": plus(2, "theirs") });
+  other.git("checkout", "-q", "main");
+  other.git("revert", "--no-edit", "HEAD");
+  other.git("checkout", "-q", "work");
+  other.update();
+  passes(other, `${at(other.git("rev-parse", "HEAD"))}\n${second(early)}`);
 });
 
 test("a commit on main that only mentions a revert in its text is no matter", () => {
@@ -474,7 +483,7 @@ test("a commit on main that only mentions a revert in its text is no matter", ()
   const first = work.commit({ "apps/x.js": plus(20) });
   work.git("checkout", "-q", "main");
   writeFileSync(join(work.dir, "apps/x.js"), `${plus(2, "theirs").join("\n")}\n`);
-  work.git("commit", "-qam", "Add a thing", "-m", "Reverting it is safe.");
+  work.git("commit", "-qam", "Ask again after a revert", "-m", "Reverting it is safe.");
   work.git("checkout", "-q", "work");
   work.update();
   passes(work, at(first));

@@ -464,7 +464,8 @@ owners stay as they were.
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
   when the head is not that commit put on the main it is built on. So an update
-  from main keeps the pass, unless a conflict was settled by hand.
+  from main keeps the pass, unless a conflict was settled by hand or main has
+  reverted a change to the same file since.
 - **A second bot on access files.** These are the main files that decide who can
   see or write a note, or who may act with a person's access:
   `scripts/pr-access-paths.json`, about 1 change in 14. A bot that did not write the change
@@ -484,7 +485,9 @@ owners stay as they were.
   the check doesn't read. One that passed Merge check in that time can still
   merge later, until something runs the check again.
 - **A change that main reverted after its review** needs a new review before it
-  goes in again, whichever branch still carries it. The check knows a revert by
+  goes in again, whichever branch still carries it. Update the branch from main
+  first, then review it. The check sees this when it next runs, so a pull request
+  that was already green can still merge. It knows a revert by
   a subject that starts with "Revert". It asks this of any change to the same
   file, so now and then it costs a review that wasn't needed.
 - **Don't point an upper stack layer at `main` before the lower one has landed.**
