@@ -109,6 +109,14 @@ export interface SearchResults {
    */
   answeredBy?: "fast" | "index" | "none";
   /**
+   * Index searches only: what a miss's refresh did (`visible.js`'s
+   * `searchIndexedNotes`). Recorded with the search's time and never shown to
+   * the person searching.
+   */
+  refresh?: "none" | "listed" | "rechecked" | "found" | "failed";
+  /** The listing's counts, where a refresh listed (see `SearchRefresh`). */
+  refreshWork?: { touched: number; removed: number; pending: number; truncated: boolean; pages?: number; objects?: number };
+  /**
    * How long each half of the search took, in milliseconds from the start of
    * `searchNotes`: the words (the projection or the bucket index) and the
    * meaning lookup, which run at the same time. `meaning` is absent when
@@ -444,6 +452,8 @@ export async function searchNotes(
     reducedRecall: Boolean(found.reducedRecall),
     reducedRecallNotes: found.reducedRecallNotes ?? [],
     answeredBy: "index",
+    refresh: found.refresh,
+    refreshWork: found.refreshWork,
   });
 }
 

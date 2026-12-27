@@ -7,11 +7,10 @@
  *  2. A phone: the page's name, and the bar of tabs stays under it.
  *  3. A phone opening straight on a chat: a way back, and no bar, as the page itself has.
  *  4. New message pressed meanwhile is kept for the page, and dropped if Mail is left before it comes.
- *  5. With `app.no-empty-frame` off, today's empty slot.
  *
  * SABOTAGE: pass `undefined` as `lazyView`'s placeholder in `AgentMailPage.tsx` and 1, 2, 3 and 4 fail.
  */
-import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { afterAll, afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,18 +23,23 @@ import type { MailRoute } from "../../features/console/mailPage/MailRouteContext
 import { PhoneShellProvider, type PhoneShellApi } from "../../features/console/phoneShell/PhoneShellContext";
 import { motion } from "../../features/design/tokens";
 
-let mockOn = true;
 jest.mock("../../features/flags/useFlag", () => ({
-  useFlagOnceKnown: (flag: string) => flag === "app.no-empty-frame" && mockOn,
+  useFlagOnceKnown: () => false,
   useFlagWhereConnected: () => false,
   useFlagOrDefaultWhereConnected: () => true,
 }));
 // The page's code, on its way until the test lands it.
 const mockLands: (() => void)[] = [];
-jest.mock("../../features/app/lazyChunk", () => ({
-  loadChunk: (load: () => Promise<unknown>) => new Promise((done) => mockLands.push(() => void load().then(done))),
-}));
-jest.mock("../../features/console/agentMail/live/LiveAgentMail", () => ({ LiveAgentMail: () => "the page" }));
+jest.mock("../../features/app/lazyChunk", () => {
+  // Read once, as `AgentMailPage` loads: a build that carries its views whole has nothing to wait for.
+  process.env.EXPO_PUBLIC_CODE_SPLIT = "1";
+  return {
+    // Jest can't run the `import()` itself, so the page that lands is a stand-in.
+    loadChunk: () => new Promise((done) => mockLands.push(() => done(() => "the page"))),
+  };
+});
+
+afterAll(() => void delete process.env.EXPO_PUBLIC_CODE_SPLIT);
 
 let host: HTMLElement;
 let root: Root;
@@ -45,7 +49,6 @@ const setMailList = jest.fn<SetMailList>();
 
 beforeEach(() => {
   jest.useFakeTimers();
-  mockOn = true;
   keepNewPress(null);
   onClose.mockClear();
   setMailList.mockClear();
@@ -118,14 +121,6 @@ test("4: a New press is dropped if another workspace's mail is opened instead", 
   listNow()!("message");
   open(390, MAIL_HOME, "w2");
   expect(takeNewPress()).toBeNull();
-});
-
-test("5: with the switch off, the slot is empty and the bar goes, as today", () => {
-  mockOn = false;
-  open(390);
-  expect(part("lazy-view-placeholder")).not.toBeNull();
-  expect(part("agent-mail-frame")).toBeNull();
-  expect(setMailList).not.toHaveBeenCalled();
 });
 
 test("4: New message pressed meanwhile waits for the page, and is dropped if Mail is left", async () => {

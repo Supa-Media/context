@@ -6,6 +6,7 @@ import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { EVERYONES_LOGINS } from "./environments";
 import type { BotRunIO } from "./useBotRunIO";
 
 type Account = { account: string; connected: boolean; resting: boolean; restingUntil: number | null };
@@ -56,7 +57,7 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
     await refresh(); setBusy(null);
   };
   return <View style={styles.box} testID="env-accounts">
-    <Text variant="treeMeta">Each account is stored separately. Status and cooldown are checked by Context; credentials are never shown here.</Text>
+    <Text variant="treeMeta">Each account is stored separately. Status and cooldown are checked by Context; credentials are never shown here. {EVERYONES_LOGINS}</Text>
     {(["claude-code", "codex", "antigravity"] as const).map((harness) => {
       const accounts = signIns.find((entry) => entry.harness === harness)?.accounts ?? [];
       return <View key={harness} style={styles.group} testID={`env-accounts-${harness}`}>

@@ -1,15 +1,15 @@
 /**
  * THE DICTIONARY IS BUILT ONCE THE NOTE IS ON SCREEN (SUPA-430): building it holds the browser for about a tenth of a
- * second, so it is built a little at a time. With `notes.dictionary-after-note` off it is built as soon as it arrives.
+ * second, so it is built a little at a time.
  *
- * SABOTAGE: drop the first `rest()` and the first fails; wait with the flag off too and the second fails; hand every
+ * SABOTAGE: drop the first `rest()` and the first fails; hand every
  * piece the compound rules, or drop the clock, and the last ones fail.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { createSpeller, createSpellerInSteps } from "../features/console/files/spelling/engine";
-import { buildDictionaryAfterNote, ensureDictionary, getSpelling, resetSpellingForTests } from "../features/console/files/spelling/store";
+import { ensureDictionary, getSpelling, resetSpellingForTests } from "../features/console/files/spelling/store";
 
 interface Built {
   data: object;
@@ -43,8 +43,7 @@ const settle = async () => {
   for (let at = 0; at < 10; at += 1) await Promise.resolve();
 };
 
-test("on: it waits for an idle moment, then checks words", async () => {
-  buildDictionaryAfterNote(true);
+test("it waits for an idle moment, then checks words", async () => {
   ensureDictionary();
   await settle();
   expect(getSpelling().status).toBe("loading");
@@ -53,13 +52,6 @@ test("on: it waits for an idle moment, then checks words", async () => {
   await settle();
   expect(getSpelling().status).toBe("ready");
   expect(getSpelling().speller!.correct("hello")).toBe(true);
-});
-
-test("off: at once, as before", async () => {
-  ensureDictionary();
-  await settle();
-  expect(idle).toHaveLength(0);
-  expect(getSpelling().status).toBe("ready");
 });
 
 describe("built in steps", () => {

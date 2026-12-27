@@ -19,6 +19,7 @@ import { useNotesSort } from "./notesSort";
 import { PhoneRow, PhoneSection, PhoneTitle } from "./PhoneRow";
 import { usePhoneShell } from "./PhoneShellContext";
 import { howLongAgo, underDay } from "./when";
+import { BusyPart } from "../../observability/timing/busy";
 
 /** The days behind this week and this month, in the mock's words; a month keeps its own name. */
 const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week", "Previous 30 Days": "Earlier this month" };
@@ -146,6 +147,7 @@ export function PhoneNotes({
         </Text>
       ) : (
         <View style={styles.waiting} testID="phone-notes-loading">
+          <BusyPart id="phone-notes-loading" />
           {[0, 1, 2, 3].map((at) => (
             <View key={at} style={styles.grey} />
           ))}

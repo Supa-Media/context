@@ -34,7 +34,7 @@ export function deskWords({ seat, more }: PlacedDesk, load: OrgLoad | undefined,
 }
 
 /** Somebody at their desk with what waits on them in a pile, or the dashed outline of a desk nobody has. */
-export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, height, load, usual, now, picked, ground, onOpen, onMenu }: {
+export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, height, load, usual, now, picked, resting, ground, onOpen, onMenu }: {
   desk: PlacedDesk;
   left: number;
   top: number;
@@ -44,6 +44,8 @@ export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, hei
   usual: number;
   now: number;
   picked: boolean;
+  /** In the break room, at a table. */
+  resting: boolean;
   /** What it stands on, so an empty desk hides the foot of the ring behind it. */
   ground: string;
   onOpen: (seat: string) => void;
@@ -80,7 +82,7 @@ export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, hei
           <View style={styles.face}>
             <HolderFace holder={seat.holder} size={FACE} />
           </View>
-          <View style={styles.drawn}>{load?.open === 0 ? <Table id={seat.id} /> : <Desk id={seat.id} ground={ground} free={seat.holder === null} open={open} busy={busy} />}</View>
+          <View style={styles.drawn}>{resting ? <Table id={seat.id} /> : <Desk id={seat.id} ground={ground} free={seat.holder === null} open={open} busy={busy} />}</View>
           {open > 0 ? <Text style={styles.count}>{open}</Text> : null}
         </View>
         <PickedName on={picked} seed={`desk:${seat.id}`} centered>

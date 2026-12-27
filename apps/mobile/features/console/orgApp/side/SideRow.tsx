@@ -6,11 +6,11 @@ import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { leading, pointerType, radii, space, touchType } from "../../../design/tokens";
 import { useHoverTitle } from "../../../design/useHoverTitle";
-import { useOrg } from "../orgUi";
+import { useStillOrg } from "../chart/still";
 
 /** A heading over a group of rows in the list. */
 export function SideHead({ children }: { children: string }) {
-  const { compact } = useOrg();
+  const { compact } = useStillOrg();
   const styles = useThemedStyles(makeStyles);
   return <Text variant="listGroup" role="heading" aria-level={2} style={[styles.head, compact && styles.headTouch]}>{children}</Text>;
 }
@@ -31,7 +31,7 @@ export function SideRow({ lead, name, sub, right, says, on = false, marked = fal
   onPress: () => void;
   testID: string;
 }) {
-  const { compact } = useOrg();
+  const { compact } = useStillOrg();
   const styles = useThemedStyles(makeStyles);
   const words = useRef<View | null>(null);
   useHoverTitle(words, sub === undefined ? name : `${name}, ${sub}`);

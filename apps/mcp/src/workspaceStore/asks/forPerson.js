@@ -61,9 +61,11 @@ export function asksOf(store, bot, { account, handle }, judge, now) {
   const who = { userId: account, grantId: null, helper: null, handles: [handle] };
   const reader = mailReader(store, who, judge);
   const waiting = [];
+  // Each page walked every open ask again: eight pages were most of what a check-in read (SUPA-476).
+  const walk = {};
   let next;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const answer = serveMailRowAsk(store, { ...who, ask: "asks", ...(next === undefined ? {} : { next }) }, judge, { now });
+    const answer = serveMailRowAsk(store, { ...who, ask: "asks", ...(next === undefined ? {} : { next }) }, judge, { now, walk });
     if (answer.served !== true || answer.error !== undefined) break;
     const asks = answer.you.filter((each) => each.source !== "review" && each.from !== bot);
     waiting.push(...withLooks(store, reader, asks, { now }).filter((each) => each.looked === null));

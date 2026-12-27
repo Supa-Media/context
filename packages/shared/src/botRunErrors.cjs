@@ -29,6 +29,7 @@ const failures = new Map([
   ["input", "Codex rejected the request input."],
   ["server", "Codex reported a server error."],
   ["policy", "Codex reported a policy restriction."],
+  ["cut", "The last Codex turn ran out of time."],
 ]);
 
 function codexFailureWords(code) {
@@ -207,7 +208,10 @@ function runDiagnostics(value = {}) {
     if (inboxReasons.has(value.inboxCode) || (typeof value.inboxCode === "string" && /^http-[45]\d\d$/.test(value.inboxCode))) result.inboxCode = value.inboxCode;
   }
   const code = value?.codexFailure;
-  if (typeof code === "string") result.codexFailure = failures.has(code) || /^(compact|request)-[45]\d\d$/.test(code) ? code : "other";
+  const known = (said) => (failures.has(said) || /^(compact|request)-[45]\d\d$/.test(said) ? said : "other");
+  if (typeof code === "string") result.codexFailure = known(code);
+  // What Codex last ran into in a turn that was cut off.
+  if (code === "cut" && typeof value?.codexCause === "string") result.codexCause = known(value.codexCause);
   if (value?.is_error === true) result.modelError = true;
   if (value?.modelError === true) result.modelError = true;
   if (value?.subtype === "error_max_turns" || value?.maxTurns === true) result.maxTurns = true;
@@ -223,7 +227,7 @@ function errorLines(run) {
     const label = run.harness === "antigravity" ? "Google Antigravity" : run.harness === "codex" ? "Codex" : "Claude Code";
     const reason = exit === 124 || exit === 137 ? "The process timed out or was terminated."
       : d.maxTurns ? "The run reached its turn limit."
-      : d.codexFailure ? codexFailureWords(d.codexFailure) : "The model run failed.";
+      : d.codexFailure ? codexFailureWords(d.codexFailure) + (d.codexCause && d.codexCause !== "other" ? " Before that: " + codexFailureWords(d.codexCause) : "") : "The model run failed.";
     lines.push(label + (exit ? " (exit " + exit + ")" : "") + " — " + reason);
   }
   if (d.helpersAllFailed) lines.push("Every helper failed (" + d.helpers.failed + " of " + d.helpers.started + "). Their work was not done and will be checked again.");

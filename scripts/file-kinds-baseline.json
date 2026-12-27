@@ -112,7 +112,7 @@
   "apps/mobile/features/console/files/livePreview/wikiTarget.ts": 1,
   "apps/mobile/features/console/files/menuMake.ts": 1,
   "apps/mobile/features/console/files/noteChoices.ts": 3,
-  "apps/mobile/features/console/files/noteLinks.ts": 1,
+  "apps/mobile/features/console/files/noteLinkSpans.ts": 1,
   "apps/mobile/features/console/files/paths.ts": 2,
   "apps/mobile/features/console/files/shareDialog/copy.ts": 1,
   "apps/mobile/features/console/files/useWriteNote.ts": 1,

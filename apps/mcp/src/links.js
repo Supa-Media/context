@@ -93,10 +93,10 @@
  */
 export function codeRanges(text) {
   const ranges = [];
-  let offset = 0;
   let fence = null; // { char, length, start }
 
-  for (const line of text.split("\n")) {
+  // Only lines that hold a fence's characters are looked at: a note of 4 MB has a hundred thousand others.
+  for (const [offset, line] of linesWithFence(text)) {
     const opener = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
     if (fence === null) {
       if (opener) {
@@ -110,7 +110,6 @@ export function codeRanges(text) {
       ranges.push([fence.start, offset + line.length]);
       fence = null;
     }
-    offset += line.length + 1;
   }
   // An unterminated fence runs to the end of the document, which is what every
   // Markdown renderer does with one and what makes a half-written note safe.
@@ -156,15 +155,28 @@ export function codeRanges(text) {
   return ranges.sort((a, b) => a[0] - b[0]);
 }
 
+/** Every line holding three backticks or tildes in a row, with where it starts. */
+function* linesWithFence(text) {
+  let ticks = text.indexOf("```");
+  let tildes = text.indexOf("~~~");
+  while (ticks !== -1 || tildes !== -1) {
+    const next = ticks === -1 ? tildes : tildes === -1 ? ticks : Math.min(ticks, tildes);
+    const start = text.lastIndexOf("\n", next) + 1;
+    const newline = text.indexOf("\n", next);
+    const end = newline === -1 ? text.length : newline;
+    yield [start, text.slice(start, end)];
+    if (ticks !== -1 && ticks < end) ticks = text.indexOf("```", end);
+    if (tildes !== -1 && tildes < end) tildes = text.indexOf("~~~", end);
+  }
+}
+
 /** The maximal runs of backticks in `text`, in order. */
 function backtickRuns(text) {
   const runs = [];
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] !== "`") continue;
+  for (let i = text.indexOf("`"); i !== -1; i = text.indexOf("`", i)) {
     const start = i;
     while (i < text.length && text[i] === "`") i += 1;
     runs.push({ start, length: i - start });
-    i -= 1;
   }
   return runs;
 }
@@ -602,13 +614,19 @@ function encodeTarget(file) {
  * readable by the wrong people. Callers that rewrite notes they do not own
  * the audience of must pass it.
  *
+ * `names` is every note's name after the move, for a link to a note now at
+ * the top level (`topLevelPath`).
+ *
  * Returns `null` when nothing changed, so a caller can skip the write rather
  * than stamp a new etag and a `.history/` entry on an unchanged file — and
  * otherwise the new text with the number of targets it moved, because the count
  * is what a move reports back and deriving it by diffing afterwards would be a
  * second, disagreeing implementation of "what changed".
+ *
+ * @param {string} text
+ * @param {{ fromPath: string, toPath: string, renames: ReadonlyMap<string, string>, byName?: ReadonlyMap<string, string[]>, names?: ReadonlyMap<string, string[]>, forwardTarget?: any, allowTarget?: any }} options
  */
-export function rewriteLinks(text, { fromPath, toPath, renames, byName, forwardTarget = undefined, allowTarget = undefined }) {
+export function rewriteLinks(text, { fromPath, toPath, renames, byName, names = undefined, forwardTarget = undefined, allowTarget = undefined }) {
   const links = parseLinks(text);
   if (links.length === 0) return null;
 
@@ -630,7 +648,8 @@ export function rewriteLinks(text, { fromPath, toPath, renames, byName, forwardT
     // put needs nothing, and re-expressing `[[Eve]]` would respell it `[[eve]]`.
     if (destination === resolved && link.kind === "wiki" && styleOf(splitAnchor(link.target.trim()).file) === "bare") continue;
 
-    const replacement = expressLink(link, toPath, destination);
+    let replacement = expressLink(link, toPath, destination);
+    if (names !== undefined) replacement = topLevelPath(link, replacement, toPath, destination, names) ?? replacement;
     if (replacement === link.target) continue;
 
     out += text.slice(cursor, link.start) + replacement;
@@ -639,6 +658,25 @@ export function rewriteLinks(text, { fromPath, toPath, renames, byName, forwardT
   }
 
   return changed === 0 ? null : { text: out + text.slice(cursor), changed };
+}
+
+/** Whether `target`, written into the note at `fromPath`, is read back as a link to `path` and could mean no other note. */
+function readsBackAs(kind, target, fromPath, path, names) {
+  const again = parseLinks(kind === "wiki" ? `[[${target}]]` : `[x](${target})`)[0];
+  return again !== undefined && again.target === target && resolveLink(again, fromPath, names, { strict: true }) === path;
+}
+
+/**
+ * How a link written `folder/note` names its note once that is at the top level and the bare name could mean another
+ * note. A wikilink says `/note`. An inline link says it from the note it is in, because a website reads `/note.md` as
+ * the address of a page. `null` for any other link, and where the bare name can only mean this note.
+ */
+function topLevelPath(link, bare, fromPath, path, names) {
+  const target = link.target.trim();
+  if (path.includes("/") || target.startsWith("/") || styleOf(splitAnchor(target).file) !== "rooted") return null;
+  if (readsBackAs(link.kind, bare, fromPath, path, names)) return null;
+  const written = expressLink({ ...link, target: `${link.kind === "wiki" ? "/" : "./"}note${splitAnchor(target).anchor}` }, fromPath, path);
+  return readsBackAs(link.kind, written, fromPath, path, names) ? written : null;
 }
 
 /**

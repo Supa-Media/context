@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { Platform } from "react-native";
 import type { FileBrowser } from "../features/console/files/browser";
 import type { FileEntry } from "../features/console/files/types";
 import type { LinkedNote } from "../features/console/files/useLinkedNote";
@@ -20,7 +21,6 @@ import type { LinkedNote } from "../features/console/files/useLinkedNote";
 
 const actions: Record<string, (args: never) => Promise<unknown>> = {};
 const bound: Record<string, (args: never) => Promise<unknown>> = {};
-let mockFlags: string[] = [];
 jest.mock("convex/react", () => {
   const { getFunctionName } = require("convex/server") as typeof import("convex/server");
   const record = (ref: never) => {
@@ -28,13 +28,12 @@ jest.mock("convex/react", () => {
     bound[name] ??= (args: never) => actions[name]!(args);
     return bound[name];
   };
-  const client = { query: async () => null, watchQuery: () => ({ localQueryResult: () => mockFlags, onUpdate: () => () => {} }) };
+  const client = { query: async () => null, watchQuery: () => ({ localQueryResult: () => [], onUpdate: () => () => {} }) };
   return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => client };
 });
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useLinkedNote } from "../features/console/files/useLinkedNote";
-import { NOTE_UX_FLAG } from "../features/console/files/noteUx";
 
 const HERE = "study/monday.md";
 const at = (fn: string) => `functions/files:${fn}`;
@@ -62,7 +61,6 @@ function rows(folder: string): FileEntry[] {
 }
 
 beforeEach(() => {
-  mockFlags = [NOTE_UX_FLAG];
   bucket = new Map([[HERE, "see [[Romans 8]]\n"], ["index.md", "# index\n"]]);
   listed = null;
   writes = [];
@@ -191,13 +189,18 @@ test("somebody who has moved on is left where they are, and nothing is made", as
   expect(browser.editor.path).toBe("index.md");
 });
 
-test("who can't add notes, and everyone while the flag is off, has nothing to press", async () => {
+test("who can't add notes, and everyone in the iPhone app, has nothing to press", async () => {
   await open(false);
   expect(linked.press).toBeUndefined();
   unmount?.();
-  mockFlags = [];
-  await open();
-  expect(linked.press).toBeUndefined();
+  const os = Platform.OS;
+  (Platform as { OS: string }).OS = "ios";
+  try {
+    await open();
+    expect(linked.press).toBeUndefined();
+  } finally {
+    (Platform as { OS: string }).OS = os;
+  }
 });
 
 /** The page an address nothing is at draws; its Create is `linked.create`. */

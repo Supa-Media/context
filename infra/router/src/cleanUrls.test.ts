@@ -483,6 +483,26 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       expect(res.status).toBe(404);
     });
 
+    // `/@ada/intake` lands on `/ada/intake`, which is no page of ada's site. The
+    // 404 that answered hid every short link from 2026-12-19 to 2026-12-26.
+    it("opens a short link: the redirect's target is served the app, not a 404", async () => {
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (reqUrl === "https://convex.example/site/preview") {
+          return Response.json({ title: null, description: null, siteName: null, cardVersion: null });
+        }
+        return new Response("<html>app</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+      });
+      const moved = await worker.fetch(new Request(`${ORIGIN}/@ada/intake`), cleanEnv, ctx);
+      expect(moved.status).toBe(301);
+      const res = await worker.fetch(new Request(moved.headers.get("Location")!), cleanEnv, ctx);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("<html>app</html>");
+      // Two segments are never a short link, so a missing page is still a 404.
+      const page = await worker.fetch(new Request(`${ORIGIN}/ada/guides/intake`), cleanEnv, ctx);
+      expect(page.status).toBe(404);
+    });
+
     it("returns 301 redirect for /console/%40supa?note=organization when CLEAN_URLS=on", async () => {
       const env: Env = {
         EXPO_ORIGIN: "https://context.expo.app",

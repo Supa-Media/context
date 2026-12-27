@@ -1,7 +1,7 @@
 /**
  * A bot's own run in its own private folder, in its person's personal workspace (Seyi, 2026-12-25,
- * `docs/decisions/privacy-and-sharing/bots-own-folder.md`): it reads there and changes nothing,
- * and nothing else private opens. Each refusal here is a way in or out that must stay shut. Fake values throughout.
+ * `docs/decisions/privacy-and-sharing/bots-own-folder.md`): it reads and writes there, everything stays private, and
+ * nothing else private opens. Each refusal here is a way in or out that must stay shut. Fake values throughout.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -30,7 +30,6 @@ const payload = (over = {}) => ({
   scopes: ["context:read", "context:write"],
   workspaces: [HOME, TEAM],
   defaultWorkspaceId: "ws_nora",
-  flags: ["bots.own-folder"],
   ...over,
 });
 const session = (over, slug = null) => sessionFromPayload(payload(over), slug, "cat_fake", { ownFolder: true });
@@ -43,7 +42,6 @@ test("a bot's own run, and its helper's, hold their own folder in their person's
 });
 
 test("nobody else holds one", () => {
-  assert.deepEqual(names({ flags: [] }), [], "the switch is off");
   for (const clientId of ["context_texts", "client_someones_app", "context_bot_runner_", "xcontext_bot_runner_ledger"]) assert.deepEqual(names({ clientId }), [], clientId);
   assert.deepEqual(names({ workspaces: [{ ...HOME, kind: "shared" }] }), [], "a shared workspace");
   assert.deepEqual(names({ workspaces: [{ ...HOME, role: "editor" }] }), [], "somebody else's personal workspace");
@@ -115,39 +113,40 @@ async function world({ held = HELD } = {}) {
 }
 const etagIn = (text) => /etag: (\S+)/.exec(text)[1];
 
-test("it reads its own private notes and changes none of them", async () => {
-  const { call, tiers, text, store } = await world();
-  const path = `${OWN}/MEMORY.md`;
-  const read = await call("read_note", { path });
+test("it reads and writes its own notes, and they stay private", async () => {
+  const { call, tiers, text } = await world();
+  const read = await call("read_note", { path: `${OWN}/MEMORY.md` });
   assert.match(read.text, /secret words/);
   assert.match(read.text, /visibility: private/);
-  assert.equal((await call("write_note", { path, content: "x\n", expected_etag: etagIn(read.text) })).error, true);
-  assert.equal((await call("write_note", { path: `${OWN}/sessions/one.md`, content: "a run\n" })).error, true);
-  // And by the store itself, whichever tool asks.
-  await assert.rejects(() => store.put(path, "x"), { code: "READ_ONLY_ROW" });
-  await assert.rejects(() => store.delete(path), { code: "READ_ONLY_ROW" });
-  assert.equal(store.readOnlyAt(path), true);
-  assert.equal(store.readOnlyAt("open/x.md"), false);
-  assert.match(await text(path), /secret words/);
+  const saved = await call("write_note", { path: `${OWN}/MEMORY.md`, content: "learned more\n", expected_etag: etagIn(read.text) });
+  assert.equal(saved.error, false, saved.text);
+  assert.match(saved.text, /visibility: private/);
+  assert.match(await text(`${OWN}/MEMORY.md`), /learned more/);
+  // The tier it was told the note has, passed back, asks for nothing new.
+  const again = await call("write_note", { path: `${OWN}/MEMORY.md`, content: "and more\n", expected_etag: etagIn(saved.text.replace("(etag ", "etag: ").replace(")", " ")), visibility: "private" });
+  assert.equal(again.error, false, again.text);
+  assert.match(await text(`${OWN}/MEMORY.md`), /and more/);
+  const made = await call("write_note", { path: `${OWN}/sessions/one.md`, content: "a run\n" });
+  assert.equal(made.error, false, made.text);
+  assert.match(made.text, /visibility: private/);
   assert.deepEqual(tiers, [], "no tier was asked for");
 });
 
-test("it sends mail and comments on a note in it no more than it saves one, where the same calls land on a team note", async () => {
-  const { base, call, text } = await world();
+test("it sends mail and comments on a note in it as on a team note, and removes nothing", async () => {
+  const { base, store, call, text } = await world();
   const lines = "# Mail\n\nA line.\n";
   for (const path of [`${OWN}/mail/claude.md`, "open/claude.md"]) {
     await base.put(path, lines);
     const asks = [{ mail: { text: "hello there", to: "everyone", used: 1 } }, { comment: { action: "add", quote: "A line.", text: "a thought" } }];
     for (const ask of asks) {
       const said = await call("write_note", { path, ...ask });
-      if (path.startsWith("open/")) assert.equal(said.error, false, `${JSON.stringify(ask)}: ${said.text}`);
-      else {
-        assert.equal(said.error, true, JSON.stringify(ask));
-        assert.match(said.text, /^permission denied/, JSON.stringify(ask));
-        assert.equal(await text(path), lines);
-      }
+      assert.equal(said.error, false, `${path} ${JSON.stringify(ask)}: ${said.text}`);
     }
+    assert.match(await text(path), /hello there/, path);
   }
+  const own = `${OWN}/mail/claude.md`;
+  await assert.rejects(() => store.delete(own), { code: "READ_ONLY_ROW" });
+  assert.match(await text(own), /hello there/);
 });
 
 test("nothing else private is read or written", async () => {

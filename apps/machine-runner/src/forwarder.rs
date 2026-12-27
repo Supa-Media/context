@@ -534,6 +534,9 @@ async fn pass_on(req: Request<Incoming>, host: &str, shared: &Shared) -> Respons
     }
     match answer.headers().get("x-context-out").map(|v| v.as_bytes()) {
         Some(b"used") => {}
+        // Context says "busy" only before the website had anything, so the program may send that one again by itself. A
+        // run would otherwise end over a few seconds in which its workspace didn't answer.
+        Some(b"refused") if answer.status() == StatusCode::SERVICE_UNAVAILABLE => {}
         Some(b"refused") => dont_retry(answer.headers_mut()),
         // Not Context's own answer: something on the way said it.
         _ => return refused(StatusCode::BAD_GATEWAY, "unreachable"),

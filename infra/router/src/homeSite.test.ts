@@ -139,6 +139,8 @@ describe("the homepage's HTML", () => {
       "SoftwareApplication",
       "FAQPage",
     ]);
+    // Do not add a description that is absent from the visible homepage.
+    expect(data["@graph"][2]).not.toHaveProperty("description");
     expect(data["@graph"][2]!.offers).toMatchObject({ "@type": "Offer", price: "0" });
     // It cannot close its own element.
     expect(HOME_STRUCTURED_DATA).not.toContain("<");

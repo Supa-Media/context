@@ -1,9 +1,13 @@
+import { Platform } from "react-native";
 import { telemetryRoute } from "../privacy";
+import { launchMs } from "../vitals";
+import { busyParts, onBusyChange, STARTING } from "./busy";
 import { noteTiming, now, type TimingEnd } from "./queue";
 
 /**
- * Times what a person looks at while it loads, in a browser or the desktop app, by reading the page rather than by
- * asking each screen to say so: a screen that waits already marks itself busy for a screen reader.
+ * Times what a person looks at while it loads. In a browser or the desktop app it reads the page rather than asking
+ * each screen to say so: a screen that waits already marks itself busy for a screen reader. The iPhone and Android apps
+ * have no page to read, so there the shared loading states say so themselves (`busy.ts`).
  *
  * - `open`: from the press (or the address changing) to the last part arriving, known once nothing is busy and nothing
  *   was added for `STILL_MS`, or once the person starts using it. Its `gap` is from the first part arriving to the
@@ -12,7 +16,14 @@ import { noteTiming, now, type TimingEnd } from "./queue";
  *   a page has opened, from the press to it going away.
  *
  * It looks every `LOOK_MS`, and only while something is loading or just after a press, so a page at rest costs
- * nothing. The phone apps have no page to read: there, only their calls are timed.
+ * nothing.
+ *
+ * A phone's first page draws nothing until sign-in is back: `/` and `/console` only send people on, and they and the
+ * gates say they are waiting (`STARTING`). An address that changes during a launch with nothing pressed is a redirect,
+ * so the launch goes on, under the new page's name, to the page it ends on.
+ *
+ * In the phone apps a page's last part is the last loading state going, or its first drawing where it has none. A
+ * screen that waits without one of the shared loading states reads there as drawn at once.
  */
 export const LOOK_MS = 100;
 export const STILL_MS = 1_500;
@@ -27,7 +38,7 @@ const BUSY = '[aria-busy="true"],[role="progressbar"],[aria-label="Loading"],[da
 /** The loading states told apart. Any other is `other`, because a test id can hold a value. */
 const WAITS = new Set([
   "admin-loading", "agent-mail-composer", "agent-mail-finding", "agent-mail-more", "areas-waiting", "folder-waiting",
-  "note-didnt-open-trying", "note-loading", "org-loading", "projects-waiting", "tex-job-loading", "whats-new-loading",
+  "app-starting", "note-didnt-open-trying", "note-loading", "org-loading", "phone-inbox-loading", "phone-notes-loading", "projects-waiting", "tex-job-loading", "whats-new-loading",
 ]);
 /** And by what they say, for those with no id of their own. */
 const SAID: Readonly<Record<string, string>> = {
@@ -54,11 +65,18 @@ export function pageName(pathname: string): string {
   return telemetryRoute(pathname).toLowerCase().replace(/(?:\/:value)+/g, "/:value").slice(0, 96);
 }
 
-function waitName(element: Element): string {
-  const id = element.getAttribute("data-testid");
+function waitName(id: string | null, said: string | null): string {
   if (id !== null && WAITS.has(id)) return id;
-  const said = element.getAttribute("aria-label");
   return said !== null && Object.hasOwn(SAID, said) ? SAID[said]! : "other";
+}
+
+const native = (): boolean => Platform.OS !== "web";
+const hasPage = (): boolean => typeof document !== "undefined" && typeof MutationObserver !== "undefined";
+
+/** The names of what is loading now. */
+function busyNow(): Set<string> {
+  if (native()) return new Set(busyParts().map(({ id, said }) => waitName(id, said)));
+  return new Set([...document.querySelectorAll(BUSY)].map((element) => waitName(element.getAttribute("data-testid"), element.getAttribute("aria-label"))));
 }
 
 interface Open {
@@ -74,6 +92,7 @@ interface Open {
 }
 
 let open: Open | null = null;
+let launched = false;
 let waits = new Map<string, number>();
 let pressedAt = -Infinity;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -85,7 +104,21 @@ function arrived(records: readonly MutationRecord[]): boolean {
 }
 
 function changed(records: readonly MutationRecord[]): void {
-  if (open === null || !arrived(records)) return;
+  if (arrived(records)) partChanged();
+}
+
+/** Whether a phone has started but not yet drawn a page. */
+function starting(): boolean {
+  return native() && open !== null && open.kind === "launch" && open.first === null && (open.name === "/" || busyParts().some(({ id }) => id === STARTING));
+}
+
+/** Whether a new address is the launch being sent on, rather than somebody going there. */
+function sentOn(): boolean {
+  return native() && open !== null && open.kind === "launch" && pressedAt < open.at;
+}
+
+function partChanged(): void {
+  if (open === null || starting()) return;
   const at = now();
   open.first ??= at;
   open.last = at;
@@ -95,18 +128,19 @@ function finish(end: TimingEnd): void {
   if (open === null) return;
   const { kind, name, at, first, lastBusy } = open;
   const until = end !== "ok" ? now() : now() - at > LONGEST_MS ? (lastBusy ?? first) : open.last;
-  // A page nothing ever arrived on (a redirect, a blank first page) has no load to time.
-  if (first !== null && until !== null) noteTiming({ kind, name, end, gap: Math.max(0, until - first) }, at, until);
+  // A page nothing ever arrived on (a redirect, a blank first page) has no load to time, but a launch given up on does.
+  const began = first ?? (kind === "launch" && end === "stopped" ? until : null);
+  if (began !== null && until !== null) noteTiming({ kind, name, end, gap: Math.max(0, until - began) }, at, until);
   open = null;
   changes?.disconnect();
 }
 
 function look(): void {
   const at = now();
-  const busy = new Set([...document.querySelectorAll(BUSY)].map(waitName));
+  const busy = busyNow();
   if (open !== null) {
     open.busy = busy.size > 0;
-    if (open.busy) {
+    if (open.busy && !starting()) {
       open.first ??= at;
       open.last = open.lastBusy = at;
     }
@@ -135,33 +169,68 @@ function keepLooking(): void {
 
 /** The address changed, or the app opened: a new page begins, and one still loading was left. */
 export function pageOpened(pathname: string): void {
-  if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+  if (!native() && !hasPage()) return;
   const at = now();
-  const launch = changes === null;
+  if (open !== null && sentOn()) {
+    // What the page before it drew was on the way, so the page it ends on is timed from its own first part.
+    Object.assign(open, { name: pageName(pathname), first: null, last: null, lastBusy: null });
+    partChanged();
+    return;
+  }
+  const launch = !launched;
+  launched = true;
   finish(open?.busy ? "left" : "ok");
   for (const [name, since] of waits) noteTiming({ kind: "wait", name, end: "left" }, since, at);
   waits = new Map();
   // A page opened from another has just drawn its frame; the first page has drawn nothing yet.
   const drawn = launch ? null : at;
-  open = { kind: launch ? "launch" : "open", name: pageName(pathname), at: launch ? 0 : at - pressedAt <= PAGE_PRESS_MS ? pressedAt : at, first: drawn, last: drawn, lastBusy: null, busy: false };
-  changes ??= new MutationObserver(changed);
-  changes.observe(document.body, { childList: true, subtree: true });
+  const began = native() ? Math.max(0, at - launchMs()) : 0;
+  open = { kind: launch ? "launch" : "open", name: pageName(pathname), at: launch ? began : at - pressedAt <= PAGE_PRESS_MS ? pressedAt : at, first: drawn, last: drawn, lastBusy: null, busy: false };
+  if (native()) {
+    onBusyChange(partChanged);
+    if (launch) partChanged();
+  } else {
+    changes ??= new MutationObserver(changed);
+    changes.observe(document.body, { childList: true, subtree: true });
+  }
   keepLooking();
 }
 
 /** Somebody is using the page: what it adds from here on is their doing, so a page that is not busy has loaded. */
 function used(): void {
-  if (open !== null && !open.busy) finish("ok");
+  if (open !== null && !open.busy && !starting()) finish("ok");
 }
 
-/** Listens for presses, so a wait is counted from the press that began it. */
+function pressed(): void {
+  // Nothing is drawn yet, so a press can't have asked for anything.
+  if (starting()) return;
+  used();
+  pressedAt = now();
+  keepLooking();
+}
+
+/** How far a finger may move and still have pressed rather than scrolled. */
+const STILL_FINGER = 10;
+let finger: { x: number; y: number } | null = null;
+interface Touch {
+  nativeEvent: { pageX: number; pageY: number };
+}
+
+/** The phone apps' presses, heard on the way down to whatever takes them. For the view round the whole app. */
+export const TOUCHES = {
+  onTouchStartCapture: ({ nativeEvent }: Touch): void => {
+    finger = { x: nativeEvent.pageX, y: nativeEvent.pageY };
+  },
+  onTouchEndCapture: ({ nativeEvent }: Touch): void => {
+    const still = finger !== null && Math.hypot(nativeEvent.pageX - finger.x, nativeEvent.pageY - finger.y) <= STILL_FINGER;
+    finger = null;
+    if (still) pressed();
+  },
+};
+
+/** Listens for presses in a browser, so a wait is counted from the press that began it. */
 export function watchPresses(): () => void {
-  if (typeof document === "undefined") return () => {};
-  const pressed = () => {
-    used();
-    pressedAt = now();
-    keepLooking();
-  };
+  if (native() || typeof document === "undefined") return () => {};
   const entered = (event: KeyboardEvent) => {
     if (event.key === "Enter") pressed();
     else used();
@@ -181,6 +250,8 @@ export function resetScreensForTests(): void {
   timer = null;
   changes = null;
   open = null;
+  launched = false;
+  finger = null;
   waits = new Map();
   pressedAt = -Infinity;
 }

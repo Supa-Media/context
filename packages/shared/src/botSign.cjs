@@ -15,7 +15,7 @@
  */
 
 const { botRuntime, isPaused, presenceOf } = require("./botPresence.cjs");
-const { fallbacksOf, modelOf, runSettings, runsOnCloudflare } = require("./botRunner.cjs");
+const { fallbacksOf, modelOf, runSettings, runsOnCloudflare, runsOnComputer } = require("./botRunner.cjs");
 
 /** Amber for the first, red for the others. */
 const SIGN_WORDS = Object.freeze(["paused", "stopped", "offline"]);
@@ -54,7 +54,8 @@ function checksIn(props) {
  */
 function botSign({ props, health = null, checkedAt = null, mine = false, now }) {
   const managed = runsOnCloudflare(props);
-  const said = managed ? health : null;
+  // Of a bot on a computer only its run is known; whether it is offline is its check-ins', as for any bot run elsewhere.
+  const said = managed ? health : runsOnComputer(props) ? { running: health?.running } : null;
   const live = (part) => (part && part.until > now ? part : null);
   const run = live(said?.running);
   const wrong = () => {

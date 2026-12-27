@@ -17,7 +17,7 @@ import type { PropertyChanges } from "../useFolderPage";
 import { BotAnswersRows } from "./BotAnswersRows";
 import { BotRunRows, type BotRunRowsProps } from "./BotRunRows";
 import { BotWorkList } from "./BotWorkList";
-import { answeringNow, answersOf, waitsNow, type OwnComputer } from "./botAnswers";
+import { answeringNow, answersOf, onComputer, waitsNow, type OwnComputer } from "./botAnswers";
 import type { Bot } from "./bots";
 import type { BotRunIO } from "./useBotRunIO";
 import { useBotWork } from "./useBotWork";
@@ -46,7 +46,8 @@ export function texBotStatus(tex: TexBot, paused: boolean): { tone: StatusTone; 
 /**
  * The place's own view with what only a bot on the runner has taken out (its run, spend and wake, its webhook's health),
  * and this bot's work and settings put in. `rows` are the runner's, for its environment: the plan's sign-in for Context
- * cloud is kept there, so that row shows wherever the cloud may answer for it.
+ * cloud is kept there, so that row shows wherever the cloud may answer for it. On a computer kept for its person's bots it
+ * starts only with their yes to its logins there, so that row is here too (docs/decisions/app-and-console/computer-logins.md).
  */
 export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }: { editable: boolean; write: (changes: PropertyChanges) => Promise<string | null>; rows: Omit<BotRunRowsProps, "only"> | null }): BotView {
   const { trouble: _trouble, onWake: _wake, run: _run, hint: _hint, ...rest } = view;
@@ -64,6 +65,7 @@ export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }
           <BotAnswersRows key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} />
           {/* The gateway keeps a run order only for a card on Cloudflare, so any other has no backups to warn about. */}
           {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} {...(rows.run.runsOn === "cloudflare" ? {} : { runOrder: false })} only={["environment"]} /> : null}
+          {rows !== null && onComputer(answers) ? <BotRunRows {...rows} only={cloudMayAnswer ? ["logins"] : ["environment", "logins"]} /> : null}
         </View>
       </Section>
     ),

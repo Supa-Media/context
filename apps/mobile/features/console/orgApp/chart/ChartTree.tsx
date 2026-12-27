@@ -1,26 +1,34 @@
 import { Fragment, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FocusRing } from "../../../design/components/FocusRing";
 import { Icon } from "../../../design/components/Icon";
 import { PickedName } from "../../../design/components/PickedName";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { layout, leading, radii, space, touchType } from "../../../design/tokens";
+import { layout, leading, pointerType, radii, space, touchType } from "../../../design/tokens";
 import { HolderFace } from "../HolderFace";
-import { areasRunBy, inOrder, type OrgArea, type OrgSeat } from "../model";
+import { areaName, areasRunBy, inOrder, seatsHeldBy, type OrgArea, type OrgSeat } from "../model";
 import { holderWords, useOrg } from "../orgUi";
 import { ChartKey } from "./ChartKey";
 import { AreaButton, MetricLine, ringed, waitSaid, WaitLine } from "./cardParts";
+import { areaRows, projectRows } from "./cardRows";
 import { forestOf, type Branch } from "./forest";
+import { MoreLine, ProjectLine, projectsSaid, ProjectsLine } from "./projectParts";
+import { INSET } from "./sizes";
+import { StillCard, useStill } from "./still";
+import { textWidth } from "./textWidth";
 
 /** A level further in, and how many of those a narrow screen has room for. */
 const IN = space.x5;
 const DEEPEST = 5;
+/** What a thumb-high strip's sides take over a small one's. */
+const PADS = space.x3;
 const NONE: ReadonlySet<string> = new Set();
 
 /** The chart on a phone: the same positions, each under the one it reports to, read by scrolling down. */
 export function ChartTree() {
   const ui = useOrg();
+  const still = useStill(ui);
   const styles = useThemedStyles(makeStyles);
   const { model, team, everyone, folded, show } = ui;
   // Everybody is listed here: there is no width to save by folding anyone together.
@@ -46,30 +54,39 @@ export function ChartTree() {
       </Fragment>
     );
   return (
-    <ScrollView ref={scroller} style={styles.page} contentContainerStyle={styles.list} testID="org-tree">
-      {show.areas ? <View style={styles.key}><ChartKey touch /></View> : null}
-      {forest.map((branch) => draw(branch, 0))}
-      {loose.length === 0 ? null : (
-        <View testID="org-loose">
-          <Text style={[styles.title, styles.loose]}>Areas nobody runs</Text>
-          <Areas areas={loose} left={space.x2} />
-        </View>
-      )}
-    </ScrollView>
+    <StillCard still={still} open={ui.open} naming={null}>
+      <ScrollView ref={scroller} style={styles.page} contentContainerStyle={styles.list} testID="org-tree">
+        {show.areas ? <View style={styles.key}><ChartKey touch /></View> : null}
+        {forest.map((branch) => draw(branch, 0))}
+        {loose.length === 0 ? null : (
+          <View testID="org-loose">
+            <Text style={[styles.title, styles.loose]}>Areas nobody runs</Text>
+            <Areas areas={loose} left={space.x2} />
+          </View>
+        )}
+      </ScrollView>
+    </StillCard>
   );
 }
 
 function Areas({ areas, left }: { areas: readonly OrgArea[]; left: number }) {
-  const { show } = useOrg();
+  const { model, pills: look, reading, show, workspace } = useOrg();
   const styles = useThemedStyles(makeStyles);
+  // Lines settled as the chart's are, so a number that comes later moves nothing: the same strips, at a thumb's size.
+  const { width } = useWindowDimensions();
+  const room = ((width - left - space.x2 * 3) * pointerType.ui) / touchType.ui - PADS;
+  const rows = areaRows(areas, room + INSET * 2 + 2, { show, look, nameOf: (area) => areaName(model, area, workspace.name), reading, textWidth });
   return (
     <View style={[styles.mine, { paddingLeft: left }]}>
-      {areas.map((area) => (
-        <Fragment key={area.id}>
-          <AreaButton area={area} touch />
-          {show.every ? area.metrics.slice(1).map((metric) => <MetricLine key={metric.id} metric={metric} touch />) : null}
-        </Fragment>
-      ))}
+      {rows.map((row, i) =>
+        row.kind === "areas" ? (
+          <View key={`areas-${i}`} style={styles.line}>
+            {row.pills.map(({ area, short }) => <AreaButton key={area.id} area={area} short={short} touch />)}
+          </View>
+        ) : row.kind === "metric" ? (
+          <MetricLine key={row.metric.id} metric={row.metric} touch />
+        ) : null,
+      )}
     </View>
   );
 }
@@ -80,17 +97,19 @@ function TreeRow({ seat, team, folded, depth, root }: { seat: OrgSeat; team: num
   const [focused, setFocused] = useState(false);
   const holder = holderWords(seat.holder);
   const areas = ui.show.areas ? areasRunBy(ui.model, seat.id) : [];
-  const waits = ui.show.waiting && seat.holder !== null && ui.load.has(seat.holder.id);
+  const waits = ui.show.waiting && seat.holder !== null;
+  const projects = seat.holder === null ? [] : projectRows(seat.holder, seatsHeldBy(ui.model, seat.holder.id)[0]?.id === seat.id, ui.show, ui.projects);
   const picked = ui.open?.kind === "seat" && ui.open.id === seat.id;
+  const openIt = () => ui.openPanel({ kind: "seat", id: seat.id });
   const words = space.x2 + depth * IN + layout.accountAvatar + space.x3;
   return (
     <>
       <View style={[styles.row, { paddingLeft: space.x2 + depth * IN }]}>
         <Pressable
           role="button"
-          aria-label={`${seat.title}, ${holder}${waits ? `, ${waitSaid(ui, seat.id, seat.holder!)}` : ""}`}
+          aria-label={`${seat.title}, ${holder}${waits ? `, ${waitSaid(ui, seat.id, seat.holder!)}` : ""}${ui.show.projects && seat.holder !== null ? `, ${projectsSaid(ui, seat.id, seat.holder)}` : ""}`}
           aria-current={picked}
-          onPress={() => ui.openPanel({ kind: "seat", id: seat.id })}
+          onPress={openIt}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           style={({ pressed }) => [ringed, styles.open, pressed && styles.pressed]}
@@ -112,6 +131,13 @@ function TreeRow({ seat, team, folded, depth, root }: { seat: OrgSeat; team: num
         ) : null}
       </View>
       {waits ? <View style={{ paddingLeft: words - space.x1 }}><WaitLine seat={seat.id} holder={seat.holder!} touch /></View> : null}
+      {projects.length === 0 ? null : (
+        <View style={{ paddingLeft: words - space.x1 }}>
+          {projects.map((row) =>
+            row.kind === "projects" ? <ProjectsLine key="projects" seat={seat.id} holder={row.holder} onPress={openIt} touch /> : row.kind === "project" ? <ProjectLine key={row.project.path} project={row.project} onPress={openIt} touch /> : row.kind === "more" ? <MoreLine key="more" count={row.count} onPress={openIt} touch /> : null,
+          )}
+        </View>
+      )}
       {areas.length > 0 ? <Areas areas={areas} left={words} /> : null}
     </>
   );
@@ -130,6 +156,7 @@ const makeStyles = (colors: Colors) =>
     picked: { color: colors.pickInk },
     holder: { fontSize: layout.phoneRowSub, lineHeight: leading(layout.phoneRowSub, 1.4), color: colors.muted },
     fold: { width: layout.minTouchTarget, height: layout.minTouchTarget, alignItems: "center", justifyContent: "center" },
-    mine: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingRight: space.x2, paddingBottom: space.x2 },
+    mine: { gap: space.x2, paddingRight: space.x2, paddingBottom: space.x2 },
+    line: { flexDirection: "row", gap: space.x2 },
     loose: { paddingHorizontal: space.x2, paddingTop: space.x6, paddingBottom: space.x3, color: colors.muted },
   });

@@ -17,19 +17,21 @@
 
 import { CLAUDE_CODE_ADD, MCP_ENDPOINT } from "./agentFront";
 import { markdownToHtml } from "./agentDocs";
-import { GUIDE_PATHS, guideFor, type GuidePage } from "./guides";
+import { GUIDE_PAGES, GUIDE_PATHS, guideFor, type GuidePage } from "./guides";
 import { escapeHtml } from "./preview/meta";
 import { faqJsonLd, FREE_ACCOUNT_SENTENCE, type FaqEntry } from "./faq";
 
 export const ORIGIN = "https://context.lc";
 
-export type PublicPageName = "sitemap" | "shared-ai-memory" | "mcp" | "mcp-md" | { guide: GuidePage; markdown: boolean };
+export type PublicPageName = "sitemap" | "shared-ai-memory" | "mcp" | "mcp-md" | "guides" | { guide: GuidePage; markdown: boolean };
 
 export const SITEMAP_PATH = "/sitemap.xml";
 export const SHARED_MEMORY_PATH = "/shared-ai-memory";
 /** Where a person or an agent learns the endpoint. Bare `/connect` moves here (`route.ts`). */
 export const MCP_PAGE_PATH = "/mcp";
 export const MCP_MARKDOWN_PATH = "/mcp.md";
+/** The list of search guides. */
+export const GUIDES_PATH = "/guides";
 
 /**
  * Every address in the sitemap: indexable, self-canonical, and served by
@@ -49,6 +51,7 @@ export const SITEMAP_PATHS: readonly string[] = [
   SHARED_MEMORY_PATH,
   MCP_PAGE_PATH,
   MCP_MARKDOWN_PATH,
+  GUIDES_PATH,
   ...GUIDE_PATHS,
 ];
 
@@ -59,6 +62,7 @@ export function publicPageFor(pathname: string): PublicPageName | null {
   const guide = guideFor(pathname);
   if (guide !== null) return guide;
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (path === GUIDES_PATH) return "guides";
   return path === SHARED_MEMORY_PATH ? "shared-ai-memory" : path === MCP_PAGE_PATH ? "mcp" : null;
 }
 
@@ -164,8 +168,6 @@ const SHARED_MEMORY_JSON_LD = {
       "@type": "WebPage",
       "@id": `${SHARED_MEMORY_URL}#webpage`,
       url: SHARED_MEMORY_URL,
-      name: SHARED_MEMORY_TITLE,
-      description: SHARED_MEMORY_DESCRIPTION,
       isPartOf: { "@id": `${ORIGIN}/#website` },
     },
     faqJsonLd(SHARED_MEMORY_FAQ, `${SHARED_MEMORY_URL}#faq`),
@@ -225,8 +227,6 @@ const MCP_PAGE_JSON_LD = {
       "@type": "WebPage",
       "@id": `${MCP_PAGE_URL}#webpage`,
       url: MCP_PAGE_URL,
-      name: MCP_PAGE_TITLE,
-      description: MCP_PAGE_DESCRIPTION,
       isPartOf: { "@id": `${ORIGIN}/#website` },
     },
   ],
@@ -307,7 +307,40 @@ export function renderMcpPageHtml(): string {
 }
 
 /** Below 880 wide, a link's tap area is at least 44px (UI guide, section 5). */
-const GUIDE_CSS = "@media (max-width:879px){nav a{display:inline-block}nav a,main a{padding:12px 0}}\n";
+const GUIDE_CSS =
+  "@media (max-width:879px){nav{display:flex;flex-wrap:wrap;column-gap:20px;font-size:0}" +
+  "nav a{display:flex;align-items:center;min-height:44px;font-size:16px}main a{padding:9px 0}main li > a:only-child{display:block}}\n";
+
+export const GUIDES_TITLE = "Context guides: one set of notes for you, your team and your AI";
+export const GUIDES_DESCRIPTION =
+  "Guides to Context: connect Claude, ChatGPT and other AI tools to one set of shared notes, and stop explaining your project again.";
+
+const GUIDES_URL = `${ORIGIN}${GUIDES_PATH}`;
+
+/** The list at `/guides`: the question each search guide answers, and nothing else. */
+export const GUIDES_MARKDOWN = `# Context guides
+
+${GUIDE_PAGES.map((guide) => `- [${guide.title}](${ORIGIN}${guide.path})`).join("\n")}
+`;
+
+/** `/guides`: an indexable list of the guides. */
+export function renderGuidesIndexHtml(): string {
+  return renderPublicHtml({
+    title: GUIDES_TITLE,
+    description: GUIDES_DESCRIPTION,
+    url: GUIDES_URL,
+    markdown: GUIDES_MARKDOWN,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      "@id": `${GUIDES_URL}#webpage`,
+      url: GUIDES_URL,
+      name: "Context guides",
+      isPartOf: { "@id": `${ORIGIN}/#website` },
+    },
+    css: GUIDE_CSS,
+  });
+}
 
 /** `/guides/<slug>`: the guide's markdown, as an article. */
 export function renderGuidePageHtml(guide: GuidePage): string {
@@ -324,7 +357,6 @@ export function renderGuidePageHtml(guide: GuidePage): string {
       url,
       mainEntityOfPage: url,
       headline: guide.title,
-      description: guide.description,
       publisher: { "@type": "Organization", name: "Context.LC", url: ORIGIN },
       isPartOf: { "@id": `${ORIGIN}/#website` },
     },
@@ -358,7 +390,9 @@ export function publicPageResponse(page: PublicPageName, method: string): Respon
         ? [SITEMAP_XML, "application/xml; charset=utf-8"]
         : page === "mcp-md"
           ? [MCP_PAGE_MARKDOWN, "text/markdown; charset=utf-8"]
-          : [page === "mcp" ? renderMcpPageHtml() : renderSharedMemoryHtml(), "text/html; charset=utf-8"];
+          : page === "guides"
+            ? [renderGuidesIndexHtml(), "text/html; charset=utf-8"]
+            : [page === "mcp" ? renderMcpPageHtml() : renderSharedMemoryHtml(), "text/html; charset=utf-8"];
   return cached(method === "HEAD" ? null : body, type);
 }
 

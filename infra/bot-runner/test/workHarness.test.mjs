@@ -62,7 +62,7 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
     writeFileSync(join(base, "context-work.mjs"), local(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
     writeFileSync(join(base, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
     // SUPA-317: work.mjs counts light helpers through budget.mjs and the box's lock script, installed beside it.
-    for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(base, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
+    for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(base, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
     writeFileSync(
       join(base, "claude"),
       local(

@@ -3,8 +3,9 @@ import type { OrgLoad, OrgModel, OrgSeat } from "../features/console/orgApp/mode
 import { loads, topSeat, under } from "../features/console/orgApp/model";
 import { flight, pile, wallPaths } from "../features/console/orgApp/office/floorDrawing";
 import { planColumn, planFloor, type FloorPlan } from "../features/console/orgApp/office/floorPlan";
-import { deskOf, roomsOf, tripsOf } from "../features/console/orgApp/office/rooms";
-import { COMPANY, COMPANY_LIVE, COMPANY_NOW } from "../features/e2e/orgAppCompany";
+import { flightsIn } from "../features/console/orgApp/office/officeTime";
+import { deskOf, roomsOf } from "../features/console/orgApp/office/rooms";
+import { COMPANY, COMPANY_LIVE } from "../features/e2e/orgAppCompany";
 
 const seat = (id: string, parent: string | null, holder: string | null = `h-${id}`): OrgSeat => ({
   id, title: `Title ${id}`, parent, holder: holder === null ? null : { id: holder, name: holder, kind: "bot" }, order: null, path: null, etag: null, writable: false,
@@ -85,6 +86,17 @@ describe("the office's floor", () => {
     expect(plan.height).toBeLessThanOrEqual(800);
   });
 
+  test("only who has nothing waiting and is not at work is on a break", () => {
+    const now = { ...loads(COMPANY_LIVE).get("quill")!, open: 0 };
+    const roomOf = (load: OrgLoad) => {
+      const rooms = roomsOf(COMPANY, topSeat(COMPANY)!, true, new Map([["quill", load]]));
+      return rooms.find((room) => room.desks.some(({ seat }) => seat.holder?.id === "quill"))!;
+    };
+    expect(roomOf({ ...now, active: false }).rest).toBe(true);
+    expect(roomOf({ ...now, active: true }).rest).toBe(false);
+    expect(roomOf({ ...now, open: 1, active: false }).rest).toBe(false);
+  });
+
   test("the front office is on the first row, however many share the floor", () => {
     const rooms = roomsOf(big, big.seats[0]!, true, NONE);
     for (const width of WIDTHS) expect(planFloor(rooms, { width, height: 800 }).rooms.find((room) => room.key === rooms[0]!.key)!.y).toBe(0);
@@ -124,18 +136,17 @@ describe("who sits where", () => {
 
 describe("the mail between desks", () => {
   const desks = new Map([["a", "a"], ["b", "b"], ["b2", "b"]]);
-  test("only the last day's, only between two desks here, each way once, and never more than a handful", () => {
+  test("each message once, in the time asked for, only between two desks here", () => {
     const mail = [
-      { from: "a", to: "b", at: COMPANY_NOW - 1000 },
-      { from: "a", to: "b2", at: COMPANY_NOW - 2000 },
-      { from: "b", to: "b2", at: COMPANY_NOW - 500 },
-      { from: null, to: "a", at: COMPANY_NOW - 500 },
-      { from: "gone", to: "a", at: COMPANY_NOW - 500 },
-      { from: "b", to: "a", at: COMPANY_NOW - 25 * 3_600_000 },
+      { from: "a", to: "b", at: 30 },
+      { from: "a", to: "b2", at: 20 },
+      { from: "b", to: "b2", at: 25 },
+      { from: null, to: "a", at: 25 },
+      { from: "gone", to: "a", at: 25 },
+      { from: "b", to: "a", at: 10 },
+      { from: "b", to: "a", at: 31 },
     ];
-    expect(tripsOf(mail, desks, COMPANY_NOW)).toEqual([["a", "b"]]);
-    const many = new Map(Array.from({ length: 40 }, (_, i) => [`${i}`, `${i}`]));
-    expect(tripsOf(Array.from({ length: 39 }, (_, i) => ({ from: `${i}`, to: `${i + 1}`, at: COMPANY_NOW - i })), many, COMPANY_NOW).length).toBeLessThanOrEqual(6);
+    expect(flightsIn(mail, desks, 10, 30).map(({ from, to, at }) => [from, to, at])).toEqual([["a", "b", 20], ["a", "b", 30]]);
   });
   test("an envelope starts at one desk and lands on the other", () => {
     const way = flight([10, 200], [300, 80]);

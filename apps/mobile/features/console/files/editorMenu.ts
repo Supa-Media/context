@@ -104,7 +104,7 @@ export interface EditorMenuContext {
    * more capability.
    */
   canDictate?: boolean;
-  /** Offer Highlight: its flag is on (`noteUx.ts`). */
+  /** Offer Highlight: the new controls are on here (`noteUx.ts`). */
   canHighlight?: boolean;
   /** A folder list can be drawn here: the surface has a copy of the notes. */
   canList?: boolean;

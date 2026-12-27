@@ -241,9 +241,9 @@ describe("one question per computer", () => {
     expect(text("computer-bots-line-m1")).toBe("Other people's bots use this computer and its Claude sign-in.");
   });
 
-  test("kept just for bots: asked with the switch, of the owner's own computer, for their bots alone; it saves at once", async () => {
+  test("kept just for bots: asked of the owner's own computer, for their bots alone; it saves at once", async () => {
     const { actions, acts } = fakes([machine({ bots: "mine" })]);
-    await draw(actions, { startAt: { open: "m1" }, offerKept: true });
+    await draw(actions, { startAt: { open: "m1" } });
     expect(find("computer-detail-m1")?.textContent).toContain("Kept just for bots?");
     expect(text("computer-kept-line-m1")).toBe(keptLine(false));
     press("computer-kept-m1-no");
@@ -254,20 +254,19 @@ describe("one question per computer", () => {
     expect(text("computer-kept-line-m1")).toBe(keptLine(true));
   });
 
-  test("kept just for bots is not asked without the switch, of a lent computer, or of somebody else's", async () => {
-    for (const [extra, offerKept] of [
-      [{ bots: "mine" }, false],
-      [{ bots: "workspace" }, true],
-      [{ bots: "none" }, true],
-      [{ bots: "mine", mine: false }, true],
-      [{ bots: "mine", canBots: false }, true],
+  test("kept just for bots is not asked of a lent computer, or of somebody else's", async () => {
+    for (const extra of [
+      { bots: "workspace" },
+      { bots: "none" },
+      { bots: "mine", mine: false },
+      { bots: "mine", canBots: false },
     ] as const) {
       const { actions } = fakes([machine(extra)]);
-      await draw(actions, { startAt: { open: "m1" }, offerKept });
+      await draw(actions, { startAt: { open: "m1" } });
       expect(find("computer-kept-m1-yes")).toBeNull();
       act(() => root.render(null));
     }
-    // One already kept can always be taken back, the switch off too.
+    // One already kept can always be taken back.
     const { actions, acts } = fakes([machine({ bots: "mine", dedicated: true })]);
     await draw(actions, { startAt: { open: "m1" } });
     press("computer-kept-m1-no");
@@ -277,7 +276,7 @@ describe("one question per computer", () => {
 
   test("a server that gives each run its own box can be kept for every bot here, and says what that means", async () => {
     const { actions, acts } = fakes([machine({ bots: "workspace", canKeepAll: true })]);
-    await draw(actions, { startAt: { open: "m1" }, offerKept: true });
+    await draw(actions, { startAt: { open: "m1" } });
     expect(text("computer-bots-line-m1")).toBe("Every bot in this workspace can run here.");
     press("computer-kept-m1-yes");
     await flush();

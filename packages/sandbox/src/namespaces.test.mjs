@@ -56,7 +56,7 @@ test("a list that is not a list or may be truncated is refused", async () => {
 
 test("verified sharing leaves six gateway classes and emulators in the account-wide pool", () => {
   const summary = { free: 36, byPullRequest: new Map() };
-  assert.deepEqual(headroomFor(summary, 801, { shared: true }), { ok: true, needed: 14, existing: 0, adds: true });
+  assert.deepEqual(headroomFor(summary, 801, { shared: true }), { ok: true, needed: 15, existing: 0, adds: true });
   assert.equal(headroomFor(summary, 801).ok, false);
 });
 
@@ -70,9 +70,9 @@ test("a preview without Tex needs room only for its own classes", () => {
 test("a gateway keeping its own four classes in one budgets three namespaces fewer", () => {
   const summary = summarize(Array.from({ length: 460 }, () => ({ script: "context-mcp", class: "X" })));
   assert.deepEqual(headroomFor(summary, 801, { objects: "v1" }), { ok: true, needed: PREVIEW_NAMESPACES - 3, existing: 0, adds: true });
-  assert.deepEqual(headroomFor(summary, 801, { shared: true, objects: "v1" }), { ok: true, needed: 11, existing: 0, adds: true });
+  assert.deepEqual(headroomFor(summary, 801, { shared: true, objects: "v1" }), { ok: true, needed: 12, existing: 0, adds: true });
   // On the shared host and without Tex, a preview makes that one class and BotStore, added since; one more is kept as slack.
-  assert.deepEqual(headroomFor(summary, 801, { shared: true, objects: "v1", tex: false }), { ok: true, needed: 3, existing: 0, adds: true });
+  assert.deepEqual(headroomFor(summary, 801, { shared: true, objects: "v1", tex: false }), { ok: true, needed: 4, existing: 0, adds: true });
   const full = summarize(Array.from({ length: 479 }, () => ({ script: "context-mcp", class: "X" })));
   assert.equal(headroomFor(full, 801, { shared: true, objects: "v1", tex: false }).ok, false, "the reserve for production and staging still holds");
 });
@@ -109,6 +109,6 @@ test("a finished preview made before BotStore takes no turn in either older layo
 test("a finished older preview still needs its room above the reserve", () => {
   const own = [...ns("context-mcp-pr5", 10), ...ns("context-emulators-pr5")];
   const at = (free) => headroomFor(summarize([...ns("context-mcp", NAMESPACE_LIMIT - own.length - free), ...own]), 5, { tex: false });
-  assert.deepEqual(at(RESERVED_NAMESPACES + 2), { ok: true, needed: 2, existing: 11, adds: false });
-  assert.equal(at(RESERVED_NAMESPACES + 1).ok, false);
+  assert.deepEqual(at(RESERVED_NAMESPACES + 3), { ok: true, needed: 3, existing: 11, adds: false });
+  assert.equal(at(RESERVED_NAMESPACES + 2).ok, false);
 });

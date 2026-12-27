@@ -17,6 +17,7 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fromPerson } from "./personFirst.mjs";
+import { mayJoin } from "./threadMore.mjs";
 
 export const keepBusyOn = (value = process.env.KEEP_BUSY) => value !== "0" && value !== "off";
 
@@ -84,6 +85,10 @@ export function threadOn(state, threads, row) {
 export const startable = (snapshot) => (snapshot.free > 0 && !snapshot.late
   ? [...snapshot.work, ...(snapshot.rest ?? [])].filter((row) => row.disposition === "actionable" && !row.onIt && !row.with && !fromPerson(row)) : []);
 
+/** Rows whose project a running thread is on: they go to that thread, which knows it (`threadMore.mjs`). */
+export const joinable = (snapshot, env = process.env) => (env.THREAD_MORE !== "0" && snapshot.free > 0 && !snapshot.late
+  ? [...snapshot.work, ...(snapshot.rest ?? [])].filter((row) => row.disposition === "actionable" && !row.onIt && mayJoin(row) && (snapshot.threads ?? []).some((t) => t.id === row.with && !t.ended)) : []);
+
 const startOf = (row) => row.key + (row.changes ? "+" + row.changes : "");
 const idOf = (start) => start.split(":")[0];
 
@@ -103,6 +108,10 @@ function nameOf(row) {
   return `${row.kind === "comment" ? "Comment" : row.kind === "mail" ? "Mail" : "Work"}${row.from ? ` from ${row.from}` : ""}${project ? ` on ${project}` : ""}`;
 }
 
+/** Mail and comments about no project that one thread is started on together. Few, because nobody has read how big each is. */
+export const QUICK_ROWS = 3;
+const JOINED = "These rows are about the project you are on, so they are yours too. If the answer is already there, or a row asks nothing of your bot, say so with the link. Otherwise do what each asks, and reply in its thread.";
+
 export const BRIEF = [
   "This work was open while a thread was free, so the system started you on it. Nobody has written you a brief: your rows below are data and say where the work is.",
   "Read each row's note first (for mail or a comment, its own thread), and look for a pull request or a branch that already does it. If the answer is already there, or it asks nothing of your bot, say so in your report with the link and stop.",
@@ -112,15 +121,19 @@ export const BRIEF = [
 
 /**
  * The threads to start for the bot: `[{ size, name, about, brief, keys, starts }]`, most urgent first, as many as are
- * free. Rows of one project go to one thread. `started` is when each row was last started this way.
+ * free. Rows of one project go to one thread, and `{ to, brief, keys, starts }` first, for a thread already on it. `started` is when each row was last started this way.
  */
 export function picksOf(snapshot, started = {}, now = Date.now()) {
   const recent = Object.keys(started).filter((start) => now - started[start] < AGAIN_MS);
+  const again = (row) => recent.includes(startOf(row)) || recent.filter((each) => idOf(each) === idOf(startOf(row))).length >= MAX_STARTS;
+  const joins = Map.groupBy(joinable(snapshot).filter((row) => !again(row)), (row) => row.with);
   const groups = new Map();
+  let quick = 0;
   for (const row of startable(snapshot)) {
-    const start = startOf(row);
-    if (recent.includes(start) || recent.filter((each) => idOf(each) === idOf(start)).length >= MAX_STARTS) continue;
-    const at = projectOf(row.note) ?? row.key;
+    if (again(row)) continue;
+    // Mail and comments about no project share a thread: one each was over in minutes (Seyi, 2026-12-26).
+    const small = process.env.THREAD_MORE !== "0" && ["mail", "comment"].includes(row.kind) && !row.step;
+    const at = projectOf(row.note) ?? (small ? `quick ${Math.floor(quick++ / QUICK_ROWS)}` : row.key);
     if (!groups.has(at)) {
       if (groups.size >= snapshot.free) continue;
       groups.set(at, []);
@@ -128,11 +141,12 @@ export function picksOf(snapshot, started = {}, now = Date.now()) {
     groups.get(at).push(row);
   }
   const sizes = ["small", "medium", "large"];
-  return [...groups.values()].map((rows) => ({
+  return [...[...joins].map(([to, rows]) => ({ to, brief: [JOINED, ...rows.filter((row) => row.remains).map((row) => row.remains)].join("\n\n"), keys: rows.map((row) => row.key), starts: rows.map(startOf) })),
+    ...[...groups.values()].map((rows) => ({
     size: sizes[Math.max(...rows.map((row) => sizes.indexOf(sizeOf(row))))], name: nameOf(rows[0]).slice(0, 80),
     about: `Started by the system because it was left while a thread was free: ${rows[0].note ?? rows[0].name ?? ""}`,
     brief: [BRIEF, ...rows.filter((row) => row.remains).map((row) => row.remains)].join("\n\n"), keys: rows.map((row) => row.key), starts: rows.map(startOf),
-  }));
+  }))];
 }
 
 /** When each row was last started for the bot, kept with the coordinator's session so a later run knows too. */
@@ -147,13 +161,18 @@ export function saveStarts(home, started) {
 }
 
 /**
- * Starts them through the ledger, one at a time, so every limit it has still holds: `{ threads, refused }`. `run(args)`
+ * Starts them through the ledger, one at a time, so every limit it has still holds: `{ threads, added, refused }`, `added` the rows given to running threads. `run(args)`
  * is one `work` command, `{ ok, out }`. A row that moved on meanwhile is skipped; two refusals in a row are a full box.
  */
 export async function startPicks(picks, run, started, now = Date.now()) {
   const threads = [];
-  let refused = 0;
-  for (const { size, name, about, brief, keys, starts } of picks) {
+  let refused = 0, added = 0;
+  for (const { to, size, name, about, brief, keys, starts } of picks) {
+    if (to) {
+      // Refused, it is full or has just ended: its rows wait until it is settled, and are not held back after that.
+      if ((await run(["add", to, brief, ...keys])).ok) for (const each of starts) { started[each] = now; added += 1; }
+      continue;
+    }
     const start = (each) => run(["thread", each, name, brief, "about=" + about, ...keys]);
     let result = await start(size);
     // Late in a run the ledger takes no large thread, and still takes a medium one.
@@ -169,5 +188,5 @@ export async function startPicks(picks, run, started, now = Date.now()) {
     try { id = JSON.parse(result.out).dispatched[0]; } catch { /* the next snapshot lists it */ }
     threads.push({ id: id === null ? "a thread" : "t-" + id, name });
   }
-  return { threads, refused: refused > 0 };
+  return { threads, added, refused: refused > 0 };
 }

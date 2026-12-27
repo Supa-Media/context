@@ -192,4 +192,4 @@ Moved to [A link shows the pictures its note embeds, and no other object](./priv
 
 ### A bot reads its own private folder in its person's personal workspace
 
-[A bot reads its own private folder in its person's personal workspace](./privacy-and-sharing/bots-own-folder.md) (decided by the owner, 2026-12-25): a bot's run, and its helper's, opens `bots/<person>/<bot>/` while it is private, there alone, and never publishes what is in it.
+[A bot reads its own private folder in its person's personal workspace](./privacy-and-sharing/bots-own-folder.md) (decided by the owner, 2026-12-25): a bot's run, and its helper's, reads and writes `bots/<person>/<bot>/` while it is private, there alone, and never publishes or removes what is in it.

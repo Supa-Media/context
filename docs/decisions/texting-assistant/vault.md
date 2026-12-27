@@ -124,6 +124,14 @@ Decided by the owner, 2026-10-20, then reversed on 2026-10-29: "can we keep 2 co
 - **Browserbase is gone (2026-12-09).** On the owner's yes to cancel Browserbase (Dev, 2026-12-07), the profile is Browser Use's: no new Browserbase profile is made, the person's live view and the browser's tile read the Browser Use browser, and the screenshot service calls Browserbase for nothing. A Browserbase profile filed before stays a row with its handle and is released at Browserbase on sign-out, account or workspace deletion, so none is left there unreleased; the control plane keeps the Browserbase key until those rows are gone. Test: `apps/convex/__tests__/browserProfiles.test.ts` "a Browserbase profile left from before 2026-12-09".
 - **Reading the jar** runs in an isolated world, so a page's own code cannot answer with another site's origin and plant data that would be restored there. A saved database is created only where the origin has none, and only plain data is kept.
 
+**Each browser has a generation (2026-12-25, Torvalds).** "Sign Tex out" starts the next one, and everything that carries sign-ins names the one they were read in: each browse, each fill, and the sealed jar. The screenshot Worker keeps the number in its ledger beside the running browser (`infra/site-shots/src/browserUseLedger.ts`), so checking the number and keeping a browser are one Durable Object operation, and nothing is added to Convex. It is stored under the browser's owner tag, which names nobody, with the time it last moved; it only goes up, and none kept means 0. One that can't be read means no jar, no saved profile and no save.
+
+- The generation moves before the browser is stopped, so it holds when the vendor will not stop one; that browser is never driven again and is stopped before the next starts.
+- Work already under way goes on signed out and can't use or make a saved login; what the person asks next can. The question that signed out goes on in the generation it started.
+- A caller that names no generation is taken as 0. After a sign-out such a Tex gets a browser that keeps nothing: no jar or profile is put in, and nothing is saved from it.
+
+Undo: revert the change. Tests: `infra/site-shots/src/browserGeneration.test.ts`, `apps/mcp/test/browserGeneration.test.mjs`.
+
 ## A card pays only on the person's yes, once per purchase
 
 Decided by the owner, 2026-10-21: "add cards to the vault please". A card is an entry of type `card` whose values are fixed fields (number, expiry, security code, and optionally name and postal code), sealed like any other field.

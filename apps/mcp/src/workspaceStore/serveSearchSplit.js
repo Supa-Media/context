@@ -1,7 +1,8 @@
 /**
  * The workspace object's calls for the search split (SUPA-461): the ordered outbox head, pull and ack
- * (`searchOutbox.js`), the keyset-paginated resync listing, the bounded body read-back, and the final access judge
- * (`searchAuthorize.js`). Kept apart from `serve.js` so that file stays under the review threshold.
+ * (`searchOutbox.js`), the keyset-paginated resync listing, the bounded body and piece read-back,
+ * copied-rules snapshot for pre-filtering, and the final access judge (`searchAuthorize.js`).
+ * Kept apart from `serve.js` so that file stays under the review threshold.
  *
  * `serveSearchSplit` answers `null` for any other op, so `serve.js` falls through to its own cases.
  */
@@ -9,16 +10,10 @@
 import { TEX_TABLES } from "../texStore/objects.js";
 import { HOMES } from "./api.js";
 import { hasTable } from "./hasTable.js";
-import { authorizeSearchCandidates, readSearchBodies, readSearchRows } from "./searchAuthorize.js";
+import { SEARCH_SPLIT_OPS as SPLIT_OP_MAP } from "./searchOutbox.js";
+import { authorizeSearchCandidates, readSearchBodies, readSearchPiece, readSearchRows, readSearchRules } from "./searchAuthorize.js";
 
-export const SEARCH_SPLIT_OPS = new Set([
-  "ws.search.outbox.head",
-  "ws.search.outbox.pull",
-  "ws.search.outbox.ack",
-  "ws.search.rows",
-  "ws.search.read",
-  "ws.search.authorize",
-]);
+export const SEARCH_SPLIT_OPS = new Set(Object.values(SPLIT_OP_MAP));
 
 export function isSearchSplitOp(op) {
   return SEARCH_SPLIT_OPS.has(op);
@@ -34,25 +29,39 @@ export function isSearchSplitOp(op) {
  */
 export async function serveSearchSplit(store, op, fields, rows, { settledAnswer, judge }) {
   switch (op) {
-    case "ws.search.outbox.head":
+    case SPLIT_OP_MAP.OUTBOX_HEAD:
       // Ordered outbox head for SearchStore read-after-write (SUPA-461, design.md R2).
       if (!store.searchOutbox || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json({ served: true, ...store.searchOutbox.head() });
-    case "ws.search.outbox.pull":
+    case SPLIT_OP_MAP.OUTBOX_PULL:
       if (!store.searchOutbox || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json({ served: true, ...store.searchOutbox.pull({ after: fields.after, limit: fields.limit, generation: fields.generation }) });
-    case "ws.search.outbox.ack":
+    case SPLIT_OP_MAP.OUTBOX_ACK:
       if (!store.searchOutbox || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json({ served: true, ...store.searchOutbox.ack(fields.upToSeq, fields.generation) });
-    case "ws.search.rows":
+    case SPLIT_OP_MAP.ROWS:
       // Keyset-paginated live notes with text etags for SearchStore initial backfill / seq-gap resync.
       if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json(readSearchRows(store.sql, { after: fields.after, limit: fields.limit, texReady: store.searchOutbox?.texReady || hasTable(store.sql, TEX_TABLES.objects) }));
-    case "ws.search.read":
+    case SPLIT_OP_MAP.READ:
       // Bounded batch body read-back by (rowId, textEtag?). Unchanged text etags skip reading bytes.
       if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json(readSearchBodies(store.sql, fields.items, { texReady: store.searchOutbox?.texReady || hasTable(store.sql, TEX_TABLES.objects), includeText: fields.includeText !== false }));
-    case "ws.search.authorize": {
+    case SPLIT_OP_MAP.READ_PIECE:
+      // Piece-by-piece read-back for oversized notes (> MAX_READ_BACK_BYTES).
+      if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      return Response.json(
+        readSearchPiece(
+          store.sql,
+          { rowId: fields.rowId, offset: fields.offset, length: fields.length, expectedEtag: fields.expectedEtag },
+          { texReady: store.searchOutbox?.texReady || hasTable(store.sql, TEX_TABLES.objects) },
+        ),
+      );
+    case SPLIT_OP_MAP.RULES:
+      // Copied-rules snapshot for SearchStore's candidate pre-filter (design.md R1).
+      if (!store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      return Response.json(readSearchRules(store, rows));
+    case SPLIT_OP_MAP.AUTHORIZE: {
       // Final access judge for SearchStore candidates (SUPA-461, B1/R1/R2). Fails closed when behind or without rules.
       if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const texReady = store.searchOutbox?.texReady || hasTable(store.sql, TEX_TABLES.objects);

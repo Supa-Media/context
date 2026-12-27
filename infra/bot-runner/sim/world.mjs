@@ -226,13 +226,17 @@ class Host {
 }
 
 export class World {
-  constructor(code, { seed = 1, bots, start = Date.UTC(2027, 0, 12, 14), exact = false, switches = {}, cardFields = {}, orchestrator = null, starts = 1 }) {
+  constructor(code, { seed = 1, bots, start = Date.UTC(2027, 0, 12, 14), exact = false, switches = {}, cardFields = {}, orchestrator = null, starts = 1, readIn = 0 }) {
     this.code = code;
     this.seed = seed;
     this.exact = exact;
     this.switches = switches;
     /** The share of the work a coordinator starts threads for by itself. Real ones leave some of it (Dec 25, 2026). */
     this.starts = starts;
+    /** Minutes a helper reads before its first ask on a project, for the asks `--related` gives. */
+    this.readIn = readIn;
+    /** What each helper's conversation has done: `{ asks, projects }`, the same one when it goes on or is reopened. */
+    this.conversations = new Map();
     // Beside the box coordinator an orchestrator gets that bot's card: the gateway reads the line when it delivers mail.
     this.cardFields = orchestrator ? { ...cardFields, coordinator: "on" } : cardFields;
     /** What runs the bots in the runner's place (`orchestrated.mjs`), or null. */
@@ -293,6 +297,12 @@ export class World {
   helperStarted(host) {
     const { mail } = host.bot;
     if (host.overLimit) this.pastLimit[mail] = (this.pastLimit[mail] ?? 0) + 1;
+  }
+
+  conversationOf(host, id) {
+    const key = `${host.bot.mail} ${id}`;
+    if (!this.conversations.has(key)) this.conversations.set(key, { asks: new Set(), projects: new Set(), minutes: 0 });
+    return this.conversations.get(key);
   }
 
   /** What reached a running box, so a scenario can check a kind of item arrived (a `signal`, say). */
@@ -417,7 +427,8 @@ export class World {
         const helpers = host.box?.helpers().length ?? 0;
         const waiting = [...this.context.threads.values()].filter((thread) => thread.open && thread.to === host.bot.mail && thread.kind === "work" && ![...thread.workers].some((worker) => !worker.scope.ended)).length;
         const moving = host.box?.helpers().filter((child) => !child.silent).length ?? 0;
-        this.samples.push({ minute: this.minute(), stopped: host.state === "paused" || host.health?.ok === false, bot: host.bot.mail, helpers, waiting, slots: host.bot.helpers, box: host.box?.instance ?? null, moving });
+        const on = (host.box?.helpers() ?? []).map((child) => child.project).filter(Boolean);
+        this.samples.push({ together: on.length - new Set(on).size, minute: this.minute(), stopped: host.state === "paused" || host.health?.ok === false, bot: host.bot.mail, helpers, waiting, slots: host.bot.helpers, box: host.box?.instance ?? null, moving });
         host.system?.look();
         this.#watchStop(host);
       }

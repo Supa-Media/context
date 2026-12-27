@@ -190,30 +190,30 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
     enumerable: false,
     value: { setTier: setRowTier, addPeople: addRowPeople, inherits: (path, tier) => inheritsTier(held, path, tier) },
   });
-  // What is private in a bot's own folder is its run's to read, never to change (`engine.js` `ownFolderName`).
-  const viewOnly = (path) => {
-    if (readOnlyAt(held, path)) return true;
+  // A row held only to view (a guest chat's, `readOnlyRows.js`) is read and never changed, whichever tool asks.
+  Object.defineProperty(wrapped, "readOnlyAt", { enumerable: false, value: (path) => readOnlyAt(held, path) });
+  // What is private in a bot's own folder is its run's to read and save, never to remove, nor its history (`engine.js` `ownFolderName`).
+  const keptAt = (path) => {
     if (typeof path !== "string" || !inOwnFolder(path, names)) return false;
     const { rules, overrides } = parsedRules(held);
     return effectiveVisibility(path, rules, overrides) === "private";
   };
-  // A row held only to view (a guest chat's, `readOnlyRows.js`) is read and never changed, whichever tool asks.
-  Object.defineProperty(wrapped, "readOnlyAt", { enumerable: false, value: viewOnly });
+  Object.defineProperty(wrapped, "keptAt", { enumerable: false, value: keptAt });
   // The file is not written: its rules are the rows, and a write of it is refused rather than dropped.
   wrapped.put = async (key, value, options) => {
     if (key === PRIVACY_KEY) throw readOnlyManifest();
-    if (viewOnly(key)) throw readOnlyRow(key);
+    if (readOnlyAt(held, key)) throw readOnlyRow(key);
     return await store.put(key, value, options);
   };
   wrapped.delete = async (key, options) => {
     if (key === PRIVACY_KEY) throw readOnlyManifest();
-    if (viewOnly(key)) throw readOnlyRow(key);
+    if (readOnlyAt(held, key) || keptAt(key)) throw readOnlyRow(key);
     return await store.delete(key, options);
   };
   if (typeof store.copy === "function") {
     wrapped.copy = async (source, destination, options) => {
       if (destination === PRIVACY_KEY) throw readOnlyManifest();
-      if (viewOnly(destination)) throw readOnlyRow(destination);
+      if (readOnlyAt(held, destination) || keptAt(destination)) throw readOnlyRow(destination);
       return await store.copy(source, destination, options);
     };
   }
@@ -221,7 +221,7 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
   for (const door of ["replaceInObject", "commitInObject"]) {
     if (typeof store[door] !== "function") continue;
     wrapped[door] = async (path, ...rest) => {
-      if (viewOnly(path)) throw readOnlyRow(path);
+      if (readOnlyAt(held, path)) throw readOnlyRow(path);
       return await store[door](path, ...rest);
     };
   }

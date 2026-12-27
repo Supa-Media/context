@@ -120,7 +120,7 @@ async function runners({ store, session }, bot, { env = null } = {}, deps) {
   if (found.card === undefined) return no(found.why);
   try {
     const listed = await botRunners({ store: await asPerson(store, session, bot), session, env, bot, card: found.card }, deps);
-    log("tex_bot_runners", { workspaceId: session.workspaceId, bot, runners: listed.map(({ id, online, room, closed }) => ({ id, online, room, closed })) });
+    log("tex_bot_runners", { workspaceId: session.workspaceId, bot, runners: listed.map(({ id, online, room, freeMb, closed }) => ({ id, online, room, freeMb, closed })) });
     return ok({ runners: listed });
   } catch {
     log("tex_bot_runners", { workspaceId: session.workspaceId, bot, why: "unread" });
@@ -144,6 +144,7 @@ function settingsOf({ props, source, bot = null, botId = null, name = null, owne
     environment: typeof environment === "string" ? environment : null,
     paused: source === "bot" && props.paused === "true",
     model: source === "bot" ? botRunner.ourModelOf(props) : null,
+    helperLimit: source === "bot" ? botRunner.runSettings(props).helperLimit : null,
   };
 }
 

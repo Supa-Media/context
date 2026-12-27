@@ -59,6 +59,7 @@ import { openCredential } from "./credential.js";
 import { environmentOf, injectionOf } from "./environment.js";
 import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
+import { vaultFor } from "./workspaceEnvironments.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 import { cardOnOurModels, heldForTex, helpersBoxOn } from "./onTex.js";
@@ -179,7 +180,7 @@ async function mintRunGrant(once, wait) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep, callWorkspace } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -200,9 +201,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     if (body.rateLimited === true && environmentSignInsOn(env) && validAccount(body.environmentAccount) && ENVIRONMENT_HARNESSES.includes(body.harness)) {
       const endOpened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach, wait }).catch(() => null);
       if (endOpened && !endOpened.skipped) {
-        const picked = await environmentOf(endOpened.card, { store: endOpened.store, session: endOpened.session, readNote }).catch(() => ({ skip: "no environment" }));
+        const picked = await environmentOf(endOpened.card, { store: endOpened.store, session: endOpened.session, readNote, env, callWorkspace }).catch(() => ({ skip: "no environment" }));
         if (!picked.skip && picked.environment?.name) {
-          const outcome = await restEnvironmentAccount(endOpened.store, picked.environment.name, body.harness, body.environmentAccount).catch(() => ({ ok: false }));
+          const outcome = await restEnvironmentAccount(vaultFor(endOpened.store, picked.environment.payer), picked.environment.name, body.harness, body.environmentAccount).catch(() => ({ ok: false }));
           rested = outcome.ok === true;
         }
         // The grant opened for this look is not the run's: it ends by itself, so the run's list keeps its bound.
@@ -267,12 +268,12 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const exempt = spent >= limitUsd && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
   if (spent >= limitUsd && !exempt) {
-    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
+    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
     return end("limit", { paused: true, limitUsd, mailed });
   }
 
   // Resolve the authorized environment before choosing a harness credential.
-  const picked = await environmentOf(card, { store, session, readNote });
+  const picked = await environmentOf(card, { store, session, readNote, env, callWorkspace });
   if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
   const environment = picked.environment;
 
@@ -281,7 +282,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   // A runner that rests each sign-in by itself says `resting` instead (`signInSteps.js`).
   const order = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
   const environmentSignIns = environment !== null && environmentSignInsOn(env);
-  const chosen = await chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null,
+  const chosen = await chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null, environmentStore: vaultFor(store, environment?.payer),
     openers: { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle }, limitUsd, log });
   if (chosen.refused) return end(chosen.refused.reason, chosen.refused.extra);
   const { settings, adapter, credential, signIn, step, more } = chosen;
@@ -292,7 +293,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const unreached = bound.threw === true || String(bound.error ?? "").includes("could not be reached");
   if (bound.ok !== true) return end(unreached ? "workspace busy" : "not bound", { limitUsd });
 
-  const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
+  const networkSecrets = environment === null ? [] : await openSecrets(vaultFor(store, environment.payer), environment.name).catch(() => []);
   // The managed fleet gets only the selected repositories, independent of model.
   // Preserve the original installation policy outside the unified fleet.
   const unified = unifiedInbox(env, session.workspaceSlug);
@@ -486,11 +487,9 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
 }
 
 /**
- * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`, on by default. `CONTEXT_PAUSE_NOTICE_MANAGER=off` is
- * the rollback switch only (remove it by 2026-12-30). Never the owner twice. Null when there is none to tell.
+ * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`. Never the owner twice. Null when there is none to tell.
  */
-export function pauseManager(card, owner, env = {}) {
-  if (String(env?.CONTEXT_PAUSE_NOTICE_MANAGER ?? "").trim().toLowerCase() === "off") return null;
+export function pauseManager(card, owner) {
   const raw = card?.props?.reports_to;
   const name = typeof raw === "string" ? raw.trim().replace(/^@/, "").toLowerCase() : "";
   return HANDLE.test(name) && name !== owner ? name : null;

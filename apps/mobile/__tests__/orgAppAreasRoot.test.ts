@@ -22,7 +22,7 @@ const CHART = {
     authorizedHumans: {},
   },
 };
-const mockMetrics = [{ path: "data/metrics/weekly-deploys.md", slug: "weekly-deploys", name: "Weekly deploys", short: "Deploys", formula: "count(github/runs.sha)", every: "7 days" }];
+const mockMetrics = [{ path: "data/metrics/weekly-deploys.md", slug: "weekly-deploys", name: "Weekly deploys", short: "Deploys", formula: "count(github/runs.sha)", every: "7 days", parsed: { ok: false, message: "" } }];
 let mockAnswer: Record<string, unknown> = CHART;
 const mockMint = async () => ({ accessToken: "t" });
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
@@ -32,7 +32,7 @@ jest.mock("../features/console/orgPage/peopleNames", () => ({ usePeopleNames: ()
 jest.mock("../features/console/settings/organization/projectAuthority", () => ({ ...(jest.requireActual("../features/console/settings/organization/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
 jest.mock("../features/console/files/folderPage/areas/useWorkspaceMetrics", () => ({
   trackedMetrics: () => [],
-  useWorkspaceMetrics: () => ({ metrics: { known: true, metrics: mockMetrics, readings: new Map() } }),
+  useWorkspaceMetrics: () => ({ metrics: { known: true, metrics: mockMetrics, readings: new Map(), worked: new Map(), uses: new Map(), newest: new Map(), sources: [], settled: true } }),
 }));
 jest.mock("../features/console/files/folderPage/areas/useReadings", () => ({ useReadings: () => new Map() }));
 
@@ -70,12 +70,15 @@ test("the chart's own answer says where the Areas folder is", async () => {
 
 test("a metric carries what its own note says: its short name, its formula and where it is", async () => {
   mockAnswer = { ...CHART, areasRoot: "organization/areas" };
-  const { read: got, metricNames } = await read();
+  const { read: got, metricNames, reading } = await read();
   if (got.kind !== "ready") throw new Error(got.kind);
   const [humans, deploys] = got.model.areas.map((area) => area.metrics[0]);
   expect(deploys).toMatchObject({ short: "Deploys", formula: "count(github/runs.sha)", every: "7 days", note: "data/metrics/weekly-deploys.md" });
   expect(humans).toMatchObject({ short: "", note: null });
   expect(metricNames).toEqual(["Weekly deploys"]);
+  // Every card asks each time it is drawn, so a reading is worked out once.
+  expect(reading(deploys!)).not.toBeNull();
+  expect(reading(deploys!)).toBe(reading(deploys!));
 });
 
 test("an older gateway's answer falls back to what the listings say", async () => {

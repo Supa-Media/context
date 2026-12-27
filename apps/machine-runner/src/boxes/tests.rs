@@ -86,6 +86,7 @@ fn every_wall_is_in_what_podman_is_told() {
         "--memory=6144m",
         "--memory-swap=6144m",
         "--pids-limit=4096",
+        "--oom-score-adj=600",
         // Its deadline and a minute.
         "--timeout=120",
     ] {
@@ -111,6 +112,7 @@ fn every_wall_is_in_what_podman_is_told() {
     let quick = opened(&state, json!({ "runId": "run_2", "memoryMb": 2048 }));
     let args = quick.args(false, &[]);
     assert!(args.contains(&"--memory=2048m".to_string()));
+    assert!(args.contains(&"--oom-score-adj=300".to_string()));
     assert!(!args.contains(&"--interactive".to_string()));
 }
 
@@ -218,6 +220,96 @@ fn a_conversation_is_forgotten_a_week_after_its_last_box() {
     assert!(!homes.join("run_3").exists());
 }
 
+// Seen on the first server: podman made it for an account that is only in the box, and half a gigabyte stayed.
+#[test]
+fn codexs_folder_is_the_runs_own_whatever_tool_it_starts_with() {
+    let (_d, state) = state();
+    let with = |kind: &str| json!({ "url": "https://x/machines/out", "hosts": ["chatgpt.com"], "claude": "sign-in", "codex": kind });
+    for (run, tool, kind, there) in [
+        ("run_1", "claude", "sign-in", true),
+        ("run_2", "codex", "sign-in", true),
+        ("run_3", "claude", "key", false),
+    ] {
+        let one = opened(
+            &state,
+            json!({ "runId": run, "tool": tool, "logins": with(kind) }),
+        );
+        assert_eq!(one.folder.join("home/.codex").is_dir(), there, "{run}");
+    }
+}
+
+#[test]
+fn what_only_podman_may_delete_is_deleted_by_podman() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let d = tempfile::tempdir().unwrap();
+    // Nothing in a folder nobody may write can be deleted, as nothing of another account's can.
+    let shut = d.path().join("shut");
+    let folder = shut.join("run_1");
+    std::fs::create_dir_all(folder.join("home")).unwrap();
+    mode(&shut, 0o500);
+    let podman = d.path().join("podman");
+    let does = "[ \"$1 $2 $3 $4\" = 'unshare rm -rf --' ] || exit 1\nchmod u+w \"$(dirname \"$5\")\" && rm -rf -- \"$5\"";
+    std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
+    mode(&podman, 0o755);
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
+    assert!(delete(&folder));
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+    assert!(!folder.exists());
+}
+
+// Threat: "a run's files can't be deleted, and its conversation, the only copy, is deleted in their place".
+#[test]
+fn a_conversation_outlives_a_home_that_can_not_be_deleted() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let (d, state) = state();
+    let one = opened(&state, json!({ "runId": "run_1" }));
+    let folder = one.folder.clone();
+    std::fs::create_dir_all(folder.join("home/.claude/projects")).unwrap();
+    std::fs::write(folder.join("home/.claude/projects/said"), "hello").unwrap();
+    std::fs::write(folder.join("home/work/code"), "x").unwrap();
+    one.keep("s-1");
+    // The run's folder itself is shut, so `chmod` on what is in it opens nothing: `home` stays whatever is tried.
+    // A stand-in for podman says it deleted it, and did not.
+    let podman = d.path().join("podman");
+    std::fs::write(&podman, "#!/bin/sh\nexit 0\n").unwrap();
+    mode(&podman, 0o755);
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
+    delete(&folder.join("tmp"));
+    std::fs::create_dir(folder.join("kept")).unwrap();
+    mode(&folder, 0o500);
+    if std::fs::create_dir(folder.join("root")).is_ok() {
+        // Root may write anywhere, so nothing is ever left for it.
+        STAND_IN.with(|s| *s.borrow_mut() = None);
+        return;
+    }
+    let cleared = [
+        only_the_conversation(&folder),
+        only_the_conversation(&folder),
+    ];
+    let home_left = folder.join("home").exists();
+    let said = std::fs::read_to_string(folder.join("kept/.claude/projects/said"));
+    mode(&folder, 0o700);
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+
+    assert_eq!(cleared, [false, false]);
+    assert!(home_left);
+    assert_eq!(said.unwrap(), "hello", "kept through a second try too");
+    // Once it can be deleted, the next try finishes the job.
+    assert!(only_the_conversation(&folder));
+    assert!(!folder.join("home/work").exists());
+    assert!(!folder.join("kept").exists());
+    assert_eq!(
+        std::fs::read_to_string(folder.join("home/.claude/projects/said")).unwrap(),
+        "hello"
+    );
+}
+
 // Seen on the first server: after a restart mid-run, all the run had written stayed for a week.
 #[test]
 fn a_start_deletes_what_a_run_cut_off_by_a_restart_left() {
@@ -236,7 +328,14 @@ fn a_start_deletes_what_a_run_cut_off_by_a_restart_left() {
     let going = opened(&state, json!({ "runId": "run_4", "resumeSession": "s-3" }));
     std::fs::write(going.folder.join("home/work/new"), "x").unwrap();
     let closed = std::fs::metadata(homes.join("run_2")).unwrap();
-    finish_closing(&homes);
+    // A dropped box's folder stays taken until podman has answered, which can take seconds on a busy computer.
+    for _ in 0..1200 {
+        finish_closing(&homes);
+        if !homes.join("run_1/tmp").exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 
     assert!(!homes.join("run_1/tmp").exists());
     assert!(!homes.join("run_1/home/work").exists());

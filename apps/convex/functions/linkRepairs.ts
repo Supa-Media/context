@@ -25,6 +25,8 @@ export { REPAIR_PAIRS };
 export const REPAIR_ATTEMPTS = 5;
 /** A pass holds its workspace's queue this long; one that stopped is taken over after it. */
 export const REPAIR_LEASE_MS = 10 * 60 * 1000;
+/** How soon a pass whose workspace object had not heard everything yet is run again; it uses up no attempt. */
+export const BEHIND_MS = 30 * 1000;
 /** Unsaved notes one entry remembers; past this the rest are left to forwarding. */
 export const REPAIR_NOTES = 1_000;
 /** Entries one pass works through before it hands on to the next. */
@@ -59,6 +61,24 @@ async function queuedPaths(ctx: MutationCtx, workspaceId: Id<"workspaces">): Pro
   return [...paths];
 }
 
+/**
+ * Those of an entry's files that a later entry moves on, so where they went is not where this one says (`movedNames.ts`).
+ * All of them, when the queue is too long to say.
+ */
+async function movedOnFrom(ctx: MutationCtx, entry: Doc<"linkRepairs">): Promise<string[]> {
+  const ends = entry.pairs.map(({ to }) => to);
+  const left = new Set<string>();
+  let read = 0;
+  const later = ctx.db.query("linkRepairs").withIndex("by_workspace", (q) => q.eq("workspaceId", entry.workspaceId).gt("_creationTime", entry._creationTime));
+  for await (const { pairs, folder } of later) {
+    read += pairs.length + 1;
+    if (read > QUEUED_PATHS) return ends;
+    for (const { from } of pairs) left.add(from);
+    if (folder !== undefined) for (const to of ends) if (to.startsWith(`${folder.from}/`)) left.add(to);
+  }
+  return ends.filter((to) => left.has(to));
+}
+
 const leased = (entry: Doc<"linkRepairs">, now: number) => entry.leaseAt !== undefined && now - entry.leaseAt < REPAIR_LEASE_MS;
 
 /** Queue the files a move carried, a page to an entry, and start a pass. A move of nothing queues nothing. */
@@ -77,7 +97,7 @@ export const enqueue = internalMutation({
  */
 export const claim = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())) })),
+  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())), movedOn: v.optional(v.array(v.string())) })),
   handler: async (ctx, { workspaceId, now }) => {
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
@@ -88,13 +108,18 @@ export const claim = internalMutation({
       if (entry.attempts >= REPAIR_ATTEMPTS) {
         console.warn(JSON.stringify({ event: "linkRepairs.dropped", workspaceId, files: entry.pairs.length, error: entry.error ?? null }));
         await ctx.db.delete(entry._id);
+        // Whatever this entry's links still wait for, nobody is coming back to: the object's log of moves is emptied without
+        // it, and those links are left alone (`apps/mcp/src/workspaceStore/linkSweep.js`).
+        await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId, expire: true });
         continue;
       }
       await ctx.db.patch(entry._id, { leaseAt: now, attempts: entry.attempts + 1 });
       const queued = entry.inbound === undefined ? undefined : await queuedPaths(ctx, workspaceId);
+      const movedOn = await movedOnFrom(ctx, entry);
       return {
         id: entry._id,
         pairs: entry.pairs,
+        ...(movedOn.length === 0 ? {} : { movedOn }),
         ...(entry.only === undefined ? {} : { only: entry.only }),
         ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
         ...(queued === undefined ? {} : { queued }),
@@ -113,12 +138,18 @@ export const finish = internalMutation({
   },
 });
 
-/** A pass that failed: the entry stays for the next, and the label says why. `only` names the notes still to do, where the rest are done. */
+/**
+ * A pass that failed: the entry stays for the next, and the label says why. `only` names the notes still to do, where the
+ * rest are done. `behind`: the workspace's object was waiting for a change, so nothing was tried, and it is tried soon.
+ */
 export const fail = internalMutation({
-  args: { id: v.id("linkRepairs"), error: v.string(), only: v.optional(v.array(v.string())) },
+  args: { id: v.id("linkRepairs"), error: v.string(), only: v.optional(v.array(v.string())), behind: v.optional(v.literal(true)) },
   returns: v.null(),
-  handler: async (ctx, { id, error, only }) => {
-    if ((await ctx.db.get(id)) !== null) await ctx.db.patch(id, { error, leaseAt: undefined, ...(only === undefined ? {} : { only }) });
+  handler: async (ctx, { id, error, only, behind }) => {
+    const entry = await ctx.db.get(id);
+    if (entry === null) return null;
+    await ctx.db.patch(id, { error, leaseAt: undefined, ...(only === undefined ? {} : { only }), ...(behind === true ? { attempts: Math.max(0, entry.attempts - 1) } : {}) });
+    if (behind === true) await ctx.scheduler.runAfter(BEHIND_MS, internal.functions.linkRepairs.repairWorkspace, { workspaceId: entry.workspaceId });
     return null;
   },
 });
@@ -131,9 +162,15 @@ function codeOf(error: unknown): string {
 
 /** Work through a workspace's queue, an entry at a time, handing on to another pass when this one has done its share. */
 export const repairWorkspace = internalAction({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), expire: v.optional(v.literal(true)) },
   returns: v.null(),
-  handler: async (ctx, { workspaceId }) => {
+  handler: async (ctx, { workspaceId, expire }) => {
+    if (expire === true) {
+      // A miss is the object's own to make up: it empties a log a week old on its alarm.
+      await ctx
+        .runAction(internal.functions.files.runFileOperation, { workspaceId, scope: "private", operation: { kind: "repairLinks", pairs: [], expire: true } })
+        .catch(() => console.warn(JSON.stringify({ event: "linkRepairs.expire_failed", workspaceId })));
+    }
     for (let entries = 0; entries < ENTRIES_PER_PASS; entries += 1) {
       const entry = await ctx.runMutation(internal.functions.linkRepairs.claim, { workspaceId, now: Date.now() });
       if (entry === null) return null;
@@ -147,16 +184,21 @@ export const repairWorkspace = internalAction({
             ...(entry.only === undefined ? {} : { only: entry.only }),
             ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
             ...(entry.queued === undefined ? {} : { queued: entry.queued }),
+            ...(entry.movedOn === undefined ? {} : { movedOn: entry.movedOn }),
           },
-        })) as { kind: string; notes?: number; links?: number; capped?: boolean; failed?: string[] };
+        })) as { kind: string; notes?: number; links?: number; capped?: boolean; failed?: string[]; waiting?: number; behind?: true };
         if (result.kind !== "linksRepaired" || result.capped === true) {
           await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "REWRITE_CAPPED" });
           return null;
         }
+        if (result.behind === true) {
+          await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "OBJECT_BEHIND", behind: true });
+          return null;
+        }
         const failed = result.failed ?? [];
-        if (failed.length > 0) {
+        if (failed.length > 0 || (result.waiting ?? 0) > 0) {
           // Counts only, never a path.
-          console.warn(JSON.stringify({ event: "linkRepairs.notes_failed", workspaceId, failed: failed.length, notes: result.notes ?? 0, links: result.links ?? 0 }));
+          console.warn(JSON.stringify({ event: "linkRepairs.notes_failed", workspaceId, failed: failed.length + (result.waiting ?? 0), notes: result.notes ?? 0, links: result.links ?? 0 }));
           await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "NOTES_FAILED", only: failed.slice(0, REPAIR_NOTES) });
           return null;
         }

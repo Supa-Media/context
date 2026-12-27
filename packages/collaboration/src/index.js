@@ -27,13 +27,15 @@ const scopedEntry = (entry) => (store, ...rest) => entry(scoped(store), ...rest)
 /**
  * An entry that changes a note's document or its history, refused before anything is written where the store says its
  * caller only reads the note (`readOnlyAt`): the engine's records sit under their own keys, which no path rule covers.
+ * An entry that removes a note or any of its history is refused, too, where the caller may only save it (`keptAt`).
  */
-const writingEntry = (entry) => (store, path, ...rest) => {
-  if (typeof store?.readOnlyAt === "function" && [path, rest[0]].some((at) => typeof at === "string" && store.readOnlyAt(at))) {
-    return Promise.reject(fail("READ_ONLY_ROW", "this note can only be read by this connection, so it can't be changed from here"));
-  }
+const refusing = (words, ...marks) => (entry) => (store, path, ...rest) => {
+  const refused = (at) => typeof at === "string" && marks.some((mark) => typeof store?.[mark] === "function" && store[mark](at));
+  if (refused(path) || refused(rest[0])) return Promise.reject(fail("READ_ONLY_ROW", words));
   return entry(scoped(store), path, ...rest);
 };
+const writingEntry = refusing("this note can only be read by this connection, so it can't be changed from here", "readOnlyAt");
+const removingEntry = refusing("this connection can't remove this note or its history", "readOnlyAt", "keptAt");
 
 export { eligible } from "./eligibility.js";
 export { CollaborationError, supported };
@@ -42,13 +44,13 @@ export const readDocumentIfStarted = scopedEntry(readIfStarted);
 export const documentStarted = scopedEntry(started);
 export const commitUpdate = writingEntry(commit);
 export const replaceText = writingEntry(replace);
-export const sealDocument = writingEntry(seal);
-export const moveDocument = writingEntry(move);
-export const tombstoneDocument = writingEntry(tombstone);
-export const restoreDocument = writingEntry(restore);
-export const renameDocument = writingEntry(rename);
-export const eraseDocument = writingEntry(erase);
-export const purgeHistory = writingEntry(purge);
+export const sealDocument = removingEntry(seal);
+export const moveDocument = removingEntry(move);
+export const tombstoneDocument = removingEntry(tombstone);
+export const restoreDocument = removingEntry(restore);
+export const renameDocument = removingEntry(rename);
+export const eraseDocument = removingEntry(erase);
+export const purgeHistory = removingEntry(purge);
 /** A note's recent versions as text, newest first, or `null` when it has no document yet (`history.js`). */
 export const noteVersions = scopedEntry(versions);
 /** The earliest save time a note's history keeps, without rebuilding versions (`history.js`). */
