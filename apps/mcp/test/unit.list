@@ -707,6 +707,7 @@ test/botRunnerNotices.test.mjs
 test/botGithub.test.mjs
 test/botRunMcp.test.mjs
 test/mailOwnerWake.test.mjs
+test/botTeamRead.test.mjs
 test/botTranscript.test.mjs
 test/botEnvironment.test.mjs
 test/botEnvironmentAntigravity.test.mjs

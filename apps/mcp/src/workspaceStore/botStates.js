@@ -113,13 +113,14 @@ export function botStates(store, { now = Date.now } = {}) {
       const at = now();
       const held = rowOf(bot);
       const owner = plain(cardOwner(card));
-      const mine = owner !== "" && handles.some((handle) => plain(handle) === owner);
+      // Every member is told why, as its person is (Dev, 2026-12-27); a guest gets the word alone.
+      const told = judge.member === true || (owner !== "" && handles.some((handle) => plain(handle) === owner));
       const tex = texPlaceOf(card.props) === null ? null : signsOf(store).of(bot);
       const health = readHealth(JSON.parse(held?.health ?? "null"));
-      const said = botSign({ props: card.props, health: tex?.until ? { ...health, running: { model: null, backup: false, until: tex.until } } : health, checkedAt: lastCheck(bot), mine, now: at });
+      const said = botSign({ props: card.props, health: tex?.until ? { ...health, running: { model: null, backup: false, until: tex.until } } : health, checkedAt: lastCheck(bot), tellWhy: told, now: at });
       // A run on Tex's system that a restart ended part way, which nothing will finish by itself.
       const lost = said.word === undefined ? lostOn(store, card, at) : null;
-      const sign = lost === null ? said : { ...said, word: "stopped", ...(mine ? { why: { kind: "stopped", since: lost.since } } : {}), until: lost.until };
+      const sign = lost === null ? said : { ...said, word: "stopped", ...(told ? { why: { kind: "stopped", since: lost.since } } : {}), until: lost.until };
       if (tex === null && !runsOnCloudflare(card.props) && !runsOnComputer(card.props)) return sign;
       const work = [...(tex?.work ?? []), ...JSON.parse(held?.work ?? "[]")].slice(0, MAX_WORK).filter((each) => {
         const row = each.until > at ? rows.byNoteId(each.noteId) : null;
