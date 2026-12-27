@@ -1,0 +1,41 @@
+/**
+ * Whether a person has an AI app of their own (Claude, ChatGPT, ...) connected right now, for their own Tex, so it
+ * never offers to connect one to somebody who has it (SUPA-349). What counts as one is the staff console's rule
+ * (`outsideGrants.ts` `isOutsideClient`): never Context's own clients or our desktop app.
+ *
+ * Read for each workspace they are in, on either side of Context's own clients, so the many grants those make are
+ * never read. `null` is "couldn't tell" (a read filled up before one was found), which is never "none".
+ */
+
+import type { Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import { AFTER_OWN, clientLookup, isOutsideClient, OWN_PREFIX } from "./outsideGrants";
+
+/** Workspaces looked in for one person. */
+export const AI_APP_WORKSPACES_MAX = 100;
+/** Grants read in one workspace on each side of the prefix, ended ones included. */
+export const AI_APP_GRANTS_MAX = 100;
+
+export async function aiAppConnected(ctx: QueryCtx, userId: Id<"users">): Promise<boolean | null> {
+  const memberships = await ctx.db
+    .query("workspaceMembers")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(AI_APP_WORKSPACES_MAX);
+  let full = memberships.length === AI_APP_WORKSPACES_MAX;
+  const clients = clientLookup(ctx);
+  for (const { workspaceId } of memberships) {
+    const before = await ctx.db
+      .query("oauthGrants")
+      .withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).lt("clientId", OWN_PREFIX))
+      .take(AI_APP_GRANTS_MAX);
+    const after = await ctx.db
+      .query("oauthGrants")
+      .withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).gte("clientId", AFTER_OWN))
+      .take(AI_APP_GRANTS_MAX);
+    if (before.length === AI_APP_GRANTS_MAX || after.length === AI_APP_GRANTS_MAX) full = true;
+    for (const grant of [...before, ...after]) {
+      if (grant.status === "active" && isOutsideClient(grant.clientId, await clients.get(grant.clientId))) return true;
+    }
+  }
+  return full ? null : false;
+}
