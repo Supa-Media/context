@@ -60,6 +60,26 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
     }
   }, [shown]);
 
+  // What a page draws in place of what it had, once it has loaded or gone a step on, takes the pressed button with it.
+  useEffect(() => {
+    const node = shown ? element(page) : null;
+    if (node === null) return undefined;
+    let held: Element | null = node.contains(document.activeElement) ? document.activeElement : null;
+    const hold = (event: FocusEvent) => void (held = event.target as Element);
+    const watch = new MutationObserver(() => {
+      const at = document.activeElement;
+      if (held === null || held.isConnected || (at !== null && at !== document.body)) return;
+      held = null;
+      node.querySelector<HTMLElement>(PRESSABLE)?.focus({ preventScroll: true });
+    });
+    node.addEventListener("focusin", hold);
+    watch.observe(node, { childList: true, subtree: true });
+    return () => {
+      node.removeEventListener("focusin", hold);
+      watch.disconnect();
+    };
+  }, [shown]);
+
   const was = useRef(shown);
   useLayoutEffect(() => {
     if (was.current === shown) return;

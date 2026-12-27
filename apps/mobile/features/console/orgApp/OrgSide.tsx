@@ -14,7 +14,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { fonts, layout, leading, pointerType, space, touchType, tracking } from "../../design/tokens";
 import { useEscape } from "../agentMail/data/useEscape";
 import { PhoneBack } from "./phone/PhoneBack";
-import { Still, useStillOrg } from "./chart/still";
+import { Still, useOpenNow, useStillOrg } from "./chart/still";
 import { ShowOnChart } from "./side/ShowOnChart";
 import { NeedsALook, SearchResults, Teams } from "./side/SideSections";
 
@@ -23,6 +23,16 @@ const NARROW = 1160;
 
 /** Drawn again when what it lists changes, not with every key pressed or paper moved. */
 export const OrgSide = () => <Still>{LIST}</Still>;
+
+/**
+ * Escape leaves the search, and on a phone then the list, but never from under the page that covers them. By itself, so
+ * opening a page does not draw the list again.
+ */
+function EscapeList({ phone, onClose }: { phone: boolean; onClose: (() => void) | null }) {
+  const covered = useOpenNow() !== null && phone;
+  useEscape(() => (covered || onClose === null ? false : (onClose(), true)));
+  return null;
+}
 
 function List() {
   const ui = useStillOrg();
@@ -38,9 +48,9 @@ function List() {
     // The button is drawn again in the field's place: the keyboard goes to it once it is there.
     setTimeout(() => (opener.current as { focus?: () => void } | null)?.focus?.(), 0);
   };
-  useEscape(() => (query === null ? false : (close(), true)));
   return (
     <View style={phone ? styles.page : [styles.side, narrow && styles.slim]} role="complementary" aria-label="Organization" testID="org-side">
+      <EscapeList phone={phone} onClose={query !== null ? close : phone ? () => ui.setListing(false) : null} />
       {phone ? <PhoneBack onPress={() => ui.setListing(false)} /> : null}
       <View style={[styles.head, phone && styles.headTouch]}>
         {query === null ? (

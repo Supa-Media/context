@@ -11,7 +11,6 @@ import { ViewSwitch } from "../../../design/components/ViewSwitch";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { layout, leading, space, touchType } from "../../../design/tokens";
 import { useKeepsFocus } from "../../../design/useKeepsFocus";
-import { useEscape } from "../../agentMail/data/useEscape";
 import { usePhoneWorkPage } from "../../phoneShell/PhoneShellContext";
 import { PhoneWorkTop } from "../../phoneShell/PhoneWorkTop";
 import { PushedPage } from "../../phoneShell/PushedPage";
@@ -26,8 +25,6 @@ export function OrgPhone({ bar, children }: { bar: OrgBarProps; children: ReactN
   const styles = useThemedStyles(makeStyles);
   const back = ui.open !== null ? ui.back : ui.listing ? () => ui.setListing(false) : null;
   const add = (what: "seat" | "area") => () => ui.setAsking({ what, parent: null });
-  // What is open over the list hears its own Escape, and so does the list's search.
-  useEscape(() => (ui.listing && ui.open === null ? (ui.setListing(false), true) : false));
   usePhoneWorkPage(true, { back, news: ui.canEdit ? { position: add("seat"), area: add("area") } : {} });
   return (
     // Two, one in the other: what was found in the list is still there on the way back from it.
@@ -57,7 +54,7 @@ function TeamRow(props: OrgBarProps) {
     <View style={styles.rows}>
       <View ref={waiting ? null : ends} style={styles.row} testID="org-bar">
         <Pressable onPress={() => ui.setListing(true)} accessibilityRole="button" accessibilityLabel={`${teamWords(ui)}, ${line}. Teams and what the chart shows`} style={({ pressed }) => [styles.team, pressed && styles.pressed]} testID="org-teams">
-          <Text numberOfLines={1} style={styles.name}>{teamWords(ui)}</Text>
+          <Text numberOfLines={2} style={styles.name}>{teamWords(ui)}</Text>
           <Icon name="chevronDown" size={16} color={styles.count.color} />
           {ui.everyone && !waiting && room ? <Text numberOfLines={1} style={styles.count}>{counted(ui.inTeam.size, "position")}</Text> : null}
         </Pressable>

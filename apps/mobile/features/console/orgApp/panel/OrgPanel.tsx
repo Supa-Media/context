@@ -17,7 +17,6 @@ import { layout, space } from "../../../design/tokens";
 import { PhoneKey } from "../../phoneShell/PhoneKeys";
 import { useEscape } from "../../agentMail/data/useEscape";
 import { areaIn, areaName, metricIn, seatIn } from "../model";
-import { useKeepsFocus } from "../../../design/useKeepsFocus";
 import { useOrg, type OrgOpen, type OrgSubject, type OrgUi } from "../orgUi";
 import { AreaPanel, MetricPanel } from "./AreaPanel";
 import { SeatPanel } from "./SeatPanel";
@@ -34,14 +33,11 @@ export function OrgPanel() {
   const open = ui.open ?? (compact ? last.current : null);
   // A menu, a question or the search has already taken the key when one of them is up.
   useEscape(() => (ui.open === null ? false : (ui.close(), true)));
-  // A phone's Back to the page before this one is drawn anew with it.
-  const page = useRef<View | null>(null);
-  useKeepsFocus(page, compact ? `${open?.kind}:${open?.id}` : "");
   if (open === null) return null;
   const before = ui.trail[ui.trail.length - 1];
   const subject: OrgSubject = { kind: open.kind === "setup" ? "metric" : open.kind, id: open.id };
   return (
-    <View ref={page} style={compact ? [styles.fill, styles.ground] : styles.panel} role="complementary" aria-label="Details" testID="org-panel">
+    <View style={compact ? [styles.fill, styles.ground] : styles.panel} role="complementary" aria-label="Details" testID="org-panel">
       {/* Shut, the keyboard is back on the card or row that opened it. */}
       <FocusReturn />
       <View style={[styles.head, compact && [styles.headTouch, { paddingTop: insets.top, height: insets.top + layout.phoneTopBar }]]}>

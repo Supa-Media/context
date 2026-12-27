@@ -183,6 +183,14 @@ test("what was found in the list is still there on the way back from it", async 
   expect(find("org-panel")).not.toBeNull();
   await act(async () => work!.back!());
   expect((find("org-search-field") as HTMLInputElement).value).toBe("pipeline");
+  // Escape is Back's own step: it shuts the page that covers the search, and not the search under it.
+  const escape = () => act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  await press("org-found-pos-3");
+  await escape();
+  expect((find("org-search-field") as HTMLInputElement).value).toBe("pipeline");
+  expect(work!.back).not.toBeNull();
+  await escape();
+  expect(find("org-search-field")).toBeNull();
   await act(async () => work!.back!());
   expect(work!.back).toBeNull();
 });

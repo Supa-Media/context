@@ -335,6 +335,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   useEscape(() => {
     if (mode === "group") setMode("new");
     else if (mode !== null) closeMode();
+    // On the phone each is a page, and Escape takes the step its Back does.
+    else if (inShell && (page !== null || file !== null || info || opened)) stepBack();
     else if (page !== null) setPage(null);
     else if (file !== null) setFile(null);
     else if (info) setInfo(false);
@@ -343,6 +345,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     else if (place?.kind === "chat" && topicPicks.picked.size > 0) topicPicks.clear();
     else if (writing !== null) setWriting(null);
     else if (picks.picking) picks.clear();
+    else if (inShell && place !== null) stepBack();
     else return false;
     return true;
   });
