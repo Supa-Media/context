@@ -79,7 +79,7 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
   };
   const environments = environmentsIn(environmentFolderOf(bot.card.path), withEnvironments);
   const rows = live === null || io === undefined ? null : { slug: bot.slug, mine: bot.mine, run, environment: bot.environment ?? null, sealedKey: live.key, io, write, onSealed: runner.sealed, environments, othersEnvironments: () => othersEnvironments(source, bot.card.path, cards), workspace: live.run.workspace, fresh: runner, readOnly: !mine };
-  if (tex !== null) return texBotView(tex, view, { editable: mine, write, rows });
+  if (tex !== null) return texBotView(tex, view, { editable: mine, write, rows, onRaise: runner.raise, now: live?.run ?? null });
   if (!managed || rows === null || live === null || io === undefined) {
     view.facts = outsideFacts(bot, run, row !== null);
     return managed ? view : { ...view, hint: OUTSIDE_HINT };

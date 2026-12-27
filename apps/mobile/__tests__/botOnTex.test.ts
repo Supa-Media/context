@@ -84,6 +84,18 @@ describe("who gets the new page", () => {
 });
 
 describe("its status", () => {
+  test("one on Tex's models says what it spent today, to everyone; its person raises it, and nobody else is shown its work", async () => {
+    const card = { ...CARD, system: "tex", harness: "pi" };
+    const { io } = texIO();
+    const own = await panel({ run: io, props: card });
+    expect(strip(one("bot-spend-amount", own.container).textContent)).toBe("$1");
+    expect(all("bot-spend-raise", own.container)).toHaveLength(1);
+    expect(all("bot-work", own.container)).toHaveLength(1);
+    const theirs = await panel({ run: io, props: card, me: "@tess" });
+    expect(strip(one("bot-spend-amount", theirs.container).textContent)).toBe("$1");
+    for (const gone of ["bot-spend-raise", "bot-spend-limit-edit", "bot-work"]) expect(all(gone, theirs.container)).toHaveLength(0);
+  });
+
   test("a bot that waits has the amber icon its chat has; one that answers is words alone", async () => {
     const icons = (container: HTMLElement) => one("agent-mail-bot-status", container).querySelectorAll("svg").length;
     expect(icons((await panel({ run: texIO().io, props: TEX_CARD })).container)).toBe(0);
@@ -284,13 +296,11 @@ describe("Work is the work list", () => {
     expect(strip(one("bot-work-t-1-open", container).textContent)).toContain("It already finished.");
   });
 
-  test("somebody else's bot: its work can be read, with nothing to press", async () => {
-    const { container } = await panel({ run: texIO().io, props: { ...TEX_CARD, belongs_to: "@wren" } });
-    for (const id of ["t-1", "t-2", "t-3"]) {
-      await press(one(`bot-work-${id}`, container));
-      const inside = one(`bot-work-${id}-open`, container);
-      expect(inside.querySelectorAll("button, input, [role=button]")).toHaveLength(0);
-    }
+  test("somebody else's bot: its work is neither asked for nor drawn, since the gateway gives it to its person alone", async () => {
+    const asked: string[] = [];
+    const { container } = await panel({ run: { ...texIO().io, work: async (bot) => (asked.push(bot), null) }, props: { ...TEX_CARD, belongs_to: "@wren" } });
+    expect(all("bot-work", container)).toHaveLength(0);
+    expect(asked).toEqual([]);
   });
 
   test("nothing in progress, no list to give, and a list that failed are three different things", async () => {
