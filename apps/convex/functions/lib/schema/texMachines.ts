@@ -109,10 +109,9 @@ export const texMachineTables = {
     .index("by_run", ["runId"]),
 
   /**
-   * A paired machine lent to a Tex group chat before lending ended (SUPA-367, Seyi, 2026-12-24;
-   * `docs/decisions/app-and-console/one-kind-of-bot.md`): nothing writes a row any more, and no new job runs there.
+   * A paired machine lent to a Tex group chat: the chat's people may run its jobs there (`docs/decisions/texting-assistant.md`).
    *
-   * Only the machine's owner detaches it. A row does not end when its owner
+   * Only the machine's owner attaches or detaches it, and only from inside the chat. A row does not end when its owner
    * leaves the chat: `machinesLentTo` filters on the chat's people at read time, so a person who left lends nothing.
    * Rows go with their machine (revoke, and the account and workspace cascades).
    */

@@ -7,6 +7,7 @@ import type { TexComputerState } from "../useTexComputer";
 import type { ViewProps } from "./TexPageBody";
 import { InList, ListBox, ListRow, SubPage, T, useWide } from "./TexPageParts";
 import { useTexList, useTexMachines } from "./useTexPage";
+import { GroupMachines } from "./TexGroupMachines";
 import { Button } from "../../design/components/Button";
 import { Switch } from "../../design/components/Switch";
 import { thisMacLine, useThisMac } from "./useThisMac";
@@ -177,6 +178,7 @@ export function GroupSettingsPage({ source, page, chat, group, go }: ViewProps) 
         />
       </ListBox>
       <Instructions text={value?.instructions ?? ""} save={save} testID="tex-group" />
+      <GroupMachines source={source} page={page} chat={chat} group={group} go={go} />
       <ListBox>
         <ListRow
           title="People here"

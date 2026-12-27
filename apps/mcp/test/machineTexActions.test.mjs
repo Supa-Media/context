@@ -10,7 +10,7 @@
  * Sabotage (applied by hand, the named test observed failing, reverted):
  *  - `pair` without `codeInWords` → "a pairing code is approved only when it is in their own words, in their own texts";
  *  - `owned()` without the `ownerId` re-check → "somebody else's computer is never theirs, even in a shared workspace";
- *  - a change without the own-words check → "another member's words, a quote or an email change nothing";
+ *  - `lend` without the own-words check → "another member's words, a quote or an email lend nothing";
  *  - `computerTools` offering a guest's tag → "the tool is offered to their own texts and a group's turn, never a guest's tag".
  */
 import assert from "node:assert/strict";
@@ -52,10 +52,22 @@ function setupWorld() {
       approved.push({ accessToken, code });
       return code.replace(/[^A-Z0-9]/gi, "").toUpperCase() === "KQ74MP" ? { approved: { name: "MacBook Air", os: "macos", workspaceId: "ws_personal" } } : { refused: "PAIRING_NOT_FOUND" };
     },
+    async texMachineChatAttach(userId, machineId, groupKey) {
+      if (userId !== "user_owner") return { refused: 404 };
+      if (!lent.some((entry) => entry.machineId === machineId && entry.groupKey === groupKey)) lent.push({ userId, machineId, groupKey });
+      return { attached: true, workspaceId: "ws_team" };
+    },
     async texMachineChatDetach(userId, machineId, groupKey) {
       const at = lent.findIndex((entry) => entry.userId === userId && entry.machineId === machineId && entry.groupKey === groupKey);
       if (at >= 0) lent.splice(at, 1);
       return { detached: at >= 0 };
+    },
+    async texMachineChatPeople(userId, groupKey) {
+      const people = [{ userId: "user_owner", handle: "nora" }, { userId: "user_ade", handle: "ade" }];
+      return groupKey === CHAT && people.some((person) => person.userId === userId) ? people : null;
+    },
+    async texMachinesForChat() {
+      return lent.map(({ machineId, userId }) => ({ machineId, workspaceId: "ws_team", ownerId: userId }));
     },
     async texMachineRevoke(machineId, userId) {
       if (userId !== "user_owner") return null;
@@ -122,26 +134,45 @@ test("a pairing code is approved only when it is in their own words, in their ow
   assert.match(refused.said, /^Not paired: no computer is showing that code/);
 });
 
+test("lending to this group, from its owner's own words, with who and Ask me first", async () => {
+  const { run, controlPlane, w } = await setup();
+  const said = await run(groupTurn(), "Tex add my computer for community compute, anyone can use it", { do: "lend", who: "everyone", ask_first: false });
+  assert.equal(said.error, false);
+  assert.deepEqual(controlPlane.lent, [{ userId: "user_owner", machineId: "mch_1", groupKey: CHAT }]);
+  assert.deepEqual({ who: w.machines.get("mch_1").chats[KEY].who, askFirst: w.machines.get("mch_1").chats[KEY].askFirst }, { who: "everyone", askFirst: false });
+  // By handle: the owner and the people named.
+  await run(groupTurn(), "Tex lend my mac to @ade only", { do: "lend", who: "@ade" });
+  assert.deepEqual(w.machines.get("mch_1").chats[KEY].who, ["user_owner", "user_ade"]);
+  assert.equal(w.machines.get("mch_1").chats[KEY].askFirst, true);
+  const listed = await run(groupTurn(), "which computers do I have", { do: "list" });
+  assert.match(listed.said, /lent here: named people may use it, Ask me first on/);
+  assert.equal((await run(groupTurn(), "Tex take my computer back", { do: "unlend" })).error, false);
+  assert.deepEqual(controlPlane.lent, []);
+  assert.equal(w.machines.get("mch_1").chats[KEY], undefined);
+  // In their own texts there is no group to lend to.
+  assert.equal((await run(ownTexts(), "lend my computer", { do: "lend" })).error, true);
+});
 
-test("another member's words, a quote or an email change nothing", async () => {
-  const { tool, env, controlPlane, w } = await setup();
-  const rename = { do: "rename", name: "Mine" };
+test("another member's words, a quote or an email lend nothing", async () => {
+  const { tool, controlPlane, w } = await setup();
   // No computer words at all: the code check stops it before the judge.
-  assert.equal((await tool(groupTurn(), "sounds good", { key: CHAT }).call(rename)).isError, true);
+  assert.equal((await tool(groupTurn(), "sounds good", { key: CHAT }).call({ do: "lend", who: "everyone" })).isError, true);
   // The judge says no.
-  const judged = computerTools({ env, session: groupTurn(), controlPlane, group: { key: CHAT }, words: "my computer is slow", judge: async () => ({ allow: false }) })[0];
-  assert.equal((await judged.call(rename)).isError, true);
-  assert.equal(w.machines.get("mch_1").name, "Studio Mac");
+  const judged = computerTools({ env: setupWorld().env, session: groupTurn(), controlPlane, group: { key: CHAT }, words: "my computer is slow", judge: async () => ({ allow: false }) })[0];
+  assert.equal((await judged.call({ do: "lend", who: "everyone" })).isError, true);
+  assert.deepEqual(controlPlane.lent, []);
+  assert.equal(w.machines.get("mch_1").chats?.[KEY], undefined);
 });
 
 test("somebody else's computer is never theirs, even in a shared workspace", async () => {
   const { run, controlPlane, w } = await setup();
-  const ade = await run(groupTurn("user_ade"), "Tex rename the studio mac to Mine", { do: "rename", computer: "Studio Mac", name: "Mine" });
+  const ade = await run(groupTurn("user_ade"), "Tex lend the studio mac here", { do: "lend", computer: "Studio Mac", who: "everyone" });
   assert.equal(ade.error, true);
   assert.match(ade.said, /no computer paired/);
   assert.equal((await run(ownTexts("user_ade"), "disconnect the studio mac", { do: "disconnect", computer: "Studio Mac" })).error, true);
+  assert.deepEqual(controlPlane.lent, []);
   assert.deepEqual(controlPlane.revoked, []);
-  assert.equal(w.machines.get("mch_1").name, "Studio Mac");
+  assert.ok(w.machines.get("mch_1"));
 });
 
 test("rename, limits, more time and install change the computer as the app does", async () => {
@@ -186,7 +217,7 @@ test("disconnect revokes the grant, and the computer is gone", async () => {
 test("with no computer yet, the answer is to set one up, never to go to the app", async () => {
   const { run, controlPlane } = await setup();
   controlPlane.texMachinesOwned = async () => [];
-  const none = await run(groupTurn(), "Tex rename my computer to Dev Box", { do: "rename", name: "Dev Box" });
+  const none = await run(groupTurn(), "Tex add my computer for community compute", { do: "lend" });
   assert.equal(none.error, true);
   assert.match(none.said, /do setup_prompt/);
   assert.doesNotMatch(none.said, /Tex page|machines page|settings/i);
