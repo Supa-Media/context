@@ -308,3 +308,22 @@ test("switching the wake off drops what waits, so the alarm is not held", async 
   assert.equal(w.wake.wake(), null);
   assert.equal(w.asked.length, 1);
 });
+
+test("a later ask does not reset the tries of one that is failing", async () => {
+  const w = await office();
+  w.flags.askFails = 99;
+  await w.send(ask(20, "steve-jobs"));
+  await w.run();
+  w.space.clock.now += 30_000;
+  await w.send(ask(21, "steve-jobs"));
+  await w.run();
+  w.space.clock.now += 30_000;
+  await w.run();
+  w.space.clock.now += 5 * 60_000;
+  await w.run();
+  w.space.clock.now += 5 * 60_000;
+  await w.run();
+  assert.equal(w.logged.filter((each) => each.outcome === "gave_up").length, 2);
+  assert.equal(w.asked.length, 6);
+  assert.equal(w.wake.wake(), null);
+});

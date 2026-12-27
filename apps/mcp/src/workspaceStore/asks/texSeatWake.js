@@ -57,7 +57,7 @@ export const MAX_ATTEMPTS = 3;
 export const RETRY_MS = [60_000, 5 * 60_000];
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_tex_seat_seen (note_id TEXT PRIMARY KEY, last TEXT NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS ws_tex_seat_queue (note_id TEXT NOT NULL, owner TEXT NOT NULL, since INTEGER NOT NULL, asks TEXT NOT NULL, attempts INTEGER NOT NULL, due INTEGER NOT NULL, PRIMARY KEY (note_id, owner))",
+  "CREATE TABLE IF NOT EXISTS ws_tex_seat_queue (note_id TEXT NOT NULL, owner TEXT NOT NULL, since INTEGER NOT NULL, asks TEXT NOT NULL, attempts INTEGER NOT NULL, due INTEGER NOT NULL, PRIMARY KEY (note_id, owner, asks))",
   "CREATE INDEX IF NOT EXISTS ws_tex_seat_queue_due ON ws_tex_seat_queue (due)",
 ];
 
@@ -250,20 +250,17 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
     return [...byOwner].map(([owner, { since, asks }]) => ({ owner, path: row.path, since, asks }));
   }
 
-  /** Each handover written down before it is sent, joined to one still waiting for the same note and person. */
+  /**
+   * Each handover written down before it is sent, in a row of its own, so a later ask never resets the tries of one
+   * that is failing. The control plane joins them into one waiting run (`seatAsk`).
+   */
   function enqueue(found) {
     for (const { noteId, owner, since, asks } of found) {
-      const held = all(sql.exec("SELECT since, asks FROM ws_tex_seat_queue WHERE note_id = ? AND owner = ?", noteId, owner))[0];
-      const earlier = held ? JSON.parse(held.asks) : [];
-      const added = asks.filter((ask) => !earlier.some((each) => each.at === ask.at && each.from === ask.from));
-      sql.exec(
-        "INSERT INTO ws_tex_seat_queue (note_id, owner, since, asks, attempts, due) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(note_id, owner) DO UPDATE SET since = excluded.since, asks = excluded.asks, attempts = 0, due = excluded.due",
-        noteId, owner, held ? Math.min(Number(held.since), since) : since, JSON.stringify([...earlier, ...added].slice(-MAX_LINES)), now(),
-      );
+      sql.exec("INSERT OR IGNORE INTO ws_tex_seat_queue (note_id, owner, since, asks, attempts, due) VALUES (?, ?, ?, ?, 0, ?)", noteId, owner, since, JSON.stringify(asks), now());
     }
   }
 
-  const drop = (noteId, owner) => sql.exec("DELETE FROM ws_tex_seat_queue WHERE note_id = ? AND owner = ?", noteId, owner);
+  const drop = (row) => sql.exec("DELETE FROM ws_tex_seat_queue WHERE note_id = ? AND owner = ? AND asks = ?", row.note_id, row.owner, row.asks);
 
   async function send() {
     const rows = all(sql.exec("SELECT note_id, owner, since, asks, attempts FROM ws_tex_seat_queue WHERE due <= ? ORDER BY due", now()));
@@ -276,7 +273,7 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
         // The note's path now: it may have moved since the line was read.
         const path = store.rows?.byNoteId?.(noteId)?.path;
         if (!isMailNote(path)) {
-          drop(noteId, owner);
+          drop(row);
           log({ outcome: "note_gone", asks: asks.length });
           continue;
         }
@@ -284,17 +281,17 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
         if (id === null || id === undefined) throw new Error("no workspace id");
         const answer = await ask(id, path, owner, Number(row.since), asks);
         if (answer === null) {
-          drop(noteId, owner);
+          drop(row);
           log({ outcome: "refused", asks: asks.length, attempt });
           continue;
         }
         await wake(answer.owner, answer.mailboxId);
-        drop(noteId, owner);
+        drop(row);
         woke.push(owner);
         log({ outcome: "woken", asks: asks.length, attempt });
       } catch (error) {
-        if (attempt >= MAX_ATTEMPTS) drop(noteId, owner);
-        else sql.exec("UPDATE ws_tex_seat_queue SET attempts = ?, due = ? WHERE note_id = ? AND owner = ?", attempt, now() + RETRY_MS[attempt - 1], noteId, owner);
+        if (attempt >= MAX_ATTEMPTS) drop(row);
+        else sql.exec("UPDATE ws_tex_seat_queue SET attempts = ?, due = ? WHERE note_id = ? AND owner = ? AND asks = ?", attempt, now() + RETRY_MS[attempt - 1], noteId, owner, row.asks);
         log({ outcome: attempt >= MAX_ATTEMPTS ? "gave_up" : "failed", asks: asks.length, attempt, error: errorName(error) });
       }
     }
