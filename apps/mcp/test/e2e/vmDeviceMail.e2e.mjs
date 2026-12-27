@@ -205,7 +205,10 @@ async function gateway() {
     const request = new Request(`${origin}${req.url}`, { headers: req.headers });
     const response = await handleMachines(request, env, { path: new URL(request.url).pathname, origin }, { controlPlane: plane });
     if (response.status !== 101) {
-      socket.end(`HTTP/1.1 ${response.status} No\r\nContent-Length: 0\r\n\r\n`);
+      // Written as the gateway sent it: its headers and its body, so a runner reads what production would send.
+      const body = Buffer.from(await response.arrayBuffer());
+      const headers = [...response.headers].filter(([name]) => name !== "content-length").map(([name, value]) => `${name}: ${value}\r\n`).join("");
+      socket.end(`HTTP/1.1 ${response.status} ${response.statusText || "No"}\r\n${headers}content-length: ${body.length}\r\n\r\n${body}`);
       return;
     }
     joinBridge(bridge, socket, req, object.sockets);
