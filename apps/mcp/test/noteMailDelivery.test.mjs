@@ -26,7 +26,8 @@ import comments from "../../../packages/shared/src/comments.cjs";
 import { deliverMail } from "../src/mail/deliver.js";
 import { lineKey } from "../src/mail/lineKey.js";
 import { mailTurn } from "../src/http/mailRunDoor.js";
-import { mailGuard, JOB_MAIL_RHYTHM } from "../src/tools/notes/mail.js";
+import { JOB_MAIL_RHYTHM } from "../src/tools/notes/mail.js";
+import { mailGuard } from "../src/tools/notes/mailGuard.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
@@ -248,7 +249,7 @@ test("an agent's interrupt is refused, and nothing is written or delivered", asy
   assert.equal(bucket.get(PLAN).body, before);
   assert.equal(delivered.length, 0);
   const bogus = await call(TOKEN_LEAD, "write_note", { path: PLAN, mailbox: lead, mail: { text: "x", kind: "shout" } });
-  assert.match(bogus.text, /mail\.kind" must be one of: note, ask, interrupt/);
+  assert.match(bogus.text, /mail\.kind" must be one of: ask, answer, accept, update, note, interrupt/);
 });
 
 test("the twenty-first line to one agent in an hour is refused", async () => {

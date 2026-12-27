@@ -23,6 +23,7 @@
  * reading what closed (`openWalks`).
  */
 
+import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { MAIL_ROW_TABLES as T, SEEN_ALL } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
@@ -43,6 +44,7 @@ import { passedTo } from "./texMail.js";
 import { spoken } from "./words.js";
 
 const { AUTO_CLOSE_MS } = mailThreads;
+const { answerOf } = mail;
 
 export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "closed", "search", "chat", "new"]);
 
@@ -145,7 +147,7 @@ export function standing(row, now) {
   return { state: "closed", waiting_on: null, since: row.closes_at, closed_by: null, reason: row.state === "waiting" ? "archived: an untitled ask from before threads, quiet a day" : "no new message for 24 hours" };
 }
 
-const THREAD = "id, note_id, chat, topic, opened_by, state, waiting_on, since, closes_at, last_at, last_from, excerpt, count, closed_by, reason, archived";
+const THREAD = "id, note_id, chat, topic, opened_by, state, waiting_on, since, closes_at, last_at, last_from, excerpt, count, closed_by, reason, archived, answer";
 
 /**
  * One note's threads, open or closed as of `now`, as index walks newest first. An open or answered thread closes a day
@@ -197,6 +199,8 @@ function threadOf(ctx, row) {
     waiting_on: ctx.id(stands.waiting_on),
     ...progressOf(ctx, row.id, stands.waiting_on),
     closed_by: ctx.id(stands.closed_by),
+    // An Answer whoever it waits on may accept, or ask again (SUPA-493).
+    ...(row.answer && stands.state === "waiting" ? { answer: row.answer } : {}),
     last_at: row.last_at,
     last_from: ctx.id(row.last_from),
     last_app: all(ctx.sql.exec(`SELECT app FROM ${T.messages} WHERE thread = ? ORDER BY seq DESC LIMIT 1`, row.id))[0]?.app ?? null,
@@ -268,7 +272,7 @@ function readThread(ctx, { thread, next }) {
     thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: shown.state !== "closed" },
     messages: items.map((message) => {
       ctx.draws(message);
-      return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used, ...(read.has(message.id) ? { read_at: read.get(message.id) } : {}) };
+      return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, ...(message.kind === "reply" && answerOf(message.text) !== null ? { answer: answerOf(message.text) } : {}), text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used, ...(read.has(message.id) ? { read_at: read.get(message.id) } : {}) };
     }),
     next: more ? nextOf(last.at, "") : null,
   };

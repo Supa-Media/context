@@ -42,6 +42,12 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-27",
+    text:
+      'Mail is now four messages. args { kind: "ask", to }: one named reader owes an answer. { kind: "answer", reply_to, text }, with cant: true when you can\'t: ' +
+      'it always goes back to whoever asked. { kind: "accept", reply_to }: only whoever asked closes an ask, and nothing closes by itself. { kind: "update" }: nobody owes a reply. Older kinds still work.',
+  },
+  {
+    date: "2026-12-27",
     text: 'list_meetings, and fetch { id: "meetings:", args }, take person (a name), query (words in the title, people or path), from and to (days, YYYY-MM-DD), so "the last meeting with Mara" is one call. Each line also says how many to-dos are open.',
   },
   {

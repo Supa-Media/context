@@ -199,6 +199,9 @@ All of it, the subject rule included, waits on `CONTEXT_MAIL_ROWS`.
 
 ## Whoever may edit the note may close its asks (Seyi, 2026-12-22)
 
+Since 2026-12-27 only whoever asked closes an open ask ([four messages](./note-mail-four-messages.md)). What follows is the
+rule before it, which still holds for a thread that asks nobody.
+
 Decided by the owner, 2026-12-22, 10:56 PM ET: "I don't think we should have like access rules, hard rules in the MCP
 stopping asks from being closed. Like, it should be like as easy to edit like a regular note, like everyone can see it,
 right? And you can just mark something as done." This replaces the rule of 2026-12-16, for closes, that only whoever

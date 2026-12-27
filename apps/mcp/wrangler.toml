@@ -40,23 +40,21 @@ head_sampling_rate = 1
 [observability.logs]
 invocation_logs = false
 
-# Once a day, the Gmail watch renewal (src/gmailPush/renew.js): it renews a watch two days before it runs out, and does
-# nothing while GMAIL_PUSH_TOPIC is unset (see [vars]). Recurring bot work is a routine note an area or a position keeps,
-# never a cron here (Dev, 2026-12-21).
-# Inherited by the staging and preview environments.
+# Once a day, the Gmail watch renewal (src/gmailPush/renew.js), idle while GMAIL_PUSH_TOPIC is unset. Recurring bot work
+# is a routine note, never a cron here (Dev, 2026-12-21). Inherited by the staging and preview environments.
 [triggers]
 crons = ["23 9 * * *"]
 
 [vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
-# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): each workspace object keeps a row per mail message and
-# thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
-# the rows are dropped and mail is read from the notes as before.
+# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): a row per message and thread, written with the note.
+# Clear for rollback: the rows are dropped and mail is read from the notes.
 CONTEXT_MAIL_ROWS = "on"
+# Mail is an Ask, Answer, Accept or Update (SUPA-493, src/tools/notes/fourMessages.js). Clear to send lines as before.
+CONTEXT_FOUR_MESSAGES = "on"
 # iPhone alerts (SUPA-376, workspaceStore/phoneSend.js). Clear to stop them all.
 CONTEXT_PHONE_ALERTS = "on"
-# Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
-# (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
+# Threads closed for a week leave their notes by themselves (src/live/mailTidy.js). Clear to stop.
 CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
@@ -632,6 +630,7 @@ CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
+CONTEXT_FOUR_MESSAGES = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner), as in production.
@@ -840,6 +839,7 @@ CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
+CONTEXT_FOUR_MESSAGES = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in

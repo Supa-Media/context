@@ -238,11 +238,12 @@ function waitingOn(ctx, row, seat) {
 
 export function askOf(ctx, found, row, now) {
   const mailThread = row.source === "mail" ? `${row.note_id}:${row.thread}` : null;
-  const thread = mailThread === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by, last_from, excerpt FROM ${T.threads} WHERE id = ?`, mailThread))[0] ?? null;
+  const thread = mailThread === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by, last_from, excerpt, answer, state FROM ${T.threads} WHERE id = ?`, mailThread))[0] ?? null;
   const review = row.source === "review" && found.path === row.note_id;
   if (!review) ctx.uses(row.note_id);
   const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
   const asker = askerOf(ctx, row, thread);
+  const answered = thread !== null && thread.state === "waiting" && thread.answer !== null;
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
   const debtor = waitingOn(ctx, row, found.seat);
   return {
@@ -258,8 +259,10 @@ export function askOf(ctx, found, row, now) {
     topic: aboutOf(ctx, row, found, thread, now),
     from: ctx.id(asker),
     // What it says, for the page: only while the last message is still the one who asked.
-    ...(ctx.page === true && thread !== null && thread.last_from === asker ? { excerpt: thread.excerpt } : {}),
+    ...(ctx.page === true && thread !== null && (answered || thread.last_from === asker) ? { excerpt: thread.excerpt } : {}),
     waiting_on: ctx.id(debtor),
+    // Their own ask, answered: to accept, or to ask again (SUPA-493). Its excerpt is the answer's.
+    ...(answered ? { answer: thread.answer, answered_by: ctx.id(thread.last_from) } : {}),
     ...(ctx.page === true && thread !== null ? progressOf(ctx, thread.id, debtor) : {}),
     since: row.opened_at,
     // A formal review is one with no marking.
