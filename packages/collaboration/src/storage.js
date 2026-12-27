@@ -89,10 +89,15 @@ export function randomId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${random}`;
 }
 
+/** As many arguments as one `apply` takes safely. */
+const BASE64_SLICE = 0x8000;
+
 export function bytesToBase64(bytes) {
   let binary = "";
   const value = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  for (let index = 0; index < value.length; index += 1) binary += String.fromCharCode(value[index]);
+  // A slice at a time, never a byte: each `+=` keeps a string node until the whole is read, which for a 4 MB
+  // note's snapshot was about 130 MB, past a workspace object's memory (SUPA-489).
+  for (let index = 0; index < value.length; index += BASE64_SLICE) binary += String.fromCharCode.apply(null, value.subarray(index, index + BASE64_SLICE));
   if (typeof globalThis.btoa === "function") return globalThis.btoa(binary);
   if (typeof Buffer !== "undefined") return Buffer.from(value).toString("base64");
   throw new Error("base64 encoding is unavailable");

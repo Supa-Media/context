@@ -74,6 +74,19 @@ export async function conflictRefusal(store, path, { mailOwn = false } = {}) {
   );
 }
 
+/**
+ * What a whole-note save is told when it failed for some other reason than a version that moved, and the log line that
+ * says why. Every such failure used to be answered as a concurrent change and logged nowhere, so a storage object
+ * reset mid-save read as somebody else's edit and could not be counted (SUPA-489). Never the path or the text.
+ */
+export function failedSaveRefusal(store, error) {
+  const code = typeof error?.code === "string" ? error.code : null;
+  if (code === "CONCURRENT_WRITE") return "conflict: note changed while it was being merged; re-read and try again";
+  console.log(JSON.stringify({ event: "collab_save_failed", workspace: store?.workspaceId ?? null, code, error: String(error?.message ?? "").slice(0, 160) }));
+  if (code === "NOTE_TOO_LARGE") return "nothing was saved: this note is over the 4 MB a note can be. Split it into smaller notes.";
+  return "the save did not finish because storage failed, not because the note changed. It may or may not have been saved: read the note before writing it again.";
+}
+
 /** The size bucket of a document state of `bytes`: the history's snapshot is most of it. */
 export function stateBucket(bytes) {
   if (bytes < 16 * 1024) return "small";

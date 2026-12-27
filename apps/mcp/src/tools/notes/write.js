@@ -11,7 +11,7 @@ import { writerActor } from "../../live/activityBot.js";
 import { byteSize, frontMatterBlock, frontmatterVisibility, normalizeVisibility, restoreOpeningDelimiter } from "../../notes/format.js";
 import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
-import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
+import { conflictRefusal, failedSaveRefusal, replaceNoteText } from "./replaceInObject.js";
 import { savedMailLines } from "./mailJoinedText.js";
 import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
@@ -502,7 +502,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       if (message.includes("update") || message.includes("invalid")) {
         return toolError("invalid collaborative update: re-read the note and write it again.");
       }
-      return toolError("conflict: note changed while it was being merged; re-read and try again");
+      return toolError(failedSaveRefusal(store, error));
     }
   }
   if (existing) {

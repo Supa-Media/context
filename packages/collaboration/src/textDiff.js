@@ -50,9 +50,32 @@ export const LINE_EDIT_LIMIT = 2_000;
  */
 export const diffCounts = { detail: 0, charSearches: 0 };
 
+/**
+ * Past this many UTF-16 units in the two texts together, jsdiff is handed only what lies between their shared ends.
+ * It makes an array entry for every character it is given: two 4 MB texts differing by one line cost about 140 MB, past
+ * a workspace object's 128 MB, and the object was reset mid-save (SUPA-489). Shorter texts go whole, because trimming
+ * can pick another of two equally short alignments, and `replay.js` reads the alignment.
+ */
+export const TRIM_ABOVE_UNITS = 512 * 1024;
+
 function charDiff(before, after) {
   diffCounts.charSearches += 1;
-  return diffChars(before, after, { maxEditLength: CHAR_EDIT_LIMIT });
+  const options = { maxEditLength: CHAR_EDIT_LIMIT };
+  if (before.length + after.length <= TRIM_ABOVE_UNITS) return diffChars(before, after, options);
+  const [head, tail] = sharedEnds(before, after);
+  const middle = diffChars(before.slice(head, before.length - tail), after.slice(head, after.length - tail), options);
+  if (!middle) return middle;
+  const parts = [];
+  // One unchanged stretch stays one part: `replay.js` counts them.
+  const keep = (part) => {
+    const last = parts.at(-1);
+    if (last && !last.added && !last.removed && !part.added && !part.removed) parts[parts.length - 1] = { value: last.value + part.value };
+    else if (part.value) parts.push(part);
+  };
+  keep({ value: before.slice(0, head) });
+  middle.forEach(keep);
+  keep({ value: before.slice(before.length - tail) });
+  return parts;
 }
 
 /** A text as jsdiff's character diff reads it: one token per code point (`Array.from`), never per UTF-16 unit. */

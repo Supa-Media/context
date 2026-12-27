@@ -133,10 +133,18 @@ export function describeField(value) {
 // in a URL — see the decision — but a format that would break if somebody did
 // is a format with a trap in it.)
 
-export function toBase64Url(bytes) {
+/**
+ * `bytes` as the one-character-per-byte string `btoa` takes, a slice at a time: a `+=` per byte keeps a string node
+ * each, about 450 MB for the sealed editing history of a 4 MB note (SUPA-489).
+ */
+function binaryString(bytes) {
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(index, index + 0x8000));
+  return binary;
+}
+
+export function toBase64Url(bytes) {
+  return btoa(binaryString(bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 export function fromBase64Url(value) {
@@ -157,9 +165,7 @@ export function fromBase64Url(value) {
 
 /** Base64 (standard alphabet), for keys that cross a JSON boundary as configuration. */
 export function toBase64(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
+  return btoa(binaryString(bytes));
 }
 
 export function keyBytesFrom(material) {

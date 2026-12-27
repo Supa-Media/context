@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { conflictRefusal, currentAfterConflict, replaceNoteText } from "../src/tools/notes/replaceInObject.js";
+import { conflictRefusal, currentAfterConflict, failedSaveRefusal, replaceNoteText } from "../src/tools/notes/replaceInObject.js";
 
 
 async function captured(work) {
@@ -75,4 +75,18 @@ test("a save the object does not take is logged by why before the engine runs he
   const lines = logged.filter((line) => line.includes('"collab_engine_in_gateway"')).map((line) => JSON.parse(line));
   assert.deepEqual(lines, [{ event: "collab_engine_in_gateway", workspace: "ws-test", why: "object_threw" }]);
   assert.doesNotMatch(JSON.stringify(lines), /mail\.md|words/);
+});
+
+test("a save that failed is told why, not that the note changed, and the failure is logged", async () => {
+  const store = { workspaceId: "ws-test" };
+  const reset = await captured(() => failedSaveRefusal(store, new Error("Durable Object's isolate exceeded its memory limit and was reset.")));
+  assert.match(reset.result, /^the save did not finish because storage failed, not because the note changed\./);
+  assert.deepEqual(reset.logged.map((line) => JSON.parse(line)), [
+    { event: "collab_save_failed", workspace: "ws-test", code: null, error: "Durable Object's isolate exceeded its memory limit and was reset." },
+  ]);
+  const large = await captured(() => failedSaveRefusal(store, Object.assign(new Error("too big"), { code: "NOTE_TOO_LARGE" })));
+  assert.match(large.result, /^nothing was saved: this note is over the 4 MB/);
+  const raced = await captured(() => failedSaveRefusal(store, Object.assign(new Error("kept changing"), { code: "CONCURRENT_WRITE" })));
+  assert.equal(raced.result, "conflict: note changed while it was being merged; re-read and try again");
+  assert.deepEqual(raced.logged, []);
 });
