@@ -1,47 +1,32 @@
 # Count group chat routines that have nobody to run as (`writer_unknown`; SUPA-464), today and among those first
 # made in the 24 hours after the fix went live (context#2104).
 #
-# Manual only, read only. It runs `functions/routineWriterCensus:run`, which answers
-# counts only, never a workspace id, a slug, a path, a name or a chat key: this
-# repository is public, and so is this job's log.
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: the rows stay inside the script, which prints counts only
+# (`scripts/routine-writer-census.mjs`). Read-only: `convex data` reads of existing tables (no Convex function is
+# added). Manual only, from main (the production environment's branch policy).
 name: Routine writer census
 
 on:
   workflow_dispatch:
-    inputs:
-      environment:
-        description: "Which deployment to count."
-        type: choice
-        options:
-          - staging
-          - production
-        default: production
 
 permissions:
   contents: read
 
 jobs:
-  count:
+  counts:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
-    timeout-minutes: 15
+    environment: production
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "pnpm"
-
       - run: pnpm install --frozen-lockfile
-
       - name: Count group routines with no writer
+        working-directory: apps/convex
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: |
-          set -euo pipefail
-          # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
-          answer=$(npx convex run functions/routineWriterCensus:run '{}' 2>/dev/null)
-          echo "census: $(echo "$answer" | jq -c .)"
+        run: node ../../scripts/routine-writer-census.mjs
