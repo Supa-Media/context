@@ -45,7 +45,8 @@ function placed(model: OrgModel, team: OrgSeat): { seat: OrgSeat; room: string }
   return out;
 }
 
-export function roomsOf(model: OrgModel, team: OrgSeat, everyone: boolean, load: ReadonlyMap<string, OrgLoad>): OfficeRoom[] {
+/** `seating` is who sits where, and `load` what waits: a day played again changes the piles and moves nobody. */
+export function roomsOf(model: OrgModel, team: OrgSeat, everyone: boolean, load: ReadonlyMap<string, OrgLoad>, seating = load): OfficeRoom[] {
   const all = placed(model, team);
   const sitting = new Set<string>();
   const desks = new Map<string, OfficeDesk[]>();
@@ -54,7 +55,7 @@ export function roomsOf(model: OrgModel, team: OrgSeat, everyone: boolean, load:
       if (sitting.has(seat.holder.id)) continue;
       sitting.add(seat.holder.id);
     }
-    const key = seat.holder !== null && isResting(load.get(seat.holder.id)) ? REST : room;
+    const key = seat.holder !== null && isResting(seating.get(seat.holder.id)) ? REST : room;
     const more = seat.holder === null ? 0 : seatsHeldBy(model, seat.holder.id).length - 1;
     desks.set(key, [...(desks.get(key) ?? []), { seat, more }]);
   }
@@ -78,19 +79,4 @@ export function deskOf(model: OrgModel, rooms: readonly OfficeRoom[]): Map<strin
   for (const { seat } of rooms.flatMap((room) => room.desks))
     for (const each of seat.holder === null ? [seat] : seatsHeldBy(model, seat.holder.id)) at.set(each.id, seat.id);
   return at;
-}
-
-const DAY = 86_400_000;
-/** No more trips than this are kept: the newest between two desks, the latest first. */
-const TRIPS = 6;
-
-/** The mail of the last day as trips from one desk to another. Mail nobody here sent, or sent to themselves, is none. */
-export function tripsOf(mail: readonly { from: string | null; to: string; at: number }[], desks: ReadonlyMap<string, string>, now: number): [from: string, to: string][] {
-  const out = new Map<string, [string, string]>();
-  for (const each of [...mail].sort((a, b) => b.at - a.at)) {
-    const [from, to] = [desks.get(each.from ?? ""), desks.get(each.to)];
-    if (from === undefined || to === undefined || from === to || now - each.at > DAY || out.size === TRIPS) continue;
-    out.set(`${from} ${to}`, [from, to]);
-  }
-  return [...out.values()];
 }

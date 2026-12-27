@@ -8,7 +8,7 @@
  *
  * WHO MAY SPEND ONE. The workspace object says whether this is a live run of this computer, started from the version
  * its person approved (`workspaceStore/loginRuns.js`), and the run's own grant must resolve to that person and that
- * bot. The vault opens only what that person saved. While an answer streams, the object is asked without a break and the
+ * bot. The vault opens only what that person saved, or the member whose environment the card names (`workspaceEnvironments.js`). While an answer streams, the object is asked without a break and the
  * answer cut within a second or two of the run's end, the computer's mark going or the person taking their yes back. A
  * cut says so: an event stream ends with an error event, and an answer of a known length comes up short of it.
  *
@@ -17,13 +17,14 @@
  * request logs leave it out.
  */
 
-import { computerLoginsOn } from "../machines/ownComputers.js";
+import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
 import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/environmentSignIns.js";
 import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
+import { vaultFor } from "../botRunner/workspaceEnvironments.js";
 import { botSpentHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
 import { call } from "../machines/jobCalls.js";
 import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
@@ -33,6 +34,8 @@ import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./co
 import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
 import { holds, spellingsOf, withoutLogins } from "./loginScan.js";
 import { countedBody } from "./planUsage.js";
+
+const { environmentRef } = botEnvironment;
 
 export const LOGIN_OUT_PATH = "/machines/out";
 const STATE = "x-context-out";
@@ -126,15 +129,17 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
     throw error;
   }
   const bot = botOfClient(session.actorClientId) ?? helperOfClient(session.actorClientId);
-  if (session.workspaceId !== workspaceId || session.actorUserId !== run.ownerId || bot !== run.bot || !computerLoginsOn(session)) return null;
+  if (session.workspaceId !== workspaceId || session.actorUserId !== run.ownerId || bot !== run.bot) return null;
   const store = await openStore(session, env, controlPlane);
   store.actor = actorFor(session);
   return { session, store };
 }
 
 /** One request with its login: `{response, secrets, kind}`, or null when none could be used. */
-async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now }) {
-  const environment = run.environment;
+async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
+  // Another member's environment opens what that member saved for it, for the run the object just said may have it.
+  const { name: environment } = environmentRef(run.environment);
+  const vault = vaultFor(store, run.payer);
   const send = (base) => async (header, value) => {
     const all = new Headers(base);
     all.set("accept-encoding", "identity");
@@ -142,10 +147,10 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     return await fetcher(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body, ...(body instanceof ReadableStream ? { duplex: "half" } : {}) }) });
   };
   if (url.hostname === CLAUDE_HOST) {
-    const signIns = environmentSignInsOn(env) ? (await environmentSignInFacts(store, environment, { now: now() })).find((each) => each.harness === "claude-code") : null;
+    const signIns = environmentSignInsOn(env) ? (await environmentSignInFacts(vault, environment, { now: now() })).find((each) => each.harness === "claude-code") : null;
     // Someone signed in with a plan is never moved to a key that costs money because the plan rests.
     if (signIns?.connected) {
-      const answer = await withClaudeSignIn(store, environment, { bot: run.bot, now, send: send(claudeHeaders(headers, { signIn: true })) });
+      const answer = await withClaudeSignIn(vault, environment, { bot: run.bot, now, send: send(claudeHeaders(headers, { signIn: true })) });
       return answer === null ? null : { ...answer, kind: "claude" };
     }
   }
@@ -154,7 +159,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     const known = accountsAnswer(url);
     if (known !== null) return { response: known, secrets: [], kind: "codex" };
     if (out === null) return null;
-    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, now, given: headers, fetcher: renew, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
+    const answer = await withCodexSignIn(vault, environment, { env, bot: run.bot, own: run.own === true, now, given: headers, bytes: body?.byteLength, fetcher: renew, signal, wait: codexWait, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
     return answer === null ? null : { ...answer, kind: "codex" };
   }
   if (GITHUB_HOSTS.includes(url.hostname)) {
@@ -166,7 +171,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     if (response.status === 401) login.forget();
     return { response, secrets: [login.value], kind: "github" };
   }
-  const [secret] = await openNetworkSecrets(store, environment, { host: url.hostname });
+  const [secret] = await openNetworkSecrets(vault, environment, { host: url.hostname });
   if (secret === undefined) return null;
   const base = url.hostname === CLAUDE_HOST ? claudeHeaders(headers, { signIn: false }) : headers;
   return { response: await send(base)(secret.header, secret.value), secrets: [secret.value], kind: url.hostname === CLAUDE_HOST ? "claude_key" : url.hostname === OPENAI_HOST ? "openai_key" : "website" };
@@ -181,7 +186,7 @@ const spendHere = (env, workspaceId, { owner, bot }) => ({
 /** `/machines/out`, any method. */
 export async function handleLoginOut(request, env, deps = {}) {
   const { fetcher = (...args) => fetch(...args), resolve = resolveSession, codexOut = codexWayOut(env), openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now } = deps;
-  const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS, againAfterMs = AGAIN_AFTER_MS } = deps;
+  const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS, againAfterMs = AGAIN_AFTER_MS, codexWait } = deps;
   const sure = (check) => again(check, againAfterMs, request.signal);
   const ask = askOf(request);
   if (ask === null) return refused("unauthorized");
@@ -220,7 +225,7 @@ export async function handleLoginOut(request, env, deps = {}) {
     const model = [CLAUDE_HOST, OPENAI_HOST, CHATGPT_HOST].includes(url.hostname);
     const spend = model ? spendOf(env, workspaceId, run) : null;
     if (spend !== null && (await sure(() => spend.over()))) return refused("over_limit");
-    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
+    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
   } catch {
     // What went wrong could quote the request or a login.
     log({ ...where, outcome: "failed" });
@@ -306,7 +311,7 @@ async function bodyOf(request, url) {
   return bytes.byteLength > MAX_HELD_BYTES ? false : bytes;
 }
 
-async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, now, times }) {
+async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times }) {
   const body = await bodyOf(request, url);
   if (body === false) return refused("not_allowed");
   const watch = watching({ env, where, run, callWorkspace, now, ...times, request });
@@ -314,7 +319,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
   try {
-    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
+    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
   } catch {
     watch.stop();
     log({ ...where, outcome: reached ? "unreachable" : "vault_unread" });

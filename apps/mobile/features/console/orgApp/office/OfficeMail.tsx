@@ -1,38 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, StyleSheet } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { motion, radii } from "../../../design/tokens";
+import { radii } from "../../../design/tokens";
 import { flight } from "./floorDrawing";
+import { TRIP_MS } from "./officeTime";
 
 type Point = readonly [number, number];
 const SIZE = 20;
-/** A trip across the office is something live to watch, not a change to follow: slow, and then a rest. */
-const TRIP = motion.highlightMs * 1.6;
-const REST = motion.breathMs * 2;
-
 /**
- * The day's mail as an envelope going from one desk to the next, one at a time. It is a picture of what Agent Mail says
- * in words, so a screen reader passes over it, and under reduced motion the office leaves it out.
+ * Messages as envelopes going from one desk to another, each once (`officeTime.ts`). It is a picture of what Agent Mail
+ * says in words, so a screen reader passes over it, and under reduced motion the office leaves it out.
  */
-export function OfficeMail({ trips }: { trips: readonly (readonly [Point, Point])[] }) {
+export function OfficeMail({ trips }: { trips: readonly { readonly key: string; readonly from: Point; readonly to: Point }[] }) {
+  return trips.map((trip) => <Envelope key={trip.key} from={trip.from} to={trip.to} />);
+}
+
+/** It keeps the way it set out on, wherever the desks go meanwhile. */
+function Envelope({ from, to }: { from: Point; to: Point }) {
   const styles = useThemedStyles(makeStyles);
-  const [turn, setTurn] = useState(0);
   const along = useRef(new Animated.Value(0)).current;
-  const trip = trips.length === 0 ? undefined : trips[turn % trips.length];
-  const key = trip?.flat().join(" ");
-  const steps = useMemo(() => (trip === undefined ? null : flight(trip[0], trip[1])), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [steps] = useState(() => flight(from, to));
   useEffect(() => {
-    if (steps === null) return;
-    along.setValue(0);
-    const going = Animated.sequence([
-      Animated.delay(REST),
-      Animated.timing(along, { toValue: 1, duration: TRIP, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
-    ]);
-    going.start(({ finished }) => finished && setTurn((was) => was + 1));
+    const going = Animated.timing(along, { toValue: 1, duration: TRIP_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" });
+    going.start();
     return () => going.stop();
-  }, [along, steps, turn]);
-  if (steps === null) return null;
+  }, [along]);
   const inputRange = steps.map((_, i) => i / (steps.length - 1));
   return (
     <Animated.View

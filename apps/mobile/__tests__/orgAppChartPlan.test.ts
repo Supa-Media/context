@@ -3,7 +3,7 @@
  * is always over their team, and a window that can show it all at a readable size does.
  *
  * SABOTAGE: leave the fold button's room out of a row, hang a small team at the wrong height, or skip the seats already
- * met in `forestOf`, and these fail.
+ * met in `forestOf`, and these fail. Settle a card's lines by the numbers themselves, and the still chart's test fails.
  */
 import { describe, expect, test } from "@jest/globals";
 import { applyEdits } from "../features/console/orgApp/edits";
@@ -31,11 +31,12 @@ interface Asked {
   rest?: ReadonlySet<string>;
   look?: "rings" | "color";
   box?: { width: number; height: number };
+  reading?: RowsInput["reading"];
 }
-function planned({ model = COMPANY, team = "pos-1", show: more = {}, folded = NONE, rest = NONE, look = "rings", box = ROOMY }: Asked = {}): { plan: Plan; forest: Branch[] } {
+function planned({ model = COMPANY, team = "pos-1", show: more = {}, folded = NONE, rest = NONE, look = "rings", box = ROOMY, reading = companyReading }: Asked = {}): { plan: Plan; forest: Branch[] } {
   const show = { ...SHOW_FIRST, ...more };
   const everyone = team === "pos-1";
-  const input: RowsInput = { show, look, nameOf: (area) => areaName(model, area, "Lumio"), reading: companyReading, textWidth };
+  const input: RowsInput = { show, look, nameOf: (area) => areaName(model, area, "Lumio"), reading, textWidth };
   const loose = model.areas.filter((area) => area.seat === null);
   const rows = (card: ChartCard, wide: number): CardRow[] => (card.kind === "seat" ? areaRows(areasRunBy(model, card.id), wide, input) : areaRows(loose, wide, input));
   const tallOf = (card: ChartCard, wide: number) => cardTall(rows(card, wide)) + (show.waiting && card.kind === "seat" && card.seat.holder !== null ? SUB : 0);
@@ -72,6 +73,41 @@ describe("the arrangement", () => {
           holds(made);
           expect((box.width - EDGE) / made.plan.w).toBeGreaterThanOrEqual(LEAST);
         }
+  });
+
+  test("is the same before the numbers come, once they have, and whatever they turn out to be", () => {
+    const long: RowsInput["reading"] = (metric) => ({ ...companyReading(metric)!, value: "1,234,567.89" });
+    for (const box of [ROOMY, TIGHT])
+      for (const show of [{}, { every: true, waiting: true }]) {
+        const still = planned({ box, show }).plan;
+        expect(planned({ box, show, reading: () => null }).plan).toEqual(still);
+        expect(planned({ box, show, reading: long }).plan).toEqual(still);
+        // What a metric is called for short is read after the chart as well.
+        const unnamed = { ...COMPANY, areas: COMPANY.areas.map((area) => ({ ...area, metrics: area.metrics.map((metric) => ({ ...metric, short: "" })) })) };
+        expect(planned({ box, show, model: unnamed }).plan).toEqual(still);
+      }
+  });
+
+  test("two areas that share a line still share it when their metrics' short names come", () => {
+    const [from] = COMPANY.areas.filter((area) => area.metrics.length > 0);
+    const pair = (short: string) => ["QA", "Web"].map((name) => ({ ...from!, id: name, name, metrics: [{ ...from!.metrics[0]!, short, target: "at least 9" }] }));
+    const lines = (short: string) => areaRows(pair(short), 238, { show: SHOW_FIRST, look: "rings", nameOf: (area) => area.name, reading: () => null, textWidth }).length;
+    expect(lines("Open bugs in the app")).toBe(lines(""));
+    expect(lines("Up")).toBe(lines(""));
+  });
+
+  test("what a number is called gives way before the area's own name does, however narrow its digits are measured", () => {
+    const [from] = COMPANY.areas.filter((area) => area.metrics.length > 0);
+    const area = { ...from!, name: "Garden", metrics: [{ ...from!.metrics[0]!, short: "Visits", target: "at least 111" }] };
+    // A 1 is measured at half the width it is drawn at.
+    const narrow = (text: string) => [...text].reduce((sum, each) => sum + (each === "1" ? 4 : 8), 0);
+    const short = (wide: number) => {
+      const [row] = areaRows([area], wide, { show: SHOW_FIRST, look: "rings", nameOf: () => "Garden", reading: (metric) => ({ ...companyReading(metric)!, value: "111" }), textWidth: narrow });
+      return row!.kind === "areas" && row!.pills[0]!.short;
+    };
+    // Drawn, it needs 36 for its ring and sides, 48 its name, 18 the dot, 56 the number, 58 what it is called, and the card's 16.
+    expect(short(232)).toBe(true);
+    expect(short(228)).toBe(false);
   });
 
   test("shows the whole company at once in a laptop's window", () => {

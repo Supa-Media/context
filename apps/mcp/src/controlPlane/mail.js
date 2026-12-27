@@ -63,9 +63,26 @@ export function createMailMethods({ post }) {
      * Wake a person's own Tex for a line sent to its mailbox on this note (`functions/noteMail.ts` `askTexMail`): their
      * personal workspace's id, whose Tex store the gateway wakes, or null for every refusal.
      */
-    async askTexMail(accessToken, workspaceId, path, mailboxId) {
-      const answer = await post("/gateway/mail/tex", { accessToken, workspaceId, path, mailboxId });
+    async askTexMail(accessToken, workspaceId, path, mailboxId, line) {
+      const answer = await post("/gateway/mail/tex", { accessToken, workspaceId, path, mailboxId, line });
       return typeof answer?.owner === "string" ? answer.owner : null;
+    },
+
+    /**
+     * Wake the Tex that holds an executive assistant position for asks sent to that seat (SUPA-254,
+     * `workspaceStore/asks/texSeatWake.js`): `{owner, mailboxId}`, the person's personal workspace and their Tex's seat
+     * mailbox on the note, or null for every refusal. `asks` are `[{ at, from, writer }]`: each line's time and signer,
+     * and the account of the member whose line it is, checked live there. Behind the gateway's secret; ids only.
+     */
+    /** True only when the control plane confirms the note is open only inside the workspace. */
+    async seatNoteWorkspaceOnly(workspaceId, path) {
+      const answer = await post("/gateway/mail/tex", { workspaceId, path, seatShareCheck: true });
+      return answer?.workspaceOnly === true;
+    },
+
+    async askTexSeatMail(workspaceId, path, owner, since, asks) {
+      const answer = await post("/gateway/mail/tex", { workspaceId, path, seatOwner: owner, since, asks });
+      return typeof answer?.owner === "string" && typeof answer?.mailboxId === "string" ? { owner: answer.owner, mailboxId: answer.mailboxId } : null;
     },
 
     /**

@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { AGAIN_MS, MAX_CHANGES, MAX_STARTS, changeDone, forgetMoved, goOn, keepBusyOn, onlyNoHelper, picksOf, projectOf, saveStarts, startPicks, startsIn, threadOn } from "../src/keepBusy.mjs";
+import { AGAIN_MS, MAX_CHANGES, MAX_STARTS, changeDone, forgetMoved, goOn, keepBusyOn, picksOf, projectOf, saveStarts, startPicks, startsIn, threadOn } from "../src/keepBusy.mjs";
 import { snapshotOf } from "../src/coordinatorLedger.mjs";
 import { runCommand, runEnvOf } from "../src/scripts.js";
 import { box, linux, mail, scratch, until } from "./coordinatorBox.mjs";
@@ -26,7 +26,7 @@ test("a note's project is its folder, in the backlog or not", () => {
 });
 
 test("free threads get the work left, in order, one thread to a project and no more than are free", () => {
-  const work = [row("a"), held("p-one"), row("b", { note: "projects/p-one/plan.md" }), row("c")];
+  const work = [row("a"), held("p-one"), row("b", { note: "projects/p-one/plan.md" }), row("c", { kind: "task" })];
   assert.deepEqual(keysOf(picksOf(seen(work), {}, NOW)), [["a:1"], ["p-one:1", "b:1"], ["c:1"]]);
   assert.deepEqual(keysOf(picksOf(seen(work, { free: 2 }), {}, NOW)), [["a:1"], ["p-one:1", "b:1"]], "the most urgent first");
   assert.deepEqual(picksOf(seen(work), {}, NOW).map(({ size }) => size), ["medium", "large", "medium"]);
@@ -64,7 +64,7 @@ test("what was started outlives the run, and not the six hours", (t) => {
 });
 
 test("the ledger's own limits hold: late work goes to a medium thread, and two refusals in a row stop", async () => {
-  const picks = picksOf(seen([held("p-one"), row("a"), row("b"), row("c"), row("d")]), {}, NOW);
+  const picks = picksOf(seen([held("p-one"), ...["a", "b", "c", "d"].map((id) => row(id, { kind: "task" }))]), {}, NOW);
   const play = async (takes) => {
     const asked = [], started = {};
     const done = await startPicks(picks, async (args) => { asked.push(args[1] + " " + args.at(-1)); return takes(args) ? { ok: true, out: '{"dispatched":[7]}' } : { ok: false, out: "" }; }, started, NOW);
@@ -85,10 +85,10 @@ test("a thread already on a project is found by its rows or by its brief, never 
 });
 
 test("a snapshot names the thread on a row's project, its changes so far and the rows past those a wake shows", (t) => {
-  const tasks = Array.from({ length: 25 }, (_, i) => ({ id: "r" + i, version: "1", kind: "mail", note: i ? "inbox/direct.md" : "projects/p-one/plan.md", disposition: "actionable" }));
+  const tasks = Array.from({ length: 45 }, (_, i) => ({ id: "r" + i, version: "1", kind: "mail", note: i ? "inbox/direct.md" : "projects/p-one/plan.md", disposition: "actionable" }));
   const state = { view: { tasks }, forms: {}, projects: { r1: { pulls: ["example/app#1"] } }, jobs: { "x:1": { dispatch: "d", status: "claimed", group: 1, route: { note: "projects/p-one/about.md" } } } };
   const shot = snapshotOf(scratch(t, "keep-busy-shot-"), state, { rows: tasks, people: [], limit: 6, late: false });
-  assert.deepEqual([shot.work[0].with, shot.work[1].changes, shot.work.length, shot.rest.length, shot.moreWork], ["t-1", 1, 20, 5, 5]);
+  assert.deepEqual([shot.work[0].with, shot.work[1].changes, shot.work.length, shot.rest.length, shot.moreWork], ["t-1", 1, 40, 5, 5]);
 });
 
 /** One project row, and what its thread's end leaves of it. */
@@ -130,14 +130,6 @@ test("a project does not go round for ever, or come back when it is cancelled, p
   }
 });
 
-test("a blocker that only says no helper is free is told from one on somebody or something", () => {
-  // The first four are the words bots used on 2026-12-26.
-  const none = ["a running thread settles and frees a slot", "until thread helper capacity frees up", "a helper is available to resume t-1071", "a helper can restart the work", "a light helper is free", "a thread slot opens up"];
-  assert.deepEqual(none.filter((words) => !onlyNoHelper(words)), []);
-  const real = ["context#2199 merges", "Ada approves the plan", "a calendar slot opens at the dentist", "the helper-classes pull request merges", "the mail thread is open to the client", "storage capacity is available", undefined];
-  assert.deepEqual(real.filter(onlyNoHelper), []);
-});
-
 test("a snapshot says when the box has room for fewer threads than are free, and only then", (t) => {
   const shot = (room) => snapshotOf(scratch(t, "keep-busy-room-"), { view: { tasks: [] }, forms: {}, jobs: {} }, { rows: [], people: [], limit: 6, late: false, room });
   assert.deepEqual([0, 4, 6, null].map((room) => [shot(room).free, shot(room).room]), [[6, 0], [6, 4], [6, undefined], [6, undefined]]);
@@ -173,14 +165,14 @@ test("a bot at its daily limit is started on nothing", linux, async (t) => {
 });
 
 test("with no room on the box, work can't be blocked for it, no turn is spent on it, and it starts when there is room", linux, async (t) => {
-  const block = `await tool("settle_work", { key: "b:1", outcome: "blocked", evidence: "the start was refused", waits_on: "Worker", until: "a helper is available", deadline: "2099-01-01" });`;
+  const block = `await tool("settle_work", { key: "b:1", outcome: "blocked", evidence: "the start was refused", waits_on: "helper", which: "the next free one", deadline: "2099-01-01" });`;
   const b = await box(t, TWO, LOOK.replace(/ }$/, ` ${block} }`) + SETTLE);
   // A box with room for one helper beside its heavy command.
   const full = join(b.base, "one-fits.sh");
   writeFileSync(full, "echo box_mib=4096; echo fit=1; echo counted_slots=1\n");
   b.shell(runCommand(), { HEAVY_LOCK_SCRIPT: full });
   await until(() => b.log("tools").some((line) => line.startsWith("settle_work")), "the block");
-  assert.match(b.log("tools").find((line) => line.startsWith("settle_work")), /No free thread is not a blocker/);
+  assert.match(b.log("tools").find((line) => line.startsWith("settle_work")), /If it waits on none of those, it isn't blocked/);
   await sleep(1500);
   assert.equal(threadsOf(b).length, 1);
   assert.equal(b.wakes().filter(({ input }) => input.includes("You left")).length, 0);

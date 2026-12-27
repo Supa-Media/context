@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
-import { MAX_RELEASE_TRIES } from "../functions/browserProfiles";
+import { MAX_RELEASE_TRIES, NEW_PROFILE_MS } from "../functions/browserProfiles";
 import { addMember, asUser, createUser, createWorkspace, drainScheduled, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 
 /**
@@ -23,6 +23,8 @@ import { addMember, asUser, createUser, createWorkspace, drainScheduled, gateway
  *     → "deleting the account deletes the profile at Browser Use" fails
  *   `keepProfile` keeping both rows
  *     → "two first asks at once leave one profile" fails
+ *   `created: false` for every profile found, as before 2026-12-24
+ *     → "an ask sent again after a lost answer still hears the profile is new" fails
  */
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -107,6 +109,11 @@ async function profile(t: TestConvex, body: Record<string, unknown>) {
 }
 
 const rows = (t: TestConvex) => t.run((ctx) => ctx.db.query("browserProfiles").collect());
+/** Every profile on file, as if it had been made `ms` ago. */
+const madeAgo = (t: TestConvex, ms: number) =>
+  t.run(async (ctx) => {
+    for (const row of await ctx.db.query("browserProfiles").collect()) await ctx.db.patch(row._id, { createdAt: Date.now() - ms });
+  });
 const deletes = () => calls.filter((c) => c.method === "DELETE").map((c) => c.url.split("/").pop());
 
 async function person(t: TestConvex, slug = "ada") {
@@ -120,9 +127,19 @@ describe("a person's browser profile", () => {
     const t = setupTest();
     const { workspaceId, accessToken } = await person(t);
     expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "bu-profile-0001", created: true });
+    await madeAgo(t, NEW_PROFILE_MS);
     expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "bu-profile-0001", created: false });
     expect(made).toBe(1);
     expect(calls[0]).toEqual({ method: "POST", url: "https://api.browser-use.com/api/v4/profiles" });
+  });
+
+  test("an ask sent again after a lost answer still hears the profile is new", async () => {
+    const t = setupTest();
+    const { workspaceId, accessToken } = await person(t);
+    const ask = { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER };
+    await profile(t, ask);
+    expect(await profile(t, ask)).toEqual({ profileId: "bu-profile-0001", created: true });
+    expect(made).toBe(1);
   });
 
   test("a person's browser is filed under their personal workspace only", async () => {
@@ -258,7 +275,7 @@ describe("a Browserbase profile left from before 2026-12-09", () => {
   /** A row filed while Browserbase made profiles: found, never made again, and released there. */
   async function leftover(t: TestConvex, workspaceId: Id<"workspaces">, owner = OWNER, chat?: string) {
     await t.run((ctx) =>
-      ctx.db.insert("browserProfiles", { workspaceId, owner, ...(chat ? { chat } : {}), provider: "browserbase", profileId: "ctx-00000009", status: "live", createdAt: Date.now() }),
+      ctx.db.insert("browserProfiles", { workspaceId, owner, ...(chat ? { chat } : {}), provider: "browserbase", profileId: "ctx-00000009", status: "live", createdAt: Date.UTC(2026, 11, 1) }),
     );
   }
 

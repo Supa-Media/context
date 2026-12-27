@@ -67,9 +67,6 @@ export const HOME_STRUCTURED_DATA = JSON.stringify({
       url: `${ORIGIN}/`,
       applicationCategory: "ProductivityApplication",
       operatingSystem: "Web",
-      description:
-        "Shared Markdown notes for people, groups, and the AI tools they use. " +
-        `An agent connects at ${MCP_ENDPOINT} and signs in with OAuth.`,
       publisher: { "@id": `${ORIGIN}/#organization` },
       offers: {
         "@type": "Offer",

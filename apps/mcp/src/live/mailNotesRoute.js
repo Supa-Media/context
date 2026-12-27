@@ -210,7 +210,7 @@ async function serveMailNotes(request, store, session, laps) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   // What a person does on the page: start, reply, close, rename, seen. It answers null for anything else.
-  const acted = await handleMailAct(request, store, session);
+  const acted = await handleMailAct(request, store, session, laps.parts());
   if (acted !== null) {
     laps.of("act");
     return acted;

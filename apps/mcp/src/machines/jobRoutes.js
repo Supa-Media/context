@@ -282,7 +282,10 @@ export async function handleMachineJob(request, env, session, { path, controlPla
   if (!env.WORKSPACE_STORE) return json({ error: "machines_unavailable" }, 501);
   if (!texts) {
     const helper = await isHelpersGrant(env, session);
-    if (helper !== false) return helper === null ? refused("server_error") : forbidden();
+    // The object too busy to say. Nothing starts on a guess, and that is an answer. About a run already going there is
+    // none: `{ ok: false }` reads as "no such run", and its caller ends its turn over it (2026-12-26). So it asks again.
+    if (helper === null) return path === "/agent/machine/assign" ? refused("server_error") : json({ ok: false, code: "server_error" }, 503);
+    if (helper) return forbidden();
   }
   if (path === "/agent/machine/assign") return await assign(request, env, session, controlPlane, origin, now, store, deps);
   if (path === "/agent/machine/run") return await readRun(request, env, session, controlPlane, store);

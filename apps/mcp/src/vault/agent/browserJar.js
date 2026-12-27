@@ -88,8 +88,10 @@ async function sha256Hex(text) {
  * Where this turn's sign-ins are kept, or null when it has nowhere to keep
  * them: a person's own in their personal workspace, a group chat's (`group`,
  * as `groupOf` reads it) in the shared workspace the chat is bound to.
+ * `generation` reads the browser's (`browserGeneration.js`), null when it can't be read: a jar is sealed with the one
+ * its sign-ins came from, and opened or saved only in that one; with none to go by, neither.
  */
-export function browserJar(store, { group = null } = {}) {
+export function browserJar(store, { group = null, generation = async () => 0 } = {}) {
   const keys = store?.encryptionKey;
   const workspaceId = store?.actor?.workspaceId;
   const kind = (store?.contexts ?? []).find((entry) => entry?.current)?.kind;
@@ -101,17 +103,23 @@ export function browserJar(store, { group = null } = {}) {
   const keyOf = async () => (chat === null ? JAR_KEY : `${GROUP_JAR_PREFIX}${await chat}.json`);
   let held;
   let written = null;
+  const sealed = async (jar, under) => JSON.stringify({ format: FORMAT, version: 1, jar: await sealPart(keys, await where(), under > 0 ? { ...jar, generation: under } : jar) });
 
   async function load() {
     if (held !== undefined) return held;
     held = null;
     try {
+      const now = await generation();
+      if (now === null) return held;
       const object = await store.get(await keyOf());
       if (!object) return held;
       const record = JSON.parse(await object.text());
       if (record?.format !== FORMAT) return held;
       const jar = await openPart(keys, await where(), record.jar);
-      if (isJar(jar)) held = jar;
+      if (isJar(jar) && (jar.generation ?? 0) === now) {
+        const { generation: _sealedIn, ...kept } = jar;
+        held = kept;
+      }
     } catch {
       // A jar that does not open is no jar: Tex signs in again, as before.
     }
@@ -131,25 +139,38 @@ export function browserJar(store, { group = null } = {}) {
         return false;
       }
     },
-    /** Seal what the browser held, when it changed. A failure keeps the last jar. */
-    async save(read) {
-      if (!isJar(read)) return;
+    /**
+     * Seal what the browser held, when it changed. A failure keeps the last jar. `under` is the generation the
+     * question's browser was opened in, as the question names it: any other than the browser's own is refused (false).
+     */
+    async save(read, under = 0) {
+      if (!isJar(read)) return true;
+      if ((await generation()) !== under) return false;
       const next = mergeJar(await load(), read);
       const plain = JSON.stringify(next);
-      if (plain === written || plain === JSON.stringify(held)) return;
+      if (plain === written || plain === JSON.stringify(held)) return true;
       try {
-        let record = JSON.stringify({ format: FORMAT, version: 1, jar: await sealPart(keys, await where(), next) });
+        let record = await sealed(next, under);
         // Too big: the sites read longest ago give up their IndexedDB, then their storage, so a full jar still takes new sign-ins.
         while (record.length > MAX_JAR_CHARS && dropOldest(next)) {
-          record = JSON.stringify({ format: FORMAT, version: 1, jar: await sealPart(keys, await where(), next) });
+          record = await sealed(next, under);
         }
-        if (record.length > MAX_JAR_CHARS) return;
+        if (record.length > MAX_JAR_CHARS) return true;
         await store.put(await keyOf(), record);
+        // A generation that ended during the write: this copy opens in no later one, and is not left in the bucket.
+        const after = await generation();
+        if (after !== null && after !== under) {
+          const left = await store.get(await keyOf());
+          if (left && (await left.text()) === record) await store.delete?.(await keyOf());
+          held = null;
+          return false;
+        }
         held = next;
         written = plain;
       } catch {
         // Unsaved sign-ins are asked for again next time; nothing else is lost.
       }
+      return true;
     },
   };
 }

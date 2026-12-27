@@ -110,7 +110,7 @@ export function stagehands(world) {
         const recorded = status === "done" ? await box.work("verified", claim, "checked the helper's evidence") : null;
         if (recorded && !recorded.error) continue;
         if ((tries.get(claim) ?? 0) < 3 || recorded?.error) await box.work("retry", claim, "the helper stopped before it finished; carry on from its worktree");
-        else await box.work("blocked", claim, "owner", "the work can be finished", context.dayAfter(), "three helpers stopped on it");
+        else await box.work("blocked", claim, "person", "@owner", context.dayAfter(), "three helpers stopped on it");
       }
     }
     return groups.filter((group) => group.status === "running").length;
@@ -198,9 +198,12 @@ export function stagehands(world) {
   async function helper(box, child, input) {
     const { host } = box;
     world.helperStarted(host);
+    const began = clock.now;
     const model = session(world, host, "helper", (event) => child.say(event), child.scope.env.MODEL);
     const group = Number(/for group (\d+):/.exec(input)?.[1] ?? 0);
-    const tasks = JSON.parse(input.slice(input.indexOf("\n[", input.indexOf(`for group ${group}:`)) + 1).split("\n")[0]);
+    // A thread that goes on with words alone is given no rows.
+    const tasks = group === 0 ? [] : JSON.parse(input.slice(input.indexOf("\n[", input.indexOf(`for group ${group}:`)) + 1).split("\n")[0]);
+    const knows = world.conversationOf(host, /^--(?:resume|session-id) (\S+)$/.exec(child.scope.env.HELPER_SESSION ?? "")?.[1] ?? `${host.runs} ${group}`);
     if (model.limited()) {
       model.end(LIMITED, { is_error: true });
       return 1;
@@ -212,6 +215,13 @@ export function stagehands(world) {
       // A silent helper that went with its box is dealt with once its work is taken up again.
       for (const stall of world.stalls) if (stall.on === thread.id && !stall.child.scope.alive) stall.noticed("started again");
       const attempt = trying(thread.id);
+      child.project = thread.related ? thread.project : null;
+      if (thread.related || thread.loose) knows.asks.add(thread.id);
+      // The first ask on a project costs a helper its reading; a helper already on it has done that.
+      if (world.readIn > 0 && thread.related && !knows.projects.has(thread.project)) {
+        for (let minute = 0; minute < world.readIn; minute += 1) await model.turn(HELPER_TURN_SECONDS * 0.7, HELPER_TURN_SECONDS * 1.3);
+        knows.projects.add(thread.project);
+      }
       if (thread.kind !== "work") {
         await model.turn(15, 40, attempt);
         attempt.finished = context.answer(thread.id, host.bot.mail, "helper");
@@ -243,6 +253,7 @@ export function stagehands(world) {
       if (thread.held) child.thread?.opened?.(`example/project#${Number(thread.id.slice(2))}`);
       attempt.finished = context.answer(thread.id, host.bot.mail, "helper");
     }
+    knows.minutes += (clock.now - began) / 60_000;
     model.end("Did the work and replied in its thread.");
     return 0;
   }
@@ -277,6 +288,7 @@ export function stagehands(world) {
       ended: [...rest.matchAll(/^- (t-\d+) "[^"]*": (\w+).*Ended: settle it now/gm)].map(([, id, state]) => ({ id, state })),
       quiet: [...input.matchAll(/^- Thread (t-\d+) has been quiet/gm)].map(([, id]) => id),
       free: Number(/\((\d+) thread slots? free\)/.exec(rest)?.[1] ?? 0),
+      adds: world.code.coordinatorTools.TOOLS.some(({ name }) => name === "add_to_thread"),
       callTool: (name, args) => world.code.coordinatorTools.callTool(name, args, { dir: box.dir, env: child.scope.env, work, gh: async () => ({ ok: false, error: "no GitHub here" }) }),
     });
   }
@@ -286,7 +298,7 @@ export function stagehands(world) {
    * quiet ones, starts the waiting work and ends its turn. It acts only through the thread tools it is handed, so two
    * orchestrators are scored on the same decisions. `text` is all it was told; `onCut` takes what to do if it is stopped.
    */
-  async function turn({ host, say, modelName, backup = false, onCut, text, people, waiting, ended, quiet, free, callTool }) {
+  async function turn({ host, say, modelName, backup = false, onCut, text, people, waiting, ended, quiet, free, adds = false, callTool }) {
     const model = session(world, host, "wake", say, modelName, backup);
     say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
     if (model.limited()) {
@@ -327,7 +339,7 @@ export function stagehands(world) {
       else if (keys.every((key) => (tries.get(key) ?? 0) < 3)) {
         for (const key of keys) tries.set(key, (tries.get(key) ?? 0) + 1);
         await tool("restart_thread", { thread: id, change: "The last thread stopped before it finished; carry on from its worktree." });
-      } else for (const key of keys) await tool("settle_work", { key, outcome: "blocked", evidence: "three threads stopped on it", waits_on: "owner", until: "the work can be finished", deadline: context.dayAfter() });
+      } else for (const key of keys) await tool("settle_work", { key, outcome: "blocked", evidence: "three threads stopped on it", waits_on: "person", which: "@owner", deadline: context.dayAfter() });
     }
     const job = jobOf;
     // With `starts` under 1 it takes only that share of the work by itself, however often it is shown the rest.
@@ -335,7 +347,10 @@ export function stagehands(world) {
     const quick = waiting.filter((row) => job(row)?.kind !== "work").slice(0, 6);
     const starts = [...(quick.length ? [{ name: "Answer the bots' questions", description: "Questions from other bots.", size: "small", keys: quick.map((row) => row.key) }] : []),
       ...waiting.filter((row) => job(row)?.kind === "work" && !row.with && takes(row)).map((row) => ({ name: "Do the work asked for", description: "One piece of the day's work.", size: job(row).size, keys: [row.key] }))];
-    for (const start of starts.slice(0, free)) await tool("start_thread", { ...start, brief: "Do what the ask says and reply in its thread." });
+    if (adds) for (const row of waiting.filter((each) => each.with && job(each)?.related && takes(each))) await tool("add_to_thread", { thread: row.with, message: "One more ask on your project.", keys: [row.key] });
+    // One a turn is turned away when an earlier one took its row along; the slot it would have had goes to the next.
+    let started = 0;
+    for (const start of starts) if (started < free && (await tool("start_thread", { ...start, brief: "Do what the ask says and reply in its thread." })).ok) started += 1;
     await model.turn(3, 6);
     model.end("Answered who was waiting and handed out the work.");
     return 0;

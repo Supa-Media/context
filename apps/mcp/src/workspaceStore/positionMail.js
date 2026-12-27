@@ -235,6 +235,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
     at,
     routed ? 1 : 0,
   );
+  obligations(sql).asked({ noteId, thread: line.thread, position: existing?.position ?? addressed.id }, line.from);
   if (routed) {
     const owed = obligations(sql);
     // Handed to the person once, the thread stays theirs.
@@ -249,6 +250,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
       power: delivery.power,
       via: delivery.via,
       at,
+      askedBy: line.from,
       // An assistant's (or the manager's assistant's) mail is due in a day, Tex's in two hours; past it the alarm hands it back.
       due: delivery.power === null ? due : at + (delivery.handler === TEX ? TEX_MAIL_DUE_MS : ROLE_MAIL_DUE_MS),
     });
@@ -262,7 +264,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
     issueRef(sql, { noteId, thread: line.thread, position: kept, fromPosition: fromPositionOf(current, { path, sender: line.from, position: kept }), at });
   }
   if (!routedSeat(addressed)) {
-    obligations(sql).open({ source: "mail", noteId, thread: line.thread, position: addressed.id, owedBy: addressed.actor, at, due });
+    obligations(sql).open({ source: "mail", noteId, thread: line.thread, position: addressed.id, owedBy: addressed.actor, at, due, askedBy: line.from });
     return addressed.actor;
   }
   return routed ? botOf(delivery) : null;

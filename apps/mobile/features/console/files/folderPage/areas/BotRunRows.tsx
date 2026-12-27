@@ -63,6 +63,8 @@ export interface BotRunRowsProps {
   onSealed: (key: RunKey) => void;
   /** Its person's environments, for the Environment row's list. */
   environments: readonly EnvironmentSummary[];
+  /** Reads the other people's, for the same list. */
+  othersEnvironments?: () => Promise<readonly EnvironmentSummary[]>;
   /** Opens an environment in the Bots page's editor; absent where there is none. */
   onEditEnvironment?: (name: string | null) => void;
   /** Whether its workspace is kept, from the runner's status. */
@@ -94,7 +96,7 @@ export interface BotRunRowsProps {
   runOrder?: boolean;
 }
 
-export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, runOrder, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, othersEnvironments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, runOrder, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const onComputer = run.runsOn === "computer";
   // The workspace's computers, read once a computer is what it runs on: undefined while read, null when they couldn't be.
@@ -224,7 +226,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
                 ) : id === "order" ? (
                   <RunOrderEditor control={order} />
                 ) : id === "environment" ? (
-                  <EnvironmentEditor ranked={ordered} environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
+                  <EnvironmentEditor ranked={ordered} environment={environment} environments={environments} {...(othersEnvironments === undefined ? {} : { others: othersEnvironments })} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
                 ) : id === "logins" ? (
                   <BotLoginsEditor io={io} bot={slug} name={name ?? slug} control={logins} close={close} {...(onLogins === undefined ? {} : { onDone: onLogins })} {...(onOpenCard === undefined ? {} : { onCard: onOpenCard })} {...(onOpenEnvironment === undefined ? {} : { onEnvironment: onOpenEnvironment })} />
                 ) : id === "workspace" ? (

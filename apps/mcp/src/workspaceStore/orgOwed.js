@@ -26,15 +26,8 @@ const workingOf = typeof obligationRows.isWorking === "function" ? obligationRow
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const finite = (value) => (value === null || value === undefined ? null : Number.isFinite(Number(value)) ? Number(value) : null);
 
-/**
- * @param {any} sql
- * @param {{seats: any[], sees: (path: string) => boolean, pathOf: (noteId: string) => string | null, now: number}} deps
- * @returns {{owed: Map<string, ReturnType<typeof noneOwed>>, handledOpen: Map<string, number>}} by position id, and how
- *   many open asks each name handles
- */
-export function orgOwed(sql, { seats, sees, pathOf, now }) {
-  const owed = new Map();
-  const handledOpen = new Map();
+/** Whose an ask is, and whether this reader may read its note, each worked out once. */
+function readerOf({ seats, sees, pathOf }) {
   const positions = new Map();
   const positionNamed = (name) => {
     if (typeof name !== "string" || name === "") return null;
@@ -48,6 +41,19 @@ export function orgOwed(sql, { seats, sees, pathOf, now }) {
     const path = paths.get(id) ?? kept;
     return typeof path === "string" && path !== "" && sees(path);
   };
+  return { positionNamed, readable };
+}
+
+/**
+ * @param {any} sql
+ * @param {{seats: any[], sees: (path: string) => boolean, pathOf: (noteId: string) => string | null, now: number}} deps
+ * @returns {{owed: Map<string, ReturnType<typeof noneOwed>>, handledOpen: Map<string, number>}} by position id, and how
+ *   many open asks each name handles
+ */
+export function orgOwed(sql, { seats, sees, pathOf, now }) {
+  const owed = new Map();
+  const handledOpen = new Map();
+  const { positionNamed, readable } = readerOf({ seats, sees, pathOf });
   const countsOf = (position) => {
     if (!owed.has(position)) owed.set(position, noneOwed());
     return owed.get(position);
@@ -88,23 +94,92 @@ export function orgOwed(sql, { seats, sees, pathOf, now }) {
     }
   }
 
-  // Cleared in the last week (a done rate), each ask once however often it was asked again.
+  for (const { position: name, debtor, path, count } of closedLately(sql, { formal, logged, pathOf, now })) {
+    if (typeof path !== "string" || !sees(path)) continue;
+    const position = positionNamed(name) ?? positionNamed(debtor);
+    if (position !== null) countsOf(position).closed7d += count;
+  }
+  return { owed, handledOpen };
+}
+
+/** How long the week's cleared asks are kept once counted. */
+export const CLOSED_KEPT_MS = 10 * 60 * 1000;
+const closedKept = new WeakMap();
+/**
+ * What was cleared in the last week (a done rate), each ask once however often it was asked again, as
+ * `[{position, debtor, path, count}]` by note and by whose it was. A week is thousands of asks and as many notes, and the
+ * office asks every minute, so it is counted once every `CLOSED_KEPT_MS` for everyone. Who may read each note is still
+ * asked for every reader, every time, against where the note was when it was counted.
+ */
+function closedLately(sql, { formal, logged, pathOf, now }) {
+  const kept = closedKept.get(sql);
+  if (kept !== undefined && now >= kept.at && now - kept.at < CLOSED_KEPT_MS) return kept.groups;
   const since = now - CLOSED_WINDOW_MS;
-  const closed = new Set();
-  const close = (id, row, debtor) => {
-    if (closed.has(id) || !readable(row)) return;
-    const position = positionNamed(row.position) ?? positionNamed(debtor);
-    if (position === null) return;
-    closed.add(id);
-    countsOf(position).closed7d += 1;
+  const ids = new Set();
+  const groups = new Map();
+  const add = (id, row, debtor) => {
+    if (ids.has(id)) return;
+    ids.add(id);
+    const key = JSON.stringify([row.note_id, row.source_path ?? null, row.position, debtor]);
+    const group = groups.get(key);
+    if (group !== undefined) group.count += 1;
+    else groups.set(key, { position: row.position, debtor, path: (row.note_id ? pathOf(row.note_id) : null) ?? row.source_path ?? null, count: 1 });
   };
   if (formal) {
     const rows = all(sql.exec("SELECT o.id, o.note_id, o.position, o.owed_by FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE r.at >= ?", since));
-    for (const row of rows) close(row.id, row, row.owed_by);
+    for (const row of rows) add(row.id, row, row.owed_by);
   }
   if (logged) {
     const rows = all(sql.exec("SELECT obligation_id, bot, position, note_id, source_path FROM ws_obligation_events WHERE at >= ? AND event IN ('fulfilled', 'cleared') ORDER BY at DESC LIMIT ?", since, MAX_SUMMARY_ROWS));
-    for (const row of rows) close(row.obligation_id, row, row.bot);
+    for (const row of rows) add(row.obligation_id, row, row.bot);
   }
-  return { owed, handledOpen };
+  closedKept.set(sql, { at: now, groups: [...groups.values()] });
+  return closedKept.get(sql).groups;
+}
+
+/** The most closings one replay reads back through, newest first. */
+const MAX_CLOSINGS = 60_000;
+
+/**
+ * Every ask open at some time in `[from, to]`, for a replay: `[{key, position, handledBy, openedAt, closedAt, startedAt,
+ * dueAt}]`, with `closedAt` null while it is open. The log says when each was opened and closed, a reopened one once
+ * for each time; what it does not have (from before it was kept) comes from `ws_obligations`. Read at this reader's
+ * clearance, like `orgOwed`.
+ */
+export function asksBetween(sql, { seats, sees, pathOf, from, to }) {
+  const read = readerOf({ seats, sees, pathOf });
+  const formal = new Map();
+  if (hasTable(sql, "ws_obligations")) {
+    // Two reads, each by its index: one that joined them read every ask ever made of a position.
+    const rows = [
+      ...all(sql.exec("SELECT *, NULL AS cleared_at FROM ws_obligations WHERE receipt IS NULL AND opened_at <= ?", to)),
+      ...all(sql.exec("SELECT o.*, r.at AS cleared_at FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE r.at >= ? AND o.opened_at <= ?", from, to)),
+    ];
+    for (const row of rows) formal.set(row.id, row);
+  }
+  const out = [];
+  const add = (row, debtor, fields) => {
+    if (read.readable(row)) out.push({ position: read.positionNamed(row.position) ?? read.positionNamed(debtor), startedAt: null, dueAt: null, ...fields });
+  };
+  const known = new Set();
+  if (hasTable(sql, "ws_obligation_open")) {
+    const closings = all(sql.exec("SELECT obligation_id, bot, position, note_id, source_path, opened_at, at FROM ws_obligation_events WHERE at > ? AND event != 'opened' AND opened_at <= ? ORDER BY at DESC LIMIT ?", from, to, MAX_CLOSINGS));
+    // full-scan-ok: a replay needs every ask open now, and answered ones leave this table
+    const open = all(sql.exec("SELECT obligation_id, bot, position, note_id, source_path, opened_at, NULL AS at FROM ws_obligation_open WHERE opened_at <= ? LIMIT ?", to, MAX_SUMMARY_ROWS));
+    for (const row of [...closings, ...open]) {
+      const id = row.obligation_id;
+      const more = formal.get(id);
+      const closedAt = finite(row.at) ?? (more === undefined ? null : finite(more.cleared_at));
+      if (closedAt !== null && closedAt <= from) continue;
+      known.add(id);
+      const [openedAt, startedAt] = [Number(row.opened_at), finite(more?.started_at)];
+      const claimed = startedAt !== null && startedAt >= openedAt && (closedAt === null || startedAt <= closedAt);
+      add(row, row.bot, { key: id, handledBy: row.bot, openedAt, closedAt, startedAt: claimed ? startedAt : null, dueAt: finite(more?.due_at) });
+    }
+  }
+  for (const [id, row] of formal) {
+    if (known.has(id)) continue;
+    add(row, row.owed_by, { key: id, handledBy: row.handled_by, openedAt: Number(row.opened_at), closedAt: finite(row.cleared_at), startedAt: finite(row.started_at), dueAt: finite(row.due_at) });
+  }
+  return out;
 }

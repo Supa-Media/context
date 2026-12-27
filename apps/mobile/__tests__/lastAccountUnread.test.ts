@@ -65,8 +65,10 @@ function start() {
   const { currentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
   const { openStore } = require("../features/offline/store") as typeof import("../features/offline/store");
   const cache = require("../features/offline/cache") as typeof import("../features/offline/cache");
+  const pages = require("../features/console/files/folderPage/pageCache") as typeof import("../features/console/files/folderPage/pageCache");
   /* eslint-enable @typescript-eslint/no-require-imports */
   let drawnFor: string | null | undefined;
+  const source = {} as Parameters<typeof pages.rememberBody>[0];
   function Screen() {
     useAuthToken();
     drawnFor = currentAccount();
@@ -86,6 +88,8 @@ function start() {
     keep: (text: string) =>
       cache.putNote(openStore(), "team", "w1", { path: "a.md", text, etag: "1", visibility: "team", inherited: "team", exception: false, readOnly: false } as never, Date.now()),
     copy: async () => (await cache.getNote(openStore(), "team", "w1", "a.md"))?.value.text ?? null,
+    rememberPage: (text: string) => pages.rememberBody(source, "a.md", { kind: "text", text }),
+    page: () => pages.cachedBody(source, "a.md"),
   };
 }
 const kept = (words: string) => [...mockHeld.values()].some((value) => value.includes(words));
@@ -102,6 +106,18 @@ beforeEach(async () => {
   expect(mockHeld.get(LAST)).toBe("ana");
   await first.keep("first words");
   expect(await first.copy()).toBe("first words");
+});
+
+test("a replacement clears the previous account's in-memory page when the record cannot be read", async () => {
+  mockUnread = true;
+  const unread = start();
+  await unread.openedFor("ana");
+  unread.rememberPage("private words");
+  expect(unread.page()).toEqual({ kind: "text", text: "private words" });
+
+  unread.signIn("bo");
+  await unread.openedFor("bo");
+  expect(unread.page()).toBeUndefined();
 });
 afterEach(() => {
   root?.unmount();

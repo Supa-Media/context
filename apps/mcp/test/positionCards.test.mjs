@@ -25,7 +25,7 @@ const positions = [
 ];
 const cards = ["bots/alice/pip/about.md", "bots/alice/echo/about.md", "bots/bob/echo/about.md", "bots/alice/pip/mail/bob.md", "bots/alice/other/about.md"];
 
-function run(args, { env = {}, as = {}, bots = [], treeFacts } = {}) {
+function run(args, { env = {}, as = {}, bots = [], treeFacts, asked = [] } = {}) {
   const notes = authorityPositionNotes(positions);
   const text = "---\nholder: x\n---\n";
   const extra = new Map(cards.map((key) => [key, { etag: "card", size: text.length, text: async () => text }]));
@@ -45,6 +45,7 @@ function run(args, { env = {}, as = {}, bots = [], treeFacts } = {}) {
         return { objects: [...own.objects, ...more], truncated: false };
       },
       async treeManifest(options = {}) {
+        asked.push(options);
         const own = await notes.treeManifest(options);
         const folder = options.folder ?? "";
         const more = [...extra.keys()].filter((path) => folder === "" || path.startsWith(folder + "/")).map((path) => ({ path }));
@@ -60,10 +61,13 @@ function run(args, { env = {}, as = {}, bots = [], treeFacts } = {}) {
 }
 
 test("chart with seats names each bot position's one visible card and the held positions", async () => {
+  const asked = [];
   const view = await run(
     { action: "chart", seats: true },
-    { env: { CONTEXT_ORG_CORE: "@team", CONTEXT_ORG_CORE_HOLD: "chief, other" } },
+    { asked, env: { CONTEXT_ORG_CORE: "@team", CONTEXT_ORG_CORE_HOLD: "chief, other" } },
   );
+  // The bots' cards alone, never the mail and routines beside them (SUPA-476).
+  assert.deepEqual(asked.filter(({ folder }) => folder === "bots"), [{ folder: "bots", only: "abouts" }]);
   // pip has one card; echo has two owners' cards of one name, so none is guessed; ghost has none.
   assert.deepEqual(view.cards, { pip: "bots/alice/pip/about.md" });
   assert.deepEqual(view.held, ["chief", "other"]);

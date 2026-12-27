@@ -36,10 +36,10 @@ import { runnerCard } from "./cards.js";
 import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
 import { noticeToPerson } from "./notices.js";
 import { call as callMachines } from "../machines/jobCalls.js";
-import { computerLoginsOn } from "../machines/ownComputers.js";
 import { readForLogins } from "./computerLogins.js";
+import { keyOf } from "./workspaceEnvironments.js";
 import { callComputers } from "./machineRun.js";
-import { cardOnOurModels, onlyComputerOf, onTexFor, texRunsBots } from "./onTex.js";
+import { cardOnOurModels, cardOnTex, onlyComputerOf, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
@@ -97,7 +97,7 @@ async function openTexBot(env, who, tools) {
     await end();
     return { why };
   };
-  if (!onTexFor(card, session)) return refuse("runner");
+  if (!cardOnTex(card)) return refuse("runner");
   if (String(card.props?.paused) === "true") return refuse("paused");
   if (who.userId !== undefined && session.actorUserId !== who.userId) return refuse("not_their_run");
   if (who.path !== undefined && card.path !== who.path) return refuse("another_bot");
@@ -267,9 +267,8 @@ async function computerFree(ask, env, workspaceId, want) {
  * the version of both. Null when they can't be read. A computer that needs no approval says the same as before.
  */
 async function approvedNow({ card, store, session }, env, free, { readNote = readNoteForGateway } = {}) {
-  if (!computerLoginsOn(session)) return true;
   const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
-  return read.skip ? null : await free({ version: read.version, environment: read.environment?.name ?? null });
+  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: keyOf(read.environment) });
 }
 
 /**
@@ -290,7 +289,7 @@ function limitsOf(tools, env, workspaceId, bot, opened) {
       if (said?.first !== true) return;
       const owner = mine.owner.replace(/^@/, "");
       const mailed = await (limit === "bot_limit"
-        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner, env) }, tools)
+        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner) }, tools)
         : noticeToPerson({ store, session, callTool: tools.callTool }, card, owner, CAP_NOTICE).then((refused) => refused === null)
       ).catch(() => false);
       if (!mailed) await ask({ act: "untold", who: said.who });

@@ -102,8 +102,10 @@ function machineOf(raw: unknown, now: number, chats: { keys: string[]; names: Ma
   const raise = rec(m.raise);
   const raisedMin = raise && raise.day === dayOf(now, limits.timeZone) ? Math.floor((num(raise.extraMs) ?? 0) / MIN) : 0;
   const pausedUntil = num(m.pausedUntil);
+  // A server held by its memory alone starts work past the usual day's limit, so that limit never pauses it.
+  const dayUsedUp = used.dayCounts !== false && limitMin > 0 && usedMin >= limitMin + raisedMin;
   const online = m.online === true;
-  const state = !online ? "offline" : status?.ready === false ? "notReady" : (pausedUntil ?? 0) > now || (limitMin > 0 && usedMin >= limitMin + raisedMin) ? "paused" : "online";
+  const state = !online ? "offline" : status?.ready === false ? "notReady" : (pausedUntil ?? 0) > now || dayUsedUp ? "paused" : "online";
   const slots = num(limits.slots) ?? 1;
   const ruleChats: Rec[] = [];
   for (const [key, value] of Object.entries(rec(m.chats) ?? {})) {

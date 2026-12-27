@@ -40,6 +40,7 @@ import { makeMailNote } from "./mailNoteMade.js";
 import { botsRootRefusal } from "./botsRoot.js";
 import { normalizePath } from "../../notes/paths.js";
 import { memoWho } from "../../mail/memo.js";
+import { lineKey } from "../../mail/lineKey.js";
 import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
@@ -302,6 +303,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // outside the owner path is no longer refused: it takes the person path below, or goes as normal mail.
     if (!owner && !humanMailUrgentOn(store.env)) return toolError("refused: send urgent mail only to your managed bot in its own mail note under your handle.");
   }
+  store.actLaps?.lap("ready");
   let boardMade = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     // A caller that has just read it hands it on (`readAhead.js`); a note changed since is a conflict, read afresh here.
@@ -588,6 +590,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (wake.warning) warnings.push(wake.warning);
       await stageMore(store, more, { path, bots, helper, speakingBot });
     }
+    store.actLaps?.lap("checks");
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
       content: next,
@@ -601,6 +604,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
             ? `joined this note's mail as ${entry.from}`
             : `sent mail to ${entry.to}`,
     }, { mailOwn: true, memoWho: memoWho(store, { bots, speaking: speakingBot }), as: entry.from });
+    store.actLaps?.lap("write");
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
@@ -621,7 +625,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // A bot's settled note is delivered to nobody, so it wakes no session, machine or Tex (SUPA-459).
     const sentEvents = (helper !== null || speakingBot !== null) && mailKind === "note" ? parseMail(next).events : [];
     const settled = isSettledNote(sentEvents, sentEvents.find((event) => event.kind === "mail" && event.at === at && event.from === entry.from), path);
-    const delivered = !settled && !refiled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
+    const delivered = !settled && !refiled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text, key: await sentKey(next, at, entry) }).catch(() => []) : [];
     // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
     const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, texStarted: delivered.includes("tex"), personal: store.actor?.workspaceKind === "personal", readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
     const copied = escalationCopy ? await sendEscalationCopy((next) => toolMailNote(store, scope, rules, overrides, next, session), { copy: escalationCopy, path, as: helper ? undefined : (speakingBot?.bot ?? undefined) }) : null;
@@ -639,6 +643,12 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     return withLanded(withSentLine(signedAs(toolText(sent), entry.from), store, { path, at, text: () => next }), more);
   }
   return toolError("conflict: note kept changing while the mail was being sent; try again");
+}
+
+/** The digest of the line just written, read back as the note's parser reads it (`mail/lineKey.js`). */
+async function sentKey(noteText, at, entry) {
+  const line = parseMail(noteText).events.findLast((event) => event.kind === "mail" && event.at === at && event.from === entry.from && event.to === entry.to);
+  return line === undefined ? undefined : lineKey(line);
 }
 
 /**

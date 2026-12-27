@@ -177,3 +177,20 @@ test('the meaning query shares no word with the note it must find', async () => 
   for (const word of MEANING_QUERY.toLowerCase().split(/\s+/)) assert.equal(note.includes(word), false, word);
 });
 
+test('the meaning search requests only alpha’s workspace', async () => {
+  const { meaningStep } = await import('./smoke.mjs');
+  const originalFetch = globalThis.fetch;
+  let request;
+  globalThis.fetch = async (url, options) => {
+    request = { url, options };
+    return { status: 200, json: async () => ({ hits: [{ path: 'projects/weekly-plan.md', meaningOnly: true }] }) };
+  };
+  try {
+    await meaningStep('https://mcp.example.test', 'test-token', () => {});
+    assert.equal(request.url, 'https://mcp.example.test/app/search');
+    assert.deepEqual(JSON.parse(request.options.body), { query: MEANING_QUERY, workspaces: ['@alpha'] });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
