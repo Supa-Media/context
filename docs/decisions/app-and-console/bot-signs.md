@@ -36,6 +36,9 @@ so opening the page asks for nothing more.
   writes the same row: "Working" with its time on a person's thread, "Stopped" where the run failed. No step is shown,
   since a computer sends none. The word is written when a run changes and every 5 minutes while its computer is there, so
   a read costs no more than before and a computer that vanishes leaves no "Working" behind.
+- **A bot on Tex says it as well** (Dev, 2026-12-27), on a computer or on our own models. The workspace object hears each
+  turn begin, step and end, and keeps it in rows of its own (`workspaceStore/texSigns.js`;
+  [note-mail-signs](../note-mail-signs.md)).
 - A bot that runs elsewhere is offline after three missed check-ins, and only if its card says it checks in.
 
 ## What a reversal costs, and what fails

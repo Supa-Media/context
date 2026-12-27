@@ -37,35 +37,27 @@ export const texColors = {
 } as const;
 
 /**
- * Page a's sheet (`NotesPage.web`), the notes page: the brand's warm Paper
- * for the page, a lighter sheet for the Tex band, and a near-white card for
- * the editor and the workspaces. Light only, as page a has been since
- * 2026-10-11 (Dev: the dark version read as a different page).
+ * Page a, the homepage (`StoryPage.web`): the brand's blue and white (Dev,
+ * 2026-12-26 and 27: "blue and white is cool", then "lets go with this for
+ * now"). The same in light and dark, since the blue is the page.
  */
-export const notesLandingColors = {
-  paper: "#EDE4D3",
-  sheet: "#F6F0E4",
-  card: "#FBF8F1",
-  hair: "#D9CFBC",
-  rule: "#E6DDCB",
-  /** The outline of a quieter button and the empty "New workspace" slot. */
-  line: "#B9AE97",
-  ink: "#16181C",
-  ink2: "#55534E",
-  /** Small print, still over 4.5:1 on Paper. */
-  ink3: "#625E57",
+export const storyColors = {
   blue: texColors.light.ink,
-  /** Behind a blue word: someone editing, an AI's mark. */
-  tint: "#E3E8FA",
-  /** A sign-up problem: a number or code that did not work. */
+  white: "#FFFDF9",
+  ink: "#1A1714",
+  /** Small print on white. */
+  ink2: "#635C52",
+  /** The outline of a field on white. */
+  hair: "#D9CFBC",
+  /** The note page's paper, behind the meeting note while it is written. */
+  note: "#FBF8F0",
+  /** What travels along a line to your notes. */
+  highlighter: "#FFEB4A",
+  /** A sign-up problem, on white. */
   bad: "#9A2B1F",
-  /** The example workspaces' badges, beside `tint`. */
-  sage: "#CFE3D5",
-  peach: "#F4D9C6",
-  /** More grounds for the example people's drawn faces (`sketchFaces.web`). */
-  butter: "#F3E6B8",
-  lilac: "#E7D7E9",
-  sky: "#D3E5EE",
+  /** The two people typing in the example note, in the app's own cursor colours. */
+  cursorMom: "#2B6CB0",
+  cursorSam: "#6B4FC0",
 } as const;
 
 /**

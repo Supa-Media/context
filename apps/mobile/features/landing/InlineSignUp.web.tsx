@@ -20,7 +20,7 @@ import { usePhoneSignIn } from "../auth/usePhoneSignIn";
 import type { EmailSignIn } from "../auth/useEmailSignIn";
 
 /**
- * The landing sign-up (`NotesPage.web`, styled by `signUpCss.ts`): a labelled
+ * The landing sign-up (`StoryPage.web`, styled by `signUpCss.ts`): a labelled
  * email field and a button that says what it does. Email leads because
  * context.lc markets Context and tex.lc markets Tex, which is the texting one
  * (Dev2, 2026-10-28: "change the main signup to email here instead of phone
@@ -43,19 +43,27 @@ export const LISTED_NEXT = "When you're let in, we'll text you Tex's number. Tex
 /** What the first line says under the field. */
 export const EMAIL_WHY = "We'll email you a code to sign in or create your account.";
 
-export function InlineSignUp() {
+/**
+ * `name` starts the fields' ids, so a page can hold the sign-up twice. `note`
+ * is said beside the field in place of what happens next, on a page whose nav
+ * already leads to signing in with a phone.
+ */
+export function InlineSignUp({ name = "tp", note }: { name?: string; note?: string }) {
   const [mode, setMode] = useState<"phone" | "email">("email");
   const router = useRouter();
   const replace = (href: string) => router.replace(href as never);
   const email = useHomeJoin({ replace });
   return mode === "email" ? (
-    <EmailLine flow={email} onPhone={() => setMode("phone")} />
+    <EmailLine flow={email} name={name} note={note} onPhone={() => setMode("phone")} />
   ) : (
-    <PhoneLine replace={replace} onEmail={() => setMode("email")} />
+    <PhoneLine name={name} replace={replace} onEmail={() => setMode("email")} />
   );
 }
 
 /** A tick, a heading and what happens next: the line once somebody is on the list. */
+/** The line that answers a form takes the focus the form had, so a keyboard is not sent back to the top. */
+const takeFocus = (line: HTMLElement | null) => line?.focus({ preventScroll: true });
+
 function Listed({ heading, children }: { heading: string; children: ReactNode }) {
   return (
     <div className="tp-in" role="status">
@@ -74,7 +82,7 @@ function Listed({ heading, children }: { heading: string; children: ReactNode })
   );
 }
 
-function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }) {
+function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: string; note?: string; onPhone: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [useFor, setUseFor] = useState("");
 
@@ -127,7 +135,7 @@ function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }
           </form>
         ) : null}
         {joined && flow.described ? (
-          <p className="tp-small" style={{ marginTop: 10 }}>
+          <p className="tp-small" style={{ marginTop: 10, outline: 0 }} tabIndex={-1} ref={takeFocus}>
             Thanks, that helps.
           </p>
         ) : null}
@@ -149,7 +157,7 @@ function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }
           if (!flow.submitting) void flow.verify();
         }}
       >
-        <label className="tp-label" htmlFor="tp-code">
+        <label className="tp-label" htmlFor={`${name}-code`}>
           Check your email
         </label>
         <p className="tp-small" style={{ marginTop: -6 }}>
@@ -158,7 +166,7 @@ function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }
         <div className="tp-row">
           <span className="tp-field tp-code" data-bad={flow.error ? "" : undefined}>
             <input
-              id="tp-code"
+              id={`${name}-code`}
               ref={input}
               value={flow.code}
               onChange={(event) => {
@@ -200,18 +208,19 @@ function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }
   return (
     <form
       className="tp-in"
+      data-step="email"
       onSubmit={(event) => {
         event.preventDefault();
         if (flow.canSubmit && !flow.submitting) void flow.submitEmail();
       }}
     >
-      <label className="tp-label" htmlFor="tp-email">
+      <label className="tp-label" htmlFor={`${name}-email`}>
         Sign in or sign up
       </label>
       <div className="tp-row">
         <span className="tp-field" data-bad={flow.error ? "" : undefined}>
           <input
-            id="tp-email"
+            id={`${name}-email`}
             ref={input}
             value={flow.email}
             onChange={(event) => flow.setEmail(event.target.value)}
@@ -222,7 +231,7 @@ function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }
             autoCorrect="off"
             spellCheck={false}
             placeholder="Your email"
-            aria-describedby="tp-email-why"
+            aria-describedby={`${name}-email-why`}
             disabled={flow.submitting}
             aria-invalid={flow.error ? true : undefined}
           />
@@ -232,18 +241,22 @@ function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }
         </button>
       </div>
       {error}
-      <p className="tp-small" id="tp-email-why">
-        {EMAIL_WHY}{" "}
-        <button type="button" className="tp-link" onClick={onPhone}>
-          Sign in with your phone
-        </button>
+      <p className="tp-small" id={`${name}-email-why`}>
+        {note ?? (
+          <>
+            {EMAIL_WHY}{" "}
+            <button type="button" className="tp-link" onClick={onPhone}>
+              Sign in with your phone
+            </button>
+          </>
+        )}
       </p>
     </form>
   );
 }
 
 /** The texted-code line, for somebody who signs in with their phone. */
-function PhoneLine({ replace, onEmail }: { replace: (href: string) => void; onEmail: () => void }) {
+function PhoneLine({ name, replace, onEmail }: { name: string; replace: (href: string) => void; onEmail: () => void }) {
   const flow = usePhoneSignIn({
     onSignedIn: () => landAfterSignIn(CONSOLE_ROUTE, replace),
     onUnavailable: onEmail,
@@ -296,7 +309,7 @@ function PhoneLine({ replace, onEmail }: { replace: (href: string) => void; onEm
           if (!flow.submitting) void flow.verify();
         }}
       >
-        <label className="tp-label" htmlFor="tp-code">
+        <label className="tp-label" htmlFor={`${name}-code`}>
           Check your texts
         </label>
         <p className="tp-small" style={{ marginTop: -6 }}>
@@ -305,7 +318,7 @@ function PhoneLine({ replace, onEmail }: { replace: (href: string) => void; onEm
         <div className="tp-row">
           <span className="tp-field tp-code" data-bad={flow.error ? "" : undefined}>
             <input
-              id="tp-code"
+              id={`${name}-code`}
               ref={input}
               value={flow.code}
               onChange={(event) => {
@@ -352,7 +365,7 @@ function PhoneLine({ replace, onEmail }: { replace: (href: string) => void; onEm
         if (typed.trim() !== "" && !flow.submitting) void flow.send();
       }}
     >
-      <label className="tp-label" htmlFor="tp-phone">
+      <label className="tp-label" htmlFor={`${name}-phone`}>
         Sign in with your phone
       </label>
       <div className="tp-row">
@@ -377,7 +390,7 @@ function PhoneLine({ replace, onEmail }: { replace: (href: string) => void; onEm
             </select>
           </span>
           <input
-            id="tp-phone"
+            id={`${name}-phone`}
             ref={input}
             value={typed}
             onChange={(event) => {
@@ -392,7 +405,7 @@ function PhoneLine({ replace, onEmail }: { replace: (href: string) => void; onEm
             inputMode="tel"
             autoComplete="tel"
             placeholder="Your phone number"
-            aria-describedby="tp-phone-why"
+            aria-describedby={`${name}-phone-why`}
             disabled={flow.submitting}
             aria-invalid={flow.error ? true : undefined}
           />
@@ -402,7 +415,7 @@ function PhoneLine({ replace, onEmail }: { replace: (href: string) => void; onEm
         </button>
       </div>
       {error}
-      <p className="tp-small" id="tp-phone-why">
+      <p className="tp-small" id={`${name}-phone-why`}>
         We'll text you a code to sign in or create your account.{" "}
         <button type="button" className="tp-link" onClick={onEmail}>
           Use email instead
