@@ -125,6 +125,37 @@ kept in another repository, so `<file>` is that one; without one, the box coordi
   Tex's own chats; and Haiku 5.5's higher price past 100,000 tokens. The four hours were busy ones, so a whole real day
   uses less.
 
+## What a finished project costs (`--project-cost`)
+
+`pnpm sim --real --project-cost --orchestrator <file> --alone` plays projects from plan to closing among the usual asks,
+and says what a finished one costs by size and by kind of work (asked for by Dev, 2026-12-27). It plays seven days of 8
+hours, about 30 finished projects, in a minute and a half. `--tokens`, `--var` and `--load` work as above.
+
+- **To compare two runs, use the first line,** the price of a project of the real average length. `--against` and an orchestrator without `--alone` print
+  the other side's beside it. A slower system leaves the
+  longest projects unfinished, which makes the average of the finished ones look cheaper than it is.
+- **Counted** (`PROJECTS` in `projects.mjs`): how many model answers a project's helpers take, by size, and how they fall
+  over planning, building, reviewing and closing. 51 real projects opened and finished Dec 23 to 27, 2026.
+- **Size is pull requests merged.** Nearly every real project was labelled large, so the label says nothing. Projects of
+  one size still differ tenfold, and only 9 medium and 6 large ones were counted.
+- **How a cost is put on a project:** a helper's answers go to the ask it works on; a main chat's turn is shared evenly by
+  the asks it was given and the helpers it settled. What stays on no project is told apart, and so are projects still open.
+
+| Helpers of one finished project | Middle case | Average |
+|---|---|---|
+| Real, 51 used to fit | 595 answers | 1,004 answers |
+| Real, 23 kept back | 770 answers | 965 answers |
+| Simulated, 29 on seven days | 687 answers, $0.72 | 1,153 answers, $1.43 |
+| Real, all 74, priced at the older rate for each answer | 651 answers, $0.64 | 992 answers, $0.94 |
+
+The simulated average costs more mostly because an answer does: helpers now give about 15 answers a run where they gave 31
+when most of those projects were done, so more of the money goes on starting up. On Dec 27 a real helper's answer cost
+$1.43 for a thousand, $1.24 here and $0.95 before.
+
+- **Not counted for the real projects:** main chats, so only the helpers can be compared.
+- **Assumed:** a project's asks are packed into a few hours. Real ones take about 20, most of it waiting, which costs
+  nothing. The longest and shortest tenth of projects are a guess.
+
 ## An orchestrator outside the box
 
 `--orchestrator <file>` runs every bot on a system of its own instead of the runner: a Durable Object that holds the

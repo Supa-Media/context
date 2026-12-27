@@ -6,6 +6,7 @@
  */
 import { neededFor } from "./bots.mjs";
 import { countsOf } from "./money.mjs";
+import { projectsOf } from "./projects.mjs";
 
 const MINUTE = 60_000;
 export const PARTS = Object.freeze({
@@ -130,6 +131,7 @@ export function scoreOf(world) {
     flaws: world.flaws,
     counts: countsOf(world),
     meter: [...world.meter.used],
+    projects: projectsOf(world),
     errors: world.errors,
   };
 }
