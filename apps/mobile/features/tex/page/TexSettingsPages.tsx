@@ -153,7 +153,7 @@ export function SettingsPage({ source, page, chat, go }: ViewProps) {
 }
 
 /** Group settings: how Tex behaves in one group chat. Changed here, not in the person's own chat. */
-export function GroupSettingsPage({ source, page, chat, group, go }: ViewProps) {
+export function GroupSettingsPage({ source, page, chat, group }: ViewProps) {
   const { read } = useTexList(source, chat, "settings", page.changes);
   const value = read?.kind === "ok" ? read.value : undefined;
   const approver = value?.approver;
