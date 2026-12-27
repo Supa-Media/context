@@ -306,6 +306,8 @@ mod tests {
         assert_eq!(l.when, Some(crate::protocol::When::Never));
         assert_eq!(l.folders, Some(vec![]));
         assert!(l.owner_only);
+        // No program either: an unset list would mean the built-in one.
+        assert!(crate::rules::allowed_commands(&l).is_empty());
     }
 
     #[test]

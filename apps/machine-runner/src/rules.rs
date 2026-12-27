@@ -46,11 +46,13 @@ pub struct LocalLimits {
 }
 
 impl LocalLimits {
-    /// What a `local.json` that can't be read means: no folder, no tool, no other person's run, and never.
+    /// What a `local.json` that can't be read means: no folder, no tool, no program, no other person's run, and never.
+    /// An empty program list, not an unset one: unset means the built-in list, the widest one.
     pub fn closed() -> Self {
         LocalLimits {
             folders: Some(vec![]),
             tools: Some(vec![]),
+            allowed_commands: Some(vec![]),
             owner_only: true,
             when: Some(When::Never),
             ..Default::default()

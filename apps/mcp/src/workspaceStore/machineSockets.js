@@ -332,7 +332,7 @@ export function machineSockets(state, sql, machines, deps = {}) {
       if (named === null) return new Response("bad machine", { status: 400 });
       if (machines.get(named.machineId) === null) return unknownMachine();
       // A mail-only device past its time is dropped here, before it is let back in.
-      if (machines.leaving(() => false).includes(named.machineId) && this.prune()) return unknownMachine();
+      if (machines.leaving(() => false).includes(named.machineId) && this.prune().includes(named.machineId)) return unknownMachine();
       const [client, server] = pair();
       state.acceptWebSocket(server, [TAG]);
       // Rows of sockets no longer held (a hibernated object woke without them) are dropped as new ones come.
@@ -383,7 +383,7 @@ export function machineSockets(state, sql, machines, deps = {}) {
         this.goodbye(machineId, "revoked");
         machines.remove(machineId);
       }
-      return gone.length > 0;
+      return gone;
     },
 
     /** Sends a server frame to a machine's verified socket; false when it is offline. */
