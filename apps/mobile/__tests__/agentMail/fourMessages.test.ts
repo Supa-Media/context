@@ -128,7 +128,7 @@ describe("an answer waits with whoever asked", () => {
     await press("agent-mail-asks");
     const row = "agent-mail-ask-ob-finished";
     expect(find(row)!.textContent).toContain("New signs for the harbor walk");
-    expect(find(row)!.textContent).toContain("Marlow marked this project done");
+    expect(find(row)!.textContent).toContain("Marlow marked it done");
     expect(find(row)!.textContent).not.toContain("answered");
     expect(find(`${row}-answer`)).toBeNull();
     expect(find(`${row}-close`)!.textContent).toBe("Accept");
@@ -140,11 +140,23 @@ describe("an answer waits with whoever asked", () => {
     await show(width, fakeMail({ threads: ANSWER_THREADS, pages: FINISHED_PROJECTS, closed: [] }));
     await press("agent-mail-asks");
     await press("agent-mail-ask-ob-finished");
-    expect(find("agent-mail-page")!.textContent).toContain("Marlow marked this project done");
+    expect(find("agent-mail-page")!.textContent).toContain("Marlow marked it done");
     await press("agent-mail-page-accept");
     expect(find("agent-mail-page")).toBeNull();
     expect(find("agent-mail-ask-ob-finished")).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
+  });
+  test("a page closed from the keyboard puts the keyboard back on its row", async () => {
+    await show(1400, fakeMail({ threads: ANSWER_THREADS, pages: FINISHED_PROJECTS, closed: [] }));
+    await press("agent-mail-asks");
+    await press("agent-mail-ask-ob-finished");
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      find("agent-mail-page-accept")!.focus();
+    });
+    await press("agent-mail-page-hide");
+    expect(find("agent-mail-page")).toBeNull();
+    expect(document.activeElement).toBe(find("agent-mail-ask-ob-finished"));
   });
   test("asked again from the row, it waits on the same one", async () => {
     const mail = await show(1400, answered());

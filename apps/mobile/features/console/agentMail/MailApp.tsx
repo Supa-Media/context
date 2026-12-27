@@ -245,12 +245,11 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       setAsked({ ask: `page:${next.path}`, page: next });
     })(page);
   };
-  const openRule = (rule: PageLink) => {
-    see(null);
-    setAsked({ ask: "rule", page: rule });
-  };
+  const openRule = (rule: PageLink) => (see(null), setAsked({ ask: "rule", page: rule }));
   const hide = () => {
     lone.current = null;
+    // The keyboard goes back to the row a page was opened from.
+    if (given !== undefined) acts.backTo(given.ask);
     see(null);
   };
   // On a phone a chat holding one open thread opens on it: the list between would hold one row. With room for an
@@ -444,7 +443,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const back = <BackKey to="the list" onPress={() => go(null)} testID="agent-mail-to-list" />;
   const promptRows = prompts.rows(split, pressPrompt);
   const allClear = place?.kind === "asks" && promptRows === null && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
-  const given = asked === null ? undefined : (state.asks.sections?.you ?? []).find((each) => each.by === "finished" && each.ask === askOpen([each], asked));
+  const given = asked === null ? undefined : Object.values(state.asks.sections ?? {}).flat().find((each) => each.thread === null && each.ask === askOpen([each], asked));
   const rowOpen = (rows: Parameters<typeof askOpen>[0]) => (asked === null ? (open?.thread ?? null) : askOpen(rows, asked));
   const topics =
     place?.kind === "closed" ? (
@@ -556,7 +555,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =
     finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
-      <PagePane page={asked.page} Page={ports.Page} accept={given === undefined ? null : { words: askedWords(given, people), onAccept: () => (acts.endRow(given, "accept"), hide()) }} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+      <PagePane page={asked.page} Page={ports.Page} accept={given?.by !== "finished" ? null : { words: `${askedWords(given, people)}. If it isn’t, set its status back.`, onAccept: () => (hide(), acts.endRow(given, "accept")) }} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane
         key={open.thread}
