@@ -260,3 +260,17 @@ describe("signing in with a phone from page a", () => {
     view.unmount();
   });
 });
+
+describe("the sign-up twice on one page", () => {
+  test("each keeps its own fields, and a note stands in for what happens next", () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    act(() => root.render(createElement("div", null, createElement(InlineSignUp, { note: "Free." }), createElement(InlineSignUp, { name: "end" }))));
+    const ids = [...container.querySelectorAll("[id]")].map((el) => el.id);
+    expect(ids).toEqual(["tp-email", "tp-email-why", "end-email", "end-email-why"]);
+    expect(container.querySelector("#tp-email-why")!.textContent).toBe("Free.");
+    expect(container.querySelector("#end-email-why")!.textContent).toContain("We'll email you a code");
+    expect(container.querySelector("label[for=end-email]")).not.toBeNull();
+    act(() => root.unmount());
+  });
+});

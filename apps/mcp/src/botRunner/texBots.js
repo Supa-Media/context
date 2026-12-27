@@ -248,7 +248,10 @@ export async function giveToTex(call, env, deps = {}) {
     if (!answer.keeps) await end();
     if (!answer.taken) await Promise.all([given.dropped(), limits.unused()]);
   }
-  if (answer.taken) return say("taken");
+  if (answer.taken) {
+    await given.taken(answer.keeps);
+    return say("taken");
+  }
   if (answer.why === "daily_limit") return say("held", answer.limit ?? "daily_limit", answer.until ?? day.until);
   return say(TODAYS_PATH.includes(answer.why) ? "today" : "not_taken", answer.why ?? "no_answer");
 }
@@ -327,7 +330,8 @@ async function keepGiven(tools, env, { workspaceId, bot, message }, opened, agai
   const { text: _words, ...facts } = message;
   const kept = await workspace?.texGiven({ act: "given", run, bot, owner: opened.mine.owner, again, message: facts }).catch(() => null);
   if (kept?.ok !== true) return null;
-  return { dropped: () => workspace.texGiven({ act: "dropped", run }).catch(() => null) };
+  // What Agent Mail shows of the bot (`workspaceStore/texSigns.js`). One that can't be kept never holds up a message.
+  return { taken: (keeps) => workspace.texGiven({ act: "taken", run, keeps }).catch(() => null), dropped: () => workspace.texGiven({ act: "dropped", run }).catch(() => null) };
 }
 
 /** `TexBotGate`: a message the workspace object heard of (`deliver.js` `texFirst`) → `{answer, until?}`. */
@@ -373,7 +377,7 @@ export async function serveBotWake(request, env, deps = {}) {
   // Lost in its turn, it is woken once more, to read its own work: which helper finished is Tex's to know.
   const given = await keepGiven(tools, env, { workspaceId, bot: kept.bot, message: { type: "wake", urgent: true } }, asked.opened);
   // One helper, one wake: the row goes before the grant does, so an ask repeated or raced gets nothing.
-  const first = given === null ? null : await tools.openWorkspace(env, workspaceId).texHelper({ act: "woken", botId, helper, run }).catch(() => null);
+  const first = given === null ? null : await tools.openWorkspace(env, workspaceId).texHelper({ act: "woken", botId, helper, run, next: asked.opened.mine.grants[0] }).catch(() => null);
   if (first?.ok !== true) {
     await asked.end();
     await given?.dropped();

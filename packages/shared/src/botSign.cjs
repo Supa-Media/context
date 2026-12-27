@@ -16,6 +16,7 @@
 
 const { botRuntime, isPaused, presenceOf } = require("./botPresence.cjs");
 const { fallbacksOf, modelOf, runSettings, runsOnCloudflare, runsOnComputer } = require("./botRunner.cjs");
+const { texPlaceOf, texTurnModelOf } = require("./turnModel.cjs");
 
 /** Amber for the first, red for the others. */
 const SIGN_WORDS = Object.freeze(["paused", "stopped", "offline"]);
@@ -54,8 +55,8 @@ function checksIn(props) {
  */
 function botSign({ props, health = null, checkedAt = null, mine = false, now }) {
   const managed = runsOnCloudflare(props);
-  // Of a bot on a computer only its run is known; whether it is offline is its check-ins', as for any bot run elsewhere.
-  const said = managed ? health : runsOnComputer(props) ? { running: health?.running } : null;
+  // Of a bot on a computer, or on Tex, only its run is known; whether it is offline is its check-ins', as for any bot run elsewhere.
+  const said = managed ? health : runsOnComputer(props) || texPlaceOf(props) !== null ? { running: health?.running } : null;
   const live = (part) => (part && part.until > now ? part : null);
   const run = live(said?.running);
   const wrong = () => {
@@ -87,7 +88,8 @@ function botSign({ props, health = null, checkedAt = null, mine = false, now }) 
 /** The model in use while it runs; between runs the one its card names, or its backup while the first choice rests. */
 function modelsOf(props, managed, run, resting) {
   if (!managed) {
-    const model = shortModel(props?.model);
+    // On Tex a turn may run on another model than `model:` names, and that one is who answers.
+    const model = shortModel(texTurnModelOf(props) ?? props?.model);
     return model === null ? {} : { model };
   }
   const first = shortModel(runSettings(props).model);

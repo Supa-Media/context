@@ -1,40 +1,55 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /*
   The landing pages (Dev, 2026-10-11): `/` is page a and `/a` to `/c` are the
-  three versions under test. a is the notes page (Dev2, 2026-10-21: "context.lc's
-  homepage should look more notes focused", now tex.lc has the texting page):
-  the editor, a workspace per part of your life for free, and Tex linking to
-  tex.lc; b is the landing page `/` showed until 2026-10-11, kept as it was; c
-  is the console's own shell, which every page of the website (`/?page=…`)
-  still is. `/d` and `/e`, retired, send a visit to `/`.
+  three versions under test. a is the homepage (Dev, 2026-12-27): one blue page
+  that scrolls through what Context does and ends on the sign-up again; b is
+  the landing page `/` showed until 2026-10-11, kept as it was; c is the
+  console's own shell, which every page of the website (`/?page=…`) still is.
+  `/d` and `/e`, retired, send a visit to `/`.
 */
 
-test("/ is page a: Dev2's words first, the sign-up, the editor, free workspaces, and Tex at tex.lc", async ({ page }) => {
+/** Scroll page a to one of its parts: 0 is the opening, 7 the name it closes on. */
+const scrollTo = (page: Page, part: number) =>
+  page.locator(".sp").evaluate((el, at) => {
+    const track = el.querySelector<HTMLElement>(".sp-track")!;
+    const pin = el.querySelector<HTMLElement>(".sp-pin")!;
+    el.scrollTo(0, ((track.offsetHeight - pin.clientHeight) * at) / 7.12);
+  }, part);
+
+test("/ is page a: it says what Context is, asks for an email, and each part shows as you scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.locator("[data-landing=a]")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Context gives your brain that feeling you have when your room is clean\.$/);
-  const wide = await page.locator(".np").evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(wide).toBeLessThanOrEqual(1);
-  // The sign-up is open from the start, asks for an email (tex.lc is the
-  // texting one), and its button says what it does.
-  await expect(page.getByLabel("Sign in or sign up")).toHaveAttribute("type", "email");
-  await expect(page.locator(".tp-cc")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "The Context editor, with an example note" })).toContainText("Supper club");
-  await expect(page.getByRole("heading", { name: "A workspace for each part of your life. Free." })).toBeAttached();
-  await expect(page.getByRole("link", { name: "Meet Tex at tex.lc →" })).toHaveAttribute("href", "https://tex.lc");
-  // No conversation is drawn: texting is tex.lc's page.
-  await expect(page.locator(".tp-chat")).toHaveCount(0);
+  const headline = page.getByRole("heading", { level: 1, name: "Your notes, sheets and meetings, in one place you can share." });
+  await expect(headline).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("#tp-email")).toHaveAttribute("type", "email");
+  await expect(page.getByRole("button", { name: "Get started" })).toHaveCount(1);
+  for (const [part, heading, picture] of [
+    [1.05, "Record your meetings.", "The note Context wrote"],
+    [2.12, "Write notes together.", "Two people typing"],
+    [3.05, "Track things in sheets.", "A sheet of monthly bills"],
+    [4.05, "Share with anyone.", "Sharing a note"],
+    [5.05, "Find anything.", "Searching for the word"],
+  ] as const) {
+    await scrollTo(page, part);
+    await expect(page.getByRole("heading", { name: heading })).toHaveCSS("opacity", "1");
+    await expect(page.getByRole("img", { name: picture })).toBeVisible();
+  }
+  await scrollTo(page, 6.1);
+  await expect(page.getByRole("link", { name: "Connect a tool" }).first()).toHaveAttribute("href", "/?page=connect");
+  await scrollTo(page, 7.12);
+  await expect(page.locator("#end-email")).toBeVisible();
+  await expect(page.locator("#tp-email")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "What is Context.LC?" })).toBeAttached();
 });
 
-test("making a workspace goes to the sign-up", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
+test("under reduce motion each part is simply there, and nothing flies", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.locator("[data-landing=a]")).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("link", { name: "Make your first workspace" }).click();
-  await expect(page.getByRole("button", { name: "Get started" })).toBeInViewport();
+  await expect(page.locator("#tp-email")).toBeVisible({ timeout: 15_000 });
+  await scrollTo(page, 3.05);
+  await expect(page.getByRole("img", { name: "A sheet of monthly bills" })).toHaveCSS("opacity", "1");
 });
 
 test("the sign-up is in the first screen, on a laptop and on a phone, and nothing is wider than the screen", async ({ page }) => {
@@ -47,16 +62,17 @@ test("the sign-up is in the first screen, on a laptop and on a phone, and nothin
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
-    await expect(page.locator("[data-landing=a]")).toBeVisible({ timeout: 15_000 });
-    const wide = await page.locator(".np").evaluate((el) => el.scrollWidth - el.clientWidth);
+    await expect(page.locator("#tp-email")).toBeVisible({ timeout: 15_000 });
+    const wide = await page.locator(".sp").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(wide).toBeLessThanOrEqual(1);
-    const field = await page.locator(".tp-field").evaluate((el) => el.getBoundingClientRect());
     const join = await page.getByRole("button", { name: "Get started" }).evaluate((el) => el.getBoundingClientRect());
     expect(join.bottom).toBeLessThanOrEqual(height);
     if (width < 600) {
-      // The button sits under the field, so the address has the whole width.
-      expect(join.top).toBeGreaterThanOrEqual(field.bottom);
-      expect(field.width).toBeGreaterThan(width - 60);
+      // Under 16px on screen, an iPhone zooms the page in when the field is tapped.
+      const drawn = await page.locator("#tp-email").evaluate(
+        (el) => parseFloat(getComputedStyle(el).fontSize) * (el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth),
+      );
+      expect(drawn).toBeGreaterThanOrEqual(15.9);
     }
   }
 });
