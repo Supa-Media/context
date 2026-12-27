@@ -192,6 +192,28 @@ describe("a refused report is gone even when the refusal count cannot be saved",
     expect(await queue.queuedCount()).toBe(0);
   });
 
+  test("its writer is still told, and nobody else is", async () => {
+    await queue.submit(draft("a1", "acct-a"), OFFLINE);
+    mockAnswer = async () => ({ kind: "rejected" });
+    const write = device().set.bind(device());
+    const set = jest.spyOn(device(), "set").mockImplementation((async (key: string, value: string) => {
+      if (key.includes("queue.v1.refused")) throw new Error("storage full");
+      return write(key, value);
+    }) as never);
+    const seen: Promise<number>[] = [];
+    const stop = queue.onQueueChange(() => seen.push(queue.refusedNotice()));
+    await queue.drainQueue(NOON);
+    stop();
+    set.mockRestore();
+    expect(await seen.at(-1)).toBe(1);
+    account.setCurrentAccount("acct-b");
+    expect(await queue.refusedNotice()).toBe(0);
+    account.setCurrentAccount("acct-a");
+    expect(await queue.refusedNotice()).toBe(1);
+    await queue.clearRefusedNotice();
+    expect(await queue.refusedNotice()).toBe(0);
+  });
+
   test("a listener told of the change can already read the refusal", async () => {
     await queue.submit(draft("a1", "acct-a"), OFFLINE);
     mockAnswer = async () => ({ kind: "rejected" });

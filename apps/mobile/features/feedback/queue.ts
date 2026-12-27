@@ -380,34 +380,50 @@ async function sendWaiting(now: number): Promise<Stopped> {
     }
     const removed = await discardUnder(item.clientReportId, account, session);
     // Only after it is gone: a count that cannot be saved must never leave the report to be sent again.
-    if (removed && result.kind === "rejected") await noteRefused(account).catch(() => {});
+    if (removed && result.kind === "rejected") await noteRefused(account);
   }
   return "done";
 }
 
-/** Counts one background refusal under its writer's account. */
-async function noteRefused(account: string): Promise<void> {
+/** Refusals the device could not save, by writer. Held while the app stays open, so the writer is still told. */
+const unsaved = new Map<string, number>();
+
+async function savedRefusals(account: string): Promise<number> {
   const store = openStoreAs(account);
   const raw = await (store.getOrThrow ?? store.get)(REFUSED_KEY);
-  const count = raw === null ? 0 : Number((JSON.parse(raw) as { count?: unknown }).count) || 0;
-  await store.set(REFUSED_KEY, JSON.stringify({ count: count + 1 }));
+  return raw === null ? 0 : Number((JSON.parse(raw) as { count?: unknown }).count) || 0;
+}
+
+/** Counts one background refusal under its writer's account. Never rejects. */
+async function noteRefused(account: string): Promise<void> {
+  unsaved.set(account, (unsaved.get(account) ?? 0) + 1);
+  try {
+    const count = (await savedRefusals(account)) + (unsaved.get(account) ?? 0);
+    await openStoreAs(account).set(REFUSED_KEY, JSON.stringify({ count }));
+    unsaved.delete(account);
+  } catch {
+    // It stays in `unsaved`, and the next refusal tries to save it again.
+  }
   // The removal was announced before this count existed, so announce again.
-  const waiting = await readQueue(account);
-  const under = await queueSession(account);
-  if (account === signedIn()) tell(waiting.filter((item) => belongsTo(item, under)).length);
+  // A queue that cannot be read now still has to tell the notice to look.
+  const waiting = await readQueue(account).catch(() => []);
+  const under = await queueSession(account).catch(() => null);
+  if (account === signedIn()) tell(waiting.filter((item) => under !== null && belongsTo(item, under)).length);
 }
 
 /** How many background refusals the signed-in account has not yet seen. */
 export async function refusedNotice(): Promise<number> {
   const account = signedIn();
   if (account === null) return 0;
-  const raw = await (openStoreAs(account).getOrThrow ?? openStoreAs(account).get)(REFUSED_KEY);
-  return raw === null ? 0 : Number((JSON.parse(raw) as { count?: unknown }).count) || 0;
+  // A count that cannot be read must not hide the ones held here.
+  const saved = await savedRefusals(account).catch(() => 0);
+  return saved + (unsaved.get(account) ?? 0);
 }
 
 /** The signed-in account has seen its refusals; the count goes. */
 export async function clearRefusedNotice(): Promise<void> {
   const account = signedIn();
   if (account === null) return;
+  unsaved.delete(account);
   await openStoreAs(account).remove(REFUSED_KEY);
 }
