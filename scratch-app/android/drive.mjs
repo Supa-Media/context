@@ -52,7 +52,10 @@ const shot = (name) => writeFileSync(join(out, name + ".png"), adb("exec-out", "
 sh("echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line");
 sh("am set-debug-app --persistent com.android.chrome");
 sh("settings put system screen_off_timeout 1800000");
-sh("cmd overlay enable com.android.internal.systemui.navbar.gestural || true");
+sh("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true");
+sh("settings put secure show_ime_with_hard_keyboard 1");
+await sleep(5000);
+log("NAVMODE " + sh("settings get secure navigation_mode") + " (2 is gestures)");
 sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS || true");
 adb("reverse", "tcp:4180", "tcp:4180");
 log("ANDROID " + sh("getprop ro.build.version.release") + " " + sh("getprop ro.product.model") + " chrome " + sh("dumpsys package com.android.chrome | grep -m1 versionName"));
