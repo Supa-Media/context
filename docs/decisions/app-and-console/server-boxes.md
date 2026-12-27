@@ -113,3 +113,25 @@ the computer's login is that person's. A server has none: each run brings its en
 runner not to pause and keeps no pause it names (`workspaceStore/machineRoom.js` `pausesWhole`); a login Claude refuses
 rests alone, and another saved for the same environment is tried (`http/claudeSignIn.js`). Reversing it fails
 `apps/mcp/test/machineSockets.test.mjs`.
+
+## Whether it is up is looked at every five minutes
+
+*Seyi, 2026-12-27:* "this can be done tonight, also it doesn't have to notify me, just update the metric and alert
+torvalds maybe, things only come to me if it's something only I can handle".
+
+Until now a bot worked out a day's uptime from the logs the next morning, and a stop nobody asked about was missed.
+
+- **The workspace object looks, by plain code** (`workspaceStore/serverWatch.js`), so no bot is woken to find nothing and
+  the watch does not stop with the server. Only a server kept for every bot is watched, never somebody's laptop.
+- **Up** means its runner is connected, spoke within three minutes and says it is ready. A server that lost its power
+  keeps its socket for a while, so being connected is not enough. A login that Claude or ChatGPT refuses is not seen here.
+- **Time nobody looked is not counted**, up or down. The day is New York's.
+- **A stop is told once, and once more when it is over**, each after two looks in a row that agree.
+- **Who is told is a note, not code.** A routine in `routines/when-server-down/` or `when-server-back/` waits for that
+  instead of a time (`packages/shared/src/areaRoutines.cjs`), and goes to whoever holds the seat. An event outside this
+  list is still a folder that "isn't a schedule".
+- **The metric's sheet** is filled every hour by a data source whose about.md says `source: server`
+  (`data/sync/runServer.js`). It writes `minutes` and `up`. `turns` and `answered` in the same rows are kept by whoever
+  runs the bots, and it never changes them. Any owner or editor may start it, in the app or with `data_sync`.
+
+It cannot see Context itself being down. Reversing any of this fails `apps/mcp/test/serverWatch.test.mjs`.
