@@ -455,7 +455,7 @@ owners stay as they were.
 - **The reviewers are fresh.** Subagents that did not write the change get
   the guide, the commit, the description and the brief, and nothing about what
   the builder thinks. The builder fixes what they find and starts new ones,
-  three rounds at most. A builder rereading its own diff doesn't count.
+  three rounds at most unless the CTO allows more. A builder rereading its own diff doesn't count.
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
   when the head is not that commit put on the main it is built on. So an update
@@ -479,6 +479,9 @@ owners stay as they were.
   merge later, until something runs the check again.
 - **A merge that main reverted** can come back on its old pass, because the check
   compares files and not history. Review it again before it does.
+- **Don't point an upper stack layer at `main` before the lower one has landed.**
+  The line names a commit, not a branch, so the lower layer's code would come in
+  under the upper layer's pass.
 - **What the check can't see** is whether the reviewers were fresh or what they
   found, so each finding and its fix gets a line in the description.
 
