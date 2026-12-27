@@ -494,7 +494,7 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
   // them, so its health is unknown here and not drawn, unless its card pauses it.
   const known = place === null || place === ELSEWHERE || bot.run?.runsOn === "cloudflare" || health?.state === "paused" ? health : undefined;
   // Its runner gave no answer, so nothing here calls it online.
-  const now = runner.status?.on === true && runner.status.run.unread === true && known?.bad !== true ? null : botStatusNow(known, runner.status?.on === true ? runner.status.run.state : null);
+  const now = runner.status?.on === true && runner.status.run.unread === true && known?.bad !== true && known?.state !== "paused" ? null : botStatusNow(known, runner.status?.on === true ? runner.status.run.state : null);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   const unread = (mail?.unread ?? 0) > 0;
   // On a computer it is what runs there, as its panel says, never the app its card once named.
