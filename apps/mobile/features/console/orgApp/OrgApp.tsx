@@ -30,7 +30,7 @@ import { OrgOverlays } from "./panel/OrgOverlays";
 import { OrgPanel } from "./panel/OrgPanel";
 import { ORG_HOME } from "./orgAddress";
 import { OrgUiContext, useOrgUi, type OrgUiInput } from "./orgUi";
-import { useOrgData } from "./useOrgData";
+import { useOrgData, type OrgRead } from "./useOrgData";
 import { usePublish, type Publishing } from "./usePublish";
 import { counted } from "./readingWords";
 import { useKeepDraft } from "./useKeepDraft";
@@ -43,34 +43,7 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
   const mailRoute = useMailRoute();
   const place = usePlace();
   const [now] = useState(() => Date.now());
-  const styles = useThemedStyles(makeStyles);
-  if (data.read.kind === "loading")
-    return (
-      <View style={styles.page}>
-        <Loading place="pane" words="Loading the organization" testID="org-app-loading" />
-      </View>
-    );
-  if (data.read.kind === "failed")
-    return (
-      <View style={[styles.page, styles.said]} testID="org-app-failed">
-        <Text variant="paneSub" style={styles.crit}>{data.read.said}</Text>
-        {/* A button stands at the top of a row unless told otherwise, so its box is what the column centres. */}
-        <View style={styles.retry} testID="org-app-retry-box">
-          <Button label="Try again" onPress={() => void data.reload()} testID="org-app-retry" />
-        </View>
-      </View>
-    );
-  if (data.read.model.seats.length === 0)
-    return (
-      <View style={[styles.page, styles.said]}>
-        <EmptyState
-          icon="people"
-          headline="No positions yet"
-          detail="A position is a folder in organization/positions/ whose about.md gives its title, who holds it and whom it reports to."
-          testID="org-app-empty"
-        />
-      </View>
-    );
+  if (data.read.kind !== "ready" || data.read.model.seats.length === 0) return <OrgAppUnready read={data.read} reload={data.reload} />;
   return (
     <OrgAppView
       model={data.read.model}
@@ -99,6 +72,37 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
   );
 }
 
+/** The page with no chart to draw: still reading, couldn't be read, or no positions yet. The fixture draws these too. */
+export function OrgAppUnready({ read, reload }: { read: OrgRead; reload: () => Promise<void> }) {
+  const styles = useThemedStyles(makeStyles);
+  if (read.kind === "loading")
+    return (
+      <View style={styles.page}>
+        <Loading place="pane" words="Loading the organization" testID="org-app-loading" />
+      </View>
+    );
+  if (read.kind === "failed")
+    return (
+      <View style={[styles.page, styles.said]} testID="org-app-failed">
+        <Text variant="paneSub" style={styles.crit}>{read.said}</Text>
+        {/* A button stands at the top of a row unless told otherwise, so its box is what the column centres. */}
+        <View style={styles.retry} testID="org-app-retry-box">
+          <Button label="Try again" onPress={() => void reload()} testID="org-app-retry" />
+        </View>
+      </View>
+    );
+  return (
+    <View style={[styles.page, styles.said]}>
+      <EmptyState
+        icon="people"
+        headline="No positions yet"
+        detail="A position is a folder in organization/positions/ whose about.md gives its title, who holds it and whom it reports to."
+        testID="org-app-empty"
+      />
+    </View>
+  );
+}
+
 /** The app over what was read; the fixture draws this with a made-up company. */
 export function OrgAppView({ publishing, reload, areasFailed = false, ...input }: OrgUiInput & { publishing: Publishing; reload: () => Promise<void>; areasFailed?: boolean }) {
   const styles = useThemedStyles(makeStyles);
@@ -111,6 +115,8 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
     const lost = publishing.left === null ? lostEdits(ui.base, ui.edits) : 0;
     const [next, count] = [ui.model, ui.edits.length - lost];
     const why = lost === 0 ? "" : `${counted(lost, "change")} no longer fit, because somebody changed the same thing first.`;
+    // A line about one change offers to undo it, which is no longer on offer once publishing starts.
+    ui.toasts.forEach((toast) => ui.dropToast(toast.id));
     if (!(await publishing.publish(ui.base, next))) return;
     setOrgDraft(workspaceId, ({ published }) => ({ edits: [], settling: next, published: published + 1 }));
     ui.close();

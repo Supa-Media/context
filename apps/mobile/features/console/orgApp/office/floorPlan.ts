@@ -10,6 +10,8 @@ export const HALL = 64;
 export const ROOM = { head: 44, pad: 16, least: 168 } as const;
 /** On a phone: the room's name is a 44 target inside its head, and the desks share the width. */
 const PHONE = { head: 52, desk: 104, gap: 16 } as const;
+/** A title's second line, which only a phone's desk takes (`OfficeDesk`). */
+const SECOND_LINE = 18;
 /** Room a floor lower than its page may add to each row. */
 const LOOSE = 40;
 /** The narrowest floor that still holds the hall's area and a plant at each end. */
@@ -130,7 +132,7 @@ function floorAt(rooms: readonly OfficeRoom[], share: number, page: { width: num
 /** One column: each room's desks in lines of three on a phone, more on anything wider. */
 export function planColumn(rooms: readonly OfficeRoom[], width: number): FloorPlan {
   const across = Math.max(1, Math.floor(width / PHONE.desk));
-  const desk = { width: width / across, height: DESK.height };
+  const desk = { width: width / across, height: DESK.height + SECOND_LINE };
   let y = 0;
   const out = rooms.map((room): PlacedRoom => {
     const top = y;

@@ -45,7 +45,12 @@ export function SetupPanel({ area, metric }: { area: OrgArea; metric: OrgMetric 
     const found = problems()[key];
     if (found !== undefined) setWrong((was) => ({ ...was, [key]: found }));
   };
-  const leave = () => (ui.trail.length > 0 ? ui.back() : ui.openPanel(metricOpens(area, metric)));
+  const leave = () => {
+    if (ui.trail.length > 0) ui.back();
+    else ui.openPanel(metricOpens(area, metric));
+    // The button that opened the form is drawn again in its place: the keyboard goes to it once it is there.
+    if (typeof document !== "undefined") setTimeout(() => document.querySelector?.<HTMLElement>('[data-testid="org-setup-open"]')?.focus(), 0);
+  };
   // A field keeps its keys to itself, so the panel is shut from here.
   const onKeyPress = ({ nativeEvent }: { nativeEvent: { key: string } }) => (nativeEvent.key === "Escape" ? ui.close() : undefined);
   const save = () => {
@@ -65,7 +70,7 @@ export function SetupPanel({ area, metric }: { area: OrgArea; metric: OrgMetric 
       <View style={styles.form} testID="org-setup">
         {noted ? (
           <>
-            <TextField label="Name" size="md" value={draft.name} onChangeText={(name) => put({ name })} onBlur={check("name")} onSubmitEditing={save} onKeyPress={onKeyPress} editable={!locked} {...(wrong.name === undefined ? {} : { error: wrong.name })} testID="org-setup-name" />
+            <TextField label="Name" autoFocus={!ui.compact} size="md" value={draft.name} onChangeText={(name) => put({ name })} onBlur={check("name")} onSubmitEditing={save} onKeyPress={onKeyPress} editable={!locked} {...(wrong.name === undefined ? {} : { error: wrong.name })} testID="org-setup-name" />
             <TextField label="Short name on the chart" size="md" value={draft.short} placeholder={draft.name} maxLength={16} onChangeText={(short) => put({ short })} onSubmitEditing={save} onKeyPress={onKeyPress} editable={!locked} testID="org-setup-short" />
           </>
         ) : null}
@@ -85,7 +90,7 @@ export function SetupPanel({ area, metric }: { area: OrgArea; metric: OrgMetric 
           </Text>
         )}
         <Choice label="Good is" set={WAYS} on={draft.way} onPick={(way) => put({ way })} testID="org-setup-way" />
-        <TextField label="Target" size="md" value={draft.bar} placeholder="No target" onChangeText={(bar) => put({ bar })} onBlur={check("bar")} onSubmitEditing={save} onKeyPress={onKeyPress} editable={!locked} {...(draft.by === "" ? {} : { hint: `Still${draft.by}` })} {...(wrong.bar === undefined ? {} : { error: wrong.bar })} testID="org-setup-target" />
+        <TextField label="Target" autoFocus={!noted && !ui.compact} size="md" value={draft.bar} placeholder="No target" onChangeText={(bar) => put({ bar })} onBlur={check("bar")} onSubmitEditing={save} onKeyPress={onKeyPress} editable={!locked} {...(draft.by === "" ? {} : { hint: `Still${draft.by}` })} {...(wrong.bar === undefined ? {} : { error: wrong.bar })} testID="org-setup-target" />
         <View style={styles.acts}>
           <Button kind="primary" size={size} label="Save" disabled={edit === null || locked} onPress={save} testID="org-setup-save" />
           <Button kind="quiet" size={size} label="Cancel" onPress={leave} testID="org-setup-cancel" />

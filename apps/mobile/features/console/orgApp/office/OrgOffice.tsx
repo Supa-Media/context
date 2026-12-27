@@ -109,6 +109,7 @@ export function OrgOffice() {
                 <RoomHead room={room} past={past} phone={compact} first={i === 0} onTeam={ui.setTeam} />
                 {room.desks.map((desk) => (
                   <OfficeDesk
+                    whole={compact}
                     key={desk.seat.id}
                     desk={desk}
                     left={desk.x - room.x}

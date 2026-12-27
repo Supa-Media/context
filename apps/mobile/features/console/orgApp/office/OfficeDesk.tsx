@@ -34,7 +34,7 @@ export function deskWords({ seat, more }: PlacedDesk, load: OrgLoad | undefined,
 }
 
 /** Somebody at their desk with what waits on them in a pile, or the dashed outline of a desk nobody has. */
-export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, height, load, usual, now, picked, resting, ground, onOpen, onMenu }: {
+export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, height, load, usual, now, picked, resting, ground, whole = false, onOpen, onMenu }: {
   desk: PlacedDesk;
   left: number;
   top: number;
@@ -48,6 +48,8 @@ export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, hei
   resting: boolean;
   /** What it stands on, so an empty desk hides the foot of the ring behind it. */
   ground: string;
+  /** A phone has no hover, so a long title takes a second line instead of being cut. */
+  whole?: boolean;
   onOpen: (seat: string) => void;
   onMenu: (seat: string, anchor: Anchor) => void;
 }) {
@@ -89,7 +91,7 @@ export const OfficeDesk = memo(function OfficeDesk({ desk, left, top, width, hei
           <Text style={[styles.name, picked && styles.picked]} numberOfLines={1}>{holderWords(seat.holder)}</Text>
         </PickedName>
         <View style={styles.title}>
-          <Text variant="rowSub" style={styles.cut} numberOfLines={1}>{seat.title}</Text>
+          <Text variant="rowSub" style={[styles.cut, whole && styles.wrapped]} numberOfLines={whole ? 2 : 1}>{seat.title}</Text>
           {more > 0 ? <Text variant="rowSub">{`+${more}`}</Text> : null}
         </View>
         {busy ? <StatusWords tone="waiting" style={styles.busy} numberOfLines={1}>{`${open} waiting`}</StatusWords> : null}
@@ -154,5 +156,6 @@ const makeStyles = (colors: Colors) =>
     picked: { color: colors.pickInk },
     title: { flexDirection: "row", gap: space.x1, maxWidth: "100%" },
     cut: { flexShrink: 1 },
+    wrapped: { textAlign: "center" },
     busy: { alignSelf: "center" },
   });
