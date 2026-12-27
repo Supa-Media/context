@@ -45,10 +45,32 @@ const listeners = new Set<Listener>();
 export type Settled = Extract<SubmitOutcome, { kind: "sent" | "rejected" }>;
 const watchers = new Set<(clientReportId: string, outcome: Settled) => void>();
 
-/** For a screen still calling a report "waiting" when a retry behind it has settled it. */
+/** The web app's other tabs share the queue, so any of them may be the one that sends. */
+const OTHER_TABS = "context.feedback.settled";
+
+function otherTabs(): BroadcastChannel | null {
+  return typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(OTHER_TABS);
+}
+
+/** For a screen still calling a report "waiting" when a retry behind it, here or in another tab, has settled it. */
 export function onReportSettled(watcher: (clientReportId: string, outcome: Settled) => void): () => void {
   watchers.add(watcher);
-  return () => watchers.delete(watcher);
+  const channel = otherTabs();
+  if (channel !== null) {
+    channel.onmessage = (event: MessageEvent<{ clientReportId: string; outcome: Settled }>) =>
+      watcher(event.data.clientReportId, event.data.outcome);
+  }
+  return () => {
+    watchers.delete(watcher);
+    channel?.close();
+  };
+}
+
+function announce(clientReportId: string, outcome: Settled): void {
+  for (const watcher of watchers) watcher(clientReportId, outcome);
+  const channel = otherTabs();
+  channel?.postMessage({ clientReportId, outcome });
+  channel?.close();
 }
 
 /** A report as the store holds it, with the sign-in it was queued under. */
@@ -371,7 +393,7 @@ async function sendWaiting(now: number): Promise<Stopped> {
     }
     const settled: Settled =
       result.kind === "sent" ? { kind: "sent", code: reportCode(result.eventId) } : { kind: "rejected" };
-    for (const watcher of watchers) watcher(item.clientReportId, settled);
+    announce(item.clientReportId, settled);
     await change(session, (queue) => queue.filter((entry) => entry.clientReportId !== item.clientReportId));
   }
   return "done";

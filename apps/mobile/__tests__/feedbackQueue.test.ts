@@ -99,6 +99,30 @@ describe("the report's own rules", () => {
 });
 
 describe("sending, and keeping what cannot go", () => {
+  test("a report another tab sends is announced here, and one sent here is told to other tabs", async () => {
+    const delivered = () => new Promise((resolve) => setTimeout(resolve, 50));
+    const otherTab = new BroadcastChannel("context.feedback.settled");
+    const told: unknown[] = [];
+    otherTab.onmessage = (event) => told.push((event as MessageEvent).data);
+    const heard: unknown[] = [];
+    const stop = queue.onReportSettled((id, outcome) => heard.push([id, outcome]));
+
+    otherTab.postMessage({ clientReportId: "theirs", outcome: { kind: "sent", code: "FB-000001" } });
+    await delivered();
+    expect(heard).toEqual([["theirs", { kind: "sent", code: "FB-000001" }]]);
+
+    await queue.submit(draft("ours"), { online: false, now: NOON });
+    await queue.drainQueue(NOON);
+    await delivered();
+    expect(told).toEqual([{ clientReportId: "ours", outcome: { kind: "sent", code: "FB-7F2C9A" } }]);
+
+    stop();
+    otherTab.postMessage({ clientReportId: "late", outcome: { kind: "rejected" } });
+    await delivered();
+    expect(heard.map((entry) => (entry as unknown[])[0])).not.toContain("late");
+    otherTab.close();
+  });
+
   test("a waiting report that goes, or is refused, is announced to whoever is watching it", async () => {
     await queue.submit(draft("told-sent"), { online: false, now: NOON });
     await queue.submit(draft("told-refused"), { online: false, now: NOON });
