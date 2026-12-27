@@ -180,3 +180,19 @@ test("each held call writes one log line naming the tool and the rule, never its
   ]);
   assert.doesNotMatch(lines.join("\n"), /Secret Person/);
 });
+
+test("a refused send from a job writes one log line naming the tool, and its words are unchanged", async () => {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  let answer;
+  try {
+    answer = await call(world.env, TOKEN_JOB, "create_link", { path: "1-projects/held.md", person_said: SAID });
+  } finally {
+    console.log = log;
+  }
+  assert.equal(answer.isError, true);
+  assert.match(textOf(answer), /^A job running on your computer can't send, post, share or open a vault page\./);
+  const events = lines.map((line) => JSON.parse(line)).filter((event) => event.event === "machine_run_refused");
+  assert.deepEqual(events, [{ event: "machine_run_refused", tool: "create_link", why: "refused" }]);
+});
