@@ -149,6 +149,13 @@ mod narrowing_tests {
     }
 }
 
+/// The merged rules, narrowed again by the owner's `local.json` as it is now: a file that turned unreadable since the
+/// rules were merged closes the machine at the next assignment. This only ever narrows, so a file that is later fixed
+/// keeps the narrowing until the next rules or a restart.
+pub fn narrowed_again(rules: &Rules, local: &LocalLimits, most: u32) -> Rules {
+    effective(rules, local, most)
+}
+
 pub fn allowed_commands(local: &LocalLimits) -> Vec<String> {
     match &local.allowed_commands {
         Some(list) => list

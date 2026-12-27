@@ -483,9 +483,6 @@ impl Machine {
         };
         let logins = self.logins.clone();
         let mut inner = self.inner.lock().await;
-        // The owner's local.json may have turned unreadable since the rules were merged: narrow again now. This only
-        // ever narrows, so a file that is later fixed still keeps the narrowing until the next rules or a restart.
-        inner.rules = rules::effective(&inner.rules, &self.state.local(), inner.slots.most);
         let ids: Vec<String> = inner.running.keys().cloned().collect();
         let now = now_ms();
         inner.ledger.clear_expired(now);
@@ -493,7 +490,7 @@ impl Machine {
             .then(|| rules::ready_work_dir(&self.state.local()))
             .flatten();
         let checked = rules::check(
-            &inner.rules,
+            &rules::narrowed_again(&inner.rules, &self.state.local(), inner.slots.most),
             &a,
             &Snapshot {
                 now_ms: now,
