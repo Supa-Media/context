@@ -193,7 +193,7 @@ const makeStyles = (colors: Colors) =>
     boxFocused: { borderColor: colors.accent },
     input: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text, outlineStyle: "none" } as never,
     send: { width: 32, height: 32, borderRadius: radii.tile, alignItems: "center", justifyContent: "center", backgroundColor: colors.primaryFill },
-    sendTouch: { width: 44, height: 44, borderRadius: 22 },
+    sendTouch: { width: 44, height: 44, borderRadius: radii.pill },
     // At rest the key is a quiet outline with a muted arrow; it fills only when there is something to send (never a faded disc).
     sendOff: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.lineStrong },
     picks: { borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
