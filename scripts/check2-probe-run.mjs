@@ -84,7 +84,6 @@ async function main() {
   const own = (await client.query(ref("functions/workspaces:listMyWorkspaces"), {})).find((w) => w.kind === "personal" && w.role === "owner" && !w.pinned);
   if (!own) throw new Error("Gamma has no personal workspace.");
 
-  const grantWorkspaces = new Set([own.workspaceId]);
   const started = Date.now();
   try {
     for (const entry of ENTRIES) {
@@ -99,7 +98,6 @@ async function main() {
     const group = convexRun(deployment, "functions/textGroups:applyGroupTurn", { line: PHONES.line, groupKey: sha(`check2:${secret()}`), sender: PHONES.gamma, participants: [PHONES.line, PHONES.gamma, PHONES.beta], mint: true, hashedAccessToken: sha(tokens.group), hashedRefreshToken: sha(secret()), expiresAt });
     console.log(`group grant: ${group.status}`);
     if (group.status !== "ready") throw new Error("No group grant.");
-    if (typeof group.workspaceId === "string") grantWorkspaces.add(group.workspaceId);
 
     const key = secret();
     for (const [name, text] of [["PROBE_KEY", key], ["TOKEN_ONE", tokens.one], ["TOKEN_GROUP", tokens.group]]) {
@@ -123,12 +121,12 @@ async function main() {
     for (const [name, passed] of Object.entries(checks)) console.log(`${passed ? "PASS" : "FAIL"} ${name}`);
     if (!Object.values(checks).every(Boolean)) process.exitCode = 1;
   } finally {
-    await cleanup(client, own.workspaceId, grantWorkspaces, started);
+    await cleanup(client, own.workspaceId, started);
   }
 }
 
 /** Each removal is tried on its own, so one failure leaves the rest to run; any failure fails the job. */
-async function cleanup(client, workspaceId, grantWorkspaces, started) {
+async function cleanup(client, workspaceId, started) {
   const attempt = async (what, work) => {
     try {
       console.log(`removed ${await work()} ${what}`);
@@ -138,7 +136,8 @@ async function cleanup(client, workspaceId, grantWorkspaces, started) {
     }
   };
   await attempt("caller Worker", async () => (await cf(`scripts/${PROBE}?force=true`, { method: "DELETE" }), 1));
-  for (const id of grantWorkspaces) {
+  // The group grant sits in a shared workspace gamma belongs to, so every workspace of gamma's is looked through.
+  for (const { workspaceId: id } of await client.query(ref("functions/workspaces:listMyWorkspaces"), {})) {
     await attempt("texting grants", async () => {
       const grants = await client.query(ref("functions/grants:listGrants"), { workspaceId: id, activeOnly: true });
       const made = grants.filter((grant) => grant.isMine && ["context_texts", "context_texts_group"].includes(grant.clientId) && grant.createdAt >= started - 60_000);
