@@ -2,13 +2,13 @@
 // repository it fetches from, with a `gh` on PATH that answers for the pull requests and commits in it.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { inGrace, isReviewed, readSelfReview } from "./pr-self-review.mjs";
+import { ACCESS_PATHS, inGrace, isAccess, isReviewed, readAccessReview, readSelfReview } from "./pr-self-review.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./pr-self-review.mjs", import.meta.url));
 const room = mkdtempSync(join(tmpdir(), "self-review-"));
@@ -275,4 +275,57 @@ test("the line: its shapes, and three rounds at most unless the CTO decides", ()
   assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 3 rounds").rounds, 3);
   assert.match(readSelfReview("Self-review: pass at 1a2b3c4, 4 rounds (CTO said so)").problem, /limit/);
   assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 4 rounds (CTO, https://context.lc/x)").rounds, 4);
+});
+
+test("a change to an access file needs a second bot too, on that file as it is now", () => {
+  const ACCESS = "apps/mcp/src/workspaceStore/access.js";
+  const work = repo();
+  work.onMain({ [ACCESS]: BASE });
+  work.update();
+  const first = work.commit({ [ACCESS]: plus(10) });
+  const second = (sha) => `Access review: pass at ${sha.slice(0, 8)}, Bug Basher (https://example.invalid/r)`;
+  refuses(/no "Access review:" line, and .*access\.js/, work, at(first));
+  refuses(/no "Self-review:"/, work, second(first));
+  assert.match(passes(work, `${at(first)}\n${second(first)}`), /by a second bot/);
+  refuses(/is not in this repository/, work, `${at(first)}\n${second("f".repeat(40))}`);
+  // A later change elsewhere needs the self-review again, not the second bot.
+  const elsewhere = work.commit({ "apps/x.js": plus(10) });
+  passes(work, `${at(elsewhere)}\n${second(first)}`);
+  // An update from main keeps both.
+  work.onMain({ [ACCESS]: plus(25, "theirs") });
+  work.update();
+  passes(work, `${at(elsewhere)}\n${second(first)}`);
+  const last = work.commit({ [ACCESS]: plus(3, "more", plus(10, "mine", plus(25, "theirs"))) });
+  refuses(/not the one reviewed.*access\.js/, work, `${at(last)}\n${second(first)}`);
+  // One opened before the rule, or an exact revert, is excused from both lines, but never with a stale one.
+  const early = { landed: new Date(Date.now() - 1000).toISOString(), pull: { created_at: "2026-12-20T00:00:00Z" } };
+  assert.match(passes(work, at(last), early), /before the rule/);
+  refuses(/not the one reviewed/, work, `${at(last)}\n${second(first)}`, early);
+  refuses(/not the one reviewed/, work, at(first), early);
+});
+
+test("a stale pass on an access file taken out, or moved away, is seen", () => {
+  const work = repo();
+  work.onMain({ "apps/convex/functions/lib/grants/a.ts": BASE });
+  work.update();
+  const sha = work.commit({ "apps/convex/functions/lib/grants/a.ts": null, "apps/b.ts": BASE });
+  refuses(/no "Access review:"/, work, at(sha));
+});
+
+test("which files are access files: the CTO's list, not its tests or notes, and every one exists", () => {
+  for (const path of ["apps/mcp/src/workspaceStore/orgLive.js", "apps/convex/functions/lib/grants/x/y.ts", "apps/convex/functions/lib/flagConnections.ts", "apps/mcp/src/http/mailRunDoor.js"]) {
+    assert.equal(isAccess(path), true, path);
+  }
+  for (const path of ["apps/mcp/src/workspaceStore/rows.js", "apps/mcp/test/access.test.mjs", "apps/convex/functions/lib/grants/x.test.ts", "apps/convex/functions/lib/grants/__tests__/x.ts", "apps/convex/functions/lib/grants/README.md", "x/apps/mcp/src/http/mailRunDoor.js"]) {
+    assert.equal(isAccess(path), false, path);
+  }
+  // A listed file that is renamed or split takes its place on the list with it.
+  for (const path of ACCESS_PATHS) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} is gone: put its new place in ACCESS_PATHS`);
+});
+
+test("the access line names a commit, who looked and a link", () => {
+  assert.deepEqual(readAccessReview("- **Access review:** pass at `1A2b3c4`, CTO after 30 minutes (https://example.invalid/r)"), { sha: "1a2b3c4" });
+  for (const bad of ["", "Access review: fine", "Access review: pass at 1a2b3c4", "Access review: pass at 1a2b3c4, Bug Basher", "Access review: pass at 1a2b3c4, (https://example.invalid/r)"]) {
+    assert.ok(readAccessReview(bad).problem, bad);
+  }
 });

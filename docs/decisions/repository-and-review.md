@@ -443,8 +443,9 @@ approval can, so that step is theirs (next section).
 ## Builders review their own code
 
 Decided by the owner (Seyi, 2026-12-27): a builder's self-review replaces the
-other bot's approval, for every code change. This ends "one bot writes, one bot
-reviews" (2026-12-25). Brief approvals, the design score, QA, holds and code
+other bot's approval, for every code change. Only a change to an access file
+keeps a second bot as well (Seyi, the same day). This ends "one bot writes, one
+bot reviews" (2026-12-25). Brief approvals, the design score, QA, holds and code
 owners stay as they were.
 
 - **The rules are in one place,** the code guide the CTO owns:
@@ -458,13 +459,20 @@ owners stay as they were.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
   when the head is not that commit put on the main it is built on. So an update
   from main keeps the pass, unless a conflict was settled by hand.
+- **A second bot on access files.** These decide who can see or write a note, or
+  who may act with a person's access: `ACCESS_PATHS` in the same script, about 1
+  change in 20. A bot that did not write the change reviews it, and
+  `Access review: pass at <commit>, <bot> (<link>)` goes in the description. It
+  has 30 minutes from the ask, then the CTO decides and is the one named. It
+  looks again only when an access file changes after its review. The CTO owns the
+  list; a file that moves takes its place on the list with it.
 - **No line needed:** a change to pictures, notes under `docs/`, and `README`,
   `CONTRIBUTING` and `CHANGELOG` files only, because other Markdown is often
   instructions that something runs; and a `Reverts #N` that is exactly the
   undoing of #N, so a red main is fixed at once. Undoing a revert needs one, and
   no label skips the review.
 - **For three days after the check reaches main,** a pull request opened before
-  it needs no line. It should have the approval the old rule asked for, which
+  it needs neither line. It should have the approval the old rule asked for, which
   the check doesn't read. One that passed Merge check in that time can still
   merge later, until something runs the check again.
 - **What the check can't see** is whether the reviewers were fresh or what they
@@ -472,16 +480,17 @@ owners stay as they were.
 
 **Why.** Of 534 pull requests merged from Dec 24 to 27, 29% fixed something an
 earlier one broke or missed, and reviewed ones needed a later fix about as often
-as the rest. In a small test, fresh reviewers with the guide found 8 of 9 faults
-that bots had stopped merges for, in about three minutes each. If follow-up fixes
-rise instead of falling, bring the other bot back.
+as the rest. In a small test, fresh reviewers with the guide found most of the
+faults that bots had stopped merges for, in about three minutes each. They were
+weakest on access, where they found 3 of 6, so that is where the second bot
+stays. If follow-up fixes rise instead of falling, bring it back everywhere.
 
 `scripts/pr-self-review.test.mjs` fails when a pull request with no line, or with
-code changed after its review, passes.
+code changed after its review, passes, and when a listed access file is gone.
 
 ## The last approval marks it ready
 
-Since 2026-12-27 code needs no approval (section above), so for most pull
+Since 2026-12-27 only access files need a second bot (section above), so for most pull
 requests the author does this step. It still holds where a person or a code
 owner has to say yes.
 

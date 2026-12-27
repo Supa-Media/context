@@ -7,14 +7,19 @@
  *   Self-review: pass at 1a2b3c4, 2 rounds
  *   Self-review: pass at 1a2b3c4, 4 rounds (CTO, <link to the CTO's words>)    past three rounds the CTO decides
  *
- * The line is about one commit. The check puts that commit on the main this head is built on, as git would, and fails
- * when the result is not the head. So an update from main keeps the pass, and so does a rebase, unless a conflict had
- * to be settled by hand; any other difference is a change nobody reviewed.
+ * A change to a file that decides who can see a note, or who may act for a person (`isAccess`), also needs a bot that
+ * did not write it (Seyi, 2026-12-27). It has 30 minutes from the ask, and then the CTO decides:
  *
- * Needs no line: a change to notes and pictures only (`isReviewed`); a "Reverts #N" that is exactly the undoing of #N;
+ *   Access review: pass at 1a2b3c4, Bug Basher (<link to what it said>)
+ *
+ * Each line is about one commit. The check puts that commit on the main this head is built on, as git would, and fails
+ * when the result is not the head. So an update from main keeps the pass, and so does a rebase, unless a conflict had
+ * to be settled by hand; any other difference is a change nobody reviewed. For the access line only access files count.
+ *
+ * Needs neither line: a change to notes and pictures only (`isReviewed`); a "Reverts #N" that is exactly the undoing of #N;
  * and, for three days after this file reaches main, a pull request opened before it did.
  *
- * It checks the line, not the review: it can't tell whether the reviewers were fresh or what they said.
+ * It checks the lines, not the reviews: it can't tell whether the reviewers were fresh, who the bot was or what they said.
  *
  *   PR=<n> GH_TOKEN=... GITHUB_REPOSITORY=<owner/repo> node scripts/pr-self-review.mjs
  */
@@ -36,14 +41,45 @@ const NOTE = /^docs\/.*\.md$|(^|\/)(README|CONTRIBUTING|CHANGELOG)\.md$/;
 /** Whether a change to this file is reviewed. Other Markdown is often instructions that something runs. */
 export const isReviewed = (path) => !NOTE.test(path) && !PICTURE.test(path);
 
-/** `{ sha, rounds }`, or `{ problem }`. */
-export function readSelfReview(body) {
+/**
+ * The files that decide who can see or write a note, or who may act with a person's access: groups R1 and R2 of the CTO's
+ * list (`bots/seyi/torvalds/risky-list.md` in @supa). The CTO adds to it. A folder ends in "/".
+ */
+export const ACCESS_PATHS = [
+  ...["access", "accessDrop", "accessMove", "accessRows", "accessSockets", "accessTopics", "accessWatch", "accessWrite", "orgChart", "orgLive", "orgTables", "searchAuthorize"].map(
+    (name) => `apps/mcp/src/workspaceStore/${name}.js`,
+  ),
+  ...["accessHandOff/", "authorizations/", "grants/", "grantedNames.ts", "outsideGrants.ts", "staffAccounts.ts", "featureFlagPeople.ts", "flagConnections.ts", "gatewayRoutes/flagConnections.ts"].map(
+    (name) => `apps/convex/functions/lib/${name}`,
+  ),
+  "apps/mcp/src/http/mailRunDoor.js",
+];
+const TEST = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[a-z]+$/;
+
+/** Whether a change to this file needs a second bot. */
+export const isAccess = (path) => isReviewed(path) && !TEST.test(path) && ACCESS_PATHS.some((listed) => (listed.endsWith("/") ? path.startsWith(listed) : path === listed));
+
+/** The description's line that starts with `label`, or undefined. */
+function lineOf(body, label) {
   const said = String(body ?? "")
     .split(/\r?\n/)
     .map((text) => text.trim().replace(/^[-*]\s+/, "").replace(/[*`]/g, ""))
-    .filter((text) => /^self-review:/i.test(text));
+    .filter((text) => text.toLowerCase().startsWith(`${label}:`));
   // A description may also start a paragraph about its review with these words.
-  const line = said.find((text) => /^self-review:\s*pass at\b/i.test(text)) ?? said[0];
+  return said.find((text) => /^[\w -]+:\s*pass at\b/i.test(text)) ?? said[0];
+}
+
+/** `{ sha }`, or `{ problem }`. */
+export function readAccessReview(body) {
+  const line = lineOf(body, "access review");
+  if (line === undefined) return { problem: 'the description has no "Access review:" line' };
+  const read = /^access review:\s*pass at ([0-9a-f]{7,40}),\s*[^\s(].*\(.*https:\/\/\S+/i.exec(line);
+  return read ? { sha: read[1].toLowerCase() } : { problem: `"${line.slice(0, 80)}" is not "Access review: pass at <commit>, <bot> (<link>)"` };
+}
+
+/** `{ sha, rounds }`, or `{ problem }`. */
+export function readSelfReview(body) {
+  const line = lineOf(body, "self-review");
   if (line === undefined) return { problem: 'the description has no "Self-review:" line' };
   const read = /^self-review:\s*pass at ([0-9a-f]{7,40}),\s*(\d+) rounds?\b(.*)$/i.exec(line);
   if (!read) return { problem: `"${line.slice(0, 80)}" is not "Self-review: pass at <commit>, <n> rounds"` };
@@ -119,20 +155,33 @@ function verdict(repo, live, dir) {
   const url = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}`;
   const head = live.head.sha;
   const read = readSelfReview(live.body);
+  const second = readAccessReview(live.body);
   const at = read.problem ? null : fullSha(repo, read.sha);
-  const history = historyIn(dir, url, [`+refs/heads/${live.base.ref}:refs/heads/base`, head, ...(at ? [at] : [])]);
+  const secondAt = second.problem ? null : fullSha(repo, second.sha);
+  const history = historyIn(dir, url, [`+refs/heads/${live.base.ref}:refs/heads/base`, head, ...[at, secondAt].filter(Boolean)]);
   const onto = history.git("merge-base", "base", head);
-  if (history.unlike(onto, head).length === 0) return { why: "it changes only notes or pictures" };
-  if (read.problem) {
-    const landed = gh(`repos/${repo}/commits?path=${ITSELF}&sha=main&per_page=100`).at(-1)?.commit.committer.date;
-    if (inGrace(live.created_at, landed)) return { why: "opened before the rule" };
-    if (isExactRevert(history, repo, live.body, onto, head)) return { why: "an exact revert" };
-    return read;
-  }
-  if (at === null) return { problem: `the reviewed commit ${read.sha} is not in this repository` };
-  const names = history.strays(at, onto, head);
-  if (names.length === 0) return { why: `reviewed at ${read.sha}` };
-  return { problem: `the change is not the one reviewed at ${read.sha} (${names.slice(0, 3).join(", ")}${names.length > 3 ? ", ..." : ""})` };
+  const changed = history.unlike(onto, head);
+  if (changed.length === 0) return { why: "it changes only notes or pictures" };
+  const access = changed.filter(isAccess);
+  const stale =
+    (!read.problem && staleness(history, read.sha, at, onto, head)) ||
+    (access.length > 0 && !second.problem && staleness(history, second.sha, secondAt, onto, head, isAccess));
+  if (stale) return { problem: stale };
+  const missing = read.problem ?? (access.length > 0 && second.problem ? `${second.problem}, and ${some(access)} decides who can see or do what` : undefined);
+  if (missing === undefined) return { why: `reviewed at ${read.sha}${access.length > 0 ? `, and by a second bot at ${second.sha}` : ""}` };
+  const landed = gh(`repos/${repo}/commits?path=${ITSELF}&sha=main&per_page=100`).at(-1)?.commit.committer.date;
+  if (inGrace(live.created_at, landed)) return { why: "opened before the rule" };
+  if (isExactRevert(history, repo, live.body, onto, head)) return { why: "an exact revert" };
+  return { problem: missing };
+}
+
+const some = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? ", ..." : ""}`;
+
+/** What is wrong with a pass at `sha` (`at` in full, null when unknown) for this head, or undefined. `counts` picks files. */
+function staleness({ strays }, sha, at, onto, head, counts = () => true) {
+  if (at === null) return `the reviewed commit ${sha} is not in this repository`;
+  const names = strays(at, onto, head).filter(counts);
+  return names.length > 0 ? `the change is not the one reviewed at ${sha} (${some(names)})` : undefined;
 }
 
 function main() {
@@ -153,7 +202,8 @@ function main() {
   console.error(
     [
       "Start three fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
-      'they find, and repeat until neither finds a broken rule. Then add "Self-review: pass at <commit>, <n> rounds".',
+      'they find, and repeat until none finds a broken rule. Then add "Self-review: pass at <commit>, <n> rounds".',
+      'A missing "Access review:" line: ask another engineering bot. After 30 minutes with no answer, the CTO decides.',
       "A description edit re-runs this guard. Why: docs/decisions/repository-and-review.md, Builders review their own code.",
     ].join("\n"),
   );

@@ -429,7 +429,8 @@ checked is not a guard.**
      Before marking it ready, run the self-review: fresh subagents check the
      change against the code guide (`resources/engineering/code-guide.md` in
      @supa) until none finds a broken rule. Then add `Self-review: pass at
-     <commit>, <n> rounds`; CI checks the line. No other bot approves code, and
+     <commit>, <n> rounds`; CI checks the line. Only a change to a file that
+     decides who can see or do what also needs a second bot (CI names the file), and
      there are no merge turns
      ([self-review](./docs/decisions/repository-and-review.md#builders-review-their-own-code)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
