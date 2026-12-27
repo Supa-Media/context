@@ -725,6 +725,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer
+- A meeting is the note page with a little added ([meeting-page](./meetings/meeting-page.md))
 - Join and take notes is one press, never none ([joining-from-the-calendar](./meetings/joining-from-the-calendar.md))
 - No audio goes to cloud transcription without the account's current yes ([transcription-consent](./meetings/transcription-consent.md))
 

@@ -27,7 +27,7 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
  * decision, on the surface that tells somebody whether their note text left the
  * app.
  *
- * And the callers do read the answer rather than assume it — `MeetingNoteScreen`
+ * And the callers do read the answer rather than assume it — `MeetingPage`
  * takes `const ok = await writeClipboard(...)` and says *"Said, never
  * assumed"*, `copyController` drives the Copy → Copied label off it. A `true`
  * that is not true propagates straight to a person.
@@ -101,7 +101,7 @@ describe("the native clipboard never claims a copy it did not make", () => {
   });
 
   test("and a clipboard that throws is a refusal too, not a crash", async () => {
-    // A throw reaches `copyController` and `MeetingNoteScreen` through an
+    // A throw reaches `copyController` and `MeetingPage` through an
     // unhandled rejection otherwise — the label sticks and the screen has no
     // idea. Reported, never faked.
     mockThrows = true;

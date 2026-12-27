@@ -208,7 +208,7 @@ export class FinalizeRecoveryMixin {
       this.apply(record.session.id, {
         type: "fail",
         at: new Date(at).toISOString(),
-        reason: outcome.reason ?? "finalize did not complete in time",
+        reason: outcome.reason ?? "it did not finish saving in time",
       });
       const failed = this.find(record.session.id);
       if (failed !== undefined) this.put(retrySync(failed), { immediate: true });
