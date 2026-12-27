@@ -1,6 +1,7 @@
 import { clientOf } from "@context/shared/src/activityActors.cjs";
 import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { folderRole } from "@context/shared/src/folderRoles.cjs";
+import { isProjectMailNote } from "@context/shared/src/projectMail.cjs";
 import { baseName, folderLabel, isUnlistedFile, parentPath, restoreTargetFor } from "../files/paths";
 import type { Home, HomeFolder, HomeNote, HomePin, HomeRecent } from "./homeModel";
 import { inboxFolderNow } from "./homeView";
@@ -165,6 +166,14 @@ export function humanEdits(
 const offPage = (path: string) =>
   path.split("/").some((segment) => segment.startsWith(".")) || isUnlistedFile(path) || restoreTargetFor(path) !== null;
 
+/**
+ * A note that is only mail: anything inside a folder's `mail/` (`inbox/mail/direct/pos-3--pos-9.md`,
+ * `bots/ada/quill/mail/ada.md`) or a project's own `mail.md`. It is read in the Mail tab, never listed among the notes
+ * (Dev, 2026-12-27: "for mobile can we not show mail notes"). The weekly tidy of closed threads is written under the
+ * person's own name with no client, so without this every note it tidied read as one they had just written.
+ */
+const isMail = (path: string) => /^.+\/mail\/.+$/.test(path) || isProjectMailNote(path);
+
 /** A note the feed names that no listing on the phone holds yet: its name stands in for its title. */
 function unlistedNote(path: string): HomeNote {
   return { path, title: withoutTextExtension(baseName(path)), lede: null, tags: [] };
@@ -239,7 +248,7 @@ export function buildInbox({
   const groups: InboxGroup[] = [];
   const listedRow = (path: string, at: number): { note: HomeNote; at: number }[] => {
     const note = byPath.get(path);
-    return note === undefined || pinnedPaths.has(path) || offPage(path) ? [] : [{ note, at }];
+    return note === undefined || pinnedPaths.has(path) || offPage(path) || isMail(path) ? [] : [{ note, at }];
   };
   const byNewest = (rows: { note: HomeNote; at: number }[]) =>
     rows.sort((a, b) => b.at - a.at || a.note.title.localeCompare(b.note.title));
@@ -250,13 +259,13 @@ export function buildInbox({
   // written" over a hundred of them. The phone may know only the top folder's
   // notes, so the activity feed's writes (anyone's) stand in for the rest, by path.
   // Only when none of the hand's notes is listed at all: one that is pinned is already on the page.
-  if ([...edits.keys()].every((path) => !byPath.has(path) || offPage(path))) {
+  if ([...edits.keys()].every((path) => !byPath.has(path) || offPage(path) || isMail(path))) {
     const newest = new Map<string, number>();
     for (const note of notes) if (note.updatedAt !== undefined) newest.set(note.path, note.updatedAt);
     for (const [path, at] of feedWrites(entries)) if (at > (newest.get(path) ?? -Infinity)) newest.set(path, at);
     written = byNewest(
       [...newest].flatMap(([path, at]) => {
-        if (pinnedPaths.has(path) || offPage(path) || !isNotePath(path)) return [];
+        if (pinnedPaths.has(path) || offPage(path) || isMail(path) || !isNotePath(path)) return [];
         return [{ note: byPath.get(path) ?? unlistedNote(path), at }];
       }),
     ).slice(0, NEWEST_COUNT);
