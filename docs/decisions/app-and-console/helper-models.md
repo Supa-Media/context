@@ -19,4 +19,18 @@ given to every coordinator turn and every thread.
 On a computer (`apps/mcp/src/machines/botHelpers.js`) a coordinator's turn and a light helper run on the small class too,
 where the card names `model_small:`. Any other start there runs on `model:`: Tex doesn't yet say a helper's size.
 
-Reversing it: `infra/bot-runner/test/modelClasses.test.mjs` fails.
+## A model of its own for answering people (Seyi, 2026-12-27)
+
+Seyi: "I kind of want torvalds to respond to my messages using a smart model though", after most bots moved to Haiku to
+save the Claude plan. `model_people:` on a coordinator's card names that model, and its other work keeps the cheap one.
+
+- It is used on a computer for a start Tex marks `person: true` on `/agent/machine/assign`: a turn that reads a person's
+  message, a turn woken by a thread that did a waiting person's ask, and a thread holding a person's row, because threads
+  often send the result themselves. Any person counts, not only the bot's own.
+- With no line, or one its tool can't run, everything is as above. `helper_models:` does not move it: it is no class.
+- The mark only picks between models the card itself names, so a wrong one costs money and opens nothing.
+- A cloud run (`runs_on: cloudflare`) does not read the line.
+
+Reversing it: `apps/mcp/test/machineBotHelpers.test.mjs` ("what answers a person") fails.
+
+Reversing the classes: `infra/bot-runner/test/modelClasses.test.mjs` fails.
