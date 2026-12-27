@@ -153,9 +153,9 @@ mod tests {
         assert_eq!(start_dir(&root, &root, None), (root, false));
     }
 
-    // A job named a checkout that had been moved or deleted. The tool started in that missing folder,
-    // and every command failed "No such file or directory (os error 2)". A gone folder now starts in
-    // the allowed root, which holds it, and finds a repo still there from it.
+    // A job named a checkout that had been moved or deleted. The tool started in that missing
+    // folder, and every command failed "No such file or directory (os error 2)". A gone folder now
+    // starts in the allowed root, which holds it, and finds a repo still there from it.
     #[test]
     fn a_gone_folder_starts_in_the_root_instead() {
         let d = tempfile::tempdir().unwrap();
@@ -183,8 +183,8 @@ mod tests {
         assert_eq!(start_dir(&root, &file, None), (file, false));
     }
 
-    // A folder that exists but can't be looked at is not treated as gone: its path is kept, so the spawn
-    // reports the real error. Root can look inside any folder, so the test does nothing as root.
+    // A folder that exists but can't be looked at is not treated as gone: its path is kept, so the
+    // spawn reports the real error. Root can look inside any folder, so the test does nothing as root.
     #[cfg(unix)]
     #[test]
     fn a_folder_that_cannot_be_read_keeps_its_path_and_fails_at_the_spawn() {
