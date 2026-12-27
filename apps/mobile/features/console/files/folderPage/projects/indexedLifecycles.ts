@@ -22,6 +22,8 @@ import { lifecyclePathOf } from "./lifecycle";
 export interface IndexedNearest {
   readonly path: string;
   readonly body: PanelBody;
+  /** The save it tells of; null with no sheet anywhere. */
+  readonly etag?: string | null;
 }
 
 /** The longest a row waits for an index read before it reads its own sheet. */
@@ -31,11 +33,13 @@ export const INDEXED_WAIT_MS = 2_500;
 let answers = new WeakMap<FolderListSource, Map<string, IndexedNearest>>();
 /** The same, never forgotten on a change: what each project's last answer was. */
 let last = new WeakMap<FolderListSource, Map<string, IndexedNearest>>();
+/** The save the page's folder listing last named for each sheet the index holds (`folderNotesRoute.js` `indexed`). */
+let named = new WeakMap<FolderListSource, Map<string, string>>();
 let reading = new WeakMap<FolderListSource, Promise<unknown>>();
 
 function nearestOf(indexed: IndexedLifecycle): IndexedNearest {
-  if (indexed.etag === null) return { path: indexed.path, body: { kind: "missing" } };
-  return { path: indexed.path, body: indexed.text === null ? { kind: "locked" } : { kind: "text", text: indexed.text } };
+  if (indexed.etag === null) return { path: indexed.path, body: { kind: "missing" }, etag: null };
+  return { path: indexed.path, etag: indexed.etag, body: indexed.text === null ? { kind: "locked" } : { kind: "text", text: indexed.text } };
 }
 
 /** The path of the lifecycle sheet a project's id note would have of its own. */
@@ -51,6 +55,23 @@ export function rememberIndexed(source: FolderListSource, notes: readonly ListNo
 
 export function forgetIndexed(source: FolderListSource): void {
   answers.delete(source);
+  named.delete(source);
+}
+
+/** The listing's saves for the sheets the index holds, by sheet path. */
+export function rememberNamed(source: FolderListSource, etags: ReadonlyMap<string, string>): void {
+  named.set(source, new Map(etags));
+}
+
+/**
+ * Sheets the answers here tell at another save than the listing named: one saved between the two calls, which only its
+ * own file is sure to be right about (`pageCache.ts` `readBehindIndex`).
+ */
+export function behindIndex(source: FolderListSource): string[] {
+  const etags = named.get(source);
+  if (etags === undefined) return [];
+  const told = [...(answers.get(source)?.values() ?? [])];
+  return [...new Set(told.filter(({ path, etag }) => etags.has(path) && etags.get(path) !== etag).map(({ path }) => path))];
 }
 
 export function indexedAt(source: FolderListSource | undefined, ownPath: string): IndexedNearest | undefined {
@@ -86,5 +107,6 @@ export async function indexedSettled(source: FolderListSource): Promise<void> {
 export function forgetAllIndexed(): void {
   answers = new WeakMap();
   last = new WeakMap();
+  named = new WeakMap();
   reading = new WeakMap();
 }

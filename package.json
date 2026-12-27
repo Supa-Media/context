@@ -17,6 +17,7 @@
     "architecture": "supa-architecture-check",
     "check": "node scripts/precheck.mjs",
     "precheck": "node scripts/precheck.mjs",
+    "check:quick": "node scripts/quick-check.mjs",
     "ai": "node apps/mcp/bench/run.mjs"
   },
   "devDependencies": {

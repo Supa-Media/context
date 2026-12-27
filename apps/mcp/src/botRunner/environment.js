@@ -1,6 +1,6 @@
 /**
  * What one Cloudflare run gets besides its prompt (`projects/bot-runner/environments-brief.md`, SUPA-208): the
- * environment its card picks, read as the bot's person from `bots/<owner>/environments/<name>.md`, and every secret
+ * environment its card picks (one's own, or another member's), read as the bot's person from `bots/<owner>/environments/<name>.md`, and every secret
  * Cloudflare adds to its requests outside the container: the model credential for its model API's host, the run's
  * Context grant for Context's host, the environment's network secrets, and whatever another piece adds
  * (`extraSecrets`, GitHub's installation token). The container holds placeholders only.
@@ -9,6 +9,7 @@
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import { INJECTED_PLACEHOLDER } from "./credential.js";
 import { harnessOf } from "./harnesses.js";
+import { withPayer } from "./workspaceEnvironments.js";
 
 const { cardEnvironment, environmentPathOf, parseEnvironment } = botEnvironment;
 
@@ -25,7 +26,7 @@ export async function readNoteBody(readNote, store, session, path) {
  * `{environment}` (null when the card picks none) or `{skip}`, the reason the run does not start: an environment the
  * card names must be there and valid, so a run never goes out with less fencing than its person wrote.
  */
-export async function environmentOf(card, { store, session, readNote }) {
+export async function environmentOf(card, { store, session, readNote, env, callWorkspace }) {
   const name = cardEnvironment(card.props);
   if (name === null) return { environment: null };
   if (typeof name !== "string") return { skip: "bad environment" };
@@ -35,7 +36,9 @@ export async function environmentOf(card, { store, session, readNote }) {
   if (body === null) return { skip: "no environment" };
   const parsed = parseEnvironment(body, name);
   if (parsed.error) return { skip: "bad environment", why: parsed.error };
-  return { environment: parsed.environment };
+  const environment = await withPayer(parsed.environment, card.path, name, { env, store, callWorkspace }).catch(() => undefined);
+  if (environment === undefined) return { skip: "workspace busy" };
+  return environment === null ? { skip: "no environment" } : { environment };
 }
 
 /** Context's host, from the gateway's public origin. */

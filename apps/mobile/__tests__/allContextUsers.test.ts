@@ -106,7 +106,7 @@ describe("the audience menu, one line per position, widest last", () => {
     expect(line("members", lc, 4)).toBe("All 4 members can open it");
     expect(line("members", lc)).toBe("Every member of @context-lc can open it");
     expect(line("team", lc)).toBe("Anyone signed in to Context can open it");
-    expect(line("anyone", lc)).toBe("Anyone can read it, and the notes it links to, without signing in");
+    expect(line("anyone", lc)).toBe("Anyone can read this note, without signing in");
     expect(ALL_USERS_TAG).toBe("Not just members. Keep anything sensitive out.");
   });
 

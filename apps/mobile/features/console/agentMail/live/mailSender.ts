@@ -30,7 +30,7 @@ export function mailSender(api: MailApi, me: string): MailSender {
         throw problem;
       }
     },
-    send: (mail) => (mail.thread === null ? api.start({ chat: mail.chat, topic: mail.topic, text: mail.text }) : api.reply({ thread: mail.thread, text: mail.text })),
+    send: (mail) => (mail.thread === null ? api.start({ chat: mail.chat, topic: mail.topic, text: mail.text, key: mail.id }) : api.reply({ thread: mail.thread, text: mail.text, key: mail.id })),
   };
 }
 

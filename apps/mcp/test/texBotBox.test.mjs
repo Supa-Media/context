@@ -13,20 +13,18 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { before, beforeEach, test } from "node:test";
 
-import featureFlags from "../../../packages/shared/src/texShared/flags.cjs";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { forgetPulls, pullState } from "../src/botRunner/pullState.js";
 import { forgetPlaces } from "../src/botRunner/texBotCard.js";
 import { texMcpTestChatActionRefusal } from "../src/http/texMcpReadOnly.js";
 import { callTexAction, callToolForSession } from "../src/tools/session.js";
 import { texBotBoxAction } from "../src/tools/texBotBox.js";
-import { card, FLAGS, logged, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
+import { ANYONE, card, logged, OURS, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
 
 const RUN = `bx_${"a".repeat(32)}`;
 const ASSIGN = { op: "assign", jobId: "job1", part: 1, brief: "Fix the page.", title: "Fix" };
 const CARD = "bots/nora/ledger/about.md";
 const onTex = (lines = {}) => ({ notes: { [CARD]: card({ harness: "pi", ...lines }) } });
-const ANYONE = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
 beforeEach(() => (forgetPlaces(), forgetPulls()));
 
 /** The runner, answering `answer` and keeping what it was sent. */
@@ -89,15 +87,15 @@ test("another bot's or workspace's grant reaches only its own box, whatever the 
   assert.deepEqual([await ask(w, runOf("money"), ASSIGN, r), r.sent], [{ ok: false, error: "no_such_bot" }, []]);
 });
 
-test("a flag off, a bot not on Tex, one with its own engine and a paused one start nothing; what runs can still be stopped", async () => {
-  for (const [lines, flags, error] of [
-    // What a person who isn't staff holds with nothing set in the console: our cloud's box is not theirs.
-    [{}, ANYONE, "off"], [{}, FLAGS.filter((each) => each !== "bots.helpers-box"), "off"],
-    [{ system: null }, FLAGS, "not_on_tex"], [{ harness: "claude-code" }, FLAGS, "not_on_tex"], [{ paused: "true" }, FLAGS, "paused"],
+test("somebody else's bot, one not on Tex, one with its own engine and a paused one start nothing; what runs can still be stopped", async () => {
+  for (const [lines, workspaces, error] of [
+    // Our cloud's box is for our own bots: not for a member there who only reads, nor by a workspace with a name like it.
+    [{}, ANYONE, "off"], [{}, [...ANYONE, { ...OURS[1], role: "member" }], "off"], [{}, [...ANYONE, { ...OURS[1], slug: "context-1c" }], "off"], [{}, [], "off"],
+    [{ system: null }, OURS, "not_on_tex"], [{ harness: "claude-code" }, OURS, "not_on_tex"], [{ paused: "true" }, OURS, "paused"],
   ]) {
     forgetPlaces();
     const w = await world(onTex(lines));
-    const session = runOf("ledger", { flags });
+    const session = runOf("ledger", { workspaces });
     const r = runner();
     assert.deepEqual([await ask(w, session, ASSIGN, r), r.sent], [{ ok: false, error }, []]);
     assert.equal((await ask(w, session, { op: "deliver", runId: RUN, messageId: "m", text: "x" }, r)).error, error);
@@ -217,13 +215,13 @@ test("status carries it, from the repositories of the bot's own environment, pau
 
 // ── The box itself, as the runner asks the gate for one ──
 
-async function gate(lines, { helper = true, marked = helper, env = {}, flags = ["bots.runner", ...FLAGS], onTex = 0, limitOnTex = 10, spentUsd = 0, raisedUsd = 0 } = {}) {
+async function gate(lines, { helper = true, marked = helper, env = {}, workspaces = OURS, onTex = 0, limitOnTex = 10, spentUsd = 0, raisedUsd = 0 } = {}) {
   const ends = [];
   const tried = [];
   const asked = [];
   const deps = {
     controlPlane: { botRunGrant: async (_workspace, ask) => (asked.push(ask.helper), { grant: { accessToken: `cat_${"1".repeat(64)}`, grantId: "g1", expiresAt: 1 } }), botRunEnd: async (_workspace, { grants }) => (ends.push(grants), { status: "ended" }) },
-    resolve: async () => ({ workspaceId: WS, flags, actorClientId: `context_bot_runner_ledger${marked ? ".helper" : ""}` }),
+    resolve: async () => ({ workspaceId: WS, workspaces, actorClientId: `context_bot_runner_ledger${marked ? ".helper" : ""}` }),
     openStore: async () => ({}),
     attach: (store) => { store.treeFacts = async () => ({ served: true, props: [] }); },
     findCard: async () => ({ path: CARD, props: { runs_on: "cloudflare", billing: "subscription", daily_limit: "10", ...lines }, name: "Ledger", owner: "@nora", mine: true }),
@@ -246,10 +244,9 @@ async function gate(lines, { helper = true, marked = helper, env = {}, flags = [
 test("a box for helpers opens on Claude Code for a bot on Tex, and for no other bot", async () => {
   const { run } = await gate({ system: "tex", harness: "pi" });
   assert.equal(run.harness, "claude-code");
-  const only = (...off) => ["bots.runner", ...FLAGS].filter((each) => !off.includes(each));
   for (const [lines, options] of [
     [{ harness: "claude-code" }], [{ harness: "pi" }], [{ system: "tex", harness: "claude-code" }],
-    [{ system: "tex", harness: "pi" }, { flags: only("bots.helpers-box") }], [{ system: "tex", harness: "pi" }, { flags: ANYONE }],
+    [{ system: "tex", harness: "pi" }, { workspaces: ANYONE }], [{ system: "tex", harness: "pi" }, { workspaces: [] }],
   ]) {
     const said = await gate(lines, options);
     assert.deepEqual([said.skip, said.run, said.tried, said.ends.length, said.ends[0]?.length], ["not on tex", undefined, 0, 1, 1], JSON.stringify(lines));
@@ -271,10 +268,10 @@ test("where Tex answers the bot, its helpers' box still opens and any other star
   assert.equal((await gate({ system: "tex", harness: "pi" }, { env, helper: false })).skip, "on tex");
 });
 
-test("a start that doesn't ask for helpers is what it was, flags on or off", async () => {
-  for (const flags of [["bots.runner"], ["bots.runner", ...FLAGS]]) {
-    assert.equal((await gate({ harness: "claude-code" }, { helper: false, flags })).run.harness, "claude-code");
-    assert.equal((await gate({ system: "tex", harness: "pi" }, { helper: false, flags })).skip, "self-hosted");
+test("a start that doesn't ask for helpers is what it was, for our own bots and anybody's", async () => {
+  for (const workspaces of [ANYONE, OURS]) {
+    assert.equal((await gate({ harness: "claude-code" }, { helper: false, workspaces })).run.harness, "claude-code");
+    assert.equal((await gate({ system: "tex", harness: "pi" }, { helper: false, workspaces })).skip, "self-hosted");
   }
 });
 

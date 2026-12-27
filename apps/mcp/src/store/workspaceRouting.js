@@ -37,6 +37,7 @@ import { r2Shaped } from "../texStore/wire.js";
 import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
+import { ownSave } from "./ownSave.js";
 import { sweepOneDocument } from "./revisionSweep.js";
 import { isNotePath } from "../../../../packages/shared/src/texShared/fileKinds.cjs";
 
@@ -218,7 +219,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   const writer = () => {
     if (actor === null || typeof actor !== "object") return null;
     const text = (value) => (typeof value === "string" && value !== "" ? value : null);
-    return { userId: text(actor.userId), grantId: text(actor.grantId), handle: text(actor.name), ...(actor.helper ? { helper: true } : {}) };
+    return { userId: text(actor.userId), grantId: text(actor.grantId), handle: text(actor.name), ...(actor.helper ? { helper: true } : {}), ...(ownSave(actor) ? { own: true } : {}) };
   };
   const withWriter = () => {
     const who = writer();
@@ -394,6 +395,21 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       log("workspace_object_collab_not_served", { workspaceId, reason });
       // Said to the save too, with the object's time on it, so its timings show why (`tools/notes/replaceInObject.js`).
       return { served: false, reason, ...(Number.isFinite(answer?.took) ? { took: answer.took } : {}) };
+    };
+  }
+
+  /**
+   * A moved note's links, followed from the object's move log (`workspaceStore/moveLogCalls.js`), for the control plane's
+   * repair: the client's own calls, but that what a save wrote is copied to the bucket as any other's is.
+   */
+  if (typeof client.links?.waiting === "function" && held.home === HOMES.OBJECT && typeof held.backfilledAt === "number") {
+    wrapped.linksInObject = {
+      ...client.links,
+      save: async (fields) => {
+        const answer = await client.links.save(fields);
+        await copyHandedBack(answer);
+        return answer;
+      },
     };
   }
 

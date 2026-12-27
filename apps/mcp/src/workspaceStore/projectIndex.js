@@ -94,17 +94,20 @@ const finite = (value) => (value === null || value === undefined || !Number.isFi
  * note's path, in one statement: a list read asked four times a project, and a bot's check-in reads the list
  * (`asks/finishedWork.js`, SUPA-322). Each lookup is `liveNote`'s own, so both name the same row.
  */
-const HELD = `SELECT held.key, held.id, held.etag, held.stored, note.path, note.at, top.storage_key AS top_key, top.note_id AS top_note
+const held = (only) => `SELECT held.key, held.id, held.etag, held.stored, note.path, note.at, top.storage_key AS top_key, top.note_id AS top_note
   FROM (
     SELECT i.key, i.id, i.etag, o.etag AS stored, COALESCE(
       (SELECT r.rowid FROM ws_rows r WHERE r.storage_key = i.key AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1),
       (SELECT r.rowid FROM ws_rows r WHERE i.key GLOB 'notes/?*.md' AND r.note_id = substr(i.key, 7, length(i.key) - 9) AND r.storage_key IS NULL AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1)
     ) AS live
-    FROM ws_project_index i LEFT JOIN objects o ON o.key = i.key WHERE i.id > ''
+    FROM ws_project_index i LEFT JOIN objects o ON o.key = i.key WHERE ${only}
   ) held
   LEFT JOIN ws_rows note ON note.rowid = held.live
   LEFT JOIN ws_rows top ON top.rowid = (SELECT r.rowid FROM ws_rows r WHERE r.path = note.path AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1)
   ORDER BY held.id`;
+const HELD = held("i.id > ''");
+/** The same for the notes holding one of these ids, by the index on the id. */
+const HELD_BY_ID = held("i.id > '' AND i.id IN (SELECT value FROM json_each(?))");
 
 /** The rollback switch, read on every list ask: `off` is the old path alone, `serve` answers from the index, anything else is shadow. */
 export function projectIndexMode(value) {
@@ -115,9 +118,10 @@ export function projectIndexMode(value) {
 /**
  * @param {{sql: object, objects: object, read: (note: {key: string, path: string}) => void, sheets?: any, isProject?: (path: string) => boolean, now?: () => number}} options
  *   `sheets` (`projectSheets.js`) and `isProject(path)` (a note that is a project with no id) fill the project columns.
+ *   `unread` (`moveLinks.js`) keeps the notes looked at while no live row named them, whose facts are not read here.
  *   `objects` is the object's key store (`texStore/objects.js`); `read` is `facts.js`'s own: it reads a live note's text again and keeps its facts, which the index then copies.
  */
-export function projectIndex({ sql, objects, read, sheets = null, isProject = () => false, now = Date.now }) {
+export function projectIndex({ sql, objects, read, unread = null, sheets = null, isProject = () => false, now = Date.now }) {
   const names = COLUMN_TYPES.map(([name]) => name);
   /** A row's upsert: its id and etag, then every project column, null in a note that is no project. */
   const KEEP = `INSERT INTO ws_project_index (key, id, etag, ${names.join(", ")}) VALUES (?, ?, ?, ${names.map(() => "?").join(", ")})
@@ -214,6 +218,7 @@ export function projectIndex({ sql, objects, read, sheets = null, isProject = ()
     const object = indexed(key) ? all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0] : undefined;
     if (object === undefined) {
       sql.exec("DELETE FROM ws_project_index WHERE key = ?", key);
+      unread?.drop(key);
       return false;
     }
     const note = liveNote(key);
@@ -244,6 +249,8 @@ export function projectIndex({ sql, objects, read, sheets = null, isProject = ()
       if (json !== null && json.length <= PROPS_BYTES) id = idOf(json);
     }
     sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
+    if (note === null) unread?.add(key);
+    else unread?.drop(key);
     return readText;
   }
 
@@ -383,11 +390,13 @@ export function projectIndex({ sql, objects, read, sheets = null, isProject = ()
   /**
    * Every live note holding a project id, `[{path, id, updatedAt}]` by path, or `null` when the index cannot answer
    * for certain (not built yet, keys left dirty or uncertain, a row behind its object): the caller then reads the old way.
+   * With `ids`, only the notes holding one of those: no other project's row is read, and no share of the sweep is taken,
+   * since one caller asks for many ids in turn. Every other reader takes its share.
    */
-  function holders() {
-    if (!settled(SWEEP_KEYS)) return null;
+  function holders(ids = null) {
+    if (!settled(ids === null ? SWEEP_KEYS : 0)) return null;
     const found = [];
-    for (const { key, id, etag, stored, path, at, top_key: storageKey, top_note: noteId } of all(sql.exec(HELD))) {
+    for (const { key, id, etag, stored, path, at, top_key: storageKey, top_note: noteId } of all(ids === null ? sql.exec(HELD) : sql.exec(HELD_BY_ID, JSON.stringify(ids)))) {
       // Behind its object: a write no mark saw. Not served; marked, so the next read applies it.
       if (stored !== etag) {
         noted(key);
@@ -429,5 +438,5 @@ export function projectIndex({ sql, objects, read, sheets = null, isProject = ()
     sql.exec("DELETE FROM ws_project_index_state");
   }
 
-  return { noted, sheetNoted, holders, settled, apply, health, parity, turn, forget };
+  return { noted, sheetNoted, holders, settled, liveNote, apply, health, parity, turn, forget };
 }

@@ -11,7 +11,7 @@ import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, r
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { changeDone, goOn } from "./keepBusy.mjs";
 import { blockerOf } from "./blockers.mjs";
-import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
+import { addToThread, carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
 export { STEER_NOTICE, takeSteers };
 export { correctiveHint, inboxCode } from "./workHints.mjs";
 
@@ -500,6 +500,15 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   if (action === "claimed") {
     return held.map(([claim, job]) => ({ claim, group: job.group ?? claim, stale: !current.has(claim), ...job.route }));
   }
+  if (action === "add") {
+    if (Date.now() - state.startedAt > LAST_DISPATCH_MS) throw Error("Late");
+    const [text, ...keys] = words;
+    const rows = keys.map((each) => pending.find((task) => key(task) === each) ?? null);
+    if (rows.includes(null)) throw Error("Stale");
+    const answer = addToThread(dir, state, id, text, rows);
+    save();
+    return answer;
+  }
   const claimed = new Set(held.map(([k]) => k.split(":")[0]));
   const later = new Set(heldBack(state).map(key));
   if (overview) {
@@ -597,7 +606,9 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     const job = state.jobs[id];
     if (job.dispatch) {
       if (!existsSync(resultFile(job.group))) throw Error("Helper running");
-      if (action === "verified" && read(resultFile(job.group)).status !== "done") throw Error("Stale claim");
+      const { status, left = [] } = read(resultFile(job.group));
+      // `left`: rows it was given while it worked and did not reach before it ended (`threadMore.mjs`).
+      if (action === "verified" && (status !== "done" || left.includes(id))) throw Error("Stale claim");
     }
     if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
     const blocker = action === "blocked" ? blockerOf(words, { self: process.env.INBOX_BOT }) : null;

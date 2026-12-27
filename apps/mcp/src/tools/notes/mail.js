@@ -303,6 +303,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // outside the owner path is no longer refused: it takes the person path below, or goes as normal mail.
     if (!owner && !humanMailUrgentOn(store.env)) return toolError("refused: send urgent mail only to your managed bot in its own mail note under your handle.");
   }
+  store.actLaps?.lap("ready");
   let boardMade = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     // A caller that has just read it hands it on (`readAhead.js`); a note changed since is a conflict, read afresh here.
@@ -434,7 +435,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       }
       // A repeat of a kept send answers as the first did, before any guard could refuse it as a second line.
       const prior = await priorSend(store, { path, from, key: sendKey.key, events });
-      if (prior.repeat) return signedAs(toolText(prior.repeat), from);
+      if (prior.repeat) return withSentLine(signedAs(toolText(prior.repeat), from), store, { path, at: prior.at, text: () => text });
       unkept = prior.unkept === true;
       // The board takes announcements and FYIs only, at team, with no personal data or secrets (`mailBoard.js`).
       const offBoard = boardSendRefusal({ path, visibility: boardMade ? "team" : parsed.fields.visibility, to: request.to === undefined ? EVERYONE : (mailName(request.to) ?? String(request.to)), mailKind, text: request.text });
@@ -589,6 +590,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (wake.warning) warnings.push(wake.warning);
       await stageMore(store, more, { path, bots, helper, speakingBot });
     }
+    store.actLaps?.lap("checks");
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
       content: next,
@@ -602,6 +604,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
             ? `joined this note's mail as ${entry.from}`
             : `sent mail to ${entry.to}`,
     }, { mailOwn: true, memoWho: memoWho(store, { bots, speaking: speakingBot }), as: entry.from });
+    store.actLaps?.lap("write");
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;

@@ -113,10 +113,11 @@ export class Context {
    * A line of mail that owes an answer. `kind`: "message" from a person, "question" from a bot, or "work", which
    * takes `minutes` of a helper, `heavy` of them in one long command, and is handed to the bots in `then` when done.
    */
-  send({ from, to, kind, minutes = 0, heavy = 0, size = "medium", then = [], task = null, project = null }) {
+  send({ from, to, kind, minutes = 0, heavy = 0, size = "medium", then = [], task = null, project = null, related = false, loose = false }) {
     const id = `t_${String(this.threads.size + 1).padStart(4, "0")}`;
     const now = this.world.clock.now;
-    const thread = { id, note: `inbox/mail/direct/${from.replace("@", "")}--${to}.md`, from, to, kind, minutes, heavy, size, then, task: task ?? (kind === "work" ? id : null), project, left: minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null };
+    // A `related` ask is written on its project's own note, as a comment or a review is.
+    const thread = { id, note: related ? `projects/${project}/plan.md` : `inbox/mail/direct/${from.replace("@", "")}--${to}.md`, related, loose, from, to, kind, minutes, heavy, size, then, task: task ?? (kind === "work" ? id : null), project, left: minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null };
     this.threads.set(id, thread);
     this.#deliver(thread);
     return thread;

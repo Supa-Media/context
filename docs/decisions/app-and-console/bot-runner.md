@@ -648,7 +648,7 @@ none of its own for that harness:
   does not open, has expired or pays another way is never stood in for: the run moves on to the next ranked harness, as
   an own-credential error always did. A card with `fallbacks:` differs: [bot-backup-accounts](./bot-backup-accounts.md).
 - **Sealed like a network secret.** Each is a vault entry (`apps/mcp/src/botRunner/environmentSignIns.js`) whose sealed
-  meta names the environment and harness (`runnerEnvironment`) and its creator; only the bot's own person's entries,
+  meta names the environment and harness (`runnerEnvironment`) and its creator; only its own person's entries (another member's where the card says so, [workspace-environments](./workspace-environments.md)),
   in this workspace's vault, for the card's environment and that harness, are ever opened. They never match a bot's own
   lookups, nor the other way round. Replace and disconnect are conditional on the version read; a disconnect leaves a
   tombstone, so a refresh under way can't write the revoked token back.

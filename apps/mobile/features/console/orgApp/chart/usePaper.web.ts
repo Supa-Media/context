@@ -33,7 +33,7 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
   const at = useRef<View>({ x: 0, y: 0, k: 1 });
   /** Moved or zoomed by hand since it was last fitted. */
   const moved = useRef(false);
-  const last = useRef<{ plan: Plan; team: string | null; width: number; height: number } | null>(null);
+  const last = useRef<{ plan: Plan; team: string | null; width: number; height: number; doing: readonly unknown[] } | null>(null);
   const wanted = useRef<string | null>(null);
   /** The others were just opened to show one of them, which may take more room than there was. */
   const opened = useRef(false);
@@ -83,7 +83,8 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
   useLayoutEffect(() => {
     if (plan === null) return;
     const [was, size, team] = [last.current, box(), ui.team?.id ?? null];
-    last.current = { plan, team, ...size };
+    const doing = [ui.folded, ui.rest, ui.show, ui.pills, ui.edits, room];
+    last.current = { plan, team, ...size, doing };
     if (was === null || was.team !== team) {
       moved.current = false;
       place(fitView(plan, room ?? size), false);
@@ -92,6 +93,11 @@ export function usePaper(plan: Plan | null, room: Size | null, held: RefObject<b
       return show();
     }
     if (sameShape(was.plan, plan) && was.height === size.height) return;
+    // Nobody here did anything: a font, a name or a number came, or a note changed. The chart is right at once, and still.
+    if (doing.every((each, i) => each === was.doing[i])) {
+      place(moved.current || ui.open !== null || held.current ? keepInSight(at.current, plan, size) : fitView(plan, room ?? size), false);
+      return show();
+    }
     const [from, to] = [was.plan, plan].map((each) => each.nodes.find((node) => node.key === justPressed()));
     // Folding or unfolding from a card: that card stays under the pointer, at the same size, as far as the rest of the
     // chart still fills the window. Where nobody has moved the paper and it no longer fits at that size, it is fitted again.

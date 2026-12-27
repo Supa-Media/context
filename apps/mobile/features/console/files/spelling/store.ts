@@ -30,7 +30,7 @@
  */
 
 import { whenIdle } from "../../../app/whenIdle";
-import { createSpeller, createSpellerInSteps, type Speller } from "./engine";
+import { createSpellerInSteps, type Speller } from "./engine";
 
 export const SPELLING_LANGUAGES = [
   { key: "en-US", label: "English (US)" },
@@ -152,7 +152,6 @@ export function setSpellingLanguage(language: SpellingLanguage): void {
 export function resetSpellingForTests(loader?: (language: SpellingLanguage) => Promise<{ aff: string; dic: string }>): void {
   fetchDictionary = loader ?? defaultFetch;
   spellers.clear();
-  afterNote = false;
   saver = null;
   prefs = { enabled: true, language: "en-US", words: [], showMarkdown: false };
   snapshot = derive(prefs, null, "loading");
@@ -168,7 +167,7 @@ export function ensureDictionary(): void {
   if (pending === undefined) {
     // Building it in one go holds a slow phone for about 0.4 s: too long before the note is drawn, and too long after
     // it, when somebody scrolls or taps.
-    pending = fetchDictionary(language).then(({ aff, dic }) => (afterNote ? createSpellerInSteps(aff, dic, idleMoments()) : createSpeller(aff, dic)));
+    pending = fetchDictionary(language).then(({ aff, dic }) => createSpellerInSteps(aff, dic, idleMoments()));
     spellers.set(language, pending);
     // A failed fetch is forgotten, so the next note opened tries again.
     pending.catch(() => spellers.delete(language));
@@ -209,13 +208,6 @@ function derive(from: SpellingPrefs, speller: Speller | null, status: SpellingSt
 /** The longest a busy page puts off starting the dictionary, and then each step of it. */
 const DICTIONARY_WAIT_MS = 2_000;
 const STEP_WAIT_MS = 100;
-
-/** `notes.dictionary-after-note`, as `useSpellingSync` hears it. */
-export const DICTIONARY_AFTER_NOTE_FLAG = "notes.dictionary-after-note";
-let afterNote = false;
-export function buildDictionaryAfterNote(on: boolean): void {
-  afterNote = on;
-}
 
 /** Waits for the browser to be idle, each time it is asked. */
 function idleMoments(): () => Promise<void> {

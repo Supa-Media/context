@@ -61,7 +61,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // The gateway's own calls to ChatGPT, already signed in: `sendCodex` holds them to the paths Codex needs.
-    if (url.hostname === "chatgpt.com") return sendCodex(env, request);
+    if (url.hostname === "chatgpt.com") return sendCodex(env, request, { trusted: true });
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     const path = new URL(request.url).pathname;
     const ask = askOf(path, await request.text().catch(() => ""));

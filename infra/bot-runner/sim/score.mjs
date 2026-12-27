@@ -125,9 +125,21 @@ export function scoreOf(world) {
       helpersPeak: Math.max(0, ...world.samples.map((sample) => sample.helpers)), stalls: caught.length, helpersMean: Math.round((working / Math.max(1, world.samples.length)) * 100) / 100, waitedMinutes: idle,
     },
     utilization: utilizationOf(world.samples),
+    batches: batchesOf(world, threads),
     pastLimit: world.pastLimit,
     flaws: world.flaws,
     counts: countsOf(world),
     errors: world.errors,
+  };
+}
+
+/** How the related and loose asks were shared out over helpers, one conversation each, however often it went on (`--related`). */
+function batchesOf(world, threads) {
+  const helpers = [...world.conversations.values()].filter(({ asks }) => asks.size > 0);
+  const related = threads.filter((thread) => thread.related || thread.loose);
+  return {
+    helpers: helpers.length, asks: helpers.reduce((sum, { asks }) => sum + asks.size, 0), one: helpers.filter(({ asks }) => asks.size === 1).length,
+    minutes: helpers.map((each) => Math.round(each.minutes)), together: world.samples.reduce((sum, sample) => sum + sample.together, 0),
+    related: related.length, waits: related.filter((thread) => !thread.open).map((thread) => Math.round((thread.answeredAt - thread.sentAt) / MINUTE)),
   };
 }

@@ -51,12 +51,13 @@ afterEach(() => {
 });
 
 test("nothing is asked while offline; back online it is sent once, and what is written next goes too", async () => {
-  await keepMail("w1", "ada", mail);
+  const { id } = await keepMail("w1", "ada", mail);
   await draw();
   expect(asked).toEqual([]);
   mockAt = "online";
   await draw();
-  expect(await replies(1)).toEqual([{ reply: { thread: mail.thread, text: "Larch." } }]);
+  // Each send carries its outbox id as its key, so the server drops a second copy (SUPA-490).
+  expect(await replies(1)).toEqual([{ reply: { thread: mail.thread, text: "Larch.", key: id } }]);
   expect(await waitingMail("w1", "ada")).toEqual([]);
   await act(async () => void (await keepMail("w1", "ada", { ...mail, text: "And oak." })));
   expect(await replies(2)).toHaveLength(2);

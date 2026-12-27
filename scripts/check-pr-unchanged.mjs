@@ -8,11 +8,13 @@
  * the live title, description and labels before anything reads them, and its last step reads them again. If they
  * changed, this run fails: its result is about the pull request as it was. The change's own run decides instead.
  *
- * What is left is the second or so between that last read and GitHub closing the job. A change that lands there came
- * after everything this run was asked to check had passed.
+ * What is left is the time between that last read and GitHub closing the job: usually one to three seconds, nine in
+ * one run, and possibly longer when the lockfile changes, because setup-node saves its cache then. A change that
+ * lands there came after everything this run was asked to check had passed.
  *
  * Label names are compared as a set, so their order never matters. A pull request that can't be read fails the check:
- * an unread change is not "no change". On `merge_group` there is no pull request to compare, so it does nothing.
+ * an unread change is not "no change". A failed read is tried twice more first, so one bad answer from GitHub costs no
+ * run. On `merge_group` there is no pull request to compare, so it does nothing.
  *
  *   node scripts/check-pr-unchanged.mjs --note <file>     # before the guards
  *   node scripts/check-pr-unchanged.mjs --compare <file>  # the job's last step
@@ -40,16 +42,27 @@ export function changed(before, after) {
 export const REFUSAL = (parts) =>
   `The pull request's ${parts.join(" and ")} changed while this run was going, so this result is about how it was before. The change started a Merge check of its own, and that one decides. If none is running, re-run this one.`;
 
-function live(env, run = execFileSync) {
+/** How long before each new try, in milliseconds. */
+const WAITS = [2_000, 5_000];
+const rest = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+function live(env, run = execFileSync, wait = rest) {
   const pr = String(env.PR_NUMBER ?? "");
   if (!/^[1-9]\d*$/.test(pr) || !/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPOSITORY ?? "")) throw new Error("no pull request to read");
-  return JSON.parse(run("gh", ["api", `repos/${env.GITHUB_REPOSITORY}/pulls/${pr}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 }));
+  for (let failed = 0; ; failed += 1) {
+    try {
+      return JSON.parse(run("gh", ["api", `repos/${env.GITHUB_REPOSITORY}/pulls/${pr}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 }));
+    } catch (error) {
+      if (failed === WAITS.length) throw error;
+      wait(WAITS[failed]);
+    }
+  }
 }
 
 /** Runs one of the two steps. Returns the words to print; throws to fail the check. */
-export function step(mode, file, env, { run, read = readFileSync, write = writeFileSync } = {}) {
+export function step(mode, file, env, { run, wait, read = readFileSync, write = writeFileSync } = {}) {
   if (env.EVENT_NAME === "merge_group") return "A merge group has no title, description or labels of its own.";
-  const now = noteOf(live(env, run));
+  const now = noteOf(live(env, run, wait));
   if (mode === "--note") {
     write(file, JSON.stringify(now));
     return "Noted the title, description and labels this run is about.";
@@ -81,6 +94,20 @@ function selfTest() {
       return true;
     }
   };
+  /** How a last read ends when its first `times` tries fail, and how many tries it took. */
+  const flaky = (times, after = pull) => {
+    let tries = 0;
+    const run = () => {
+      tries += 1;
+      if (tries <= times) throw new Error("HTTP 502");
+      return JSON.stringify(after);
+    };
+    try {
+      return [step("--compare", "f", env, { run, wait: () => {}, read: () => JSON.stringify(noteOf(pull)) }), tries];
+    } catch (error) {
+      return [error.message, tries];
+    }
+  };
   const ok = "The title, description and labels are the ones this run read.";
   const workflow = readFileSync(new URL("../.github/workflows/merge-check.yml", import.meta.url), "utf8");
   const steps = workflow.slice(workflow.indexOf("\n    steps:\n")).split(/\n(?= {6}- )/).slice(1);
@@ -94,6 +121,9 @@ function selfTest() {
     ["a label taken off", ends({ ...pull, labels: [{ name: "a" }] }).includes("labels changed")],
     ["two at once", ends({ ...pull, title: "U", labels: [] }).includes("title and labels changed")],
     ["an unreadable pull request fails", ends(null).includes("could not be read")],
+    ["two failed reads, then a good one", flaky(2).join() === [ok, 3].join()],
+    ["a change is still seen after a failed read", flaky(1, { ...pull, title: "U" })[0].includes("title changed")],
+    ["three failed reads fail", flaky(3).join() === ["HTTP 502", 3].join()],
     ["no words of the pull request are said", !ends({ ...pull, title: "SECRET" }).includes("SECRET")],
     ["a merge group passes", step("--compare", "f", { EVENT_NAME: "merge_group" }).startsWith("A merge group")],
     ["an empty note fails", throws(() => step("--compare", "f", env, { run: () => JSON.stringify(pull), read: () => "{}" }))],

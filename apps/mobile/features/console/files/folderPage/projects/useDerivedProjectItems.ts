@@ -14,7 +14,7 @@ import type { FolderItem } from "../model";
 import { cachedBody, pageCacheVersion, readAbout, subscribePageCache } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
 import { indexedSettled, lastIndexedAt } from "./indexedLifecycles";
-import { deriveProjectStatus, lifecyclePathOf, parseLifecycle, type LifecycleStep } from "./lifecycle";
+import { currentSteps, deriveProjectStatus, lifecyclePathOf, parseLifecycle, type LifecycleStep } from "./lifecycle";
 
 /** Fallback per-row lifecycle reads in flight at once when a source did not deliver bulk sheets. */
 const READ_CONCURRENCY = 6;
@@ -57,12 +57,13 @@ export function lifecyclesKnown(
 /**
  * `useDerivedProjectItems`, and whether every project's own lifecycle.csv has answered yet (Instant pages A4,
  * SUPA-272). Until it has, a row's status is its about.md's and can still move the row to another group when the
- * sheet lands, which is the jump a page holds its place against.
+ * sheet lands, which is the jump a page holds its place against. `held` is the projects whose lifecycle is parked at
+ * its open step: their status still says how far they got.
  */
 export function useDerivedProjectItemsState(
   items: readonly FolderItem[],
   source: FolderListSource | undefined,
-): { readonly items: FolderItem[]; readonly known: boolean } {
+): { readonly items: FolderItem[]; readonly known: boolean; readonly held: ReadonlySet<string> } {
   const [loaded, setLoaded] = useState<ReadonlyMap<string, PanelBody>>(() => new Map());
   const cacheVersion = useSyncExternalStore(subscribePageCache, pageCacheVersion, pageCacheVersion);
 
@@ -99,19 +100,23 @@ export function useDerivedProjectItemsState(
     };
   }, [source, pathsKey]);
 
-  const derived = useMemo(() => {
+  const { derived, held } = useMemo(() => {
     void cacheVersion;
-    if (source === undefined) return [...items];
-    return items.map((item, at) => {
+    const held = new Set<string>();
+    if (source === undefined) return { derived: [...items], held };
+    const derived = items.map((item, at) => {
       const ownPath = ownPaths[at]!;
       const body = ownBody(source, ownPath) ?? loaded.get(ownPath);
       if (body === undefined || body.kind !== "text") return item;
-      return deriveItemStatus(item, parseLifecycle(body.text));
+      const steps = parseLifecycle(body.text);
+      if (currentSteps(steps)[0]?.state === "parked") held.add(item.path);
+      return deriveItemStatus(item, steps);
     });
+    return { derived, held };
   }, [items, ownPaths, source, loaded, cacheVersion]);
   const known = useMemo(() => {
     void cacheVersion;
     return lifecyclesKnown(source, ownPaths, loaded);
   }, [source, ownPaths, loaded, cacheVersion]);
-  return { items: derived, known };
+  return { items: derived, known, held };
 }

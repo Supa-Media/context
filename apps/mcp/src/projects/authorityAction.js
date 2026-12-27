@@ -204,6 +204,8 @@ export async function authorityAction({ store, session, args, markdownReads = fa
     // review pass) read notes' stored Markdown, no editing history (`markdownRead.js`). Never an argument's to set,
     // and never for an action that writes or hands a note's etag to a client to write with.
     markdownReads: markdownReads === true && (action === "chart" || action === "runner_reviews"),
+    // A call that only shows the chart takes the areas from the object's table; one that votes, opens or publishes reads the notes.
+    tables: action === "chart",
     ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
