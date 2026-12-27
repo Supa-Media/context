@@ -41,6 +41,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-27",
+    text: 'list_meetings takes person, query, from and to: args { person } gives only the meetings naming that person, query only those with the words in the title, people or path, and from and to, as YYYY-MM-DD, a run of days.',
+  },
+  {
     date: "2026-12-25",
     text: 'manage action mail_pins mutes mail for the person: args { op: "mute", chat }, or { op: "mute", note, thread } for one thread, keeps it from ever showing as unread for them, and unmute ends it. What waits on them still shows.',
   },
@@ -821,7 +825,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f3a16053";
+export const TOOL_SHAPE = "bbcfe7f1";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
