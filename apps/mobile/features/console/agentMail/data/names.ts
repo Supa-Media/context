@@ -106,6 +106,12 @@ export function chatName(parties: readonly MailParty[], title: string | null = n
   return names.length <= 2 ? { words: names.join(" and "), more: null } : { words: names.slice(0, 2).join(", "), more: `+${names.length - 2}` };
 }
 
+/** Every name in full: "Marlow, Quill and Wren". */
+export function allNames(parties: readonly MailParty[]): string {
+  const names = parties.map(shownName);
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 export function namesOf(parties: readonly MailParty[], title: string | null = null): string {
   const { words, more } = chatName(parties, title);
   return more === null ? words : `${words} ${more}`;

@@ -24,6 +24,11 @@ export interface WaitingMail {
   thread: string | null;
   topic: string;
   text: string;
+  /** Who in a group a new thread asks, by id; none, and it asks nobody. */
+  asks?: readonly string[];
+  /** Who in a group a reply is for, or `update` where it asks nobody. */
+  to?: string;
+  update?: true;
   /** What a send of it would look like and was there before: message ids, or thread ids for a new thread. */
   tried: { at: number; had: string[] } | null;
   /** Why the server would not take it. It then waits for the person. */
@@ -96,7 +101,7 @@ export async function anyMailWaiting(store = openMailStore()): Promise<boolean> 
 }
 
 /** Keep a message until it has gone. `online` says it can go now; one that can't rejects when the device would not hold it. */
-export async function keepMail(workspaceId: string, me: string, mail: Pick<WaitingMail, "chat" | "thread" | "topic" | "text">, store = openMailStore(), online = true): Promise<WaitingMail> {
+export async function keepMail(workspaceId: string, me: string, mail: Pick<WaitingMail, "chat" | "thread" | "topic" | "text" | "asks" | "to" | "update">, store = openMailStore(), online = true): Promise<WaitingMail> {
   const at = new Date().toISOString();
   const kept: WaitingMail = { ...mail, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, at, tried: null, problem: null };
   const key = keyOf(workspaceId, me, kept.id);

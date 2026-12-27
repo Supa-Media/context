@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { MailApp } from "../console/agentMail/MailApp";
+import { ANSWER_THREADS } from "../console/agentMail/fake/answers";
 import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { FILED, peopleMail } from "../console/agentMail/fake/pinned";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
@@ -41,6 +42,7 @@ import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
  * 2026-12-24. `at=mail` is its Mail tab over the made-up mail; anything else is the real `ConsoleFrame` on Notes, or on
  * the note `note` names (`note=projects` is the Projects page). `talk=now` has a talk with Tex going on. `notes=8` is how many notes there are.
  * `mail=none` is Mail with a bot there and no mail yet, `mail=slow` one still loading and `mail=failed` one that did not load.
+ * `mail=answers` has asks answered and waiting to be accepted, one the reader owes and one they can take back.
  * `at=org` is its Organization page over the made-up company, with `view`, `team`, `seat`, `area` as in
  * `?screen=org-app` and `as` for its `at`; `at=projects` its Projects page over a made-up café's, with `open` naming a
  * project to open.
@@ -154,6 +156,7 @@ function InNotes() {
 /** The made-up mail, or a list with nothing in it, still loading, not loaded or being read again. */
 function mailIn(state: string | undefined): FakeMail {
   if (state === undefined) return fakeMail();
+  if (state === "answers") return fakeMail({ threads: ANSWER_THREADS, closed: [] });
   // A bot not written to yet is somebody there; with nobody at all, the first-time screen takes the list's place.
   const mail = fakeMail({ threads: [], bosses: ["marlow"] });
   if (state === "again") {
