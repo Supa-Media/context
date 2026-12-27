@@ -153,6 +153,8 @@ test("Not now on several puts the keyboard back on the key that opened the box",
   expect(document.activeElement).toBe(find("agent-mail-ask-why"));
   await press("agent-mail-ask-not-now");
   expect(document.activeElement).toBe(find("agent-mail-picking-cant"));
+  await press("agent-mail-picking-clear");
+  expect(document.activeElement).toBe(find(rowOf("Open the gate")));
 });
 
 describe("in the thread", () => {

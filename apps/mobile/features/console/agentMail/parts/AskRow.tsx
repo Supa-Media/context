@@ -26,6 +26,7 @@ import { askedWords, dueWords, nameOf, owesWords, pageName, rowTime } from "../d
 import { Composer } from "./Composer";
 import { ChatFace } from "./Faces";
 import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
+import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import { PickMark } from "./Picking";
@@ -158,7 +159,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
             { id: "select", label: "Select", testID: `${id}-select` },
           ]}
           anchor={menu.anchor}
-          onSelect={(kind) => (kind === "select" ? acts.pick(ask.ask) : kind === "ask-answer" ? acts.open(ask.ask, "answer") : kind === "ask-later" ? undefined : kind === "ask-done" || kind === "ask-accept" || kind === "ask-take-back" || kind === "ask-cant" ? end() : put(kind))}
+          onSelect={(kind) => (kind === "select" ? (acts.pick(ask.ask), keepFocus(`${id}-pick`)) : kind === "ask-answer" ? acts.open(ask.ask, "answer") : kind === "ask-later" ? undefined : kind === "ask-done" || kind === "ask-accept" || kind === "ask-take-back" || kind === "ask-cant" ? end() : put(kind))}
           onDismiss={() => setMenu(null)}
         />
       )}

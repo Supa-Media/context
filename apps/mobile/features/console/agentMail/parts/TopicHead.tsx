@@ -19,6 +19,7 @@ import { isComposing } from "../../../engine/composing";
 import type { DoneFind } from "../data/useDoneFind";
 import { Key } from "./Bits";
 import { LaterKey, type LaterKeyProps } from "./LaterKey";
+import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
 import { BOX } from "./TopicRow";
 
@@ -83,7 +84,7 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
             {onDone === undefined ? null : <Button kind="quiet" size="sm" label="Mark done" onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-done" />}
             {later === undefined ? null : <LaterKey {...later} subject={null} testID="agent-mail-topics-later" />}
             {onUnread === undefined ? null : <Button kind="quiet" size="sm" label="Mark as unread" onPress={onUnread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-unread" />}
-            <TextLink label="Clear" onPress={onClear} testID="agent-mail-topics-clear" />
+            <TextLink label="Clear" onPress={() => (onClear(), keepFocus("agent-mail-topics-all", "agent-mail-topics-tab-open"))} testID="agent-mail-topics-clear" />
           </>
         ) : (
           <ViewSwitch<TopicTab>
