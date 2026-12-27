@@ -842,13 +842,9 @@ CONTEXT_SEARCH_OUTBOX = "off"
 CONTEXT_MAIL_ROWS = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
-# Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
-# the preview's Tex Worker, as staging's do. Browser Use is left off: a
-# preview does not spend a paid outside browser.
+# Staging's settings, own hosts; simulated texts reach the preview's Tex Worker. No Browser Use: it is paid. The judge is
+# on, asked through [env.preview.ai], as a preview holds no gateway token (context#808, SUPA-453, `privacy/judge.js`).
 SIMULATOR = "on"
-# The sharing judge is on, as in staging and production. A preview runs a pull request's code and holds no AI
-# gateway token (context#808), so its judge asks the same model through the [env.preview.ai] binding instead
-# (`src/privacy/judge.js`, SUPA-453). Without this line every sharing call is held.
 SHARING_JUDGE = "on"
 SHARING_JUDGE_BINDING_MODEL = "anthropic/claude-haiku-5.5"
 HANDBACK_JUDGE = "on"
