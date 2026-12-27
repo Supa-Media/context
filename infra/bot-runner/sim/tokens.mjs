@@ -14,29 +14,33 @@ const HOUR = 3_600_000;
 
 /**
  * By engine and kind of conversation, in tokens. `shared` starts every one of them alike and is read from cache while
- * another used it within the hour; `own` is the rest of its start; `grows` is added by a request; `writes` is a request's
- * output, and `requests` how many one played step of a main chat stands for, or what a helper's are multiplied by. `trim` is
+ * another used it within the hour; `own` is the rest of its start. Each of its first `READING_IN` requests adds `reads`, as
+ * it finds its way about, and a later one `grows`. `writes` is a request's output. `resumed` is the share that go on with an
+ * older conversation of `from` tokens. `requests` is how many one played step of a main chat stands for, or what a
+ * helper's are multiplied by, and `more` how much longer a turn is for each thing it is given after the first. `trim` is
  * the size it is cut back at, and `skips` the share of conversations that need no model.
  */
 export const MEASURED = Object.freeze({
   "claude-code": {
-    helper: { shared: 20_000, own: 29_000, grows: 1_600, writes: 400, trim: 365_000, requests: 1, skips: 0 },
-    // A main chat's turn that starts afresh, as on Tex's work list.
-    turn: { shared: 20_000, own: 29_000, grows: 1_600, writes: 400, trim: 365_000, requests: 2.1, skips: 0 },
+    helper: { shared: 15_900, own: 8_100, reads: 11_500, grows: 1_800, writes: 840, resumed: 0.28, from: 105_000, trim: 365_000, requests: 1, skips: 0 },
+    // A main chat's turn that starts afresh, as on an orchestrator.
+    turn: { shared: 18_400, own: 13_700, reads: 3_700, grows: 2_300, writes: 590, resumed: 0, from: 0, trim: 365_000, requests: 2.1, more: 0.07, skips: 0 },
     // The box's own coordinator goes on in one conversation; a main session and a quick reply are new each time.
-    wake: { shared: 20_000, own: 29_000, grows: 4_000, writes: 550, trim: 120_000, requests: 1, skips: 0 },
-    main: { shared: 20_000, own: 29_000, grows: 4_000, writes: 550, trim: 365_000, requests: 1, skips: 0 },
-    reply: { shared: 20_000, own: 29_000, grows: 1_600, writes: 400, trim: 365_000, requests: 1, skips: 0 },
+    wake: { shared: 18_400, own: 13_700, reads: 4_000, grows: 4_000, writes: 550, resumed: 0, from: 0, trim: 120_000, requests: 1, more: 0.07, skips: 0 },
+    main: { shared: 18_400, own: 13_700, reads: 4_000, grows: 4_000, writes: 550, resumed: 0, from: 0, trim: 365_000, requests: 1, skips: 0 },
+    reply: { shared: 18_400, own: 13_700, reads: 3_700, grows: 2_300, writes: 590, resumed: 0, from: 0, trim: 365_000, requests: 1, skips: 0 },
   },
   codex: {
-    helper: { shared: 18_000, own: 18_000, grows: 500, writes: 230, trim: 250_000, requests: 1, skips: 0 },
-    turn: { shared: 18_000, own: 18_000, grows: 500, writes: 230, trim: 250_000, requests: 3.5, skips: 0 },
+    helper: { shared: 9_800, own: 4_800, reads: 6_000, grows: 2_100, writes: 170, resumed: 0.53, from: 88_000, trim: 250_000, requests: 1, skips: 0 },
+    turn: { shared: 10_200, own: 10_500, reads: 2_600, grows: 1_900, writes: 85, resumed: 0.15, from: 120_000, trim: 250_000, requests: 2.6, more: 0.07, skips: 0 },
   },
 });
+/** The requests after its first in which a conversation reads itself in. */
+export const READING_IN = 5;
+/** The share of an older conversation that is still in the cache when it is gone on with. */
+const KEPT = 0.95;
 /** Seconds one request of a working helper takes, its tool call included. */
 export const REQUEST_SECONDS = 9.4;
-/** How much longer a main chat's turn is for each thing it is given after the first: 4,455 real turns took 3.7 steps and 0.27 for each message. */
-export const MORE_GIVEN = 0.07;
 /** How long the provider keeps a conversation in its cache after its last request. */
 export const CACHE_MS = HOUR;
 /** The summary a trimmed conversation goes on with, which the model writes after reading all of it. */
@@ -60,23 +64,24 @@ export function settingsWith(changes = {}) {
     const [kind, name] = parts;
     const places = engines.map((engine) => settings[engine][kind]).filter((place) => place && Object.hasOwn(place, name));
     const value = Number(text);
-    if (parts.length !== 2 || places.length === 0 || text === "" || !(value >= 0) || (name === "skips" && value > 1)) throw new Error(`--tokens ${path}=${text} is no number the token model has or can take (tokens.mjs MEASURED)`);
+    if (parts.length !== 2 || places.length === 0 || text === "" || !(value >= 0) || (["skips", "resumed"].includes(name) && value > 1)) throw new Error(`--tokens ${path}=${text} is no number the token model has or can take (tokens.mjs MEASURED)`);
     for (const place of places) place[name] = value;
   }
-  for (const [engine, kinds] of Object.entries(settings)) for (const [kind, { shared, own, grows, trim }] of Object.entries(kinds)) {
+  for (const [engine, kinds] of Object.entries(settings)) for (const [kind, { shared, own, reads, grows, from, resumed, trim }] of Object.entries(kinds)) {
     // Below this every request would trim again.
-    if (trim < shared + own + TRIMMED_TO + grows * 2) throw new Error(`--tokens: ${engine}.${kind} is trimmed at ${trim}, below what it starts with again`);
+    if (trim < shared + own + TRIMMED_TO + Math.max(reads, grows) * 2 || (resumed > 0 && trim < from)) throw new Error(`--tokens: ${engine}.${kind} is trimmed at ${trim}, below what it can start with`);
   }
   return settings;
 }
 
 /** What the estimate rests on, for the end of a report. */
 export function tokenAssumptions(settings) {
+  const changed = JSON.stringify(settings) !== JSON.stringify(MEASURED);
   const { helper } = settings["claude-code"];
   const thousand = (value) => `${(value / 1000).toFixed(1)}k`;
   return [
-    `Estimated tokens: a Claude Code helper's conversation starts at ${thousand(helper.shared + helper.own)} tokens and each request adds ${thousand(helper.grows)}, fitted to 1,912 real helpers of Dec 25 to 27, 2026 and within 14% of each day's use`,
-    "Estimated tokens on Codex, and of main chat turns on an orchestrator, are rough: their requests were counted, their tokens were not",
+    `Estimated tokens: a new Claude Code helper starts at ${thousand(helper.shared + helper.own)} tokens and adds ${thousand(helper.reads)} with each of its first ${READING_IN} requests, then ${thousand(helper.grows)}; ${changed ? "--tokens changed some of these numbers, the rest are" : "these numbers are"} fitted to half an hour of real counts of Dec 27, 2026`,
+    "Estimated tokens of coordinator wakes, main sessions and quick replies are rough: no real ones were counted",
   ];
 }
 
@@ -84,7 +89,7 @@ export function tokenAssumptions(settings) {
 export class Meter {
   #warm = new Map();
   #kept = new Map();
-  /** Conversations opened of each kind, so the ones that need no model are spread evenly. */
+  /** Conversations opened of each kind. */
   #opened = new Map();
   /** Tokens by `engine kind model`. */
   used = new Map();
@@ -98,11 +103,14 @@ export class Meter {
     const known = key === null ? undefined : this.#kept.get(key);
     if (known) return known;
     const shape = this.settings[engine][kind] ?? this.settings[engine].helper;
-    const talk = { shape, engine, kind, model, begun: false, held: 0, at: -Infinity, owed: 0 };
+    const talk = { shape, engine, kind, model, asked: 0, held: 0, at: -Infinity, owed: 0 };
+    // The shares are spread evenly over the conversations, in the order they start.
     const place = `${engine} ${kind}`;
     const opened = (this.#opened.get(place) ?? 0) + 1;
     this.#opened.set(place, opened);
-    talk.skipped = Math.floor(opened * shape.skips) > Math.floor((opened - 1) * shape.skips);
+    const falls = (share) => Math.floor(opened * share + 1e-9) > Math.floor((opened - 1) * share + 1e-9);
+    talk.skipped = falls(shape.skips);
+    talk.older = falls(shape.resumed);
     if (key !== null) this.#kept.set(key, talk);
     return talk;
   }
@@ -127,15 +135,22 @@ export class Meter {
     const warmth = `${engine} ${model} ${shape.shared}`;
     // What it held is read from the cache, or written again once the cache has let it go.
     const old = now - talk.at < CACHE_MS ? "cacheRead" : "cacheWrite";
-    if (!talk.begun) {
-      talk.begun = true;
+    const grows = talk.asked > READING_IN || talk.older ? shape.grows : shape.reads;
+    if (talk.asked === 0) {
       use.conversations += 1;
-      const warm = now - (this.#warm.get(warmth) ?? -Infinity) < CACHE_MS;
-      use[warm ? "cacheRead" : "cacheWrite"] += shape.shared;
-      use.cacheWrite += shape.own;
-      talk.held = shape.shared + shape.own;
+      if (talk.older) {
+        talk.held = shape.from;
+        const kept = Math.round(shape.from * KEPT);
+        use.cacheRead += kept;
+        use.cacheWrite += shape.from - kept;
+      } else {
+        const warm = now - (this.#warm.get(warmth) ?? -Infinity) < CACHE_MS;
+        use[warm ? "cacheRead" : "cacheWrite"] += shape.shared;
+        use.cacheWrite += shape.own;
+        talk.held = shape.shared + shape.own;
+      }
     } else {
-      if (talk.held + shape.grows > shape.trim) {
+      if (talk.held + grows > shape.trim) {
         use[old] += talk.held;
         use.cacheRead += shape.shared;
         use.output += TRIMMED_TO;
@@ -143,9 +158,10 @@ export class Meter {
         talk.held = shape.shared + shape.own + TRIMMED_TO;
         use.cacheWrite += talk.held - shape.shared;
       } else use[old] += talk.held;
-      use.cacheWrite += shape.grows;
-      talk.held += shape.grows;
+      use.cacheWrite += grows;
+      talk.held += grows;
     }
+    talk.asked += 1;
     use.requests += 1;
     use.output += shape.writes;
     talk.at = now;
@@ -183,7 +199,7 @@ export function tokenWords({ all, parts }, days, before) {
   return [`Estimated tokens: ${inWords(all)}${was}`,
     ...Object.entries(parts).sort(([, a], [, b]) => totalOf(b) - totalOf(a)).map(([name, use]) => {
       const [engine, kind] = name.split(" ");
-      return `  ${KINDS[kind]} on ${engine === "codex" ? "Codex (rough)" : "Claude Code"}: ${inWords(use)}`;
+      return `  ${KINDS[kind]} on ${engine === "codex" ? "Codex" : "Claude Code"}: ${inWords(use)}`;
     }),
     `  A day of 24 hours like this at DeepSeek's off-peak prices: ${Object.keys(DEEPSEEK).map((name) => `$${(deepseekUsd(name, all) / days).toFixed(2)} on ${name}`).join(", ")}`];
 }

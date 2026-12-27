@@ -7,10 +7,10 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { REAL, realDay, realWords } from "../sim/load.mjs";
 import { scoreOf } from "../sim/score.mjs";
-import { CACHE_MS, MEASURED, Meter, deepseekUsd, settingsWith, tokenWords, tokensOf, totalOf } from "../sim/tokens.mjs";
+import { CACHE_MS, MEASURED, Meter, READING_IN, deepseekUsd, settingsWith, tokenAssumptions, tokenWords, tokensOf, totalOf } from "../sim/tokens.mjs";
 import { loadCode } from "../sim/world.mjs";
 
-const SHAPE = { shared: 100, own: 50, grows: 10, writes: 5, trim: 1_000, requests: 1, skips: 0 };
+const SHAPE = { shared: 100, own: 50, reads: 10, grows: 10, writes: 5, resumed: 0, from: 0, trim: 1_000, requests: 1, skips: 0 };
 const meterOf = (helper = {}) => new Meter({ "claude-code": { helper: { ...SHAPE, ...helper } } });
 const open = (meter, key = null, model = "m") => meter.open({ engine: "claude-code", kind: "helper", model, key });
 
@@ -33,6 +33,17 @@ test("a conversation left for longer than the cache keeps it is written again, a
   assert.deepEqual(short.ask(talk, 1, 0), { requests: 2, conversations: 0, fresh: 0, cacheWrite: 10_050 + 10, cacheRead: 160 + 100, output: 10_005 });
 });
 
+test("a conversation grows faster while it reads itself in, and one gone on with starts large and mostly cached", () => {
+  const meter = meterOf({ reads: 20, grows: 1 });
+  const talk = open(meter);
+  meter.ask(talk, 1, 0);
+  assert.equal(meter.ask(talk, READING_IN, 0).cacheWrite, 20 * READING_IN);
+  assert.equal(meter.ask(talk, 2, 0).cacheWrite, 2);
+  const older = meterOf({ reads: 20, grows: 1, resumed: 0.5, from: 1_000, trim: 2_000 });
+  older.ask(open(older), 1, 0);
+  assert.deepEqual(older.ask(open(older), 2, 0), { requests: 2, conversations: 1, fresh: 0, cacheWrite: 50 + 1, cacheRead: 950 + 1_000, output: 10 });
+});
+
 test("parts of requests are carried over, never lost", () => {
   const meter = meterOf();
   const talk = open(meter);
@@ -50,8 +61,13 @@ test("--tokens changes the number it names, and says so when it names none", () 
   assert.equal(settingsWith({ "helper.own": "1" }).codex.helper.own, 1);
   const one = settingsWith({ "codex.turn.requests": "2" });
   assert.deepEqual([one.codex.turn.requests, one["claude-code"].turn.requests], [2, MEASURED["claude-code"].turn.requests]);
-  for (const wrong of [{ "helper.size": "1" }, { helper: "1" }, { "nobody.own": "1" }, { "helper.own": "" }, { "helper.own": "-1" }]) assert.throws(() => settingsWith(wrong), /no number the token model/);
+  for (const wrong of [{ "helper.size": "1" }, { helper: "1" }, { "nobody.own": "1" }, { "helper.own": "" }, { "helper.own": "-1" }, { "helper.resumed": "2" }]) assert.throws(() => settingsWith(wrong), /no number the token model/);
   assert.throws(() => settingsWith({ "helper.trim": "50000" }), /helper is trimmed at 50000/);
+});
+
+test("a report with changed numbers doesn't call them fitted", () => {
+  assert.match(tokenAssumptions(settingsWith())[0], /these numbers are fitted/);
+  assert.match(tokenAssumptions(settingsWith({ "helper.own": "1" }))[0], /changed some of these numbers/);
 });
 
 test("days add up by engine and kind, and are priced as DeepSeek does", () => {
@@ -63,19 +79,28 @@ test("days add up by engine and kind, and are priced as DeepSeek does", () => {
   assert.match(tokenWords(both, 1, { all: { ...both.all, cacheRead: 15e6 } })[0], /was 24\.0M, -50%/);
 });
 
-/** Dec 26, 2026 on Cloudflare: helpers by requests, `[requests, how many]`; each bot's main session requests; its tokens. */
-const HELPERS = [[1, 1], [2, 1], [3, 1], [4, 22], [5, 25], [6, 39], [7, 43], [8, 27], [9, 24], [10, 32], [11, 28], [12, 29], [13, 36], [14, 35], [15, 17], [16, 22], [17, 29], [18, 34], [19, 22], [20, 23], [21, 26], [22, 17], [23, 24], [24, 16], [25, 19], [26, 19], [27, 10], [28, 18], [29, 23], [30, 18], [31, 16], [32, 9], [33, 12], [34, 8], [35, 6], [36, 6], [37, 8], [38, 11], [39, 9], [40, 4], [41, 6], [42, 3], [43, 2], [44, 4], [45, 3], [46, 4], [47, 4], [48, 2], [49, 5], [50, 5], [51, 3], [52, 5], [53, 5], [54, 1], [55, 3], [56, 1], [57, 1], [59, 2], [61, 1], [64, 1], [66, 1], [67, 3], [68, 1], [69, 1], [70, 1], [71, 1], [72, 2], [74, 1], [75, 1], [76, 1], [77, 1], [95, 1], [105, 1], [132, 1]];
-const MAINS = [655, 245, 200, 169, 135, 114, 30];
-const USED = { cacheWrite: 56.4e6, cacheRead: 1226.7e6, output: 8.9e6 };
+/** Half an hour of the real bots, Dec 27, 2026: the tokens the provider counted, and the runs by requests, `[requests, how many]`. */
+const COUNTED = {
+  "claude-code helper": { used: { cacheWrite: 5.17e6, cacheRead: 84.42e6, output: 0.83e6 }, runs: [[2, 5], [3, 9], [4, 9], [5, 6], [6, 5], [7, 2], [8, 3], [9, 1], [10, 1], [11, 8], [12, 3], [13, 6], [14, 4], [15, 1], [16, 3], [17, 3], [19, 2], [21, 2], [24, 1], [25, 3], [26, 1], [27, 1], [29, 1], [36, 1], [43, 1], [79, 1]] },
+  "claude-code turn": { used: { cacheWrite: 2.48e6, cacheRead: 22.98e6, output: 0.31e6 }, runs: [[1, 1], [3, 19], [4, 20], [5, 9], [6, 7], [7, 3], [8, 4], [9, 7], [10, 2], [11, 1], [13, 4], [14, 1], [15, 1], [16, 1], [17, 2], [20, 1]] },
+  "codex helper": { used: { cacheWrite: 1.64e6, cacheRead: 39.26e6, output: 0.09e6 }, runs: [[2, 3], [3, 6], [4, 5], [5, 2], [6, 7], [7, 1], [8, 1], [9, 2], [10, 1], [11, 2], [12, 2], [13, 1], [16, 2], [19, 1], [20, 1], [21, 1], [22, 2], [26, 2], [31, 1], [32, 1], [56, 1]] },
+  "codex turn": { used: { cacheWrite: 1.1e6, cacheRead: 11.73e6, output: 0.03e6 }, runs: [[3, 1], [4, 2], [5, 5], [6, 22], [7, 8], [8, 6], [9, 1], [10, 3]] },
+};
 
-test("the estimate comes within 15% of a real day's tokens", () => {
+test("the estimate comes near what the provider counted for real runs", () => {
   const meter = new Meter();
-  let now = 0;
-  const talk = (kind, requests) => meter.ask(meter.open({ engine: "claude-code", kind, model: "m" }), requests, (now += 60_000));
-  for (const [requests, count] of HELPERS) for (let i = 0; i < count; i += 1) talk("helper", requests);
-  for (const requests of MAINS) talk("wake", requests);
-  const { all } = tokensOf([[...meter.used]]);
-  for (const [key, real] of Object.entries(USED)) assert.ok(Math.abs(all[key] / real - 1) < 0.15, `${key}: ${(all[key] / real).toFixed(2)} times the real day`);
+  for (const [name, { runs }] of Object.entries(COUNTED)) {
+    const [engine, kind] = name.split(" ");
+    for (const [requests, count] of runs) for (let i = 0; i < count; i += 1) meter.ask(meter.open({ engine, kind, model: "m" }), requests, 0);
+  }
+  const { all, parts } = tokensOf([[...meter.used]]);
+  const near = (name, use, used, by) => { for (const [key, real] of Object.entries(used)) assert.ok(Math.abs(use[key] / real - 1) < by, `${name} ${key}: ${(use[key] / real).toFixed(2)} times the real count`); };
+  const sum = {};
+  for (const [name, { used }] of Object.entries(COUNTED)) {
+    near(name, parts[name], used, 0.25);
+    for (const [key, real] of Object.entries(used)) sum[key] = (sum[key] ?? 0) + real;
+  }
+  near("all", all, sum, 0.1);
 });
 
 test("a day at the real pace replays exactly, and its helpers' requests are the ones that came", async () => {

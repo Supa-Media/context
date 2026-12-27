@@ -9,7 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { luckOf } from "./clock.mjs";
-import { MORE_GIVEN, REQUEST_SECONDS } from "./tokens.mjs";
+import { REQUEST_SECONDS } from "./tokens.mjs";
 
 /** Tokens one turn reports, and how they are weighed as one number: a cached token costs a tenth of a fresh one. */
 export const TURN = {
@@ -44,7 +44,7 @@ function session(world, host, kind, say, modelName, { backup = false, key = null
     limited: () => !backup && host.limitedUntil > world.clock.now,
     async turn(low, high, attempt = null) {
       let seconds = world.random.between(low, high);
-      const requests = talk.shape.requests * (kind === "helper" ? seconds / REQUEST_SECONDS : 1 + MORE_GIVEN * (Math.max(1, given) - 1));
+      const requests = talk.shape.requests * (kind === "helper" ? seconds / REQUEST_SECONDS : 1 + (talk.shape.more ?? 0) * (Math.max(1, given) - 1));
       // "Slow down": the program is turned away once or more and tries again, so every turn takes far longer.
       if (world.slowUntil > world.clock.now) seconds += world.random.between(20, 90);
       await world.clock.sleep(seconds * 1000);

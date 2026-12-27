@@ -87,34 +87,42 @@ main chats, with a day's price at DeepSeek's rates (asked for by Dev, 2026-12-27
 still weighs turns with made-up counts, so it can be compared with older runs.
 
 A model reads its whole conversation again on every request, so `tokens.mjs` counts request by request: a start, what
-each request adds, a cache that lasts an hour, and a trim. To try a change to the system, run the real pace before and after:
+each request adds (more while a conversation reads itself in), a cache that lasts an hour, a trim, and a share of
+conversations that go on with an older one. To try a change to the system, run the real pace before and after:
 
 ```
 pnpm sim --real --alone --orchestrator <file>                              as things stand
-pnpm sim --real --alone --orchestrator <file> --tokens helper.own=10000    helpers with a shorter start
+pnpm sim --real --alone --orchestrator <file> --tokens helper.own=4000     helpers with a shorter start
 pnpm sim --real --alone --orchestrator <file> --tokens turn.skips=0.3      three in ten main chat turns answered without a model
 pnpm sim --real --alone --orchestrator <file> --together 0.9               more asks on projects a helper is already on
 ```
 
 `--tokens` takes `<kind>.<number>=<value>`, with an engine in front for one engine only (`codex.turn.requests=2`); the
-kinds and numbers are in `MEASURED`: `requests` makes each step take more or fewer, and `trim` is the size a conversation is cut back at. `--load 0.5` gives half the work. A change to the orchestrator's or runner's code needs
-no flag. Use more than one `--seed` before believing a small difference: seeds differ by about 10% in tokens. The bots here all run on an orchestrator, so `<file>`
-is its own; without one, the box coordinator plays the same work.
+kinds and numbers are in `MEASURED`: `requests` makes each step take more or fewer, and `trim` is the size a
+conversation is cut back at. `--load 0.5` gives half the work. A change to the orchestrator's or runner's code needs no
+flag. Without `--seed`, `--real` plays seven days and adds up their tokens; the price is always one day's. Seeds differ
+by up to 10% in tokens, so use more than one before believing a small difference. The real bots run on an orchestrator
+kept in another repository, so `<file>` is that one; without one, the box coordinator plays the same work.
 
 **What it was held against.**
 
 | Real numbers | How near |
 |---|---|
-| Tokens of 411 Claude Code runs on Cloudflare, Dec 25 to 27, 2026, with their 1,912 helpers, given how many requests each made | 3 to 6% in all; 14% at most on any one day. One run on its own can be off by a third or more |
-| Main chat turns and helpers on the bots' kept computer, Dec 27, 11 AM to 3 PM ET, given the asks that came (`load.mjs`) | within 8% on three seeds |
+| Tokens the provider counted for the real bots in half an hour, Dec 27, 2026, 3:51 PM ET on (about 2,300 answers in 259 runs), given how many requests each run made | within 11% for each engine and kind, 3% on the price of all |
+| The five and a half minutes after it, which nothing was fitted to (352 answers) | 5% on the price of all; one engine and kind on its own up to 50% off on so few |
+| Main chat turns and helpers over four hours, Dec 27, 11 AM to 3 PM ET, given the asks that came (`load.mjs`) | within 10% on three seeds, with the real orchestrator |
 
-- **Fitted, not predicted:** the token numbers on those three days together, the requests in one main chat turn, and how many
-  asks share a project. How many turns the bots take was not fitted: it comes from the code that runs.
-- **Counted:** a turn given several things at once takes 7% more requests for each after the first (4,455 real turns).
-- **Rough:** all tokens on Codex, and those of main chat turns on the kept computer. Their requests were counted there,
-  their tokens were not, so a turn is taken to start as a helper does.
-- **Not modeled:** a cheaper model needing more requests for the same work, threads that are resumed days later, Tex's own
-  chats, and Haiku 5.5's higher price past 100,000 tokens. The four hours were busy ones, so a whole real day uses less.
+- **Fitted, not predicted:** the token numbers, on that half hour; the requests in one main chat turn; and how many asks
+  share a project. How many turns the bots take was not fitted: it comes from the code that runs.
+- **Least sure:** a turn given several things at once takes 7% more requests for each after the first. That is how 4,455
+  real turns went, but few were given many. For a change that makes turns fuller, also try `--tokens turn.more=0.8`.
+- **Rough:** the box coordinator's wakes, main sessions and quick replies, which the real bots don't use now. The example
+  orchestrator takes more turns than the real one.
+- **Differs elsewhere:** runs on Cloudflare's boxes, Dec 25 to 27, wrote about half as much output for a request, so these
+  numbers put their use too high.
+- **Not modeled:** a step that is cut off midway counts nothing; a cheaper model may need more requests for the same work;
+  Tex's own chats; and Haiku 5.5's higher price past 100,000 tokens. The four hours were busy ones, so a whole real day
+  uses less.
 
 ## An orchestrator outside the box
 

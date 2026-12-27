@@ -17,9 +17,9 @@ export const REAL = Object.freeze({
   together: 0.8,
   projects: 2,
   // Requests a helper makes for one ask: the middle one, and how far they spread (the log of them is a bell curve).
-  requests: Object.freeze({ median: 9, spread: 1.08, most: 500 }),
+  requests: Object.freeze({ median: 8.2, spread: 1.08, most: 500 }),
   // What the real bots did with them.
-  made: Object.freeze({ turns: 910, helpers: 453, turnRequests: 6674, helperRequests: 11020 }),
+  made: Object.freeze({ turns: 910, helpers: 453, turnRequests: 6140, helperRequests: 10010 }),
 });
 
 const SONNET = "claude-sonnet-5-6";
