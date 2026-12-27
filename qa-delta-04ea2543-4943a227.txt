@@ -1,0 +1,1794 @@
+Delta 04ea2543..4943a2273c26ed7e345aa094a3ae9c4d570f0f82 for Supa-Media/context PR #1840 (SUPA-403). Made by Spiderman (pos-6), Dec 27 2026.
+Base 04ea2543146c866de1646745d61118c2b0af3ad1 (Torvalds's yes). Head 4943a2273c26ed7e345aa094a3ae9c4d570f0f82. origin/main at check: 6f03bde0.
+Commits in range: 231. Changed files: 1548.
+
+== Flagged paths (scripts/bot-machine.mjs, precheck*, infra/bot-runner/src/heavy-lock.sh) ==
+scripts/bot-machine.mjs: NOT changed
+infra/bot-runner/src/heavy-lock.sh: NOT changed
+M	scripts/precheck-convex.mjs
+M	scripts/precheck-tests.mjs
+M	scripts/precheck-tests.test.mjs
+M	scripts/precheck.mjs
+
+== Commits (newest first, git log 04ea2543..4943a227) ==
+4943a227 Merge main into bots run less locally
+85946c69 Workflow YAML checker: use the Node parser when PyYAML is missing (#2422)
+5f41de2d precheck-tests self-test: accept either node --test summary format (#2423)
+c2c797f6 Phone: Home, Mail, Work and Profile, with the computer's org chart (#2393)
+76e7e81f Agent mail is four messages: Ask, Answer, Accept, Update (SUPA-493) (#2418)
+5e76a039 Let the homepage rest when nobody is scrolling it (#2420)
+c20ee875 Show every bot's spend, limit and state to its whole workspace (SUPA-273) (#2414)
+ac2986e5 Show the homepage's app pictures on the live site (#2417)
+e81b26f4 Keep a session whole, or not at all, between requests (SUPA-254) (#2413)
+802ac294 Draw a just-sent mail message once, not beside the server's copy (SUPA-490) (#2415)
+863eef9c Rebuild the live-mock look kit with the homepage's new radius (#2410)
+18d42664 Show when a bot on Tex is working (SUPA-290) (#2402)
+c08cf3a9 Keep bold for unread chats in Agent Mail's list (SUPA-290) (#2405)
+cc9f8cd4 Finish list_meetings' new filters: list size and tool news (#2408)
+01e735d0 Make the homepage one page that scrolls through what Context does (#2403)
+d9f82e2b Show every Agent Mail message in full (#2396)
+e221fc62 Stop fading the window while somebody types (#2397)
+ba94116b Let Cloudflare answer for a bot while its server is away (SUPA-316) (#2394)
+f6137db6 Let a bot's card name the model it answers people on (#2399)
+15dc1dd2 Narrow list_meetings by person, words and days, and say what is left to do (#2398)
+17d3deca Watch the bots' server every five minutes from outside it (#2392)
+5a19c1a2 Merge main into bot-machine full-run rule (SUPA-403)
+ee84706a Tell a bot mid-turn when a person writes to it (SUPA-430) (#1956)
+404aecad Launch paying with a group chat's own cards (SUPA-483) (#2378)
+05f97593 Open a tapped alert's thread in the console already there (SUPA-490) (#2388)
+7b151551 Keep mail notes off the phone's Notes list (#2391)
+c2eeaa9a Count group routines with no writer (SUPA-464) (#2385)
+ffc2919f Give each waiting message a send key, so a second send of it lands nothing (SUPA-490) (#2386)
+3ddd3404 Drop the unused go prop from GroupSettingsPage (SUPA-367) (#2387)
+235f8a10 Look up each note and the org chart once a check-in (SUPA-476) (#2379)
+e4352c39 Send waiting mail once where there is no navigator.locks (SUPA-490) (#2383)
+d6a7cdac End lending a computer to a group chat, and remove its switch (SUPA-367) (#2350)
+1610663a Say in the privacy policy what Tex keeps when it tells a guest they can text it (SUPA-348) (#1973)
+5168c658 Point the preview clean-up at #1570's current commit (SUPA-334) (#2380)
+a9fc2aed Follow moved notes' links by a log of moves (SUPA-378) (#1775)
+9ac8dfa3 Keep the last guest counts when the count is cut short (SUPA-348) (#2151)
+64c9a8c9 Launch four expiring switches for everyone (SUPA-483) (#2377)
+a6e29c37 Launch the one shared loading state (SUPA-483) (#2375)
+b7c295eb Keep a check-in's named lookups from being sampled away (SUPA-476) (#2376)
+933c8a4a Keep who asked with each ask owed, and look late asks up by it (SUPA-476) (#2368)
+c0886829 Launch or remove eight expiring switches (SUPA-483) (#2373)
+c201532d Tex in mail: match the person’s sent lines (SUPA-466) (#2125)
+2e56fe54 Find the person whose environment a card names (#2370)
+d93fc988 Launch or remove five gateway switches that expire this week (SUPA-483) (#2369)
+5df6b39e Give each of Tex's browsers a generation, kept beside the browser (SUPA-340) (#2340)
+3afd28a8 Read only a bot's own waiting mail on its check-in (SUPA-476) (#2367)
+5301a17f Name every large lookup in one bot check-in in ten (SUPA-476) (#2363)
+11162608 Log when a computer has no room for a start (#2366)
+bc78af44 Read only a bot's own projects whole on its check-in (SUPA-476) (#2365)
+0c70c684 Look up only the projects an ask names (SUPA-476) (#2364)
+638fc0d2 Focus the Projects page on one lead or one area (#2362)
+fe1b3373 Keep a server working when one plan runs out (#2361)
+b27823c8 Choose another person's environment from the list (#2360)
+04e3f42a Say who can use an environment's logins (#2358)
+323219b4 Let a bot run in another member's environment, logins included (#2357)
+38a3fc26 Fix the empty phone Mail, the strip under Notes and the welcome card (SUPA-451) (#2049)
+012171bc Ask after a run a full reconnect list leaves out (#2352)
+867c62ba Let a colleague's bot answer on the server kept for every bot (#2351)
+b87f89c2 Show each holder's projects on the Organization chart (SUPA-460) (#2348)
+bac46d77 Offer a bot's turn again until its full computer takes it (#2349)
+20ff6192 Count a bot's own turn as a turn, not as long work, on a bots' server (#2347)
+be60c567 Test files share what they load (SUPA-316) (#2346)
+ca30a4d3 Check pull requests with the Convex typecheck the deploy now runs (SUPA-316) (#2345)
+3228530a Keep the root's tsc at TypeScript 5, so production deploys again (SUPA-316) (#2335)
+06db0e1a Typecheck the Convex deploy with its own compiler, not the root's (#2339)
+cb112819 Keep our cloud's box to our own bots by rule, not a switch (SUPA-367) (#2342)
+1273a08b Stop the six copy-only Convex crons (SUPA-101 overage) (#2315)
+35f3053a Filter the Projects list by a lead on the org chart (SUPA-473) (#2324)
+7b144e27 Remove the switches for kept computers and their logins (SUPA-367) (#2334)
+8733bd3a Pin the clock in the calendar end tests, which would fail from January 1 (#2333)
+504520db Set the clock in the stall alert test, which broke at 2:00 PM ET today (#2330)
+afe96f22 Give bots on the shared server a one-minute check (SUPA-316) (#2327)
+b509f4c4 Stop long work on a bots' server at three for every four threads (#2322)
+1bc31eb3 Tell Tex how many threads a bot's card lets it run at once (#2325)
+ee2ff5cb Retry a transient audit storage failure (#2300)
+6602534b Time pages, loading states and sent messages in the phone apps (SUPA-430) (#1981)
+1097b53c End a search by meaning catch-up chain where a pass got nowhere (SUPA-476) (#2318)
+1df2d0e9 Launch bots on people's own computers for everyone (SUPA-367) (#2292)
+f6471fbc Don't make the Projects page wait for a look at every project (SUPA-476) (#2311)
+63c9c208 No folder row beside the runner's own service (#2309)
+208bc8b0 Work through many notes from one listing in search by meaning's catch-up (SUPA-476) (#2298)
+5b0727d4 Make one day formatter for all bot scorecards (SUPA-476) (#2314)
+30176998 Record why small asks started one by one share a helper (SUPA-473) (#2310)
+d787aed7 Record when a saved note changed, so rule-change news sees real edits (#2299)
+cc657c2d Give small asks started one by one to one helper (SUPA-473) (#2304)
+2681e6ce Look up what a moved note's links need instead of listing every file (SUPA-476) (#2296)
+447125f2 Split the check-in card tests so a busy machine finishes them (#2305)
+8654ce0a Give test runs one worker for each 2 GB inside a box (SUPA-316) (#2303)
+05499de1 Remove the check-once and one-trip check-in flags and their off switch (SUPA-483) (#2301)
+8451477a Scope preview meaning smoke to fixture workspace (#2282)
+4bc6f5b1 Measure the org chart's digits as they are drawn (#2297)
+79fbeaa4 Say which backups moving to the shared logins takes off (#1771)
+07e78760 Keep the org chart still when its numbers arrive (#2280)
+ab3da281 Remove pause notice rollback switch (SUPA-313) (#2286)
+7520cac0 Read a bot written as @name as the bot it is (SUPA-473) (#2290)
+b1c7e7d3 fix: clear in-memory pages on account replacement (#2252)
+7022ef42 Make a public link open only the note it names (#2284)
+513ac2e5 One approval covers all of a person's bots on their own server (#2269)
+bc8e7711 Revert "Keep AI usage pools for Finance and let an applied plan reorder a bot's run (SUPA-240) (#2220)" (#2288)
+8f42f53d Draw the Projects page's steps from the project index (SUPA-476) (#2281)
+f6b1f496 Defer search palette from web first load (#2254)
+3f63e035 Answer an area's projects from the projects table (SUPA-476) (#2266)
+be9f7266 Read a run order's environment name as a run does (#1762)
+ec1799ad Launch a bot's own turns on a computer, and take their flag out of the code (SUPA-367) (#2275)
+a76751b2 A browser profile just made still answers as new when asked again (#1844)
+8147a278 Name changed policies at a bot's next check-in (SUPA-473) (#2276)
+ed0a2d6b Restrict repair queue report to numeric counts (#2274)
+3c369ee1 Keep AI usage pools for Finance and let an applied plan reorder a bot's run (SUPA-240) (#2220)
+24064c47 Name the lifecycle sheets the Projects page already has (SUPA-476) (#2268)
+af40167e Write down one reviewer and no merge turns (SUPA-473) (#2272)
+65ad287a Catch a folder listing up with the kept list once, and read small subfolders in bigger pages (SUPA-203) (#1939)
+ca38e52a Launch a bot's own private folder, and take its flag out of the code (SUPA-367) (#2261)
+8653e0d4 Record whether a search's miss refresh listed the bucket (#2218)
+9e3d90bb Time each step of a reply in Agent Mail's log (SUPA-430) (#2087)
+47d362ac Mail the bots that must act when main goes red (SUPA-412) (#1912)
+be5116f6 Read the moved-note link repair queue's count from production (SUPA-378) (#2149)
+b174014a Say ChatGPT's own calls in check-ins and email guidance (#2242)
+62fb03bf Keep the bots' cards as a table, written with their notes (SUPA-476) (#2260)
+b6352a6e Bots on a server: say when it is really paused, and use the card's small model (#2265)
+50589ba5 Give a row to the thread on its project instead of blocking it, and say why a ChatGPT run failed (SUPA-473) (#2264)
+3fc70c4f Log what each blocked piece of work waits on (SUPA-473) (#2262)
+0fbd04e0 Leave sub-projects' rows alone when only top-level projects are wanted (SUPA-476) (#2258)
+befe8066 Test: hold the clock in the away-computer tests (SUPA-367) (#2187)
+328acfdc Add writing and search signup attribution (#2222)
+2cc80331 A bot's own turn on Tex goes before its helpers in the ChatGPT line (#2255)
+bcbbec2b Ask only for what changed in the file tree, in tabs and on devices (SUPA-203) (#1763)
+ed24edd8 Stop three small jobs reading whole logs in a check-in (SUPA-476) (#2247)
+9a715209 Fix preview deploy job recognition (SUPA-435) (#2234)
+25bd4bb9 Keep a project's asks with one helper, and give a running one more (SUPA-473) (#2224)
+0b7d0692 Read stall alerts from the projects table (SUPA-476) (#2245)
+b6bdf818 Bots on one ChatGPT account wait in one line for a new turn (#2243)
+25534fe3 Look a person's open asks up once for their assistant's check-in (SUPA-476) (#2244)
+bbae1ec0 Read the Organization page's areas from their table (SUPA-476) (#2237)
+1a86a3a3 File waiting reports by account (#2227)
+aeed0b35 Say in the log why ChatGPT was busy (#2240)
+aebcc4f2 Give the app's tests no more workers than the memory they have (#2239)
+30de537b Fix ChatGPT part 3 tool parity (#2213)
+1b37394b Fail new code that goes through every note (SUPA-476) (#2223)
+67978af4 SUPA-254: an ask to an executive assistant position Tex holds wakes that person's Tex (#1796)
+6db450c1 Don't end a bot's run over a busy minute (SUPA-316) (#2231)
+328d6a9e Wait out a busy minute at ChatGPT instead of ending the bot's run (SUPA-316) (#2229)
+a0089a3a Let Codex on Cloudflare find its earlier conversation (SUPA-316) (#2228)
+9b17c1e5 Keep a link on its note when the note moves to the top level (SUPA-375) (#1719)
+61429671 Read only what is new for the bots page, and one bot's mail for one bot (SUPA-476) (#2215)
+fbe391da Read a bot's projects from the projects table (#2219)
+b2e0beb8 SearchStore split PR 2: SearchStore Durable Object, shadow sync and parity (SUPA-461) (#2204)
+ee7c1834 Keep the org chart as tables that change with its notes (SUPA-476) (#2209)
+fefcaca5 Pick what blocked work waits on from a list (SUPA-473) (#2217)
+a063e425 Test: a stop that ends before its input is written is not a failure (SUPA-367) (#2216)
+aa3ef5d3 Runner 0.3.3: a server counts the memory its tasks really use (SUPA-316) (#2212)
+84740e64 Replay a day in the office, fly each message once, and read far fewer rows (#2206)
+113a557a Open an issue when a deploy makes a request read far more rows (SUPA-474) (#2205)
+e2d7bc07 Share a changed note's passages with its new text (SUPA-399) (#1930)
+a821c653 Never record work as blocked because no helper is free (SUPA-473) (#2211)
+46679479 Let a bot on Tex run on a computer that needs its person's Approve (SUPA-316) (#2208)
+8fb43c88 Write a test's dated credit the way the names check reads it (SUPA-473) (#2210)
+82575ef1 Cut what an open app's background refreshes read (SUPA-474) (#2195)
+d017b972 Give a project only to somebody with a mailbox, and to the person it waits on (SUPA-473) (#2207)
+7377c475 Skip preview bases without a deploy job (#2186)
+66ccee81 Let a group chat save in its own home by name (#2199)
+4ff04e37 Name each project's assignee on the List, in place of Updated (#2192)
+4d32e8b8 Open short links again behind clean URLs (#2203)
+9775cc8c Copy the public link while it is still being made (#2201)
+baa3ffba Count every open ask in the office, and keep who is at work out of the break room (#2198)
+2a37872a Use a made-up owner in the projects table test (SUPA-474) (#2202)
+21c65fea Check a bot's login request again when its workspace is busy (SUPA-316) (#2194)
+e4e3a0a6 Ask for the Bots list's statuses a few at a time (SUPA-474) (#2196)
+23e421db Count group-chat guests who start their own chat over three weeks (SUPA-348) (#1859)
+843fa8bb Keep the chain of project owners for five minutes between check-ins (SUPA-473) (#2197)
+25c30336 Keep every project as one row, copied from its notes (SUPA-474) (#2191)
+5d9015f0 Don't ask an owner to snooze a backlog project to a date (SUPA-473) (#2190)
+180d601e Home title leads with Context, guides are linked and listed (SUPA-469) (#2143)
+f87f995f Find lifecycle sheets, asks and who can open what by an index, not by walking everything (SUPA-474) (#2189)
+011542b1 Runner 0.3.2: a bot on Claude can start Codex, and its files go with its box (SUPA-316) (#2188)
+7beca077 Show when a bot on a computer is working (SUPA-316) (#2193)
+0e4dc2ad Fail a change when a common request reads too many rows (#2185)
+e9ddf38a Let a bot write in its own private folder (SUPA-367) (#2176)
+dc879ccb Look a person's access up once a check-in, not once for each of their bots (SUPA-473) (#2183)
+cf106d52 Draw one card for a press on the org chart, not all of them (#2182)
+1e28c902 Start a bot's run on a computer when its environment lists repositories (SUPA-316) (#2181)
+3cd69ab7 Ask who may read a project once per person, not once per project (SUPA-473) (#2180)
+f6e31682 Keep two swipe moves of the picture test out of one millisecond (#2179)
+91f7bc2d ChatGPT: stop offering what its tools lack, found by the part 3 retest (SUPA-329) (#2094)
+b241b1e4 Rename or remove a position in place, and keep the org chart's numbers current (#2169)
+ead23b1a Move up every project that stands still, whoever holds it (SUPA-473) (#2178)
+582faa0c Runner 0.3.1: a start finishes the cleanup a restart cut off, and a cut answer is an error (SUPA-316) (#2175)
+816f765d Show an overloaded bot's waiting projects to their manager, with who is free (SUPA-473) (#2177)
+e2b7d4b8 Give a project nobody holds to its lowest owner to assign (#2173)
+8da5e368 Send a stalled project up to its owner, its area's owner, then the org lead (SUPA-473) (#2174)
+e4e0e565 Refuse a group chat a bot's work list by name (#2167)
+0d5f944a Publish a machine runner as a prerelease unless told otherwise, and never install one unasked (#2165)
+0ccd4640 Cut an open answer at once when a bot's approval is taken back (SUPA-316) (#2170)
+36b9948a Start a bot's free helpers on work it leaves, and go straight on to the next change (SUPA-473) (#2172)
+4f7641d3 A project nobody moves goes to its holder's manager after two hours (SUPA-473) (#2171)
+a87604f8 A project is always in one bot's inbox, and waiting on another bot passes it on (SUPA-473) (#2168)
+db24bb24 Find Areas inside another folder on the org chart (#2166)
+d0f7c0e0 Keep typing that is waiting to sync when a note reopens (SUPA-368) (#1691)
+41f80c78 Hand-count one bot's obligations by where each note is now (SUPA-322) (#2032)
+a5f61db6 Log how many word index entries no row holds (SUPA-399) (#1997)
+82b42762 Drop a mail note read ahead when its send ends, and test a real conflict (SUPA-430) (#1966)
+4d805122 Build the spelling dictionary once the note is on screen (SUPA-430) (#1969)
+d5fb3b80 Count reports and meetings before sign-out (#1958)
+7fb32400 Stop the history file and Pages list loading more of a chat log than they show (#2123)
+af410f15 Connect pages: say which ChatGPT plans work, and call Cursor Grok Build (SUPA-349) (#2097)
+2609b945 Refuse a card fill from a one-to-one job, report or routine too (SUPA-396) (#2089)
+ee605cb9 Say to check with the shop when a yes for that card there was just used (SUPA-396) (#2071)
+9e770d2c Fetch the vault's API directory when a vault form opens (#2070)
+e21155ab A person's panel in the org chart uses the shared list row (SUPA-337) (#2068)
+6b28b108 File waiting edits by account: follow-up (#2067)
+1725f44e Jobs on a person's own computer can't share, publish or start an area routine (SUPA-447) (#2039)
+0db14cf9 The someone-else's-words mark holds in indexed searches and the comments list (SUPA-373) (#2022)
+48ac013b Log heavy workspace object calls by Cloudflare's own computing time (SUPA-203) (#2015)
+33880a78 Note a chat's asks oldest first when they are sent together (SUPA-390) (#1982)
+d57380bf Launch bots on Tex, and take five flags out of the code (#1999)
+e600b496 Say what each ask says on the person's own list (SUPA-367) (#2155)
+20c6de33 Test: wait a minute for podman to end a box, not ten seconds (SUPA-316) (#2163)
+f77806ec Take work back from a computer that never answers for it (SUPA-367) (#2157)
+56cbf469 Simulator: who has the ball, and how much of the helpers is used (SUPA-325) (#2164)
+c9918d1e Simulator: finish in under a minute, with the same scores (SUPA-325) (#2162)
+0c572bae Start a bot on a kept server once it is approved, after its first try too (SUPA-316) (#2159)
+39129142 Draw the Organization icon in the quick copy, and clear a lint error (#2160)
+5854bc9b The Organization app: the org chart, its areas and an office at /org (#2154)
+afac15fe Let a bot read its own private folder in its person's workspace (SUPA-367) (#2052)
+cb3cee14 Apply a resent save once (SUPA-414) (#2114)
+ab5a2bf4 Adding a Mac is the switch or the command, never both (#2152)
+dbd51f03 Keep a server for every bot of its workspace (SUPA-316) (#2148)
+f08dde78 Size check: count changes to what ChatGPT may do as large (#2156)
+977339ab Say when mail to Tex started no run (SUPA-254) (#2046)
+05649c77 An approval left unopened for an hour wakes the person's Tex (SUPA-367) (#2121)
+4b0a3c52 A settled reply no longer reopens an ask or wakes a bot (SUPA-459) (#2102)
+e6c92a03 Honor a bot's own block and leave undated rows alone in the hourly look (SUPA-459) (#2092)
+
+== Changed files, status and path (git diff --name-status) ==
+M	.github/change-filters.yml
+D	.github/workflows/check-in-flags-off.yml
+M	.github/workflows/ci.yml
+M	.github/workflows/deploy-convex.yml
+M	.github/workflows/deploy-mcp.yml
+M	.github/workflows/deploy-production.yml
+M	.github/workflows/fast-guards.yml
+A	.github/workflows/link-repair-queue.yml
+M	.github/workflows/machine-runner.yml
+M	.github/workflows/merge-check.yml
+M	.github/workflows/release-machine-runner.yml
+M	.github/workflows/revert-red-main.yml
+A	.github/workflows/routine-writer-census.yml
+A	.github/workflows/row-read-alarm.yml
+M	CLAUDE.md
+M	README.md
+M	apps/convex/__tests__/botRunGrants.test.ts
+M	apps/convex/__tests__/browserProfiles.test.ts
+M	apps/convex/__tests__/builtinModelBotRun.test.ts
+A	apps/convex/__tests__/cleanup.setup.ts
+M	apps/convex/__tests__/collectMode.test.ts
+M	apps/convex/__tests__/consoleSearchHalves.test.ts
+M	apps/convex/__tests__/deployEnv.test.ts
+M	apps/convex/__tests__/featureFlags.test.ts
+M	apps/convex/__tests__/feedbackIntake.test.ts
+M	apps/convex/__tests__/fileOps/foldersAndMoves.test.ts
+M	apps/convex/__tests__/flagConnections.test.ts
+M	apps/convex/__tests__/flagObjects.test.ts
+M	apps/convex/__tests__/grants/grantsFromObject.test.ts
+M	apps/convex/__tests__/grants/sharedWithMeNow.test.ts
+M	apps/convex/__tests__/growthStaff.test.ts
+M	apps/convex/__tests__/guestOwnChats.test.ts
+A	apps/convex/__tests__/launchedFlags.test.ts
+M	apps/convex/__tests__/linkParity.test.ts
+A	apps/convex/__tests__/loadBackend.setup.ts
+M	apps/convex/__tests__/meaningPass.test.ts
+M	apps/convex/__tests__/names.test.ts
+M	apps/convex/__tests__/noGroupLending.test.ts
+M	apps/convex/__tests__/nodes/inboundLinks.test.ts
+A	apps/convex/__tests__/nodes/movedLinks.helpers.ts
+A	apps/convex/__tests__/nodes/movedLinks.test.ts
+A	apps/convex/__tests__/nodes/movedLinksOrders.helpers.ts
+A	apps/convex/__tests__/nodes/movedLinksOrders1.test.ts
+A	apps/convex/__tests__/nodes/movedLinksOrders2.test.ts
+A	apps/convex/__tests__/nodes/movedLinksOrders3.test.ts
+A	apps/convex/__tests__/nodes/movedLinksOrders4.test.ts
+A	apps/convex/__tests__/nodes/movedLinksRules.test.ts
+M	apps/convex/__tests__/noteMail/texMail.test.ts
+A	apps/convex/__tests__/noteMail/texSeatCap.test.ts
+A	apps/convex/__tests__/noteMail/texSeatMail.test.ts
+M	apps/convex/__tests__/ownStorageMove.test.ts
+M	apps/convex/__tests__/searchTimings.test.ts
+M	apps/convex/__tests__/shareAnyone.test.ts
+M	apps/convex/__tests__/shareFollowsNoteId.test.ts
+M	apps/convex/__tests__/shareImages.test.ts
+M	apps/convex/__tests__/shortLink.test.ts
+M	apps/convex/__tests__/texChatHomeCensus.test.ts
+M	apps/convex/__tests__/texMachineChats.test.ts
+M	apps/convex/__tests__/textGroupRoster.test.ts
+M	apps/convex/__tests__/websiteLinks.test.ts
+A	apps/convex/convexTest.testing.ts
+M	apps/convex/crons.ts
+M	apps/convex/functions/admin.ts
+M	apps/convex/functions/botRunGrants.ts
+M	apps/convex/functions/browserProfiles.ts
+M	apps/convex/functions/builtinModel.ts
+M	apps/convex/functions/featureFlags.ts
+M	apps/convex/functions/feedback.ts
+M	apps/convex/functions/files.ts
+M	apps/convex/functions/flagObjects.ts
+M	apps/convex/functions/lib/adminFns/censusShape.ts
+D	apps/convex/functions/lib/adminFns/growthStaff.ts
+M	apps/convex/functions/lib/botRunGrants.ts
+M	apps/convex/functions/lib/chatRoster.ts
+M	apps/convex/functions/lib/controlPlane/liveGrants.ts
+A	apps/convex/functions/lib/controlPlane/seatNoteShares.ts
+A	apps/convex/functions/lib/controlPlane/seatRunGrants.ts
+M	apps/convex/functions/lib/controlPlane/session.ts
+M	apps/convex/functions/lib/featureFlags.ts
+M	apps/convex/functions/lib/fileOps.ts
+M	apps/convex/functions/lib/fileOps/meaningProjection.ts
+M	apps/convex/functions/lib/fileOps/references.ts
+M	apps/convex/functions/lib/fileOps/search.ts
+A	apps/convex/functions/lib/fileOps/searchHit.ts
+M	apps/convex/functions/lib/fileOps/treeChecks.ts
+A	apps/convex/functions/lib/filesFns/actorSaver.ts
+M	apps/convex/functions/lib/filesFns/fileOperationBarrier.ts
+M	apps/convex/functions/lib/filesFns/meaningPass.ts
+M	apps/convex/functions/lib/filesFns/noteWrites.ts
+M	apps/convex/functions/lib/filesFns/operationTypes.ts
+M	apps/convex/functions/lib/filesFns/operationValidators.ts
+A	apps/convex/functions/lib/filesFns/readerAudience.ts
+M	apps/convex/functions/lib/filesFns/searchValidators.ts
+M	apps/convex/functions/lib/flagConnections.ts
+M	apps/convex/functions/lib/gatewayRoutes/botRunGrants.ts
+M	apps/convex/functions/lib/gatewayRoutes/browserProfile.ts
+M	apps/convex/functions/lib/gatewayRoutes/noteMail.ts
+M	apps/convex/functions/lib/gatewayRoutes/searchTiming.ts
+M	apps/convex/functions/lib/gatewayRoutes/sessions.ts
+M	apps/convex/functions/lib/gatewayRoutes/texMachines.ts
+M	apps/convex/functions/lib/gatewayRoutes/usageExport.ts
+M	apps/convex/functions/lib/grants/fromObject.ts
+M	apps/convex/functions/lib/guestOwnChats.ts
+M	apps/convex/functions/lib/jev/client.ts
+M	apps/convex/functions/lib/jev/meter.ts
+M	apps/convex/functions/lib/jev/turns.ts
+M	apps/convex/functions/lib/names.ts
+M	apps/convex/functions/lib/nodes/gatewayManifest.ts
+M	apps/convex/functions/lib/nodes/linkRepair.ts
+A	apps/convex/functions/lib/nodes/movedLinks.ts
+A	apps/convex/functions/lib/nodes/movedNames.ts
+M	apps/convex/functions/lib/nodes/objectFacts.ts
+M	apps/convex/functions/lib/nodes/storeAuthority.ts
+M	apps/convex/functions/lib/nodes/treeNames.ts
+M	apps/convex/functions/lib/rowWatch/consoleRouting.ts
+M	apps/convex/functions/lib/rowWatch/objectDoor.ts
+M	apps/convex/functions/lib/schema/jev.ts
+M	apps/convex/functions/lib/schema/noteMail.ts
+M	apps/convex/functions/lib/schema/oauth.ts
+M	apps/convex/functions/lib/schema/searchTimings.ts
+M	apps/convex/functions/lib/schema/texMachines.ts
+M	apps/convex/functions/lib/searchTiming.ts
+M	apps/convex/functions/lib/shares/grantedRead.ts
+M	apps/convex/functions/lib/shares/paths.ts
+M	apps/convex/functions/lib/shares/readPath.ts
+M	apps/convex/functions/linkRepairs.ts
+M	apps/convex/functions/noteMail.ts
+M	apps/convex/functions/searchTimings.ts
+M	apps/convex/functions/sharedTitles.ts
+M	apps/convex/functions/texChatHomeCensus.ts
+M	apps/convex/functions/texMachineChats.ts
+M	apps/convex/functions/texMachines.ts
+M	apps/convex/functions/texMail.ts
+M	apps/convex/functions/textGroups.ts
+M	apps/convex/functions/usagePeople.ts
+M	apps/convex/scope.json
+M	apps/convex/tsconfig.json
+M	apps/convex/unbounded-queries-baseline.json
+M	apps/convex/vitest.config.ts
+M	apps/machine-runner/Cargo.lock
+M	apps/machine-runner/Cargo.toml
+M	apps/machine-runner/README.md
+M	apps/machine-runner/install.sh
+A	apps/machine-runner/release-notes/0.3.1.md
+A	apps/machine-runner/release-notes/0.3.2.md
+M	apps/machine-runner/src/boxes.rs
+M	apps/machine-runner/src/boxes/room.rs
+M	apps/machine-runner/src/boxes/tests.rs
+M	apps/machine-runner/src/facts.rs
+M	apps/machine-runner/src/forwarder.rs
+A	apps/machine-runner/src/forwarder/pieces.rs
+M	apps/machine-runner/src/forwarder/tests.rs
+M	apps/machine-runner/src/forwarder/tests/boxes.rs
+A	apps/machine-runner/src/forwarder/tests/boxes/chatgpt.rs
+A	apps/machine-runner/src/forwarder/tests/pieces.rs
+M	apps/machine-runner/src/machine.rs
+M	apps/machine-runner/src/machine/tests.rs
+M	apps/machine-runner/src/protocol.rs
+A	apps/machine-runner/src/protocol/tests.rs
+M	apps/mcp/do-sqlite-scans-baseline.json
+A	apps/mcp/note-walks-baseline.json
+M	apps/mcp/src/activity/record.js
+M	apps/mcp/src/asks/closeAsks.js
+M	apps/mcp/src/asks/mayEdit.js
+M	apps/mcp/src/botOrder/chain.js
+M	apps/mcp/src/botOrder/doors.js
+M	apps/mcp/src/botOrder/order.js
+M	apps/mcp/src/botRunner/appRoute.js
+A	apps/mcp/src/botRunner/askThreads.js
+M	apps/mcp/src/botRunner/botRunners.js
+M	apps/mcp/src/botRunner/cardLines.js
+A	apps/mcp/src/botRunner/cloudBackup.js
+M	apps/mcp/src/botRunner/computerLogins.js
+M	apps/mcp/src/botRunner/deliver.js
+M	apps/mcp/src/botRunner/environment.js
+M	apps/mcp/src/botRunner/environmentSignIns.js
+M	apps/mcp/src/botRunner/gate.js
+M	apps/mcp/src/botRunner/github.js
+M	apps/mcp/src/botRunner/loginApproval.js
+M	apps/mcp/src/botRunner/machineRun.js
+M	apps/mcp/src/botRunner/machineRunGate.js
+M	apps/mcp/src/botRunner/mcpAct.js
+M	apps/mcp/src/botRunner/onTex.js
+A	apps/mcp/src/botRunner/ownFolder.js
+M	apps/mcp/src/botRunner/signInSteps.js
+A	apps/mcp/src/botRunner/teamRead.js
+M	apps/mcp/src/botRunner/texBotCard.js
+M	apps/mcp/src/botRunner/texBots.js
+M	apps/mcp/src/botRunner/texSide.js
+A	apps/mcp/src/botRunner/workspaceEnvironments.js
+M	apps/mcp/src/controlPlane/botRuns.js
+M	apps/mcp/src/controlPlane/mail.js
+M	apps/mcp/src/controlPlane/reporting.js
+M	apps/mcp/src/controlPlane/texMachines.js
+M	apps/mcp/src/controlPlane/usageExport.js
+M	apps/mcp/src/data/sync/aboutStatus.js
+M	apps/mcp/src/data/sync/arm.js
+M	apps/mcp/src/data/sync/bugRouting.js
+M	apps/mcp/src/data/sync/object.js
+M	apps/mcp/src/data/sync/route.js
+A	apps/mcp/src/data/sync/runServer.js
+M	apps/mcp/src/data/sync/runUsage.js
+M	apps/mcp/src/data/sync/usageGuestChats.js
+A	apps/mcp/src/http/agentSession.js
+M	apps/mcp/src/http/codexSignIn.js
+M	apps/mcp/src/http/githubOut.js
+M	apps/mcp/src/http/loginOut.js
+M	apps/mcp/src/http/loginScan.js
+M	apps/mcp/src/http/mailRunDoor.js
+M	apps/mcp/src/http/mcpRoute.js
+M	apps/mcp/src/http/mcpSessions.js
+M	apps/mcp/src/http/presentedToken.js
+M	apps/mcp/src/http/route.js
+M	apps/mcp/src/http/routing.js
+M	apps/mcp/src/http/texDoorSessions.js
+M	apps/mcp/src/http/texMcpDoor.js
+M	apps/mcp/src/http/texMcpHomeOnly.js
+M	apps/mcp/src/http/texPage/pages.js
+M	apps/mcp/src/index.js
+M	apps/mcp/src/labSandbox/policy.js
+M	apps/mcp/src/links.js
+M	apps/mcp/src/live/collaborationHttp.js
+M	apps/mcp/src/live/collaborationInObject.js
+M	apps/mcp/src/live/fileOpsRoute.js
+M	apps/mcp/src/live/folderNotesRoute.js
+M	apps/mcp/src/live/mailActRoute.js
+M	apps/mcp/src/live/mailNotesRoute.js
+M	apps/mcp/src/live/mailSay.js
+M	apps/mcp/src/live/phonesRoute.js
+M	apps/mcp/src/live/projectListRoute.js
+M	apps/mcp/src/live/treeManifestRoute.js
+M	apps/mcp/src/machines/appRoutes.js
+M	apps/mcp/src/machines/botHelpers.js
+M	apps/mcp/src/machines/forJobs.js
+D	apps/mcp/src/machines/groupAsk.js
+M	apps/mcp/src/machines/jobBackground.js
+M	apps/mcp/src/machines/jobCalls.js
+M	apps/mcp/src/machines/jobRoutes.js
+M	apps/mcp/src/machines/machineNotes.js
+M	apps/mcp/src/machines/nodeRoutes.js
+D	apps/mcp/src/machines/ownComputers.js
+M	apps/mcp/src/machines/reach.js
+M	apps/mcp/src/machines/texActions.js
+M	apps/mcp/src/machines/texTools.js
+M	apps/mcp/src/machines/turnTools.js
+M	apps/mcp/src/mail/boundBot.js
+M	apps/mcp/src/mail/deliver.js
+A	apps/mcp/src/mail/lineKey.js
+M	apps/mcp/src/mcp/chatgpt/call.js
+M	apps/mcp/src/mcp/chatgpt/names.js
+M	apps/mcp/src/mcp/chatgpt/operations.js
+M	apps/mcp/src/mcp/chatgpt/orientation.js
+M	apps/mcp/src/mcp/chatgpt/tools.js
+M	apps/mcp/src/mcp/instructions.js
+M	apps/mcp/src/moves/areaLines.js
+A	apps/mcp/src/moves/linkReplay.js
+M	apps/mcp/src/observability/callCounts.js
+D	apps/mcp/src/observability/heldObject.js
+M	apps/mcp/src/observability/sqlMeter.js
+M	apps/mcp/src/orient/area.js
+M	apps/mcp/src/orient/areaContext.js
+A	apps/mcp/src/orient/areaProjects.js
+A	apps/mcp/src/orient/blockLog.js
+M	apps/mcp/src/orient/botCheck.js
+M	apps/mcp/src/orient/botMailRules.js
+M	apps/mcp/src/orient/boundAs.js
+M	apps/mcp/src/orient/forPeople.js
+M	apps/mcp/src/orient/lifecycleSweep.js
+M	apps/mcp/src/orient/orgGuide.js
+M	apps/mcp/src/orient/tool.js
+M	apps/mcp/src/orient/workList.js
+M	apps/mcp/src/privacy/engine.js
+M	apps/mcp/src/privacy/strangerNotes.js
+A	apps/mcp/src/projects/areaKey.js
+A	apps/mcp/src/projects/assigneeInbox.js
+M	apps/mcp/src/projects/authorityAction.js
+M	apps/mcp/src/projects/organizationFiles.js
+M	apps/mcp/src/projects/positionCards.js
+M	apps/mcp/src/projects/positionsFromNotes.js
+A	apps/mcp/src/redMain/door.js
+A	apps/mcp/src/redMain/merges.js
+A	apps/mcp/src/redMain/notice.js
+M	apps/mcp/src/search/d1/passages.js
+M	apps/mcp/src/search/d1/project.js
+M	apps/mcp/src/search/d1/query.js
+M	apps/mcp/src/search/d1/serve.js
+M	apps/mcp/src/search/meaning/catchup.js
+M	apps/mcp/src/search/meaning/snippet.js
+M	apps/mcp/src/search/quality.js
+M	apps/mcp/src/search/shards/listing.js
+M	apps/mcp/src/search/shards/sync.js
+M	apps/mcp/src/search/stages.js
+M	apps/mcp/src/search/testSet/oidc.js
+M	apps/mcp/src/search/trace.js
+M	apps/mcp/src/search/visible.js
+M	apps/mcp/src/search/visibleNotes.js
+A	apps/mcp/src/searchStore.js
+A	apps/mcp/src/searchStoreOps.js
+A	apps/mcp/src/searchStoreParts.js
+M	apps/mcp/src/session.js
+M	apps/mcp/src/sessionPayload.js
+M	apps/mcp/src/sessionStore.js
+M	apps/mcp/src/store/objectBots.js
+M	apps/mcp/src/store/objectLookup.js
+A	apps/mcp/src/store/ownSave.js
+M	apps/mcp/src/store/privacyAuthority.js
+M	apps/mcp/src/store/workspaceRouting.js
+M	apps/mcp/src/texStore/historyView.js
+M	apps/mcp/src/texStore/objects.js
+M	apps/mcp/src/tools/advertised.js
+M	apps/mcp/src/tools/approvals.js
+M	apps/mcp/src/tools/botLedger.js
+M	apps/mcp/src/tools/commentsList.js
+M	apps/mcp/src/tools/dataSync.js
+M	apps/mcp/src/tools/dispatch.js
+M	apps/mcp/src/tools/grepNotes.js
+M	apps/mcp/src/tools/liveList.js
+M	apps/mcp/src/tools/machineRun.js
+M	apps/mcp/src/tools/meetings.js
+M	apps/mcp/src/tools/moves/acrossContexts.js
+M	apps/mcp/src/tools/moves/objectMove.js
+M	apps/mcp/src/tools/moves/references.js
+M	apps/mcp/src/tools/news.js
+A	apps/mcp/src/tools/notes/fourMessages.js
+A	apps/mcp/src/tools/notes/humanLine.js
+M	apps/mcp/src/tools/notes/mail.js
+M	apps/mcp/src/tools/notes/mailBotGroup.js
+M	apps/mcp/src/tools/notes/mailClose.js
+A	apps/mcp/src/tools/notes/mailGuard.js
+M	apps/mcp/src/tools/notes/mailPosition.js
+M	apps/mcp/src/tools/notes/mailReachCheck.js
+M	apps/mcp/src/tools/notes/mailReaders.js
+M	apps/mcp/src/tools/notes/mailSearch.js
+M	apps/mcp/src/tools/notes/mailSendKey.js
+M	apps/mcp/src/tools/notes/mailThread.js
+M	apps/mcp/src/tools/notes/moreLines.js
+M	apps/mcp/src/tools/notes/openProject.js
+A	apps/mcp/src/tools/notes/ownFolderWrite.js
+M	apps/mcp/src/tools/notes/readAhead.js
+M	apps/mcp/src/tools/notes/redact.js
+M	apps/mcp/src/tools/notes/write.js
+M	apps/mcp/src/tools/schemas/areas.js
+M	apps/mcp/src/tools/schemas/asks.js
+M	apps/mcp/src/tools/schemas/communications.js
+M	apps/mcp/src/tools/schemas/notes.js
+A	apps/mcp/src/tools/seatRun.js
+M	apps/mcp/src/tools/session.js
+M	apps/mcp/src/tools/texAsks.js
+M	apps/mcp/src/tools/texBot.js
+M	apps/mcp/src/tools/texBotBox.js
+M	apps/mcp/src/tools/texModel.js
+M	apps/mcp/src/tools/texSession.js
+A	apps/mcp/src/tools/v2/creed.js
+M	apps/mcp/src/tools/v2/schemas.js
+M	apps/mcp/src/tools/vaultType.js
+M	apps/mcp/src/tree/facts.js
+M	apps/mcp/src/tree/props.js
+A	apps/mcp/src/vault/agent/browserGeneration.js
+M	apps/mcp/src/vault/agent/browserJar.js
+M	apps/mcp/src/vault/agent/browserTyper.js
+M	apps/mcp/src/vault/groupPay.js
+M	apps/mcp/src/vault/pay.js
+A	apps/mcp/src/vault/payUsed.js
+M	apps/mcp/src/workspaceStore.js
+M	apps/mcp/src/workspaceStore/aboutSaved.js
+A	apps/mcp/src/workspaceStore/acceptWait.js
+M	apps/mcp/src/workspaceStore/accessRows.js
+M	apps/mcp/src/workspaceStore/api.js
+M	apps/mcp/src/workspaceStore/areaRoutines.js
+M	apps/mcp/src/workspaceStore/askBlockers.js
+M	apps/mcp/src/workspaceStore/askStates.js
+A	apps/mcp/src/workspaceStore/askedOnce.js
+M	apps/mcp/src/workspaceStore/asks/answerBy.js
+M	apps/mcp/src/workspaceStore/asks/finishedAsks.js
+M	apps/mcp/src/workspaceStore/asks/finishedWork.js
+M	apps/mcp/src/workspaceStore/asks/forPerson.js
+M	apps/mcp/src/workspaceStore/asks/list.js
+A	apps/mcp/src/workspaceStore/asks/seatSavers.js
+A	apps/mcp/src/workspaceStore/asks/texSeatWake.js
+M	apps/mcp/src/workspaceStore/asks/unanswered.js
+M	apps/mcp/src/workspaceStore/assigneeRoutes.js
+A	apps/mcp/src/workspaceStore/botCards.js
+M	apps/mcp/src/workspaceStore/botCheckLog.js
+M	apps/mcp/src/workspaceStore/botDirectory.js
+M	apps/mcp/src/workspaceStore/botEvents.js
+M	apps/mcp/src/workspaceStore/botHandover.js
+M	apps/mcp/src/workspaceStore/botInbox.js
+M	apps/mcp/src/workspaceStore/botMail.js
+M	apps/mcp/src/workspaceStore/botScorecard.js
+M	apps/mcp/src/workspaceStore/botStates.js
+D	apps/mcp/src/workspaceStore/checkTries.js
+M	apps/mcp/src/workspaceStore/collabReplace.js
+M	apps/mcp/src/workspaceStore/commentInbox.js
+M	apps/mcp/src/workspaceStore/commentPings.js
+M	apps/mcp/src/workspaceStore/createNote.js
+M	apps/mcp/src/workspaceStore/darkRelay.js
+M	apps/mcp/src/workspaceStore/door.js
+M	apps/mcp/src/workspaceStore/facts.js
+M	apps/mcp/src/workspaceStore/grepIndexParts.js
+M	apps/mcp/src/workspaceStore/grepIndexSearch.js
+M	apps/mcp/src/workspaceStore/heldFiles.js
+M	apps/mcp/src/workspaceStore/levelRows.js
+M	apps/mcp/src/workspaceStore/lifecycleAsks.js
+A	apps/mcp/src/workspaceStore/linkNumbers.js
+A	apps/mcp/src/workspaceStore/linkSave.js
+A	apps/mcp/src/workspaceStore/linkSweep.js
+M	apps/mcp/src/workspaceStore/listing.js
+M	apps/mcp/src/workspaceStore/loginRuns.js
+M	apps/mcp/src/workspaceStore/machineRoom.js
+M	apps/mcp/src/workspaceStore/machineRunners.js
+M	apps/mcp/src/workspaceStore/machineSockets.js
+M	apps/mcp/src/workspaceStore/machines.js
+M	apps/mcp/src/workspaceStore/mailReaders.js
+M	apps/mcp/src/workspaceStore/mailRedeliver.js
+M	apps/mcp/src/workspaceStore/mailRows/asks.js
+M	apps/mcp/src/workspaceStore/mailRows/index.js
+M	apps/mcp/src/workspaceStore/mailRows/reads.js
+M	apps/mcp/src/workspaceStore/mailRows/schema.js
+M	apps/mcp/src/workspaceStore/mailRows/shapes.js
+M	apps/mcp/src/workspaceStore/mailRows/switch.js
+M	apps/mcp/src/workspaceStore/mailRows/words.js
+M	apps/mcp/src/workspaceStore/mailRows/writer.js
+A	apps/mcp/src/workspaceStore/mailStanding.js
+M	apps/mcp/src/workspaceStore/meaningIndex.js
+M	apps/mcp/src/workspaceStore/members.js
+A	apps/mcp/src/workspaceStore/moveLinks.js
+A	apps/mcp/src/workspaceStore/moveLog.js
+A	apps/mcp/src/workspaceStore/moveLogCalls.js
+A	apps/mcp/src/workspaceStore/namesOnce.js
+A	apps/mcp/src/workspaceStore/noteEdit.js
+A	apps/mcp/src/workspaceStore/noteSavers.js
+M	apps/mcp/src/workspaceStore/obligationLog.js
+M	apps/mcp/src/workspaceStore/obligations.js
+M	apps/mcp/src/workspaceStore/orgChart.js
+M	apps/mcp/src/workspaceStore/orgLive.js
+A	apps/mcp/src/workspaceStore/orgOwed.js
+A	apps/mcp/src/workspaceStore/orgTables.js
+M	apps/mcp/src/workspaceStore/ownedProjects.js
+A	apps/mcp/src/workspaceStore/personNamed.js
+M	apps/mcp/src/workspaceStore/phoneSend.js
+M	apps/mcp/src/workspaceStore/positionMail.js
+A	apps/mcp/src/workspaceStore/projectColumns.js
+A	apps/mcp/src/workspaceStore/projectHandoff.js
+M	apps/mcp/src/workspaceStore/projectHolders.js
+M	apps/mcp/src/workspaceStore/projectIdFacts.js
+M	apps/mcp/src/workspaceStore/projectIndex.js
+A	apps/mcp/src/workspaceStore/projectLadder.js
+A	apps/mcp/src/workspaceStore/projectLimits.js
+A	apps/mcp/src/workspaceStore/projectRoom.js
+A	apps/mcp/src/workspaceStore/projectRows.js
+A	apps/mcp/src/workspaceStore/projectRowsCheck.js
+M	apps/mcp/src/workspaceStore/projectSheets.js
+M	apps/mcp/src/workspaceStore/projectStalls.js
+M	apps/mcp/src/workspaceStore/projectSteps.js
+D	apps/mcp/src/workspaceStore/readOnce.js
+A	apps/mcp/src/workspaceStore/recentEvents.js
+A	apps/mcp/src/workspaceStore/redMainBoxes.js
+A	apps/mcp/src/workspaceStore/redMainIndex.js
+M	apps/mcp/src/workspaceStore/rows.js
+M	apps/mcp/src/workspaceStore/rowsByPath.js
+A	apps/mcp/src/workspaceStore/runFolders.js
+M	apps/mcp/src/workspaceStore/searchAuthorize.js
+M	apps/mcp/src/workspaceStore/searchIndex.js
+M	apps/mcp/src/workspaceStore/searchOutbox.js
+M	apps/mcp/src/workspaceStore/serve.js
+M	apps/mcp/src/workspaceStore/serveBotCheck.js
+D	apps/mcp/src/workspaceStore/serveBotCheckIn.js
+A	apps/mcp/src/workspaceStore/serveIndexes.js
+M	apps/mcp/src/workspaceStore/serveMachines.js
+M	apps/mcp/src/workspaceStore/serveSearchSplit.js
+A	apps/mcp/src/workspaceStore/serverWatch.js
+A	apps/mcp/src/workspaceStore/shareWork.js
+M	apps/mcp/src/workspaceStore/texGiven.js
+M	apps/mcp/src/workspaceStore/texHelpers.js
+A	apps/mcp/src/workspaceStore/texSigns.js
+M	apps/mcp/src/workspaceStore/treeHead.js
+M	apps/mcp/src/workspaceStore/treeOps.js
+M	apps/mcp/src/workspaceStore/treeSockets.js
+M	apps/mcp/src/workspaceStore/treeWrites.js
+A	apps/mcp/src/workspaceStore/unopenedApprovals.js
+M	apps/mcp/src/workspaceStore/wakePlan.js
+M	apps/mcp/src/workspaceStore/workWake.js
+M	apps/mcp/src/workspaceStore/writeOps.js
+A	apps/mcp/test/accessWiring.test.mjs
+M	apps/mcp/test/agentCallBudgets.test.mjs
+M	apps/mcp/test/areaRoutines.test.mjs
+M	apps/mcp/test/askAnswerBy.test.mjs
+M	apps/mcp/test/askBlockers.test.mjs
+A	apps/mcp/test/askedOnce.test.mjs
+M	apps/mcp/test/asksForPerson.test.mjs
+M	apps/mcp/test/asksList.test.mjs
+A	apps/mcp/test/assigneeInbox.test.mjs
+M	apps/mcp/test/assigneeRoutes.test.mjs
+A	apps/mcp/test/blockLog.test.mjs
+M	apps/mcp/test/bookkeepingBehind.test.mjs
+A	apps/mcp/test/botCards.test.mjs
+M	apps/mcp/test/botEvents.test.mjs
+M	apps/mcp/test/botInbox.test.mjs
+M	apps/mcp/test/botMailRules.test.mjs
+M	apps/mcp/test/botMoveWork.test.mjs
+M	apps/mcp/test/botOnDedicated.test.mjs
+M	apps/mcp/test/botOnMachine.test.mjs
+A	apps/mcp/test/botOnMachineSign.test.mjs
+M	apps/mcp/test/botOnMachineStart.test.mjs
+M	apps/mcp/test/botOnMachineWorld.mjs
+A	apps/mcp/test/botOwnFolder.test.mjs
+A	apps/mcp/test/botOwnFolderRoutes.test.mjs
+M	apps/mcp/test/botPairMail.test.mjs
+M	apps/mcp/test/botRunOnTex.test.mjs
+M	apps/mcp/test/botRunOrder.test.mjs
+M	apps/mcp/test/botRunnerGate.test.mjs
+M	apps/mcp/test/botRunnerGrants.test.mjs
+M	apps/mcp/test/botRunners.test.mjs
+M	apps/mcp/test/botScorecard.test.mjs
+M	apps/mcp/test/botStates.test.mjs
+M	apps/mcp/test/botStore.test.mjs
+M	apps/mcp/test/botStoreWorld.mjs
+A	apps/mcp/test/botTeamRead.test.mjs
+A	apps/mcp/test/browserGeneration.test.mjs
+M	apps/mcp/test/calendarEnds.test.mjs
+M	apps/mcp/test/callCounts.test.mjs
+M	apps/mcp/test/chatgptLive.mjs
+M	apps/mcp/test/chatgptParity.test.mjs
+A	apps/mcp/test/chatgptSecrets.test.mjs
+M	apps/mcp/test/checkInCard.test.mjs
+A	apps/mcp/test/checkInCardNames.test.mjs
+A	apps/mcp/test/checkInChatgpt.test.mjs
+A	apps/mcp/test/checkInCost.test.mjs
+D	apps/mcp/test/checkInReadsOnce.test.mjs
+M	apps/mcp/test/checkInWorld.mjs
+M	apps/mcp/test/closeAsks.test.mjs
+A	apps/mcp/test/cloudBackup.test.mjs
+M	apps/mcp/test/codeResultUntrusted.test.mjs
+M	apps/mcp/test/collabReplaceInObject.test.mjs
+M	apps/mcp/test/commentPings.test.mjs
+M	apps/mcp/test/crossContext/advertising.test.mjs
+M	apps/mcp/test/dataSyncAgent.test.mjs
+M	apps/mcp/test/dataSyncUsage.test.mjs
+M	apps/mcp/test/dataSyncUsageGuestChats.test.mjs
+M	apps/mcp/test/dataSyncUsageWorld.mjs
+M	apps/mcp/test/durableSqlite.mjs
+A	apps/mcp/test/e2e/botAsleep.e2e.mjs
+A	apps/mcp/test/e2e/botComputer.mjs
+M	apps/mcp/test/e2e/botRunLost.e2e.mjs
+M	apps/mcp/test/fileOpsFrontDoor.test.mjs
+M	apps/mcp/test/finishedAsks.test.mjs
+M	apps/mcp/test/folderNotesRoute.test.mjs
+A	apps/mcp/test/fourMessages.test.mjs
+A	apps/mcp/test/frontDoorWorld.mjs
+M	apps/mcp/test/fullToolList.mjs
+M	apps/mcp/test/groupPayAsker.test.mjs
+M	apps/mcp/test/handoverToldAfter.test.mjs
+D	apps/mcp/test/heldObject.test.mjs
+A	apps/mcp/test/helpers/checkInCardWorld.mjs
+M	apps/mcp/test/historyFile.test.mjs
+A	apps/mcp/test/humanLine.test.mjs
+A	apps/mcp/test/indexWritesThroughStore.test.mjs
+M	apps/mcp/test/levelRows.test.mjs
+M	apps/mcp/test/lifecycleAsks.test.mjs
+M	apps/mcp/test/lifecycleAsksWaiting.test.mjs
+M	apps/mcp/test/lifecycleDarkRelay.test.mjs
+A	apps/mcp/test/lifecycleSheetsIndex.test.mjs
+M	apps/mcp/test/lifecycleSweepCost.test.mjs
+M	apps/mcp/test/links.test.mjs
+A	apps/mcp/test/linksBucket.mjs
+M	apps/mcp/test/liveToolList.test.mjs
+M	apps/mcp/test/loginCodex.test.mjs
+M	apps/mcp/test/loginGithub.test.mjs
+M	apps/mcp/test/loginOut.test.mjs
+M	apps/mcp/test/loginOutWorld.mjs
+M	apps/mcp/test/loginRuns.test.mjs
+M	apps/mcp/test/machineApp.test.mjs
+M	apps/mcp/test/machineBotHelpers.test.mjs
+A	apps/mcp/test/machineBotHelpersWorld.mjs
+M	apps/mcp/test/machineForJobs.test.mjs
+D	apps/mcp/test/machineGroupAsk.test.mjs
+M	apps/mcp/test/machineJobs.test.mjs
+A	apps/mcp/test/machineNoAnswer.test.mjs
+M	apps/mcp/test/machineNoLending.test.mjs
+M	apps/mcp/test/machineNodeRuns.test.mjs
+M	apps/mcp/test/machineNotes.test.mjs
+M	apps/mcp/test/machineReachAsker.test.mjs
+M	apps/mcp/test/machineRoom.test.mjs
+A	apps/mcp/test/machineRunShares.test.mjs
+M	apps/mcp/test/machineSockets.test.mjs
+M	apps/mcp/test/machineTexActions.test.mjs
+M	apps/mcp/test/mailActRoute.test.mjs
+M	apps/mcp/test/mailReplyRoute.test.mjs
+M	apps/mcp/test/mailRowsWriter.test.mjs
+A	apps/mcp/test/mailSearchNames.test.mjs
+M	apps/mcp/test/mailSendCost.test.mjs
+M	apps/mcp/test/mailThreads.test.mjs
+M	apps/mcp/test/mailWakeWarning.test.mjs
+M	apps/mcp/test/mcpEntryPoint.test.mjs
+M	apps/mcp/test/meaningKeepsPassages.test.mjs
+M	apps/mcp/test/meetingsAnywhere.test.mjs
+A	apps/mcp/test/moveLinks.helpers.mjs
+A	apps/mcp/test/moveLinks.test.mjs
+A	apps/mcp/test/moveLinksOrders.helpers.mjs
+A	apps/mcp/test/moveLinksOrders1.test.mjs
+A	apps/mcp/test/moveLinksOrders2.test.mjs
+A	apps/mcp/test/moveLinksOrders3.test.mjs
+A	apps/mcp/test/moveLinksOrders4.test.mjs
+A	apps/mcp/test/moveLog.test.mjs
+A	apps/mcp/test/namesOnce.test.mjs
+M	apps/mcp/test/noteMail.test.mjs
+M	apps/mcp/test/noteMailDelivery.test.mjs
+M	apps/mcp/test/objectFacts.test.mjs
+M	apps/mcp/test/obligationLog.test.mjs
+M	apps/mcp/test/obligationLogNewProject.test.mjs
+A	apps/mcp/test/oneApproval.test.mjs
+M	apps/mcp/test/oneKindOfBot.test.mjs
+D	apps/mcp/test/oneTripLostAnswer.test.mjs
+M	apps/mcp/test/openProject.test.mjs
+M	apps/mcp/test/orgChartFromNotes.test.mjs
+M	apps/mcp/test/orgGuide.test.mjs
+M	apps/mcp/test/orgLive.test.mjs
+A	apps/mcp/test/orgTables.test.mjs
+M	apps/mcp/test/organizationFiles.test.mjs
+M	apps/mcp/test/orientArea.test.mjs
+M	apps/mcp/test/orientBatchedReads.test.mjs
+D	apps/mcp/test/orientLatency.fixture.mjs
+M	apps/mcp/test/orientLatency.test.mjs
+D	apps/mcp/test/orientOneTrip.test.mjs
+A	apps/mcp/test/payUsedLately.test.mjs
+A	apps/mcp/test/personHolds.test.mjs
+M	apps/mcp/test/phoneAlerts.test.mjs
+M	apps/mcp/test/phoneAlertsTexInbox.test.mjs
+M	apps/mcp/test/phoneAlertsWorld.mjs
+M	apps/mcp/test/phonesRoute.test.mjs
+M	apps/mcp/test/positionCards.test.mjs
+A	apps/mcp/test/projectHandoff.test.mjs
+A	apps/mcp/test/projectLadder.test.mjs
+A	apps/mcp/test/projectLimits.test.mjs
+M	apps/mcp/test/projectListRoute.test.mjs
+A	apps/mcp/test/projectRows.test.mjs
+M	apps/mcp/test/projectSheets.test.mjs
+M	apps/mcp/test/projectStalls.test.mjs
+A	apps/mcp/test/projectTriage.test.mjs
+A	apps/mcp/test/projectsFromTable.test.mjs
+M	apps/mcp/test/protocolBasics.test.mjs
+M	apps/mcp/test/protocolVersioning.test.mjs
+A	apps/mcp/test/recentEvents.test.mjs
+A	apps/mcp/test/redMainMail.test.mjs
+M	apps/mcp/test/reopenAsks.test.mjs
+A	apps/mcp/test/requestRows.workerd.test.mjs
+M	apps/mcp/test/run.mjs
+A	apps/mcp/test/searchRefreshOutcome.test.mjs
+M	apps/mcp/test/searchSplitFoundation.test.mjs
+A	apps/mcp/test/searchStoreShadow.test.mjs
+M	apps/mcp/test/serveWrites.test.mjs
+A	apps/mcp/test/serverForAll.test.mjs
+A	apps/mcp/test/serverForAllTurns.test.mjs
+A	apps/mcp/test/serverWatch.test.mjs
+A	apps/mcp/test/settledReplies.test.mjs
+A	apps/mcp/test/shareWork.test.mjs
+M	apps/mcp/test/texAwayComputer.test.mjs
+M	apps/mcp/test/texBatch.test.mjs
+M	apps/mcp/test/texBotBox.test.mjs
+M	apps/mcp/test/texBotDoor.test.mjs
+M	apps/mcp/test/texBotWorld.mjs
+M	apps/mcp/test/texBots.test.mjs
+M	apps/mcp/test/texBotsWorld.mjs
+M	apps/mcp/test/texDoorSessions.test.mjs
+M	apps/mcp/test/texInbox.test.mjs
+M	apps/mcp/test/texLimits.test.mjs
+M	apps/mcp/test/texMachineTools.test.mjs
+M	apps/mcp/test/texMail.test.mjs
+M	apps/mcp/test/texMcpDoor.test.mjs
+M	apps/mcp/test/texMcpHomeOnly.test.mjs
+A	apps/mcp/test/texOffice.mjs
+M	apps/mcp/test/texPagePages.test.mjs
+A	apps/mcp/test/texSeatAnswerDelivery.test.mjs
+A	apps/mcp/test/texSeatAnvilReview.test.mjs
+A	apps/mcp/test/texSeatRun.test.mjs
+A	apps/mcp/test/texSeatRunFollowUp.test.mjs
+A	apps/mcp/test/texSeatRunObject.test.mjs
+A	apps/mcp/test/texSeatRunWorld.mjs
+A	apps/mcp/test/texSeatSaverSave.test.mjs
+A	apps/mcp/test/texSeatWake.test.mjs
+A	apps/mcp/test/texSigns.test.mjs
+M	apps/mcp/test/toolArguments/census.test.mjs
+M	apps/mcp/test/treeManifestRoute.test.mjs
+M	apps/mcp/test/tsHook.mjs
+M	apps/mcp/test/tsRegister.mjs
+M	apps/mcp/test/unit.list
+M	apps/mcp/test/usageReporting.test.mjs
+M	apps/mcp/test/v2Actions.test.mjs
+M	apps/mcp/test/v2SearchFetch.test.mjs
+M	apps/mcp/test/vaultType.test.mjs
+M	apps/mcp/test/vaultTypeGroup.test.mjs
+A	apps/mcp/test/vaultTypeOneToOne.test.mjs
+M	apps/mcp/test/wasmHook.mjs
+M	apps/mcp/test/wasmRegister.mjs
+A	apps/mcp/test/wordIndexUnheldCount.test.mjs
+M	apps/mcp/test/workWake.test.mjs
+A	apps/mcp/test/workspaceEnvironments.test.mjs
+M	apps/mcp/test/workspaceRouting.test.mjs
+M	apps/mcp/test/workspaceTree.test.mjs
+M	apps/mcp/test/writeOps.test.mjs
+M	apps/mcp/wrangler.toml
+M	apps/mobile/__tests__/accessChangeSync.test.ts
+A	apps/mobile/__tests__/agentMail/boldMeansUnread.test.ts
+M	apps/mobile/__tests__/agentMail/botOnTex.test.ts
+A	apps/mobile/__tests__/agentMail/drawnOnce.test.ts
+M	apps/mobile/__tests__/agentMail/mailFrame.test.ts
+M	apps/mobile/__tests__/agentMail/outbox.test.ts
+M	apps/mobile/__tests__/agentMail/page.test.ts
+M	apps/mobile/__tests__/agentMail/phoneMenus.test.ts
+M	apps/mobile/__tests__/agentMail/pictures.test.ts
+M	apps/mobile/__tests__/agentMail/sendWaiting.test.ts
+M	apps/mobile/__tests__/agentMail/words.test.ts
+M	apps/mobile/__tests__/agentSetupRender.test.ts
+A	apps/mobile/__tests__/alertStack.test.ts
+M	apps/mobile/__tests__/alertTaps.test.ts
+M	apps/mobile/__tests__/alertsRow.test.ts
+M	apps/mobile/__tests__/allContextUsers.test.ts
+M	apps/mobile/__tests__/asidePanelRender.test.ts
+M	apps/mobile/__tests__/botChatPage.test.ts
+M	apps/mobile/__tests__/botHelperFolder.test.ts
+M	apps/mobile/__tests__/botIdentityEverywhere.test.ts
+M	apps/mobile/__tests__/botLogins.test.ts
+M	apps/mobile/__tests__/botOnTex.test.ts
+M	apps/mobile/__tests__/botPanelCompact.test.ts
+M	apps/mobile/__tests__/botPanelShared.test.ts
+M	apps/mobile/__tests__/botRunOrder.test.ts
+M	apps/mobile/__tests__/botRunner.test.ts
+M	apps/mobile/__tests__/botRunner/fixtures.ts
+M	apps/mobile/__tests__/botRunsOnComputer.test.ts
+A	apps/mobile/__tests__/botStatusReads.test.ts
+M	apps/mobile/__tests__/botsTexFirst.test.ts
+M	apps/mobile/__tests__/clientProviders.test.ts
+M	apps/mobile/__tests__/computersPanel.test.ts
+D	apps/mobile/__tests__/consoleGrowthData.test.ts
+M	apps/mobile/__tests__/consoleGrowthPage.test.ts
+D	apps/mobile/__tests__/consoleGrowthSwitch.test.ts
+A	apps/mobile/__tests__/copyLinkWhilePublishing.test.ts
+M	apps/mobile/__tests__/deviceTreeGatewayFirst.test.ts
+A	apps/mobile/__tests__/dictionaryAfterNote.test.ts
+M	apps/mobile/__tests__/durableCollaboration.test.ts
+M	apps/mobile/__tests__/durableTextEdits.test.ts
+M	apps/mobile/__tests__/editorSpelling.test.ts
+M	apps/mobile/__tests__/feedbackDialog.test.ts
+A	apps/mobile/__tests__/feedbackQueueSession.test.ts
+M	apps/mobile/__tests__/filedByAccount.test.ts
+M	apps/mobile/__tests__/gatewayFolderNotes.test.ts
+M	apps/mobile/__tests__/gatewayTree.test.ts
+M	apps/mobile/__tests__/highlightControls.test.ts
+M	apps/mobile/__tests__/inboxModel.test.ts
+A	apps/mobile/__tests__/keptMetricReadings.test.ts
+A	apps/mobile/__tests__/keptTypingByAccount.test.ts
+A	apps/mobile/__tests__/keptWords.test.ts
+M	apps/mobile/__tests__/landingInlineSignUp.test.ts
+M	apps/mobile/__tests__/landingMacDownload.test.ts
+M	apps/mobile/__tests__/landingSizes.test.ts
+A	apps/mobile/__tests__/lastAccountUnread.test.ts
+A	apps/mobile/__tests__/leadChart.test.ts
+M	apps/mobile/__tests__/legalContent.test.ts
+M	apps/mobile/__tests__/linkMakesNoteOnServer.test.ts
+M	apps/mobile/__tests__/liveEditorMount/tapKeepsPlace.test.ts
+M	apps/mobile/__tests__/mailWaitEnds.test.ts
+M	apps/mobile/__tests__/nativeWindowEvents.test.ts
+M	apps/mobile/__tests__/nodeFeedSync.test.ts
+A	apps/mobile/__tests__/noteLinksClosed.test.ts
+M	apps/mobile/__tests__/noteUxWebOnly.test.ts
+D	apps/mobile/__tests__/notesLanding.test.ts
+D	apps/mobile/__tests__/notificationRegistration.test.ts
+D	apps/mobile/__tests__/notificationSettings.test.ts
+M	apps/mobile/__tests__/offlineFeedPasses.test.ts
+M	apps/mobile/__tests__/offlineForget.test.ts
+M	apps/mobile/__tests__/offlineMirrorChanges.test.ts
+M	apps/mobile/__tests__/offlineStartCleanUpOwed.test.ts
+M	apps/mobile/__tests__/offlineStoreNative.test.ts
+M	apps/mobile/__tests__/openWhenHere.test.ts
+A	apps/mobile/__tests__/orgAppAreasRoot.test.ts
+A	apps/mobile/__tests__/orgAppBar.test.ts
+A	apps/mobile/__tests__/orgAppChartPlan.test.ts
+A	apps/mobile/__tests__/orgAppChartView.test.ts
+A	apps/mobile/__tests__/orgAppModel.test.ts
+A	apps/mobile/__tests__/orgAppOfficePlan.test.ts
+A	apps/mobile/__tests__/orgAppOfficeView.test.ts
+A	apps/mobile/__tests__/orgAppPanel.test.ts
+A	apps/mobile/__tests__/orgAppPhone.test.ts
+A	apps/mobile/__tests__/orgAppProjects.test.ts
+A	apps/mobile/__tests__/orgAppProjectsRead.test.ts
+A	apps/mobile/__tests__/orgAppPublish.test.ts
+A	apps/mobile/__tests__/orgAppSide.test.ts
+M	apps/mobile/__tests__/orgPage.test.ts
+A	apps/mobile/__tests__/orgPersonPanel.test.ts
+M	apps/mobile/__tests__/orgSeatSettings.test.ts
+A	apps/mobile/__tests__/palettePrefetch.test.ts
+M	apps/mobile/__tests__/phoneHistory.test.ts
+M	apps/mobile/__tests__/phoneHistoryRoutes.test.ts
+M	apps/mobile/__tests__/phoneNotesHeader.test.ts
+M	apps/mobile/__tests__/phoneShell/lists.test.ts
+A	apps/mobile/__tests__/phoneShell/pushedPageFocus.test.ts
+M	apps/mobile/__tests__/phoneShell/tabs.test.ts
+A	apps/mobile/__tests__/phoneShell/work.test.ts
+A	apps/mobile/__tests__/phoneTimings.test.ts
+A	apps/mobile/__tests__/projectFocus.test.ts
+M	apps/mobile/__tests__/projectIndexLifecycle.test.ts
+M	apps/mobile/__tests__/projectsRankedList.test.ts
+M	apps/mobile/__tests__/projectsRedesign.test.ts
+M	apps/mobile/__tests__/railApps.test.ts
+M	apps/mobile/__tests__/routeReachability.test.ts
+M	apps/mobile/__tests__/safeArea.test.ts
+A	apps/mobile/__tests__/sameSpotTyping.test.ts
+A	apps/mobile/__tests__/serverTreeChanges.test.ts
+M	apps/mobile/__tests__/settingsNotificationsRow.test.ts
+M	apps/mobile/__tests__/shareLink.test.ts
+M	apps/mobile/__tests__/signOutEverywhere.test.ts
+M	apps/mobile/__tests__/signOutHygiene.test.ts
+A	apps/mobile/__tests__/signOutLosses.test.ts
+A	apps/mobile/__tests__/signOutWithWork.test.ts
+A	apps/mobile/__tests__/storyLanding.test.ts
+A	apps/mobile/__tests__/testWorkers.test.js
+A	apps/mobile/__tests__/texHome.test.ts
+M	apps/mobile/__tests__/texMachineGateway.test.ts
+M	apps/mobile/__tests__/texMachines.test.ts
+M	apps/mobile/__tests__/texNoGroupLending.test.ts
+M	apps/mobile/__tests__/texSettings.test.ts
+D	apps/mobile/__tests__/typingDim.test.ts
+A	apps/mobile/__tests__/unsentTypingReopen.test.ts
+M	apps/mobile/__tests__/useSignupChannel.test.ts
+A	apps/mobile/__tests__/vaultApiDirectorySplit.test.ts
+M	apps/mobile/__tests__/visitEvents.test.ts
+M	apps/mobile/__tests__/workspaceViewsNow.test.ts
+M	apps/mobile/app/(app)/(workspace)/_layout.tsx
+M	apps/mobile/app/(app)/(workspace)/console/index.tsx
+A	apps/mobile/app/(app)/(workspace)/org/[slug]/index.tsx
+A	apps/mobile/app/(app)/(workspace)/org/index.tsx
+M	apps/mobile/app/(app)/_layout.tsx
+M	apps/mobile/e2e/webkit/agentMailPage.spec.ts
+M	apps/mobile/e2e/webkit/editor.spec.ts
+M	apps/mobile/e2e/webkit/landingPages.spec.ts
+M	apps/mobile/e2e/webkit/notePage.spec.ts
+M	apps/mobile/e2e/webkit/projectsList.spec.ts
+A	apps/mobile/e2e/webkit/smallPageFixes.spec.ts
+M	apps/mobile/e2e/webkit/static-server.mjs
+M	apps/mobile/features/admin/console/StaffConsole.web.tsx
+D	apps/mobile/features/admin/console/pages/Growth.web.tsx
+M	apps/mobile/features/admin/console/pages/GrowthPage.web.tsx
+D	apps/mobile/features/admin/console/pages/growthData.ts
+M	apps/mobile/features/admin/console/pages/registry.ts
+M	apps/mobile/features/agentSetup/ui/ConnectSteps.tsx
+M	apps/mobile/features/app/appFrame/body.tsx
+M	apps/mobile/features/app/appFrame/bottomEdge.tsx
+M	apps/mobile/features/app/appFrame/topBar.tsx
+M	apps/mobile/features/app/documentSlotReachability.ts
+A	apps/mobile/features/app/orgReachability.ts
+M	apps/mobile/features/app/reachability.ts
+M	apps/mobile/features/auth/AccountBoundary.tsx
+M	apps/mobile/features/auth/domainJoin.ts
+M	apps/mobile/features/console/ConsoleFrame.tsx
+M	apps/mobile/features/console/ConsoleNavContext.tsx
+M	apps/mobile/features/console/SaveMark.tsx
+A	apps/mobile/features/console/SignOutQuestion.tsx
+M	apps/mobile/features/console/SwitcherMenu.tsx
+M	apps/mobile/features/console/agentMail/AgentMailPage.tsx
+M	apps/mobile/features/console/agentMail/MailApp.tsx
+M	apps/mobile/features/console/agentMail/MailFrame.tsx
+M	apps/mobile/features/console/agentMail/data/outgoing.ts
+M	apps/mobile/features/console/agentMail/data/types.ts
+M	apps/mobile/features/console/agentMail/data/useOutgoing.ts
+M	apps/mobile/features/console/agentMail/data/words.ts
+M	apps/mobile/features/console/agentMail/live/botFiles.ts
+M	apps/mobile/features/console/agentMail/live/liveApi.ts
+M	apps/mobile/features/console/agentMail/live/mailSender.ts
+M	apps/mobile/features/console/agentMail/live/useLiveBot.ts
+M	apps/mobile/features/console/agentMail/parts/Bits.tsx
+M	apps/mobile/features/console/agentMail/parts/MailList.tsx
+M	apps/mobile/features/console/agentMail/parts/Message.tsx
+M	apps/mobile/features/console/agentMail/parts/NewGroup.tsx
+M	apps/mobile/features/console/agentMail/parts/PhoneMailList.tsx
+A	apps/mobile/features/console/agentMail/parts/usePhoneList.ts
+M	apps/mobile/features/console/aside/AsidePanel.tsx
+M	apps/mobile/features/console/aside/AsideStrip.tsx
+M	apps/mobile/features/console/aside/railApps.ts
+M	apps/mobile/features/console/clients/ConnectClients.tsx
+M	apps/mobile/features/console/clients/providers.ts
+A	apps/mobile/features/console/collaboration/answerEdits.ts
+M	apps/mobile/features/console/collaboration/durable.ts
+M	apps/mobile/features/console/collaboration/legacyDraft.ts
+M	apps/mobile/features/console/collaboration/mintFor.ts
+M	apps/mobile/features/console/collaboration/noteLease.ts
+M	apps/mobile/features/console/collaboration/offlineDraft.ts
+A	apps/mobile/features/console/collaboration/record.ts
+A	apps/mobile/features/console/collaboration/refusals.ts
+A	apps/mobile/features/console/collaboration/replacedNote.ts
+M	apps/mobile/features/console/collaboration/textEdits.ts
+A	apps/mobile/features/console/collaboration/unseenWords.ts
+M	apps/mobile/features/console/collaboration/useCollaboration.ts
+M	apps/mobile/features/console/computers/ComputerDetail.tsx
+M	apps/mobile/features/console/computers/ComputersAdd.tsx
+M	apps/mobile/features/console/computers/ComputersList.tsx
+M	apps/mobile/features/console/computers/ComputersTab.tsx
+M	apps/mobile/features/console/computers/computersFormat.ts
+D	apps/mobile/features/console/computers/ownComputersFlag.ts
+M	apps/mobile/features/console/faces/botIdentity.ts
+M	apps/mobile/features/console/files/FolderView.tsx
+M	apps/mobile/features/console/files/NoteAccessory.tsx
+M	apps/mobile/features/console/files/browser/contract.ts
+M	apps/mobile/features/console/files/data/metrics.ts
+M	apps/mobile/features/console/files/data/sources.ts
+M	apps/mobile/features/console/files/editor.ts
+M	apps/mobile/features/console/files/editorMenu.ts
+M	apps/mobile/features/console/files/editorSetup.ts
+A	apps/mobile/features/console/files/fileBrowser/keptWords.ts
+M	apps/mobile/features/console/files/fileBrowser/useConflictsAndDrafts.ts
+M	apps/mobile/features/console/files/fileBrowser/useOpenNote.ts
+M	apps/mobile/features/console/files/fileBrowser/useShareScope.ts
+M	apps/mobile/features/console/files/fileBrowser/useShares.ts
+M	apps/mobile/features/console/files/folderPage/FolderPage.tsx
+M	apps/mobile/features/console/files/folderPage/Head.tsx
+M	apps/mobile/features/console/files/folderPage/areas/BotLogins.tsx
+M	apps/mobile/features/console/files/folderPage/areas/BotPanel.tsx
+M	apps/mobile/features/console/files/folderPage/areas/BotPanelStatus.tsx
+M	apps/mobile/features/console/files/folderPage/areas/BotRunRows.tsx
+M	apps/mobile/features/console/files/folderPage/areas/BotSpend.tsx
+M	apps/mobile/features/console/files/folderPage/areas/BotsPage.tsx
+M	apps/mobile/features/console/files/folderPage/areas/EnvironmentAccounts.tsx
+M	apps/mobile/features/console/files/folderPage/areas/EnvironmentEditor.tsx
+M	apps/mobile/features/console/files/folderPage/areas/EnvironmentSecrets.tsx
+M	apps/mobile/features/console/files/folderPage/areas/RunHealthLine.tsx
+M	apps/mobile/features/console/files/folderPage/areas/RunOrderRow.tsx
+M	apps/mobile/features/console/files/folderPage/areas/RunParts.tsx
+M	apps/mobile/features/console/files/folderPage/areas/TexBotView.tsx
+M	apps/mobile/features/console/files/folderPage/areas/TexFirst.tsx
+M	apps/mobile/features/console/files/folderPage/areas/botComputers.ts
+M	apps/mobile/features/console/files/folderPage/areas/botPlace.ts
+D	apps/mobile/features/console/files/folderPage/areas/botsOnTex.tsx
+M	apps/mobile/features/console/files/folderPage/areas/environments.ts
+A	apps/mobile/features/console/files/folderPage/areas/fewAtOnce.ts
+A	apps/mobile/features/console/files/folderPage/areas/keptReadings.ts
+A	apps/mobile/features/console/files/folderPage/areas/othersEnvironments.ts
+M	apps/mobile/features/console/files/folderPage/areas/runSetup.ts
+M	apps/mobile/features/console/files/folderPage/areas/useAreaChoices.ts
+M	apps/mobile/features/console/files/folderPage/areas/useBotHelperNotes.ts
+M	apps/mobile/features/console/files/folderPage/areas/useBotRun.ts
+M	apps/mobile/features/console/files/folderPage/areas/useBotRunIO.ts
+A	apps/mobile/features/console/files/folderPage/areas/useNotesUnder.ts
+A	apps/mobile/features/console/files/folderPage/areas/useReadAgain.ts
+M	apps/mobile/features/console/files/folderPage/areas/useWorkspaceMetrics.ts
+M	apps/mobile/features/console/files/folderPage/areas/verdict.ts
+M	apps/mobile/features/console/files/folderPage/model.ts
+M	apps/mobile/features/console/files/folderPage/pageCache.ts
+M	apps/mobile/features/console/files/folderPage/panel/TaskPanel.tsx
+A	apps/mobile/features/console/files/folderPage/projects/FocusHead.tsx
+A	apps/mobile/features/console/files/folderPage/projects/FocusPage.tsx
+M	apps/mobile/features/console/files/folderPage/projects/RankedList.tsx
+M	apps/mobile/features/console/files/folderPage/projects/RankedTrail.tsx
+M	apps/mobile/features/console/files/folderPage/projects/indexedLifecycles.ts
+M	apps/mobile/features/console/files/folderPage/projects/projectFilters.ts
+A	apps/mobile/features/console/files/folderPage/projects/projectFocus.ts
+A	apps/mobile/features/console/files/folderPage/projects/projectLeads.ts
+M	apps/mobile/features/console/files/folderPage/projects/useDerivedProjectItems.ts
+A	apps/mobile/features/console/files/folderPage/projects/useLeadChart.ts
+M	apps/mobile/features/console/files/folderPage/projects/useNearestLifecycle.ts
+M	apps/mobile/features/console/files/folderPage/projects/useOutsideProjects.ts
+A	apps/mobile/features/console/files/folderPage/projects/useProjectFocus.ts
+M	apps/mobile/features/console/files/folderPage/taskProps.ts
+M	apps/mobile/features/console/files/folderPage/useFolderPage.ts
+M	apps/mobile/features/console/files/folderPage/viewMemory.ts
+M	apps/mobile/features/console/files/listBlock/model.ts
+M	apps/mobile/features/console/files/liveEditorWeb/LiveEditor.web.tsx
+M	apps/mobile/features/console/files/liveEditorWeb/mount.ts
+M	apps/mobile/features/console/files/liveEditorWeb/sameNote.ts
+M	apps/mobile/features/console/files/liveEditorWeb/sharedBinding.ts
+M	apps/mobile/features/console/files/liveEditorWeb/stylesheet.ts
+M	apps/mobile/features/console/files/noteEditor/flow.tsx
+M	apps/mobile/features/console/files/noteEditor/statusLine.ts
+M	apps/mobile/features/console/files/noteEditor/styles.ts
+A	apps/mobile/features/console/files/noteLinkSpans.ts
+M	apps/mobile/features/console/files/noteLinkTheme.ts
+M	apps/mobile/features/console/files/noteLinks.ts
+M	apps/mobile/features/console/files/noteUx.ts
+M	apps/mobile/features/console/files/prefetchWorkspaceViews.ts
+A	apps/mobile/features/console/files/publications.ts
+M	apps/mobile/features/console/files/scope.ts
+M	apps/mobile/features/console/files/shareDialog/copy.ts
+M	apps/mobile/features/console/files/shares.ts
+M	apps/mobile/features/console/files/spelling/engine.ts
+M	apps/mobile/features/console/files/spelling/store.ts
+M	apps/mobile/features/console/files/status.ts
+M	apps/mobile/features/console/files/useNoteUx.ts
+M	apps/mobile/features/console/files/webview/bundle.generated.ts
+M	apps/mobile/features/console/files/workspaceViews.ts
+M	apps/mobile/features/console/files/workspaceViewsNow.ts
+M	apps/mobile/features/console/home/PhoneFolderHead.tsx
+M	apps/mobile/features/console/home/PhoneInbox.tsx
+M	apps/mobile/features/console/home/inboxModel.ts
+M	apps/mobile/features/console/home/phoneBack.ts
+A	apps/mobile/features/console/layout/ConsolePaletteEntry.tsx
+M	apps/mobile/features/console/layout/chrome.tsx
+M	apps/mobile/features/console/layout/palette.tsx
+M	apps/mobile/features/console/layout/slots.tsx
+M	apps/mobile/features/console/liveConsole/accountActions.ts
+M	apps/mobile/features/console/liveConsole/useOfflineUpkeep.ts
+M	apps/mobile/features/console/mailPage/mailAddress.ts
+M	apps/mobile/features/console/mailPage/openWhenHere.ts
+M	apps/mobile/features/console/mailPage/useMailAt.ts
+M	apps/mobile/features/console/map/live/webview/bundle.generated.ts
+M	apps/mobile/features/console/nav.ts
+M	apps/mobile/features/console/office/officeModel.ts
+M	apps/mobile/features/console/office/orgLiveClient.ts
+A	apps/mobile/features/console/orgApp/AreaPill.tsx
+A	apps/mobile/features/console/orgApp/HolderFace.tsx
+A	apps/mobile/features/console/orgApp/OrgApp.tsx
+A	apps/mobile/features/console/orgApp/OrgAppSlot.tsx
+A	apps/mobile/features/console/orgApp/OrgBar.tsx
+A	apps/mobile/features/console/orgApp/OrgSide.tsx
+A	apps/mobile/features/console/orgApp/StandingMark.tsx
+A	apps/mobile/features/console/orgApp/Waiting.tsx
+A	apps/mobile/features/console/orgApp/chart/ChartCanvas.tsx
+A	apps/mobile/features/console/orgApp/chart/ChartCanvas.web.tsx
+A	apps/mobile/features/console/orgApp/chart/ChartCards.tsx
+A	apps/mobile/features/console/orgApp/chart/ChartKey.tsx
+A	apps/mobile/features/console/orgApp/chart/ChartLines.tsx
+A	apps/mobile/features/console/orgApp/chart/ChartPeek.web.tsx
+A	apps/mobile/features/console/orgApp/chart/ChartTools.tsx
+A	apps/mobile/features/console/orgApp/chart/SeatNameField.tsx
+A	apps/mobile/features/console/orgApp/chart/Tape.tsx
+A	apps/mobile/features/console/orgApp/chart/cardParts.tsx
+A	apps/mobile/features/console/orgApp/chart/cardRows.ts
+A	apps/mobile/features/console/orgApp/chart/drops.ts
+A	apps/mobile/features/console/orgApp/chart/forest.ts
+A	apps/mobile/features/console/orgApp/chart/plan.ts
+A	apps/mobile/features/console/orgApp/chart/projectParts.tsx
+A	apps/mobile/features/console/orgApp/chart/ringGeometry.ts
+A	apps/mobile/features/console/orgApp/chart/sizes.ts
+A	apps/mobile/features/console/orgApp/chart/still.tsx
+A	apps/mobile/features/console/orgApp/chart/textWidth.ts
+A	apps/mobile/features/console/orgApp/chart/textWidth.web.ts
+A	apps/mobile/features/console/orgApp/chart/usePaper.ts
+A	apps/mobile/features/console/orgApp/chart/usePaper.web.ts
+A	apps/mobile/features/console/orgApp/chart/usePlan.ts
+A	apps/mobile/features/console/orgApp/chart/usePointer.web.ts
+A	apps/mobile/features/console/orgApp/chart/view.ts
+A	apps/mobile/features/console/orgApp/draft.ts
+A	apps/mobile/features/console/orgApp/edits.ts
+A	apps/mobile/features/console/orgApp/model.ts
+A	apps/mobile/features/console/orgApp/office/DayHours.tsx
+A	apps/mobile/features/console/orgApp/office/OfficeDesk.tsx
+A	apps/mobile/features/console/orgApp/office/OfficeFloor.tsx
+A	apps/mobile/features/console/orgApp/office/OfficeMail.tsx
+A	apps/mobile/features/console/orgApp/office/OfficeReplay.tsx
+A	apps/mobile/features/console/orgApp/office/OrgOffice.tsx
+A	apps/mobile/features/console/orgApp/office/floorDrawing.ts
+A	apps/mobile/features/console/orgApp/office/floorPlan.ts
+A	apps/mobile/features/console/orgApp/office/officeTime.ts
+A	apps/mobile/features/console/orgApp/office/rooms.ts
+A	apps/mobile/features/console/orgApp/orgAddress.ts
+A	apps/mobile/features/console/orgApp/orgProjects.ts
+A	apps/mobile/features/console/orgApp/orgUi.ts
+A	apps/mobile/features/console/orgApp/panel/AddDialog.tsx
+A	apps/mobile/features/console/orgApp/panel/AreaPanel.tsx
+A	apps/mobile/features/console/orgApp/panel/AskForPlan.tsx
+A	apps/mobile/features/console/orgApp/panel/DeleteAreaDialog.tsx
+A	apps/mobile/features/console/orgApp/panel/HistoryChart.tsx
+A	apps/mobile/features/console/orgApp/panel/HolderProjects.tsx
+A	apps/mobile/features/console/orgApp/panel/MetricNow.tsx
+A	apps/mobile/features/console/orgApp/panel/NameDialog.tsx
+A	apps/mobile/features/console/orgApp/panel/OrgOverlays.tsx
+A	apps/mobile/features/console/orgApp/panel/OrgPanel.tsx
+A	apps/mobile/features/console/orgApp/panel/PickBox.tsx
+A	apps/mobile/features/console/orgApp/panel/SeatPanel.tsx
+A	apps/mobile/features/console/orgApp/panel/SetupPanel.tsx
+A	apps/mobile/features/console/orgApp/panel/WaitingOn.tsx
+A	apps/mobile/features/console/orgApp/panel/historyScale.ts
+A	apps/mobile/features/console/orgApp/panel/menuActs.ts
+A	apps/mobile/features/console/orgApp/panel/panelParts.tsx
+A	apps/mobile/features/console/orgApp/panel/panelWords.ts
+A	apps/mobile/features/console/orgApp/panel/pickers.tsx
+A	apps/mobile/features/console/orgApp/panel/useDialogEscape.ts
+A	apps/mobile/features/console/orgApp/phone/OrgPhone.tsx
+A	apps/mobile/features/console/orgApp/phone/PhoneBack.tsx
+A	apps/mobile/features/console/orgApp/phone/usePhoneFoot.ts
+A	apps/mobile/features/console/orgApp/publishPlan.ts
+A	apps/mobile/features/console/orgApp/readingWords.ts
+A	apps/mobile/features/console/orgApp/side/ShowOnChart.tsx
+A	apps/mobile/features/console/orgApp/side/SideRow.tsx
+A	apps/mobile/features/console/orgApp/side/SideSections.tsx
+A	apps/mobile/features/console/orgApp/side/sideLists.ts
+A	apps/mobile/features/console/orgApp/useKeepDraft.ts
+A	apps/mobile/features/console/orgApp/useKeepDraft.web.ts
+A	apps/mobile/features/console/orgApp/useOrgAt.ts
+A	apps/mobile/features/console/orgApp/useOrgData.ts
+A	apps/mobile/features/console/orgApp/useOrgProjects.ts
+A	apps/mobile/features/console/orgApp/usePublish.ts
+M	apps/mobile/features/console/orgPage/OrgPersonPanel.tsx
+M	apps/mobile/features/console/orgPage/OrgRouteContext.tsx
+M	apps/mobile/features/console/orgPage/OrgSidePanel.tsx
+M	apps/mobile/features/console/orgPage/OrgSlot.tsx
+M	apps/mobile/features/console/orgPage/OrgViews.tsx
+M	apps/mobile/features/console/orgPage/useAreaNotes.ts
+M	apps/mobile/features/console/orgPage/useOrgAreas.ts
+A	apps/mobile/features/console/orgPage/usePanelOpener.ts
+M	apps/mobile/features/console/panes/BrowsePane.tsx
+M	apps/mobile/features/console/panes/browsePane/BrowseDocument.tsx
+M	apps/mobile/features/console/panes/browsePane/BrowseNotices.tsx
+M	apps/mobile/features/console/panes/browsePane/DocumentSurface.tsx
+M	apps/mobile/features/console/panes/browsePane/NoteBar.tsx
+M	apps/mobile/features/console/panes/browsePane/NoteLoading.tsx
+M	apps/mobile/features/console/panes/browsePane/SharedWelcomeCard.tsx
+M	apps/mobile/features/console/panes/browsePane/styles.ts
+M	apps/mobile/features/console/phoneShell/PageFades.tsx
+M	apps/mobile/features/console/phoneShell/PhoneNotes.tsx
+M	apps/mobile/features/console/phoneShell/PhoneNotesKeys.tsx
+M	apps/mobile/features/console/phoneShell/PhoneShell.tsx
+M	apps/mobile/features/console/phoneShell/PhoneShellContext.ts
+M	apps/mobile/features/console/phoneShell/PhoneTabBar.tsx
+D	apps/mobile/features/console/phoneShell/PhoneTex.tsx
+D	apps/mobile/features/console/phoneShell/PhoneTexEntry.tsx
+A	apps/mobile/features/console/phoneShell/PhoneWorkTop.tsx
+M	apps/mobile/features/console/phoneShell/PhoneYou.tsx
+M	apps/mobile/features/console/phoneShell/PushedPage.web.tsx
+M	apps/mobile/features/console/phoneShell/makeMenu.tsx
+A	apps/mobile/features/console/phoneShell/newThings.tsx
+M	apps/mobile/features/console/phoneShell/phoneTop.tsx
+M	apps/mobile/features/console/phoneShell/useMakes.ts
+M	apps/mobile/features/console/phoneShell/usePhoneShellState.ts
+A	apps/mobile/features/console/phoneShell/usePhoneWork.ts
+M	apps/mobile/features/console/presence/sharedDoc.ts
+M	apps/mobile/features/console/presence/useNoteRoom.ts
+M	apps/mobile/features/console/settings/AccountSections.tsx
+M	apps/mobile/features/console/settings/DeleteAccountCard.tsx
+M	apps/mobile/features/console/settings/organization/PositionNoteForm.tsx
+M	apps/mobile/features/console/settings/organization/useSeatSettings.ts
+M	apps/mobile/features/console/settings/panels/TexSettings.tsx
+M	apps/mobile/features/console/shared/SharedNoteView.tsx
+M	apps/mobile/features/console/types.ts
+M	apps/mobile/features/console/useSignOutFlow.tsx
+M	apps/mobile/features/design/components/Button.tsx
+M	apps/mobile/features/design/components/Dialog.tsx
+M	apps/mobile/features/design/components/Loading.tsx
+M	apps/mobile/features/design/components/MenuRow.tsx
+M	apps/mobile/features/design/components/UndoLine.tsx
+M	apps/mobile/features/design/components/__tests__/loading.test.ts
+M	apps/mobile/features/design/components/menuGeometry.ts
+M	apps/mobile/features/design/keymap.ts
+M	apps/mobile/features/design/tokens/landingColors.ts
+M	apps/mobile/features/design/tokens/radii.ts
+M	apps/mobile/features/design/tokens/typography.ts
+D	apps/mobile/features/design/typingDim.ts
+D	apps/mobile/features/design/typingDim.web.ts
+D	apps/mobile/features/design/typingDimMark.ts
+A	apps/mobile/features/design/useKeepsFocus.ts
+M	apps/mobile/features/e2e/BotsPageFixture.tsx
+M	apps/mobile/features/e2e/ComputersPanelFixture.tsx
+M	apps/mobile/features/e2e/FixtureScreen.tsx
+A	apps/mobile/features/e2e/OrgAppFixture.tsx
+M	apps/mobile/features/e2e/OrgPageFixture.tsx
+M	apps/mobile/features/e2e/PhoneShellFixture.tsx
+M	apps/mobile/features/e2e/SeatSettingsFixture.tsx
+M	apps/mobile/features/e2e/SharedLinkFixture.tsx
+A	apps/mobile/features/e2e/orgAppCompany.ts
+M	apps/mobile/features/e2e/phoneShellNotes.ts
+M	apps/mobile/features/e2e/projects/ProjectsFixture.tsx
+A	apps/mobile/features/e2e/projects/leadsSeed.ts
+M	apps/mobile/features/e2e/projects/projectsStore.ts
+M	apps/mobile/features/feedback/FeedbackDialog.tsx
+M	apps/mobile/features/feedback/model.ts
+M	apps/mobile/features/feedback/queue.ts
+A	apps/mobile/features/feedback/queueSession.ts
+M	apps/mobile/features/home/RootScreen.tsx
+M	apps/mobile/features/home/builtInPages.ts
+M	apps/mobile/features/home/homeSite.ts
+M	apps/mobile/features/home/meeting/homeMeetings.ts
+M	apps/mobile/features/home/useVisitorConsoleData.ts
+M	apps/mobile/features/landing/InlineSignUp.web.tsx
+M	apps/mobile/features/landing/LandingPage.web.tsx
+D	apps/mobile/features/landing/NotesPage.web.tsx
+A	apps/mobile/features/landing/StoryPage.web.tsx
+D	apps/mobile/features/landing/notesCss.ts
+D	apps/mobile/features/landing/notesParts.web.tsx
+M	apps/mobile/features/landing/signUpCss.ts
+D	apps/mobile/features/landing/sketchFaces.web.tsx
+A	apps/mobile/features/landing/storyCss.ts
+A	apps/mobile/features/landing/storyLayout.ts
+A	apps/mobile/features/landing/storyShaders.ts
+A	apps/mobile/features/landing/storySquares.ts
+A	apps/mobile/features/landing/storyStage.ts
+M	apps/mobile/features/landing/variants.web.tsx
+M	apps/mobile/features/legal/content.ts
+A	apps/mobile/features/meetings/unsaved.ts
+D	apps/mobile/features/notifications/NotificationPermission.tsx
+M	apps/mobile/features/notifications/NotificationSettings.tsx
+M	apps/mobile/features/notifications/alerts/AlertScreen.tsx
+M	apps/mobile/features/notifications/alerts/AlertsHost.tsx
+D	apps/mobile/features/notifications/alerts/flag.ts
+D	apps/mobile/features/notifications/device.ts
+D	apps/mobile/features/notifications/register.ts
+M	apps/mobile/features/observability/Observability.tsx
+M	apps/mobile/features/observability/privacy.ts
+A	apps/mobile/features/observability/timing/busy.ts
+M	apps/mobile/features/observability/timing/queue.ts
+M	apps/mobile/features/observability/timing/screens.ts
+A	apps/mobile/features/observability/timing/sendClock.ts
+M	apps/mobile/features/offline/feedPasses.ts
+M	apps/mobile/features/offline/filed.ts
+M	apps/mobile/features/offline/forget.ts
+M	apps/mobile/features/offline/gatewayFolderNotes.ts
+M	apps/mobile/features/offline/gatewayTree.ts
+M	apps/mobile/features/offline/lastAccount.ts
+M	apps/mobile/features/offline/mailOutbox.ts
+M	apps/mobile/features/offline/memory.ts
+M	apps/mobile/features/offline/mirror.ts
+M	apps/mobile/features/offline/mirrorFolder.ts
+M	apps/mobile/features/offline/mirrorIndex.ts
+M	apps/mobile/features/offline/mirrorListing.ts
+M	apps/mobile/features/offline/mirrorSync.ts
+A	apps/mobile/features/offline/mirrorSyncTypes.ts
+M	apps/mobile/features/offline/offlineNotes/api.ts
+M	apps/mobile/features/offline/offlineNotes/contract.ts
+M	apps/mobile/features/offline/serverLists.ts
+M	apps/mobile/features/offline/serverTree.ts
+A	apps/mobile/features/offline/signOut.ts
+A	apps/mobile/features/offline/signOutCopy.ts
+M	apps/mobile/features/offline/store.ts
+M	apps/mobile/features/offline/useFolderLists.ts
+M	apps/mobile/features/offline/useMirrorSync.ts
+M	apps/mobile/features/onboarding/agents.ts
+M	apps/mobile/features/renderPage/renderPass.ts
+M	apps/mobile/features/share/SharedConsole.tsx
+M	apps/mobile/features/tex/chat/TexChatComposer.tsx
+M	apps/mobile/features/tex/chat/TexChatTab.tsx
+M	apps/mobile/features/tex/chat/chatPage.ts
+A	apps/mobile/features/tex/chat/texHome.tsx
+D	apps/mobile/features/tex/page/TexGroupMachines.tsx
+M	apps/mobile/features/tex/page/TexMachinePage.tsx
+M	apps/mobile/features/tex/page/TexPageScreen.tsx
+M	apps/mobile/features/tex/page/TexSettingsPages.tsx
+M	apps/mobile/features/tex/page/texMachineFixture.ts
+M	apps/mobile/features/tex/page/texMachineFormat.ts
+M	apps/mobile/features/tex/page/texMachineGateway.ts
+M	apps/mobile/features/tex/page/texMachineRead.ts
+M	apps/mobile/features/tex/page/texMachineSource.ts
+M	apps/mobile/features/tex/page/texMachineTypes.ts
+M	apps/mobile/features/tex/page/texPageRead.ts
+M	apps/mobile/features/vault/VaultAddForm.tsx
+M	apps/mobile/features/vault/VaultKeyEditor.tsx
+M	apps/mobile/features/vault/apiHostSuggest.ts
+A	apps/mobile/features/vault/useApiDirectory.ts
+M	apps/mobile/jest.config.js
+A	apps/mobile/jest.image.js
+M	apps/mobile/public/index.html
+M	apps/mobile/public/legal/privacy/index.html
+M	apps/mobile/public/note-reader-page.js
+A	apps/mobile/public/static/home/comment.webp
+A	apps/mobile/public/static/home/dialog.webp
+A	apps/mobile/public/static/home/find-m.webp
+A	apps/mobile/public/static/home/find.webp
+A	apps/mobile/public/static/home/meet-m.webp
+A	apps/mobile/public/static/home/meet.webp
+A	apps/mobile/public/static/home/note-m.webp
+A	apps/mobile/public/static/home/note.webp
+A	apps/mobile/public/static/home/rec.webp
+A	apps/mobile/public/static/home/sheet-m.webp
+A	apps/mobile/public/static/home/sheet.webp
+A	apps/mobile/public/static/home/win-m.webp
+A	apps/mobile/public/static/home/win.webp
+M	architecture.config.json
+M	docs/bot-github-app.md
+M	docs/connectors/chatgpt-capabilities.json
+M	docs/decisions/README.md
+M	docs/decisions/app-and-console/agent-mail-speed.md
+M	docs/decisions/app-and-console/area-routines.md
+M	docs/decisions/app-and-console/bot-backup-accounts.md
+M	docs/decisions/app-and-console/bot-box-helpers.md
+M	docs/decisions/app-and-console/bot-coordinators.md
+M	docs/decisions/app-and-console/bot-door.md
+M	docs/decisions/app-and-console/bot-run-grants.md
+M	docs/decisions/app-and-console/bot-run-order.md
+M	docs/decisions/app-and-console/bot-runner.md
+M	docs/decisions/app-and-console/bot-signs.md
+A	docs/decisions/app-and-console/bots-are-open.md
+M	docs/decisions/app-and-console/computer-logins.md
+M	docs/decisions/app-and-console/computer-runs.md
+M	docs/decisions/app-and-console/computers.md
+M	docs/decisions/app-and-console/feature-flags.md
+M	docs/decisions/app-and-console/helper-models.md
+M	docs/decisions/app-and-console/idle-bots.md
+M	docs/decisions/app-and-console/links-and-routing.md
+M	docs/decisions/app-and-console/node-runs.md
+M	docs/decisions/app-and-console/offline-conflicts-and-startup.md
+M	docs/decisions/app-and-console/offline-lists-held.md
+M	docs/decisions/app-and-console/one-kind-of-bot.md
+A	docs/decisions/app-and-console/one-projects-table.md
+A	docs/decisions/app-and-console/organization-app.md
+M	docs/decisions/app-and-console/phone-shell.md
+A	docs/decisions/app-and-console/project-handoff.md
+M	docs/decisions/app-and-console/project-ids.md
+M	docs/decisions/app-and-console/projects-list.md
+M	docs/decisions/app-and-console/quiet-note-page.md
+M	docs/decisions/app-and-console/rail-pages-and-panels.md
+M	docs/decisions/app-and-console/runners.md
+M	docs/decisions/app-and-console/server-boxes.md
+M	docs/decisions/app-and-console/spelling.md
+M	docs/decisions/app-and-console/staff-console-and-panels.md
+M	docs/decisions/app-and-console/test-users.md
+A	docs/decisions/app-and-console/workspace-environments.md
+M	docs/decisions/collaboration.md
+M	docs/decisions/communications/phone-alerts.md
+M	docs/decisions/data-and-metrics.md
+M	docs/decisions/data-and-metrics/usage-source.md
+M	docs/decisions/gateway-protocol/check-in-one-trip.md
+M	docs/decisions/gateway-protocol/check-in-reads-once.md
+M	docs/decisions/gateway-protocol/handover-told-after.md
+M	docs/decisions/gateway-protocol/six-tools.md
+M	docs/decisions/identity-and-access.md
+M	docs/decisions/identity-and-access/org-chart-is-the-notes.md
+M	docs/decisions/identity-and-access/org-in-orient.md
+M	docs/decisions/identity-and-access/tex-as-assistant.md
+M	docs/decisions/meetings/capture-plumbing.md
+A	docs/decisions/note-mail-four-messages.md
+M	docs/decisions/note-mail-rows.md
+M	docs/decisions/note-mail-signs.md
+M	docs/decisions/note-mail.md
+M	docs/decisions/observability/app-timings.md
+M	docs/decisions/observability/call-counts.md
+A	docs/decisions/observability/note-reads.md
+M	docs/decisions/observability/row-read-scans.md
+M	docs/decisions/privacy-and-sharing.md
+M	docs/decisions/privacy-and-sharing/agent-egress.md
+A	docs/decisions/privacy-and-sharing/bots-own-folder.md
+M	docs/decisions/privacy-and-sharing/share-dialog-lists.md
+M	docs/decisions/repository-and-review.md
+M	docs/decisions/search/object-word-index.md
+M	docs/decisions/storage-and-credentials/file-list-in-memory.md
+A	docs/decisions/storage-and-credentials/moved-note-links.md
+M	docs/decisions/storage-and-credentials/one-level-listings.md
+M	docs/decisions/storage-and-credentials/paths-on-read.md
+M	docs/decisions/storage-and-credentials/privacy-from-the-object.md
+M	docs/decisions/storage-and-credentials/tree-changes.md
+M	docs/decisions/testing/ci-pipelines.md
+A	docs/decisions/testing/red-main-mail.md
+M	docs/decisions/texting-assistant/chat-homes.md
+M	docs/decisions/texting-assistant/tex-durable-objects.md
+M	docs/decisions/texting-assistant/tex-service.md
+M	docs/decisions/texting-assistant/vault.md
+M	docs/decisions/websites/landing-pages.md
+M	docs/design/ui-guide/12-writing-notes.md
+M	docs/design/ui-guide/2-icons-and-marks.md
+M	docs/design/ui-guide/5-phone-and-desktop.md
+M	docs/design/ui-guide/README.md
+M	docs/meetings/architecture.md
+M	infra/bot-runner/Dockerfile
+M	infra/bot-runner/sim/README.md
+A	infra/bot-runner/sim/backlog.mjs
+M	infra/bot-runner/sim/bots.mjs
+M	infra/bot-runner/sim/box.mjs
+M	infra/bot-runner/sim/context.mjs
+M	infra/bot-runner/sim/days.mjs
+M	infra/bot-runner/sim/exampleOrchestrator.mjs
+A	infra/bot-runner/sim/handoffRun.mjs
+A	infra/bot-runner/sim/handoffs.mjs
+M	infra/bot-runner/sim/hooks.mjs
+M	infra/bot-runner/sim/run.mjs
+M	infra/bot-runner/sim/score.mjs
+A	infra/bot-runner/sim/stubs/fs.mjs
+M	infra/bot-runner/sim/world.mjs
+M	infra/bot-runner/src/agy-inbox.mjs
+A	infra/bot-runner/src/blockers.mjs
+M	infra/bot-runner/src/budget.mjs
+A	infra/bot-runner/src/codexLine.js
+M	infra/bot-runner/src/codexTransport.js
+M	infra/bot-runner/src/coordinator.mjs
+M	infra/bot-runner/src/coordinatorLedger.mjs
+M	infra/bot-runner/src/coordinatorModels.mjs
+M	infra/bot-runner/src/coordinatorPrompt.js
+M	infra/bot-runner/src/coordinatorTools.mjs
+M	infra/bot-runner/src/coordinatorWake.mjs
+M	infra/bot-runner/src/helperPool.mjs
+M	infra/bot-runner/src/index.js
+A	infra/bot-runner/src/keepBusy.mjs
+A	infra/bot-runner/src/midTurnPeople.mjs
+M	infra/bot-runner/src/prompts.js
+M	infra/bot-runner/src/refresh.js
+M	infra/bot-runner/src/runner.js
+M	infra/bot-runner/src/scripts.js
+A	infra/bot-runner/src/threadMore.mjs
+M	infra/bot-runner/src/threadRecords.mjs
+M	infra/bot-runner/src/work.mjs
+M	infra/bot-runner/src/workHints.mjs
+M	infra/bot-runner/src/workSignal.js
+M	infra/bot-runner/test/antigravity.test.mjs
+A	infra/bot-runner/test/blockers.test.mjs
+M	infra/bot-runner/test/codex.test.mjs
+A	infra/bot-runner/test/codexLine.test.mjs
+M	infra/bot-runner/test/codexTransport.test.mjs
+M	infra/bot-runner/test/coordinator.test.mjs
+M	infra/bot-runner/test/coordinatorBox.mjs
+M	infra/bot-runner/test/helperDiagnostics.test.mjs
+M	infra/bot-runner/test/helperIdleTimeout.test.mjs
+M	infra/bot-runner/test/helperPool.test.mjs
+A	infra/bot-runner/test/keepBusy.test.mjs
+A	infra/bot-runner/test/midTurnPeople.test.mjs
+M	infra/bot-runner/test/sessionDiagnostics.test.mjs
+M	infra/bot-runner/test/sim.test.mjs
+A	infra/bot-runner/test/simHandoffs.test.mjs
+M	infra/bot-runner/test/simOrchestrator.test.mjs
+M	infra/bot-runner/test/texPool.test.mjs
+A	infra/bot-runner/test/threadMore.test.mjs
+M	infra/bot-runner/test/threads.test.mjs
+M	infra/bot-runner/test/unified.test.mjs
+M	infra/bot-runner/test/workHarness.test.mjs
+M	infra/bot-runner/test/workReconcile.test.mjs
+M	infra/bot-runner/wrangler.jsonc
+M	infra/embed-sandbox/src/kit.generated.js
+A	infra/router/scripts/indexnow.mjs
+M	infra/router/src/agentDocs.test.ts
+M	infra/router/src/agentFront.ts
+M	infra/router/src/agentPrimer.ts
+M	infra/router/src/cleanUrls.test.ts
+M	infra/router/src/cleanUrls.ts
+M	infra/router/src/cspReport.ts
+M	infra/router/src/faq.ts
+M	infra/router/src/guides.test.ts
+M	infra/router/src/homeSite.test.ts
+M	infra/router/src/homeSite.ts
+M	infra/router/src/icons.test.ts
+M	infra/router/src/index.ts
+A	infra/router/src/indexNow.ts
+M	infra/router/src/preview/crawlersAndCards.test.ts
+M	infra/router/src/preview/meta.ts
+A	infra/router/src/publicFirstTouch.test.ts
+A	infra/router/src/publicFirstTouch.ts
+M	infra/router/src/publicPages.test.ts
+M	infra/router/src/publicPages.ts
+M	infra/router/src/route.ts
+M	infra/router/src/worker.test.ts
+A	infra/router/src/writing.ts
+M	infra/site-shots/src/appShot.test.ts
+M	infra/site-shots/src/appShot.ts
+A	infra/site-shots/src/browserGeneration.test.ts
+M	infra/site-shots/src/browserUseLedger.ts
+M	infra/site-shots/src/browserUseObject.ts
+M	infra/site-shots/src/browserUseRoute.ts
+M	infra/site-shots/src/index.ts
+M	infra/site-shots/src/payment.test.ts
+A	infra/workspace-store/heavy-calls/index.js
+A	infra/workspace-store/heavy-calls/wrangler.toml
+M	package.json
+M	packages/collaboration/src/commit.js
+M	packages/collaboration/src/index.js
+M	packages/collaboration/src/replace.js
+M	packages/collaboration/test/replay.mjs
+M	packages/meetings/package.json
+A	packages/meetings/src/filter.js
+M	packages/meetings/src/index.js
+A	packages/meetings/src/tasks.js
+A	packages/meetings/test/filter.test.mjs
+M	packages/meetings/test/test.mjs
+A	packages/native-typescript/package.json
+M	packages/sandbox/src/namespaces.mjs
+M	packages/sandbox/src/namespaces.test.mjs
+M	packages/sandbox/src/pool-config.test.mjs
+M	packages/sandbox/src/pool-objects.test.mjs
+M	packages/sandbox/src/pool/config.mjs
+M	packages/sandbox/src/pool/index.js
+M	packages/sandbox/src/pool/objects.mjs
+M	packages/sandbox/src/smoke.mjs
+M	packages/sandbox/src/smoke.test.mjs
+M	packages/shared/src/appCalls.cjs
+M	packages/shared/src/areaRoutines.cjs
+M	packages/shared/src/areaRoutines.d.cts
+A	packages/shared/src/botDoing.cjs
+A	packages/shared/src/botDoing.d.cts
+M	packages/shared/src/botEnvironment.cjs
+M	packages/shared/src/botEnvironment.d.cts
+M	packages/shared/src/botHooks.d.cts
+M	packages/shared/src/botRunErrors.cjs
+M	packages/shared/src/botRunner.cjs
+M	packages/shared/src/botSign.cjs
+M	packages/shared/src/botSign.d.cts
+M	packages/shared/src/cleanUrls.cjs
+M	packages/shared/src/feedbackReport.ts
+M	packages/shared/src/index.ts
+A	packages/shared/src/linkRewrite.ts
+M	packages/shared/src/links.ts
+M	packages/shared/src/machineProtocol.examples.json
+M	packages/shared/src/machineProtocol.generated.ts
+M	packages/shared/src/machineProtocol.schema.json
+M	packages/shared/src/modelClasses.cjs
+M	packages/shared/src/signupChannel.ts
+M	packages/shared/src/texContract/botDoor.cjs
+M	packages/shared/src/texContract/botDoor.d.cts
+M	packages/shared/src/texContract/botRun.cjs
+M	packages/shared/src/texContract/capabilities.generated.json
+M	packages/shared/src/texContract/computerTool.cjs
+M	packages/shared/src/texContract/computerTool.d.cts
+M	packages/shared/src/texContract/searchFetchActions.cjs
+M	packages/shared/src/texContract/texStoreWire.cjs
+M	packages/shared/src/texContract/toolActions.cjs
+M	packages/shared/src/texContract/toolCatalog.generated.json
+M	packages/shared/src/texContract/v2SearchFetch.cjs
+M	packages/shared/src/texContract/v2Translate.cjs
+M	packages/shared/src/texShared/flags.cjs
+M	packages/shared/src/texShared/flags.d.cts
+M	packages/shared/src/texShared/mail.cjs
+M	packages/shared/src/texShared/mail.d.cts
+M	packages/shared/src/texShared/mailThreads.cjs
+M	packages/shared/src/texShared/mailThreads.d.cts
+A	packages/shared/src/turnModel.cjs
+A	packages/shared/src/turnModel.d.cts
+M	pnpm-lock.yaml
+M	scripts/app-timings.mjs
+M	scripts/app-timings.test.mjs
+D	scripts/check-in-flags-off.mjs
+D	scripts/check-in-flags-off.test.mjs
+A	scripts/check-note-walks.mjs
+M	scripts/check-pr-unchanged.mjs
+M	scripts/check-workflow-yaml.mjs
+M	scripts/convex-tests.mjs
+M	scripts/convex-tests.test.mjs
+M	scripts/deploy-plan.mjs
+M	scripts/deploy-plan.test.mjs
+M	scripts/file-kinds-baseline.json
+M	scripts/hand-set-styles-baseline.json
+A	scripts/link-repair-queue-counts.mjs
+A	scripts/link-repair-queue-counts.test.mjs
+A	scripts/machine-runner-install.test.mjs
+M	scripts/mail-read-timings.mjs
+M	scripts/mail-read-timings.test.mjs
+M	scripts/mcp-row-reads.mjs
+M	scripts/pr-size-paths.json
+M	scripts/pr-size.mjs
+M	scripts/precheck-convex.mjs
+M	scripts/precheck-tests.mjs
+M	scripts/precheck-tests.test.mjs
+M	scripts/precheck.mjs
+M	scripts/preview-objects-workerd.mjs
+M	scripts/preview-people-cleanup.mjs
+M	scripts/preview-room.test.mjs
+M	scripts/production-release.test.mjs
+A	scripts/quick-check.mjs
+A	scripts/red-main-mail.mjs
+A	scripts/red-main-mail.test.mjs
+M	scripts/revert-red-main.mjs
+M	scripts/revert-red-main.test.mjs
+A	scripts/routine-writer-census.mjs
+A	scripts/routine-writer-census.test.mjs
+A	scripts/row-read-alarm.mjs
+A	scripts/row-read-alarm.test.mjs
+A	scripts/test-workers.cjs
+M	scripts/tex-contract/README.md
+M	scripts/workspace-store-worker.mjs
+M	scripts/workspace-store-worker.test.mjs
