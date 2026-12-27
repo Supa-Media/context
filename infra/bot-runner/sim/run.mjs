@@ -72,9 +72,10 @@ function wrong(words) {
   console.error(words);
   process.exit(2);
 }
-if (!(Number(options.load) > 0)) wrong(`--load ${options.load} is not a number above 0`);
+if (!(Number(options.load) > 0 && Number.isFinite(Number(options.load)))) wrong(`--load ${options.load} is not a number above 0`);
 if (options.together !== undefined && !(options.together !== "" && Number(options.together) >= 0 && Number(options.together) <= 1)) wrong(`--together ${options.together} is not a share from 0 to 1`);
 if (!options.real && (options.load !== "1" || options.together !== undefined)) wrong("--load and --together change --real, which was not asked for");
+if (options.scenario && options.tokens) wrong("--tokens changes the estimate of whole days, and a named failure has none");
 if (options.real && (many || Number(options.projects) > 0 || options.backlog || options.scenario)) wrong("--real brings its own work: leave out --projects, --related, --loose, --backlog and --scenario");
 // Only a coordinator's turn chooses what to start.
 if (options.starts !== undefined || many || options.real) cardFields.coordinator ??= "on";

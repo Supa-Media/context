@@ -108,14 +108,15 @@ kept in another repository, so `<file>` is that one; without one, the box coordi
 
 | Real numbers | How near |
 |---|---|
-| Tokens the provider counted for the real bots in half an hour, Dec 27, 2026, 3:51 PM ET on (about 2,300 answers in 259 runs), given how many requests each run made | within 11% for each engine and kind, 3% on the price of all |
-| The five and a half minutes after it, which nothing was fitted to (352 answers) | 5% on the price of all; one engine and kind on its own up to 50% off on so few |
-| Main chat turns and helpers over four hours, Dec 27, 11 AM to 3 PM ET, given the asks that came (`load.mjs`) | within 10% on three seeds, with the real orchestrator |
+| Tokens the provider counted for the real bots in half an hour, Dec 27, 2026, 3:51 PM ET on (about 2,300 answers in 259 runs), given how many requests each run made | within 12% for each engine and kind, 3% on the price of all |
+| The 25 minutes after it, which nothing was fitted to (about 1,840 answers) | 8% too low on the price of all; up to 26% off for one engine and kind |
+| Main chat turns and helpers over four hours, Dec 27, 11 AM to 3 PM ET, given the asks that came (`load.mjs`) | within 12% on three seeds, with the real orchestrator |
 
 - **Fitted, not predicted:** the token numbers, on that half hour; the requests in one main chat turn; and how many asks
   share a project. How many turns the bots take was not fitted: it comes from the code that runs.
 - **Least sure:** a turn given several things at once takes 7% more requests for each after the first. That is how 4,455
-  real turns went, but few were given many. For a change that makes turns fuller, also try `--tokens turn.more=0.8`.
+  real turns went, but few were given many. For a change that makes turns fuller, also try `--tokens turn.more=0.8`, and look at how
+  many tasks finished: work left undone saves tokens too.
 - **Rough:** the box coordinator's wakes, main sessions and quick replies, which the real bots don't use now. The example
   orchestrator takes more turns than the real one.
 - **Differs elsewhere:** runs on Cloudflare's boxes, Dec 25 to 27, wrote about half as much output for a request, so these

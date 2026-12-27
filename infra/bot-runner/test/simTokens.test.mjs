@@ -61,8 +61,10 @@ test("--tokens changes the number it names, and says so when it names none", () 
   assert.equal(settingsWith({ "helper.own": "1" }).codex.helper.own, 1);
   const one = settingsWith({ "codex.turn.requests": "2" });
   assert.deepEqual([one.codex.turn.requests, one["claude-code"].turn.requests], [2, MEASURED["claude-code"].turn.requests]);
-  for (const wrong of [{ "helper.size": "1" }, { helper: "1" }, { "nobody.own": "1" }, { "helper.own": "" }, { "helper.own": "-1" }, { "helper.resumed": "2" }]) assert.throws(() => settingsWith(wrong), /no number the token model/);
+  for (const wrong of [{ "helper.size": "1" }, { helper: "1" }, { "nobody.own": "1" }, { "helper.own": "" }, { "helper.own": "-1" }, { "helper.resumed": "2" }, { "helper.own": "Infinity" }]) assert.throws(() => settingsWith(wrong), /no number the token model/);
   assert.throws(() => settingsWith({ "helper.trim": "50000" }), /helper is trimmed at 50000/);
+  assert.throws(() => settingsWith({ "helper.from": "300000" }), /codex.helper is trimmed at 250000/);
+  assert.deepEqual(Object.keys(MEASURED.codex).sort(), Object.keys(MEASURED["claude-code"]).sort());
 });
 
 test("a report with changed numbers doesn't call them fitted", () => {
@@ -122,7 +124,8 @@ test("a day at the real pace replays exactly, and its helpers' requests are the 
 
 const run = (...args) => promisify(execFile)(process.execPath, ["--no-warnings", fileURLToPath(new URL("../sim/run.mjs", import.meta.url)), ...args], { maxBuffer: 64e6 });
 const ORCHESTRATOR = fileURLToPath(new URL("../sim/exampleOrchestrator.mjs", import.meta.url));
-const box = async (...args) => JSON.parse((await run("--real", "--hours", "1", "--seed", "1", "--alone", "--json", ...args)).stdout).tokens;
+const dayOf = async (...args) => JSON.parse((await run("--real", "--hours", "1", "--seed", "1", "--alone", "--json", ...args)).stdout);
+const box = async (...args) => (await dayOf(...args)).tokens;
 const real = (...args) => box("--orchestrator", ORCHESTRATOR, ...args);
 const kinds = ({ parts }, kind) => Object.entries(parts).filter(([name]) => name.endsWith(` ${kind}`)).reduce((sum, [, use]) => ({ requests: sum.requests + use.requests, conversations: sum.conversations + use.conversations }), { requests: 0, conversations: 0 });
 
@@ -138,8 +141,23 @@ test("each flag changes the day it says it changes", async () => {
   assert.ok(Math.abs(kinds(lean, "helper").requests / helpers.requests - 0.5) < 0.1);
 });
 
+test("a turn given more takes longer, and a helper that goes on with its conversation is counted once", async () => {
+  const [flat, steep, day] = await Promise.all([real("--tokens", "turn.more=0"), real("--tokens", "turn.more=5"), dayOf("--together", "1")]);
+  assert.ok(kinds(steep, "turn").requests > kinds(flat, "turn").requests * 1.1);
+  assert.ok(kinds(day.tokens, "helper").conversations <= day.batches.helpers, `${kinds(day.tokens, "helper").conversations} conversations of ${day.batches.helpers} helpers`);
+});
+
+test("days shared out to other processes are played with the same flags, and the price is one day's", async () => {
+  const flags = ["--real", "--hours", "0.5", "--alone", "--together", "0.1", "--load", "0.7", "--tokens", "helper.requests=2"];
+  const [here, there, words] = await Promise.all([run(...flags, "--json", "--seed", "1,2"), run(...flags, "--json", "--days", "2"), run(...flags, "--seed", "1,2")]);
+  const { tokens } = JSON.parse(here.stdout);
+  assert.deepEqual(JSON.parse(there.stdout).tokens, tokens);
+  // Two days of half an hour are a twenty-fourth of one.
+  assert.ok(words.stdout.includes(`$${(deepseekUsd("DeepSeek Flash", tokens.all) * 24).toFixed(2)} on DeepSeek Flash`));
+});
+
 test("a flag that means nothing stops the run", async () => {
-  for (const [args, words] of [[["--real", "--load", "abc"], /not a number above 0/], [["--real", "--together", "90"], /share from 0 to 1/], [["--load", "0.5"], /not asked for/], [["--real", "--projects", "3"], /brings its own work/], [["--tokens", "turn.skips=30"], /no number the token model/]]) {
+  for (const [args, words] of [[["--real", "--load", "abc"], /not a number above 0/], [["--real", "--together", "90"], /share from 0 to 1/], [["--load", "0.5"], /not asked for/], [["--real", "--projects", "3"], /brings its own work/], [["--tokens", "turn.skips=30"], /no number the token model/], [["--real", "--load", "Infinity"], /not a number above 0/], [["--scenario", "after-main", "--tokens", "turn.own=5"], /a named failure has none/]]) {
     await assert.rejects(run(...args), (error) => error.code === 2 && words.test(error.stderr));
   }
 });

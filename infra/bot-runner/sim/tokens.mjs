@@ -33,6 +33,9 @@ export const MEASURED = Object.freeze({
   codex: {
     helper: { shared: 9_800, own: 4_800, reads: 6_000, grows: 2_100, writes: 170, resumed: 0.53, from: 88_000, trim: 250_000, requests: 1, skips: 0 },
     turn: { shared: 10_200, own: 10_500, reads: 2_600, grows: 1_900, writes: 85, resumed: 0.15, from: 120_000, trim: 250_000, requests: 2.6, more: 0.07, skips: 0 },
+    wake: { shared: 10_200, own: 10_500, reads: 2_600, grows: 1_900, writes: 85, resumed: 0, from: 0, trim: 120_000, requests: 1, more: 0.07, skips: 0 },
+    main: { shared: 10_200, own: 10_500, reads: 2_600, grows: 1_900, writes: 85, resumed: 0, from: 0, trim: 250_000, requests: 1, skips: 0 },
+    reply: { shared: 10_200, own: 10_500, reads: 2_600, grows: 1_900, writes: 85, resumed: 0, from: 0, trim: 250_000, requests: 1, skips: 0 },
   },
 });
 /** The requests after its first in which a conversation reads itself in. */
@@ -64,7 +67,7 @@ export function settingsWith(changes = {}) {
     const [kind, name] = parts;
     const places = engines.map((engine) => settings[engine][kind]).filter((place) => place && Object.hasOwn(place, name));
     const value = Number(text);
-    if (parts.length !== 2 || places.length === 0 || text === "" || !(value >= 0) || (["skips", "resumed"].includes(name) && value > 1)) throw new Error(`--tokens ${path}=${text} is no number the token model has or can take (tokens.mjs MEASURED)`);
+    if (parts.length !== 2 || places.length === 0 || text === "" || !(value >= 0 && Number.isFinite(value)) || (["skips", "resumed"].includes(name) && value > 1)) throw new Error(`--tokens ${path}=${text} is no number the token model has or can take (tokens.mjs MEASURED)`);
     for (const place of places) place[name] = value;
   }
   for (const [engine, kinds] of Object.entries(settings)) for (const [kind, { shared, own, reads, grows, from, resumed, trim }] of Object.entries(kinds)) {
@@ -98,11 +101,11 @@ export class Meter {
     this.settings = settings;
   }
 
-  /** The conversation `key` names, gone on with if it is known, or a new one. `kind` it lacks for an engine is its helper's. */
+  /** The conversation `key` names, gone on with if it is known, or a new one. */
   open({ engine, kind, model, key = null }) {
     const known = key === null ? undefined : this.#kept.get(key);
     if (known) return known;
-    const shape = this.settings[engine][kind] ?? this.settings[engine].helper;
+    const shape = this.settings[engine][kind];
     const talk = { shape, engine, kind, model, asked: 0, held: 0, at: -Infinity, owed: 0 };
     // The shares are spread evenly over the conversations, in the order they start.
     const place = `${engine} ${kind}`;
