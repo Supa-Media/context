@@ -45,17 +45,25 @@ pub fn backoff(attempt: u32) -> Duration {
     Duration::from_millis(ms - ms / 8 + jitter)
 }
 
-/// Whether a failed dial means this machine is gone, not just offline: the gateway answered the upgrade with 401,
-/// the grant is unknown or revoked. Only that counts. A 404 (or a proxy or deploy answering in its place) is not
-/// proof the grant is dead: it is an error like any other, the runner keeps its grant and its sessions, and it dials
-/// again on the usual backoff.
+/// The header the gateway sends with a 404 for a machine it no longer has (`machineSockets.js`, `unknownMachine`).
+/// Headers are read whole, so this does not depend on how the body was split across reads.
+const UNKNOWN_MACHINE_HEADER: (&str, &str) = ("x-context-answer", "unknown-machine");
+
+/// Whether a failed dial means this machine is gone, not just offline: the gateway answered the upgrade with 401
+/// (the grant is unknown or revoked), or with the 404 it sends for a machine it no longer has. Any other 404 is not
+/// proof: a proxy or a deploy can answer it, so the runner keeps its grant and its sessions and dials again on the
+/// usual backoff.
 pub fn gone(err: &anyhow::Error) -> bool {
     use tokio_tungstenite::tungstenite::{http::StatusCode, Error};
-    err.chain().any(|e| {
-        matches!(
-            e.downcast_ref::<Error>(),
-            Some(Error::Http(r)) if r.status() == StatusCode::UNAUTHORIZED
-        )
+    err.chain().any(|e| match e.downcast_ref::<Error>() {
+        Some(Error::Http(r)) => {
+            r.status() == StatusCode::UNAUTHORIZED
+                || (r.status() == StatusCode::NOT_FOUND
+                    && r.headers()
+                        .get(UNKNOWN_MACHINE_HEADER.0)
+                        .is_some_and(|v| v.as_bytes() == UNKNOWN_MACHINE_HEADER.1.as_bytes()))
+        }
+        _ => false,
     })
 }
 
@@ -319,8 +327,8 @@ mod tests {
         assert!(!valid_nonce(&format!("{}:x", "a".repeat(40))));
     }
 
-    /// A one-shot HTTP server that answers every upgrade with `status`.
-    async fn answering(status: &'static str) -> String {
+    /// A one-shot HTTP server that answers every upgrade with `status`, extra header lines and `body`.
+    async fn answering(status: &'static str, headers: &'static str, body: &'static str) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
@@ -329,29 +337,52 @@ mod tests {
                 let mut buf = [0u8; 4096];
                 let _ = s.read(&mut buf).await;
                 let _ = s
-                    .write_all(format!("HTTP/1.1 {status}\r\ncontent-length: 0\r\n\r\n").as_bytes())
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 {status}\r\n{headers}content-length: {}\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
                     .await;
             }
         });
         format!("ws://{addr}{SOCKET_PATH}")
     }
 
-    async fn dial_error(status: &'static str) -> anyhow::Error {
-        let url = answering(status).await;
+    async fn dial_error(
+        status: &'static str,
+        headers: &'static str,
+        body: &'static str,
+    ) -> anyhow::Error {
+        let url = answering(status, headers, body).await;
         let err = tokio_tungstenite::connect_async(url).await.unwrap_err();
         anyhow::Error::from(err)
     }
 
     #[tokio::test]
     async fn a_machine_the_gateway_no_longer_knows_is_gone_not_offline() {
+        const MARK: &str = "x-context-answer: unknown-machine\r\n";
         // 401: the grant is unknown or revoked.
-        assert!(gone(&dial_error("401 Unauthorized").await));
-        // 404 is not proof the grant is dead (a proxy or a deploy can answer it): the grant and sessions stay.
-        assert!(!gone(&dial_error("404 Not Found").await));
-        // Anything else is a bad moment, and the runner dials again.
-        assert!(!gone(&dial_error("503 Service Unavailable").await));
+        assert!(gone(&dial_error("401 Unauthorized", "", "").await));
+        // 404 with the gateway's own answer for a machine it removed: the grant goes.
+        assert!(gone(
+            &dial_error("404 Not Found", MARK, "unknown machine").await
+        ));
+        // A 404 from a proxy or a deploy is not proof, even when its body reads the same.
+        assert!(!gone(&dial_error("404 Not Found", "", "").await));
         assert!(!gone(
-            &dial_error("407 Proxy Authentication Required").await
+            &dial_error("404 Not Found", "", "unknown machine").await
+        ));
+        assert!(!gone(
+            &dial_error("404 Not Found", "", "<html>no such page</html>").await
+        ));
+        // Anything else is a bad moment, and the runner dials again.
+        assert!(!gone(
+            &dial_error("503 Service Unavailable", MARK, "").await
+        ));
+        assert!(!gone(
+            &dial_error("407 Proxy Authentication Required", "", "").await
         ));
         assert!(!gone(&anyhow::anyhow!("connect timed out")));
     }

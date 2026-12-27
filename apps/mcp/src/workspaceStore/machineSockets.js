@@ -29,6 +29,11 @@ import { checkKey, delivered, failures, progress, runnerAnswers, skipped } from 
 
 const { PROTOCOL_VERSION, parseRunnerFrame, helloSigningText } = protocol;
 
+/** The answer for a machine the gateway no longer has. The header marks it, so a runner never reads it from the body. */
+export function unknownMachine() {
+  return new Response("unknown machine", { status: 404, headers: { "x-context-answer": "unknown-machine" } });
+}
+
 /** The header the machine arrives in; the gateway's route sets it on a request with no other header. */
 export const MACHINE_HEADER = "x-machine";
 const TAG = "machine";
@@ -325,9 +330,9 @@ export function machineSockets(state, sql, machines, deps = {}) {
     accept(request) {
       const named = machineHeaderOf(request.headers.get(MACHINE_HEADER));
       if (named === null) return new Response("bad machine", { status: 400 });
-      if (machines.get(named.machineId) === null) return new Response("unknown machine", { status: 404 });
+      if (machines.get(named.machineId) === null) return unknownMachine();
       // A mail-only device past its time is dropped here, before it is let back in.
-      if (machines.leaving(() => false).includes(named.machineId) && this.prune()) return new Response("unknown machine", { status: 404 });
+      if (machines.leaving(() => false).includes(named.machineId) && this.prune()) return unknownMachine();
       const [client, server] = pair();
       state.acceptWebSocket(server, [TAG]);
       // Rows of sockets no longer held (a hibernated object woke without them) are dropped as new ones come.
