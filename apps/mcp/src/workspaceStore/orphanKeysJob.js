@@ -1,6 +1,7 @@
 /**
- * The background job that removes id keys no row names (SUPA-484, `store/orphanKeys.js`), run from the workspace
- * object's one alarm like its other jobs (`workspaceStore.js` `runIfDue`, `dueTimes.js`).
+ * The background job that reports id keys no row names (SUPA-484, `store/orphanKeys.js`), run from the workspace
+ * object's one alarm like its other jobs (`workspaceStore.js` `runIfDue`, `dueTimes.js`). It deletes nothing: such
+ * bytes may be the only copy of someone's words.
  *
  * It runs only where the object holds the tree (`home` is OBJECT, the same condition a keyed create needs): then the
  * object's own rows are the answer to "is this id held". Elsewhere the control plane holds the rows and this job
@@ -9,7 +10,7 @@
  */
 
 import { HOMES } from "./api.js";
-import { sweepOrphanKeys } from "../store/orphanKeys.js";
+import { reportOrphanKeys } from "../store/orphanKeys.js";
 
 /** How often a pass starts again once it has finished. */
 export const ORPHAN_SWEEP_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -46,10 +47,13 @@ export function orphanKeysJob({ sql, objects, home, now = Date.now, log = (event
       if (!homeHere()) return null;
       return (sweptAt ?? madeAt) + ORPHAN_SWEEP_EVERY_MS;
     },
-    /** One run: at most `maxKeys` keys, from the cursor the last run left. */
+    /**
+     * One run: at most `maxKeys` keys, from the cursor the last run left. Report only: nothing is deleted or moved.
+     * The log carries counts, never a key or a note id.
+     */
     async run() {
-      if (!homeHere()) return { deleted: 0, kept: 0, next: null };
-      const result = await sweepOrphanKeys(objects, {
+      if (!homeHere()) return { orphans: [], listed: 0, next: null };
+      const result = await reportOrphanKeys(objects, {
         holds,
         now: now(),
         maxKeys,
@@ -58,7 +62,7 @@ export function orphanKeysJob({ sql, objects, home, now = Date.now, log = (event
       });
       resumeAfter = result.next ?? undefined;
       sweptAt = now();
-      if (result.deleted > 0 || result.kept > 0) log("orphan_keys_swept", { deleted: result.deleted, kept: result.kept, more: result.next !== null });
+      if (result.orphans.length > 0) log("orphan_keys_reported", { orphans: result.orphans.length, listed: result.listed, more: result.next !== null });
       return result;
     },
   };
