@@ -35,7 +35,7 @@ import { toolWriteNote } from "./notes/write.js";
 
 const { runSettings, fallbacksOf, sharesAccounts } = botRunner;
 const FINANCE_ABOUT = "organization/areas/finance/about.md";
-const OFF = `Usage pools is off. Staff turn on the ${USAGE_FLAG} flag in the console's Features tab.`;
+const OFF = "Usage pools is off. Staff turn on the finance.usage-pools flag in the console's Features tab.";
 const NOT_FINANCE = "Not changed: usage pools are Finance's. Only a workspace owner, or the bot that holds the finance area, may change them; ask it.";
 const NOT_SAVED = "Nothing new is in force; what this change stops may already be stopped. A bot whose assignment was changing runs as its card says until it is applied again.";
 const HAND_EDITED = "The sheet's pools or ratings were edited by hand. Those edits are not used, and the next change writes over them: make them with op set, read or rate.";
