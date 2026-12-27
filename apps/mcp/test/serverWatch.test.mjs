@@ -32,7 +32,6 @@ async function watched({ dedicated = true } = {}) {
   let broken = false;
   const watch = serverWatch(w.sql, {
     servers: () => w.machines.list().filter(keptForAll),
-    online: (id) => w.sockets.online(id),
     happened: (event) => {
       if (broken) throw new Error("no routines");
       told.push(event);
@@ -80,6 +79,18 @@ test("a server that says it is not ready, or whose socket closed, is down", asyn
   await s.look(s.server, null);
   await s.look(s.server, null);
   assert.deepEqual(s.told, ["server-down", "server-back", "server-down"]);
+});
+
+test("a release that cuts its connection for some seconds takes nothing off the day", async () => {
+  const s = await watched();
+  s.watch.run();
+  s.clock.at += LOOK_MS;
+  await s.w.frame(s.server, READY);
+  s.server.readyState = 3;
+  await s.w.sockets.closed(s.server);
+  s.watch.run();
+  assert.equal(s.w.sockets.online("mch_1"), false);
+  assert.deepEqual(s.watch.days(), [{ day: "2026-12-27", minutes: 10, up: 10 }]);
 });
 
 test("word that could not be sent is tried again at the next look", async () => {
