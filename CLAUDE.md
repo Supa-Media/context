@@ -437,8 +437,8 @@ checked is not a guard.**
      credentials. Auto-merge is approved for agent pull requests. Never merge
      with `GITHUB_TOKEN`; that merge does not start the deploy. Skip a pull
      request Seyi said to hold, and skip jewunetie's.
-     No path waits for a sign-off: every pull request merges on the
-     required checks (Dev, 2026-11-30;
+     No path waits for a person's sign-off: every pull request merges on the
+     required checks, which read the review lines (Dev, 2026-11-30;
      [repository-and-review](./docs/decisions/repository-and-review.md#auto-merge-waits-for-no-sign-off)).
   3. After opening, do not merge or rebase main into the branch unless GitHub
      reports a merge conflict (`mergeable_state` `dirty`). Main does not

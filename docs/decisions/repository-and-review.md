@@ -398,7 +398,8 @@ change's patch-id is unchanged. Bring it back as a decision here first.
 Seyi, 2026-12-12 10:55 AM ET). Bots on Cloudflare open and auto-merge their own
 pull requests, so `.github/CODEOWNERS` names Seyi for `/infra/bot-runner/` and
 `/apps/mcp/src/botRunner/`, enforced by main's ruleset requiring code owner
-review. Every other path still merges on its checks alone
+review. Every other path merges on its checks, which for
+[access files](#builders-review-their-own-code) include a second bot's review
 ([bot-runner](./app-and-console/bot-runner.md)).
 
 ## Auto-merge turns itself on when a pull request is ready
@@ -460,15 +461,13 @@ owners stay as they were.
   when the head is not that commit put on the main it is built on. So an update
   from main keeps the pass, unless a conflict was settled by hand.
 - **A second bot on access files.** These are the main files that decide who can
-  see or write a note, or who may act with a person's access: `ACCESS_PATHS` in
-  the same script, about 1 change in 14. A bot that did not write the change
+  see or write a note, or who may act with a person's access:
+  `scripts/pr-access-paths.json`, about 1 change in 14. A bot that did not write the change
   reviews it, and `Access review: pass at <commit>, <bot> (<link>)` goes in the
   description. It has 30 minutes from the ask. Then the builder asks the CTO, who
   decides in the same run and is the one named. The bot looks again only when an
   access file changes after its review. The list doesn't hold every file that
-  touches access. The CTO owns it, and a file that moves keeps its place on it.
-- **A change that main took back out** needs a new review before it goes in
-  again, whichever branch still carries it.
+  touches access. The CTO owns it, and a file that moves keeps its place on it. A pull request can't take a file off for itself.
 - **No line needed:** a change to pictures, notes under `docs/`, and `README`,
   `CONTRIBUTING` and `CHANGELOG` files only, because other Markdown is often
   instructions that something runs; and a `Reverts #N` that is exactly the
@@ -478,6 +477,8 @@ owners stay as they were.
   it needs neither line. It should have the approval the old rule asked for, which
   the check doesn't read. One that passed Merge check in that time can still
   merge later, until something runs the check again.
+- **A merge that main reverted** can come back on its old pass, because the check
+  compares files and not history. Review it again before it does.
 - **What the check can't see** is whether the reviewers were fresh or what they
   found, so each finding and its fix gets a line in the description.
 

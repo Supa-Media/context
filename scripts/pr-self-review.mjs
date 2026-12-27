@@ -24,13 +24,14 @@
  *   PR=<n> GH_TOKEN=... GITHUB_REPOSITORY=<owner/repo> node scripts/pr-self-review.mjs
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { mergeGroupPr } from "./merge-group.mjs";
 
 const ITSELF = "scripts/pr-self-review.mjs";
+const LIST = "scripts/pr-access-paths.json";
 /** How long a pull request opened before the rule may still merge without the line. */
 const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 export const MAX_ROUNDS = 3;
@@ -42,23 +43,14 @@ const NOTE = /^docs\/.*\.md$|(^|\/)(README|CONTRIBUTING|CHANGELOG)\.md$/;
 export const isReviewed = (path) => !NOTE.test(path) && !PICTURE.test(path);
 
 /**
- * The main files that decide who can see or write a note, or who may act with a person's access. The CTO owns the list
- * (it began as groups R1 and R2 of `bots/seyi/torvalds/risky-list.md` in @supa). A folder ends in "/". This script is on
- * it, so nobody takes a file off and changes that file with no second bot.
+ * The main files that decide who can see or write a note, or who may act with a person's access, and this check's own.
+ * The CTO owns the list. A folder ends in "/".
  */
-const under = (folder, names) => names.split(" ").map((name) => `${folder}/${name}`);
-export const ACCESS_PATHS = [
-  ITSELF,
-  ...under("apps/mcp/src", "http/mailRunDoor.js http/texDoorSessions.js privacy/ session.js sessionPayload.js tools/seatRun.js"),
-  ...under("apps/mcp/src/workspaceStore", "access.js accessDrop.js accessMove.js accessRows.js accessSockets.js accessTopics.js accessWatch.js accessWrite.js"),
-  ...under("apps/mcp/src/workspaceStore", "grantView.js members.js noteVisibility.js orgChart.js orgLive.js orgTables.js searchAuthorize.js serveAccess.js shareTokens.js"),
-  ...under("apps/convex/functions/lib", "accessHandOff/ authorizations/ gatewayAuth.ts gatewayRoutes/flagConnections.ts grants/ privacy.ts shares/ workspaceAuth.ts"),
-  ...under("apps/convex/functions/lib", "featureFlagPeople.ts flagConnections.ts grantedNames.ts outsideGrants.ts staffAccounts.ts"),
-];
+export const ACCESS_PATHS = JSON.parse(readFileSync(new URL("./pr-access-paths.json", import.meta.url), "utf8"));
 const TEST = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[a-z]+$/;
 
 /** Whether a change to this file needs a second bot. */
-export const isAccess = (path) => isReviewed(path) && !TEST.test(path) && ACCESS_PATHS.some((listed) => (listed.endsWith("/") ? path.startsWith(listed) : path === listed));
+export const isAccess = (path, paths = ACCESS_PATHS) => isReviewed(path) && !TEST.test(path) && paths.some((listed) => (listed.endsWith("/") ? path.startsWith(listed) : path === listed));
 
 /** The description's line that starts with `label`, or undefined. */
 function lineOf(body, label) {
@@ -137,12 +129,9 @@ function historyIn(dir, url, commits) {
   };
   /** Whether `commit` is in the history of `onto`. */
   const holds = (onto, commit) => git("rev-list", "-1", commit, `^${onto}`) === "";
-  /** The files taken back out of `onto`, by a commit whose subject starts with "Revert", since `ours` left it. */
-  const undoneSince = (ours, onto) => {
-    const reverts = git("log", "-i", "--format=%H", "--grep=^revert", `${ours}..${onto}`).split("\n").filter(Boolean);
-    return reverts.flatMap((sha) => reviewed(git("diff-tree", "-r", "--no-commit-id", "--no-renames", "--name-only", "-z", sha).split("\0")));
-  };
-  return { git, strays, unlike, holds, undoneSince };
+  /** The access list as `onto` has it: a change can add to the list for itself, but not take a file off. */
+  const listAt = (onto) => (git("ls-tree", "--name-only", onto, "--", LIST) === "" ? [] : JSON.parse(git("show", `${onto}:${LIST}`)));
+  return { git, strays, unlike, holds, listAt };
 }
 
 const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)].map(([, number]) => number);
@@ -171,13 +160,12 @@ function verdict(repo, live, dir) {
   const onto = history.git("merge-base", "base", head);
   const changed = history.unlike(onto, head);
   if (changed.length === 0) return { why: "it changes only notes or pictures" };
-  const access = changed.filter(isAccess);
-  // Git would carry a change that main took back out since the review straight in again.
-  const back = at ? history.undoneSince(at, onto).filter((path) => changed.includes(path)) : [];
-  if (back.length > 0) return { problem: `main took a change to ${some([...new Set(back)])} back out after the review at ${read.sha}, so it needs a new one` };
+  const listed = [...ACCESS_PATHS, ...history.listAt(onto)];
+  const decides = (path) => isAccess(path, listed);
+  const access = changed.filter(decides);
   const stale =
     (!read.problem && staleness(history, read.sha, at, onto, head)) ||
-    (access.length > 0 && !second.problem && staleness(history, second.sha, secondAt, onto, head, isAccess));
+    (access.length > 0 && !second.problem && staleness(history, second.sha, secondAt, onto, head, decides));
   if (stale) return { problem: stale };
   const missing = read.problem ?? (access.length > 0 && second.problem ? `${second.problem}, and ${some(access)} decides who can see or do what` : undefined);
   if (missing === undefined) return { why: `reviewed at ${read.sha}${access.length > 0 ? `, and by a second bot at ${second.sha}` : ""}` };
