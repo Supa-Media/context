@@ -470,3 +470,80 @@ describe("a second tab editing while this one signs out, keeping others' reports
     expect(storedIds()).toEqual(["theirs", "nobody"]);
   });
 });
+
+/**
+ * With the flag off the tabs still take turns at edits, so one cannot drop the
+ * other's report; signing out stays as it was and waits for nobody.
+ */
+describe("two tabs with the flag off", () => {
+  /** Exclusive, first come first served, as the browser's Web Locks are. */
+  function lockManager() {
+    let last: Promise<unknown> = Promise.resolve();
+    return {
+      request<R>(_name: string, _options: { signal: AbortSignal }, run: () => Promise<R>): Promise<R> {
+        const mine = last.then(run);
+        last = mine.catch(() => {});
+        return mine;
+      },
+    };
+  }
+  beforeEach(() => {
+    Object.defineProperty(globalThis.navigator, "locks", { configurable: true, value: lockManager() });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis.navigator, "locks");
+  });
+
+  /** Hold the next queue write, which has already read what it writes back. */
+  function holdNextWrite() {
+    const reached = gate();
+    const release = gate();
+    const set = mockStore.set;
+    mockStore.set = async (key, value) => {
+      if (key === QUEUE_KEY) {
+        mockStore.set = set;
+        reached.open();
+        await release.promise;
+      }
+      return set(key, value);
+    };
+    return { reached: reached.promise, release: () => release.open() };
+  }
+
+  test("a second tab's edit does not drop a report this one has just saved", async () => {
+    const [a, b] = [openTab(), openTab()];
+    const write = holdNextWrite();
+    const editing = b.enqueue(report("theirs-first"));
+    await write.reached;
+    const saving = a.enqueue(report("just-saved"));
+    await settle();
+    write.release();
+    await Promise.all([editing, saving]);
+    expect(storedIds()).toEqual(["theirs-first", "just-saved"]);
+  });
+
+  test("signing out does not wait for another tab's turn, and that tab's late write is cleared", async () => {
+    const [a, b] = [openTab(), openTab()];
+    await a.enqueue(report("mine"));
+    const write = holdNextWrite();
+    const editing = b.enqueue(report("late"));
+    await write.reached;
+    const leaving = a.forgetQueue();
+    await settle();
+    expect(held.has(QUEUE_KEY)).toBe(false);
+    write.release();
+    await Promise.all([editing, leaving]);
+    expect(storedIds()).toEqual([]);
+  });
+});
+
+test("after two accounts are joined, a waiting report goes under the one that remains", async () => {
+  const queue = openTab();
+  await queue.enqueue(report("mine", "ada"));
+  await queue.enqueue(report("theirs", "grace"));
+  await queue.moveQueuedReports("ada", "older");
+  mockAccount = "older";
+  await queue.drainQueue();
+  expect(mockSent).toEqual(["mine"]);
+  expect(storedIds()).toEqual(["theirs"]);
+});

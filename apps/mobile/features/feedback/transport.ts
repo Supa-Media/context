@@ -22,6 +22,8 @@ import type { FeedbackSource } from "./model";
 
 export interface FeedbackReport {
   clientReportId: string;
+  /** The account it was written in, which the server checks. Absent on one saved before this was kept. */
+  authorAccountId?: string;
   message: string;
   source: FeedbackSource;
   /** Cleaned route of the screen behind the report. */
@@ -164,6 +166,7 @@ export async function sendFeedbackReport(
       : undefined;
   const args: SubmitArgs = {
     clientReportId: report.clientReportId,
+    ...(report.authorAccountId === undefined ? {} : { authorAccountId: report.authorAccountId }),
     message: report.message,
     source: report.source,
     screen: report.screen,

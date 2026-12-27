@@ -23,11 +23,14 @@ import { createRoot, type Root } from "react-dom/client";
 let mockToken: string | null = null;
 let mockServerUp = true;
 const mockFiled: string[] = [];
+/** The account each send asked the server to check it against. */
+const mockCheckedAgainst: unknown[] = [];
 const mockConvex = {
   action: async (_name: unknown, args: Record<string, unknown>) => {
     if (!mockServerUp) throw new Error("no answer");
     if ("account" in args) throw new Error("the account must stay on the device");
     mockFiled.push(args.clientReportId as string);
+    mockCheckedAgainst.push(args.authorAccountId);
     return { eventId: "7f2c9a1b00112233445566778899aabb" };
   },
 };
@@ -54,6 +57,7 @@ jest.mock("../features/offline/store", () => {
 const { FeedbackHost } = require("../features/feedback/FeedbackHost") as typeof import("../features/feedback/FeedbackHost");
 const { feedbackAccount } = require("../features/feedback/transport") as typeof import("../features/feedback/transport");
 const queue = require("../features/feedback/queue") as typeof import("../features/feedback/queue");
+const { moveFiledWork } = require("../features/offline/moveFiled") as typeof import("../features/offline/moveFiled");
 
 const ADA = "k17adaaccount";
 const GRACE = "k17graceaccount";
@@ -83,6 +87,7 @@ const write = (id: string) =>
 
 beforeEach(() => {
   mockFiled.length = 0;
+  mockCheckedAgainst.length = 0;
   mockServerUp = true;
   mockConfirmed = null;
 });
@@ -132,4 +137,28 @@ test("the account counts as known only while the session and the server agree on
   expect(feedbackAccount()).toBeNull();
   mockConfirmed = ADA;
   expect(feedbackAccount()).toBe(ADA);
+});
+
+test("every send names its account, so the server refuses it under any other", async () => {
+  await open(ADA);
+  await write("one");
+  mockServerUp = false;
+  await write("two");
+  mockServerUp = true;
+  await act(() => queue.drainQueue());
+  expect(mockFiled).toEqual(["one", "two"]);
+  expect(mockCheckedAgainst).toEqual([ADA, ADA]);
+});
+
+test("a waiting report follows its account into the one it is joined to", async () => {
+  await open(ADA);
+  mockServerUp = false;
+  await write("one");
+  mockServerUp = true;
+  await leave();
+  await moveFiledWork(ADA, GRACE);
+  await open(GRACE);
+  await act(() => queue.drainQueue());
+  expect(mockFiled).toEqual(["one"]);
+  expect(mockCheckedAgainst).toEqual([GRACE]);
 });

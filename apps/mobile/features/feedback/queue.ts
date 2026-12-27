@@ -25,8 +25,10 @@ import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transpor
  * signed-out account's reports. The rest are marked `kept`, which outlives the
  * sign-in: each waits for its own account, and one naming none is never sent.
  * When the app cannot tell who is signing out, everything is deleted.
- * With it on, the browser's tabs also take turns at the queue (`withTabs`), so
- * an edit in one cannot drop what a sign-out in another is keeping.
+ *
+ * The browser's tabs take turns at editing the queue (`withTabs`), so one
+ * cannot drop what another has just saved. A sign-out takes its turn only with
+ * the flag on, where it has others' reports to keep; off, it waits for nobody.
  */
 
 const QUEUE_KEY = "context.feedback.queue.v1";
@@ -97,15 +99,12 @@ export function setKeepOtherReports(on: boolean): void {
 
 /**
  * Run `run` while no other tab is editing the queue, where the browser can say
- * so and only while others' reports are kept. `alone` is false where it cannot
- * (the apps, an old browser, the flag off, a tab that never let go), and then
- * the caller does what it did without the lock. The place in line is taken
- * before this returns.
+ * so. `alone` is false where it cannot (the apps, an old browser, a tab that
+ * never let go), and then the caller does what it did without the lock. The
+ * place in line is taken before this returns.
  */
 function withTabs<T>(run: (alone: boolean) => Promise<T>): Promise<T> {
-  const locks = keepOthers
-    ? (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks
-    : undefined;
+  const locks = (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks;
   if (locks === undefined) return run(false);
   let granted = false;
   const waiting = new AbortController();
@@ -176,9 +175,9 @@ function tell(count: number): void {
  * The only way an edit is written (a sign-out has its own): read the queue,
  * edit it, and write it back if the sign-in it was read under has not ended.
  * The store has no lock, so the sign-in is asked for again after the write,
- * and anything written back over a sign-out is taken out again. With the tabs
- * taking turns, and the sign-out still in line, that is left to it: it knows
- * whose reports to keep. Within this tab the edits take turns, so two at once cannot
+ * and anything written back over a sign-out is taken out again. With others'
+ * reports kept, the tabs taking turns and the sign-out still in line, that is
+ * left to it: it knows whose reports to keep. Within this tab the edits take turns, so two at once cannot
  * each write back a queue without the other's.
  */
 function change(under: string, edit: (queue: QueuedReport[]) => QueuedReport[]): Promise<void> {
@@ -200,7 +199,7 @@ async function changeNow(
   const after = await queueSession();
   // Left to the sign-out only while it is surely still in line. A later one may
   // have given up and cleared already, and this write would have undone that.
-  const inLine = alone && Date.now() - endedAt(after) < LOCK_WAIT_MS / 2;
+  const inLine = keepOthers && alone && Date.now() - endedAt(after) < LOCK_WAIT_MS / 2;
   if (after !== under && !inLine) await writeQueue(keepable(await readQueue(), after), after);
 }
 
@@ -218,6 +217,13 @@ function keep(draft: FeedbackDraft, session: string): Promise<void> {
 export async function discard(clientReportId: string): Promise<void> {
   await change(await queueSession(), (queue) =>
     queue.filter((item) => item.clientReportId !== clientReportId),
+  );
+}
+
+/** Two accounts were joined into one: what was waiting for the first now waits for the second. */
+export async function moveQueuedReports(from: string, to: string): Promise<void> {
+  await change(await queueSession(), (queue) =>
+    queue.map((item) => (item.account === from ? { ...item, account: to } : item)),
   );
 }
 
@@ -254,12 +260,11 @@ export async function forgetQueue({ finishing = false }: { finishing?: boolean }
   // An edit the store never answered must not hold up later ones.
   turn = Promise.resolve();
   tell(0);
-  await Promise.allSettled([
-    ended,
-    withTabs((alone) =>
-      only === null ? openStore().remove(QUEUE_KEY) : deleteOnly(only, alone ? null : underWay),
-    ),
-  ]);
+  const clear = (alone: boolean) =>
+    only === null ? openStore().remove(QUEUE_KEY) : deleteOnly(only, alone ? null : underWay);
+  // With nothing of anyone's to keep there is nothing to wait for: another
+  // tab's write that lands after this is taken out again by that tab.
+  await Promise.allSettled([ended, keepOthers || only !== null ? withTabs(clear) : clear(false)]);
   if (only !== null) {
     // Not `readQueue`: a store that cannot say must reject, never read as cleared.
     const raw = await openStore().get(QUEUE_KEY);
@@ -299,6 +304,8 @@ async function deleteOnly(account: string, underWay: Promise<void> | null): Prom
 function deliver(draft: FeedbackDraft): Promise<SendResult> {
   return sendFeedbackReport({
     clientReportId: draft.clientReportId,
+    // The server refuses it under any other account, which covers a send the client held over a switch.
+    authorAccountId: draft.account,
     message: draft.message,
     source: draft.source,
     screen: draft.screen,
