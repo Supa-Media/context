@@ -235,14 +235,15 @@ export function obligationLog(sql, { now = Date.now } = {}) {
       // The baselines `overloaded` compares against: the median backlog and median time across the bots read here.
       const backlogBase = Math.max(1, median(bots.map((each) => each.open_backlog).sort((a, b) => a - b)) ?? 0);
       const timeBase = median(bots.map((each) => each.median_ms).filter((ms) => ms !== null).sort((a, b) => a - b));
-      const splitters = splitCandidates(sql, at);
+      // Asked only for a bot that is overloaded: one bot read alone has nobody to be compared with, so never is.
+      let splitters = null;
       for (const each of bots) {
         const flags = [];
         if (each.oldest_open_ms !== null && each.oldest_open_ms > STALLED_MS) flags.push("stalled");
         if (each.fulfilled === 0 && each.open_backlog > 0) flags.push("silent");
         const overloaded = (bots.length > 1 && each.open_backlog > 2 * backlogBase) || (timeBase !== null && timeBase > 0 && each.median_ms !== null && each.median_ms > OVERLOADED_MIN_MS && each.median_ms > 2 * timeBase);
         if (overloaded) flags.push("overloaded");
-        if (overloaded && splitters.has(each.bot) && each.fulfilled > 0) flags.push("split");
+        if (overloaded && each.fulfilled > 0 && (splitters ??= splitCandidates(sql, at)).has(each.bot)) flags.push("split");
         each.flags = flags;
       }
       bots.sort((a, b) => b.open_backlog - a.open_backlog || b.opened - a.opened || (a.bot < b.bot ? -1 : a.bot > b.bot ? 1 : 0));

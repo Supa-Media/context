@@ -10,24 +10,25 @@ decrypted in the gateway, at request time, and is never on a device. The compute
 certain websites to `POST /machines/out` (any method), and Context adds the login, sends the request on and streams the answer
 back (`apps/mcp/src/http/loginOut.js`). The assignment names those websites and nothing more (`logins`).
 
-It is off for everyone (`bots.computer-logins`), and is nothing without `bots.dedicated-computers`.
-It stays off until Bug Basher has passed it in writing.
+It is on for everyone, with no switch, since 2026-12-26: Seyi turned it on for everyone, Bug Basher passed it in writing
+the same day, and bots on the shared server have worked this way since. It was behind `bots.computer-logins` until then.
 
 ## Who may use one
 
-- **Only the person who saved it, on their own computer, for their own bots.** The computer must be marked as kept for its
+- **The bots of the person who saved it, and any bot here whose card names that person's environment**
+  ([workspace-environments](./workspace-environments.md), 2026-12-26; only their own bots until then). The computer must be marked as kept for its
   owner's bots, which only that owner can do in the app. A server that gives each run its own box may be kept for every bot
-  of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there still
-  gets its own person's logins alone. In a shared workspace a colleague's login for an environment of the
-  same name is neither named nor opened.
+  of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there gets
+  the logins of the one environment its card names. A colleague's login for an environment of the same name is neither named
+  nor opened, unless the card says it is theirs.
 - **Only on a Linux computer.** Nobody has used a real login on a person's own Mac yet, so a bot that needs one doesn't
   start there and says it needs secrets (`machineRoom.js` `takesLogins`). A bot whose environment has no login runs on a
   Mac as before. The rule goes once somebody has tried it on a real Mac.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
   again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
-  the approval is taken from the app's own session alone. A server that boxes each run asks for it whatever the switches
-  say: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
+  the approval is taken from the app's own session alone. A server that boxes each run is asked again as
+  the run is assigned: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
 - **On their own server, one approval covers all of their bots.** Seyi (as Dev2), 2026-12-26, "I hate that I have to approve
   each move", and yes to "Use one approval for all your bots on bot-dev, even when a bot or an AI on your account changes a
@@ -50,11 +51,11 @@ It stays off until Bug Basher has passed it in writing.
   approved again ends them. **Taking it back takes back every bot's**, because the card may be unreadable and with it the
   environment. `apps/mcp/test/oneApproval.test.mjs` holds all of this.
 - **The approval says what it lets a bot do, and can be taken back.** The bot's panel has a Logins row, for its own person
-  alone and only while this is on. It names every website a run may use a login for, says a run may do there whatever the
+  alone. It names every website a run may use a login for, says a run may do there whatever the
   login allows, names each GitHub repository of the environment and what the bot may do there with Context's own access, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of
   the two notes changed since: the approval keeps a hash of each beside the one it is checked by, and no rule reads those
   two. Taking it back stops new runs there and ends the logins of one going now;
-  only the person can, in the app, and it works with the switch off or the card gone
+  only the person can, in the app, and it works with the card gone
   (`apps/mobile/__tests__/botLogins.test.ts`, `apps/mcp/test/loginRuns.test.mjs`).
 - **One environment to a computer.** The first login run fixes it; taking the mark off clears it. A bot of another
   environment waits. A server kept for every bot is the exception: each run there is in its own box.

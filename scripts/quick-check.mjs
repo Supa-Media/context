@@ -27,7 +27,8 @@ const LIMIT_MS = 60_000;
 const SPARE_MS = 4_000;
 /** The guards are light, but each is its own Node process. */
 const GUARDS_AT_ONCE = 4;
-const TYPESCRIPT = join(ROOT, "node_modules/typescript-native/bin/tsc");
+/** In a package of its own: installed at the root, it takes over the `tsc` that the production deploy runs. */
+const TYPESCRIPT = join(ROOT, "packages/native-typescript/node_modules/typescript-native/bin/tsc");
 
 /** The compiler's errors in our own files. A package's shipped source is checked with TypeScript 5, on GitHub. */
 export const ownErrors = (output) => output.split("\n").filter((line) => /\berror TS\d+:/.test(line) && !/(^|\/)node_modules\//.test(line));

@@ -101,7 +101,8 @@ runner refuses again, and the gateway can never widen what the runner's owner na
 `computer: <machine id>` or `computer: any`. `any` takes the first online machine that
 admits the bot **among its owner's own** (Torvalds, 2026-12-24). A colleague's machine, even one
 set to every bot here, runs somebody else's bot only when the card names it: "any" is not
-a yes to run on another person's computer. With `only_my_computers: on` a name is not enough either.
+a yes to run on another person's computer. With `only_my_computers: on` a name is not enough either, but for a server
+kept for every bot here ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)).
 
 The wire: `Assign` gains an optional `kind: "job" | "bot"` (absent means `job`), sent only
 to a runner whose facts carry `botRuns: true`. A bot run is otherwise an ordinary
@@ -117,7 +118,7 @@ assignment: tool, `@work` folder, brief, system prompt, a deadline, and a grant.
   [a server only for your bots](#a-server-only-for-your-bots), which is still sent none.
 - **Lending crosses people only by the owner's own choice.** `bots: workspace` is the
   computer's owner saying yes to other people's bots using their computer and their model
-  sign-in, as lending to a group chat already is. Nobody else can set it: only the
+  sign-in. Nobody else can set it: only the
   machine's own owner may change `bots`, not even the workspace's owner.
 - The gate re-checks, at start, that the bot's card still names a computer and that its
   owner may run it. A runner is never trusted with ids it was handed.
@@ -247,9 +248,9 @@ What holds it:
 - **It is decided for the computer that takes the run.** `admit` asks again as the run is assigned, so such a run, or its
   longer grant, goes to no other computer: a laptop refuses it with `needsSecrets`, and a run waiting for a server that is
   away says `offline`.
-- **Behind `bots.dedicated-computers`,** off for everyone, staff too.
+- **For everyone, with no switch,** since 2026-12-26. It was behind `bots.dedicated-computers` until then.
 
-With `bots.computer-logins` on, Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
+Context adds the environment's logins to such a run's requests itself, and the bot no longer leans
 on the computer's own: [computer-logins](./computer-logins.md).
 
 What it costs, said plainly: the owner's own bots are not held to a folder. They run as the runner's user, so each can read

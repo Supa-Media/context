@@ -1,4 +1,10 @@
+test/moveLog.test.mjs
+test/moveLinksOrders1.test.mjs
+test/moveLinksOrders2.test.mjs
+test/moveLinksOrders3.test.mjs
+test/moveLinksOrders4.test.mjs
 test/blockLog.test.mjs
+test/browserGeneration.test.mjs
 test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
@@ -398,7 +404,6 @@ test/machineNoAnswer.test.mjs
 test/machineNodeRuns.test.mjs
 test/machineBotHelpers.test.mjs
 test/machineTexActions.test.mjs
-test/machineGroupAsk.test.mjs
 test/machineNoLending.test.mjs
 test/machineForJobs.test.mjs
 test/machineForTurn.test.mjs
@@ -898,3 +903,7 @@ test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
 test/checkInChatgpt.test.mjs
 test/previewSharingJudge.test.mjs
+test/serverForAllTurns.test.mjs
+test/workspaceEnvironments.test.mjs
+test/askedOnce.test.mjs
+test/namesOnce.test.mjs

@@ -27,7 +27,7 @@ function repeatText(key, at, answer) {
 }
 
 /**
- * Before a send: the answer for a repeat, `{repeat: text}`; `{unkept: true}` where the key cannot be kept here; or
+ * Before a send: the answer for a repeat and its line's time, `{repeat, at}`; `{unkept: true}` where the key cannot be kept here; or
  * `{}` to send. `events` are the note's mail as just read, so a first send that died after its line landed, before
  * its answer was kept, is found by that line's time and sender.
  */
@@ -37,9 +37,9 @@ export async function priorSend(store, { path, from, key, events }) {
   if (found === null) return { unkept: true };
   const sent = found.sent;
   if (sent === null || sent === undefined) return {};
-  if (typeof sent.answer === "string") return { repeat: repeatText(key, sent.at, sent.answer) };
+  if (typeof sent.answer === "string") return { repeat: repeatText(key, sent.at, sent.answer), at: sent.at };
   const landed = events.some((event) => event.kind === "mail" && event.at === sent.at && event.from === from);
-  return landed ? { repeat: repeatText(key, sent.at, null) } : {};
+  return landed ? { repeat: repeatText(key, sent.at, null), at: sent.at } : {};
 }
 
 /**

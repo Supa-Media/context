@@ -2,8 +2,8 @@
 
 Seyi, 2026-12-22: "the top one runs first, and each one below it is the next fallback." Until now the order was a hand
 edit of the card's `fallbacks:` line ([bot-backup-accounts](./bot-backup-accounts.md)). A "Run order" row in a bot's
-Setup, and `bot_run` `order` and `order-save` for an agent, now read and set it. Behind `bots.run-order`, off for
-everyone until its design and QA checks pass.
+Setup, and `bot_run` `order` and `order-save` for an agent, now read and set it. It shipped off, behind
+`bots.run-order`; that switch was removed (SUPA-483), so it is on for everyone.
 
 - **The list is the gateway's own chain.** `apps/mcp/src/botOrder/chain.js` asks `chooseSignIn`, the function every run
   starts with, for its first step, rests that step and asks again until it has named them all. The openers it hands over
@@ -22,6 +22,6 @@ everyone until its design and QA checks pass.
   (SUPA-325). A card that already has it keeps it.
 - **It sits beside `botRunner/`**, not in it, and reads through its exports: that folder was being rebuilt at the time.
 
-Reversing it: turn the flag off, which restores the Setup of before and leaves every card as it is.
+Reversing it: revert the pull request that added it; every card keeps the order it has.
 `apps/mcp/test/botRunOrder.test.mjs` fails if the list and the real gate ever disagree, and
 `apps/mobile/__tests__/botRunOrder.test.ts` holds the row.

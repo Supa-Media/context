@@ -24,7 +24,6 @@
 import { normalizeEmail } from "@context/shared";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { flagMode } from "./featureFlags";
 import { guestPhoneHash } from "./guestPhones";
 import { accountForPhone } from "./identities";
 import { confirmedEmailsOf } from "./signInEmails";
@@ -32,8 +31,6 @@ import { chatPeopleOf, narrowChatPeople } from "./textGroupGuestSync";
 import { narrowChatHome } from "./textGroupHome";
 import { isPhoneNumber } from "../textLinks";
 
-/** The rollback switch (`packages/shared/src/texShared/flags.cjs`): on for everyone unless its console row says off. */
-export const ROSTER_FLAG = "tex.group-roster";
 /** Most addresses one list may hold: WhatsApp's largest group is 1,024. */
 export const MAX_ROSTER = 1_100;
 /** Most reported departures kept beside a list, and most seen-as rows. */
@@ -43,7 +40,7 @@ const MAX_NUMBERS = 10;
 const MAX_ROWS = 256;
 
 export type Gone = { address: string; at: number };
-export type RosterOutcome = { outcome: "applied" | "unsure" | "older" | "off" | "none"; people: number; numbers: number };
+export type RosterOutcome = { outcome: "applied" | "unsure" | "older" | "none"; people: number; numbers: number };
 type Roster = NonNullable<Doc<"textGroups">["roster"]>;
 
 const EMPTY: Roster = { gone: [], seen: [] };
@@ -54,11 +51,6 @@ async function markOf(address: string): Promise<string> {
   const hash = await guestPhoneHash(isPhoneNumber(said) ? said : normalizeEmail(said));
   if (hash === null) throw new Error("chat_roster_no_key");
   return hash.slice(0, 32);
-}
-
-/** Whether the roster decides who a home names on this deployment. */
-export async function rosterOn(ctx: Pick<QueryCtx, "db">): Promise<boolean> {
-  return (await flagMode(ctx, ROSTER_FLAG)) !== "off";
 }
 
 type Addresses = { numbers: Set<string>; all: Set<string> };
@@ -127,7 +119,6 @@ async function keptNumbers(ctx: QueryCtx, chatId: Id<"textGroups">) {
  * on. `look` answers the same counts and writes nothing.
  */
 export async function applyList(ctx: MutationCtx, chat: Doc<"textGroups">, listed: readonly string[], readAt: number, look = false): Promise<RosterOutcome> {
-  if (!look && !(await rosterOn(ctx))) return { outcome: "off", people: 0, numbers: 0 };
   const at = Math.min(readAt, Date.now());
   const roster = chat.roster ?? EMPTY;
   if (!look && roster.at !== undefined && at < roster.at) return { outcome: "older", people: 0, numbers: 0 };
@@ -175,7 +166,6 @@ export async function applyList(ctx: MutationCtx, chat: Doc<"textGroups">, liste
 
 /** Who the app said went, each at the report's own time, for when no list could be read. One a newer list covers is passed over. */
 export async function applyGone(ctx: MutationCtx, chat: Doc<"textGroups">, reports: readonly Gone[]): Promise<RosterOutcome> {
-  if (!(await rosterOn(ctx))) return { outcome: "off", people: 0, numbers: 0 };
   const roster = chat.roster ?? EMPTY;
   const now = Date.now();
   const news = new Map<string, number>();
@@ -213,14 +203,14 @@ export type Found = { userId: Id<"users">; phone: string };
 
 /**
  * Who a turn names on the chat's home: the people it found that the newest list holds, beside the ones already named
- * (`applyList` took off whoever went). With no list known yet, or the switch off, everyone it found. The address each
+ * (`applyList` took off whoever went). With no list known yet, everyone it found. The address each
  * was found by is kept, for telling them on a later list.
  */
 export async function namesOnTurn(ctx: MutationCtx, chatId: Id<"textGroups">, found: readonly Found[]): Promise<Id<"users">[]> {
   const everyone = [...new Set(found.map((person) => person.userId))];
   const chat = await ctx.db.get(chatId);
   const roster = chat?.roster;
-  if (chat === null || roster === undefined || !(await rosterOn(ctx))) return everyone;
+  if (chat === null || roster === undefined) return everyone;
   const stands = standing(roster);
   const present = roster.present === undefined ? null : new Set(roster.present);
   const names = new Set(chat.homeUsers ?? []);
@@ -236,10 +226,10 @@ export async function namesOnTurn(ctx: MutationCtx, chatId: Id<"textGroups">, fo
   return [...names];
 }
 
-/** The accounts of `userIds` the newest list holds; every one with no list known yet, or the switch off. */
+/** The accounts of `userIds` the newest list holds; every one with no list known yet. */
 export async function listedOf(ctx: QueryCtx, chat: Doc<"textGroups">, userIds: readonly Id<"users">[]): Promise<Id<"users">[]> {
   const roster = chat.roster;
-  if (roster === undefined || !(await rosterOn(ctx))) return [...userIds];
+  if (roster === undefined) return [...userIds];
   const present = roster.present === undefined ? null : new Set(roster.present);
   const gone = new Set(roster.gone.map((row) => row.mark));
   const listed: Id<"users">[] = [];
@@ -250,9 +240,9 @@ export async function listedOf(ctx: QueryCtx, chat: Doc<"textGroups">, userIds: 
   return listed;
 }
 
-/** Whether a kept number's hash stands in the chat: on the newest list, or always when there is none (or the switch is off). */
+/** Whether a kept number's hash stands in the chat: on the newest list, or always when there is none. */
 export async function numberStands(ctx: QueryCtx, chat: Doc<"textGroups">): Promise<((phoneHash: string) => boolean) | null> {
-  if (chat.roster === undefined || !(await rosterOn(ctx))) return null;
+  if (chat.roster === undefined) return null;
   const stands = standing(chat.roster);
   return (phoneHash) => stands(phoneHash.slice(0, 32));
 }

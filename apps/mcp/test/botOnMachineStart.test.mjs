@@ -90,15 +90,17 @@ test("the cloud runner is asked for the bot's own state, and one that does not a
 });
 
 test("a bot whose turns Tex starts on computers is never started there the old way too", async () => {
-  const start = async ({ flags = [], wired = async () => ({ on: true }), lines = { system: "tex" } } = {}) => {
+  const start = async ({ wired = async () => ({ on: true }), lines = { system: "tex" } } = {}) => {
     const placed = [];
     const ended = [];
+    const props = { runs_on: "computer", harness: "claude-code", billing: "subscription", ...lines };
     const deps = {
+      readNote: async () => ({ opened: { text: `---\n${Object.entries(props).map(([key, value]) => `${key}: ${value}`).join("\n")}\n---\n`, noteId: "card" } }),
       controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_x", grantId: "g", expiresAt: 1e15 } }), botRunEnd: async () => (ended.push(1), { status: "ended" }) },
-      resolve: async () => ({ workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger", scopes: ["context:read", "context:write"], flags }),
+      resolve: async () => ({ workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger", scopes: ["context:read", "context:write"] }),
       openStore: async () => ({}),
       attach: () => {},
-      findCard: async () => ({ path: "bots/nora/ledger/about.md", name: "Ledger", owner: "@nora", mine: true, props: { runs_on: "computer", harness: "claude-code", billing: "subscription", ...lines } }),
+      findCard: async () => ({ path: "bots/nora/ledger/about.md", name: "Ledger", owner: "@nora", mine: true, props }),
       bind: async () => ({ ok: true }),
       listVault: async () => [],
     };

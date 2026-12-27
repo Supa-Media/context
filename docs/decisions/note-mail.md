@@ -197,6 +197,13 @@ in the mail asking for Seyi's raw thought, and nobody read it.
   needs me, tex included it should use the text user flow"): when the mail needs them, the run texts them with
   `notify_me` (`send` action `notify`), as any of their agents would, under their own attention settings.
 
+**Whose words are the request (Sayo, 2026-12-25).** The ask is only the lines the mailbox's own person sent, never read
+from the name a line carries. When a line is sent (`write` action `mail`, which the Agent Mail page also uses), the
+control plane notes a digest of it from the sender's token (`ownerLines`, `mail/lineKey.js`): time, sender, app,
+recipient and words, and only a line that still reads as it was sent counts. Other new lines are thread, marked as
+background; the person can still ask Tex to act on one. A line typed into the note itself (the editor's mail box) is
+saved with the note rather than sent, so it is background too.
+
 **Simplifying it away costs:** a reply to Tex sits in the note until the person thinks to ask, which is the Pablo
 thread. Running it as the person's chat turn instead would text them for every line a bot sends. Tested by
 `apps/convex/__tests__/noteMail/texMail.test.ts`, `apps/mcp/test/texMail.test.mjs`,
