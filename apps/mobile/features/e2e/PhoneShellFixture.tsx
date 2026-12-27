@@ -27,6 +27,8 @@ import { ProjectsFixture } from "./projects/ProjectsFixture";
 import { layout, space } from "../design/tokens";
 import { PhoneTopSearch } from "../console/phoneShell/phoneTop";
 import { PhoneWorkLead } from "../console/phoneShell/PhoneWorkTop";
+import type { TexBodyProps } from "../console/agentMail/ports";
+import { TexChatTab } from "../tex/chat/TexChatTab";
 import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
 
 /**
@@ -136,6 +138,9 @@ function mailIn(state: string | undefined): FakeMail {
   return chats === null ? mail : { ...mail, api: { ...mail.api, chats } };
 }
 
+/** The real chat over the made-up gateway, so what the shell keeps of it can be tried. */
+const LiveTex = ({ active, onOpen }: TexBodyProps) => <TexChatTab active={active} onOpenNote={onOpen} workspaceId="ada" endpoint={NO_GATEWAY} />;
+
 /** `sections` has a chat pinned and two sections, `nobody` is somebody new with no mail, and `nobody-member` one who may not add a bot or invite. */
 function InMail({ at }: { at: string }) {
   const data = useHarbor(null);
@@ -146,7 +151,7 @@ function InMail({ at }: { at: string }) {
   const ports = useMemo(() => {
     learnFakeBots(fakeBots());
     if (at === "sections") return fakePorts(peopleMail(1, FILED), { Tex: FakeTex });
-    if (at === "mail") return fakePorts(mailIn(state), { Tex: FakeTex });
+    if (at === "mail") return fakePorts(mailIn(state), { Tex: LiveTex });
     return fakePorts(fakeMail({ threads: [], directs: [], bosses: [], peers: [], closed: [] }), { Tex: FakeTex, ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}) });
   }, [at, state]);
   const none = () => {};

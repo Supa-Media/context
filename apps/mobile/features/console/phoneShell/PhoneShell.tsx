@@ -11,6 +11,7 @@ import { useSelectBar } from "../files/selectActions";
 import type { MailRoute } from "../mailPage/MailRouteContext";
 import { stopWaitingForMail } from "../mailPage/openWhenHere";
 import { useNewMail } from "../mailPage/useNewMail";
+import { TexHomeProvider } from "../../tex/chat/texHome";
 import type { ConsoleData } from "../types";
 import { entryAt } from "../files/tree";
 import { barGapFor } from "./barRoom";
@@ -46,9 +47,11 @@ export function PhoneShell({ shell, children, ...rest }: { shell: PhoneShellStat
   if (!shell.on) return <>{children}</>;
   return (
     <PhoneShellProvider value={api}>
-      <Drawn shell={shell} {...rest}>
-        {children}
-      </Drawn>
+      <TexHomeProvider>
+        <Drawn shell={shell} {...rest}>
+          {children}
+        </Drawn>
+      </TexHomeProvider>
     </PhoneShellProvider>
   );
 }

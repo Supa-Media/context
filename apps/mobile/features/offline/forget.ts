@@ -25,7 +25,6 @@ import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
 import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetOrgDrafts } from "../console/orgApp/draft";
-import { forgetTexDrafts } from "../tex/chat/texDraft";
 import { forgetReadings } from "../console/files/folderPage/areas/keptReadings";
 import { forgetTexPages } from "../tex/page/texPageMemory";
 import { forgetMirrorSearch } from "./mirrorSearch";
@@ -274,7 +273,6 @@ function forgetInMemory(): void {
   forgetNoteLedes();
   forgetTexPages();
   forgetOrgDrafts();
-  forgetTexDrafts();
   forgetReadings();
 }
 
@@ -440,7 +438,6 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetNoteLedes();
     forgetTexPages();
     forgetOrgDrafts(workspaceId);
-    forgetTexDrafts(workspaceId);
     forgetReadings(workspaceId);
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
