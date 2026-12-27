@@ -62,8 +62,12 @@ export function StoryPage() {
     };
   }, []);
   useEffect(() => (page.current === null ? undefined : playStory(page.current)), []);
+  // The page is its own scroller, so the space bar and the arrows reach it only once it has the focus.
+  useEffect(() => {
+    if (document.activeElement === document.body) page.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <div className="sp" style={VARS} data-landing="a" ref={page}>
+    <div className="sp" style={VARS} data-landing="a" ref={page} tabIndex={-1}>
       <style>{SIGN_UP_CSS + STORY_CSS}</style>
       <nav className="sp-nav sp-dark" aria-label="Context">
         <a className="sp-brand" href="/" aria-label="Context">

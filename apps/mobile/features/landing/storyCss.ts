@@ -11,7 +11,7 @@ import { PHONE_MAX } from "./storyLayout";
  * blue: one white box while it asks for an email, a sheet of paper after.
  */
 export const STORY_CSS = `
-.sp{--sans:"Instrument Sans",ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif;--serif:"Libron",ui-serif,Georgia,serif;position:relative;height:100vh;height:100dvh;overflow-x:hidden;overflow-y:auto;background:var(--white);color:var(--ink);font-family:var(--sans);font-size:${t.field}px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.sp{--sans:"Instrument Sans",ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif;--serif:"Libron",ui-serif,Georgia,serif;position:relative;height:100vh;height:100dvh;overflow-x:hidden;overflow-y:auto;outline:0;background:var(--white);color:var(--ink);font-family:var(--sans);font-size:${t.field}px;line-height:1.5;-webkit-font-smoothing:antialiased}
 .sp *,.sp *::before,.sp *::after{box-sizing:border-box}
 :where(.sp) :where(h1,h2,p){margin:0}
 :where(.sp) a{color:inherit;text-decoration:none}
@@ -62,7 +62,8 @@ export const STORY_CSS = `
 .sp-foot{max-width:1180px;margin:0 auto;padding:0 0 44px;display:flex;flex-wrap:wrap;gap:6px 26px;font-size:${t.small}px;color:var(--ink2)}
 .sp-foot a{display:inline-flex;align-items:center;min-height:32px}
 .sp-foot p{flex-basis:100%}
-.sp-foot .sp-connect a{display:inline;margin-right:14px}
+.sp-foot .sp-connect a{display:inline;margin-right:14px;white-space:nowrap}
+.sp-foot .sp-connect a:first-child{margin-right:0}
 .sp-connect{line-height:1.8}
 /*
   The Mac app's download (Dev, 2026-10-20), a plain footer link like its
@@ -76,19 +77,19 @@ export const STORY_CSS = `
 .sp-sign{display:flex;justify-content:center;margin-top:32px;text-align:left}
 .sp-end .sp-sign{margin-top:0}
 .sp-sign .tp-in{width:460px;padding:20px;border-radius:${radii.popup}px;background:var(--card);color:var(--ink);box-shadow:${lightShadows.window}}
-.sp-sign .tp-in[data-step=email]{display:grid;grid-template-columns:400px auto;align-items:center;gap:10px 22px;width:auto;max-width:none;padding:0;background:none;color:inherit;box-shadow:none}
+.sp-sign .tp-in[data-step=email]{display:grid;grid-template-columns:max(400px,250px / var(--sp-scale,1)) auto;align-items:center;gap:10px 22px;width:auto;max-width:none;padding:0;background:none;color:inherit;box-shadow:none}
 .sp-sign [data-step=email] .tp-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.sp-sign [data-step=email] .tp-row{grid-area:1/1;height:60px;padding:6px;gap:0;border-radius:${radii.popup}px;background:var(--card)}
+.sp-sign [data-step=email] .tp-row{grid-area:1/1;height:max(60px,36px / var(--sp-scale,1));padding:6px;gap:0;border-radius:${radii.popup}px;background:var(--card)}
 .sp-end [data-step=email] .tp-row{box-shadow:${ring("var(--hair)")}}
-.sp-sign [data-step=email] .tp-field{height:48px;padding:0 12px;border:0;background:none}
-.sp-sign [data-step=email] .tp-go{height:48px}
-.sp-sign [data-step=email] .tp-row:focus-within{outline:2px solid currentColor;outline-offset:3px}
+.sp-sign [data-step=email] .tp-field{height:100%;padding:0 12px;border:0;background:none}
+.sp-sign [data-step=email] .tp-go{height:100%}
+.sp-sign [data-step=email] .tp-row:has(input:focus){padding:5px;border:1px solid var(--ink)}
 .sp-sign [data-step=email] .tp-err{grid-area:2/1/auto/-1;font-size:${t.nav}px;color:inherit}
 .sp-end [data-step=email] .tp-err{color:var(--bad)}
 .sp-sign [data-step=email] .tp-small{grid-area:1/2;font-size:${t.action}px;color:inherit}
 .sp-sign .tp-field input{font-size:max(${t.field}px,16px / var(--sp-scale,1))}
 .sp-sign .tp-ask{margin-left:-40px}
-.sp-sign .tp-go{font-size:${t.action}px}
+.sp-sign .tp-go{font-size:max(${t.action}px,13px / var(--sp-scale,1))}
 
 @media (max-width:1244px) and (min-width:${PHONE_MAX + 1}px){.sp-faq,.sp-foot{padding-left:32px;padding-right:32px}}
 @media (max-width:${PHONE_MAX}px){
@@ -102,8 +103,8 @@ export const STORY_CSS = `
   .sp-faq>div{display:block;padding-bottom:30px;font-size:${t.answerPhone}px}
   .sp-foot{padding:0 20px 40px}
   .sp-foot a{min-height:44px}
-  .sp-connect{line-height:2.2}
-  .sp-foot .sp-connect a{padding:6px 0}
+  .sp-connect{line-height:3.2}
+  .sp-foot .sp-connect a{padding:14px 0}
   .sp-sign .tp-in{width:350px}
   .sp-sign .tp-in[data-step=email]{grid-template-columns:350px}
   .sp-sign [data-step=email] .tp-row{flex-direction:row}

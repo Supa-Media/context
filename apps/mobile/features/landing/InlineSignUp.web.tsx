@@ -61,6 +61,9 @@ export function InlineSignUp({ name = "tp", note }: { name?: string; note?: stri
 }
 
 /** A tick, a heading and what happens next: the line once somebody is on the list. */
+/** The line that answers a form takes the focus the form had, so a keyboard is not sent back to the top. */
+const takeFocus = (line: HTMLElement | null) => line?.focus({ preventScroll: true });
+
 function Listed({ heading, children }: { heading: string; children: ReactNode }) {
   return (
     <div className="tp-in" role="status">
@@ -132,7 +135,7 @@ function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: str
           </form>
         ) : null}
         {joined && flow.described ? (
-          <p className="tp-small" style={{ marginTop: 10 }}>
+          <p className="tp-small" style={{ marginTop: 10, outline: 0 }} tabIndex={-1} ref={takeFocus}>
             Thanks, that helps.
           </p>
         ) : null}
