@@ -127,6 +127,28 @@ pub fn effective(rules: &Rules, local: &LocalLimits, most: u32) -> Rules {
     r
 }
 
+#[cfg(test)]
+mod narrowing_tests {
+    use super::*;
+
+    /// Applying the owner's narrowing again to rules already narrowed keeps the narrower answer: a file that turns
+    /// unreadable mid-session closes the machine at the next assignment.
+    #[test]
+    fn narrowing_again_only_narrows() {
+        let open_rules = Rules {
+            folders: vec!["/home/x/a".into()],
+            tools: vec![Tool::Claude],
+            ..Default::default()
+        };
+        let first = effective(&open_rules, &LocalLimits::default(), 4);
+        assert_eq!(first.folders.len(), 1);
+        let closed_again = effective(&first, &LocalLimits::closed(), 4);
+        assert!(closed_again.folders.is_empty());
+        assert!(closed_again.tools.is_empty());
+        assert_eq!(closed_again.when(), When::Never);
+    }
+}
+
 pub fn allowed_commands(local: &LocalLimits) -> Vec<String> {
     match &local.allowed_commands {
         Some(list) => list
