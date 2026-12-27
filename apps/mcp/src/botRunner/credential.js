@@ -133,7 +133,7 @@ export function harnessInjection({ billing, token, codexAccount, route }, model)
     const openRouter = OPENROUTER_KEY.test(token);
     return {
       env: { ANTHROPIC_BASE_URL: openRouter ? OPENROUTER_BASE_URL : DEEPSEEK_BASE_URL, ANTHROPIC_AUTH_TOKEN: INJECTED_PLACEHOLDER, ANTHROPIC_MODEL: model, ANTHROPIC_SMALL_FAST_MODEL: model },
-      secret: { host: openRouter ? MODEL_HOSTS.openrouter : MODEL_HOSTS.deepseek, header: "Authorization", value: `Bearer ${token}` },
+      secret: { host: openRouter ? MODEL_HOSTS.openrouter : MODEL_HOSTS.deepseek, header: "Authorization", value: `Bearer ${token}`, ...(openRouter ? { openRouter: true } : {}) },
     };
   }
   return { env: { ANTHROPIC_API_KEY: INJECTED_PLACEHOLDER }, secret: { host: MODEL_HOSTS.anthropic, header: "x-api-key", value: token } };

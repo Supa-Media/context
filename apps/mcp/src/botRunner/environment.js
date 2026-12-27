@@ -63,7 +63,7 @@ export function injectionOf({ credential, adapter = harnessOf(credential.harness
     if (!secret || typeof secret.host !== "string" || typeof secret.header !== "string" || typeof secret.value !== "string") continue;
     const host = secret.host.toLowerCase();
     if (secrets.some((kept) => kept.host === host)) continue;
-    secrets.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount, route: secret.route } : {}) });
+    secrets.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount, route: secret.route } : {}), ...(secret === harness.secret && secret.openRouter === true ? { openRouter: true } : {}) });
   }
   return { env: { ...harness.env, CONTEXT_TOKEN: INJECTED_PLACEHOLDER }, secrets };
 }

@@ -132,7 +132,7 @@ with the recommended picks).
   own `anthropic-beta: oauth-2025-04-20`), `ANTHROPIC_API_KEY` as `x-api-key`, `ANTHROPIC_AUTH_TOKEN` (DeepSeek's
   Anthropic-compatible endpoint) as `Authorization: Bearer`, and with the sign-in token it reached only
   `api.anthropic.com`. So the container holds `placeholder-injected` under each name, and the intercepts for
-  `api.anthropic.com` / `api.deepseek.com` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
+  `api.anthropic.com` / `api.deepseek.com` / `openrouter.ai` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
   model's and Context's secrets come first, so nothing an environment or GitHub adds can take their host.
 - **Network.** `full` keeps `enableInternet: true` with only the secrets' hosts intercepted. `allowlist` starts closed
   (`enableInternet: false`) with a passthrough (`AllowHost`, HTTPS and HTTP) for every listed host, and github.com when

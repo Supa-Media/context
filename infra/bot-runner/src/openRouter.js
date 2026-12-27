@@ -16,6 +16,10 @@ export const OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214";
  * - CoreWeave: DeepSeek's off-peak price. The backup.
  */
 export const OPENROUTER_PROVIDERS = Object.freeze(["pareto-inference/fp8", "coreweave/fp8"]);
+/** What a request keeps. The rest could name other models or companies, or buy something beside the answer. */
+const FIELDS = ["messages", "system", "max_tokens", "stream", "temperature", "top_p", "top_k", "stop_sequences", "metadata", "thinking", "tool_choice", "output_config", "context_management", "cache_control"];
+/** A tool the box runs itself. One with a type of its own (web search, another model's advice) runs at OpenRouter. */
+const isOwnTool = (tool) => tool !== null && typeof tool === "object" && (tool.type === undefined || tool.type === "custom");
 const PATHS = new Set(["/api/v1/messages", "/api/v1/messages/count_tokens"]);
 
 const refused = (status, type, message) => Response.json({ type: "error", error: { type, message } }, { status });
@@ -31,9 +35,9 @@ export async function openRouterRequest(request, url, headers) {
   }
   if (body === null || typeof body !== "object" || Array.isArray(body)) return refused(400, "invalid_request_error", "The request isn't JSON.");
   if (body.model === "deepseek-v4-pro") return refused(400, "invalid_request_error", "Only DeepSeek Flash runs on an OpenRouter key.");
-  // Fields that name other models or another route, beside the ones set here.
-  for (const field of ["models", "route", "preset", "plugins"]) delete body[field];
+  const kept = Object.fromEntries(FIELDS.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]));
+  if (Array.isArray(body.tools)) kept.tools = body.tools.filter(isOwnTool);
   headers.delete("content-length");
   const provider = { only: OPENROUTER_PROVIDERS, order: OPENROUTER_PROVIDERS, data_collection: "deny", zdr: true };
-  return new Request(url.href, { method: "POST", headers, body: JSON.stringify({ ...body, model: OPENROUTER_MODEL, provider }), redirect: "manual" });
+  return new Request(url.href, { method: "POST", headers, body: JSON.stringify({ ...kept, model: OPENROUTER_MODEL, provider }), redirect: "manual", signal: request.signal });
 }

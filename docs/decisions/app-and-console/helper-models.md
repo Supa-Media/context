@@ -42,4 +42,5 @@ starts with `sk-or-` sends the run to `openrouter.ai` instead of `api.deepseek.c
 and the companies that may serve it on every request (`infra/bot-runner/src/openRouter.js`): DeepSeek Flash alone,
 from two US companies, and only while OpenRouter lists them as keeping nothing. Left to choose, OpenRouter picks by the
 price of new text, and most of a bot's text is cached: the lowest price for new text cost more for a real day than
-DeepSeek itself. The box can't widen it, and the key opens nothing but messages. V4 Pro is refused.
+DeepSeek itself. The box can't widen it: the key opens nothing but messages, and tools OpenRouter would run itself, web search among them,
+are left out. An environment's own `openrouter.ai` secret isn't the bot's key and goes out untouched. V4 Pro is refused.
