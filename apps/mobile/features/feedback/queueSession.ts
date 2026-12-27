@@ -74,7 +74,8 @@ export async function queueSession(): Promise<string> {
   if (unsaved !== null) {
     const mine = unsaved;
     await save(mine).catch(() => {});
-    return unsaved ?? mine;
+    // Not `mine`: saving it may have had to replace it, and so may a later sign-out.
+    return latest;
   }
   const kept = await read(SESSION_KEY);
   if (kept !== null) newest = Math.max(newest, timeOf(kept));
@@ -99,9 +100,26 @@ export function endQueueSession(account: string | null = null): Promise<void> {
 
 async function save(mark: string): Promise<void> {
   const store = openStore();
-  const keeping = mark.endsWith(KEEPING);
+  let keeping = mark.endsWith(KEEPING);
   // A mark that keeps reports is never written without saying whose went.
-  if (keeping) await note();
+  if (keeping) {
+    try {
+      await note().catch(async () => {
+        // A full device. Pictures are what fill it: make room without them.
+        await dropPictures();
+        await note();
+      });
+    } catch {
+      // Still no room to say whose went, so everyone's go. That mark is shorter
+      // than the one it replaces, so a full device takes it.
+      if (latest === mark) {
+        latest = unsaved = mark.slice(0, -KEEPING.length);
+        owed.set(GONE + EVERYONE, latest);
+      }
+      mark = latest;
+      keeping = mark.endsWith(KEEPING);
+    }
+  }
   await store.set(SESSION_KEY, mark);
   if (latest !== mark) {
     // A slow write that landed after a newer one put the old mark back.
@@ -110,6 +128,16 @@ async function save(mark: string): Promise<void> {
   if (unsaved === latest) unsaved = null;
   // The mark alone kills everything older, so this one can fail.
   if (!keeping) await note().catch(() => {});
+}
+
+async function dropPictures(): Promise<void> {
+  const raw = await read(QUEUE_KEY);
+  if (raw === null) return;
+  await openStore().set(QUEUE_KEY, JSON.stringify(withoutPictures(parseQueue(raw))));
+}
+
+function withoutPictures(queue: object[]): object[] {
+  return queue.map((report) => ({ ...report, screenshot: undefined }));
 }
 
 async function note(): Promise<void> {
@@ -170,19 +198,20 @@ export async function writeReports(queue: object[]): Promise<void> {
   } catch {
     // Usually the storage quota, and the screenshot is what fills it. Keep
     // every message; drop the pictures rather than the reports.
-    await store.set(
-      QUEUE_KEY,
-      JSON.stringify(queue.map((report) => ({ ...report, screenshot: undefined }))),
-    );
+    await store.set(QUEUE_KEY, JSON.stringify(withoutPictures(queue)));
   }
 }
 
 /**
- * Take off the device what a sign-out deleted. If what stays cannot be written
- * back, everything goes: deleting is what was asked for. A sign-out during the
- * write would be undone by it, so the mark is asked for again afterwards.
+ * Take off the device what a sign-out deleted. A sign-out during the write would
+ * be undone by it, so the mark is asked for again afterwards.
+ *
+ * If what stays cannot be written back: finishing a sign-out, everything goes,
+ * because deleting is what was asked for. As the app starts (`atStart`) nobody
+ * asked, so the queue is left as it is: the dead reports are never sent, and the
+ * next cleanup tries again.
  */
-export async function prune(): Promise<void> {
+export async function prune({ atStart = false }: { atStart?: boolean } = {}): Promise<void> {
   for (;;) {
     const mark = await queueSession();
     const queue = await readQueue();
@@ -191,9 +220,11 @@ export async function prune(): Promise<void> {
     // Read again, with nothing left to work out: a report saved while the marks
     // were being read is not written over.
     const dead = new Set(queue.filter((item) => !held.includes(item)).map((item) => item.clientReportId));
-    const latest = await readQueue();
-    await writeReports(latest.filter((item) => !dead.has(item.clientReportId))).catch(() =>
-      openStore().remove(QUEUE_KEY),
+    const raw = await read(QUEUE_KEY);
+    // Nothing there, or a store that could not say: writing now could only delete.
+    if (raw === null) return;
+    await writeReports(parseQueue(raw).filter((item) => !dead.has(item.clientReportId))).catch(() =>
+      atStart ? undefined : openStore().remove(QUEUE_KEY),
     );
     if ((await queueSession()) === mark) return;
   }

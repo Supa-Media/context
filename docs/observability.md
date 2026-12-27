@@ -126,7 +126,9 @@ The design was approved on the private-beta artboard (2026-09-29).
   an older version does neither. Where the flag has not answered yet, the
   sign-out goes by its last answer on this device. If the app
   cannot tell who is signing out, or the device cannot save the others' even
-  without their pictures, every waiting report is deleted. The dialog offers to
+  without their pictures, every waiting report is deleted. A full device drops
+  waiting pictures to note a sign-out. A cleanup at start-up that cannot write
+  leaves the queue for the next one. The dialog offers to
   delete it. A report the server refuses on shape is not
   kept: it would fail every time.
 - The switches (crash reports, screen counts, web recordings) follow the

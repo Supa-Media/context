@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { KeyValueStore } from "../features/offline/memory";
 
 /**
@@ -293,4 +295,110 @@ test("a mark the store cannot read deletes nothing", async () => {
   mockStore.get = async (key) => (key === SESSION_KEY ? null : get(key));
   await expect(openSession().prune()).rejects.toThrow("unreadable");
   expect(storedIds()).toEqual(["mine"]);
+});
+
+/** Queue two reports, sign "ada" out, then put the queue back as a killed tab's late write would. */
+async function leftBehind() {
+  const queue = openTab();
+  queue.setKeepOtherReports(true);
+  await queue.enqueue(report("mine"));
+  await queue.enqueue(report("theirs", "grace"));
+  const before = held.get(QUEUE_KEY)!;
+  await queue.forgetQueue();
+  held.set(QUEUE_KEY, before);
+  return before;
+}
+
+describe("the clean-up as the app starts", () => {
+  test("is what the app's root layout runs", () => {
+    const layout = readFileSync(join(__dirname, "..", "app", "_layout.tsx"), "utf8");
+    expect(layout).toMatch(/useEffect\(\(\) => \{\s*void pruneSignedOutReports\(\)\.catch/);
+  });
+
+  test("takes out what a sign-out left behind", async () => {
+    await leftBehind();
+    await openTab().pruneSignedOutReports();
+    expect(storedIds()).toEqual(["theirs"]);
+  });
+
+  test("deletes nothing when the queue cannot be written, and sends none of the dead", async () => {
+    await leftBehind();
+    const set = mockStore.set;
+    mockStore.set = async (key, value) => {
+      if (key === QUEUE_KEY) throw new Error("cannot write");
+      await set(key, value);
+    };
+    await openTab().pruneSignedOutReports();
+    expect(storedIds()).toEqual(["mine", "theirs"]);
+    mockStore.set = set;
+    mockAccount = "grace";
+    await openTab().drainQueue();
+    expect(mockSent).toEqual(["theirs"]);
+  }, 30_000);
+
+  test.each(["answers nothing", "fails"])("deletes nothing when its second read %s", async (how) => {
+    await leftBehind();
+    let reads = 0;
+    const get = mockStore.get;
+    const failSecond = async (key: string) => {
+      if (key === QUEUE_KEY && ++reads === 2) {
+        if (how === "fails") throw new Error("unreadable");
+        return null;
+      }
+      return get(key);
+    };
+    mockStore.get = failSecond;
+    if (how === "fails") mockStore.getOrThrow = failSecond;
+    await openTab()
+      .pruneSignedOutReports()
+      .catch(() => {});
+    expect(reads).toBe(2);
+    expect(storedIds()).toEqual(["mine", "theirs"]);
+  });
+});
+
+/** A store with no room beyond what it holds now: a write that would grow it is refused. */
+function fill() {
+  const size = () => [...held].reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+  const room = size();
+  mockStore.set = async (key, value) => {
+    const was = held.has(key) ? key.length + held.get(key)!.length : 0;
+    if (size() - was + key.length + value.length > room) throw new Error("full");
+    held.set(key, value);
+  };
+}
+
+describe("signing out on a full device, keeping others' reports", () => {
+  const picture = { base64: "x".repeat(2000), contentType: "image/png" as const };
+
+  /** "ada" has nothing waiting and has signed out before, so only the note is new. */
+  async function full(withPicture: boolean) {
+    const [a, b] = [openTab(), openTab()];
+    a.setKeepOtherReports(true);
+    b.setKeepOtherReports(true);
+    mockAccount = "lin";
+    await a.forgetQueue();
+    mockAccount = "ada";
+    await a.enqueue({ ...report("theirs", "grace"), ...(withPicture ? { screenshot: picture } : {}) });
+    const late = held.get(QUEUE_KEY)!;
+    const mark = held.get(SESSION_KEY)!;
+    fill();
+    await a.forgetQueue();
+    return { late, mark };
+  }
+
+  test("drops pictures to make room for the note, and keeps the others' words", async () => {
+    const { mark } = await full(true);
+    expect(held.get(SESSION_KEY)).not.toBe(mark);
+    expect(held.get(`${SESSION_KEY}.gone.ada`)).toBe(held.get(SESSION_KEY));
+    expect(storedIds()).toEqual(["theirs"]);
+    expect(held.get(QUEUE_KEY)).not.toContain("screenshot");
+  });
+
+  test("with no room to say whose went, stores a mark that deletes everyone's", async () => {
+    const { mark } = await full(false);
+    expect(held.get(SESSION_KEY)).not.toBe(mark);
+    expect(held.get(SESSION_KEY)).not.toMatch(/-keep$/);
+    expect(storedIds()).toEqual([]);
+  });
 });

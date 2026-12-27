@@ -202,7 +202,7 @@ export async function discard(clientReportId: string): Promise<void> {
 
 /** Take off the device what a sign-out deleted, in turn with the other writers. */
 export function pruneSignedOutReports(): Promise<void> {
-  const mine = turn.then(() => withTabs(prune));
+  const mine = turn.then(() => withTabs(() => prune({ atStart: true })));
   turn = mine.catch(() => {});
   return mine;
 }
@@ -262,7 +262,7 @@ export async function forgetQueue({ finishing = false }: { finishing?: boolean }
         [ended, keepOthers === true ? withTabs(() => openStore().remove(QUEUE_KEY)) : openStore().remove(QUEUE_KEY)]
       : // At once, so that a tab closed now has already deleted; and again in turn,
         // for what another tab was writing. The mark goes first either way.
-        [ended.catch(() => {}).then(prune), withTabs(prune)],
+        [ended.catch(() => {}).then(() => prune()), withTabs(() => prune())],
   );
   if (only !== null) {
     // Not `readQueue`: a store that cannot say must reject, never read as cleared.
