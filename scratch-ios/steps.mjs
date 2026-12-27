@@ -10,18 +10,20 @@ const edge = { op: "edge" };
 const mark = { op: "mark" }, marked = (name) => ({ op: "marked", name });
 const marlow = tap({ label: "^Marlow, Shipwright lead" }), juniper = tap({ label: "^Juniper, Harbor assistant" });
 export const steps = [
+  // Control: two plain pages, then the edge drag. Safari should go back to the first.
+  { op: "go", url: "/before.html?first" }, { op: "go", url: "/before.html?second" }, mark, see("010-control-before"), edge, marked("011-control-edge"), see("011-control-after-edge"),
   // 1: swipes, back, pull to refresh
   go(""), see("101-home"), right, see("102-home-swipe-right"), left, see("103-home-swipe-back"),
   mark, down, { op: "wait", s: 3 }, marked("104-home-pull-down"), see("104-home-pull-down"),
   go("&note=refit"), see("110-note"), right, see("111-note-swipe-right-files"), left, see("112-note-files-closed"),
   left, see("113-note-swipe-left-panel"), tap({ label: "^Comments, " }), see("114-note-comments"), right, see("115-note-panel-closed"),
   mark, down, { op: "wait", s: 3 }, marked("116-note-pull-down"), see("116-note-pull-down"),
-  go(""), go("&note=refit"), see("120-note-before-edge"), edge, see("121-note-edge-swipe"),
+  go(""), go("&note=refit"), see("120-note-before-edge"), mark, edge, marked("121-note-edge-swipe"), see("121-note-edge-swipe"),
   go("&at=mail"), marlow, see("130-chat"), right, see("131-chat-swipe-right"),
-  go("&at=mail"), marlow, see("132-chat-before-edge"), edge, see("133-chat-edge-swipe"),
+  go("&at=mail"), marlow, see("132-chat-before-edge"), mark, edge, marked("133-chat-edge-swipe"), see("133-chat-edge-swipe"),
   go("&at=mail"), tap({ label: "^Tex, Ask anything" }), see("134-tex-chat"), right, see("135-tex-chat-swipe-right"),
   go(""), tap({ testid: "phone-tab-you" }), see("140-profile"), tap({ label: "^Settings$" }), see("141-settings"), right, see("142-settings-swipe-right"),
-  go(""), tap({ testid: "phone-tab-you" }), tap({ label: "^Settings$" }), see("143-settings-again"), edge, see("144-settings-edge-swipe"),
+  go(""), tap({ testid: "phone-tab-you" }), tap({ label: "^Settings$" }), see("143-settings-again"), mark, edge, marked("144-settings-edge-swipe"), see("144-settings-edge-swipe"),
   // Whether the tabs switch on this test screen
   go(""), tap({ testid: "phone-tab-mail" }), see("150-tab-mail"), go(""), tap({ testid: "phone-tab-work" }), see("151-tab-work"),
   // 2: Mail
@@ -34,7 +36,7 @@ export const steps = [
   // 3: a long note, a link, and back
   go("&note=refit"), see("301-long-note-top"), up, see("302-long-note-reading"),
   { op: "until", q: { text: "Paint order" }, dir: "up", last: true, after: "Paint colours" }, see("303-before-link"), tap({ text: "Paint order" }, { last: true }), see("304-linked-note"), tap({ testid: "phone-back" }), { op: "wait", s: 4 }, see("305-back-again"),
-  tap({ text: "Paint order" }, { last: true }), see("306-linked-note-2"), edge, see("307-edge-back-from-linked"),
+  tap({ text: "Paint order" }, { last: true }), see("306-linked-note-2"), mark, edge, marked("307-edge-back-from-linked"), see("307-edge-back-from-linked"),
   // 4: Projects folder and a project page
   go("&note=projects"), see("401-projects-folder"), up, see("402-projects-folder-lower"),
   go("&at=projects"), see("410-work-projects"), tap({ label: "^Kitchen lead" }), see("411-lead-projects"), tap({ label: "^Oven repair" }), see("412-project-page"), up, see("413-project-page-lower"), tap({ label: "^Back" }), see("414-back-from-project"),
