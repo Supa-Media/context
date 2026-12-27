@@ -138,6 +138,7 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
     const names = new Set();
     return {
       accessVersion: held?.accessVersion ?? null,
+      member: false,
       clearance: parsed === null ? null : { scope, names },
       parsed,
       sees: (row) => row !== null && parsed !== null && canSee(row.path, scope, parsed.rules, parsed.overrides, names),
@@ -156,6 +157,8 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
   const parsed = held === null || reader === null ? null : parsedRules(held);
   return {
     accessVersion: held?.accessVersion ?? null,
+    /** Whether the reader is the workspace's own member, not a guest or a group chat. */
+    member: audience === "member" && reader !== null,
     /** The reader's scope and row tokens, and the rules as `canSee` takes them; `null` where nothing may be seen. */
     clearance: parsed === null ? null : { scope: reader.scope, names: reader.tokens },
     parsed,
