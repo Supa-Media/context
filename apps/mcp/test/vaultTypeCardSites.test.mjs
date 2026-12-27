@@ -17,7 +17,7 @@ import { withServedTree } from "./servedTree.mjs";
 
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
 
-async function store({ clientId = "context_texts", userId = "user_a" } = {}) {
+async function store({ clientId = "context_texts", userId = "user_a", texChatId = null } = {}) {
   const raw = createMemoryStore();
   const base = { people: [userId], createdBy: userId, createdAt: 1, updatedAt: 1 };
   await writeEntry(raw, KEYS, "ws_1", {
@@ -40,7 +40,7 @@ async function store({ clientId = "context_texts", userId = "user_a" } = {}) {
   s.actor = { workspaceId: "ws_1", userId, clientId, workspaceKind: "personal", role: "owner" };
   s.contexts = [{ current: true, kind: "personal" }];
   s.env = { GATEWAY_SECRET: "test-gateway-secret" };
-  const session = { scope: "private", scopes: ["context:read", "context:write", "context:private"], workspaceId: "ws_1", actorUserId: userId, actorClientId: clientId, role: "owner" };
+  const session = { scope: "private", scopes: ["context:read", "context:write", "context:private"], workspaceId: "ws_1", actorUserId: userId, actorClientId: clientId, role: "owner", ...(texChatId ? { texChatId } : {}) };
   return { tools: (name, args) => callTexAction({ name, arguments: args }, s, session) };
 }
 
@@ -54,6 +54,12 @@ test("a person's own chat gets the hosts of its cards only: bare, lower-cased, n
 
 test("a group grant gets an empty list, not the person's cards", async () => {
   const { tools } = await store({ clientId: "context_texts_group" });
+  const result = await tools("vault_type", { do: "saved_card_sites" });
+  assert.deepEqual(JSON.parse(result.content[0].text), { sites: [] });
+});
+
+test("a group chat's grant under the ordinary texts client gets no list either", async () => {
+  const { tools } = await store({ texChatId: "a".repeat(64) });
   const result = await tools("vault_type", { do: "saved_card_sites" });
   assert.deepEqual(JSON.parse(result.content[0].text), { sites: [] });
 });

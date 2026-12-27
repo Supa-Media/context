@@ -130,7 +130,9 @@ export async function toolVaultType(store, args, options = {}) {
 
   if (what === "saved_card_sites") {
     // The hosts a person's own saved cards can fill, for Tex's job gate (tex#1406). A group grant gets no list.
-    const sites = options.session?.actorClientId === TEXTS_GROUP_CLIENT_ID ? [] : await savedCardSites(store);
+    // A group chat's grant under any client is group-scoped (`vault/access.js` `workspaceOnly`): no list.
+    const groupScoped = options.session?.actorClientId === TEXTS_GROUP_CLIENT_ID || store?.actor?.groupChat === true || (options.session?.texChatId ?? "") !== "";
+    const sites = groupScoped ? [] : await savedCardSites(store);
     return json({ sites });
   }
 
