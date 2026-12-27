@@ -30,7 +30,7 @@ export function Waiting({ publishing, onPublish }: Pick<OrgBarProps, "publishing
 export function PublishFailed({ publishing, onDrop }: Pick<OrgBarProps, "publishing" | "onDrop">) {
   const { compact } = useOrg();
   return publishing.said === null ? null : (
-    <UndoLine message={publishing.said} tone="crit" icon="bang" onUndo={onDrop} undoLabel="Drop the rest" touch={compact} style={[styles.said, compact && styles.saidTouch]} testID="org-publish-failed" />
+    <UndoLine message={publishing.said} tone="crit" icon="bang" onUndo={onDrop} undoLabel="Drop the rest" whole touch={compact} style={[styles.said, compact && styles.saidTouch]} testID="org-publish-failed" />
   );
 }
 

@@ -116,7 +116,9 @@ test("a publish that stops half way leaves Publish and Drop the rest, and no Und
   await act(async () => [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].at(-1)?.click());
   expect(document.body.textContent).toContain("Undo");
   await press("org-publish");
-  expect(find("org-publish-failed")).not.toBeNull();
+  // Why it stopped is said whole, and never cut to an ellipsis.
+  const why = [...find("org-publish-failed")!.querySelectorAll("*")].find((each) => each.textContent === "Try again.")!;
+  expect(getComputedStyle(why).textOverflow).not.toBe("ellipsis");
   expect(find("org-publish")).not.toBeNull();
   expect(document.body.textContent).not.toContain("Undo");
 });
