@@ -19,6 +19,7 @@ import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { keptForAll, takesLogins } from "./machineRoom.js";
 import { verifyEd25519 } from "./machineSockets.js";
 import { noteSavers } from "./noteSavers.js";
+import { usedFor } from "./projectUse.js";
 
 const { machineOutSigningText } = protocol;
 
@@ -132,7 +133,7 @@ function standing(machines, { machineId, runId }) {
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version && !machines.logins.allHere(machine, logins.ownerId, logins.wide)) return null;
   // Another member's environment is theirs to lend only while they belong here.
   if (logins.payer !== undefined && !machines.logins.isMember(logins.payer)) return null;
-  return { ...logins, deadline: run.deadline, own: run.kind !== "helper" || run.turn !== undefined };
+  return { ...logins, deadline: run.deadline, use: usedFor(run), own: run.kind !== "helper" || run.turn !== undefined };
 }
 
 const refused = (code) => ({ ok: false, code });

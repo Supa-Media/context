@@ -1,0 +1,26 @@
+# What each project's bot runs use is counted (2026-12-27)
+
+The owner asked on 2026-12-27 to track every run started for a project, and to see over time how many tokens and how
+much money each project took. Until then a run said which bot it was and not what it was for. Working it out
+afterwards from the helpers' own words left about a tenth of the spending matched to nothing.
+
+- **Whoever starts a run says what it is for.** `POST /agent/machine/assign` takes `projects`, up to five project folder
+  names or ids (`SUPA-12`). A name that isn't one is dropped, and never refuses the run. The names decide nothing: they only
+  say where the run is counted.
+- **The gateway counts it.** The run's row keeps the names. As each model answer's tokens are counted on the bot
+  (`botRunner/spend.js`), the same report counts them on the projects (`workspaceStore/projectUse.js`), in the workspace
+  object's own table: one row a day for each project and part. A report sent twice counts once. A run for several
+  projects is shared evenly, so the rows add up to what was used, and it counts as a run of each.
+- **Overhead has its own rows.** `turn` is a bot's own turn, which reads mail and decides what to do. `helper` is the work it
+  started. A helper that names no project is under the empty name and never guessed.
+- **It is read in a sheet.** The hourly `source: server` sync writes `project-days.csv` beside `server-days.csv`, for a
+  workspace that made that sheet. It names only the projects every member can see, an id under its folder's name; the rest
+  are one row, `not listed`. The object keeps 35 days and the sheet 400. Dollars are at list price, as in a bot's daily
+  limit; the token columns are there so any other price can be worked out.
+- **Names stay out of the logs.** `login_out` says the part and how many projects, not which: a project's name is a
+  folder's.
+
+Not counted here: the few bots whose helpers still run in the cloud box, and pull requests or people's own work.
+
+Simplifying it to one row a project would lose the overhead, which is what the owner needs to compare. The tests are
+`apps/mcp/test/projectUse.test.mjs` and the project tests in `botSpend.test.mjs`, `loginOut.test.mjs` and `serverWatch.test.mjs`.

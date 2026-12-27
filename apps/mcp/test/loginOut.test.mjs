@@ -53,6 +53,20 @@ test("a model's answer logs its tokens by bot, with what came from cache apart, 
   assert.deepEqual(await counted({ hello: true }), [], "an answer that isn't a model's has no count");
 });
 
+test("a request is counted on the projects its run was started for", async () => {
+  const { w, assign } = await started();
+  const uses = [];
+  const deps = { spendOf: (_env, _workspace, run) => ({ over: async () => false, add: async () => void uses.push(run.use) }) };
+  const site = () => new Response(`data: ${JSON.stringify({ message: { model: "claude-test", usage: { input_tokens: 5, output_tokens: 2 } } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
+  await w.out(assign, {}, { site, deps });
+  w.machines.update(assign.runId, { kind: "helper", projects: ["org-app"] });
+  const out = await w.out(assign, {}, { site, deps });
+  assert.deepEqual(uses, [{ projects: [], part: "turn" }, { projects: ["org-app"], part: "helper" }]);
+  // The log has how many, never which: a project's name is a folder's.
+  assert.ok(out.lines.length > 0 && out.lines.every((line) => !line.includes("org-app")));
+  assert.equal(JSON.parse(out.lines.at(-1)).projects, 1);
+});
+
 test("a model's answer cut before its count is said to be uncounted, never to have used nothing", async () => {
   const { w, assign } = await started();
   const out = await w.out(assign, {}, { site: () => new Response(`data: ${JSON.stringify({ response: { model: "gpt-6-luna", usage: null } })}\n\n`, { headers: { "content-type": "text/event-stream" } }) });

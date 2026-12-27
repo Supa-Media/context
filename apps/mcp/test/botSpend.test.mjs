@@ -29,6 +29,7 @@ import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { texLimits } from "../src/workspaceStore/texLimits.js";
 import { sha256Hex } from "../src/controlPlane/client.js";
+import { projectDays } from "../src/workspaceStore/projectUse.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { card, logged, runOf, sessionOf, world as cardWorld, WS } from "./texBotWorld.mjs";
 import { durableSql } from "./texStoreFixture.mjs";
@@ -152,6 +153,21 @@ test("what a helper spent in the bot's box joins the same count, each report onc
   for (const bad of [{ owner: "kim" }, { owner: "" }, { key: "" }, { key: "a b" }, { usd: -1 }, { usd: Number.NaN }]) await assert.rejects(countBotSpend(w.env, WS, { ...report, ...bad }), JSON.stringify(bad));
   w.down(true);
   await assert.rejects(botSpentHere(w.env, WS, report));
+});
+
+test("one report counts on the bot and on its run's projects once, and only when the gateway itself says so", async () => {
+  const w = await spendWorld();
+  const use = { projects: ["org-app"], part: "helper", fresh: 90, cacheWrite: 10, cacheRead: 500, output: 7 };
+  const report = { owner: "nora", bot: "ledger", usd: 2.5, key: "run-1:h-1", use };
+  const kept = () => projectDays(w.sql).map(({ day: _day, ...row }) => row);
+  await countBotSpend(w.env, WS, report);
+  await countBotSpend(w.env, WS, report);
+  assert.deepEqual(kept(), [{ project: "org-app", part: "helper", runs: 0, answers: 1, fresh: 100, cached: 500, output: 7, usd: 2.5 }]);
+  // A malformed use is dropped, and the bot's own count stands.
+  assert.deepEqual(await countBotSpend(w.env, WS, { ...report, key: "run-1:h-2", use: { ...use, output: -1 } }), { usd: 5 });
+  const member = { scope: "private", groups: [], audience: "member", bot: "ledger", handles: ["@nora"] };
+  assert.equal((await w.client.botSpend.add({ ...member, microUsd: 1, use })).served, true);
+  assert.equal(kept()[0].answers, 1);
 });
 
 test("a workspace that keeps its own members still counts a helper's box, and shows a bot's chats to nobody unnamed", async () => {

@@ -7,6 +7,9 @@
  * `turns` and `answered`, how many of the bots' own turns were answered that day, are not Context's to count. Whoever
  * keeps the sheet writes them, and a run never changes them.
  *
+ * Then what each project's bot runs used each day (`workspaceStore/projectUse.js`) into `project-days.csv` beside it, for a
+ * workspace that made that sheet. It names only projects the whole team can see; any other is counted as `not listed`.
+ *
  * Every run asks again who armed it and what its about.md says, as each source does.
  */
 
@@ -23,6 +26,15 @@ const COLUMNS = [
   { name: "answered", type: "number" },
   { name: "minutes", type: "number" },
   { name: "up", type: "number" },
+];
+
+const PROJECT_FILE = "project-days.csv";
+const PROJECT_COLUMNS = [
+  { name: "row", type: "text" },
+  { name: "day", type: "date" },
+  { name: "project", type: "text" },
+  { name: "part", type: "text" },
+  ...["runs", "answers", "new_tokens", "cached_tokens", "output_tokens", "list_usd"].map((name) => ({ name, type: "number" })),
 ];
 
 /** Whether the about.md says this is the bots' server source. */
@@ -68,5 +80,56 @@ export async function runServerSource(deps) {
     const wrote = await writeOver({ store: opened.store, client, workspaceId, armedBy: source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
     if (wrote !== null) return wrote.result;
   }
-  return { outcome: "ok", rows: merged.rows, path };
+  return (await writeProjects({ deps, client, reader, folder, store: opened.store, now })) ?? { outcome: "ok", rows: merged.rows, path };
+}
+
+/** What the sheet says of a project the whole team can't see, or of a name that is no project's. */
+const NOT_LISTED = "not listed";
+
+/** Every project a plain member of the team sees, by its id and by its folder's name, as that folder's name. Null when it can't be read. */
+async function teamProjects(client, reader) {
+  // `seatRun` is read as a plain member (`members.js` `judgedReader`): none of the armer's own groups or an owner's reach.
+  const answer = await client.facts({ ask: "projectList", index: "serve", sheets: false, ...reader, scope: "team", seatRun: true }).catch(() => null);
+  if (answer?.served !== true || answer.behind === true || !Array.isArray(answer.projects)) return null;
+  const names = new Map();
+  for (const { path, id } of answer.projects) {
+    const name = path.endsWith("/about.md") ? path.split("/").at(-2) : path.split("/").at(-1).replace(/\.md$/, "");
+    names.set(id.toUpperCase(), name).set(name, name);
+  }
+  return names;
+}
+
+/** The sheet's rows: a project's ids and names together, and those nobody may read the name of as one. */
+export function projectRowsOf(days, listed) {
+  const rows = new Map();
+  for (const { day, project: said, part, ...counts } of days) {
+    const project = said === "" ? "none" : (listed.get(said) ?? NOT_LISTED);
+    const row = `${day} ${project} ${part}`;
+    const held = rows.get(row);
+    rows.set(row, { day, project, part, ...Object.fromEntries(Object.entries(counts).map(([name, value]) => [name, value + (held?.[name] ?? 0)])) });
+  }
+  return [...rows].map(([row, each]) => ({
+    row, day: each.day, project: each.project, part: each.part, runs: String(each.runs), answers: String(each.answers),
+    new_tokens: String(each.fresh), cached_tokens: String(each.cached), output_tokens: String(each.output), list_usd: String(Math.round(each.usd * 100) / 100),
+  }));
+}
+
+/** The projects' sheet, where there is one: null when it is written or not there, or the run's outcome when it failed. */
+async function writeProjects({ deps, client, reader, folder, store, now }) {
+  const path = `${folder}/${PROJECT_FILE}`;
+  const row = await sheetRowAt(client, reader, path, "");
+  if (row.missing) return null;
+  if (row.result) return row.result;
+  const answer = await client.machines.projectDays().catch(() => null);
+  if (answer?.ok !== true) return failed("Context couldn't read what each project used just now; it will try again within the hour.");
+  const sheet = await readSheet(store, row.row.key, path);
+  if (sheet.result) return sheet.result;
+  const listed = await teamProjects(client, reader);
+  if (listed === null) return failed("Context couldn't read this workspace's projects just now; it will try again within the hour.");
+  const incoming = projectRowsOf(answer.days, listed);
+  const merged = mergeSynced({ path, sheet: sheet.sheet.columns.length > 0 ? sheet.sheet : null, columns: PROJECT_COLUMNS, incoming, key: "row", dateColumn: "day", now });
+  if (!merged.ok) return failed(`Nothing was written: ${merged.refused}.`);
+  if (merged.text === sheet.text) return null;
+  const wrote = await writeOver({ store, client, workspaceId: deps.workspaceId, armedBy: deps.source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
+  return wrote === null ? null : wrote.result;
 }

@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { FACTS, machineWorld, sqlite } from "./machineWorld.mjs";
-import { arm, dataObject, NOW, noteId, skip, world } from "./dataSyncWorld.mjs";
+import { arm, dataObject, NOW, noteId, RULES, skip, world } from "./dataSyncWorld.mjs";
 import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
 import { LOOK_MS, serverWatch } from "../src/workspaceStore/serverWatch.js";
 import { keptForAll } from "../src/workspaceStore/machineRoom.js";
@@ -17,6 +17,8 @@ import worker from "../src/index.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import areaRoutinesLib from "../../../packages/shared/src/areaRoutines.cjs";
 
+import { addRun, addUse } from "../src/workspaceStore/projectUse.js";
+import { durableSqlite } from "./durableSqlite.mjs";
 const { areaRoutineNext, areaRoutineOf, areaRoutineWhen } = areaRoutinesLib;
 const MINUTE = 60_000;
 const READY = { type: "status", ready: true, busy: 0, freeMemoryMb: 4096 };
@@ -178,6 +180,9 @@ test("what waits for the server goes to whoever holds the seats now, and nothing
   assert.equal(routines.state().routines.find(({ path }) => path === DOWN).problem, undefined);
 });
 
+/** The workspace's own project label, as its counter keeps it once it has handed a number out. */
+const sqlLabel = (store) => store.facts.projectIdNext({ label: "ALICE" });
+
 /** Alice's workspace with the bots' server source, and a sheet somebody already keeps two columns of. */
 async function sheetWorld() {
   const w = await world();
@@ -210,6 +215,43 @@ test("the sheet takes each day's minutes, and the columns somebody else keeps st
   w.clock.now += 60 * MINUTE;
   await dataObject(w, w.alice.pwid).instance.alarm();
   assert.deepEqual((await sheet())[1], { day: "2026-11-25", turns: "10", answered: "9", minutes: "120", up: "115" });
+});
+
+test("what each project used goes into the sheet beside it, once somebody makes that sheet", { skip }, async () => {
+  const { w } = await sheetWorld();
+  const { object, bucket } = w.alice;
+  const sql = durableSqlite().sql;
+  addRun(sql, { kind: "helper", projects: ["org-app"] }, w.clock.now);
+  addUse(sql, { projects: ["org-app"], part: "helper", fresh: 10, cacheWrite: 5, cacheRead: 100, output: 3 }, 2_000_000, w.clock.now);
+  const asked = [];
+  const real = object.store.sql;
+  // The object's own rows stay; only the count is read from here.
+  object.store.sql = new Proxy(real, { get: (target, name) => (name === "exec" ? (text, ...values) => (text.includes("ws_project_use") ? (asked.push(text), sql.exec(text, ...values)) : target.exec(text, ...values)) : target[name]) });
+  assert.equal((await arm(w, w.alice, "data/bots/about.md")).body.last?.outcome, "ok");
+  assert.deepEqual(asked, [], "a workspace with no such sheet is asked nothing");
+  const id = noteId(52);
+  // Two names of one project everybody sees, and one only its owner does.
+  addUse(sql, { projects: ["ALICE-7"], part: "helper", fresh: 1, cacheWrite: 0, cacheRead: 0, output: 0 }, 0, w.clock.now);
+  addUse(sql, { projects: ["secret-deal"], part: "helper", fresh: 4, cacheWrite: 0, cacheRead: 0, output: 0 }, 0, w.clock.now);
+  addUse(sql, { projects: [], part: "turn", fresh: 6, cacheWrite: 0, cacheRead: 0, output: 0 }, 0, w.clock.now);
+  const project = async (n, slug, held) => {
+    object.store.rows.put([{ id: `f-${slug}`, path: `projects/${slug}/about.md`, kind: "file", at: 2, storageKey: `notes/${noteId(n)}.md`, noteId: noteId(n), etag: `e-${n}` }]);
+    await object.store.objects.put(`notes/${noteId(n)}.md`, `---\nid: ${held}\nstatus: in progress\n---\n\nA project.\n`);
+  };
+  await project(60, "org-app", "ALICE-7");
+  await project(61, "secret-deal", "ALICE-8");
+  object.store.rows.putRules({ ...RULES, etag: "m.2", accessVersion: 2, folders: [...RULES.folders, { prefix: "projects", visibility: "team" }], notes: [...RULES.notes, { path: "projects/secret-deal/about.md", visibility: "private" }] });
+  sqlLabel(object.store);
+  object.store.rows.put([{ id: "f-pdays", path: "data/bots/project-days.csv", kind: "file", at: 4, storageKey: `files/${id}.csv`, noteId: id, etag: "e-p" }]);
+  await bucket.put(`files/${id}.csv`, "row,day,project,part,runs,answers,new_tokens,cached_tokens,output_tokens,list_usd\n");
+  w.clock.now += 60 * MINUTE;
+  await dataObject(w, w.alice.pwid).instance.alarm();
+  const { rows } = parseSheet(await (await bucket.get(`files/${id}.csv`)).text());
+  assert.ok(!rows.some((row) => Object.values(row).some((value) => value.includes("secret-deal"))));
+  assert.deepEqual(rows.map(({ project, part, new_tokens }) => [project, part, new_tokens]).sort(), [["none", "turn", "6"], ["not listed", "helper", "4"], ["org-app", "helper", "16"]]);
+  const { row, day, ...counts } = { ...rows.find((each) => each.project === "org-app") };
+  assert.equal(row, `${day} org-app helper`);
+  assert.deepEqual(counts, { project: "org-app", part: "helper", runs: "1", answers: "2", new_tokens: "16", cached_tokens: "100", output_tokens: "3", list_usd: "2" });
 });
 
 test("when Context can't say how the server was, nothing is written", { skip }, async () => {
