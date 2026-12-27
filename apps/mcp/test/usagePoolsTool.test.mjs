@@ -19,6 +19,7 @@ import { USAGE_FLAG, orderForPlan } from "../src/usagePools/runnerPlan.js";
 import { USAGE_SHEET_PATH, emptyUsage, readUsageSheet, writeUsageSheet } from "../src/usagePools/sheet.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { saveCredential } from "../src/botRunner/credential.js";
+import { loginWorld, CLAUDE } from "./loginOutWorld.mjs";
 
 const WS = "workspace1";
 const RESET = new Date(Date.now() + 3 * 86_400_000).toISOString();
@@ -336,6 +337,35 @@ test("apply refuses an environment account the card's sharing rule would ignore"
   assert.equal(await probe(alone), false);
   assert.equal(await probe(alone, { ...pool, account: "own" }), true);
   assert.equal(await probe(PROPS), true);
+});
+
+test("probe resolves the card owner's environment and checks that payer's same-named account", async () => {
+  const w = await loginWorld({ approved: false });
+  w.notes["bots/ade/environments/prod.md"] = w.notes["bots/nora/environments/prod.md"];
+  const store = w.vault("nora");
+  const card = { path: "bots/nora/ledger/about.md", props: { ...PROPS, environment: "ade/prod" }, name: "Ledger", owner: "@nora", mine: true };
+  const probe = () => probeCandidate(store, { scope: "private" }, { harness: "claude-code", account: "account-1" }, { botId: "ledger" }, {
+    findCard: async () => card,
+    env: w.env,
+    callWorkspace: w.callWorkspace,
+    readNote: async (_store, _scope, path) => w.notes[path] === undefined
+      ? { isError: true, content: [{ type: "text", text: "Note not found" }] }
+      : { content: [{ type: "text", text: `path: ${path}\n\n${w.notes[path]}` }] },
+  });
+  await saveEnvironmentClaude(w.vault("nora"), "prod", `${CLAUDE}-nora`, { account: "account-1" });
+  await saveEnvironmentClaude(w.vault("ade"), "prod", `${CLAUDE}-ade`, { account: "account-1" });
+  assert.equal(await probe(), true, "the card's shared environment is Ade's and its account is available");
+  await restEnvironmentAccount(w.vault("ade"), "prod", "claude-code", "account-1");
+  assert.equal(await probe(), false, "Nora's same-named environment/account must not mask Ade's resting account");
+
+  const inaccessible = await loginWorld({ approved: false, members: ["user_nora"] });
+  inaccessible.notes["bots/ade/environments/prod.md"] = inaccessible.notes["bots/nora/environments/prod.md"];
+  assert.equal(await probeCandidate(inaccessible.vault("nora"), { scope: "private" }, { harness: "claude-code", account: "account-1" }, { botId: "ledger" }, {
+    findCard: async () => card,
+    env: inaccessible.env,
+    callWorkspace: inaccessible.callWorkspace,
+    readNote: async (_store, _scope, path) => ({ content: [{ type: "text", text: `path: ${path}\n\n${inaccessible.notes[path] ?? ""}` }] }),
+  }), false, "a payer who is no longer a workspace member cannot supply the account");
 });
 
 /** An applied assignment made through the tool's own record and sheet, on a pool and rating set through `manage`. */

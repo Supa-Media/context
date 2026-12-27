@@ -20,6 +20,7 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { runnerCard } from "../botRunner/cards.js";
 import { environmentOf } from "../botRunner/environment.js";
 import { environmentSignInFacts, ownSignInPresent } from "../botRunner/environmentSignIns.js";
+import { vaultFor } from "../botRunner/workspaceEnvironments.js";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
@@ -67,19 +68,19 @@ async function mayChange(store, scope, rules, overrides, session) {
 }
 
 /** Whether `candidate` could start right now: its card ranks the harness and that account is there and not resting. */
-export async function probeCandidate(store, session, pool, candidate, { findCard = runnerCard, readNote } = {}) {
+export async function probeCandidate(store, session, pool, candidate, { findCard = runnerCard, readNote, env, callWorkspace } = {}) {
   const card = await findCard(store, candidate.botId);
   if (!card?.mine) return false;
   const ranked = [runSettings(card.props), ...fallbacksOf(card.props)].some((each) => each.harness === pool.harness);
   if (!ranked) return false;
   if (pool.account === "own") return (await ownSignInPresent(store, candidate.botId, pool.harness)) === true;
   const read = readNote ?? ((target, scope, path) => import("./dispatch.js").then((dispatch) => dispatch.readNoteForGateway(target, scope, path)));
-  const picked = await environmentOf(card, { store, session, readNote: read });
+  const picked = await environmentOf(card, { store, session, readNote: read, env, callWorkspace });
   if (picked.skip || !picked.environment?.name) return false;
   // The card's sharing rule, as the run applies it (`signInSteps.js`): a card that does not share runs its own
   // sign-in while it has one, so an environment account assigned to it would be ignored.
   if (!sharesAccounts(card.props) && (await ownSignInPresent(store, candidate.botId, pool.harness)) !== false) return false;
-  const facts = await environmentSignInFacts(store, picked.environment.name);
+  const facts = await environmentSignInFacts(vaultFor(store, picked.environment.payer), picked.environment.name);
   return facts.find((each) => each.harness === pool.harness)?.accounts.some((each) => each.account === pool.account && !each.resting) === true;
 }
 
