@@ -68,8 +68,9 @@ decide for him).
 - **The person's own Tex** (`POST /gateway/tex-onboarding-state`, through `tex_connectors` `onboarding_state`;
   2026-12-01, capability ladder design B2a: "Tex is given each person's state each turn, as information"): their own
   life rung now and their catalog marks, as codes and booleans, for the Nudge's `<state>`. Since 2026-12-27
-  (SUPA-349) also `aiApp`: whether an AI app of their own (Claude, ChatGPT, ...) is connected now, so Tex never offers
-  one to somebody who has it. Null means it couldn't tell, never no (`apps/convex/functions/lib/aiAppConnected.ts`).
+  (SUPA-349) also `aiApp`: whether an AI app of their own (Claude, ChatGPT, ...) is connected now, for a later Tex
+  change to decide whether to offer one. Tex does not use the field yet. Null means it couldn't tell, never no
+  (`apps/convex/functions/lib/aiAppConnected.ts`).
   It is not a catalog mark, so the rungs and counts don't change. Only the owner of their
   personal workspace, off the token's own grant, the mail-health rule (`clearOwner`); null for anyone else. It is the
   person's own state shown to their own assistant, never a person shown to staff, so it is not the per-person view

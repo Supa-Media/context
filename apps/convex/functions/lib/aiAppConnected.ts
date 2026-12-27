@@ -9,20 +9,20 @@
 
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { AFTER_OWN, clientLookup, isOutsideClient, OWN_PREFIX } from "./outsideGrants";
+import { AFTER_OWN, clientLookup, CLIENT_LOOKUPS, isOutsideClient, OWN_PREFIX } from "./outsideGrants";
 
 /** Workspaces looked in for one person. */
 export const AI_APP_WORKSPACES_MAX = 100;
 /** Grants read in one workspace on each side of the prefix, ended ones included. */
 export const AI_APP_GRANTS_MAX = 100;
 
-export async function aiAppConnected(ctx: QueryCtx, userId: Id<"users">): Promise<boolean | null> {
+export async function aiAppConnected(ctx: QueryCtx, userId: Id<"users">, clientLookupLimit = CLIENT_LOOKUPS): Promise<boolean | null> {
   const memberships = await ctx.db
     .query("workspaceMembers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(AI_APP_WORKSPACES_MAX);
   let full = memberships.length === AI_APP_WORKSPACES_MAX;
-  const clients = clientLookup(ctx);
+  const clients = clientLookup(ctx, clientLookupLimit);
   for (const { workspaceId } of memberships) {
     const before = await ctx.db
       .query("oauthGrants")
@@ -34,7 +34,13 @@ export async function aiAppConnected(ctx: QueryCtx, userId: Id<"users">): Promis
       .take(AI_APP_GRANTS_MAX);
     if (before.length === AI_APP_GRANTS_MAX || after.length === AI_APP_GRANTS_MAX) full = true;
     for (const grant of [...before, ...after]) {
-      if (grant.status === "active" && isOutsideClient(grant.clientId, await clients.get(grant.clientId))) return true;
+      if (grant.status !== "active") continue;
+      const client = await clients.get(grant.clientId);
+      if (client === undefined) {
+        full = true;
+        continue;
+      }
+      if (isOutsideClient(grant.clientId, client)) return true;
     }
   }
   return full ? null : false;

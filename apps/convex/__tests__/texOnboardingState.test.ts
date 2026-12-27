@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
-import { AI_APP_GRANTS_MAX } from "../functions/lib/aiAppConnected";
+import { AI_APP_GRANTS_MAX, aiAppConnected } from "../functions/lib/aiAppConnected";
 import { DESKTOP_SOFTWARE_ID } from "../functions/lib/machineGrant";
 import { addMember, createUser, createWorkspace, gatewayPost, responseFingerprint, seedGoogleConnection, seedGrant, setupTest } from "./fixtures.helpers";
 
@@ -155,5 +155,24 @@ describe("whether an AI app of theirs is connected (SUPA-349)", () => {
     const ada = await person(t, "ada");
     for (let i = 0; i < AI_APP_GRANTS_MAX; i += 1) await connect(t, ada.workspaceId, ada.userId, `mcp_old_${String(i).padStart(3, "0")}`, "revoked");
     expect(await readAsTex(t, ada)).toBeNull();
+  });
+
+  test("couldn't tell: an active client whose registration is past the lookup cap is not a yes", async () => {
+    const t = setupTest();
+    const ada = await person(t, "ada");
+    for (const clientId of ["mcp_desktop_a", "mcp_desktop_b"]) {
+      await t.run(async (ctx) => {
+        await ctx.db.insert("oauthClients", {
+          clientId,
+          clientName: "Context desktop",
+          softwareId: DESKTOP_SOFTWARE_ID,
+          redirectUris: ["http://127.0.0.1/callback"],
+          hashedClientSecret: null,
+          createdAt: Date.now(),
+        });
+      });
+      await connect(t, ada.workspaceId, ada.userId, clientId);
+    }
+    expect(await t.run(async (ctx) => await aiAppConnected(ctx, ada.userId, 1))).toBeNull();
   });
 });
