@@ -254,6 +254,55 @@ test("the exact undoing of a merge needs no line; anything more, or a claim of o
   refuses(/no "Self-review:"/, work, "Reverts #5's limit and adds a thing", { pulls });
 });
 
+test("an exact revert may also drop its own line that a union merge left behind, and nothing else", () => {
+  const work = repo();
+  work.onMain({ ".gitattributes": ["*.list merge=union"], "unit.list": ["a", "b"] });
+  const undone = work.onMain({ "unit.list": ["a", "b", "broken"], "apps/broken.js": ["broken"], "apps/x.js": plus(10, "broken") });
+  work.onMain({ "unit.list": ["a", "b", "broken", "after"] });
+  work.update();
+  const pulls = { 5: { merged_at: "2026-12-27T14:00:00Z", merge_commit_sha: undone } };
+  const code = { "apps/broken.js": null, "apps/x.js": BASE };
+  work.commit({ ...code, "unit.list": ["a", "b", "broken", "after"] });
+  assert.match(passes(work, "Reverts #5", { pulls }), /exact revert/);
+  work.commit({ "unit.list": ["a", "b", "after"] });
+  assert.match(passes(work, "Reverts #5", { pulls }), /exact revert/);
+  const lists = [["a", "b"], ["a", "after"], ["a", "b", "after", "more"], ["a", "b", "changed", "after"], null];
+  for (const list of lists) {
+    work.commit({ "unit.list": list });
+    refuses(/no "Self-review:"/, work, "Reverts #5", { pulls });
+  }
+  work.commit({ "unit.list": ["a", "b", "after"] });
+  chmodSync(join(work.dir, "unit.list"), 0o755);
+  work.commit({});
+  refuses(/no "Self-review:"/, work, "Reverts #5", { pulls });
+  // A file with no union rule has to be git's own undoing to the line.
+  chmodSync(join(work.dir, "unit.list"), 0o644);
+  work.commit({ "apps/x.js": BASE.slice(0, -1) });
+  refuses(/no "Self-review:"/, work, "Reverts #5", { pulls });
+  // Nor may it take out a line like #5's that somebody else added since, or settle a conflict its own way.
+  const [like, gone] = [repo(), repo()];
+  const [its, itself] = [like, gone].map((one) => one.onMain({ "apps/x.js": plus(5, "guard();") }));
+  like.onMain({ "apps/x.js": plus(25, "guard();", plus(5, "guard();")) });
+  like.update();
+  like.commit({ "apps/x.js": BASE });
+  refuses(/no "Self-review:"/, like, "Reverts #5", { pulls: { 5: { ...pulls[5], merge_commit_sha: its } } });
+  gone.onMain({ "apps/x.js": null });
+  gone.update();
+  gone.commit({ "apps/x.js": BASE });
+  refuses(/no "Self-review:"/, gone, "Reverts #5", { pulls: { 5: { ...pulls[5], merge_commit_sha: itself } } });
+  // Of two equal lines, only the one #5 added may go.
+  const twice = repo();
+  twice.onMain({ ".gitattributes": ["*.list merge=union"], "unit.list": ["a", "b"] });
+  const other = twice.onMain({ "unit.list": ["a", "b", "same"] });
+  twice.onMain({ "unit.list": ["a", "b", "same", "mid", "same"] });
+  twice.update();
+  const two = { pulls: { 5: { merged_at: "2026-12-27T14:00:00Z", merge_commit_sha: other } } };
+  twice.commit({ "unit.list": ["a", "b", "mid", "same"] });
+  assert.match(passes(twice, "Reverts #5", two), /exact revert/);
+  twice.commit({ "unit.list": ["a", "b", "mid"] });
+  refuses(/no "Self-review:"/, twice, "Reverts #5", two);
+});
+
 test("only notes and pictures go unreviewed, not Markdown that something runs", () => {
   const work = repo();
   work.commit({ "docs/a.md": ["note"] });

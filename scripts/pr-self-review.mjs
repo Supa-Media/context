@@ -113,11 +113,8 @@ function historyIn(dir, url, commits) {
   git("fetch", "-q", "--no-tags", "--filter=tree:0", "origin", ...commits);
   const reviewed = (paths) => paths.filter((path) => path && isReviewed(path));
   const unlike = (one, other) => reviewed(git("diff", "--no-renames", "--name-only", "-z", one, other).split("\0"));
-  /**
-   * The reviewed files that `head` holds differently from git's own merge of `ours` and `theirs`, by the merge rules in
-   * `onto`'s .gitattributes. A file in conflict always counts: git may leave one side of it there with no marks.
-   */
-  const strays = (ours, theirs, head, onto, ...options) => {
+  /** Git's own merge of `ours` and `theirs`, by the merge rules in `onto`'s .gitattributes: its files, and those in conflict. */
+  const merge = (ours, theirs, onto, ...options) => {
     let said;
     try {
       said = git(`--attr-source=${onto}`, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ...options, ours, theirs);
@@ -126,13 +123,43 @@ function historyIn(dir, url, commits) {
       said = error.stdout;
     }
     const [tree, ...conflicts] = said.split("\0");
-    return [...new Set([...reviewed(conflicts), ...unlike(tree, head)])];
+    return { tree, conflicts: reviewed(conflicts) };
+  };
+  /**
+   * The reviewed files that `head` holds differently from that merge. A file in conflict always counts: git may leave
+   * one side of it there with no marks.
+   */
+  const strays = (ours, theirs, head, onto) => {
+    const { tree, conflicts } = merge(ours, theirs, onto);
+    return [...new Set([...conflicts, ...unlike(tree, head)])];
+  };
+  /** The lines a file loses and gains between two commits, or null when more than its lines differ. */
+  const linesBetween = (one, other, path) => {
+    const [header, ...hunks] = git("diff", "--no-renames", "--no-color", "-U0", one, other, "--", path).split(/^@@.*$/m);
+    if (hunks.length === 0 || /^(old|new|deleted file|new file) mode/m.test(header)) return null;
+    const lines = hunks.join("\n").split("\n");
+    const starting = (mark) => lines.filter((line) => line.startsWith(mark)).map((line) => line.slice(1));
+    return { lost: starting("-"), gained: starting("+") };
+  };
+  /**
+   * Whether `head` is `onto` with the commit `undone` taken back out. A union-merged list keeps a line of `undone`'s
+   * when another was added beside it, so in such a list `head` may also leave out lines that `undone` added.
+   */
+  const undoes = (undone, onto, head) => {
+    const { tree, conflicts } = merge(`${undone}^`, onto, onto, `--merge-base=${undone}`);
+    return conflicts.length === 0 && unlike(tree, head).every((path) => {
+      if (!git("check-attr", `--source=${onto}`, "merge", "--", path).endsWith(": merge: union")) return false;
+      const [cut, its] = [linesBetween(tree, head, path), linesBetween(`${undone}^`, undone, path)];
+      if (!cut || !its || cut.gained.length > 0) return false;
+      const left = [...its.gained];
+      return cut.lost.every((line) => left.includes(line) && left.splice(left.indexOf(line), 1));
+    });
   };
   /** Whether `commit` is in the history of `onto`. */
   const holds = (onto, commit) => git("rev-list", "-1", commit, `^${onto}`) === "";
   /** The access list as `onto` has it: a change can add to the list for itself, but not take a file off. */
   const listAt = (onto) => (git("ls-tree", "--name-only", onto, "--", LIST) === "" ? [] : JSON.parse(git("show", `${onto}:${LIST}`)));
-  return { git, strays, unlike, holds, listAt };
+  return { git, strays, undoes, unlike, holds, listAt };
 }
 
 const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)].map(([, number]) => number);
@@ -141,12 +168,12 @@ const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Rev
  * Whether the description says "Reverts #N" and the head is exactly #N taken back out of the main it is built on. Not
  * when #N was a revert itself: undoing that puts back what somebody took out.
  */
-function isExactRevert({ strays, holds }, repo, body, onto, head) {
+function isExactRevert({ undoes, holds }, repo, body, onto, head) {
   const named = revertsIn(body);
   if (named.length !== 1) return false;
   const { merged_at: at, merge_commit_sha: undone, body: its, title: title } = gh(`repos/${repo}/pulls/${named[0]}`);
   if (!at || revertsIn(its).length > 0 || /^revert\b/i.test(title ?? "") || !holds(onto, undone)) return false;
-  return strays(`${undone}^`, onto, head, onto, `--merge-base=${undone}`).length === 0;
+  return undoes(undone, onto, head);
 }
 
 /** `{ why }` when the pull request needs no line or has the right one, or `{ problem }`. */
@@ -207,7 +234,8 @@ function main() {
       "Start fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
       'they find, and repeat until none finds a broken rule. Then add "Self-review: pass at <commit>, <n> rounds".',
       'A missing "Access review:" line: ask another engineering bot. After 30 minutes with no answer, ask the CTO.',
-      "A file named here that isn't this change's own: update the branch from main, and first the layer under it if there is one.",
+      "A file named above that isn't this change's own: main, or a layer under this one, has changed. Update this branch",
+      "from main. If a layer under it is still open, update that layer first.",
       "A description edit re-runs this guard. Why: docs/decisions/repository-and-review.md, Builders review their own code.",
     ].join("\n"),
   );

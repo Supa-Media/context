@@ -471,7 +471,8 @@ owners stay as they were.
 - **No line needed:** a change to pictures, notes under `docs/`, and `README`,
   `CONTRIBUTING` and `CHANGELOG` files only, because other Markdown is often
   instructions that something runs; and a `Reverts #N` that is exactly the
-  undoing of #N, so a red main is fixed at once. Undoing a revert needs one, and
+  undoing of #N, so a red main is fixed at once. In a list merged by union it may
+  also drop lines #N added that git left behind. Undoing a revert needs one, and
   no label skips the review.
 - **For three days after the check reaches main,** a pull request opened before
   it needs neither line. It should have the approval the old rule asked for, which
