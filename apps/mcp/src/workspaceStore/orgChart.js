@@ -17,6 +17,7 @@
 import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js";
 import { isLinkedActor, positionsFromNotes } from "../projects/positionsFromNotes.js";
 import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
+import { lookedUp } from "./askedOnce.js";
 import { workspaceFacts } from "./facts.js";
 import { IS_ABOUT } from "./rows.js";
 import { hasTable } from "./hasTable.js";
@@ -221,6 +222,12 @@ export function orgChart(sql, now = Date.now()) {
  * `handle` of a person, since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
  */
 export function orgChartAsWritten(sql, now = Date.now()) {
+  const chart = lookedUp(sql, "chart", () => chartNow(sql, now));
+  // Each caller gets seats of its own, whoever else was handed the same chart.
+  return { ...chart, seats: chart.seats.map((seat) => ({ ...seat, areas: [...seat.areas] })) };
+}
+
+function chartNow(sql, now) {
   const { version, record } = grantsRow(sql);
   const seats = sinceOf(sql, seatsFromNotes(sql), record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
     id,
