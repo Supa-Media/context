@@ -155,7 +155,7 @@ test("the full list stays compact", () => {
   // person has in the app) are under the same bound: with them the list stands at 22,457.
   // Raised to 22,600 on 2026-12-27 for list_meetings' `person`, `query`, `from` and `to` (SUPA-159: an app asked for the
   // last meeting with somebody had to page through the newest 25): the list stands at 22,543.
-  // Raised to 22,800 on 2026-12-27 for `send_to_human` (SUPA-493, asked for by Seyi): one tool's line, and `creed`, `why`
+  // Raised to 22,800 on 2026-12-27 for `send_to_human` (SUPA-493, asked for by the owner): one tool's line, and `creed`, `why`
   // and `draft` on mail: the list stands at 22,786.
   assert.ok(baseline < 22_800, `the list is ${baseline}`);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids

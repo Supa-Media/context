@@ -88,7 +88,7 @@ test("the workspace's own creed replaces ours, and a person's wishes come with i
 
 test("the creed is read from the note's first quote, and ours stands where there is none", () => {
   assert.deepEqual(creedOf("# Creed\n\nNo quote.\n"), { creed: CREED, wants: "" });
-  assert.deepEqual(creedOf("> One.\n> Two.\n\n> Not this.\n\n## Seyi\nShort.\n", ["seyi"]), { creed: "One. Two.", wants: "Short." });
+  assert.deepEqual(creedOf("> One.\n> Two.\n\n> Not this.\n\n## Nora\nShort.\n", ["nora"]), { creed: "One. Two.", wants: "Short." });
 });
 
 const CONFIG = { url: "https://gateway.test/v1/messages", token: "t", creditKey: null };
