@@ -112,7 +112,10 @@ The design was approved on the private-beta artboard (2026-09-29).
   keeps the account it was written in and is sent while that account is signed
   in; until then it waits. The send names that account and the server refuses it
   under any other, and joining two accounts moves waiting reports to the one
-  that remains. Where the browser has Web Locks its tabs take turns editing the
+  that remains. A report written while the app cannot tell whose it is is still
+  sent or saved: saved, it takes the account the device last knew, and if it
+  names none it goes to whoever is signed in, as every report did before
+  accounts were kept. Where the browser has Web Locks its tabs take turns editing the
   queue, so one cannot drop what another has just saved. Signing out deletes what is
   waiting. With the `feedback.keep-others-on-sign-out` flag on (off by
   default), it deletes only the signed-out account's reports: another account's

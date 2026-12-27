@@ -219,7 +219,7 @@ function keep(draft: FeedbackDraft, session: string): Promise<void> {
   return change(session, (queue) => [
     ...queue.filter((item) => item.clientReportId !== draft.clientReportId),
     // A send that failed across a join is saved under the account that remains.
-    { ...draft, account: homeOf(draft.account ?? null) ?? undefined, session },
+    { ...draft, account: homeOf(draft.account ?? draft.writerId ?? null) ?? undefined, session },
   ]);
 }
 
@@ -336,16 +336,17 @@ async function holdUntil(draft: FeedbackDraft, notBefore: number, session: strin
 }
 
 /**
- * Reports from before account tracking remain eligible until a sign-out keeps
- * them; new ones need a known account.
+ * A report naming no account (from before this was kept, or written while the
+ * app could not tell whose it was) goes as before accounts were kept, until a
+ * sign-out keeps it.
  */
 function canGoNow(draft: QueuedReport): boolean {
   if (draft.account === undefined) return draft.kept !== true;
   return draft.account === feedbackAccount();
 }
 
-async function keepKnown(draft: FeedbackDraft, session: string): Promise<void> {
-  if (draft.account === undefined) throw new Error("a report needs its account to be saved");
+/** `keep`, rejecting if signing out took the report away again. */
+async function keepNow(draft: FeedbackDraft, session: string): Promise<void> {
   await keep(draft, session);
   if (await queueSession() !== session) throw new Error("the sign-in ended");
 }
@@ -360,23 +361,22 @@ export async function submit(
   const session = queueSession();
   session.catch(() => {});
   if (!online) {
-    await keepKnown(draft, await session);
+    await keepNow(draft, await session);
     return { kind: "offline" };
   }
-  const result: SendResult = draft.account !== undefined && canGoNow(draft)
-    ? await deliver(draft) : { kind: "failed" };
+  const result: SendResult = canGoNow(draft) ? await deliver(draft) : { kind: "failed" };
   switch (result.kind) {
     case "sent":
       await session.then((current) => change(current, (queue) => queue.filter((item) => item.clientReportId !== draft.clientReportId))).catch(() => {});
       return { kind: "sent", code: reportCode(result.eventId) };
     case "limited":
-      await keepKnown({ ...draft, notBefore: now + result.retryAfterMs }, await session);
+      await keepNow({ ...draft, notBefore: now + result.retryAfterMs }, await session);
       return { kind: "limited" };
     case "rejected":
       await session.then((current) => change(current, (queue) => queue.filter((item) => item.clientReportId !== draft.clientReportId))).catch(() => {});
       return { kind: "rejected" };
     case "failed":
-      return { kind: "failed", saved: await session.then((current) => keepKnown(draft, current)).then(() => true, () => false) };
+      return { kind: "failed", saved: await session.then((current) => keepNow(draft, current)).then(() => true, () => false) };
   }
 }
 

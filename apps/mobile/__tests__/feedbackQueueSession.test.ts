@@ -130,7 +130,8 @@ describe("signing out with reports waiting", () => {
     await settle();
     await signOut.forgetReports();
     first.answer(LATER);
-    await direct;
+    // Told to wait, and nothing to wait in: it is never called saved.
+    await expect(direct).rejects.toThrow("the sign-in ended");
     expect(device.held.has(QUEUE_KEY)).toBe(false);
 
     await queue.enqueue(report("b"));

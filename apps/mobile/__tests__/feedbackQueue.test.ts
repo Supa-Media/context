@@ -30,7 +30,9 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
  *   a waiting report goes while the account is not known                   2
  *   the account is looked at once per run, not before each send            1
  *   a report saved without an account is held                              1
- *   a report whose account is not known is saved anyway                    1
+ *   a new report with no known account is not sent                         1
+ *   a new report with no known account is not saved                        3
+ *   its writer is saved as it was before a join                            1
  */
 
 type MockResult =
@@ -62,6 +64,7 @@ jest.mock("../features/offline/store", () => {
 
 const queue = require("../features/feedback/queue") as typeof import("../features/feedback/queue");
 const model = require("../features/feedback/model") as typeof import("../features/feedback/model");
+const accounts = require("../features/offline/account") as typeof import("../features/offline/account");
 const storeModule = require("../features/offline/store") as { __store: import("../features/offline/memory").KeyValueStore };
 
 function draft(id: string, over: Partial<import("../features/feedback/model").FeedbackDraft> = {}) {
@@ -389,13 +392,46 @@ describe("sending, and keeping what cannot go", () => {
     expect(await queue.queuedCount()).toBe(0);
   });
 
-  test("a new report whose account is not known is never saved without one", async () => {
-    mockAccount = null;
-    const unknown = draft("bb", { account: undefined });
-    expect(await queue.submit(unknown, { online: true, now: NOON })).toEqual({ kind: "failed", saved: false });
-    await expect(queue.submit(unknown, { online: false, now: NOON })).rejects.toThrow();
-    expect(mockSent).toEqual([]);
-    expect(await queue.queuedCount()).toBe(0);
+  // What main does with every report: a report nobody can be named for is
+  // still the person's words, so it is sent, or saved until it can be.
+  describe("a new report whose account is not known", () => {
+    const unknown = (id: string) => draft(id, { account: undefined });
+
+    beforeEach(() => {
+      mockAccount = null;
+    });
+
+    test("is sent, naming no account for the server to check", async () => {
+      expect(await queue.submit(unknown("bb"), { online: true, now: NOON })).toEqual({ kind: "sent", code: "FB-7F2C9A" });
+      expect(mockSent).toEqual([expect.objectContaining({ clientReportId: "bb", authorAccountId: undefined })]);
+      expect(await queue.queuedCount()).toBe(0);
+    });
+
+    test.each<[string, boolean, MockResult, object]>([
+      ["offline", false, SENT(), { kind: "offline" }],
+      ["after a failed send", true, { kind: "failed" }, { kind: "failed", saved: true }],
+      ["over the day's limit", true, { kind: "limited", retryAfterMs: 1000 }, { kind: "limited" }],
+    ])("is saved %s, and goes later", async (_when, online, answer, outcome) => {
+      mockAnswer = () => answer;
+      expect(await queue.submit(unknown("bb"), { online, now: NOON })).toEqual(outcome);
+      expect(await queue.queuedCount()).toBe(1);
+      mockAnswer = SENT;
+      mockAccount = "ada";
+      await queue.drainQueue(NOON + 2000);
+      expect(mockSent.map((r) => r.clientReportId)).toEqual(["bb"]);
+      expect(await queue.queuedCount()).toBe(0);
+    });
+
+    test("is saved for its writer where one is known, under the account a join left", async () => {
+      accounts.accountJoined("old", "grace");
+      await queue.submit(draft("cc", { account: undefined, writerId: "old" }), { online: false, now: NOON });
+      mockAccount = "ada";
+      await queue.drainQueue(NOON);
+      expect(mockSent).toEqual([]);
+      mockAccount = "grace";
+      await queue.drainQueue(NOON);
+      expect(mockSent).toEqual([expect.objectContaining({ clientReportId: "cc", authorAccountId: "grace" })]);
+    });
   });
 
   test("the old per-device count is removed", async () => {
