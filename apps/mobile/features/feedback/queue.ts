@@ -123,13 +123,12 @@ export async function recallKeepOtherReports(): Promise<void> {
 
 /**
  * Run `run` while no other tab is editing the queue, where the browser can say
- * so. `alone` is false where it cannot (the apps, an old browser, a tab that
- * never let go), and then the caller does what it did without the lock. The
- * place in line is taken before this returns.
+ * so. Where it cannot (the apps, an old browser, a tab that never let go) it
+ * runs anyway. The place in line is taken before this returns.
  */
-function withTabs<T>(run: (alone: boolean) => Promise<T>): Promise<T> {
+function withTabs<T>(run: () => Promise<T>): Promise<T> {
   const locks = (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks;
-  if (locks === undefined) return run(false);
+  if (locks === undefined) return run();
   let granted = false;
   const waiting = new AbortController();
   const timer = setTimeout(() => waiting.abort(), LOCK_WAIT_MS);
@@ -137,12 +136,12 @@ function withTabs<T>(run: (alone: boolean) => Promise<T>): Promise<T> {
     .request(QUEUE_LOCK, { signal: waiting.signal }, () => {
       granted = true;
       clearTimeout(timer);
-      return run(true);
+      return run();
     })
     .catch((error: unknown) => {
       clearTimeout(timer);
       if (granted) throw error;
-      return run(false);
+      return run();
     });
 }
 
@@ -201,10 +200,26 @@ export async function discard(clientReportId: string): Promise<void> {
   );
 }
 
-/** Two accounts were joined into one: what was waiting for the first now waits for the second. */
+/** Take off the device what a sign-out deleted, in turn with the other writers. */
+export function pruneSignedOutReports(): Promise<void> {
+  const mine = turn.then(() => withTabs(prune));
+  turn = mine.catch(() => {});
+  return mine;
+}
+
+/**
+ * Two accounts were joined into one: what was waiting for the first now waits
+ * for the second. It takes the current mark, so that a sign-out the second
+ * account made before the join does not read as having deleted it.
+ */
 export async function moveQueuedReports(from: string, to: string): Promise<void> {
-  await change(await queueSession(), (queue) =>
-    queue.map((item) => (item.account === from ? { ...item, account: to } : item)),
+  const session = await queueSession();
+  await change(session, (queue) =>
+    queue.map((item) =>
+      item.account === from
+        ? { ...item, account: to, session: item.session === undefined ? undefined : session }
+        : item,
+    ),
   );
 }
 

@@ -16,7 +16,7 @@ jest.mock("@context/shared/src/flags.cjs", () => ({
   isFlagId: (id: string) => id === "tex.sample" || id === "app.other",
 }));
 
-import { FLAG_WAIT_MS, useFlag, useFlagOnceKnown } from "../features/flags/useFlag";
+import { FLAG_WAIT_MS, useFlag, useFlagAnswer, useFlagOnceKnown } from "../features/flags/useFlag";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,5 +75,22 @@ test("once known: undefined until the first answer, off where there is no client
   act(() => root.render(createElement(Once, { key: "alone" })));
   expect(new Set(seen)).toEqual(new Set([false]));
   mockConnected = mockClient;
+  jest.useRealTimers();
+});
+
+test("answer: undefined until the flags answer, however long, then on or off", () => {
+  const seen: (boolean | undefined)[] = [];
+  const Answer = () => (seen.push(useFlagAnswer("tex.sample")), null);
+  jest.useFakeTimers();
+  mockAnswer = undefined;
+  act(() => root.render(createElement(Answer)));
+  act(() => void jest.advanceTimersByTime(FLAG_WAIT_MS * 10));
+  expect(new Set(seen)).toEqual(new Set([undefined]));
+  mockAnswer = [];
+  act(() => mockHeard());
+  expect(seen.at(-1)).toBe(false);
+  mockAnswer = ["tex.sample"];
+  act(() => mockHeard());
+  expect(seen.at(-1)).toBe(true);
   jest.useRealTimers();
 });

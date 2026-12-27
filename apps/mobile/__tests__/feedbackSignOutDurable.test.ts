@@ -244,3 +244,53 @@ test("a sign-out made while the clean-up is writing is not undone by it", async 
   await cleaning;
   expect(storedIds()).toEqual(["third"]);
 }, 30_000);
+
+test("a kept report still goes after its account is joined into one that signed out here", async () => {
+  const queue = openTab();
+  queue.setKeepOtherReports(true);
+  await queue.enqueue(report("adas", "ada"));
+  mockAccount = "grace";
+  await queue.forgetQueue();
+  await settle();
+  await queue.moveQueuedReports("ada", "grace");
+  expect(storedIds()).toEqual(["adas"]);
+  await queue.drainQueue();
+  expect(mockSent).toEqual(["adas"]);
+});
+
+test("a report saved while the clean-up is reading is not written over", async () => {
+  const [a, b] = [openTab(), openTab()];
+  a.setKeepOtherReports(true);
+  await a.enqueue(report("mine"));
+  const before = held.get(QUEUE_KEY)!;
+  await a.forgetQueue();
+  held.set(QUEUE_KEY, before);
+  const reached = gate();
+  const release = gate();
+  onGet = async (key) => {
+    if (!key.includes(".gone.")) return;
+    onGet = null;
+    reached.open();
+    await release.promise;
+  };
+  const cleaning = openSession().prune();
+  await reached.promise;
+  mockAccount = "grace";
+  await b.enqueue(report("new", "grace"));
+  release.open();
+  await cleaning;
+  expect(storedIds()).toEqual(["new"]);
+});
+
+test("a mark the store cannot read deletes nothing", async () => {
+  const queue = openTab();
+  await queue.forgetQueue();
+  await queue.enqueue(report("mine"));
+  mockStore.getOrThrow = async () => {
+    throw new Error("unreadable");
+  };
+  const get = mockStore.get;
+  mockStore.get = async (key) => (key === SESSION_KEY ? null : get(key));
+  await expect(openSession().prune()).rejects.toThrow("unreadable");
+  expect(storedIds()).toEqual(["mine"]);
+});

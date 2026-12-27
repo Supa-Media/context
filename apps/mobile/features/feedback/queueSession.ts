@@ -33,6 +33,7 @@ export const FIRST_SESSION = "first";
 
 /** What this needs to know of a stored report. */
 export interface Held {
+  clientReportId?: string;
   session?: string;
   account?: string;
   writerId?: string;
@@ -62,6 +63,12 @@ export function endingsHere(): number {
   return endings;
 }
 
+/** A read that failed must not pass for a sign-in that never ended, where the store can tell. */
+function read(key: string): Promise<string | null> {
+  const store = openStore();
+  return store.getOrThrow ? store.getOrThrow(key) : store.get(key);
+}
+
 /** The mark now. Rejects when the store cannot say. */
 export async function queueSession(): Promise<string> {
   if (unsaved !== null) {
@@ -69,7 +76,7 @@ export async function queueSession(): Promise<string> {
     await save(mine).catch(() => {});
     return unsaved ?? mine;
   }
-  const kept = await openStore().get(SESSION_KEY);
+  const kept = await read(SESSION_KEY);
   if (kept !== null) newest = Math.max(newest, timeOf(kept));
   // Ended while the store was answering: what it said is already out of date.
   return unsaved ?? kept ?? FIRST_SESSION;
@@ -119,7 +126,7 @@ function timeOf(mark: string | undefined): number {
 /** When `account`'s reports were last deleted by a sign-out, 0 for never. */
 async function goneAt(account: string): Promise<number> {
   const key = GONE + account;
-  const mark = owed.get(key) ?? (await openStore().get(key));
+  const mark = owed.get(key) ?? (await read(key));
   return mark === null ? 0 : timeOf(mark);
 }
 
@@ -181,7 +188,13 @@ export async function prune(): Promise<void> {
     const queue = await readQueue();
     const held = await stillHeld(queue, mark);
     if (held.length === queue.length) return;
-    await writeReports(held).catch(() => openStore().remove(QUEUE_KEY));
+    // Read again, with nothing left to work out: a report saved while the marks
+    // were being read is not written over.
+    const dead = new Set(queue.filter((item) => !held.includes(item)).map((item) => item.clientReportId));
+    const latest = await readQueue();
+    await writeReports(latest.filter((item) => !dead.has(item.clientReportId))).catch(() =>
+      openStore().remove(QUEUE_KEY),
+    );
     if ((await queueSession()) === mark) return;
   }
 }

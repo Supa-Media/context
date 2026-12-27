@@ -21,7 +21,7 @@ import { HoverLabel } from "../features/design/components/HoverLabel";
 import { listenForHoverNames } from "../features/design/hoverNames";
 import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
-import { prune as pruneSignedOutReports } from "../features/feedback/queueSession";
+import { pruneSignedOutReports } from "../features/feedback/queue";
 import { useColors, useScheme } from "../features/design/theme";
 import { useConvex, useConvexAuth } from "convex/react";
 import { useEffect, useMemo, useState } from "react";
