@@ -318,7 +318,10 @@ test("each billing's harness reads a placeholder under its credential's name, an
   assert.equal(deepseek.env.ANTHROPIC_BASE_URL, "https://api.deepseek.com/anthropic");
   assert.equal(deepseek.env.ANTHROPIC_AUTH_TOKEN, INJECTED_PLACEHOLDER);
   assert.deepEqual(deepseek.secret, { host: "api.deepseek.com", header: "Authorization", value: `Bearer ${token}` });
-  for (const each of [sub, key, deepseek]) assert.equal(JSON.stringify(each.env).includes(token), false);
+  const routed = harnessInjection({ billing: "deepseek-key", token: `sk-or-v1-${token}` }, "deepseek-flash");
+  assert.equal(routed.env.ANTHROPIC_BASE_URL, "https://openrouter.ai/api");
+  assert.deepEqual(routed.secret, { host: "openrouter.ai", header: "Authorization", value: `Bearer sk-or-v1-${token}` });
+  for (const each of [sub, key, deepseek, routed]) assert.equal(JSON.stringify(each.env).includes(token), false);
   assert.equal(credentialShaped("short"), false);
   assert.equal(credentialShaped("has a space in it but long enough"), false);
   assert.equal(credentialShaped("sk-ant-oat01-" + "c".repeat(30)), true);

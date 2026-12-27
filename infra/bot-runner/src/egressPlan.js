@@ -17,6 +17,7 @@
  */
 
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
+import { OPENROUTER_HOST, openRouterRequest } from "./openRouter.js";
 
 const { NETWORKS, hostMatches, hostOf } = botEnvironment;
 
@@ -106,6 +107,10 @@ export async function injectFetch(request, props, fetcher = fetch) {
     headers.set("ChatGPT-Account-Id", props.codexAccount);
   }
   if (!publicGatewayProbe) headers.set(props.header, props.value);
+  if (props.host === OPENROUTER_HOST) {
+    const asked = await openRouterRequest(request, url, headers);
+    return asked instanceof Response ? asked : fetcher(asked);
+  }
   return fetcher(new Request(request, { headers, redirect: "manual" }));
 }
 
