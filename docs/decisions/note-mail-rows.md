@@ -170,6 +170,9 @@ built field by field so a caller cannot slip words in.
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing
   from the reader. Threads the reader may not see are never counted.
+- **In the chat list bold means unread, and nothing else** (Seyi, 2026-12-25: a read chat turned bold when pressed, which
+  "makes it feel like its unread"). The open chat has the highlighter alone, and a late one its clock alone. Reversing it
+  fails `apps/mobile/__tests__/agentMail/boldMeansUnread.test.ts`.
 
 ## What a person may do from the page
 
