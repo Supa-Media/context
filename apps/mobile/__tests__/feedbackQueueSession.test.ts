@@ -25,6 +25,8 @@ const mockShared: {
 } = { store: null as never, sent: [], answer: () => SENT };
 
 jest.mock("../features/feedback/transport", () => ({
+  // Who is signed in: the writer of the one report here that names one.
+  feedbackAccount: () => "user_1",
   sendFeedbackReport: async (report: { clientReportId: string }) => {
     mockShared.sent.push(report);
     return mockShared.answer(report.clientReportId);

@@ -38,9 +38,13 @@ export interface Held {
   writerId?: string;
 }
 
-/** Whose report it is: reports saved before `account` was kept name only their writer. */
-export function ownerOf(report: Held): string | undefined {
-  return report.account ?? report.writerId;
+/** A report saved by an earlier build names its writer as `writerId` only: that is its account too. */
+export function parseQueue<T extends Held>(raw: string | null): T[] {
+  const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(parsed)) return [];
+  return (parsed as T[]).map((item) =>
+    item.account === undefined && item.writerId !== undefined ? { ...item, account: item.writerId } : item,
+  );
 }
 
 /** Changed in this tab, and not yet known to be in the store. */
@@ -125,7 +129,7 @@ export async function stillHeld<T extends Held>(reports: T[], mark: string): Pro
   const everyone = await goneAt(EVERYONE);
   const held: T[] = [];
   for (const report of reports) {
-    const owner = ownerOf(report);
+    const owner = report.account;
     const own = owner === undefined ? 0 : await goneAt(owner);
     // One with no mark was written by a tab running an older version.
     const keep =
@@ -145,9 +149,7 @@ export function inSignIn(report: Held, mark: string): boolean {
 
 export async function readQueue<T extends Held>(): Promise<T[]> {
   try {
-    const raw = await openStore().get(QUEUE_KEY);
-    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
+    return parseQueue<T>(await openStore().get(QUEUE_KEY));
   } catch {
     return [];
   }
@@ -170,12 +172,16 @@ export async function writeReports(queue: object[]): Promise<void> {
 
 /**
  * Take off the device what a sign-out deleted. If what stays cannot be written
- * back, everything goes: deleting is what was asked for.
+ * back, everything goes: deleting is what was asked for. A sign-out during the
+ * write would be undone by it, so the mark is asked for again afterwards.
  */
 export async function prune(): Promise<void> {
-  const queue = await readQueue();
-  const held = await stillHeld(queue, await queueSession());
-  if (held.length !== queue.length) {
+  for (;;) {
+    const mark = await queueSession();
+    const queue = await readQueue();
+    const held = await stillHeld(queue, mark);
+    if (held.length === queue.length) return;
     await writeReports(held).catch(() => openStore().remove(QUEUE_KEY));
+    if ((await queueSession()) === mark) return;
   }
 }

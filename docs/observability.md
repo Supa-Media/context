@@ -109,19 +109,22 @@ The design was approved on the private-beta artboard (2026-09-29).
   after a failed send, a report is saved in the device store at once, without
   the person choosing to, and is sent when the app opens, when the device
   reconnects, or on a retry every fifteen minutes while the app is open. It
-  keeps the account it was written in, on the device only, and is sent while
-  that account is signed in; until then it waits. Signing out deletes what is
+  keeps the account it was written in and is sent while that account is signed
+  in; until then it waits. The send names that account and the server refuses it
+  under any other, and joining two accounts moves waiting reports to the one
+  that remains. Where the browser has Web Locks its tabs take turns editing the
+  queue, so one cannot drop what another has just saved. Signing out deletes what is
   waiting. With the `feedback.keep-others-on-sign-out` flag on (off by
   default), it deletes only the signed-out account's reports: another account's
   wait for its own sign-in, and one naming no account stays unsent. With it on,
-  the browser's tabs also take turns at the queue where it has Web Locks, so
-  another tab's edit is less likely to drop what a sign-out keeps; a browser
-  without them, or a tab holding its turn over a second, leaves that gap open.
-  A sign-out notes on the device whose reports it deleted, so it does not depend
-  on its tab staying open: a write that lands afterwards takes them out again,
-  and so does the app as it next starts (`feedback/queueSession.ts`). A tab
-  still running an older version does neither. Where the flag has not answered
-  yet, the sign-out goes by its last answer on this device. If the app
+  signing out also takes its turn with the other tabs, so another tab's edit
+  is less likely to drop what a sign-out keeps; a browser without Web Locks, or
+  a tab holding its turn over a second, leaves that gap open. A sign-out notes
+  on the device whose reports it deleted, so it does not depend on its tab
+  staying open: a write that lands afterwards takes them out again, and so does
+  the app as it next starts (`feedback/queueSession.ts`). A tab still running
+  an older version does neither. Where the flag has not answered yet, the
+  sign-out goes by its last answer on this device. If the app
   cannot tell who is signing out, or the device cannot save the others' even
   without their pictures, every waiting report is deleted. The dialog offers to
   delete it. A report the server refuses on shape is not

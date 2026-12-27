@@ -1,3 +1,4 @@
+import { homeOf } from "../offline/account";
 import { openStore } from "../offline/store";
 import { currentEpoch } from "../offline/epoch";
 import { base64ToBytes, reportCode, type FeedbackDraft } from "./model";
@@ -7,7 +8,7 @@ import {
   endQueueSession,
   endingsHere,
   inSignIn,
-  ownerOf,
+  parseQueue,
   prune,
   queueSession,
   readQueue,
@@ -20,9 +21,9 @@ import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transpor
  * Sending a report, and keeping it on this device when it cannot go yet.
  *
  * Three reasons a report waits: the device is offline, the server said it is
- * past the day's limit, or the person pressed "Send later" after a failure.
- * All three put it in one queue, which `drainQueue` empties when the app
- * starts and whenever the device comes back online. A queued report leaves
+ * past the day's limit, or a send failed. All three put it in one queue, which
+ * `drainQueue` empties when the app starts, when the device comes back online
+ * and every fifteen minutes while it stays open. A queued report leaves
  * the queue only once the server has taken it — or refused it for good, which
  * a report this app built should never be.
  *
@@ -37,8 +38,10 @@ import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transpor
  * signed-out account's reports. The rest outlive the sign-in: each waits for
  * its own account, and one naming none is never sent. When the app cannot tell
  * who is signing out, everything is deleted.
- * With it on, the browser's tabs also take turns at the queue (`withTabs`), so
- * an edit in one is less likely to drop what a sign-out in another is keeping.
+ *
+ * The browser's tabs take turns at editing the queue (`withTabs`), so one is
+ * less likely to drop what another has just saved. A sign-out takes its turn
+ * only with the flag on, where it has others' reports to keep.
  */
 
 /** The old per-device count, before the server kept the limit. Removed on sight. */
@@ -120,15 +123,12 @@ export async function recallKeepOtherReports(): Promise<void> {
 
 /**
  * Run `run` while no other tab is editing the queue, where the browser can say
- * so and only while others' reports are kept. `alone` is false where it cannot
- * (the apps, an old browser, the flag off, a tab that never let go), and then
- * the caller does what it did without the lock. The place in line is taken
- * before this returns.
+ * so. `alone` is false where it cannot (the apps, an old browser, a tab that
+ * never let go), and then the caller does what it did without the lock. The
+ * place in line is taken before this returns.
  */
 function withTabs<T>(run: (alone: boolean) => Promise<T>): Promise<T> {
-  const locks = keepOthers
-    ? (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks
-    : undefined;
+  const locks = (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks;
   if (locks === undefined) return run(false);
   let granted = false;
   const waiting = new AbortController();
@@ -190,7 +190,8 @@ export async function enqueue(draft: FeedbackDraft): Promise<void> {
 function keep(draft: FeedbackDraft, session: string): Promise<void> {
   return change(session, (queue) => [
     ...queue.filter((item) => item.clientReportId !== draft.clientReportId),
-    { ...draft, session },
+    // A send that failed across a join is saved under the account that remains.
+    { ...draft, account: homeOf(draft.account ?? null) ?? undefined, session },
   ]);
 }
 
@@ -200,12 +201,19 @@ export async function discard(clientReportId: string): Promise<void> {
   );
 }
 
+/** Two accounts were joined into one: what was waiting for the first now waits for the second. */
+export async function moveQueuedReports(from: string, to: string): Promise<void> {
+  await change(await queueSession(), (queue) =>
+    queue.map((item) => (item.account === from ? { ...item, account: to } : item)),
+  );
+}
+
 /** How many reports are waiting to go under this sign-in: the ones signing out would delete. */
 export async function queuedCount(): Promise<number> {
   const session = await queueSession();
   const only = keepOthers ? feedbackAccount() : null;
   return (await stillHeld(await readQueue<QueuedReport>(), session)).filter(
-    (item) => inSignIn(item, session) && (only === null || ownerOf(item) === only),
+    (item) => inSignIn(item, session) && (only === null || item.account === only),
   ).length;
 }
 
@@ -234,16 +242,17 @@ export async function forgetQueue({ finishing = false }: { finishing?: boolean }
   tell(0);
   await Promise.allSettled(
     only === null
-      ? [ended, withTabs(() => openStore().remove(QUEUE_KEY))]
+      ? // With nothing of anyone's to keep there is nothing to wait for: another
+        // tab's write that lands after this is taken out again by that tab.
+        [ended, keepOthers === true ? withTabs(() => openStore().remove(QUEUE_KEY)) : openStore().remove(QUEUE_KEY)]
       : // At once, so that a tab closed now has already deleted; and again in turn,
         // for what another tab was writing. The mark goes first either way.
         [ended.catch(() => {}).then(prune), withTabs(prune)],
   );
   if (only !== null) {
     // Not `readQueue`: a store that cannot say must reject, never read as cleared.
-    const raw = await openStore().get(QUEUE_KEY);
-    const stayed = raw === null ? [] : (JSON.parse(raw) as QueuedReport[]);
-    return { left: stayed.some((item) => ownerOf(item) === only) ? 1 : 0 };
+    const stayed = parseQueue<QueuedReport>(await openStore().get(QUEUE_KEY));
+    return { left: stayed.some((item) => item.account === only) ? 1 : 0 };
   }
   const keys = await openStore().keys();
   return { left: keys.filter((key) => key === QUEUE_KEY).length };
@@ -252,6 +261,8 @@ export async function forgetQueue({ finishing = false }: { finishing?: boolean }
 function deliver(draft: FeedbackDraft): Promise<SendResult> {
   return sendFeedbackReport({
     clientReportId: draft.clientReportId,
+    // The server refuses it under any other account, which covers a send the client held over a switch.
+    authorAccountId: draft.account,
     message: draft.message,
     source: draft.source,
     screen: draft.screen,
@@ -328,9 +339,9 @@ interface Drain {
 let draining: Drain | null = null;
 
 /**
- * Send what is waiting and due, oldest first. A failure stops the run — the
- * rest wait for the next chance; the day's limit holds the report that hit it
- * until the time the server named, and stops the run too. So does the sign-in
+ * Send what is waiting and due, oldest first. One that fails waits for the
+ * next chance and the run goes on; the day's limit holds the report that hit it
+ * until the time the server named, and stops the run. So does the sign-in
  * ending, here or in another tab.
  *
  * One run at a time, except that a run left over from before a sign-out never

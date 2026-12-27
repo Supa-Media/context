@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useAuthToken } from "@convex-dev/auth/react";
 import { useConvex, useQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -22,6 +22,8 @@ import type { FeedbackSource } from "./model";
 
 export interface FeedbackReport {
   clientReportId: string;
+  /** The account it was written in, which the server checks. Absent on one saved before this was kept. */
+  authorAccountId?: string;
   message: string;
   source: FeedbackSource;
   /** Cleaned route of the screen behind the report. */
@@ -122,8 +124,6 @@ export function useFeedbackSubmitter(): string | null {
   return signedInAs;
 }
 
-const AVAILABILITY_QUERY = { available: { query: api.functions.feedback.feedbackAvailable, args: {} } };
-
 /**
  * The signed-in host: the client, and whether the server takes reports. Read
  * with `useQueries`, which hands back a failure as a value: a backend a
@@ -132,7 +132,9 @@ const AVAILABILITY_QUERY = { available: { query: api.functions.feedback.feedback
  */
 export function useFeedbackTransport(): string | null {
   const signedInAs = useFeedbackSubmitter();
-  const serverSays: unknown = useQueries(AVAILABILITY_QUERY).available;
+  // Named in here, not as the module loads: the queue imports this file, and so does every join screen.
+  const query = useMemo(() => ({ available: { query: api.functions.feedback.feedbackAvailable, args: {} } }), []);
+  const serverSays: unknown = useQueries(query).available;
   useEffect(() => {
     if (serverSays === undefined) return;
     setFeedbackAvailable(serverSays === true);
@@ -164,6 +166,7 @@ export async function sendFeedbackReport(
       : undefined;
   const args: SubmitArgs = {
     clientReportId: report.clientReportId,
+    ...(report.authorAccountId === undefined ? {} : { authorAccountId: report.authorAccountId }),
     message: report.message,
     source: report.source,
     screen: report.screen,

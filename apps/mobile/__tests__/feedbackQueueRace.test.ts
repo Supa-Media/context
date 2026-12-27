@@ -480,6 +480,118 @@ describe("a second tab editing while this one signs out, keeping others' reports
 });
 
 /**
+ * With the flag off the tabs still take turns at edits, so one cannot drop the
+ * other's report; signing out stays as it was and waits for nobody.
+ */
+describe("two tabs with the flag off", () => {
+  /** Exclusive, first come first served, as the browser's Web Locks are. */
+  function lockManager() {
+    let last: Promise<unknown> = Promise.resolve();
+    return {
+      request<R>(_name: string, _options: { signal: AbortSignal }, run: () => Promise<R>): Promise<R> {
+        const mine = last.then(run);
+        last = mine.catch(() => {});
+        return mine;
+      },
+    };
+  }
+  beforeEach(() => {
+    Object.defineProperty(globalThis.navigator, "locks", { configurable: true, value: lockManager() });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis.navigator, "locks");
+  });
+
+  /** Hold the next queue write, which has already read what it writes back. */
+  function holdNextWrite() {
+    const reached = gate();
+    const release = gate();
+    const set = mockStore.set;
+    mockStore.set = async (key, value) => {
+      if (key === QUEUE_KEY) {
+        mockStore.set = set;
+        reached.open();
+        await release.promise;
+      }
+      return set(key, value);
+    };
+    return { reached: reached.promise, release: () => release.open() };
+  }
+
+  test("a second tab's edit does not drop a report this one has just saved", async () => {
+    const [a, b] = [openTab(), openTab()];
+    const write = holdNextWrite();
+    const editing = b.enqueue(report("theirs-first"));
+    await write.reached;
+    const saving = a.enqueue(report("just-saved"));
+    await settle();
+    write.release();
+    await Promise.all([editing, saving]);
+    expect(storedIds()).toEqual(["theirs-first", "just-saved"]);
+  });
+
+  test("signing out does not wait for another tab's turn, and that tab's late write is cleared", async () => {
+    const [a, b] = [openTab(), openTab()];
+    await a.enqueue(report("mine"));
+    const write = holdNextWrite();
+    const editing = b.enqueue(report("late"));
+    await write.reached;
+    const leaving = a.forgetQueue();
+    await settle();
+    expect(held.has(QUEUE_KEY)).toBe(false);
+    write.release();
+    await Promise.all([editing, leaving]);
+    expect(storedIds()).toEqual([]);
+  });
+});
+
+test("after two accounts are joined, a waiting report goes under the one that remains", async () => {
+  const queue = openTab();
+  await queue.enqueue(report("mine", "ada"));
+  await queue.enqueue(report("theirs", "grace"));
+  await queue.moveQueuedReports("ada", "older");
+  mockAccount = "older";
+  await queue.drainQueue();
+  expect(mockSent).toEqual(["mine"]);
+  expect(storedIds()).toEqual(["theirs"]);
+});
+
+/** An earlier build's row: the writer under `writerId`, and no `account`. */
+describe("a report saved by an earlier build, which names its writer only", () => {
+  const earlier = () =>
+    held.set(QUEUE_KEY, JSON.stringify([{ ...report("old"), account: undefined, writerId: "ada" }]));
+
+  test("is not sent under another account", async () => {
+    earlier();
+    mockAccount = "grace";
+    await openTab().drainQueue();
+    expect(mockSent).toEqual([]);
+    mockAccount = "ada";
+    await openTab().drainQueue();
+    expect(mockSent).toEqual(["old"]);
+  });
+
+  test("is counted and deleted when its writer signs out, keeping others'", async () => {
+    earlier();
+    const queue = openTab();
+    queue.setKeepOtherReports(true);
+    expect(await queue.queuedCount()).toBe(1);
+    expect(await queue.forgetQueue()).toEqual({ left: 0 });
+    expect(storedIds()).toEqual([]);
+  });
+
+  test("is not read as cleared when it cannot be deleted", async () => {
+    earlier();
+    const queue = openTab();
+    queue.setKeepOtherReports(true);
+    mockStore.remove = async () => {
+      throw new Error("refused");
+    };
+    expect(await queue.forgetQueue()).toEqual({ left: 1 });
+  });
+});
+
+/**
  * A sign-out is finished by whoever writes the queue next, so none of these
  * needs the tab that signed out to stay open.
  */
@@ -607,3 +719,34 @@ describe("a sign-out's tab closing before it has finished, keeping others' repor
     expect(storedIds()).toEqual([]);
   });
 });
+
+/** Held at its write, the clean-up must not undo a sign-out made meanwhile. */
+test("a sign-out made while the clean-up is writing is not undone by it", async () => {
+  const [a, b] = [openTab(), openTab()];
+  a.setKeepOtherReports(true);
+  b.setKeepOtherReports(true);
+  await a.enqueue(report("first", "ada"));
+  await a.enqueue(report("second", "grace"));
+  await a.enqueue(report("third", "lin"));
+  const before = held.get(QUEUE_KEY)!;
+  await a.forgetQueue();
+  held.set(QUEUE_KEY, before);
+  const reached = gate();
+  const release = gate();
+  const set = mockStore.set;
+  mockStore.set = async (key, value) => {
+    if (key === QUEUE_KEY) {
+      mockStore.set = set;
+      reached.open();
+      await release.promise;
+    }
+    await set(key, value);
+  };
+  const cleaning = openSession().prune();
+  await reached.promise;
+  mockAccount = "grace";
+  await b.forgetQueue();
+  release.open();
+  await cleaning;
+  expect(storedIds()).toEqual(["third"]);
+}, 30_000);
