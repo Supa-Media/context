@@ -445,7 +445,7 @@ jobs:
       # has no diff: `git show` and GitHub both render `Bin 0 -> N bytes,
       # 0 insertions(+)`. Five test files had one, as a hostile-input fixture —
       # among them the security tests for the newest surfaces. In a repository
-      # whose stated model is that self-review is the only review, the files
+      # whose stated model is that builders review their own code, the files
       # carrying the evidence for those pull requests could not be read by the
       # only review they were going to get.
       #

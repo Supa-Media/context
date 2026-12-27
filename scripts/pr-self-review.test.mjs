@@ -184,6 +184,16 @@ test("a list that .gitattributes merges by union keeps the pass", () => {
   passes(work, at(first));
   work.commit({ "unit.list": ["a", "b", "mine"] });
   refuses(/unit\.list/, work, at(first));
+  // Main's rules count, not those the reviewed commit still had.
+  const dropped = repo();
+  dropped.onMain({ ".gitattributes": ["*.list merge=union"], "unit.list": ["a", "b"] });
+  dropped.update();
+  const other = dropped.commit({ "unit.list": ["a", "b", "mine"] });
+  dropped.onMain({ ".gitattributes": ["# none"], "unit.list": ["a", "b", "theirs"] });
+  dropped.update();
+  refuses(/unit\.list/, dropped, at(other));
+  dropped.commit({ "unit.list": ["a", "b", "theirs", "mine"] });
+  refuses(/unit\.list/, dropped, at(other));
 });
 
 test("the upper layer of a stack keeps its pass once the lower one has landed", () => {
@@ -256,7 +266,7 @@ test("only notes and pictures go unreviewed, not Markdown that something runs", 
   moved.commit({ "apps/skill.md": null, "docs/skill.md": BASE });
   refuses(/no "Self-review:"/, moved, "");
   for (const path of ["docs/staging.md", "README.md", "apps/mcp/README.md", "apps/mobile/assets/a.png"]) assert.equal(isReviewed(path), false, path);
-  for (const path of ["AGENTS.md", ".claude/skills/x/SKILL.md", "plugins/context/skills/login/SKILL.md", "docs/design/mock.html", "requirements.txt", "a.svg"]) {
+  for (const path of ["AGENTS.md", ".claude/skills/x/SKILL.md", ".claude/commands/README.md", ".claude/a.png", "plugins/context/skills/login/SKILL.md", "docs/design/mock.html", "requirements.txt", "a.svg"]) {
     assert.equal(isReviewed(path), true, path);
   }
 });
@@ -276,6 +286,7 @@ test("a pull request opened before the rule reached main has three days without 
 
 test("the line: its shapes, and three rounds at most unless the CTO decides", () => {
   assert.deepEqual(readSelfReview("- **Self-review:** pass at `1A2b3c4`, 1 round"), { sha: "1a2b3c4", rounds: 1 });
+  assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 1 round\nSelf-review: pass at 2b3c4d5, 2 rounds\nSelf-review: that was the last.").sha, "2b3c4d5");
   assert.equal(readSelfReview("Self-review: I looked twice.\n\nSelf-review: pass at 1a2b3c4, 2 rounds").rounds, 2);
   for (const bad of ["", "Self-review: looks good", "Self-review: fail at 1a2b3c4, 2 rounds", "Self-review: pass at 1a2b3c4", "Self-review: pass at 1a2b3c4, 0 rounds"]) {
     assert.ok(readSelfReview(bad).problem, bad);

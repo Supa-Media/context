@@ -39,8 +39,8 @@ export const MAX_ROUNDS = 3;
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 const NOTE = /^docs\/.*\.md$|(^|\/)(README|CONTRIBUTING|CHANGELOG)\.md$/;
 
-/** Whether a change to this file is reviewed. Other Markdown is often instructions that something runs. */
-export const isReviewed = (path) => !NOTE.test(path) && !PICTURE.test(path);
+/** Whether a change to this file is reviewed. Other Markdown, and anything under `.claude/`, is instructions something runs. */
+export const isReviewed = (path) => /(^|\/)\.claude\//.test(path) || (!NOTE.test(path) && !PICTURE.test(path));
 
 /**
  * The main files that decide who can see or write a note, or who may act with a person's access, and this script and its
@@ -57,8 +57,8 @@ function lineOf(body, label) {
     .split(/\r?\n/)
     .map((text) => text.trim().replace(/^[-*]\s+/, "").replace(/[*`]/g, ""))
     .filter((text) => text.toLowerCase().startsWith(`${label}:`));
-  // A description may also start a paragraph about its review with these words.
-  return said.find((text) => /^[\w -]+:\s*pass at\b/i.test(text)) ?? said[0];
+  // The newest pass is the last one. A description may also start a paragraph about its review with these words.
+  return said.findLast((text) => /^[\w -]+:\s*pass at\b/i.test(text)) ?? said[0];
 }
 
 /** `{ sha }`, or `{ problem }`. */
@@ -114,13 +114,13 @@ function historyIn(dir, url, commits) {
   const reviewed = (paths) => paths.filter((path) => path && isReviewed(path));
   const unlike = (one, other) => reviewed(git("diff", "--no-renames", "--name-only", "-z", one, other).split("\0"));
   /**
-   * The reviewed files that `head` holds differently from git's own merge of `ours` into `onto`, by the merge rules in
+   * The reviewed files that `head` holds differently from git's own merge of `ours` and `theirs`, by the merge rules in
    * `onto`'s .gitattributes. A file in conflict always counts: git may leave one side of it there with no marks.
    */
-  const strays = (ours, onto, head, ...options) => {
+  const strays = (ours, theirs, head, onto, ...options) => {
     let said;
     try {
-      said = git(`--attr-source=${onto}`, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ...options, ours, onto);
+      said = git(`--attr-source=${onto}`, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ...options, ours, theirs);
     } catch (error) {
       if (error.status !== 1) throw error;
       said = error.stdout;
@@ -146,7 +146,7 @@ function isExactRevert({ strays, holds }, repo, body, onto, head) {
   if (named.length !== 1) return false;
   const { merged_at: at, merge_commit_sha: undone, body: its, title: title } = gh(`repos/${repo}/pulls/${named[0]}`);
   if (!at || revertsIn(its).length > 0 || /^revert\b/i.test(title ?? "") || !holds(onto, undone)) return false;
-  return strays(`${undone}^`, onto, head, `--merge-base=${undone}`).length === 0;
+  return strays(`${undone}^`, onto, head, onto, `--merge-base=${undone}`).length === 0;
 }
 
 /** `{ why }` when the pull request needs no line or has the right one, or `{ problem }`. */
@@ -182,7 +182,7 @@ const some = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? ", 
 function staleness({ strays }, sha, at, onto, head, counts = () => true) {
   if (at === null) return `the reviewed commit ${sha} is not in this repository`;
   // Lines that both sides added to a union-merged list come in one order from a merge and in the other from a rebase.
-  const [merged, rebased] = [strays(at, onto, head), strays(onto, at, head)];
+  const [merged, rebased] = [strays(at, onto, head, onto), strays(onto, at, head, onto)];
   const names = merged.filter((path) => rebased.includes(path) && counts(path));
   return names.length > 0 ? `the change is not the one reviewed at ${sha} (${some(names)})` : undefined;
 }
@@ -207,7 +207,7 @@ function main() {
       "Start fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
       'they find, and repeat until none finds a broken rule. Then add "Self-review: pass at <commit>, <n> rounds".',
       'A missing "Access review:" line: ask another engineering bot. After 30 minutes with no answer, ask the CTO.',
-      "A file named here that isn't this change's own: a lower layer landed, so update the branch from main.",
+      "A file named here that isn't this change's own: update the branch from main, and first the layer under it if there is one.",
       "A description edit re-runs this guard. Why: docs/decisions/repository-and-review.md, Builders review their own code.",
     ].join("\n"),
   );
