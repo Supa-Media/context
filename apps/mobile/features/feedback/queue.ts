@@ -1,7 +1,7 @@
 import { openStore } from "../offline/store";
 import { currentEpoch } from "../offline/epoch";
 import { base64ToBytes, reportCode, type FeedbackDraft } from "./model";
-import { FIRST_SESSION, endQueueSession, endingsHere, queueSession } from "./queueSession";
+import { FIRST_SESSION, endQueueSession, endedAt, endingsHere, queueSession } from "./queueSession";
 import { feedbackAccount, sendFeedbackReport, type SendResult } from "./transport";
 
 /**
@@ -177,8 +177,8 @@ function tell(count: number): void {
  * edit it, and write it back if the sign-in it was read under has not ended.
  * The store has no lock, so the sign-in is asked for again after the write,
  * and anything written back over a sign-out is taken out again. With the tabs
- * taking turns that is left to the sign-out, next in line, which knows whose
- * reports to keep. Within this tab the edits take turns, so two at once cannot
+ * taking turns, and the sign-out still in line, that is left to it: it knows
+ * whose reports to keep. Within this tab the edits take turns, so two at once cannot
  * each write back a queue without the other's.
  */
 function change(under: string, edit: (queue: QueuedReport[]) => QueuedReport[]): Promise<void> {
@@ -198,7 +198,10 @@ async function changeNow(
   if ((await queueSession()) !== under) return;
   await writeQueue(edit(keepable(before, under)), under);
   const after = await queueSession();
-  if (after !== under && !alone) await writeQueue(keepable(await readQueue(), after), after);
+  // Left to the sign-out only while it is surely still in line. A later one may
+  // have given up and cleared already, and this write would have undone that.
+  const inLine = alone && Date.now() - endedAt(after) < LOCK_WAIT_MS / 2;
+  if (after !== under && !inLine) await writeQueue(keepable(await readQueue(), after), after);
 }
 
 export async function enqueue(draft: FeedbackDraft): Promise<void> {

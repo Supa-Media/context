@@ -412,6 +412,51 @@ describe("a second tab editing while this one signs out, keeping others' reports
     expect(storedIds()).toEqual([]);
   });
 
+  test("its write landing after the sign-out gave up waiting: the signed-out account's report does not come back", async () => {
+    // As the browser does it: a place in line that is given up is left.
+    let last: Promise<unknown> = Promise.resolve();
+    Object.defineProperty(globalThis.navigator, "locks", {
+      configurable: true,
+      value: {
+        request<R>(_name: string, { signal }: { signal: AbortSignal }, run: () => Promise<R>): Promise<R> {
+          const ahead = last;
+          const mine = new Promise<R>((resolve, reject) => {
+            let gaveUp = false;
+            signal.addEventListener("abort", () => {
+              gaveUp = true;
+              reject(new Error("aborted"));
+            });
+            void ahead.then(() => {
+              if (!gaveUp) run().then(resolve, reject);
+            });
+          });
+          last = Promise.allSettled([ahead, mine]);
+          return mine;
+        },
+      },
+    });
+    const [a, b] = await twoTabs();
+    const reached = gate();
+    const release = gate();
+    const set = mockStore.set;
+    let holding = true;
+    mockStore.set = async (key, value) => {
+      if (holding && key === QUEUE_KEY) {
+        holding = false;
+        reached.open();
+        await release.promise;
+      }
+      await set(key, value);
+    };
+    const editing = b.discard("no-such-report");
+    await reached.promise;
+    // Answers only once it has stopped waiting for tab B.
+    expect(await a.forgetQueue()).toEqual({ left: 0 });
+    release.open();
+    await editing;
+    expect(storedIds()).not.toContain("mine");
+  });
+
   test("a tab that never lets go does not hold up the sign-out", async () => {
     const [a] = await twoTabs();
     Object.defineProperty(globalThis.navigator, "locks", {

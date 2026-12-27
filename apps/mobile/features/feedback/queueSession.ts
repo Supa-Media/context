@@ -60,6 +60,11 @@ async function save(mark: string): Promise<void> {
   if (unsaved === latest) unsaved = null;
 }
 
+/** When a mark was made, by this device's clock. NaN for the first one. */
+export function endedAt(mark: string): number {
+  return parseInt(mark.split("-")[0] ?? "", 36);
+}
+
 function newMark(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
