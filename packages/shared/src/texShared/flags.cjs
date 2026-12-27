@@ -121,14 +121,6 @@ const FLAGS = Object.freeze({
     longLived: true,
     staff: true,
   },
-  "shares.grants-from-object": {
-    guarded: true,
-    label: "Grants judged by the workspace object",
-    description: "Reading, saving or listing a note granted to somebody outside the workspace asks the workspace object whether the grant still opens it, instead of Convex's copy of the rows. Only for an object-home workspace whose every member has the flag, or everyone.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-    staff: true,
-  },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
@@ -265,12 +257,6 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
-  "notes.dictionary-after-note": {
-    label: "Dictionary built after the note shows",
-    description: "The spelling dictionary, which holds the browser for about a tenth of a second, is built once the note is on screen, a little at a time. Off: it is built in one go as soon as it arrives (SUPA-430).",
-    added: "2026-12-25",
-    expires: "2027-01-01",
-  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
@@ -279,12 +265,6 @@ const FLAGS = Object.freeze({
     // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
     longLived: true,
     defaultOn: true,
-  },
-  "app.no-empty-frame": {
-    label: "Pages open with no empty frame",
-    description: "Agent Mail, a note or a folder page whose code is already downloaded is drawn in the frame it opens in, Agent Mail still on its way shows its own frame, and the file list goes and comes back at once with it. Off: an empty page shows for a moment first, and the list slides (SUPA-430).",
-    added: "2026-12-25",
-    expires: "2027-01-01",
   },
   "app.browser-copy": {
     guarded: true,
@@ -301,14 +281,6 @@ const FLAGS = Object.freeze({
   "tex.no-group-lending": { guarded: true, label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
   "tex.group-chat-cards": { guarded: true, label: "Pay with a group chat's own cards", description: "In a group chat, a yes counts for a card shared only with that chat or saved by the person who asked. Off: only a card shared with the whole workspace pays there.", added: "2026-12-25", expires: "2027-01-01" },
-  "bots.run-order": {
-    guarded: true,
-    label: "Bot run order",
-    description: "A bot's Setup has a Run order row, where its person picks which model providers back up its main one and in what order, and bot_run has order and order-save (SUPA-359). Off for everyone until its design and QA checks pass.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-    defaultOn: false,
-  },
 });
 
 /**
