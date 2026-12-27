@@ -4,7 +4,7 @@
 
 Seyi, 2026-12-25, over a clickable mock that was reviewed seven times that day and then approved ("go ahead and implement
 this end to end"). The Organization app is a full page of its own at `/org/<workspace>`, on the right rail under Agent
-Mail and in the @name menu on a phone. `?org=1` opens it. It replaces the page that address used to open; the
+Mail and in the phone's Work tab ([phone-shell](./phone-shell.md#home-mail-work-and-profile-2026-12-27)). `?org=1` opens it. It replaces the page that address used to open; the
 organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchanged.
 
 - **One chart, not a view per question.** Areas and People were views of their own in earlier rounds and read as clutter.

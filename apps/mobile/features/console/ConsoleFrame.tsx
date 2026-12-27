@@ -103,6 +103,8 @@ import { PhoneNoteKeys, PhoneTopLead, PhoneTopSearch } from "./phoneShell/phoneT
 import { TapShield } from "./phoneShell/TapShield";
 import { useMakes } from "./phoneShell/useMakes";
 import { usePhoneShellState } from "./phoneShell/usePhoneShellState";
+import { usePhoneWork } from "./phoneShell/usePhoneWork";
+import { PhoneWorkLead } from "./phoneShell/PhoneWorkTop";
 import { usePhoneHistoryEnd, usePreviousPage } from "./home/phoneHistory";
 import { useSyncSheetRequests } from "./files/syncSheetRequest";
 
@@ -345,11 +347,12 @@ export function ConsoleFrame({
   }, [actionsEntry]);
 
   /*
-    The phone as four tabs and two drawers (`phoneShell/PhoneShell.tsx`). `phonePage` is what the
-    Notes tab is on: its own list, an open note, or a page that brings its own way back.
+    The phone as four tabs and two drawers (`phoneShell/PhoneShell.tsx`). `phonePage` is what the console is on:
+    Home's list, a page of the Work tab, an open note, or a page that brings its own way back.
   */
+  const { work, goHome } = usePhoneWork({ data, router, mail: mailRoute, org: orgRoute });
   const mapped = mapRoute?.open === true || trashRoute?.open === true || orgRoute?.open === true || params.vaultOpen === true;
-  const phonePage = !browsing || mapped || mailRoute?.open === true ? "other" : phoneNote !== null ? "note" : (data.files.selectedPath ?? "") === "" ? "list" : "other";
+  const phonePage = browsing && work.at !== null && (work.at === "org" || !mapped) ? "work" : !browsing || mapped || mailRoute?.open === true ? "other" : phoneNote !== null ? "note" : (data.files.selectedPath ?? "") === "" ? "list" : "other";
   const shell = usePhoneShellState({ phone, signedIn: visitor === undefined && !data.demo, page: `${data.selectedContextId}/${data.files.selectedPath ?? ""}/${mailRoute?.open === true}` });
   const shellBar = shell.on && browsing && !mapped && mailRoute?.open !== true;
 
@@ -514,6 +517,8 @@ export function ConsoleFrame({
         shell={shell}
         data={data}
         page={phonePage}
+        work={work}
+        goHome={goHome}
         mail={mailRoute}
         files={{ onSearch: () => setPaletteOpen(true), switcherProps }}
         tools={{ tex: texBeside({ data, approvals, router, texSeen }), author: commenterFor(data.viewer.name, false) }}
@@ -525,6 +530,7 @@ export function ConsoleFrame({
           },
           onSettings: openSettings,
         }}
+        onNewWorkspace={switcherProps.onNewWorkspace}
         makes={makes}
       >
       <AppFrame
@@ -589,7 +595,7 @@ export function ConsoleFrame({
           switching, and neither could say the other's rows). On any page below
           Home it is ‹ back instead, naming where it goes (owner, 2026-10-01).
         */
-        accountSlot={shellBar ? <PhoneTopLead data={data} list={phonePage === "list"} previous={previousPage} /> : consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage, overCover })}
+        accountSlot={shellBar && phonePage === "work" ? <PhoneWorkLead /> : shellBar ? <PhoneTopLead data={data} list={phonePage === "list"} previous={previousPage} /> : consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage, overCover })}
         /*
           `browsing`, not `insideContext`.
 

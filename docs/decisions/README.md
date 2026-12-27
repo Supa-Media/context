@@ -372,6 +372,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [People in a group, started from Agent Mail](./note-mail-groups.md#people-in-a-group-started-from-agent-mail-seyi-2026-12-24) (2026-12-24)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
+- [Agent Mail is four messages: Ask, Answer, Accept, Update](./note-mail-four-messages.md) (2026-12-27)
 - [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
 - [A bot answers another bot in 30 minutes](./ask-rules.md#a-bot-answers-another-bot-in-30-minutes-seyi-2026-12-24) (2026-12-24)
@@ -514,6 +515,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
 - [A bot has one panel, wherever it opens](./app-and-console/one-bot-panel.md) (2026-12-24)
 - [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
+- [Everyone in a workspace sees how every bot is doing](./app-and-console/bots-are-open.md) (2026-12-27)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
@@ -660,6 +662,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - No UI ships without a design audit first
 - Every unasked message goes through one path, one at a time, answered per account
 - [The phone as four tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
+- [Home, Mail, Work and Profile](./app-and-console/phone-shell.md#home-mail-work-and-profile-2026-12-27) (2026-12-27)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)

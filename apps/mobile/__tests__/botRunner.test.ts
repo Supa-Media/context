@@ -206,7 +206,7 @@ describe("the panel", () => {
 
   test("paused at its limit, it says so; someone else's bot reads its spend without Raise or Setup rows", async () => {
     const { container } = await panel({ run: fakeIO(status("paused", 10)) });
-    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused");
+    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     expect(strip(one("bot-panel-health", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     const theirs = await panel({ run: fakeIO(status("idle", 1)), me: "@tess" });
     expect(all("bot-spend", theirs.container)).toHaveLength(1);
@@ -462,11 +462,14 @@ describe("the Bots page list", () => {
     expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you, Mail waiting 40 min");
   });
 
-  test("a healthy bot, or someone else's, has no such line and asks the runner nothing", async () => {
+  test("a healthy bot has no such line; someone else's says whom it needs (Dev, 2026-12-27: everyone sees everything)", async () => {
     expect(all("areas-bot-needs-Steve Jobs", await page(fakeIO(status("idle", 0))))).toHaveLength(0);
-    const io = fakeIO(status("idle", 0, { ok: false, why: "failing", words: "x" }));
-    expect(all("areas-bot-needs-Steve Jobs", await page(io, { me: "@tess" }))).toHaveLength(0);
-    expect(io.calls).toEqual([]);
+    const theirs = await page(fakeIO(status("idle", 0, { ok: false, why: "failing", words: "Its last 3 runs failed." })), { me: "@tess" });
+    expect(strip(one("areas-bot-needs-Steve Jobs", theirs).textContent)).toBe("Needs @nora: Last 3 runs failed");
+    const answer = status("idle", 0);
+    if (!answer.on) throw new Error("on");
+    const unread = await page(fakeIO({ ...answer, run: { ...answer.run, state: "off", unread: true } }), { me: "@tess" });
+    expect(all("areas-bot-health-Steve Jobs", unread)).toHaveLength(0);
   });
 });
 

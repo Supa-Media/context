@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { topicOf } from "../../features/console/agentMail/data/compose";
-import { askedWords, answeredAt, closedWords, doneGroup, cutLong, owesWords, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, tailWords, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
+import { askedWords, answeredAt, closedWords, doneGroup, owesWords, dueWords, join, keepOrder, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, tailWords, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -99,13 +99,6 @@ describe("a conversation", () => {
     expect(waitedMessage([...talk, message("r", "ada", "ada", "ask", at(13))], "ada")?.message).toBe("q2");
     expect(waitedMessage(talk, null)).toBeNull();
     expect(answeredAt(talk, "ada")).toEqual({ q1: at(10) });
-  });
-  test("a long message is cut at a paragraph", () => {
-    const text = `${"a".repeat(300)}\n\n${"b".repeat(500)}`;
-    expect(text.length).toBeGreaterThan(LONG);
-    expect(cutLong(text)).toBe("a".repeat(300));
-    expect(cutLong("word ".repeat(200)).length).toBeLessThanOrEqual(481);
-    expect(cutLong("short")).toBe("short");
   });
 });
 

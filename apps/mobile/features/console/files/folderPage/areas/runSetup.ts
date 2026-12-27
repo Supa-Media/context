@@ -47,6 +47,8 @@ export interface RunNow {
   readonly runsToday: number;
   readonly lastRunAt: number | null;
   readonly lastError: string | null;
+  /** Nothing answered for today, so no number here is one: never drawn as $0. */
+  readonly unread?: true;
   /** The runner's own check (`infra/bot-runner/src/health.js`): `words` is one plain line for the person. */
   readonly health: RunHealth;
   /** Whether its last run's files carry over to the next, and when that run was (`workspace: {kept, at}`). */
@@ -184,6 +186,7 @@ export function spendOf(run: RunSettings, now: RunNow) {
     atLimit: now.state === "paused" || now.spentUsd >= limit,
     paused: now.state === "paused",
     raised: now.raisedUsd > 0,
+    unread: now.unread === true,
   };
 }
 

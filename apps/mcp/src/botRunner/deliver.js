@@ -18,7 +18,7 @@
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
-import { cardOnTex } from "./onTex.js";
+import { backupCardOf, cardOnTex } from "./onTex.js";
 import { unifiedInbox } from "./unified.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 import { computersOn, viaComputer } from "./machineRun.js";
@@ -153,8 +153,11 @@ const NO_BATCH = Object.freeze({ joined: () => false, opened: () => false, waiti
  * `batch()` holds the messages that wait to go together (`workspaceStore/texBatch.js`). One that can wait joins the wait
  * its bot has open, or is offered with `wait`, which Tex's side answers when nothing is going. Any other goes now, and
  * takes the waiting ones along; `{bot, batch: true}` is the end of a wait, with only those to hand over.
+ *
+ * `box(message, card)` hands one message to the runner's box for a bot whose computer is away (`cloudBackup.js`), with the
+ * card as that box reads it. Tex goes on being who answers for the bot, so its open work is still looked at.
  */
-export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}, batch = () => null }, today) {
+export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}, batch = () => null, box = () => null }, today) {
   // `again` names a run Tex lost (`workspaceStore/texGiven.js`), which this message makes up for: Tex's side alone reads it.
   return (given) => {
     const { again, batch: ended, ...rest } = given;
@@ -180,7 +183,8 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
     if (all.length === 0) return Promise.resolve(NOT_TAKEN);
     const [first, ...others] = all.map((each) => clear(each));
     const said = { ...messageOf({ ...first, ...(others.length > 0 ? { others } : {}) }), urgent: ended !== true && message.hold !== "coalesced" && messageOf(message).urgent };
-    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}), ...(said.urgent && message.human === true ? { human: true } : {}) });
+    const backup = backupCardOf(card);
+    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}), ...(said.urgent && message.human === true ? { human: true } : {}), ...(backup === null ? {} : { backup: true }) });
     const answer = Promise.resolve()
       .then(() => gate.fetch("https://tex-bots/message", { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(GATE_TIMEOUT_MS) }))
       .then((response) => response.json())
@@ -191,6 +195,13 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
           held.settled(taking, true);
           const answers = all.map((each) => today(each) ?? null);
           return ended === true ? TAKEN : answers[0];
+        }
+        if (reply?.answer === "cloudflare" && backup !== null) {
+          const each = [...all, ...(message.others ?? []).map((one) => ({ ...one, bot: message.bot }))];
+          const went = await Promise.all(each.map(async (one) => (await Promise.resolve(box(one, backup)).catch(() => null))?.ok === true));
+          const gone = went.every(Boolean);
+          held.settled(taking, gone);
+          return gone ? TAKEN : NOT_TAKEN;
         }
         if (waits && reply?.answer === "wait") {
           held.answered(card, true);

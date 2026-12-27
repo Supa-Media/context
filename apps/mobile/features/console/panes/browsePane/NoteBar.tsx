@@ -5,7 +5,6 @@ import { Button } from "../../../design/components/Button";
 import { useMenuAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
-import { STEPS_BACK, useTypingDim } from "../../../design/typingDim";
 import { layout, space } from "../../../design/tokens";
 import { Breadcrumb } from "../../files/Breadcrumb";
 import type { Dialog } from "../../files/actions";
@@ -63,13 +62,12 @@ export function NoteBar({
 }) {
   const nav = useConsoleNav();
   const more = useMenuAnchor();
-  useTypingDim();
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<Anchor | undefined>(undefined);
   const texWriting = useTexWritingIn(presence);
   const words: NoteSay | null = texWriting ? { text: "Tex is writing", tone: "quiet" } : say;
   return (
-    <View style={styles.bar} testID="note-bar" {...STEPS_BACK}>
+    <View style={styles.bar} testID="note-bar">
       <View style={styles.path}>
         <Breadcrumb 
           path={entry.path}
