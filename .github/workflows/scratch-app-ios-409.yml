@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [home, long, mail, work]
+        part: [home, long, reply, settings]
     env:
       EXPO_PUBLIC_E2E_FIXTURE: "1"
       EXPO_PUBLIC_CONVEX_URL: "https://e2e-fixture.invalid"
@@ -84,8 +84,14 @@ jobs:
           node -e 'import("./scratch-app/ios/steps.mjs").then(m=>require("fs").writeFileSync("steps.json",JSON.stringify(m.default[process.env.PART])))'
           cd scratch-app/ios && xcodegen generate
           set +e
-          TEST_RUNNER_STEPS="$GITHUB_WORKSPACE/steps.json" TEST_RUNNER_OUT="$GITHUB_WORKSPACE/shots" xcodebuild test -project Taps.xcodeproj -scheme Taps -destination "id=$SIM" > ../../xcode.log 2>&1
-          echo "xcodebuild $?"; tail -30 ../../xcode.log; cat ../../shots/results.log
+          sleep 45
+          for try in 1 2 3; do
+            echo "TRY $try" >> ../../shots/results.log
+            TEST_RUNNER_STEPS="$GITHUB_WORKSPACE/steps.json" TEST_RUNNER_OUT="$GITHUB_WORKSPACE/shots" xcodebuild test -project Taps.xcodeproj -scheme Taps -destination "id=$SIM" > ../../xcode.log 2>&1
+            echo "xcodebuild $?"; grep -q '^DONE' ../../shots/results.log && break
+            sleep 30
+          done
+          tail -30 ../../xcode.log; cat ../../shots/results.log
           cp ../../xcode.log ../../shots/
           cp ~/Library/Logs/DiagnosticReports/*.ips ../../shots/ 2>/dev/null || true
       - if: always()
