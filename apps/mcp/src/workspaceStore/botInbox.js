@@ -323,6 +323,7 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
           dueAt,
           seat,
         );
+        if (kind === "mail" && noteId !== null) obligations(sql).asked({ noteId, thread: rowThreadKey, owedBy: name }, from);
         const owed = queueObligation({ bot: name, note_key: key, thread_key: rowThreadKey, kind, note, area, addressed: mailAddressed, ask: askFlag });
         if (owed !== null) owedLog.opened({ id: owed.id, kind: owed.kind, bot: name, noteId, path: note, at: when, by: from });
       }

@@ -41,6 +41,11 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   clicking on roles and thats jarring"). It used to glide sideways to bring the pressed card out from behind the panel.
   Only a position asked for from the list or a search, or one being renamed, is brought into sight. Folding a team keeps
   its card where it was pressed and at the same size while the chart still fits, and in its own place in the row.
+- **Nothing that arrives moves the chart** (Seyi, 2026-12-26: "the page regressed to the weird animations that move the
+  org chart around"). A card's lines were settled by its numbers, which come seconds after the chart and again every
+  five minutes, so up to 21 cards slid as they came. A card now keeps the room a number is likely to need, from its
+  target (`likelyNumber`), and a longer one drops the metric's short name, then shortens the area's. The phone's
+  list settles its lines the same way. Cards slide only for what the reader does here: fold, filter, edit or resize. A change somebody else makes is drawn at once, in its place.
 - **A press draws one card, not the chart** (Seyi, 2026-12-25: "this page is super slow now, slow to move around and
   click through"). The app shares one context, which changes with every press, so all the cards and the list on the left
   were drawn again each time, and each worked its numbers out again. They now read a context of their own that changes
@@ -82,3 +87,23 @@ writes), `orgAppPublish.test.ts` (the same writes run over notes in
 memory, with other people's changes and lost answers), `orgAppChartPlan.test.ts` (nothing overlaps, nobody is missing), `orgAppPanel.test.ts`, `orgAppSide.test.ts`,
 `orgAppOfficePlan.test.ts`, `orgAppOfficeView.test.ts`, `orgAppAreasRoot.test.ts` (Areas inside another folder),
 `keptMetricReadings.test.ts`, and `apps/mcp/test/orgLive.test.mjs`.
+
+## Projects on the chart (2026-12-26)
+
+Seyi, 2026-12-26: "can you add projects to the org chart as well?", then a yes to a drawing with two boxes on the left,
+Projects and Project names, both off at first.
+
+- **A project is its assignee's.** One being worked on with no `assignee:` is its first builder's, then its owner's, the
+  same ladder a bot's check-in uses (`ownedProjects.js`), so the chart and the check-in agree. The chart keeps no count
+  of its own. Finished, parked, paused and backlog projects are nobody's work now, so they are left out.
+- **One line a card, or up to five names.** The line says how many and how many are started. With names on, a card lists
+  the five most urgent and "3 more"; the panel lists all of them with their state, in the Projects page's own words. A
+  holder of several positions has one pile, so it is on the first of them and the others say which.
+- **With Projects on, everybody is drawn.** Somebody with projects and no area would otherwise be folded into "4 others".
+- **One read.** The project index answers every project at once (`loadProjects`), as the app opens and at most once a
+  minute after a change. No project's own note is opened.
+- **News still moves nothing.** The line is there before the count comes. While names are shown, projects that would
+  make a card taller or shorter wait until the reader changes what is shown (`sameProjectLines`).
+- **An index that could not be read says so**, and the panel offers Try again. It never reads as "No projects".
+
+`orgAppProjects.test.ts` holds whose is whose, and `orgAppChartView.test.ts` that nothing moves.

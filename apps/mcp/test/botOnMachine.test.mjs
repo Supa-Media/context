@@ -417,19 +417,15 @@ test("the end of a computer run whose own grant isn't known leaves a live cloud 
   assert.equal(w.row(), null);
 });
 
-test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
-  // What a person who isn't staff holds with nothing set in the console: this feature is on for staff alone.
+test("a person who isn't staff, with nothing set in the console, has their bot start on their computer", async () => {
   const anyone = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
-  for (const flags of [[], anyone]) await startsNothing(world({ flags }));
+  for (const flags of [[], anyone]) {
+    const w = world({ flags });
+    const server = await w.connect(await w.add("mch_nora", "user_nora"));
+    await w.deliver();
+    assert.equal(w.assigns(server).length, 1);
+  }
 });
-
-async function startsNothing(w) {
-  const server = await w.connect(await w.add("mch_nora", "user_nora"));
-  await w.deliver();
-  assert.equal(w.assigns(server).length, 0);
-  assert.equal(w.row().reason, "notOn");
-  assert.equal(w.calls.ended.length, w.calls.minted.length);
-}
 
 test("a run the computer refuses ends its grant, writes no transcript and waits; stop cancels the run on the machine", async () => {
   const { w, server, assign } = await running();

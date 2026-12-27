@@ -48,6 +48,10 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   does so first, so nobody is answered from an older chart. Every object
   writes them again when it starts, so new code never answers from rows an
   older version wrote. They are derived: dropping them loses nothing.
+- **The bots' cards are a table too** (`workspaceStore/botCards.js`, `ws_bot_cards`), kept the same way. Finding a card
+  went through every file under `bots/`, mail included, each time an object asked who a name is. Who may see a card is
+  not in it: the object reads it for itself, and every reader is still judged by the card's note. A card's note is
+  named `about.md` in lower case, as the chart's notes are.
 - Who may see a position or an area is never in these tables. Every reader is
   judged live: the live office and its replay leave out a position whose note,
   or an area whose page, that reader may not open (`orgChart.js` `seatsSeen`,

@@ -12,7 +12,11 @@ import { cleanPostHogProperties, postHogWebOptions } from "../features/observabi
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-jest.mock("react-native", () => ({ Platform: { OS: "web" }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) } }));
+jest.mock("react-native", () => ({
+  Platform: { OS: "web" },
+  AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
+  StyleSheet: { create: (styles: unknown) => styles },
+}));
 jest.mock("../features/observability/client", () => ({
   initObservability: jest.fn(), trackActive: jest.fn(), trackScreen: jest.fn(), trackEvent: jest.fn(),
 }));

@@ -1,0 +1,271 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * The Projects page's Leads and Areas (Seyi, 2026-12-26): whose each project is (`projects/projectLeads.ts`), the places
+ * it is put in (`projects/projectFocus.ts`), and the page of all of them and of one (`projects/FocusPage.tsx`,
+ * `FocusHead.tsx`), drawn by the real folder page over the fixture's made-up café.
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+import { act } from "react";
+import { clearBots, setBots } from "../features/console/faces/botIdentity";
+import { areaTitles } from "../features/console/files/folderPage/areas/useAreaChoices";
+import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
+import { forgetPageCache } from "../features/console/files/folderPage/pageCache";
+import { areaPlaces, byUrgencyGroups, leadPlaces, placesAt, sentenceTitle, urgentWords, type FocusPlace } from "../features/console/files/folderPage/projects/projectFocus";
+import { chartIndex, leadOf, type LeadChart } from "../features/console/files/folderPage/projects/projectLeads";
+import { projectName } from "../features/console/files/folderPage/projects/projectFilters";
+import { forgetLeadCharts } from "../features/console/files/folderPage/projects/useLeadChart";
+import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
+import type { FolderPageHost } from "../features/console/files/folderPage/FolderPage";
+import { forgetViews, rememberedFocus, rememberFocus, rememberView } from "../features/console/files/folderPage/viewMemory";
+import { LEADS_BOTS, LEADS_CHART, LEADS_FILES } from "../features/e2e/projects/leadsSeed";
+import { projectsStore } from "../features/e2e/projects/projectsStore";
+import { all, mount, one, press, strip, unmountAll, windowOf } from "./projectPage/fixtures";
+
+const store = (files: readonly (readonly [string, string])[] = LEADS_FILES) => projectsStore({ canWrite: false, files });
+const held = store();
+const notesOf = async (folder: string) => (await held.source.load(folder, { complete: true } as never))!.notes;
+
+const index = (chart: LeadChart = LEADS_CHART) => chartIndex(chart, (position) => (position.actor === null ? [] : [position.actor, position.actor.replace("-", " ")]));
+const said = (places: readonly FocusPlace[]): unknown[] => places.map((place) => [place.label, place.items.length, ...(place.inside.length > 0 ? [said(place.inside)] : [])]);
+const names = (items: readonly FolderItem[]) => items.map(projectName);
+
+let items: FolderItem[] = [];
+beforeEach(async () => {
+  items = folderItems("projects", held.listing("projects").entries, await notesOf("projects")).items;
+});
+const project = (area: string | undefined, owner?: string, assignee?: string) => ({ properties: { ...(area === undefined ? {} : { area }), ...(owner === undefined ? {} : { owner }), ...(assignee === undefined ? {} : { assignee }) } });
+const lead = (...lines: Parameters<typeof project>) => leadOf(project(...lines), "areas", index())?.title;
+
+describe("whose a project is", () => {
+  // Sabotage: take the nearest holder and a supplier project is the Supplier lead's own, off the Kitchen lead's page.
+  test("the lead of the area's highest holder, whole path or short, in any case", () => {
+    expect(lead("kitchen")).toBe("Kitchen lead");
+    expect(lead("areas/Kitchen/suppliers")).toBe("Kitchen lead");
+    expect(lead("money/taxes")).toBe("CFO");
+  });
+
+  // Sabotage: climb past a person and every project is the Owner's.
+  test("up the chart, but never past a person or into the one position over everybody", () => {
+    const chart: LeadChart = { root: "areas", positions: LEADS_CHART.positions.map((position) => (position.id === "pos-1" ? { ...position, kind: "bot" } : position)) };
+    expect(leadOf(project("kitchen/suppliers"), "areas", index(chart))?.title).toBe("Kitchen lead");
+    expect(lead(undefined, "stock-bot")).toBe("Kitchen lead");
+  });
+
+  test("with no area anybody holds, the owner's lead, then the assignee's, then nobody's", () => {
+    expect(lead("garden", "Till Bot", "menu-bot")).toBe("CFO");
+    expect(lead(undefined, "@grace", "menu-bot")).toBe("Kitchen lead");
+    expect(lead(undefined, "@grace")).toBeUndefined();
+  });
+
+  test("a reporting loop ends", () => {
+    const loop: LeadChart = { root: "areas", positions: [{ id: "a", parent: "b", actor: "x", kind: "bot", areas: ["one"] }, { id: "b", parent: "a", actor: "y", kind: "bot", areas: [] }] };
+    expect(leadOf(project("one"), "areas", index(loop))?.id).toBe("b");
+  });
+});
+
+describe("the places", () => {
+  const titleOf = (position: { title?: string }) => position.title ?? "";
+
+  test("leads, with the positions under them, most projects first and No lead last", () => {
+    expect(said(leadPlaces(items, "areas", index(), titleOf))).toEqual([
+      ["Kitchen lead", 7, [["Supplier Lead", 3], ["Menu & Recipe Writer", 2]]],
+      ["CFO", 3],
+      ["No lead", 1],
+    ]);
+  });
+
+  // Sabotage: count a folder that only groups areas ("rooms") and the cold store is a step further down.
+  test("areas and sub-areas by their notes' names, past a folder that is no area", async () => {
+    const places = areaPlaces(items, "areas", areaTitles("areas", await notesOf("areas")));
+    expect(said(places)).toEqual([["Kitchen", 7, [["Cold store", 1], ["Suppliers", 1]]], ["Money", 2], ["No area", 2]]);
+  });
+
+  test("a reader with none of the areas' notes still has each project's own words", () => {
+    expect(areaTitles("areas", [])("kitchen/cold-store")).toBe("Cold store");
+  });
+
+  test("the way to a place stops where it no longer leads", () => {
+    const places = leadPlaces(items, "areas", index(), titleOf);
+    expect(placesAt(places, ["pos-2", "pos-4"]).map((place) => place.id)).toEqual(["pos-2", "pos-4"]);
+    expect(placesAt(places, ["pos-2", "gone"]).map((place) => place.id)).toEqual(["pos-2"]);
+    expect(placesAt(places, ["gone", "pos-4"])).toEqual([]);
+  });
+
+  test("urgency: words and groups, a project with no priority among the later ones", () => {
+    expect(urgentWords(items.filter((item) => item.status !== "finished"))).toBe("2 P0, 3 P1");
+    expect(urgentWords([])).toBe("Nothing urgent");
+    const nowhere = areaPlaces(items, "areas", (path) => path).at(-1)!;
+    expect(byUrgencyGroups(nowhere.items).map((group) => [group.label, ...names(group.items)])).toEqual([["Later", "Tip sharing", "Terrace permit"]]);
+  });
+
+  test("titles in sentence case, keeping initials and names", () => {
+    expect(sentenceTitle("Menu & Recipe Writer", () => false)).toBe("Menu & recipe writer");
+    expect(sentenceTitle("Deputy CTO for Tex", (word) => word === "Tex")).toBe("Deputy CTO for Tex");
+  });
+});
+
+describe("the page", () => {
+  const page = (chart: LeadChart | null = LEADS_CHART, files?: readonly (readonly [string, string])[]): FolderPageHost => ({
+    source: store(files).source,
+    workspaceId: "ws_test",
+    people: [],
+    me: ["Ada"],
+    leadChart: async () => chart ?? { positions: [], root: "areas" },
+  });
+  const words = (testID: string) => all(testID).map((node) => strip(node.textContent));
+  const labels = (testID: string) => all(testID).map((node) => strip(node.getAttribute("aria-label")));
+  const click = async (node: Element | undefined) => {
+    await press(node as HTMLElement);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  };
+  const open = async (host = page()) => {
+    await mount(host, held.listing("projects"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  };
+  const at = (testID: string, name: string) => all(testID).find((node) => strip(node.textContent).startsWith(name));
+
+  beforeEach(() => {
+    windowOf(1280);
+    setBots(LEADS_BOTS);
+    setProjectsRedesign(true);
+  });
+  afterEach(() => {
+    unmountAll();
+    clearBots();
+    forgetViews();
+    forgetLeadCharts();
+    forgetPageCache();
+    window.localStorage.clear();
+    setProjectsRedesign(null as unknown as boolean);
+    projectsLook.redesign = false;
+  });
+
+  // Sabotage: count the parked or finished ones among the active and Kitchen lead has 7 projects, CFO 3.
+  test("opens on every lead, by position, with the parked and finished projects counted apart", async () => {
+    await open();
+    expect(strip(one("folder-view-switch").textContent)).toBe("LeadsAreasBoard");
+    expect(words("projects-focus-place")).toEqual(["Kitchen lead2 P0, 2 P16 projects", "CFO1 P12 projects", "No leadNothing urgent1 project"]);
+    expect([...words("projects-focus-parked"), ...words("projects-focus-finished")]).toEqual(["1 parked", "1 finished"]);
+    await click(one("projects-focus-finished"));
+    expect(labels("projects-focus-row")).toEqual(["Spring rota, CFO"]);
+  });
+
+  test("a lead's page is theirs alone, and a position under them has a page of its own", async () => {
+    await open();
+    await click(at("projects-focus-place", "Kitchen lead"));
+    expect(all("folder-view-switch")).toHaveLength(0);
+    expect(strip(one("projects-focus-path").textContent)).toBe("Projects/Kitchen lead");
+    expect(words("projects-focus-word")).toEqual(["All 6", "Menu & recipe writer 2", "Supplier lead 2", "Other 2"]);
+    expect(labels("projects-focus-row")).toEqual([
+      "Autumn menu, Verifying, Menu & recipe writer",
+      "Oven repair, Kitchen lead",
+      "Allergen cards, Menu & recipe writer",
+      "Second bakery, Blocked: The oven has no permit, Supplier lead",
+      "Fridge alarms, Supplier lead",
+      "Tasting evening, No position",
+    ]);
+
+    await click(at("projects-focus-word", "Other"));
+    expect(labels("projects-focus-row")).toEqual(["Oven repair, Kitchen lead", "Tasting evening, No position"]);
+    // The one parked project is the supplier lead's, not one of the others'.
+    expect(all("projects-focus-parked")).toHaveLength(0);
+
+    await click(at("projects-focus-word", "Supplier lead"));
+    expect(strip(one("projects-focus-path").textContent)).toBe("Projects/Kitchen lead/Supplier lead");
+    expect(all("projects-focus-word")).toHaveLength(0);
+    // Every row here is the supplier lead's, so none says so.
+    expect(labels("projects-focus-row")).toEqual(["Second bakery, Blocked: The oven has no permit", "Fridge alarms"]);
+    expect(words("projects-focus-parked")).toEqual(["1 parked"]);
+    expect(all("projects-focus-finished")).toHaveLength(0);
+
+    await click(all("projects-focus-up")[0]);
+    expect(all("projects-focus-place")).toHaveLength(3);
+  });
+
+  test("the title switches to the others beside it", async () => {
+    await open();
+    await click(at("projects-focus-place", "CFO"));
+    await click(one("projects-focus-switch"));
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    expect(rows.map((row) => strip(row.textContent))).toEqual(["Kitchen lead", "CFO", "No lead"]);
+    await click(rows[0]);
+    expect(strip(one("projects-focus-path").textContent)).toBe("Projects/Kitchen lead");
+  });
+
+  // Sabotage: keep the place in state alone and the page opens on every lead again.
+  test("opens again where it was left, and on every lead when that lead is gone", async () => {
+    await open();
+    await click(at("projects-focus-place", "CFO"));
+    unmountAll();
+    await open();
+    expect(strip(one("projects-focus-path").textContent)).toBe("Projects/CFO");
+    unmountAll();
+    rememberFocus("ws_test", "projects", ["left-the-chart"]);
+    await open();
+    expect(all("projects-focus-place")).toHaveLength(3);
+    forgetViews();
+    expect(rememberedFocus("ws_test", "projects")).toEqual(["left-the-chart"]);
+    expect(rememberedFocus("ws_other", "projects")).toEqual([]);
+  });
+
+  test("Areas works the same way", async () => {
+    await open();
+    await click(one("folder-view-areas"));
+    expect(words("projects-focus-place")).toEqual(["Kitchen2 P0, 2 P16 projects", "No areaNothing urgent2 projects", "Money1 P11 project"].sort((a, b) => Number(a.startsWith("No area")) - Number(b.startsWith("No area"))));
+    await click(at("projects-focus-place", "Kitchen"));
+    expect(words("projects-focus-word")).toEqual(["All 6", "Cold store 1", "Suppliers 1", "Other 4"]);
+    await click(at("projects-focus-word", "Suppliers"));
+    // An area's rows always say whose each is.
+    expect(labels("projects-focus-row")).toEqual(["Second bakery, Blocked: The oven has no permit, Supplier lead"]);
+  });
+
+  test("a project opens beside its lead's list, and closes on the way to another", async () => {
+    await open();
+    await click(at("projects-focus-place", "Kitchen lead"));
+    await click(all("projects-focus-row")[0]);
+    expect(all("task-panel-peek")).toHaveLength(1);
+    await click(at("projects-focus-word", "Supplier lead"));
+    expect(all("task-panel-peek")).toHaveLength(0);
+  });
+
+  test("a phone goes back a step at a time, and a project opens in place of the list", async () => {
+    windowOf(390);
+    rememberFocus("ws_test", "projects", ["pos-2", "pos-4"]);
+    await open();
+    expect(all("projects-focus-path")).toHaveLength(0);
+    expect(strip(one("projects-focus-back").textContent)).toBe("Kitchen lead");
+    await click(all("projects-focus-row")[0]);
+    expect(all("projects-phone-panel")).toHaveLength(1);
+    expect(all("projects-focus-head")).toHaveLength(0);
+    // The way back from it is to the lead's page.
+    expect(one("projects-phone-panel").textContent).toContain("Supplier lead");
+    unmountAll();
+    await open();
+    await click(one("projects-focus-back"));
+    expect(strip(one("projects-focus-back").textContent)).toBe("Projects");
+    await click(one("projects-focus-back"));
+    expect(all("projects-focus-place")).toHaveLength(3);
+  });
+
+  test("a project parked at its lifecycle's open step is parked, whatever its status says", async () => {
+    const sheet = ["id,step,type,owner,approvers,state,by,at,approved,note,due", "brief,Write the brief,blocking,Ada,,parked,,,,later,"].join("\n");
+    await open(page(LEADS_CHART, [...LEADS_FILES, ["projects/new-till/lifecycle.csv", sheet]]));
+    expect(words("projects-focus-place")[1]).toBe("CFONothing urgent1 project");
+    expect(words("projects-focus-parked")).toEqual(["2 parked"]);
+  });
+
+  test("with no chart the page is the ranked List, whichever view was remembered", async () => {
+    rememberView("ws_test", "projects", "areas");
+    await open(page(null));
+    expect(strip(one("folder-view-switch").textContent)).toBe("ListBoardLanes");
+    expect(all("projects-ranked")).toHaveLength(1);
+    expect(all("projects-focus")).toHaveLength(0);
+  });
+});

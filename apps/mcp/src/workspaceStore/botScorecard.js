@@ -43,13 +43,32 @@ function eventsOf(sql, at) {
   return events.filter((event) => event.at >= since);
 }
 
+const dayFormats = new Map();
+/** A zone's day formatter, made once: making one costs far more than using it. Throws for a zone nobody knows. */
+function dayFormat(zone) {
+  if (!dayFormats.has(zone)) dayFormats.set(zone, new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }));
+  return dayFormats.get(zone);
+}
+
 /** `at`'s calendar day in `zone`, `YYYY-MM-DD`. */
 export function dayIn(at, zone = SCORECARD_ZONE) {
   try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
+    return dayFormat(zone).format(new Date(at));
   } catch {
     return new Date(at).toISOString().slice(0, 10);
   }
+}
+
+/** Every zone's day turns on a quarter hour. */
+const QUARTER_MS = 15 * 60 * 1000;
+/** `dayIn` for many times at once, worked out once a quarter hour. A month of bots' mail asks it for every line (Dev2, 2026-12-26). */
+function daysIn(zone) {
+  const kept = new Map();
+  return (at) => {
+    const quarter = Math.floor(at / QUARTER_MS);
+    if (!kept.has(quarter)) kept.set(quarter, dayIn(quarter * QUARTER_MS, zone));
+    return kept.get(quarter);
+  };
 }
 
 /** Whether an `asked` event is a request: to one named bot, or, logged before that was kept, tagged an ask. */
@@ -146,9 +165,10 @@ export function botScorecards(sql, { sees = () => true, at = Date.now(), zone = 
   }
   // What still waits in each queue: a request with no answer is open only while its item is still owed (`isOwedAsk`).
   const queued = new Set(all(sql.exec("SELECT * FROM ws_bot_asks")).filter((row) => visible(row.note) && isOwedAsk(row)).map((row) => `${row.bot}\n${row.note_key}`));
+  const dayOf = daysIn(zone);
   const dayKeys = [];
   for (let back = longest - 1; back >= 0; back -= 1) {
-    const day = dayIn(at - back * DAY_MS, zone);
+    const day = dayOf(at - back * DAY_MS);
     if (!dayKeys.includes(day)) dayKeys.push(day);
   }
   const cards = [];
@@ -158,9 +178,9 @@ export function botScorecards(sql, { sees = () => true, at = Date.now(), zone = 
     const open = requests.filter((request) => request.open);
     const perDay = new Map(dayKeys.map((day) => [day, { day, requests: 0, answers: 0 }]));
     for (const request of requests) {
-      const asked = perDay.get(dayIn(request.at, zone));
+      const asked = perDay.get(dayOf(request.at));
       if (asked) asked.requests += 1;
-      const answered = request.outcome === "answered" ? perDay.get(dayIn(request.doneAt, zone)) : undefined;
+      const answered = request.outcome === "answered" ? perDay.get(dayOf(request.doneAt)) : undefined;
       if (answered) answered.answers += 1;
     }
     cards.push({

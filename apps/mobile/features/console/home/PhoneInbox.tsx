@@ -24,6 +24,7 @@ import {
 import type { FolderListSource } from "../files/listBlock/model";
 import { useNoteLedes } from "./noteLedes";
 import type { HomeSource } from "./useHomeSource";
+import { BusyPart } from "../../observability/timing/busy";
 
 /**
  * The phone's first page: Inbox (leadership weekly, 2026-10-17; boards 1 and 2
@@ -234,6 +235,7 @@ export function PhoneInbox({
 
       {inbox.groups.length > 0 ? null : !ready ? (
         <View style={styles.loading} testID="phone-inbox-loading">
+          <BusyPart id="phone-inbox-loading" />
           {[0, 1, 2].map((at) => (
             <View key={at} style={styles.loadingCard} />
           ))}

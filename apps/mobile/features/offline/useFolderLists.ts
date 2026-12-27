@@ -118,6 +118,8 @@ export function useFolderLists(
                   depth,
                   // A folder page's level listing carries its about words, so the page reads none by name.
                   words: depth !== undefined,
+                  // The Projects page asks for the index's answer beside this (`loadProjects`); any other folder's sheets come whole.
+                  indexed: depth !== undefined,
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
                 });
           if (answer === null) throw new Error("folder_notes_unavailable");

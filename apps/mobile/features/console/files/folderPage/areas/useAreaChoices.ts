@@ -7,13 +7,31 @@
  */
 
 import { useMemo } from "react";
+import type { ListNote } from "../../listBlock/model";
+import { ABOUT_NOTE, baseName, parentPath } from "../../paths";
 import { useFolderNotes, type FolderPageHost } from "../useFolderPage";
 import { areaKey } from "./areaProjects";
-import { areaTitle, areaTree, type AreaNode } from "./seat";
+import { areaTitle, areaTree, isArea, type AreaNode } from "./seat";
 
 export interface AreaChoices {
   readonly choices: readonly string[];
   readonly named: (folder: string) => string;
+  /** What an area calls itself, by its path from the Areas folder: its note's heading, else its folder in words. Null for a folder that is no area. */
+  readonly titled: (path: string) => string | null;
+}
+
+/** `AreaChoices.titled`, over the Areas folder's notes. A path is matched in any case, as an `area:` line is. */
+export function areaTitles(root: string, notes: readonly ListNote[]): (path: string) => string | null {
+  const headings = new Map(notes.filter((note) => note.path.endsWith(`/${ABOUT_NOTE}`)).map((note) => [parentPath(note.path), note.heading?.trim() ?? ""]));
+  const folders = new Map<string, string>();
+  for (const { path } of notes) for (let folder = parentPath(path); folder.length > root.length; folder = parentPath(folder)) folders.set(areaKey(folder), folder);
+  // Areas this reader cannot see, or that are not here yet: the line's own words are all there is to go by.
+  if (folders.size === 0) return (path) => areaTitle(baseName(path));
+  return (path) => {
+    const folder = folders.get(areaKey(`${root}/${path}`));
+    if (folder === undefined || !isArea(folder, root, notes)) return null;
+    return headings.get(folder) || areaTitle(baseName(folder));
+  };
 }
 
 function flatten(node: AreaNode, trail: string, into: Map<string, string>): void {
@@ -38,6 +56,6 @@ export function useAreaChoices(host: FolderPageHost | undefined, root: string, e
     if (!enabled || read.notes === null) return undefined;
     const names = new Map<string, string>();
     flatten(areaTree(root, root, read.notes), "", names);
-    return { choices: [...names.keys()], named: (folder: string) => areaName(folder, names) };
+    return { choices: [...names.keys()], named: (folder: string) => areaName(folder, names), titled: areaTitles(root, read.notes) };
   }, [enabled, read.notes, root]);
 }

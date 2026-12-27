@@ -36,6 +36,7 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 import { actorFor } from "../context/identity.js";
 import { answerAsk, closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
+import { startLaps } from "./laps.js";
 import { json } from "../http/responses.js";
 import { isArchivedPath } from "../mail/archive.js";
 import { GROUP_FOLDER, GROUP_MAX, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
@@ -107,14 +108,16 @@ const messageOf = (text) => wordsOf(text, { none: SAY.message, long: SAY.longMes
 const subjectOf = (topic) => wordsOf(topic, { none: SAY.subject, long: SAY.longSubject, max: MAX_TOPIC });
 
 /** One act's own context: the request's store, able to list the bots' cards, and the reader as the object judges them. */
-async function openAct(store, session) {
+async function openAct(store, session, laps) {
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.rows?.resolve !== "function") return stop(SAY.busy, 503);
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return stop(SAY.busy, 503);
   store.actor = actorFor(session);
   // Its own view of the store, so what this act asks once ends with it (`onceFor`).
-  const able = Object.assign(Object.create(listed(store)), { askOnce: true });
+  // `actLaps` lets the send time its own steps (`tools/notes/mail.js`).
+  const able = Object.assign(Object.create(listed(store)), { askOnce: true, actLaps: laps });
+  laps.lap("open");
   const at = [able, session.scope, privacy.rules, privacy.overrides];
   const rowBy = async (ask, field, value) => {
     const answer = await reader.client.rows[ask]({ [field]: [value], ...reader.judged }).catch(() => null);
@@ -246,6 +249,7 @@ async function reply(open, value) {
   const { thread, text } = fieldsOf(value, ["thread", "text"]);
   const words = messageOf(text);
   const at = await threadAt(open, thread);
+  open.store.actLaps.lap("find");
   const { path, id } = at;
   askAhead(open);
   const other = otherSeat(open, path);
@@ -253,6 +257,7 @@ async function reply(open, value) {
   void other.then((seat) => (seat === null ? null : seatHere(open.store, seat.other))).catch(() => {});
   const [note, seat] = await Promise.all([open.note(path), other]);
   if (note === null) return stop(SAY.missing, 404);
+  open.store.actLaps.lap("note");
   const { events } = note;
   // In a group chat with people in it an answer is to everyone. Elsewhere it is
   // named, so the thread waits on them now: a line to everyone leaves an ask the person just answered waiting on them.
@@ -324,12 +329,12 @@ async function putOff(store, value) {
 }
 
 /** Several asks closed with one reason, or one answered, from the Asks list (`asks/closeAsks.js`). */
-async function settleAsks(store, session, act, value) {
+async function settleAsks(store, session, act, value, laps) {
   if (act === "closeAsks") return await closeAsks(store, session, fieldsOf(value, ["asks", "reason"]));
   const { ask, text } = fieldsOf(value, ["ask", "text"]);
   if (typeof ask !== "string") return stop(SAY.unreadable);
   const words = messageOf(text);
-  const open = await openAct(store, session);
+  const open = await openAct(store, session, laps);
   const answer = async (thread, said) => {
     try {
       return { at: Date.parse((await reply(open, { thread, text: said }))?.at ?? "") };
@@ -343,7 +348,7 @@ async function settleAsks(store, session, act, value) {
 
 const LINES = { start, reply, close, rename };
 
-async function perform(store, session, act, body) {
+async function perform(store, session, act, body, laps) {
   if (act === null) return stop(SAY.unreadable);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
@@ -355,44 +360,50 @@ async function perform(store, session, act, body) {
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);
   if (act === "closeAsks" || act === "answerAsk" || act === "reopen") {
     store.actor = actorFor(session);
-    const answer = act === "reopen" ? await reopenAsks(store, session, { asks: body.reopen, reason: body.reason }) : await settleAsks(store, session, act, body[act]);
+    const answer = act === "reopen" ? await reopenAsks(store, session, { asks: body.reopen, reason: body.reason }) : await settleAsks(store, session, act, body[act], laps);
     return answer.problem === undefined ? { ok: true, ...answer } : stop(answer.problem);
   }
-  const open = await openAct(store, session);
+  const open = await openAct(store, session, laps);
   if (act === "group") return await changeGroup(open, body.group);
   if (act === "hand") {
     const { taken, closed } = await handOver(open, fieldsOf(body.hand, ["thread", "chat", "to", "name"]), { threadAt, start, stop });
-    return { ...(await answerOf(open, taken)), ...(closed ? {} : { open: true }) };
+    laps.lap("after");
+    return { ...(await answerOf(open, taken, laps)), ...(closed ? {} : { open: true }) };
   }
-  return await answerOf(open, await LINES[act](open, body[act]));
+  const line = await LINES[act](open, body[act]);
+  laps.lap("after");
+  return await answerOf(open, line, laps);
 }
 
 /** Where a line landed, as the page is told it. */
-async function answerOf(open, line) {
+async function answerOf(open, line, laps) {
   // The line is saved by now: whatever is unknown about where it landed is left out, and never said to have failed.
   const row = line === null ? null : (line.row ?? (await open.byPath(line.path).catch(() => null)));
   if (row === null || line.thread === null) return { ok: true, thread: null, chat: null, at: line === null ? Date.now() : Date.parse(line.at) };
+  laps.lap("row");
   return { ok: true, thread: `${row.noteId}:${line.thread}`, chat: chatOf(row.path, row.noteId), at: Date.parse(line.at) };
 }
 
 /**
  * Answers one act, or null for a request that is not one (the caller's reads) and always while the switch is off. The
- * log line carries the act and how it went, never a name, a path or a word.
+ * log line carries the act, how it went and how long each step took, never a name, a path or a word. `before` is what
+ * the request had already waited for (`session`, `store`), which `ms` does not count.
  */
-export async function handleMailAct(request, store, session) {
+export async function handleMailAct(request, store, session, before = {}) {
   if (!mailRowsOn(store?.env) || request.method !== "POST") return null;
   const asked = await actOf(request);
   if (asked === null) return null;
   const started = Date.now();
   let status = 200;
   let answer;
+  const laps = startLaps();
   try {
-    answer = await perform(store, session, asked.act, asked.body);
+    answer = await perform(store, session, asked.act, asked.body, laps);
   } catch (error) {
     status = error instanceof Problem ? error.status : 503;
     answer = { problem: error instanceof Problem ? error.message : SAY.busy };
     if (!(error instanceof Problem)) console.error(JSON.stringify({ event: "mail_act_failed", act: asked.act, error: String(error?.name ?? "Error").slice(0, 40) }));
   }
-  console.log(JSON.stringify({ event: "mail_act", act: asked.act, status, ms: Date.now() - started }));
+  console.log(JSON.stringify({ event: "mail_act", act: asked.act, status, ms: Date.now() - started, parts: { ...before, ...laps.parts() } }));
   return json(answer, status, { "Cache-Control": "no-store" });
 }

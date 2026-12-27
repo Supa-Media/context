@@ -7,7 +7,9 @@
  * these; dropping `onTex` from `workspaceStore.js` or its use in `routeMachineEvent` fails the first and third; dropping
  * `onlyOwn` from `ws.machine.forBot`, or the check in `computerMoved`, fails the ATTACK. Asking the object whether a
  * computer has a run of the bot without its owner fails every one that is answered (2026-12-26). Skipping `approvedNow`,
- * or `approved` in `workspaceStore.js`, fails the last.
+ * or `approved` in `workspaceStore.js`, fails the last. Not noting a refused start in `serveMachines.js`, or `noPlace`
+ * always false, fails the two about a full computer; not dropping the note once a turn starts, or leaving out its time,
+ * fails the second (2026-12-26).
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -20,7 +22,6 @@ import { WS, cardText, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
 const MINUTE = 60 * 1000;
 /** Noon in New York. A wait never passes the Eastern day's end, so on the real clock these failed from 11:45 PM ET to midnight. */
 const NOON = Date.parse("2026-12-25T17:00:00Z");
-const ON = ["bots.own-computers", "bots.turns-on-computers"];
 const LINES = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "srv", only_my_computers: "on" };
 const NOTE = (n) => `areas/mail/n${n}.md`;
 const line = (n, over = {}) => ({ bot: "ledger", note: NOTE(n), from: "@ada", thread: `t_${n}`, text: `words ${n}`, ...over });
@@ -33,8 +34,9 @@ async function office(t, { lines = {}, at = NOON, ...options } = {}) {
   t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true, status: 200 }));
   const props = { ...LINES, ...lines };
   const sockets = [];
-  const w = gateway({ card: { props }, flags: ON, status: async () => ({ state: "idle" }), ...options });
+  const w = gateway({ card: { props }, flags: [], status: async () => ({ state: "idle" }), ...options });
   w.deps.computers = async (_env, id, fields) => await w.objects.get(id).call(BOT_COMPUTER_OP, fields);
+  w.deps.readNote = async () => ({ opened: { text: cardText(props), noteId: "card" } });
   w.deps.machines = async (_env, id, op, fields) => await w.objects.get(id).call(op, fields);
   const TexBotGate = { fetch: async (_url, init) => await serveTexBotMessage(new Request("https://tex-bots/message", init), w.env, w.deps) };
   const space = await objectOf(WS, { lines: props, exports: { TexBotGate }, env: { TEXTING: w.env.TEXTING }, sockets });
@@ -44,7 +46,7 @@ async function office(t, { lines = {}, at = NOON, ...options } = {}) {
     const added = await space.call("ws.machine.add", { machine: { id, name: id, os: "linux", ownerId, publicKey: (await keyPair()).publicKey, folders: ["/srv/code"], service: true } });
     assert.equal(added.ok, true, JSON.stringify(added));
     store.machines.set(id, { bots: "mine" });
-    store.machines.seen(id, { facts: { ...FACTS, whenRule: true, botRuns: true, runSettings: true, nodeRuns: true } });
+    store.machines.seen(id, { facts: { ...FACTS, whenRule: true, botRuns: true, runSettings: true, nodeRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true } });
   };
   await add("srv", "u_nora");
   return {
@@ -129,6 +131,77 @@ test("a computer that went away as the turn started: the message waits for it, u
   assert.deepEqual([o.told.length, o.waiting(), o.signs().at(-1)], [2, 0, "lost"], "never twice");
 });
 
+/** The start Tex asks for as the bot's turn begins, as the gateway sends it on (`machines/botHelpers.js`). */
+const startTurn = async (o, n) =>
+  await o.space.call("ws.machine.assign", { machineId: "srv", kind: "helper", jobId: `turn_${n}`, part: 1, tool: "claude", permission: "full", brief: "Work.", doneWhen: "", grant: { mcpUrl: "https://context.example.test/mcp", token: `cat_${n}_0000000000000000`, expiresAt: Date.now() + 30 * MINUTE }, grantHash: "a".repeat(64), grantOwner: "@nora", bot: { ownerId: "u_nora", name: "ledger" }, turn: { id: `bot_${n}`, tools: [] } });
+
+test("a turn its full computer refuses is offered until it is taken, however often, and never called lost", async (t) => {
+  const o = await office(t);
+  const ws = o.plug("srv");
+  o.store.machines.set("srv", { limits: { ...o.store.machines.get("srv").limits, slots: 1 } });
+  await o.say(line(1));
+  const first = await startTurn(o, "0");
+  assert.equal(first.ok, true, JSON.stringify(first));
+  for (let n = 1; n <= 4; n += 1) {
+    // The room went between the gateway's look and the start: Tex had the message, and its turn never began.
+    assert.equal((await startTurn(o, String(n))).code, "busy");
+    const told = o.told.length;
+    assert.equal(await o.lost(false), 200);
+    assert.deepEqual([o.told.length, o.waiting(), o.signs().includes("lost")], [told, 1, false], `refused ${n} times`);
+    assert.ok(o.due() > Date.now() && o.due() <= Date.now() + MINUTE);
+    // At the next look there is still no room, so it waits for the computer itself.
+    o.store.sql.exec("UPDATE ws_tex_batches SET due = 1");
+    await o.run();
+    assert.deepEqual([o.told.length, o.waiting()], [told, 1]);
+    o.store.machines.end(o.store.machines.liveRuns("srv")[0].runId, { outcome: "finished" });
+    await o.report(ws);
+    await o.run();
+    assert.deepEqual([o.told.length, o.told.at(-1).message.note, o.waiting()], [told + 1, NOTE(1), 0], "taken");
+    assert.equal((await startTurn(o, `again_${n}`)).ok, true);
+  }
+});
+
+test("only a turn that never began waits so: one that started, or whose refusal is another message's, is delivered once more", async (t) => {
+  const o = await office(t);
+  const ws = o.plug("srv");
+  o.store.machines.set("srv", { limits: { ...o.store.machines.get("srv").limits, slots: 1 } });
+  await o.say(line(1));
+  assert.equal((await startTurn(o, "1")).ok, true);
+  assert.equal((await startTurn(o, "2")).code, "busy");
+  o.store.machines.end(o.store.machines.liveRuns("srv")[0].runId, { outcome: "finished" });
+  assert.equal((await startTurn(o, "3")).ok, true, "it waited a moment and got in");
+  o.store.machines.end(o.store.machines.liveRuns("srv")[0].runId, { outcome: "finished" });
+  await o.report(ws);
+  assert.equal(await o.lost(false), 200);
+  assert.deepEqual([o.told.length, o.waiting()], [2, 0], "again, at once");
+  // That second delivery meets a full computer: it waits too, though the message was delivered again already.
+  const full = await startTurn(o, "3b");
+  assert.equal(full.ok, true);
+  assert.equal((await startTurn(o, "3c")).code, "busy");
+  o.store.machines.end(full.runId, { outcome: "finished" });
+  assert.equal(await o.lost(false), 200);
+  assert.deepEqual([o.told.length, o.waiting(), o.signs().includes("lost")], [2, 1, false]);
+  o.store.sql.exec("UPDATE ws_tex_batches SET due = 1");
+  await o.run();
+  assert.deepEqual([o.told.length, o.waiting()], [3, 0]);
+  // One that starts and is lost is delivered once more, and then called lost.
+  assert.equal((await startTurn(o, "3d")).ok, true);
+  o.store.machines.end(o.store.machines.liveRuns("srv")[0].runId, { outcome: "finished" });
+  await o.report(ws);
+  assert.equal(await o.lost(false), 200);
+  assert.equal(await o.lost(false), 200);
+  assert.deepEqual([o.told.length, o.waiting(), o.signs().at(-1)], [4, 0, "lost"]);
+  // A refusal from before a message was handed over says nothing about that message.
+  assert.equal((await startTurn(o, "4")).ok, true);
+  assert.equal((await startTurn(o, "5")).code, "busy");
+  o.store.machines.end(o.store.machines.liveRuns("srv")[0].runId, { outcome: "finished" });
+  t.mock.timers.setTime(Date.now() + MINUTE);
+  await o.say(line(2));
+  const told = o.told.length;
+  assert.equal(await o.lost(false), 200);
+  assert.deepEqual([o.told.length, o.waiting()], [told + 1, 0]);
+});
+
 test("an object that slept meanwhile still knows whose computer the bot waits for", async (t) => {
   const o = await office(t);
   await o.say(line(1));
@@ -174,7 +247,7 @@ test("a computer that reports does not end another wait early", async (t) => {
 });
 
 test("a bot whose logins its person has not approved for that computer waits, untold, until they press Approve", async (t) => {
-  const o = await office(t, { flags: [...ON, "bots.dedicated-computers", "bots.computer-logins"] });
+  const o = await office(t);
   o.store.machines.set("srv", { dedicated: true });
   let text = cardText(LINES);
   const readNote = async () => ({ opened: { text, noteId: o.space.botId } });

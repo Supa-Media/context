@@ -466,7 +466,9 @@ export async function runFileOperationHandler(
   // The access rules, rendered from the tree's rows for this reader (`apps/mcp/src/store/privacyAuthority.js`).
   // Every read of the rules below goes through this, the console's and the gateway's alike.
   // A row's tier set by the operation itself (a copy narrowed, a move's destination tightened) goes through `setAccess`.
-  store = withPrivacyAuthority(store as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
+  const opened = store;
+  const underRules = async () => withPrivacyAuthority(opened as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
+  store = await underRules();
   store = withActorSaver(store, args.actorUserId);
   // The forwarding ledger and the icons from Convex (`lib/smallData/attach.ts`): their bucket files are never read back.
   attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
@@ -511,7 +513,7 @@ export async function runFileOperationHandler(
   if (meaning !== null && args.operation.kind === "projectMeaning") {
     // Its census is the tree's names, as every other listing here is (`namesListing`).
     attachTreeListing(ctx, args.workspaceId, store);
-    return await runMeaningPass(ctx, { ...args, operation: args.operation }, store, meaning);
+    return await runMeaningPass(ctx, { ...args, operation: args.operation }, store, meaning, async () => await loadPrivacyState(await underRules()));
   }
 
   if (args.operation.kind === "googleForwardSync" && forwardSyncJob?.kind === "run") {

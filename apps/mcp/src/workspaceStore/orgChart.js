@@ -18,9 +18,9 @@ import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js"
 import { isLinkedActor, positionsFromNotes } from "../projects/positionsFromNotes.js";
 import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
 import { workspaceFacts } from "./facts.js";
-import { once } from "./readOnce.js";
 import { IS_ABOUT } from "./rows.js";
 import { hasTable } from "./hasTable.js";
+import { botCardsSaved } from "./botCards.js";
 import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -96,8 +96,9 @@ export function seatsFromNotes(sql) {
   return hasTable(sql, "ws_rows") ? readSeats(sql, source).seats : [];
 }
 
-/** A note was saved, moved or deleted: where the chart is read from it, its rows are written again now, in the same step. */
+/** A note was saved, moved or deleted: where the chart or a bot's card (`botCards.js`) is read from it, its rows are written again now, in the same step. */
 export function orgSaved(sql) {
+  botCardsSaved(sql);
   if (orgStale(sql)) seatsFromNotes(sql);
 }
 
@@ -211,11 +212,8 @@ export function withTexSeats(seats) {
 
 /** The chart as mail, asks and reviews read it: `orgChartAsWritten`, each position Tex holds worked by its person. */
 export function orgChart(sql, now = Date.now()) {
-  const chart = once(sql, "chart", "", () => {
-    const written = orgChartAsWritten(sql, now);
-    return { ...written, seats: withTexSeats(written.seats) };
-  });
-  return { ...chart, seats: chart.seats.map((seat) => ({ ...seat })) };
+  const chart = orgChartAsWritten(sql, now);
+  return { ...chart, seats: withTexSeats(chart.seats) };
 }
 
 /**

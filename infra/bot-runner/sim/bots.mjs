@@ -216,7 +216,7 @@ export function stagehands(world) {
       for (const stall of world.stalls) if (stall.on === thread.id && !stall.child.scope.alive) stall.noticed("started again");
       const attempt = trying(thread.id);
       child.project = thread.related ? thread.project : null;
-      if (thread.related) knows.asks.add(thread.id);
+      if (thread.related || thread.loose) knows.asks.add(thread.id);
       // The first ask on a project costs a helper its reading; a helper already on it has done that.
       if (world.readIn > 0 && thread.related && !knows.projects.has(thread.project)) {
         for (let minute = 0; minute < world.readIn; minute += 1) await model.turn(HELPER_TURN_SECONDS * 0.7, HELPER_TURN_SECONDS * 1.3);

@@ -148,6 +148,32 @@ test("a start on a project a thread is on goes to that thread, unless it is a pe
   assert.deepEqual((await started(list, ["a:1"], { threads, env: { ...ON, THREAD_MORE: "0" } })).ran, [["thread", "a:1"]]);
 });
 
+test("small asks started one by one share a thread, five at most, each with its own brief", async () => {
+  const threads = [{ id: "t-1", takes: 2 }], loose = { kind: "mail", note: "inbox/direct.md" };
+  const list = ["a", "b", "c"].map((id) => row(id, loose));
+  const one = await started(list, ["a:1"], { threads });
+  assert.deepEqual(one.ran, [["add", "t-1", "a:1"]]);
+  assert.match(one.answer.text, /Given to t-1/);
+  assert.deepEqual((await started(list, ["a:1", "b:1", "c:1"], { threads })).ran, [["thread", "a:1", "b:1", "c:1"]], "more than it has room for");
+  assert.deepEqual((await started(list, ["a:1"], { threads, refuse: ([action]) => action === "add" })).ran, [["add", "t-1", "a:1"], ["thread", "a:1"]], "it had just ended");
+  for (const args of [{ size: "medium" }, { apart: "cannot_wait" }]) assert.deepEqual((await started(list, ["a:1"], { threads, args })).ran, [["thread", "a:1"]], JSON.stringify(args));
+  for (const extra of [{ note: PLAN }, { from: "@ada" }, { urgent: true }, { step: "qa" }, { kind: "project" }]) assert.deepEqual((await started([row("a", { ...loose, ...extra })], ["a:1"], { threads })).ran, [["thread", "a:1"]], JSON.stringify(extra));
+});
+
+test("only a thread just started on small asks about no project has room for others", (t) => {
+  Object.assign(process.env, ON);
+  t.after(() => ["THREAD_MORE", ...Object.keys(ON)].forEach((name) => delete process.env[name]));
+  const takes = (job = {}, ids = ["a"], minutes = 1) => {
+    const { dir, state } = ledger(t, ids);
+    for (const each of Object.values(state.jobs)) Object.assign(each, { size: "small", at: Date.now() - minutes * 60_000, route: { kind: "mail", note: "inbox/direct.md" } }, job);
+    return snapshotOf(dir, state, { rows: [], people: [], limit: 6, late: false }).threads[0].takes;
+  };
+  assert.deepEqual([takes(), takes({}, ["a", "b", "c", "d"]), takes({}, ["a", "b", "c", "d", "e"])], [4, 1, undefined]);
+  assert.deepEqual([takes({ size: "medium" }), takes({ route: { kind: "mail", note: PLAN } }), takes({}, ["a"], 6)], [undefined, undefined, undefined]);
+  process.env.THREAD_MORE = "0";
+  assert.equal(takes(), undefined);
+});
+
 test("what a bot leaves is batched too: a project's rows to its thread, and mail about no project three to a thread", async () => {
   const snapshot = { free: 6, late: false, threads: [{ id: "t-1" }], work: [row("a", { with: "t-1" }), ...["b", "c", "d", "e"].map((id) => row(id, { kind: "mail", note: "inbox/direct.md" }))] };
   const picks = picksOf(snapshot, {});

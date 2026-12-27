@@ -9,10 +9,8 @@
  * they always went.
  */
 
-import { TURNS_ON_COMPUTERS_FLAG } from "../botRunner/onTex.js";
 import { helperOfClient } from "../botRunner/runClient.js";
 import { sha256Hex } from "../controlPlane/client.js";
-import { flagOn } from "../flags.js";
 import { TOOL_NAME_ALIASES, toolDefinitions } from "../tools/advertised.js";
 import { toolError } from "../tools/results.js";
 import { call } from "./jobCalls.js";
@@ -41,7 +39,7 @@ export function workToolsOf(value) {
 
 /** The live turn this session's run is, or null. Throws when it could not be told. */
 async function turnOf(env, session) {
-  if (helperOfClient(session?.actorClientId) === null || !flagOn(session, TURNS_ON_COMPUTERS_FLAG) || !env?.WORKSPACE_STORE) return null;
+  if (helperOfClient(session?.actorClientId) === null || !env?.WORKSPACE_STORE) return null;
   const answer = await call(env, session.workspaceId, "ws.machine.turn", { grantHash: await sha256Hex(session.accessToken) });
   if (answer?.ok !== true) throw new Error("turn unread");
   return answer.turn;
