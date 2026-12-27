@@ -473,6 +473,7 @@ export class WorkspaceStore {
           cardOfMail: runnerCards,
           clear: (message) => clearForHook(message, reads),
           batch: () => store.texBatch,
+          box: (message, card) => viaRunner(this.env, rows.workspaceId(), forRunner(message), () => card, rows.runnerWorkspace()),
           sent: (message, answer) => {
             store.botWake?.told();
             this.state.waitUntil?.(answer);

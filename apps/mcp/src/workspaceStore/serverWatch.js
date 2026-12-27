@@ -5,8 +5,9 @@
  *
  * - **Which computers.** Only one kept for every bot of the workspace (`machineRoom.js` `keptForAll`). Somebody's laptop
  *   sleeps when they do, and nobody is told of it.
- * - **Up** is: its runner is connected, said so within the last three minutes (it does every minute, and a server that
- *   lost its power keeps its socket), and says it is ready for work.
+ * - **Up** is: its runner said how it is within the last three minutes (it does every minute), and says it is ready for
+ *   work. Not whether it is connected: a server that lost its power keeps its socket, and each release of Context cuts
+ *   every one for some seconds.
  * - **The day's minutes.** Each look counts for five minutes of the Eastern day it is in, up or not. Time nobody looked
  *   is in neither, so it is never counted as up. The hourly `source: server` sync writes them into a sheet
  *   (`data/sync/runServer.js`), which the uptime metric reads.
@@ -17,8 +18,8 @@
  * What it keeps: computer ids, days, minutes and times.
  */
 
-import { dayOf } from "./machines.js";
-import { keptForAll } from "./machineRoom.js";
+import { botOf, dayOf } from "./machines.js";
+import { keptForAll, worksAsOwn } from "./machineRoom.js";
 
 /** How often it looks, and so how much of a day one look stands for. */
 export const LOOK_MS = 5 * 60 * 1000;
@@ -36,12 +37,28 @@ const SCHEMA = [
 ];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** @param {{servers: () => any[], online: (id: string) => boolean, happened: (event: string, at: number) => {outcome: string}[], now?: () => number}} deps */
-export function serverWatch(sql, { servers, online, happened, now = Date.now }) {
+/** Whether a computer is there: its runner is connected and has said how it is lately. */
+const isThere = (machine, online, at) => online(machine.id) === true && at - (machine.seenAt ?? 0) <= SILENT_MS;
+
+/**
+ * Since when every computer a bot held to its person's own could work on has said nothing, or null while one of them is
+ * there, or when there is none. `want.machineId` is the card's one computer, or "any".
+ */
+export function awaySince(machines, online, rawBot, want, at) {
+  const bot = botOf(rawBot);
+  if (bot === null) return null;
+  const named = want?.machineId === undefined || want.machineId === null || want.machineId === "any" ? null : want.machineId;
+  const its = machines.list().filter((machine) => (named === null ? machine.ownerId === bot.ownerId : machine.id === named && worksAsOwn(machine, bot.ownerId)));
+  if (its.length === 0 || its.some((machine) => machine.seenAt === null || isThere(machine, online, at))) return null;
+  return Math.max(...its.map((machine) => machine.seenAt));
+}
+
+/** @param {{servers: () => any[], happened: (event: string, at: number) => {outcome: string}[], now?: () => number}} deps */
+export function serverWatch(sql, { servers, happened, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   // full-scan-ok: one row for each server kept for the bots here.
   const states = () => new Map(all(sql.exec("SELECT machine, at, up, looks, told FROM ws_server_state")).map((row) => [row.machine, row]));
-  const isUp = (machine, at) => online(machine.id) === true && at - (machine.seenAt ?? 0) <= SILENT_MS && machine.status?.ready !== false;
+  const isUp = (machine, at) => at - (machine.seenAt ?? 0) <= SILENT_MS && machine.status?.ready !== false;
 
   /** Tells whoever waits for `event`. False when that failed, so the next look tells them. */
   function tell(event, machine, at) {
@@ -93,7 +110,6 @@ export function serverWatch(sql, { servers, online, happened, now = Date.now }) 
 export function serverWatchHere(store) {
   return serverWatch(store.sql, {
     servers: () => store.machines.list().filter(keptForAll),
-    online: (id) => store.machineSockets.online(id),
     happened: (event, at) => store.areaRoutines.happened(event, at),
   });
 }

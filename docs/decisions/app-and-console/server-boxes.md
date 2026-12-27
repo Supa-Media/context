@@ -123,8 +123,8 @@ Until now a bot worked out a day's uptime from the logs the next morning, and a 
 
 - **The workspace object looks, by plain code** (`workspaceStore/serverWatch.js`), so no bot is woken to find nothing and
   the watch does not stop with the server. Only a server kept for every bot is watched, never somebody's laptop.
-- **Up** means its runner is connected, spoke within three minutes and says it is ready. A server that lost its power
-  keeps its socket for a while, so being connected is not enough. A login that Claude or ChatGPT refuses is not seen here.
+- **Up** means its runner spoke within three minutes and says it is ready. Being connected says nothing: a server that lost
+  its power keeps its socket for a while, and each release of Context cuts every connection for some seconds. A login that Claude or ChatGPT refuses is not seen here.
 - **Time nobody looked is not counted**, up or down. The day is New York's.
 - **A stop is told once, and once more when it is over**, each after two looks in a row that agree.
 - **Who is told is a note, not code.** A routine in `routines/when-server-down/` or `when-server-back/` waits for that
@@ -135,3 +135,26 @@ Until now a bot worked out a day's uptime from the logs the next morning, and a 
   runs the bots, and it never changes them. Any owner or editor may start it, in the app or with `data_sync`.
 
 It cannot see Context itself being down. Reversing any of this fails `apps/mcp/test/serverWatch.test.mjs`.
+
+## Cloudflare answers while the server is away
+
+*Seyi, 2026-12-27:* "backup wise I was thinking cloudflare", "i also don't want to run up a bill on cloudflare when not
+needed".
+
+A bot held to the server (`only_my_computers: on`) used to wait until the server was back. With `computer_backup: cloudflare`
+on its card, the bot runner's box answers for it meanwhile (`apps/mcp/src/botRunner/cloudBackup.js`).
+
+- **The same tool on the same plan.** The box starts the card's own coding tool with the environment's sign-in. Tex's own
+  models, which are paid by use, are never tried, because `only_my_computers` stays on. Turning that off is not this: it
+  sends the bot to Tex's models, and at a brief gap too.
+- **Away is five minutes of silence** from every computer the card allows. A runner speaks every minute and a reconnection
+  takes seconds, so neither opens a box. A server that is there but full, or signed out of a tool, is not away: its work
+  waits for it as before.
+- **Checked where the message is handed over and again as the box starts**, so a server that came back in between leaves
+  the box off, and one message is never answered twice. A run already going in the box finishes, and mail for that bot
+  waits until it has.
+- **Nothing stays on.** The box closes as its run ends, whatever `warm_minutes` says, and nothing is kept ready.
+- **It is the card's word, one bot at a time.** Any other value is no backup. The app has no switch for it yet.
+
+Not covered: a turn the server was in the middle of. Tex reports it lost, and it is given again only if it had changed
+nothing yet. Reversing any of this fails `apps/mcp/test/cloudBackup.test.mjs`.
