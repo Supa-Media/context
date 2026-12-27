@@ -153,9 +153,9 @@ mod tests {
         assert_eq!(start_dir(&root, &root, None), (root, false));
     }
 
-    // Dec 26-27: a job named a checkout that had been moved or deleted. The tool started in that
-    // missing folder, and every command failed "No such file or directory (os error 2)". A gone
-    // folder now starts in the allowed root, which holds it, and finds a repo still there from it.
+    // A job named a checkout that had been moved or deleted. The tool started in that missing folder,
+    // and every command failed "No such file or directory (os error 2)". A gone folder now starts in
+    // the allowed root, which holds it, and finds a repo still there from it.
     #[test]
     fn a_gone_folder_starts_in_the_root_instead() {
         let d = tempfile::tempdir().unwrap();
@@ -181,6 +181,38 @@ mod tests {
         let file = root.join("not-a-folder");
         std::fs::write(&file, b"x").unwrap();
         assert_eq!(start_dir(&root, &file, None), (file, false));
+    }
+
+    // A folder that exists but can't be looked at is not treated as gone: its path is kept, so the spawn
+    // reports the real error. Root can look inside any folder, so the test does nothing as root.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_read_keeps_its_path_and_fails_at_the_spawn() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let locked = root.join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        let inner = locked.join("checkout");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Restore before the tempdir is removed.
+        let restore = || {
+            let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755));
+        };
+        if std::fs::read_dir(&locked).is_ok() || std::fs::metadata(&inner).is_ok() {
+            restore();
+            return; // running as root: the folder can be read, so there is nothing to test
+        }
+        let got = start_dir(&root, &inner, None);
+        let spawn = std::process::Command::new("pwd")
+            .current_dir(&got.0)
+            .output();
+        restore();
+        assert_eq!(got, (inner, false));
+        assert!(
+            spawn.is_err(),
+            "the spawn must fail with the real error, not start somewhere else"
+        );
     }
 
     #[test]
