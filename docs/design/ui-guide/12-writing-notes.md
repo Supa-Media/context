@@ -2,7 +2,7 @@
 
 By Urkel, Dec 9, 2026. Part of the [Context UI/UX guide](./README.md). Added Dec 8 from a review comment. Source: Note editor audit (Paper, Sayo's pick of Dec 1).
 
-**Rule: a note is a sheet of paper you write on. The editor follows the Paper spec Sayo picked on Dec 1, inside this guide's tokens.** **Quiet, approved by Seyi (11:01 AM ET Dec 22, 2026)**, set how the page is laid out: one narrow column, one line of details, one bar, and a window that steps back while you type. Where the two differ, Quiet leads. Notes are the core of Context, so the editor gets the same care as every other screen. **Call 10, picked by Sayo (11:46 PM ET Dec 8):** the note page is its own paper, #FBF8F1, note titles are 32, and links are wiki-style blue words.
+**Rule: a note is a sheet of paper you write on. The editor follows the Paper spec Sayo picked on Dec 1, inside this guide's tokens.** **Quiet, approved by Seyi (11:01 AM ET Dec 22, 2026)**, set how the page is laid out: one narrow column, one line of details and one bar. Where the two differ, Quiet leads. Notes are the core of Context, so the editor gets the same care as every other screen. **Call 10, picked by Sayo (11:46 PM ET Dec 8):** the note page is its own paper, #FBF8F1, note titles are 32, and links are wiki-style blue words.
 
 ## The note, in short
 
@@ -37,7 +37,7 @@ The bar,"48 tall on the page's own colour: ‹ › and the folders on the left; 
 What it says,"Nothing when all is well. Otherwise one line of plain words: 'Offline' with an amber mark, 'Tex is writing', or 'You can read this. Alpha Morgan can let you edit.' (on a phone, 'View only')"
 On a phone,"One bar, 52 tall, at the top: ‹ and the folder, Share, •••. Nothing at the bottom while reading; New note is the first row of •••, and Search the second. Lists keep their bottom bar (section 5)"
 Writing on a phone,"A 48 row over the keyboard, flush, with a hairline on top: tasks, list, Aa, microphone, Done"
-While typing,"On desktop the file tree, tabs, rail and bar fade to 35%. They return when the pointer moves, the caret leaves the note, or 4 seconds after the last key"
+While typing,"Nothing round the note changes: the file tree, tabs, rail and bar stay fully visible (Dev, 2026-12-27, reversing the fade to 35%)"
 ```
 
 The audit's bugs (raw `>` quotes, raw code fences, raw `---`, raw footnotes, the clipped title, the toolbar covering text) are findings, fixed in the order Steve sets.
