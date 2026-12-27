@@ -156,7 +156,10 @@ mod tests {
         let root = std::fs::canonicalize(d.path()).unwrap();
         let gone = root.join("context");
         assert_eq!(start_dir(&root, &gone, None), (root.clone(), false));
-        assert_eq!(start_dir(&root, &gone, Some("context")), (root.clone(), false));
+        assert_eq!(
+            start_dir(&root, &gone, Some("context")),
+            (root.clone(), false)
+        );
         let r = root.join("checkout/context");
         repo(&r);
         let (dir, found) = start_dir(&root, &gone, Some("Supa-Media/context"));
