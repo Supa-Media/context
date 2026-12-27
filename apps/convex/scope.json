@@ -425,6 +425,7 @@
     "functions/retiredLines.ts": ["clearRetiredLineRows","page","retiredLineCounts"],
     "functions/reviewerPasswords.ts": ["check","mailToTeam","revoke","set","setFromVault"],
     "functions/reviewerReachAudit.ts": ["counts"],
+    "functions/routineWriterCensus.ts": ["run"],
     "functions/routines.ts": ["claimDueRoutines","commitRoutines","homeRoutineFiles","myTimeZone","ownerTimeZone","reconcileRoutines","recordRoutineResult","recordRoutineSignal","restoreRoutineWriters","routineForNote","routineRuns","runRoutineNow","setMyTimeZone","sweepRoutineWorkspaces","takeRoutineWriters"],
     "functions/searchTimings.ts": ["markOpened","purgeOldSearchTimings","record","reportAgain","reportOpen","reportScreen","scrubLegacyPairing"],
     "functions/seed.ts": ["preview","previewSeedActor","previewStorageToken"],

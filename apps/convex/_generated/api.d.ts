@@ -261,6 +261,7 @@ import type * as functions_texHome from "../functions/texHome.js";
 import type * as functions_texCheckIns from "../functions/texCheckIns.js";
 import type * as functions_texJobGrants from "../functions/texJobGrants.js";
 import type * as functions_texDashboard from "../functions/texDashboard.js";
+import type * as functions_routineWriterCensus from "../functions/routineWriterCensus.js";
 import type * as functions_routines from "../functions/routines.js";
 import type * as functions_dreams from "../functions/dreams.js";
 import type * as functions_heartbeats from "../functions/heartbeats.js";
@@ -575,6 +576,7 @@ declare const fullApi: ApiFromModules<{
   "functions/texCheckIns": typeof functions_texCheckIns;
   "functions/texJobGrants": typeof functions_texJobGrants;
   "functions/texDashboard": typeof functions_texDashboard;
+  "functions/routineWriterCensus": typeof functions_routineWriterCensus;
   "functions/routines": typeof functions_routines;
   "functions/dreams": typeof functions_dreams;
   "functions/heartbeats": typeof functions_heartbeats;
