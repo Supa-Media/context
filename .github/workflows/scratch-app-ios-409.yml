@@ -1,0 +1,69 @@
+# Scratch: runs only on this branch, holds no secrets, and is never merged (SUPA-409, iPhone app on the simulator, made-up data).
+name: Scratch iPhone app check 409
+on:
+  push:
+    branches: [closer/scratch-app-409]
+    paths: [scratch-app/ios/**, .github/workflows/scratch-app-ios-409.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  run:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_E2E_FIXTURE: "1"
+      EXPO_PUBLIC_CONVEX_URL: "https://e2e-fixture.invalid"
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Reuse an earlier build if one is named
+        id: reuse
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          if [ -s scratch-app/ios/reuse-run ]; then gh run download "$(cat scratch-app/ios/reuse-run)" -n app -D built; echo "have=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.reuse.outputs.have != '1'
+        uses: pnpm/action-setup@v4
+      - if: steps.reuse.outputs.have != '1'
+        uses: actions/setup-node@v5
+        with: { node-version: 22, cache: pnpm }
+      - name: Build the app for the simulator
+        if: steps.reuse.outputs.have != '1'
+        run: |
+          set -eo pipefail
+          pnpm install --frozen-lockfile
+          cd apps/mobile
+          pnpm run drawing-assets
+          npx expo prebuild -p ios --no-install
+          cd ios
+          pod install > ../../../pod.log 2>&1 || { tail -40 ../../../pod.log; exit 1; }
+          xcodebuild -version
+          W=$(ls -d *.xcworkspace); S=${W%.xcworkspace}
+          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > ../../../build.log 2>&1 || { grep -E "error:|warning: Run script" ../../../build.log | head -40; tail -40 ../../../build.log; exit 1; }
+          mkdir -p ../../../built && cd dd/Build/Products/Release-iphonesimulator && tar czf "$GITHUB_WORKSPACE/built/app.tgz" *.app
+      - if: steps.reuse.outputs.have != '1'
+        uses: actions/upload-artifact@v4
+        with: { name: app, path: built/app.tgz, retention-days: 7 }
+      - name: Start a simulated iPhone and install the app
+        run: |
+          mkdir -p app && tar xzf built/app.tgz -C app
+          ID=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const all=Object.entries(d).filter(([r])=>/iOS/.test(r)).sort(([a],[b])=>b.localeCompare(a,undefined,{numeric:true})).flatMap(([r,l])=>l.map(x=>({r,...x}))).filter(x=>/^iPhone \d+( Pro)?$/.test(x.name));console.error(all[0].r.split(".").pop()+" "+all[0].name);console.log(all[0].udid)')
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$ID" || true
+          xcrun simctl install "$ID" app/*.app
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+      - name: Touch through the app with Apple's UI tests
+        run: |
+          brew install xcodegen >/dev/null
+          mkdir -p shots
+          node -e 'import("./scratch-app/ios/steps.mjs").then(m=>require("fs").writeFileSync("steps.json",JSON.stringify(m.default)))'
+          cd scratch-app/ios && xcodegen generate
+          set +e
+          TEST_RUNNER_STEPS="$GITHUB_WORKSPACE/steps.json" TEST_RUNNER_OUT="$GITHUB_WORKSPACE/shots" xcodebuild test -project Taps.xcodeproj -scheme Taps -destination "id=$SIM" > ../../xcode.log 2>&1
+          echo "xcodebuild $?"; tail -30 ../../xcode.log; cat ../../shots/results.log
+          cp ../../xcode.log ../../shots/
+          cp ~/Library/Logs/DiagnosticReports/*.ips ../../shots/ 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots, retention-days: 7 }

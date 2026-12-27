@@ -1,0 +1,36 @@
+# Scratch: runs only on this branch, holds no secrets, and is never merged (SUPA-409, Chrome on an Android emulator, made-up data).
+name: Scratch Android Chrome check 409
+on:
+  push:
+    branches: [closer/scratch-app-409]
+    paths: [scratch-app/android/**, .github/workflows/scratch-app-android-409.yml]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - working-directory: apps/mobile
+        env: { EXPO_PUBLIC_E2E_FIXTURE: "1", EXPO_PUBLIC_CONVEX_URL: "https://e2e-fixture.invalid" }
+        run: pnpm build:e2e-web
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: node scratch-app/android/drive.mjs apps/mobile/web-build shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots, retention-days: 7 }

@@ -1,0 +1,8 @@
+name: Taps
+options: { bundleIdPrefix: scratch.taps }
+settings: { base: { CODE_SIGNING_ALLOWED: "NO", GENERATE_INFOPLIST_FILE: "YES", SWIFT_VERSION: "5.0" } }
+targets:
+  Host: { type: application, platform: iOS, deploymentTarget: "17.0", sources: [Host] }
+  UI: { type: bundle.ui-testing, platform: iOS, deploymentTarget: "17.0", sources: [UI], dependencies: [{ target: Host }] }
+schemes:
+  Taps: { build: { targets: { Host: all, UI: [test] } }, test: { targets: [UI] } }
