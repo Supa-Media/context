@@ -51,8 +51,8 @@ export function SetupPanel({ area, metric }: { area: OrgArea; metric: OrgMetric 
     // The button that opened the form is drawn again in its place: the keyboard goes to it once it is there.
     if (typeof document !== "undefined") setTimeout(() => document.querySelector?.<HTMLElement>('[data-testid="org-setup-open"]')?.focus(), 0);
   };
-  // A field keeps its keys to itself, so the panel is shut from here.
-  const onKeyPress = ({ nativeEvent }: { nativeEvent: { key: string } }) => (nativeEvent.key === "Escape" ? ui.close() : undefined);
+  // Escape leaves setup through the same path as Cancel, restoring the metric panel and its trigger.
+  const onKeyPress = ({ nativeEvent }: { nativeEvent: { key: string } }) => (nativeEvent.key === "Escape" ? leave() : undefined);
   const save = () => {
     if (edit === null || !ui.canEdit) return;
     const found = problems();

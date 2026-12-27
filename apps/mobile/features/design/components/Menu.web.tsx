@@ -349,6 +349,14 @@ function Popover<Id extends string = MenuActionId>({
           event.preventDefault();
           move(at === -1 ? list.length - 1 : at - 1);
           return;
+        case "Home":
+          event.preventDefault();
+          move(0);
+          return;
+        case "End":
+          event.preventDefault();
+          move(list.length - 1);
+          return;
         case "ArrowRight": {
           event.preventDefault();
           const item = list[at];
@@ -365,7 +373,9 @@ function Popover<Id extends string = MenuActionId>({
           setSubFocus(-1);
           setOpenId(null);
           return;
-        case "Enter": {
+        case "Enter":
+        case " ":
+        case "Spacebar": {
           event.preventDefault();
           const item = list[at];
           if (item === undefined) return;

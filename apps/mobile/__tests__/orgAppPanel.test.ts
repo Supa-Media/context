@@ -173,6 +173,17 @@ describe("a metric's setup", () => {
     expect(find("org-setup")?.textContent).toMatch(/Name the dataset first/);
   });
 
+  test("Escape returns from setup to its invoking control and keeps the side panel open", async () => {
+    await open();
+    const field = find("org-setup-name")!;
+    await act(async () => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(find("org-setup")).toBeNull();
+    expect(find("org-panel")).not.toBeNull();
+    expect(ui.open).toMatchObject({ kind: "area", id: "areas/finance" });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(document.activeElement).toBe(find("org-setup-open"));
+  });
+
   test("a metric with no note keeps to its target", async () => {
     await draw({ area: "areas/finance" });
     await menu("area", "areas/finance");

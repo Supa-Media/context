@@ -125,6 +125,22 @@ describe("the popover's pointer and keyboard", () => {
     expect(menu.dismissals).toBe(1);
   });
 
+  test("Home and End select the boundaries, and Space activates the focused row", () => {
+    const menu = mountPopover({ x: 300, y: 200 });
+    menu.key("End");
+    menu.key(" ");
+    expect(menu.selected).toEqual(["delete"]);
+    expect(menu.dismissals).toBe(1);
+  });
+
+  test("Home selects the first row", () => {
+    const menu = mountPopover({ x: 300, y: 200 });
+    menu.key("ArrowDown");
+    menu.key("Home");
+    menu.key("Enter");
+    expect(menu.selected).toEqual(["open"]);
+  });
+
   /** → enters a submenu, ← leaves it, and neither dispatches the parent. */
   test("the arrow keys walk into a submenu and back out", () => {
     const menu = mountPopover({ x: 300, y: 200 });
