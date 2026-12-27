@@ -490,21 +490,21 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     const tier = options?.tier === "private" || options?.tier === "team" ? { tier: options.tier } : {};
     // The bytes and the row in one call to the workspace object where it serves it (`workspaceRouting.js`).
     const inObject = texHome === null && tier.tier !== undefined ? await createdInObject(path, noteId, key, body, options, tier.tier) : null;
-    if (inObject !== null && inObject.adopted === true) return inObject.result;
-    const result = inObject !== null ? inObject.result : await store.put(key, body, { ...unconditional(options), onlyIf: { absent: true } });
+    if (inObject !== null && inObject.adopted === true) { console.log("[SUPA-484 probe] E create adopted in object", JSON.stringify({ bodyLen: String(body?.length ?? body?.byteLength ?? "?") })); return inObject.result; }
+    const result = inObject !== null ? inObject.result : await store.put(key, body, { ...unconditional(options), onlyIf: { absent: true } }); console.log("[SUPA-484 probe] E create put result", JSON.stringify({ bodyLen: String(body?.length ?? body?.byteLength ?? "?"), inObject: inObject !== null, nullResult: result === null }));
     // The key is a fresh id, so a refusal here means somebody else's object is already at it.
     if (result === null) throw new NoteCreateRaced(await etagAtKey(key));
-    if (!written(result)) return result;
+    if (!written(result)) { console.log("[SUPA-484 probe] E create put was not written"); return result; }
     const size = sizeOf(body);
     let answer;
     try {
       answer = await adopt({ path, noteId, key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), ...tier });
-    } catch (error) {
+    } catch (error) { console.log("[SUPA-484 probe] F adopt threw");
       await discard(key);
       throw error;
     }
-    if (answer?.adopted === true) return Object.assign(result, { noteId });
-    await discard(key);
+    if (answer?.adopted === true) { console.log("[SUPA-484 probe] G adopted", JSON.stringify({ adopted: true })); return Object.assign(result, { noteId }); }
+    await discard(key); console.log("[SUPA-484 probe] H discarded, not adopted", JSON.stringify({ absent: options?.onlyIf?.absent === true }));
     if (options?.onlyIf?.absent === true) return null;
     const taken = answer?.taken ?? null;
     if (!replayable(body)) throw new NoteNameTaken();
