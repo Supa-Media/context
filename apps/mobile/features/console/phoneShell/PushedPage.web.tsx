@@ -45,7 +45,7 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
   const before = useRef<HTMLElement | null>(null);
   const had = useRef(shown);
   useLayoutEffect(() => {
-    if (had.current === shown) return;
+    if (had.current === shown) return undefined;
     had.current = shown;
     const at = document.activeElement;
     const nowhere = at === null || at === document.body;
@@ -54,10 +54,16 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
       before.current = nowhere ? null : (at as HTMLElement);
       element(page)?.querySelector<HTMLElement>(PRESSABLE)?.focus({ preventScroll: true });
     }
-    if (!shown && (nowhere || element(page)?.contains(at) === true)) {
-      if (before.current?.isConnected === true) before.current.focus({ preventScroll: true });
-      before.current = null;
-    }
+    if (shown || !(nowhere || element(page)?.contains(at) === true)) return undefined;
+    const opener = before.current;
+    before.current = null;
+    if (opener?.isConnected === true) return opener.focus({ preventScroll: true });
+    // What opened it has gone. The list may have a better place of its own (`useKeepsFocus`), and is given the time.
+    const timer = setTimeout(() => {
+      const now = document.activeElement;
+      if (now === null || now === document.body || element(page)?.contains(now) === true) element(under)?.querySelector<HTMLElement>(PRESSABLE)?.focus({ preventScroll: true });
+    }, 160);
+    return () => clearTimeout(timer);
   }, [shown]);
 
   // What a page draws in place of what it had, once it has loaded or gone a step on, takes the pressed button with it.

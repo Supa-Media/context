@@ -45,6 +45,13 @@ test("a page that draws other buttons once it has loaded keeps it", async () => 
   expect(at()).toBe("back");
 });
 
+test("with the row gone too, it goes to the list's first button", async () => {
+  await draw(button("back"));
+  await act(async () => root.render(createElement(PushedPage, { over: null, onBack: () => {}, children: [button("first"), button("second")] })));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 250))));
+  expect(at()).toBe("first");
+});
+
 test("a field keeps it", async () => {
   await draw([button("back-loading"), createElement("input", { id: "words", key: "words" })]);
   document.getElementById("words")!.focus();
