@@ -106,6 +106,12 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     sql.exec("UPDATE ws_facts SET place = '' WHERE key IN (SELECT key FROM ws_links WHERE kind = 'path')");
   }
 
+  if (all(sql.exec("SELECT 1 FROM pragma_table_info('ws_facts') WHERE name = 'counts_tasks'")).length === 0) {
+    sql.exec("ALTER TABLE ws_facts ADD COLUMN counts_tasks INTEGER");
+    // full-scan-ok: once per object, when the column is added. Meeting notes read before their to-dos were counted: at no etag, each is read again once asked for.
+    sql.exec(`UPDATE ws_facts SET etag = '' WHERE props LIKE '%"type":"meeting"%'`);
+  }
+
   /** Every live note row, later rows winning a path: `{path, key, etag, parsed, whole, at}`. */
   function notes(where = "", ...binds) {
     const found = all(
