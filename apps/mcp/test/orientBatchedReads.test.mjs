@@ -190,9 +190,25 @@ const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
 // over in parallel, so equal-priority lifecycle lines can arrive in either order; compare those lines as a set.
 const same = (text) => {
   const lines = text.replace(stamp, "").replace(/as of \d{4}-\d\d-\d\dT\d\d:\d\dZ/g, "as of now").split("\n").filter((line) => !line.endsWith(" — just now"));
-  const lifecycle = lines.filter((line) => line.startsWith("- lifecycle step ")).sort();
-  let next = 0;
-  return lines.map((line) => (line.startsWith("- lifecycle step ") ? lifecycle[next++] : line)).join("\n");
+  const start = lines.indexOf("Recently updated:");
+  if (start >= 0) {
+    const end = lines.findIndex((line, index) => index > start && line.endsWith(":"));
+    const stop = end < 0 ? lines.length : end;
+    lines.splice(start + 1, stop - start - 1, ...lines.slice(start + 1, stop).sort());
+  }
+  const checkIn = lines.findIndex((line) => /^\d+ new for /.test(line));
+  const summary = lines.findIndex((line, index) => index > checkIn && line.startsWith("Your last 24h:"));
+  if (checkIn >= 0 && summary > checkIn) {
+    const items = [];
+    for (let index = checkIn + 1; index < summary;) {
+      if (!lines[index].startsWith("- lifecycle step ")) break;
+      const item = [lines[index++]];
+      if (lines[index]?.startsWith("  ")) item.push(lines[index++]);
+      items.push(item);
+    }
+    if (items.length > 1) lines.splice(checkIn + 1, items.flat().length, ...items.sort(([a], [b]) => a.localeCompare(b)).flat());
+  }
+  return lines.join("\n");
 };
 const total = (byOp) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
 
