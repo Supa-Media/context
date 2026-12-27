@@ -148,6 +148,7 @@ const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
 const PLACES: Record<string, Record<string, string>> = {
   architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
   pipeline: { system: "tex", harness: "pi", runs_on: "" },
+  ...(param("theirs") === null ? {} : { socials: { system: "tex", harness: "pi", runs_on: "" } }),
 };
 
 /**
@@ -193,6 +194,12 @@ const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: n
   run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
   key: { saved: ends !== null, billing: null, ends },
 });
+/** `?theirs=paused|needs|unread`: the day of Socials, Lin's bot, as a teammate's gateway answers it: nothing of its sign-ins. */
+function theirsNow(): RunStatus {
+  const which = param("theirs");
+  const { manual: _, ...rest } = run(which === "paused" ? "paused" : "idle", which === "paused" ? 5.1 : 0.4, 300_000, 40_000, null, which === "needs" ? HEALTH["no-sign-in"] : { ok: true }) as Extract<RunStatus, { on: true }>;
+  return which === "unread" ? { ...rest, run: { ...rest.run, state: "off", unread: true } } : rest;
+}
 /** The gateway offers no Wake now for a bot on a computer. */
 const noWake = (status: RunStatus): RunStatus => {
   const { manual: _, ...rest } = status as RunStatus & { manual?: true };
@@ -204,7 +211,7 @@ const STATUS = (): Record<string, RunStatus> => ({
   architect: run(param("chats") === "seed" ? "running" : "idle", 4.2, 1_200_000, 80_000, "x7Qa", HEALTH[param("health") ?? ""] ?? { ok: true }, Date.now() - 2 * HOUR),
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
-  socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
+  socials: theirsNow(),
   ...(param("computer") === "idle" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: null, chosen: param("computers") === "studio" ? { id: "m-studio", name: "Studio Mac" } : { id: "any", name: null } } } as RunStatus } : {}),
   ...(param("computer") === "waiting" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000, ...(param("logins") === null ? {} : { reason: "loginApproval" }) } } } as RunStatus } : {}),
   ...(param("computer") === "running" ? { capabilities: { ...noWake(run("running", 0, 0, 0, null)), place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
