@@ -432,6 +432,39 @@ for (const landed of [false, true]) for (const [how, was, role, kind] of [
   });
 }
 
+for (const landed of [false, true]) {
+  test(`a person taken off and listed again by the same owner keeps the later date over a push read before, the change ${landed ? "taken" : "waiting"}`, async () => {
+    const who = { kind: "user", id: "u2", role: "edit", grantedBy: NORA.userId };
+    const note = (grantedAt) => ({ ...HELD, grantees: [{ ...who, grantedAt }] });
+    const set = (access) => ({ ...access, granters: true, dated: true });
+    const o = await object();
+    const now = Date.now();
+    await o.push(now - 5000, { rows: [OPEN, note(7)], set, at: now - 5000 });
+    assert.equal(o.store.access.set().dated, true);
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: [], actor: NORA }, now);
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: [{ kind: "user", id: "u2", role: "edit" }], actor: NORA }, now + 1);
+    if (landed) await o.taken();
+    const behind = await o.push(now + 1000, { rows: [OPEN, note(7)], set, at: now - 50 });
+    assert.equal(behind.access.asks, true);
+    assert.deepEqual(grantsOf(o), [{ ...who, grantedAt: now + 1 }]);
+    const fresh = await o.push(now + 2000, { rows: [OPEN, note(now + 1)], set, at: now + 1500 });
+    assert.equal(fresh.access.asks, undefined, "the push that has it needs no other");
+    assert.deepEqual(grantsOf(o), [{ ...who, grantedAt: now + 1 }]);
+  });
+}
+
+test("a push with no dates is held as undated, and a date given here is not laid over it", async () => {
+  const o = await object();
+  const now = Date.now();
+  const list = [{ kind: "user", id: "u2", role: "edit", grantedBy: NORA.userId }];
+  const set = (access) => ({ ...access, granters: true });
+  await o.write("ws.write.access", { path: "areas/plan.md", grantees: [{ kind: "user", id: "u2", role: "edit" }], actor: NORA }, now);
+  const answer = await o.push(now + 1000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 50 });
+  assert.equal(answer.access.asks, undefined, "an older control plane is not asked again for dates it does not send");
+  assert.equal(o.store.access.set().dated, false);
+  assert.deepEqual(grantsOf(o), list);
+});
+
 test("a person listed again by somebody else is named so with no push left to ask for", async () => {
   const list = [{ kind: "user", id: "u2", role: "edit", grantedBy: "u1" }];
   const set = (access) => ({ ...access, granters: true });
@@ -543,7 +576,8 @@ test("a list given is sent whole, whatever the push held says of it", async () =
     assert.deepEqual([last().added, last().removed], [[], []]);
     // Nor does somebody added beside those on it.
     await o.write("ws.write.access", { path: HELD.path, grantees: [person("cy")], mode: "add", actor: NORA }, 450);
-    assert.deepEqual([last().added, last().removed], [[person("cy")], []]);
+    // Each added with who gave it and when.
+    assert.deepEqual([last().added, last().removed], [[{ ...person("cy"), grantedBy: NORA.userId, grantedAt: 450 }], []]);
     await list([person("ben")], 500);
     assert.deepEqual([last().added, last().removed], [[], [person("cy"), person("ada", "edit")]]);
     const sent = count();
@@ -554,7 +588,7 @@ test("a list given is sent whole, whatever the push held says of it", async () =
     await list([person("ben", "edit")], 700);
     await o.push(800, { rows: [OPEN, note(person("ben"))] });
     await list([person("ben")], 900);
-    assert.deepEqual([last().added, last().removed], [[person("ben")], []]);
+    assert.deepEqual([last().added, last().removed], [[{ ...person("ben"), grantedBy: NORA.userId, grantedAt: 900 }], []]);
 
     // Another note's list says nothing of this one, nor does somebody who has since left.
     const before = async (change) => {
@@ -601,5 +635,38 @@ test("a change that takes somebody off names them, whatever the push held says o
     const sent = o.store.mirror.unseen(0).length;
     await ways.leaving(o, 600);
     assert.equal(o.store.mirror.unseen(0).length, sent);
+  }
+});
+
+test("a person given edit here keeps it through a change that says nothing of them", async () => {
+  const person = (id, role = "view") => ({ kind: "user", id, role });
+  const note = (...grantees) => ({ ...HELD, grantees });
+  const setup = async (listed) => {
+    const o = await object(note(...listed));
+    const { sql, access, rows } = o.store;
+    const members = workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) });
+    members.put("members", [{ userId: "ada", personalWorkspaceId: "p_ada", role: "member", groups: [], at: 1 }]);
+    const edits = () => members.rowGrants.names(members.member("ada"), new Set([`@#${NOTE}!edit`])).size === 1;
+    await o.write("ws.write.access", { path: HELD.path, grantees: [person("ada", "edit")], actor: NORA }, 200);
+    // A push read before the write: it has ada as they were.
+    await o.push(300, { rows: [OPEN, note(...listed)] });
+    assert.equal(edits(), true);
+    return { ...o, edits };
+  };
+  const change = (o, fields) => o.write("ws.write.access", { path: HELD.path, actor: NORA, ...fields }, 500);
+  for (const [label, fields, listed, edits] of [
+    ["somebody added", { grantees: [person("cy")], mode: "add" }, [person("ada")], true],
+    ["a setting alone", { base: "team" }, [person("ada")], true],
+    ["edit given again", { grantees: [person("ada", "edit")], mode: "add" }, [person("ada")], true],
+    ["view given beside the rest, seen with view", { grantees: [person("ada")], mode: "add" }, [person("ada")], false],
+    ["a list with view", { grantees: [person("ada")] }, [person("ada")], false],
+    ["view given beside the rest", { grantees: [person("ada")], mode: "add" }, [], false],
+  ]) {
+    const o = await setup(listed);
+    await change(o, fields);
+    assert.equal(o.edits(), edits, label);
+    const { record } = o.store.mirror.unseen(0).at(-1);
+    if (!edits) assert.deepEqual(record.added, [{ ...person("ada"), grantedBy: NORA.userId, grantedAt: 500 }], `${label}: told of the role`);
+    assert.deepEqual(o.store.access.leftOut().map((entry) => entry.id), edits && label !== "edit given again" ? ["ada"] : [], label);
   }
 });

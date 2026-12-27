@@ -2,11 +2,28 @@
 // with `toArray()`, and `transact` is `transactionSync`'s shape (commits on return, rolls back on a throw).
 import { DatabaseSync } from "node:sqlite";
 
+// `transactionSync` as a Durable Object's storage runs it, over a test's `sql`: a savepoint, so one may be inside another.
+export const savepoints = (sql) => (work) => {
+  sql.exec("SAVEPOINT together");
+  try {
+    const result = work();
+    sql.exec("RELEASE together");
+    return result;
+  } catch (error) {
+    sql.exec("ROLLBACK TO together");
+    sql.exec("RELEASE together");
+    throw error;
+  }
+};
+
 export function durableSqlite() {
   const db = new DatabaseSync(":memory:");
+  // Each query is prepared once: most of a long test's time was preparing the same few hundred again.
+  const prepared = new Map();
   const sql = {
     exec(query, ...binds) {
-      const statement = db.prepare(query);
+      if (!prepared.has(query)) prepared.set(query, db.prepare(query));
+      const statement = prepared.get(query);
       if (/^\s*(SELECT|EXPLAIN|PRAGMA)\b/i.test(query)) {
         const all = statement.all(...binds);
         return { toArray: () => all };
@@ -15,16 +32,5 @@ export function durableSqlite() {
       return { toArray: () => [] };
     },
   };
-  const transact = (work) => {
-    db.exec("BEGIN");
-    try {
-      const result = work();
-      db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  };
-  return { sql, transact };
+  return { sql, transact: savepoints(sql) };
 }

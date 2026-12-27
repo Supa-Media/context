@@ -9,6 +9,7 @@ import { SecretInput } from "./SecretInput";
 import { SuggestionList } from "./SuggestionList";
 import { VaultProxyFields } from "./VaultProxyFields";
 import { suggestSites } from "./apiHostSuggest";
+import { useApiDirectory } from "./useApiDirectory";
 import { ENVS, ENV_LABEL, SINGLE, isEnv, type RevealedField } from "./vaultFields";
 import { proxyDraft, proxyFormOf, proxyProblem, type ProxyFormState, type ProxyPinDraft } from "./vaultProxy";
 import type { VaultEntry } from "./vaultSettings";
@@ -47,6 +48,7 @@ export function VaultKeyEditor({
   onCancel: () => void;
   onDelete: () => Promise<void>;
 }) {
+  useApiDirectory();
   const styles = useThemedStyles(makeStyles);
   const login = entry.type === "login";
   const card = entry.type === "card";

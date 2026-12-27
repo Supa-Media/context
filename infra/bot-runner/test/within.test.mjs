@@ -34,3 +34,12 @@ test("within: the runner's finish path and the kept workspace bound every contai
   assert.match(workspace, /within\(container\.snapshotContainer\(\{\}\), SNAPSHOT_MS, "snapshot"\)/);
   assert.match(workspace, /"sweep"\)/);
 });
+
+test("a failed step in the box is logged as one fixed word, never the error's text", async () => {
+  const { whyFailed } = await import("../src/within.js");
+  const late = await within(new Promise(() => {}), 1, "signals").catch((error) => error);
+  assert.equal(whyFailed(late), "timeout");
+  assert.equal(whyFailed(new Error("The box packed no threads")), "refused");
+  assert.equal(whyFailed(new Error("exec failed: node -e secret")), "unreachable");
+  assert.equal(whyFailed(undefined), "unreachable");
+});

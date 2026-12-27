@@ -5,7 +5,8 @@
  * is. `view=list|board|lanes` opens it in that view (remembered for this
  * folder, as a click would); `open=<name>` presses the first row or card
  * whose text holds that name, so its side panel is open at once. With
- * `redesign=1` it is the redesign's own folder (`redesignSeed`). `role=member` draws it for somebody who may only read; `slow=<ms>`
+ * `redesign=1` it is the redesign's own folder (`redesignSeed`); with `leads=1` too, a folder with an org chart (`leadsSeed.ts`),
+ * whose `view=list|areas` are its Leads and Areas. `role=member` draws it for somebody who may only read; `slow=<ms>`
  * holds every note's words back that long, as the bucket does, so a folder's
  * about can be watched arriving into the room kept for it. Some rows carry an
  * emoji, and each page its chaos line, counted from the folder itself.
@@ -31,6 +32,8 @@ import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditi
 import type { ProjectCommentsHost } from "../../console/files/folderPage/panel/ProjectComments";
 import type { EditorState } from "../../console/files/editor";
 import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
+import { LEADS_BOTS, LEADS_CHART, LEADS_FILES } from "./leadsSeed";
+import type { LeadChart } from "../../console/files/folderPage/projects/projectLeads";
 import type { ProjectLifecycleHost } from "../../console/files/folderPage/projects/LifecycleStatus";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
@@ -60,6 +63,7 @@ interface Toast {
  */
 interface MockFolder {
   readonly files: readonly (readonly [string, string])[];
+  readonly chart?: LeadChart;
   readonly bots?: readonly { name: string; keys: readonly string[]; src?: string | null }[];
 }
 
@@ -77,6 +81,7 @@ export function ProjectsFixture({
   member = false,
   slowBodies = 0,
   redesign = false,
+  leads = false,
   comments = false,
   lifecycle = false,
   noInbox = false,
@@ -87,6 +92,8 @@ export function ProjectsFixture({
   member?: boolean;
   slowBodies?: number;
   redesign?: boolean;
+  /** `leads=1`, with `redesign=1`: a workspace with an org chart. */
+  leads?: boolean;
   /** `comments=1`: the project panel's Comments section, over the Harbor refit's threads in memory. */
   comments?: boolean;
   /** `lifecycle=1`: each project's lifecycle.csv as the panel's Status section, read and approved in memory as Ada. */
@@ -105,16 +112,16 @@ export function ProjectsFixture({
   const store = useMemo(() => {
     const mock = mockFolder();
     if (mock?.bots !== undefined) setBots(mock.bots);
-    else if (redesign) setBots(REDESIGN_BOTS);
+    else if (redesign) setBots(leads ? LEADS_BOTS : REDESIGN_BOTS);
     return projectsStore({
       canWrite: !member,
       slowBodies,
       comments,
       lifecycle,
       parked,
-      ...(mock === undefined ? { seed: redesign ? "redesign" : "busy" } : { files: mock.files }),
+      ...(mock === undefined && leads ? { files: LEADS_FILES } : mock === undefined ? { seed: redesign ? "redesign" : "busy" } : { files: mock.files }),
     });
-  }, [member, slowBodies, redesign, comments, lifecycle, parked]);
+  }, [member, slowBodies, redesign, leads, comments, lifecycle, parked]);
   // The view the page opens in: remembered for this folder before the page first reads it.
   useState(() => {
     if (view !== undefined) rememberView("ws_fixture", PROJECTS, view);
@@ -201,6 +208,7 @@ export function ProjectsFixture({
         : undefined,
     [lifecycle, noInbox, member, store],
   );
+  const chart = mockFolder()?.chart ?? (leads ? LEADS_CHART : undefined);
   const page = useMemo<FolderPageHost>(
     () => ({
       source: store.source,
@@ -209,10 +217,11 @@ export function ProjectsFixture({
       me: ["Ada"],
       ...(tasks === undefined ? {} : { tasks }),
       editing,
+      ...(chart === undefined ? {} : { leadChart: async () => chart }),
       ...(commentsHost === undefined ? {} : { comments: commentsHost }),
       ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }),
     }),
-    [store, tasks, editing, commentsHost, lifecycleHost],
+    [store, tasks, editing, chart, commentsHost, lifecycleHost],
   );
   const listing = store.listing(folder);
   return (

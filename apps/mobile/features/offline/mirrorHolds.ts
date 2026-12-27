@@ -1,7 +1,6 @@
-import { getDraft, getOutbox } from "./cache";
-import { parseKey } from "./keys";
 import type { KeyValueStore } from "./memory";
 import type { Needed } from "./mirror";
+import { everyonesAncestors } from "./mirrorFiled";
 
 /**
  * Which versions of which notes somebody's unsaved work is based on — the
@@ -77,13 +76,7 @@ export async function neededEtags(kv: KeyValueStore, workspaceId: string): Promi
     }
   }
   try {
-    for (const write of (await getOutbox(kv, workspaceId)).writes) add(write.path, write.baseEtag);
-    for (const key of await kv.keys()) {
-      const parsed = parseKey(key);
-      if (parsed?.kind !== "draft" || parsed.workspaceId !== workspaceId) continue;
-      const draft = await getDraft(kv, workspaceId, parsed.path);
-      if (draft !== null) add(draft.path, draft.baseEtag);
-    }
+    for (const need of await everyonesAncestors(kv)) if (need.workspaceId === workspaceId) add(need.path, need.etag);
   } catch {
     /*
       A store that cannot be listed cannot say which ancestors are needed.

@@ -6,6 +6,9 @@
  *
  * A member removed has every socket they hold here closed at once, so they
  * reconnect through the gateway and this object refuses them (`admit`).
+ *
+ * `deps.judgedAgain` is told too whenever members or the access home change: a group somebody leaves may be what let
+ * them read a note, and their device hears of nothing else (`treeHead.js`; SUPA-203).
  */
 
 import { createControlPlane } from "../controlPlane.js";
@@ -37,12 +40,14 @@ export function watchMembers(store, access, env, deps = {}) {
   members.put = (name, rows) => {
     const kept = put(name, rows);
     access.changed(TOPICS[name] ?? null);
+    if (name === "members" && kept.length > 0) deps.judgedAgain?.();
     return kept;
   };
   members.remove = (name, keys, at) => {
     const removed = remove(name, keys, at);
     if (name === "members") for (const userId of removed) access.lockOut(userId);
     access.changed(TOPICS[name] ?? null);
+    if (name === "members" && removed.length > 0) deps.judgedAgain?.();
     return removed;
   };
   members.snapshot = (name, fields) => {
@@ -52,11 +57,13 @@ export function watchMembers(store, access, env, deps = {}) {
       for (const userId of access.readers()) if (members.member(userId) === null) access.lockOut(userId);
     }
     access.changed(TOPICS[name] ?? null);
+    if (name === "members" && result?.swapped) deps.judgedAgain?.();
     return result;
   };
   members.setHome = (home) => {
     const held = setHome(home);
     access.changed();
+    deps.judgedAgain?.();
     return held;
   };
 }
@@ -74,7 +81,10 @@ export function watchPerson(store, access, deps = {}) {
   access.provide(personAccessTopics(store, { mirror: deps.mirror }));
   const revokedOut = () => {
     const revoked = new Set(person.live("connections").filter((row) => row.status === "revoked").map((row) => row.grantId));
-    if (revoked.size > 0) access.lockOutWhere((reader) => revoked.has(reader.grantId));
+    if (revoked.size === 0) return;
+    access.lockOutWhere((reader) => revoked.has(reader.grantId));
+    // The person's Mac answers on its app's own connection, so taking that back closes it too (`macSockets.js`).
+    deps.macs?.lockOut(revoked);
   };
   const after = (name, topicsOf) => {
     const write = person[name].bind(person);

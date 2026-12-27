@@ -6,6 +6,7 @@
 //! records the session id and the last step so a dropped connection or a
 //! restart resumes the same session instead of starting over.
 
+use crate::boxes::{self, Boxed};
 use crate::confine::{self, Room};
 use crate::drive::{self, DriveOutcome, Driver, Start};
 use crate::logins::RunEnv;
@@ -80,6 +81,8 @@ pub struct RunContext {
     pub hidden: Vec<PathBuf>,
     /// Opens the run's forwarder, for a run on its environment's logins.
     pub logins: Option<crate::logins::Source>,
+    /// A server that runs everything in boxes (`boxes.rs`).
+    pub boxes: bool,
 }
 
 /// Where a run starts, and whether it is held there.
@@ -150,7 +153,21 @@ pub async fn run(
         Ok(room) => room,
         Err(_) => return fail("workdir", &record),
     };
-    let place = Place { dir, found, room };
+    let mut boxed = None;
+    let place = if ctx.boxes {
+        match Boxed::open(&ctx.state, &a, &ctx.runner_exe, crate::machine::now_ms()) {
+            Ok(Some(b)) => boxed = Some(b),
+            Ok(None) => return fail("sessionGone", &record),
+            Err(_) => return fail("workdir", &record),
+        }
+        Place {
+            dir: Boxed::cwd(),
+            found: false,
+            room: None,
+        }
+    } else {
+        Place { dir, found, room }
+    };
     ctx.state.save_job_start(&a.job_id, &place.dir);
     // Claude Code takes a session id we choose, so a crash before the tool
     // speaks still leaves an id to resume.
@@ -159,6 +176,9 @@ pub async fn run(
         record.session = uuid::Uuid::new_v4().to_string();
     }
     save_record(&ctx.state, &record);
+    if let Some(boxed) = &boxed {
+        boxed.keep(&record.session);
+    }
     if !record.session.is_empty() {
         let _ = ctx
             .out
@@ -186,7 +206,12 @@ pub async fn run(
         (Some(_), None) => return fail("logins", &record),
         (Some(logins), Some(open)) => {
             let env = match open(a.run_id.clone()).await {
-                Ok(held) => RunEnv::new(held, logins, &run_dir).await,
+                Ok(held) => {
+                    let kept = crate::logins::sessions::root(&ctx.state.dir);
+                    let kept = (!ctx.boxes).then_some(kept.as_path());
+                    let resume = a.resume_session.as_deref();
+                    RunEnv::new(held, logins, &run_dir, kept, resume).await
+                }
                 Err(e) => Err(e),
             };
             match env {
@@ -195,8 +220,18 @@ pub async fn run(
             }
         }
     };
+    if let Some(boxed) = &mut boxed {
+        let out = logins.as_ref().map(|env| boxed.way_out(env.port));
+        if !matches!(out, Some(Ok(()))) {
+            return fail("logins", &record);
+        }
+    }
     let outcome: DriveOutcome = drive::drive(
-        Start { driver, logins },
+        Start {
+            driver,
+            logins,
+            boxed,
+        },
         &a,
         &mut inputs,
         &ctx.out,
@@ -227,6 +262,9 @@ fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
+/// Said to the person, who can fix it.
+const FOLDER_PROXY: &str = "this folder's .claude settings name a proxy (HTTPS_PROXY), so the environment's login can't be used here: take it out and run again";
+
 fn prepare_driver(
     ctx: &RunContext,
     a: &Assign,
@@ -235,7 +273,12 @@ fn prepare_driver(
     resume: bool,
     session: &str,
 ) -> Result<Driver, &'static str> {
-    let exe = crate::facts::tool_path(a.tool.name()).ok_or("tool missing")?;
+    let (exe, runner_exe) = if ctx.boxes {
+        (PathBuf::from(a.tool.name()), PathBuf::from(boxes::RUNNER))
+    } else {
+        let exe = crate::facts::tool_path(a.tool.name()).ok_or("tool missing")?;
+        (exe, ctx.runner_exe.clone())
+    };
     let system = system_prompt(&ctx.machine_name, a);
     let network = a.network;
     // A turn or a helper resumed is told what is new; a job's later part gets the advisor's words.
@@ -286,6 +329,9 @@ fn prepare_driver(
                 });
             }
             let brought = crate::logins::brings(a, Tool::Claude);
+            if brought && crate::logins::names_a_proxy(&place.dir) {
+                return Err(FOLDER_PROXY);
+            }
             let mut document = serde_json::json!({});
             if !network {
                 let host = crate::cli::host_of(&a.grant.mcp_url).to_string();
@@ -338,7 +384,7 @@ fn prepare_driver(
             Ok(Driver::Codex {
                 exe,
                 cwd: place.dir.clone(),
-                runner_exe: ctx.runner_exe.clone(),
+                runner_exe,
                 grant_file: grant,
                 endpoint: a.grant.mcp_url.clone(),
                 network,
@@ -521,9 +567,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         write_private(&d.path().join("grant"), b"g").unwrap();
         write_private(&d.path().join("mcp.json"), b"g").unwrap();
+        // The bot's own setup script and variables (`boxes/environment.rs`).
+        write_private(&d.path().join("environment.json"), b"g").unwrap();
         std::fs::write(d.path().join("state.json"), "{}").unwrap();
         drop(SecretGuard(d.path().to_path_buf()));
         assert!(!d.path().join("grant").exists() && !d.path().join("mcp.json").exists());
+        assert!(!d.path().join("environment.json").exists());
         assert!(d.path().join("state.json").exists());
     }
 

@@ -246,3 +246,48 @@ describe("the card is the shared menu's box", () => {
     expect(["", "rgba(0, 0, 0, 0)"]).not.toContain(drawn(390).scrim.backgroundColor);
   });
 });
+
+describe("the card's keys (SUPA-337)", () => {
+  const open = () => {
+    const opened: string[] = [];
+    const ui = mount(
+      createElement(SwitcherMenu, {
+        data: data([ada, supa], "supa"),
+        label: "@supa",
+        onOpenContext: (slug: string) => opened.push(slug),
+        onOpenSettings: () => opened.push("settings"),
+        onSignOut: () => opened.push("out"),
+      }),
+    );
+    ui.press("account-switcher");
+    const key = (name: string) =>
+      act(() => {
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+      });
+    const at = () => document.activeElement?.getAttribute("data-testid");
+    return { ui, opened, key, at };
+  };
+
+  test("the arrows go from row to row and round, Home and End to the ends", () => {
+    const { ui, key, at } = open();
+    const rows = [...ui.find("account-card")!.querySelectorAll('[role^="menuitem"]')].map((row) => row.getAttribute("data-testid"));
+    expect(rows).toEqual(["switcher-context-ada", "switcher-context-supa", "switcher-settings", "switcher-sign-out"]);
+    key("Home");
+    expect(at()).toBe(rows[0]);
+    key("ArrowDown");
+    expect(at()).toBe(rows[1]);
+    key("End");
+    expect(at()).toBe(rows[3]);
+    key("ArrowDown");
+    expect(at()).toBe(rows[0]);
+    key("ArrowUp");
+    expect(at()).toBe(rows[3]);
+  });
+
+  test("Space takes the row the focus is on", () => {
+    const { key, opened } = open();
+    key("Home");
+    key(" ");
+    expect(opened).toEqual(["ada"]);
+  });
+});

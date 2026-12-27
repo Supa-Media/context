@@ -28,6 +28,7 @@ import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { ownerLabel, type OwnerChoice } from "../items";
+import { measureAnchor } from "../../../../design/components/menuAnchor";
 import { OwnerPicker } from "../OwnerPicker";
 import { ComposerMenu, DuePanel, TagPanel, WordChip, type Anchor } from "./QuickAddParts";
 import { useFocusBack } from "./usePanelBox";
@@ -184,7 +185,7 @@ export function QuickAddComposer({
 
   const openMenu = (kind: "priority" | "due" | "owner", from: View | null) => {
     setMenu({ kind, anchor: null });
-    from?.measureInWindow?.((x, y, width, height) => setMenu({ kind, anchor: { x, y, width, height } }));
+    measureAnchor(from, (anchor) => setMenu({ kind, anchor }));
   };
 
   const typing = {

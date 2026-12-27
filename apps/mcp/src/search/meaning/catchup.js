@@ -76,9 +76,8 @@ export const MEANING_STATE_KEY = `${SEARCH_PREFIX}meaning/v1/state.json`;
 
 /**
  * Notes one pass may embed. 48 passages each at most, 32 to a model call.
- * Each pass also lists the bucket for its census, so a pass does enough
- * embedding to make that listing worth it: a 9,000-note workspace is about
- * ninety passes, inside one chain of `MEANING_PASS_CHAIN`.
+ * A 9,000-note workspace is about ninety passes, and one listing serves as many
+ * of them as fit in `MEANING_CENSUS_MS` (the control plane's `meaningProjection.ts`).
  */
 export const MEANING_PASS_NOTE_CAP = 100;
 

@@ -186,6 +186,12 @@ export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: st
 /** What a close line says for its reason, or null: with none given, the line is the word "closed" (`mailThread.js`). */
 export const closeReason = (text: string): string | null => (/^(closed)?$/i.test(text.trim()) ? null : text.trim());
 
+/** A topic that was handed over: who has it, and the link to where, or null for any other close (`mailHand.js` writes it). */
+export function handedTo(text: string): { name: string; href: string | null } | null {
+  const found = /^Handed to ([^\n]{1,80}?)(?: \(answer: ((?:https?:\/\/|\/)\S+)\))?$/.exec(text.trim());
+  return found === null ? null : { name: found[1]!, href: found[2] ?? null };
+}
+
 /** Whose ask it was, who closed it and why: "From Bram. Juniper closed it: the berth is booked." A rule of theirs signs as them, and is said as the rule. */
 export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason" | "rule">, me: string, people: PeopleMap): string {
   const closer = row.rule !== null && row.closed_by === me ? "Your rule" : whoOf(row.closed_by, me, people);

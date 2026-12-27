@@ -1,5 +1,5 @@
 import { errorWords } from "../console/files/browser/errorWords";
-import { currentEpoch } from "../offline/epoch";
+import { currentTypingEpoch } from "../offline/epoch";
 import type { KeyValueStore } from "../offline/memory";
 import { meetingKey, meetingKeys, meetingKeysForWorkspace } from "./keys";
 import { MEETING_RECORD_VERSION, parseRecord, type MeetingRecord } from "./record";
@@ -70,7 +70,7 @@ export async function saveMeeting(
   record: MeetingRecord,
   epoch: number,
 ): Promise<SaveOutcome> {
-  if (epoch !== currentEpoch()) return DROPPED;
+  if (epoch !== currentTypingEpoch()) return DROPPED;
   if (!store.durable) {
     // Not a failure — a browser in Private Browsing, or an embedded webview
     // that refused site data. The record is still held in memory and still

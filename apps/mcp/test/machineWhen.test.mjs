@@ -70,7 +70,7 @@ test("a pairing never brings when or bots: adding a machine again changes neithe
   const machine = await w.add("mch_1", { bots: "workspace", when: "never" });
   assert.deepEqual([w.machines.get("mch_1").when, w.machines.get("mch_1").bots], ["always", "none"]);
   w.machines.set("mch_1", { when: "away", bots: "mine" });
-  await w.call("ws.machine.add", { machine: { id: "mch_1", ownerId: "user_owner", publicKey: machine.keys.publicKey, bots: "workspace", when: "always" } });
+  await w.call("ws.machine.add", { machine: { id: "mch_1", ownerId: "user_owner", publicKey: machine.keys.publicKey, bots: "workspace", when: "always", service: true } });
   assert.deepEqual([w.machines.get("mch_1").when, w.machines.get("mch_1").bots], ["away", "mine"]);
 });
 

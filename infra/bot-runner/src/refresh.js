@@ -9,8 +9,8 @@
  * hosts this run already injects are replaced: a refresh never widens the run's network or adds a host. A different
  * harness or model, a skip or no answer changes nothing; the old values stay until they expire.
  *
- * With a grant for each run (`bots.grant-per-run`, judged in the control plane), a refresh leaves the token before it live
- * to its hour, and the run's end names every grant it was given (`grantsOf`). What follows is for a bot without it.
+ * Each run has grants of its own: a refresh leaves the token before it live
+ * to its hour, and the run's end names every grant it was given (`grantsOf`).
  *
  * A refresh that failed is tried again after `REFRESH_RETRY_MS`, not a whole REFRESH_MS later: the gateway mints before it
  * can refuse, so a refused refresh has usually ended the run's own token already (Forge, 2026-12-24, was locked out of
@@ -62,11 +62,14 @@ export function refreshDue(run, now = Date.now()) {
 
 /**
  * The inject intercepts to register again from a fresh `/runner/start` answer, for `run`: only hosts the run's own
- * first plan injected, from an answer for the same harness and model. An empty list when nothing should change.
+ * first plan injected, from an answer for the same harness. An empty list when nothing should change. The model may
+ * differ: a card moved to another model mid-run still signs the running harness in the same way, and refusing it left
+ * every running run without fresh credentials until it ended (2026-12-25: nine bots moved from Opus to Sonnet at
+ * 16:29Z, and every refresh after that swapped nothing).
  */
 export function refreshedInjects(run, answer) {
   const fresh = answer?.run;
-  if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness || fresh.model !== run.model) return [];
+  if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness) return [];
   const hosts = new Set(Array.isArray(run.injectHosts) ? run.injectHosts : []);
   if (hosts.size === 0) return [];
   return egressPlan(fresh).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host));

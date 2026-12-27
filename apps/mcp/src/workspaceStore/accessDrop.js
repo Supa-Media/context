@@ -8,7 +8,10 @@
  * renders the rules once, and hands one change to the mirror (`objectAccessMirror.dropGrantee`).
  *
  * Who may: an owner or an editor (removing a member, as the members op allowed), or the account itself (leaving). Whether the account is still a member is the caller's to know;
- * this takes the grants away either way, which can only narrow. `NOT_READY` as `ws.write.access` gives it.
+ * this takes the grants away either way, which can only narrow.
+ *
+ * `NOT_READY` as `ws.write.access` gives it: the control plane then takes the grants out itself
+ * (`accessMirrorGrants.ts` `fallback`), and is sent the drop in its order too.
  */
 
 import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
@@ -16,6 +19,17 @@ import { WriteOpRefused } from "./writeRefusal.js";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const refusal = (code) => ({ answer: { ok: false, code }, change: null, narrows: false });
+
+/**
+ * `NOT_READY`, and the drop queued for the control plane alone where this object put the account on a note. No version is
+ * minted, and the drop is judged against one the control plane never holds (`objectAccessMirror.ts` `settleVersion`), so
+ * it sends its access as it is after the drop.
+ */
+function notReady(ctx, id, actorUserId) {
+  if (ctx.lastPut?.("user", id) !== true) return refusal("NOT_READY");
+  const record = { kind: "user", id, actorUserId, baseVersion: -1, version: ctx.access.set()?.version ?? 0, dropped: 0 };
+  return { ...refusal("NOT_READY"), change: { op: "dropGrantee", record, objectAt: ctx.now } };
+}
 
 export function dropGrantee(ctx, body) {
   if (body.kind !== "user") throw new WriteOpRefused("only an account's own grants are dropped");
@@ -27,7 +41,7 @@ export function dropGrantee(ctx, body) {
   if (actor.role !== "owner" && actor.role !== "editor" && actor.userId !== body.id) return refusal("FORBIDDEN");
 
   const set = judgingSet(ctx);
-  if (set === null) return refusal("NOT_READY");
+  if (set === null) return notReady(ctx, body.id, actor.userId);
   ctx.access.forgetLeftOut((entry) => entry.kind === "user" && entry.id === body.id);
   const holds = (grantee) => grantee.kind === "user" && grantee.id === body.id;
   const touched = set.rows.filter((record) => record.grantees.some(holds));

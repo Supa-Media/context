@@ -15,6 +15,7 @@ import { messagesPrompt } from "./threadMessages.mjs";
 import { peoplePrompt } from "./peopleNote.mjs";
 import { STDERR_TAIL, stderrTail } from "./scrub.mjs";
 import { threadRecords } from "./threadRecords.mjs";
+import { joinResults, morePrompt, openMore, takeMore } from "./threadMore.mjs";
 import { noteVictims, oomWatch } from "./oomVictims.mjs";
 export { STDERR_TAIL, stderrTail };
 import { setTimeout as sleep } from "node:timers/promises";
@@ -40,12 +41,28 @@ export function helperIdleTimeoutMs(env = process.env) {
 }
 
 /**
+ * A helper that gave a successful answer, has no background command left and then says nothing for this long, in
+ * seconds, is finished but its process stayed alive: it is ended and counted done, which frees its place at once
+ * instead of after the idle timeout. HELPER_DONE_GRACE_SECONDS sets it; 0 turns it off.
+ */
+export const HELPER_DONE_GRACE_SECONDS = 120;
+
+export function helperDoneGraceMs(env = process.env) {
+  const raw = String(env.HELPER_DONE_GRACE_SECONDS ?? "").trim();
+  if (!/^[0-9]{1,6}$/.test(raw)) return HELPER_DONE_GRACE_SECONDS * 1000;
+  return Number(raw) * 1000;
+}
+
+/**
  * Why a helper ended as it did, from what the supervisor saw. Every field is a count, a flag or a fixed word except
  * the scrubbed stderr tail, so it can go in the helper's result file, the pool's stats and the session note.
  */
-export function helperOutcome({ code = null, signal = null, killed = null, sawResult = false, isError = false, subtype = null, report, stderr = "", spawnError = false }) {
+export function helperOutcome({ code = null, signal = null, killed = null, sawResult = false, isError = false, subtype = null, report, stderr = "", spawnError = false, settled = false, waiting = 0 }) {
   const text = typeof report === "string" ? report.trim() : "";
-  const done = !spawnError && !killed && code === 0 && sawResult && !isError && text.length > 0;
+  // `settled`: a successful answer was the last thing it said and no background command of its own was still running,
+  // so ending its process (quiet too long, or the run's time) lost nothing. One still waiting on a command did not finish.
+  const lingered = settled && ["done-grace", "idle", "deadline"].includes(killed);
+  const done = !spawnError && sawResult && !isError && text.length > 0 && (lingered || (!killed && code === 0));
   if (done) return { status: "done", report: report.slice(0, 8000) };
   const reason = spawnError ? "spawn"
     : killed ? "killed-" + killed
@@ -59,12 +76,14 @@ export function helperOutcome({ code = null, signal = null, killed = null, sawRe
     reason,
     exit: Number.isInteger(code) ? code : null,
     signal: typeof signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(signal) ? signal : null,
-    killed: killed === "deadline" || killed === "shutdown" || killed === "idle" || killed === "memory" || killed === "stopped" ? killed : null,
+    killed: killed === "deadline" || killed === "shutdown" || killed === "idle" || killed === "memory" || killed === "stopped" || killed === "done-grace" ? killed : null,
     reported: sawResult,
     reportChars: text.length,
     subtype: typeof subtype === "string" && /^[a-z0-9_]{1,40}$/.test(subtype) ? subtype : null,
     stderr: stderrTail(stderr),
   };
+  // How many background commands it was still waiting on when it was ended.
+  if (waiting > 0) failure.waiting = waiting;
   // The helper's own last words still reach the orchestrator, so work done before a failure can be reconciled.
   if (text) failure.report = report.slice(0, 8000);
   return failure;
@@ -105,12 +124,14 @@ function publish(file, value) {
 }
 
 function stop(child) {
+  // Read before the kill: what the kill itself makes the helper print is not work.
+  child.atStop ??= child.standing?.();
   if (!child.pid) return;
   child.watch ??= { groups: new Set() };
   killThread(child.pid, child.watch.groups);
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0) {
+async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0) {
   const began = Date.now();
   const [program, args] = helperSpawnOf(command, detail.group);
   const child = spawn(program, args, {
@@ -125,7 +146,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
   let spawned = false;
   child.once("spawn", () => {
     spawned = true;
-    stats.started++;
+    // A thread that goes on is still one thread.
+    if (!detail.parts) stats.started++;
     stats.running++;
     stats.peak = Math.max(stats.peak, stats.running);
     save();
@@ -138,6 +160,9 @@ async function execute(command, input, children, usage, stats, save, model, deta
   let stderr = "";
   let lastProgress = Date.now();
   const progressed = () => { lastProgress = Date.now(); thread.progress(); };
+  // `answered`: a successful result with nothing after it. `waiting`: background commands Claude Code says are running.
+  let answered = false, waiting = 0;
+  child.standing = () => ({ settled: answered && waiting === 0, waiting });
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk) => {
     progressed();
@@ -155,13 +180,19 @@ async function execute(command, input, children, usage, stats, save, model, deta
   child.stdin.on("error", () => {});
   child.stdin.end(input);
   child.stdout.on("data", progressed);
-  // A hung helper is killed on its own, never the pool: see HELPER_IDLE_TIMEOUT_SECONDS.
-  const idleWatch = idleMs > 0 ? setInterval(() => {
-    if (Date.now() - lastProgress < idleMs || child.killedBy) return;
-    child.killedBy = "idle";
-    child.idleSeconds = Math.round((Date.now() - lastProgress) / 1000);
+  // A hung helper is killed on its own, never the pool: see HELPER_IDLE_TIMEOUT_SECONDS. One that has finished is
+  // ended sooner: see HELPER_DONE_GRACE_SECONDS.
+  const waits = [idleMs, graceMs].filter((ms) => ms > 0);
+  const idleWatch = waits.length ? setInterval(() => {
+    if (child.killedBy) return;
+    const quiet = Date.now() - lastProgress;
+    if (graceMs > 0 && quiet >= graceMs && child.standing().settled) child.killedBy = "done-grace";
+    else if (idleMs > 0 && quiet >= idleMs) {
+      child.killedBy = "idle";
+      child.idleSeconds = Math.round(quiet / 1000);
+    } else return;
     stop(child);
-  }, Math.max(50, Math.min(5000, Math.floor(idleMs / 4)))) : null;
+  }, Math.max(50, Math.min(5000, Math.floor(Math.min(...waits) / 4)))) : null;
   idleWatch?.unref?.();
   const tools = new Map();
   let report,
@@ -177,6 +208,9 @@ async function execute(command, input, children, usage, stats, save, model, deta
       } catch {
         continue;
       }
+      answered = false;
+      if (event?.type === "system" && event.subtype === "background_tasks_changed" && Array.isArray(event.tasks))
+        waiting = event.tasks.filter((task) => task?.ambient !== true).length;
       if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content.filter((item) => item?.type === "tool_use")) {
           detail.toolCalls++;
@@ -215,6 +249,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
         subtype = typeof event.subtype === "string" ? event.subtype : null;
         if (event.type === "result")
           report = event.result?.response ?? event.result;
+        // The answer's own words: an empty one is no answer, whatever was said before it.
+        answered = !isError && typeof report === "string" && report.trim().length > 0;
         for (const field of Object.keys(usage)) {
           const count = event.usage?.[field];
           if (!Number.isSafeInteger(count) || count <= 0) continue;
@@ -228,13 +264,16 @@ async function execute(command, input, children, usage, stats, save, model, deta
     // A failed helper still hands back what it last said; a clean one must have said it in its result.
     if ((typeof report !== "string" || !report.trim()) && typeof lastText === "string" && !(code === 0 && sawResult && !isError))
       report = lastText;
-    const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError });
+    const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError, ...child.atStop });
+    // Counted, so the run's log shows how often a finished helper had to be ended.
+    if (child.killedBy && outcome.status === "done") stats.lingered = (stats.lingered ?? 0) + 1;
     if (child.killedBy === "idle" && outcome.status === "failed") outcome.idleSeconds = child.idleSeconds;
     if (child.killedBy === "memory" && outcome.status === "failed") Object.assign(outcome, { memoryMiB: child.memoryMiB,
       ...(child.running ? { running: { command: stderrTail(child.running.command, 120), process: stderrTail(child.running.process, 120), mib: child.running.mib } } : {}) });
     return outcome;
   } finally {
-    detail.minutes = Math.max(0, Math.round((Date.now() - began) / 60000));
+    thread.workedMs = (thread.workedMs ?? 0) + Date.now() - began;
+    detail.minutes = Math.max(0, Math.round(thread.workedMs / 60000));
     stop(child);
     children.delete(child);
     if (idleWatch) clearInterval(idleWatch);
@@ -309,6 +348,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const deadline = Number(process.env.POOL_DEADLINE_MS);
   const late = () => Number.isSafeInteger(deadline) && deadline > 0 && Date.now() >= deadline;
   const idleMs = helperIdleTimeoutMs();
+  const graceMs = helperDoneGraceMs();
   // A thread its coordinator stopped (`work stop`), also while the pool waits for the last ones to finish.
   const stopWanted = () => {
     for (const child of children) {
@@ -363,9 +403,31 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         let shown = null;
         reports.set(group, (said) => { thread.report(said); shown?.update(said); });
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
-        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
-          ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
-          : ""), children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ...messageEnv(dir, note, group), ...record.env }, idleMs); })
+        if (record.next) openMore(dir, group);
+        const job = noted.then(async (note) => {
+          shown = note;
+          const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
+            ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
+            : "");
+          const go = (words, extra) => execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs);
+          const earlier = [];
+          let result = await go(input + rules, record.env), given = [];
+          // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).
+          while (record.next && (given = takeMore(dir, group)).length > 0 && result.status === "done" && !late()) {
+            openMore(dir, group);
+            earlier.push(result);
+            // One given before the thread had started is in its first assignment already.
+            given = given.map((each) => ({ ...each, tasks: each.tasks.filter((task) => !detail.claims.includes(task.claim)) }));
+            const added = given.flatMap((each) => each.tasks);
+            detail.parts = earlier.length + 1;
+            detail.claims.push(...added.map((task) => stderrTail(task.claim, 120)));
+            const { env, fresh } = record.next(added);
+            result = await go((fresh ? helper + "\n" : "") + morePrompt(given, group, { fresh, report: result.report }) + (fresh ? rules : ""), env);
+          }
+          // Rows it was given and never reached go back on the list (`work.mjs` refuses to settle them with this result).
+          const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
+          return { ...joinResults(earlier, result), ...(left.length ? { left } : {}) };
+        })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
             detail.status = result.status;

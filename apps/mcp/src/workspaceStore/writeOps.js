@@ -14,6 +14,7 @@ import { TREE_WRITE_OPS } from "./treeWrites.js";
 import { MOVE_WRITE_OPS } from "./moveWrites.js";
 import { MOVE_MANY_WRITE_OPS } from "./moveManyWrites.js";
 import { WriteOpRefused } from "./writeRefusal.js";
+import { noteBorn } from "./moveLog.js";
 import { treeOps } from "./treeOps.js";
 import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
 import { effectiveVisibility, isPlumbing, PrivacyOverrides } from "../privacy/engine.js";
@@ -28,7 +29,7 @@ const text = (value) => typeof value === "string" && value !== "" && value.lengt
 const optionalText = (value) => value === undefined || text(value);
 const NOT_FOUND = Object.freeze({ answer: Object.freeze({ ok: false, code: "NOT_FOUND" }), change: null, narrows: false });
 
-/** `ws.write.wrote`: a file's bytes were written to storage; its row takes the new etag and size. */
+/** `ws.write.wrote`: a file's bytes were written to storage; its row takes the new etag, size and time. */
 function wrote(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("a write names its path");
   if (!text(body.key)) throw new WriteOpRefused("a write names its storage key");
@@ -42,7 +43,11 @@ function wrote(ctx, body) {
   if (found === null || found.kind !== "file") return { ...NOT_FOUND };
   // A write to another key than the row's (the row moved on to a new key since) is the control plane's to judge.
   if (typeof found.storageKey === "string" && found.storageKey !== body.key) return { ...NOT_FOUND };
-  const row = ctx.rows.originate({ id: found.id, fields: { etag: body.etag, ...(body.size !== undefined ? { size: body.size } : {}) } }, ctx.now);
+  // The write is when the note changed, as the control plane's rows say it (`observeRows.ts`), at the same clock. Without
+  // it a listing kept a saved note's old time, so nothing asking "changed since" saw the save.
+  const changed = found.etag !== body.etag || (body.size !== undefined && found.size !== body.size);
+  const fields = { etag: body.etag, ...(body.size !== undefined ? { size: body.size } : {}), ...(changed ? { uploaded: body.at ?? ctx.now } : {}) };
+  const row = ctx.rows.originate({ id: found.id, fields }, ctx.now);
   if (row === null) return { ...NOT_FOUND };
 
   const record = {
@@ -67,6 +72,11 @@ function heldVisibility(held, path) {
   for (const note of held.notes) overrides.set(note.path, note.visibility);
   return effectiveVisibility(path, held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides);
 }
+/** Whether `path` is private only while a record stands (`accessRows.js` `memberRules`). */
+function closedForNow(ctx, path) {
+  const member = ctx.access?.memberRules?.(ctx.now) ?? null;
+  return member !== null && member.lasting !== member.rules && heldVisibility(member.lasting, path) !== "private";
+}
 const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 /**
@@ -76,7 +86,8 @@ const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf(
  *  - its folder is a live folder here (standing up folders, and a built-in folder's default name, are not done here);
  *  - nothing live holds the path, and no live row holds the note id (a name taken is the control plane's to name);
  *  - the note is no wider here than the writer asked (`tier`): a note meant to be private is adopted only where the
- *    rules held here already make it private, so no reader of the object sees it before its narrowing lands.
+ *    rules held here already make it private, and not only for as long as a record stands (`apartRows.js`), so no reader
+ *    of the object sees it before its narrowing lands.
  */
 function adopt(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("an adoption names its path");
@@ -113,7 +124,7 @@ function adopt(ctx, body) {
   if (ctx.rows.byNoteId(noteId) !== null) return deferred("note_id_held");
   const held = ctx.rows.rules("member");
   if (held === null) return deferred("no_rules");
-  if (body.tier === "private" && heldVisibility(held, path) !== "private") return deferred("wider_here");
+  if (body.tier === "private" && (heldVisibility(held, path) !== "private" || closedForNow(ctx, path))) return deferred("wider_here");
 
   let stood = null;
   if (parent !== "" && folder === null) {
@@ -122,9 +133,11 @@ function adopt(ctx, body) {
   }
 
   const row = ctx.rows.originateNew(
-    { id: ctx.mintId(), noteId, path, kind: "file", storageKey: key, etag: body.etag, ...(body.size !== undefined ? { size: body.size } : {}) },
+    { id: ctx.mintId(), noteId, path, kind: "file", storageKey: key, etag: body.etag, uploaded: body.at, ...(body.size !== undefined ? { size: body.size } : {}) },
     ctx.now,
   );
+  // Its bytes were written a moment ago: its links are read from here, whatever moved in between (`moveLog.js`).
+  noteBorn(ctx.sql, key);
   // The tier asked for this path before its row existed becomes the row's own access, in this transaction
   // (`accessRows.js` `takePending`): the rule is then held by the note, not by its path alone.
   ctx.access?.takePending?.(path, "file", noteId, ctx.now);

@@ -8,9 +8,12 @@ import { DatabaseSync } from "node:sqlite";
 import { viaRunner } from "../src/botRunner/deliver.js";
 import { botComputers, routeMachineEvent } from "../src/botRunner/machineRun.js";
 import { endComputerGrant, finishComputerRun, startComputerRun } from "../src/botRunner/machineRunGate.js";
+import { noteSavers } from "../src/workspaceStore/noteSavers.js";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { workspaceMachines } from "../src/workspaceStore/machines.js";
 import { MACHINE_HEADER, machineSockets } from "../src/workspaceStore/machineSockets.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
+import { durableSqlite } from "./durableSqlite.mjs";
 import { FACTS, fakeSocket, keyPair, protocol } from "./machineWorld.mjs";
 
 export const WS = "ws_team";
@@ -35,17 +38,17 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"], deps = {}, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
+export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, members = new Set(Object.values(users)), vault = [], vaultThrows = false, env = ENV, flags = [], deps = {}, etagNow = undefined, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
   const now = () => clock.at;
   const sql = sqlite();
   const accepted = [];
   const tex = [];
-  const perRun = flags.includes("bots.grant-per-run");
   const live = new Set();
   const calls = { minted: [], ended: [], saved: [], bound: [], retold: [], armed: 0 };
   const cards = { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER } }, ...given };
   const state = { acceptWebSocket: (ws) => accepted.push(ws), getWebSockets: () => accepted.filter((ws) => ws.readyState === 1) };
-  const machines = workspaceMachines(sql, { now });
+  const savers = noteSavers(sql, now, etagNow);
+  const machines = workspaceMachines(sql, { now, savers, isMember: (id) => members.has(id) });
   const pending = [];
   let computers = null;
   const sockets = machineSockets(state, sql, machines, {
@@ -54,7 +57,10 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     upgraded,
     notify: (event) => routeMachineEvent(event, { machines, computers, tex: (forTex) => void tex.push(forTex) }),
   });
-  const store = { machines, machineSockets: sockets };
+  // Who a name is, as the real object keeps it: with an `@`, or it reads as a bot's (Billy, 2026-12-26).
+  const pings = commentPings(durableSqlite().sql);
+  for (const [handle, userId] of Object.entries(users)) assert.ok(pings.learn(`@${handle}`, userId), handle);
+  const store = { machines, machineSockets: sockets, savers, commentPings: pings };
   // The gate's dependencies: the control plane mints a grant only for a known handle, and the session is that person's.
   const gate = {
     now,
@@ -63,15 +69,14 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
         const handle = owner.replace(/^@/, "");
         if (!users[handle]) return null;
         calls.minted.push({ workspaceId, owner, bot, ...(long === true ? { long } : {}) });
-        // As the control plane keeps them: one a run with the flag, else one a bot, whose last token is the live one.
-        const accessToken = `${TOKEN}${handle}${perRun ? `.${calls.minted.length}` : ""}`;
-        if (!perRun) live.clear();
+        // As the control plane keeps them: one a run.
+        const accessToken = `${TOKEN}${handle}.${calls.minted.length}`;
         live.add(createHash("sha256").update(accessToken).digest("hex"));
         return { grant: { accessToken, workspaceId, expiresAt: clock.at + (long === true ? 120 : 60) * MINUTE, userId: users[handle] } };
       },
       botRunEnd: async (workspaceId, where) => {
         calls.ended.push({ workspaceId, ...where });
-        if (perRun && where.grants) for (const each of where.grants) live.delete(each);
+        if (where.grants) for (const each of where.grants) live.delete(each);
         else live.clear();
         return { status: "ended" };
       },
@@ -95,7 +100,11 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
       calls.saved.push(params.arguments.args);
       return { content: [] };
     },
-    readNote: async () => (environmentNote === null ? { isError: true } : { content: [{ type: "text", text: `path\n\n${environmentNote}` }] }),
+    readNote: async (_store, _scope, path) => {
+      const card = Object.values(cards).find((each) => each.path === path);
+      if (card) return { opened: { text: `---\n${Object.entries(card.props).filter(([, value]) => value !== null && value !== undefined).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n")}\n---\nKeeps the books.\n`, noteId: path.replace(/[^a-z0-9]/gi, "-") }, content: [] };
+      return environmentNote === null ? { isError: true } : { opened: { text: environmentNote, noteId: "environment" }, content: [] };
+    },
     listVault: async () => {
       if (vaultThrows) throw new Error("vault unavailable");
       return vault;
@@ -108,15 +117,16 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     sockets,
     cardOf: (bot) => cards[bot] ?? null,
     workspaceId: () => WS,
-    start: (ask, place, steps) => startComputerRun(ENV, ask, place, { ...gate, ...steps }),
-    finish: (done) => finishComputerRun(ENV, done, gate),
-    endGrant: (where) => endComputerGrant(ENV, where, gate),
+    start: (ask, place, steps) => startComputerRun(env, ask, place, { ...gate, ...steps }),
+    finish: (done) => finishComputerRun(env, done, gate),
+    endGrant: (where) => endComputerGrant(env, where, gate),
     retell: (message) => void calls.retold.push(message),
     arm: () => void (calls.armed += 1),
     later: (work) => void pending.push(work),
   });
   const w = {
     clock,
+    savers,
     sql,
     machines,
     sockets,
@@ -132,7 +142,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     },
     async add(id, ownerId, settings = {}, held = null) {
       const keys = held ?? (await keyPair());
-      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"] } });
+      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"], service: true } });
       machines.set(id, { bots: "mine", ...settings });
       return { id, keys };
     },

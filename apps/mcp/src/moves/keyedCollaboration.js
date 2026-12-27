@@ -49,7 +49,9 @@ export async function announceMoves(store, moved, privacy) {
     await Promise.all(notes.slice(start, start + ANNOUNCE_LANES).map(async (pair) => {
       // Shown to the room only where every team member may see the new name; otherwise members are told it moved, not where.
       const shownTo = privacy && canSee(pair.to, "team", privacy.rules, privacy.overrides, null) ? pair.to : null;
-      await announceMovedToPresence(store, pair.from, shownTo).catch(() => {});
+      // Whose move this is, read where the note is now. Unanswered, the room is told as before.
+      const noteId = typeof store.noteIdAt === "function" ? await store.noteIdAt(pair.to).catch(() => null) : null;
+      await announceMovedToPresence(store, pair.from, shownTo, noteId).catch(() => {});
       answer.announced += 1;
     }));
   }

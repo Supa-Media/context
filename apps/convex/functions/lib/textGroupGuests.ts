@@ -39,11 +39,14 @@ export async function guestBinder(ctx: QueryCtx, chat: Doc<"textGroups">): Promi
   return chat.boundBy;
 }
 
-/** Guest mode off for a legacy chat: what the chat added for its people goes with it (`textGroupGuestSync.ts`). */
+/**
+ * Guest mode off for a legacy chat: what the chat added for its people goes with it (`textGroupGuestSync.ts`). People
+ * who could not be taken off its folder are kept as `guestLeft`.
+ */
 export async function clearGuests(ctx: MutationCtx, chat: Doc<"textGroups">): Promise<void> {
   if (chat.guestGroupId === undefined && chat.guestFolder === undefined && chat.guestToken === undefined) return;
   // What the chat added for its people goes with it (`textGroupGuestSync.ts`).
-  await unsyncChatPeople(ctx, chat);
+  const guestLeft = await unsyncChatPeople(ctx, chat);
   await clearChatPhones(ctx, chat._id);
   await ctx.db.patch(chat._id, {
     guestGroupId: undefined,
@@ -51,6 +54,7 @@ export async function clearGuests(ctx: MutationCtx, chat: Doc<"textGroups">): Pr
     guestToken: undefined,
     guestFolderGranted: undefined,
     guestFolderUsers: undefined,
+    guestLeft,
   });
 }
 

@@ -44,8 +44,10 @@
  * other console turn.
  *
  * A third, for a bot that runs on Tex (SUPA-367, Seyi, 2026-12-24: one kind of bot, no new spending cap): a run's own
- * grant (`context_bot_runner_<bot>`) may start a turn while `bots.on-tex` is on for the bot's person, counted against
- * the cap of that person's personal workspace, as their own texts are, never the workspace the bot works in.
+ * grant (`context_bot_runner_<bot>`) may start a turn, counted on the bot's
+ * person's personal workspace, never the workspace the bot works in. They count under
+ * their own name (`BOT_RUN_FEATURE`), so bots never use up their person's texts, and no count stops them (Dev2,
+ * 2026-12-25): each bot's `daily_limit` in dollars does, asked by the gateway.
  *
  * A background job's turns are not counted against the cap (decided by the
  * owner, 2026-10-31, after three restarted jobs used up a day's 100 in five
@@ -68,7 +70,6 @@ import { recordGroupUsage, usageWho, type UsageWho } from "./lib/textGroupUsage"
 import { GLM_MODEL } from "./lib/jev/models";
 import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
 import { BOT_RUNNER_CLIENT_PREFIX, isBotHelperClient } from "./lib/botRunGrants";
-import { flagOnFor } from "./lib/featureFlags";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { ROUTINES_CLIENT_ID } from "./lib/routines/model";
 import { DREAMS_CLIENT_ID } from "./lib/texJobClients";
@@ -78,6 +79,7 @@ import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
 import { resolveGrantByAccessTokenHandler } from "./lib/controlPlane/session";
 import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
+import { resolveSeatRunGrant } from "./lib/controlPlane/seatRunGrants";
 
 /** The clients that may spend the built-in model. Nothing else, whatever its plan. */
 const BUILTIN_CLIENTS: ReadonlySet<string> = new Set([
@@ -88,11 +90,10 @@ const BUILTIN_CLIENTS: ReadonlySet<string> = new Set([
   HOUSEKEEPING_CLIENT_ID,
 ]);
 
-/** On for a bot's person: their bots may run on Tex, and spend as their Tex does. */
-const BOTS_ON_TEX_FLAG = "bots.on-tex";
-
 /** The meter's name for this feature. Permanent: usage and switches are keyed by it. */
 export const BUILTIN_FEATURE = "assistant" as const;
+/** A bot's runs on Tex: counted on the bot's person apart from their texts, and held by each bot's dollars, not by a count. */
+export const BOT_RUN_FEATURE = "botRun" as const;
 
 const refusalValidator = v.union(
   v.literal("disabled"),
@@ -114,10 +115,17 @@ async function chargedWorkspace(
   expectedWorkspaceId: string | null,
   tryIt = false,
   noteRun = false,
-): Promise<{ workspaceId: Id<"workspaces">; chat: boolean; group?: { groupId: Id<"textGroups">; who: UsageWho } } | { refused: "not_texts" } | null> {
+): Promise<{ workspaceId: Id<"workspaces">; chat: boolean; seat?: boolean; feature?: typeof BOT_RUN_FEATURE; group?: { groupId: Id<"textGroups">; who: UsageWho } } | { refused: "not_texts" } | null> {
   const turn = await resolveTurn(ctx, hashedAccessToken, expectedWorkspaceId);
   if (turn === null) return null;
-  if (BUILTIN_CLIENTS.has(turn.clientId)) return { workspaceId: turn.workspaceId, chat: turn.clientId === TEXTS_CLIENT_ID };
+  if (BUILTIN_CLIENTS.has(turn.clientId)) {
+    // A seat run (SUPA-254) acts in the shared workspace, but its model calls are the person's own Tex answering for
+    // them, so they count on the person's personal workspace, where their texting grant lives, not on the shared
+    // workspace's daily cap (Torvalds's review of #1796).
+    const seat = await resolveSeatRunGrant(ctx, hashedAccessToken);
+    if (seat !== null) return { workspaceId: seat.grant.workspaceId, chat: true, seat: true };
+    return { workspaceId: turn.workspaceId, chat: turn.clientId === TEXTS_CLIENT_ID };
+  }
   // A group chat's turn is charged to the chat's sponsor, who brought Tex in: their personal workspace's plan, cap and
   // meter (`mintGroupGrant`). Its cost is also recorded against the person who tagged Tex (`recordBuiltinUsage`).
   if (turn.clientId === TEXTS_GROUP_CLIENT_ID) {
@@ -128,15 +136,15 @@ async function chargedWorkspace(
     if (grant === null || grant.texGroup === undefined || charged === undefined) return null;
     return { workspaceId: charged, chat: true, group: { groupId: grant.texGroup.groupId, who: usageWho(grant) } };
   }
-  // One run of a person's bot on Tex (SUPA-367): their own personal workspace's cap and meter, whichever workspace the
-  // bot works in, so a shared workspace never pays for one member's bot. Only while bots run on Tex for them,
-  // and never on a helper's grant.
+  // One run of a person's bot on Tex (SUPA-367): a meter for their bots, on their own personal workspace, whichever
+  // workspace the bot works in, so a shared workspace never pays for one member's bot. Never on a
+  // helper's grant.
   if (turn.clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX)) {
     if (isBotHelperClient(turn.clientId)) return { refused: "not_texts" };
     const grant = (await resolveLiveGrant(ctx, hashedAccessToken))?.grant ?? null;
-    if (grant === null || !(await flagOnFor(ctx, grant.userId, BOTS_ON_TEX_FLAG))) return { refused: "not_texts" };
+    if (grant === null) return { refused: "not_texts" };
     const charged = await personalWorkspaceOf(ctx, grant.userId);
-    return charged === null ? null : { workspaceId: charged, chat: false };
+    return charged === null ? null : { workspaceId: charged, chat: false, feature: BOT_RUN_FEATURE };
   }
   if (tryIt && turn.clientId === CONSOLE_CLIENT_ID && (await editsAiNotes(ctx, hashedAccessToken))) {
     return { workspaceId: turn.workspaceId, chat: false };
@@ -213,7 +221,8 @@ export const startBuiltinTurn = internalMutation({
     const now = Date.now();
     // Already counted with its start: allowed, and no second count (`remaining` is not read for a round).
     if (args.round === true && (await countedRun(ctx, args.hashedAccessToken, now))) return { allowed: true as const, remaining: 0 };
-    const verdict = await countTurn(ctx, BUILTIN_FEATURE, charged.workspaceId, now, { background: args.background === true && charged.chat });
+    // A seat run (SUPA-254) is held to its own daily limit per person, never the person's own cap (Torvalds's review of #1796).
+    const verdict = await countTurn(ctx, charged.feature ?? BUILTIN_FEATURE, charged.workspaceId, now, { background: args.background === true && charged.chat, seat: charged.seat === true });
     if (verdict.allowed && !(await countedRun(ctx, args.hashedAccessToken, now))) await markCounted(ctx, args.hashedAccessToken, now);
     return verdict;
   },
@@ -253,7 +262,7 @@ export const recordBuiltinUsage = internalMutation({
     const charged = await chargedWorkspace(ctx, args.hashedAccessToken, args.expectedWorkspaceId, args.tryIt === true, args.noteRun === true);
     if (charged === null || "refused" in charged) return false;
     const now = Date.now();
-    const costMicroUsd = await recordTurn(ctx, BUILTIN_FEATURE, charged.workspaceId, { ...args, background: args.background === true && charged.chat }, GLM_MODEL, now);
+    const costMicroUsd = await recordTurn(ctx, charged.feature ?? BUILTIN_FEATURE, charged.workspaceId, { ...args, background: (args.background === true && charged.chat) || charged.seat === true }, GLM_MODEL, now);
     if (charged.group !== undefined) await recordGroupUsage(ctx, charged.group.groupId, charged.group.who, costMicroUsd, now);
     return true;
   },
@@ -293,7 +302,7 @@ export const spendShare = internalMutation({
       .reduce((sum, part) => sum + writingCostMicroUsd({ input: clampTokens(part.input), output: clampTokens(part.output), cacheRead: clampTokens(part.cacheRead), cacheWrite: clampTokens(part.cacheWrite), model: part.model }), 0);
     const now = Date.now();
     let week = 0;
-    for (let day = 0; day < 7; day += 1) week += (await usageRow(ctx, utcDay(now - day * DAY_MS), BUILTIN_FEATURE, charged.workspaceId))?.costMicroUsd ?? 0;
+    for (let day = 0; day < 7; day += 1) week += (await usageRow(ctx, utcDay(now - day * DAY_MS), charged.feature ?? BUILTIN_FEATURE, charged.workspaceId))?.costMicroUsd ?? 0;
     return { used: weekShare(spent, week) };
   },
 });

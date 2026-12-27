@@ -103,3 +103,16 @@ fn a_field_the_schema_does_not_have_is_refused() {
     f["extra"] = Value::Bool(true);
     assert!(serde_json::from_value::<ServerMsg>(f).is_err());
 }
+
+// Only true may be said: the schema refuses the rest, so a runner that isn't the service leaves it out.
+#[test]
+fn a_pairing_says_service_only_when_it_is_the_services() {
+    let mut body = examples()["pairing"]["PairStart"].clone();
+    let plain: PairStart = serde_json::from_value(body.clone()).unwrap();
+    assert!(serde_json::to_value(&plain)
+        .unwrap()
+        .get("service")
+        .is_none());
+    body["service"] = serde_json::json!(true);
+    round_trip::<PairStart>(&body);
+}

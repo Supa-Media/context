@@ -42,7 +42,7 @@ import { MultiSelectPanel } from "./MultiSelectPanel";
 import { cellKey } from "./cellNotes";
 import { MultiSelectSheet } from "./MultiSelectSheet";
 import { ResizeEdge } from "./ResizeEdge";
-import { measureNode, type Anchor } from "./Popover";
+import { measureNode, type Anchor } from "../../../design/components/Popover";
 import {
   calcFor,
   calcValue,
@@ -61,8 +61,15 @@ const ADD_WIDTH = 44;
 const MAX_BODY_HEIGHT = 480;
 /** What the grid draws around its rows: the header and footer bands (32 each) and the frame's two borders. */
 export const GRID_CHROME_HEIGHT = 66;
+/** The footer under a finger: a total is a button. */
+const FOOT_TOUCH = 44;
+/** The same bands on a touch screen. */
+export const GRID_CHROME_HEIGHT_TOUCH = GRID_CHROME_HEIGHT - 32 + FOOT_TOUCH;
 /** The fewest rows a grid squeezed by a short window still shows. */
 const MIN_BODY_ROWS = 3;
+
+/** Said of a button that opens a menu. */
+const opensMenu = (open: boolean) => ({ "aria-haspopup": "menu", "aria-expanded": open }) as object;
 
 /** How an editor closed: "enter" saves and moves down, "tab"/"backtab" across, "save" stays, "blur" only saves. */
 export type FinishHow = "enter" | "tab" | "backtab" | "save" | "blur";
@@ -97,6 +104,7 @@ export function SheetGrid({
   onOpenColumn,
   onAddColumn,
   onOpenCalc,
+  calcOpen = null,
   onDraft,
   onPick,
   onFinishEdit,
@@ -125,6 +133,8 @@ export function SheetGrid({
   onOpenColumn: (name: string, anchor: Anchor | null) => void;
   onAddColumn: () => void;
   onOpenCalc: (name: string, anchor: Anchor | null) => void;
+  /** The column whose total has its menu open. */
+  calcOpen?: string | null;
   onDraft: (value: string) => void;
   onPick: (value: string) => void;
   /** Commit the editor, and move as `how` says. */
@@ -245,6 +255,7 @@ export function SheetGrid({
           disabled={onOpenRow === undefined}
           accessibilityRole={onOpenRow === undefined ? undefined : "button"}
           accessibilityLabel={onOpenRow === undefined ? undefined : `Row ${index + 1} menu`}
+          {...(onOpenRow === undefined ? {} : opensMenu(mark === "menu"))}
           // A pointer presses the ⋯; a phone, where a tap on the number is easy to make by mistake, holds it.
           onPress={Platform.OS === "web" ? openRow : undefined}
           onLongPress={openRow}
@@ -434,7 +445,7 @@ export function SheetGrid({
             </Text>
           }
         />
-        <View style={styles.footer}>
+        <View style={[styles.footer, touch && styles.footTouch]}>
           <View style={[styles.gutterHead, gutterSize, styles.gutterHeadMark]}>
             <Text
               variant="mono"
@@ -466,8 +477,9 @@ export function SheetGrid({
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Calculate ${c.name}`}
+                {...opensMenu(calcOpen === c.name)}
                 onPress={() => measureNode(calcRefs.current[c.name], (anchor) => onOpenCalc(c.name, anchor))}
-                style={[styles.footCell, widthOf[c.name], isNumeric(c.type) && styles.cellNumber]}
+                style={[styles.footCell, touch && styles.footTouch, widthOf[c.name], isNumeric(c.type) && styles.cellNumber]}
                 testID="sheet-calc"
               >
                 {(state) =>
@@ -589,6 +601,7 @@ const makeStyles = (colors: Colors) =>
       borderRightWidth: 1,
       borderColor: colors.line,
     },
+    footTouch: { height: FOOT_TOUCH },
     footCount: { color: colors.muted },
     footFigure: { color: colors.text2, fontVariant: ["tabular-nums"] },
     footKind: { color: colors.chromeMuted },

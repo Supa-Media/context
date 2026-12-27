@@ -30,11 +30,14 @@ export function reopenSet(table, atColumn) {
   return COLUMNS.map(([column]) => `${column} = CASE WHEN excluded.${atColumn} > COALESCE(${table}.blocked_at, 0) THEN NULL ELSE ${table}.${column} END`).join(", ");
 }
 
-/** The blocker a row read at `now` carries, or null: `{owner, doneWhen, due}` as the work list reads one. */
+/**
+ * The blocker a row read at `now` carries, or null: `{owner, doneWhen, due}` as the work list reads one. `until` says the
+ * time is the bot's own "not before", where another row's `due` is a deadline (`workWake.js`, SUPA-459).
+ */
 export function blockerOf(row, now) {
   const until = Number(row?.blocked_until);
   if (!Number.isSafeInteger(until) || until <= now) return null;
-  return { owner: typeof row.blocked_on === "string" && row.blocked_on !== "" ? row.blocked_on : null, doneWhen: null, due: until };
+  return { owner: typeof row.blocked_on === "string" && row.blocked_on !== "" ? row.blocked_on : null, doneWhen: null, due: until, until };
 }
 
 /** A blocker's fields as a caller gives them, checked, or null. */
@@ -93,8 +96,13 @@ export function positionBlocker(sql, { noteId, thread, position }, now) {
   return null;
 }
 
+/** Objects whose obligations have the blocker columns: they are never taken away again, and it is asked once an ask. */
+const withBlockers = new WeakSet();
+
 function hasObligations(sql) {
+  if (withBlockers.has(sql)) return true;
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligations')")).map((column) => column.name);
+  if (columns.includes("blocked_until")) withBlockers.add(sql);
   return columns.includes("blocked_until");
 }
 

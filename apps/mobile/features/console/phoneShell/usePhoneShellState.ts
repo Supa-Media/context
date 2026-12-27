@@ -5,7 +5,7 @@ import type { PhoneShellApi, ToolsPane } from "./PhoneShellContext";
 /** For the review fixture's own screen (`?screen=phone-shell`); see `HELD`. */
 export const PhoneShellForced = createContext(false);
 
-export interface PhoneShellState extends Omit<PhoneShellApi, "texTab"> {
+export interface PhoneShellState extends Omit<PhoneShellApi, "texTab" | "openTex"> {
   on: boolean;
   side: Side;
   setSide: (side: Side) => void;

@@ -44,6 +44,8 @@ export interface BotPanelStatusProps {
   showSetup: () => void;
   /** Opens the Setup tab with its numbered steps (Set it up again, Show it); Setup alone where absent. */
   showSteps?: () => void;
+  /** Opens the Logins row, for a bot that waits for its person's approval; absent for anybody else. */
+  onLogins?: () => void;
   /** When its saved webhook last took a call, for a short reason; null for none. */
   lastCallAt?: number | null;
   /**
@@ -53,7 +55,7 @@ export interface BotPanelStatusProps {
   managedCard?: boolean;
 }
 
-export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup }: BotPanelStatusProps) {
+export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup, onLogins }: BotPanelStatusProps) {
   const styles = useThemedStyles(makeStyles);
   const [copied, setCopied] = useState<string | null>(null);
   const variant = useRowVariant();
@@ -90,6 +92,7 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
             {where.more === undefined ? null : (
               <RowText style={styles.muted} testID="bot-panel-place-why">{`${where.more}.`}</RowText>
             )}
+            {live.place?.waiting?.reason !== "loginApproval" || onLogins === undefined ? null : <TextLink style={link} label="Review and approve" onPress={onLogins} testID="bot-panel-approve-logins" />}
           </View>
         )}
         {paused || !live.run.health.ok || where !== null ? null : (

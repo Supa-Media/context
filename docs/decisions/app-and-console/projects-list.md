@@ -118,3 +118,46 @@ archived when the list gets to like over 30 items or something, I like seeing th
 
 What a "simplification" would cost: the old line comes back and finished work disappears from the page the moment it
 is done. `apps/mcp/test/orientSystemFolders.test.mjs` ("finished projects stay in Projects") fails if it is reversed.
+
+## The List names the assignee, not when a project changed (Dev2, 2026-12-26)
+
+Dev2, on the List's five columns: "would love if the view showed an asignee column to replace the last updated column".
+
+- **Assignee takes Updated's place** in the wide table, between Owner and Links: the face and name in the project's
+  `assignee:` line, drawn as Owner is, and the column sorts. Nobody assigned leaves the cell empty.
+- **Beside a panel** a row shows the owner's face and then the assignee's, in place of "3d". A phone's row is unchanged.
+- **How long a project has sat still is not lost**: Health still says "No update 3d", and the panel keeps its Updated row
+  with the date.
+
+This replaces every line above that lists Updated among the List's columns. `projectsRankedList.test.ts` ("Assignee names
+who has it, not when it changed") fails if it is reversed.
+
+## The Projects page looks at one lead or one area (Seyi, 2026-12-26)
+
+Seyi, of the ranked List: "still looks like this and is overwhelming", and then "I want to be able to laser focus into
+just 1 lead or 1 area", by a "default view by org lead that allows you to go deeper into the nesting", with "positions
+not names". Two drawings that kept every project on one page, in sections and as an outline, were turned down for this.
+
+- **Where the workspace has an org chart, the Projects folder's views are Leads, Areas and Board.** Leads and Areas take
+  the place of List and Lanes there; the Board is as it was. With no chart to read (a personal workspace, a visitor, the
+  demo, a folder of projects inside Projects) the views stay List, Board and Lanes. This replaces the List's Lead menu
+  of the same day.
+- **The first page is a list of positions** (or areas), each with how many P0s and P1s and how many projects. Pressing
+  one makes the page only theirs: P0, P1 and Later, then nothing else. Positions under them are words over the list, and
+  each opens as a page of its own; "Other" is what none of them has. The title switches to the others beside it.
+- **The page opens where it was last left**, per viewer. A lead who has left the chart, or has nothing left, gives way to
+  the page around it.
+- **A project's lead is the holder of its area** (`projects/projectLeads.ts`): the highest folder on its `area:` path
+  that a position holds, then up the chart to the last position before a person. The nearest holder was tried and put one
+  corner of the product area under a bot on another team. With no area anybody holds it is its owner's lead's, then its
+  assignee's, else "No lead": that is how a missing or misspelt `area:` is noticed.
+- **A folder that only groups areas (`area: false`) is no step of its own**, and an area is called what its note's
+  heading says.
+- **Parked and finished projects are counted apart**, as links at the foot that show them there, so finished work is
+  still a press away (Seyi, 2026-12-09). Parked means the status says so, or the lifecycle's open step does.
+- **A row says a status only when it is out of the ordinary**: verifying, or blocked.
+- **The page waits for the chart up to 2.5 seconds**, then draws the ranked List; a chart that comes later takes over. A
+  chart read is used for five minutes and never past a sign-out: it is forgotten with the page cache, so the next
+  account on a device never sees it.
+
+`projectFocus.test.ts` and `leadChart.test.ts` fail if any of these is reversed.

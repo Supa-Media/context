@@ -1,0 +1,10 @@
+{
+  "mainBinaryName": "Context",
+  "bundle": {
+    "externalBin": [],
+    "windows": {
+      "nsis": { "installMode": "currentUser" },
+      "webviewInstallMode": { "type": "embedBootstrapper" }
+    }
+  }
+}

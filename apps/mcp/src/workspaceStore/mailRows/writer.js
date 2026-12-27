@@ -37,6 +37,8 @@ export const FILL_BYTES = 512 * 1024;
 export const FILL_NOTES = 25;
 /** The wait between one run and the next while notes are left. */
 export const FILL_GAP_MS = 1_000;
+/** The pass's mark in `ws_mail_fill`: the last note it read, then `done`. */
+const SETTLED_PASS = "rule:settled";
 /** Times a note whose rows failed is tried again, each wait four times the last. After that the check still names it. */
 export const REPAIR_TRIES = 6;
 /** A note larger than this keeps no rows, and the check says so: read whole, it could take the object's memory. */
@@ -76,6 +78,11 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
   // Rows from before `gone` was kept are read once more for it, after the fill.
   const ungone = (limit) => all(sql.exec("SELECT note_id AS id FROM ws_mail_notes WHERE gone IS NULL ORDER BY note_id LIMIT ?", limit)).map((row) => row.id);
   let goneLeft = ungone(1).length > 0;
+  // Rows from before a settled thread stayed settled (SUPA-459) may say it still waits, and no save rewrites them: each
+  // note with a waiting thread is read once more, after the fill.
+  const waitingAfter = (limit) => all(sql.exec("SELECT DISTINCT note_id AS id FROM ws_mail_threads WHERE state = 'waiting' AND note_id > ? ORDER BY note_id LIMIT ?", metaOf(SETTLED_PASS) ?? "", limit)).map((row) => row.id);
+  let settledLeft = metaOf(SETTLED_PASS) !== "done" && waitingAfter(1).length > 0;
+  if (!settledLeft && metaOf(SETTLED_PASS) !== "done") setMeta(SETTLED_PASS, "done");
 
   /** Notes still to be tried again, fewest tries first. */
   function failedNotes(limit) {
@@ -309,6 +316,24 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
     goneLeft = ungone(1).length > 0;
   }
 
+  /** One share of the notes with a waiting thread, read again for `SETTLED_PASS`. Nobody is told: no line is new. */
+  function readSettled() {
+    fillAt = now() + FILL_GAP_MS;
+    let bytes = 0;
+    for (const noteId of waitingAfter(FILL_NOTES)) {
+      if (bytes >= FILL_BYTES) return;
+      try {
+        bytes += objects.head(keyOf(noteId))?.size ?? 0;
+        readAgain(noteId, { full: true });
+      } catch (error) {
+        failed(noteId, error);
+      }
+      setMeta(SETTLED_PASS, noteId);
+    }
+    settledLeft = waitingAfter(1).length > 0;
+    if (!settledLeft) setMeta(SETTLED_PASS, "done");
+  }
+
   function recovered(noteId) {
     failing.delete(noteId);
     setMeta(`failed:${noteId}`, null);
@@ -405,7 +430,7 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
 
     /** When `run` is next due, or null with nothing left to read. */
     wake() {
-      return filled && !goneLeft ? repairAt : Math.min(repairAt ?? Infinity, fillAt);
+      return filled && !goneLeft && !settledLeft ? repairAt : Math.min(repairAt ?? Infinity, fillAt);
     },
 
     /** One share of the notes not read yet, or whose rows failed. */
@@ -421,7 +446,7 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
         }
         if (repairAt === null && failedNotes(1).length > 0) repairAt = now() + FILL_GAP_MS;
       }
-      if (filled) return goneLeft ? readGone() : undefined;
+      if (filled) return goneLeft ? readGone() : settledLeft ? readSettled() : undefined;
       fillAt = now() + FILL_GAP_MS;
       const page = mailNotesAfter(sql, metaOf("cursor"), { maxBytes: FILL_BYTES, maxNotes: FILL_NOTES });
       for (const { key } of page.notes) {

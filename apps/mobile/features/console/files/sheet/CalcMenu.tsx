@@ -12,7 +12,7 @@
 import { Menu } from "../../../design/components/Menu";
 import type { MenuItem } from "../menuItem";
 import { calcsFor, calcValue, type CalcKind, type SheetColumn, type SheetData } from "./sheetModel";
-import type { Anchor } from "./Popover";
+import type { Anchor } from "../../../design/components/Popover";
 
 export function CalcMenu({
   current,

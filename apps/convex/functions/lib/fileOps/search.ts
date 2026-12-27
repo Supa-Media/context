@@ -7,6 +7,7 @@
 
 import { canSee, isPlumbing } from "../privacy";
 import { type Clearance } from "../clearance";
+import { type SearchHit, shownHit } from "./searchHit";
 // The gateway's search, imported rather than ported — see `searchNotes` below.
 // `apps/mcp` targets the Workers runtime, which is Convex's runtime too, so
 // these run here unmodified over the same store `provisioning.ts` already
@@ -62,24 +63,6 @@ const CONSOLE_SEARCH_BUDGET = 300;
  */
 const INDEX_SYNC_BUDGET = 600;
 
-/** One console search result: a path the caller may see, and lines from it. */
-export interface SearchHit {
-  path: string;
-  title: string;
-  snippets: string[];
-  /** Found by what the note is about, not by the words typed ("Same topic, different words"). */
-  meaningOnly?: boolean;
-  /** Has some of the words typed, not all of them (the projection's relaxed any-word pass). */
-  loose?: boolean;
-  /**
-   * How close a meaning half's match is (bge-m3 cosine, 0 to 1). Only a
-   * meaning half sets it: the palette ranks those rows across workspaces by
-   * it, and hides the ones under `MEANING_EXTRA_FLOOR_WITH_WORDS` when the
-   * words found notes with every word.
-   */
-  closeness?: number;
-}
-
 export interface SearchResults {
   hits: SearchHit[];
   /** Visible matches found, which may exceed the hits returned. */
@@ -125,6 +108,14 @@ export interface SearchResults {
    * the person searching.
    */
   answeredBy?: "fast" | "index" | "none";
+  /**
+   * Index searches only: what a miss's refresh did (`visible.js`'s
+   * `searchIndexedNotes`). Recorded with the search's time and never shown to
+   * the person searching.
+   */
+  refresh?: "none" | "listed" | "rechecked" | "found" | "failed";
+  /** The listing's counts, where a refresh listed (see `SearchRefresh`). */
+  refreshWork?: { touched: number; removed: number; pending: number; truncated: boolean; pages?: number; objects?: number };
   /**
    * How long each half of the search took, in milliseconds from the start of
    * `searchNotes`: the words (the projection or the bucket index) and the
@@ -362,7 +353,7 @@ export async function searchNotes(
     // puts it back on, since its rows count the words a loose hit has
     // ("Has 2 of 3 words", board B1 of the leadership weekly, 2026-10-17).
     const looseAt = (evidence ?? {}) as Record<string, { loose?: boolean } | undefined>;
-    const hits = (results as SearchResults).hits.map((hit) => (looseAt[hit.path]?.loose === true ? { ...hit, loose: true } : hit));
+    const hits = (results as SearchResults).hits.map(shownHit).map((hit) => (looseAt[hit.path]?.loose === true ? { ...hit, loose: true } : hit));
     return { ...(results as SearchResults), hits, timing: timed(wordsMs) };
   };
 
@@ -461,6 +452,8 @@ export async function searchNotes(
     reducedRecall: Boolean(found.reducedRecall),
     reducedRecallNotes: found.reducedRecallNotes ?? [],
     answeredBy: "index",
+    refresh: found.refresh,
+    refreshWork: found.refreshWork,
   });
 }
 
@@ -495,7 +488,7 @@ async function meaningHalf(
     ...(projection !== null ? { projection: { client: () => projection, filling: projection.filling === true } } : {}),
   });
   const evidence = (merged.evidence ?? {}) as Record<string, { meaningScore?: number | null } | undefined>;
-  const hits = (merged.hits as SearchHit[]).map((hit) => {
+  const hits = (merged.hits as SearchHit[]).map(shownHit).map((hit) => {
     const score = evidence[hit.path]?.meaningScore;
     return typeof score === "number" ? { ...hit, closeness: score } : hit;
   });

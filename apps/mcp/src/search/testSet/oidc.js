@@ -27,14 +27,17 @@ export class Refused extends Error {
   }
 }
 
+/** GitHub's keys couldn't be read, so nothing is known about the token yet: a caller may try again. */
+export class KeysUnread extends Refused {}
+
 let cached = null;
 /** GitHub's signing keys, kept ten minutes. */
 export async function githubKeys() {
   if (cached && Date.now() - cached.at < 600_000) return cached.keys;
-  const res = await fetch(JWKS_URL);
-  if (!res.ok) throw new Refused("GitHub's signing keys could not be read");
-  const body = await res.json();
-  cached = { at: Date.now(), keys: Array.isArray(body?.keys) ? body.keys : [] };
+  const res = await fetch(JWKS_URL).catch(() => null);
+  const body = res?.ok ? await res.json().catch(() => null) : null;
+  if (!Array.isArray(body?.keys) || body.keys.length === 0) throw new KeysUnread("GitHub's signing keys could not be read");
+  cached = { at: Date.now(), keys: body.keys };
   return cached.keys;
 }
 
@@ -48,6 +51,14 @@ const decode = (s) => JSON.parse(new TextDecoder().decode(b64url(s)));
 export async function verify(authorization, door, keys = githubKeys, now = Date.now()) {
   const workflow = WORKFLOWS[door];
   if (!workflow) throw new Refused("no such door");
+  return await verifyRun(authorization, { audience: AUDIENCE, workflow, keys, now });
+}
+
+/**
+ * The claims of a token GitHub signed for `audience`, asked for by `workflow` (a `job_workflow_ref` on main) in this
+ * repository; else throws `Refused`. The red-main mail's door (`redMain/door.js`) uses it with its own two.
+ */
+export async function verifyRun(authorization, { audience, workflow, keys = githubKeys, now = Date.now() }) {
   const token = /^Bearer\s+(\S+)$/i.exec(authorization ?? "")?.[1];
   if (!token) throw new Refused("no token");
   const parts = token.split(".");
@@ -69,7 +80,7 @@ export async function verify(authorization, door, keys = githubKeys, now = Date.
   const s = Math.floor(now / 1000);
   if (claims?.iss !== ISSUER) throw new Refused("not issued by GitHub Actions");
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!aud.includes(AUDIENCE)) throw new Refused("not meant for this door");
+  if (!aud.includes(audience)) throw new Refused("not meant for this door");
   if (!(claims.exp > s)) throw new Refused("expired");
   if (typeof claims.nbf === "number" && claims.nbf > s + 60) throw new Refused("not valid yet");
   if (claims.repository !== REPOSITORY) throw new Refused("not this repository");

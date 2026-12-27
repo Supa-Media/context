@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseJsonc, renderConfig } from "../packages/sandbox/src/config.mjs";
 import { test } from "node:test";
 import { gatewayNeedsTex, previewNamespacePlan, routerWithoutTex } from "./preview-do-route.mjs";
@@ -152,4 +155,116 @@ test("the plan reads the staged build and the switch, and the budget reads the p
   assert.ok(route.indexOf('objects === "v2" ?') < route.indexOf("poolConfig(readFileSync(file"));
   const budget = readFileSync(new URL("../packages/sandbox/src/namespaces.mjs", import.meta.url), "utf8");
   assert.ok(budget.includes("objects: env.PREVIEW_SHARED_OBJECTS"));
+});
+
+/** Runs the plan as the workflow does, with the pull request on stdin. Any network call fails the run. */
+function runPlan(answer) {
+  const dir = mkdtempSync(join(tmpdir(), "preview-do-route-"));
+  try {
+    const envFile = join(dir, "github_env");
+    writeFileSync(envFile, "");
+    const offline = "data:text/javascript," + encodeURIComponent('globalThis.fetch = async () => { throw new Error("network reached"); };');
+    const run = spawnSync(process.execPath, ["--import", offline, fileURLToPath(new URL("./preview-do-route.mjs", import.meta.url))], {
+      input: JSON.stringify(answer), encoding: "utf8",
+      env: { PATH: process.env.PATH, GITHUB_ENV: envFile, GITHUB_REPOSITORY: repository, HEAD_SHA: head, PR: "801" },
+    });
+    return { status: run.status, stdout: run.stdout, stderr: run.stderr, env: readFileSync(envFile, "utf8") };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a pull request that closed before the plan ends the run green and plans nothing (SUPA-433)", () => {
+  const run = runPlan({ ...pull, state: "closed" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.env, "PREVIEW_PR_CLOSED=true\n");
+  assert.match(run.stdout, /#801 closed/);
+});
+
+test("only a closed pull request ends the plan green: every other mismatch stays red", () => {
+  const other = { sha: head, repo: { full_name: "someone/else" } };
+  for (const [name, answer] of Object.entries({
+    // A green run is a base for the next deploy's plan (scripts/deploy-plan.mjs), so a superseded one must not be green.
+    "moved to a newer commit": { ...pull, head: { ...pull.head, sha: "b".repeat(40) } },
+    "another pull request": { ...pull, number: 802, state: "closed" },
+    "a foreign head": { ...pull, head: other },
+    "a foreign base": { ...pull, state: "closed", base: other },
+    "no state": { ...pull, state: undefined },
+    "an error answer": { message: "API rate limit exceeded" },
+  })) {
+    const run = runPlan(answer);
+    assert.notEqual(run.status, 0, name);
+    assert.match(run.stderr, /Preview head changed/, name);
+    assert.equal(run.env, "", name);
+  }
+  // An open pull request at this commit goes on to read Cloudflare.
+  const open = runPlan(pull);
+  assert.notEqual(open.status, 0);
+  assert.match(open.stderr, /network reached/);
+  assert.doesNotMatch(open.env, /PREVIEW_PR_CLOSED/);
+});
+
+test("every step after the plan skips once the pull request closed, except the cleanup and the report", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  const steps = workflow.split("      - name: Plan Durable Object isolation\n")[1].split(/\n {6}- (?=name: |uses: )/).slice(1);
+  const unguarded = steps.filter((step) => !/^ {8}if: \$\{\{ .*env\.PREVIEW_PR_CLOSED != 'true'.* \}\}$/m.test(step))
+    .map((step) => step.split("\n")[0].replace("name: ", ""));
+  assert.deepEqual(unguarded, [
+    "Stop Tex's deploy if this one was cancelled or failed",
+    "Leave the preview pending while GitHub's rate limit resets",
+    "Delete the preview if its pull request closed while it deployed",
+    "Write the preview report",
+  ]);
+});
+
+/** Runs the deploy's own cleanup step with a `gh` that answers `state` and a `node` that only records its arguments. */
+function runDeleteStep(state, closedFlag) {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  const step = workflow.split("      - name: Delete the preview if its pull request closed while it deployed\n")[1].split(/\n {6}(?:- |#)/)[0];
+  const script = step.split("        run: |\n")[1].replace(/^ {10}/gm, "");
+  const dir = mkdtempSync(join(tmpdir(), "preview-delete-step-"));
+  try {
+    const calls = join(dir, "calls");
+    const envFile = join(dir, "github_env");
+    writeFileSync(calls, "");
+    writeFileSync(envFile, "");
+    writeFileSync(join(dir, "gh"), state === null ? "#!/bin/sh\nexit 1\n" : `#!/bin/sh\necho ${state}\n`);
+    writeFileSync(join(dir, "node"), `#!/bin/sh\necho "$@" >> "${calls}"\n`);
+    for (const name of ["gh", "node"]) chmodSync(join(dir, name), 0o755);
+    const run = spawnSync("bash", ["-c", script], {
+      encoding: "utf8",
+      env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_ENV: envFile, GITHUB_REPOSITORY: repository, PR: "801", ...(closedFlag ? { PREVIEW_PR_CLOSED: "true" } : {}) },
+    });
+    return { status: run.status, output: run.stdout + run.stderr, calls: readFileSync(calls, "utf8"), env: readFileSync(envFile, "utf8") };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a pull request reopened after its deploy stopped ends red, so the next plan does not count it as deployed", () => {
+  const reopened = runDeleteStep("open", true);
+  assert.equal(reopened.status, 1, reopened.output);
+  assert.match(reopened.output, /reopened/);
+  assert.match(reopened.output, /push/i);
+  assert.equal(reopened.calls, "");
+  // The report reads this, so it does not say the kept preview was deleted.
+  assert.equal(reopened.env, "PREVIEW_PR_REOPENED=true\n");
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  const report = workflow.split("      - name: Write the preview report\n")[1];
+  assert.match(report, /if \[ "\$\{PREVIEW_PR_REOPENED:-\}" = "true" \]; then\n.*was then reopened.*\n\s+elif \[ "\$\{PREVIEW_PR_CLOSED:-\}" = "true" \]/);
+});
+
+test("the cleanup step keeps an open pull request's preview and deletes a closed one's", () => {
+  const open = runDeleteStep("open", false);
+  assert.equal(open.status, 0, open.output);
+  assert.equal(open.calls, "");
+  for (const flag of [true, false]) {
+    const closed = runDeleteStep("closed", flag);
+    assert.equal(closed.status, 0, closed.output);
+    assert.equal(closed.calls, "packages/sandbox/src/cleanup.mjs delete 801\n");
+  }
+  // GitHub not answering deletes nothing and stays red.
+  const unknown = runDeleteStep(null, true);
+  assert.notEqual(unknown.status, 0);
+  assert.equal(unknown.calls, "");
 });

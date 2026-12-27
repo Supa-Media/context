@@ -6,6 +6,7 @@ import { createUsageExportMethods } from "./usageExport.js";
 import { createJobMethods } from "./jobs.js";
 import { createLinkMethods } from "./links.js";
 import { createFeedbackMethods } from "./feedback.js";
+import { createFeatureFlagMethods } from "./featureFlags.js";
 import { createSiteMethods } from "./site.js";
 import { createRenderPassMethods } from "./renderPass.js";
 import { createVaultMethods } from "./vault.js";
@@ -58,6 +59,7 @@ export function createControlPlane(env, options = {}) {
     ...createJobMethods({ post, required }),
     ...createLinkMethods({ post, required }),
     ...createFeedbackMethods({ post }),
+    ...createFeatureFlagMethods({ post }),
     ...createSiteMethods({ post, required }),
     ...createRenderPassMethods({ post, required }),
     ...createVaultMethods({ post, required }),

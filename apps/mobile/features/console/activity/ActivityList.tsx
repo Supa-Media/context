@@ -1,8 +1,8 @@
 import { View, StyleSheet } from "react-native";
-import { PressRow } from "../../design/components/Button";
-import { Icon, type IconName } from "../../design/components/Icon";
+import type { IconName } from "../../design/components/Icon";
+import { GroupHeading, ListGroup, ListRow } from "../../design/components/ListRow";
 import { Text } from "../../design/components/Text";
-import { pointerType, radii, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import {
   markFor,
@@ -12,6 +12,7 @@ import {
   targetOf,
   type ActivityEntry,
   type ActivityMark,
+  type ActivityRow,
 } from "./activity";
 
 /**
@@ -88,109 +89,66 @@ export function ActivityList({
     );
   }
 
-  // The first label sits at the top with no room above it; a day straight under "Earlier" reads as its sub-head.
-  const labelGap = (index: number) => (index === 0 ? styles.firstLabel : drawn[index - 1]?.kind === "unread" ? styles.underLabel : null);
   return (
     <View style={styles.list}>
-      {drawn.map((row, index) => {
-        if (row.kind === "day") {
-          // A day already named above "Earlier" isn't named twice: its older rows sit straight under "Earlier".
-          if (drawn[index - 1]?.kind === "unread" && drawn.slice(0, index).some((before) => before.kind === "day" && before.label === row.label)) return null;
-          return (
-            <Text key={`day-${row.label}-${index}`} variant="eyebrow" style={[styles.dayLabel, labelGap(index)]}>
-              {row.label}
-            </Text>
-          );
-        }
-        if (row.kind === "unread") {
-          return (
-            <Text key={`unread-${index}`} variant="eyebrow" style={[styles.dayLabel, labelGap(index)]} testID="activity-earlier">
-              {row.label}
-            </Text>
-          );
-        }
-        const entry = row.entry;
-        const { title, meta } = rowText(entry);
-        const target = targetOf(entry);
-        const when = relativeWhen(entry.at, now);
-        return (
-          <PressRow
-            key={`entry-${entry.at}-${index}`}
-            accessibilityLabel={
-              target === null ? title : `${title}. Open ${target}`
-            }
-            // A row about a folder move opens nothing, and says so by not
-            // being a button: an affordance that does nothing is worse than
-            // none, and `role` is what a screen reader reads.
-            role={target === null ? "link" : "button"}
-            onPress={target === null ? undefined : () => onOpen(target)}
-            radius={radii.sm}
-            style={styles.row}
-            hoverStyle={styles.rowHover}
-          >
-            <View style={styles.mark}>
-              <Icon name={MARKS[markFor(entry)]} size={14} />
-            </View>
-            <View style={styles.body}>
-              <Text variant="tree" numberOfLines={2} style={styles.title}>
-                {title}
-              </Text>
-              <Text variant="meta" numberOfLines={1} style={styles.meta}>
-                {meta}
-              </Text>
-            </View>
-            <Text variant="meta" numberOfLines={1} style={styles.when}>
-              {when}
-            </Text>
-          </PressRow>
-        );
-      })}
+      {sections(drawn).map(({ labels, entries: listed }, at) => (
+        <View key={`${labels[0]?.label ?? ""}-${at}`} style={at === 0 ? null : styles.next}>
+          {labels.map((label) => (
+            <GroupHeading key={label.label} testID={label.kind === "unread" ? "activity-earlier" : undefined}>
+              {label.label}
+            </GroupHeading>
+          ))}
+          <ListGroup>
+            {listed.map((entry, index) => {
+              const { title, meta } = rowText(entry);
+              const target = targetOf(entry);
+              return (
+                <ListRow
+                  key={`entry-${entry.at}-${index}`}
+                  icon={MARKS[markFor(entry)]}
+                  title={title}
+                  sub={meta}
+                  side={relativeWhen(entry.at, now)}
+                  label={target === null ? title : `${title}. Open ${target}`}
+                  // A row about a folder move opens nothing, so it is not a button.
+                  onPress={target === null ? undefined : () => onOpen(target)}
+                />
+              );
+            })}
+          </ListGroup>
+        </View>
+      ))}
     </View>
   );
 }
 
+type Label = Exclude<ActivityRow, { kind: "entry" }>;
+
+/** The rows under each label. A day already named above "Earlier" isn't named twice: its older rows sit straight under "Earlier". */
+export function sections(drawn: readonly ActivityRow[]): { labels: Label[]; entries: ActivityEntry[] }[] {
+  const out: { labels: Label[]; entries: ActivityEntry[] }[] = [];
+  const days = new Set<string>();
+  for (const row of drawn) {
+    const last = out[out.length - 1];
+    if (row.kind === "entry") {
+      if (last === undefined) out.push({ labels: [], entries: [row.entry] });
+      else last.entries.push(row.entry);
+      continue;
+    }
+    const underEarlier = last !== undefined && last.entries.length === 0;
+    if (row.kind === "day" && underEarlier && days.has(row.label)) continue;
+    if (row.kind === "day") days.add(row.label);
+    if (underEarlier) last.labels.push(row);
+    else out.push({ labels: [row], entries: [] });
+  }
+  return out;
+}
+
 const sheet = (colors: Colors) =>
   StyleSheet.create({
-    /** The rows are flat: a hairline between them, no card and no shadow. */
-    list: { paddingVertical: space.x1 },
-    row: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: space.x3,
-      paddingVertical: 9,
-      paddingHorizontal: space.x3,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.line,
-    },
-    rowHover: { backgroundColor: colors.rowSelected },
-    mark: { width: 16, paddingTop: 2 },
-    body: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    title: { color: colors.text },
-    meta: { color: colors.muted },
-    /*
-      `flexShrink: 0` because it is four characters that must not wrap: at 240pt
-      the column gave "4 min" two lines and the row grew to fit them. Seen in a
-      browser, invisible to jsdom, which lays nothing out.
-    */
-    when: { color: colors.muted, paddingTop: 2, flexShrink: 0, textAlign: "right" },
-    /*
-      A group label is the words, sentence case, with room above and a little
-      below — no rule beside it and no colour (rules.md, the mock's `.grp`).
-      `textTransform` and `letterSpacing` are overridden because the eyebrow
-      variant is uppercase on this base.
-    */
-    dayLabel: {
-      color: colors.muted,
-      fontSize: pointerType.meta,
-      fontWeight: "600",
-      textTransform: "none",
-      letterSpacing: 0,
-      paddingHorizontal: space.x3,
-      paddingTop: 32,
-      paddingBottom: 6,
-    },
-    firstLabel: { paddingTop: space.x2 },
-    underLabel: { paddingTop: space.x1 },
+    // A row's hover reaches 12 past its words, to the sheet's own edge.
+    list: { paddingVertical: space.x2, paddingHorizontal: space.x3 },
+    next: { marginTop: space.x6 },
     empty: { padding: space.x4 },
     emptyText: { color: colors.muted },
   });

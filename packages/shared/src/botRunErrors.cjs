@@ -1,5 +1,7 @@
 "use strict";
 
+const { MAX_HELPER_LIMIT } = require("./botRunner.cjs");
+
 const failures = new Map([
   ["encrypted", "Codex reported an encrypted content verification problem."],
   ["budget", "Codex reported a plan or budget limit."],
@@ -27,6 +29,7 @@ const failures = new Map([
   ["input", "Codex rejected the request input."],
   ["server", "Codex reported a server error."],
   ["policy", "Codex reported a policy restriction."],
+  ["cut", "The last Codex turn ran out of time."],
 ]);
 
 function codexFailureWords(code) {
@@ -49,7 +52,7 @@ function helperCounts(value) {
   if (!value || typeof value !== "object") return;
   const {limit, started, running, peak, failed} = value;
   if (![limit, started, running, peak, failed].every(n => Number.isSafeInteger(n) && n >= 0) ||
-      limit < 1 || limit > 12 || running > peak || peak > limit || peak > started || failed + running > started) return;
+      limit < 1 || limit > MAX_HELPER_LIMIT || running > peak || peak > limit || peak > started || failed + running > started) return;
   // How many helpers each model started (`helperPool.mjs`): at most a few safe model ids, each count within started.
   const models = {};
   if (value.models && typeof value.models === "object") {
@@ -71,10 +74,11 @@ function helperCounts(value) {
   }).filter(Boolean) : [];
   const allFailed = started > 0 && failed === started;
   return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {}),
+    ...(Number.isSafeInteger(value.lingered) && value.lingered > 0 && value.lingered <= started ? {lingered: value.lingered} : {}),
     ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {}), ...(details.length ? {details} : {}), ...(Array.isArray(value.toolFailures) ? {toolFailures: value.toolFailures.slice(0, 32).filter(x => x && typeof x === "object").map(x => ({name: x.name, path: x.path, errorMessage: x.errorMessage}))} : {})};
 }
 
-const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
+const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "killed-done-grace", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
 const failureWords = {
   "spawn": "could not start",
   "killed-deadline": "stopped at the run's deadline",
@@ -82,6 +86,7 @@ const failureWords = {
   "killed-idle": "stopped after producing no output for the idle timeout",
   "killed-memory": "stopped at its memory limit",
   "killed-stopped": "stopped by its coordinator",
+  "killed-done-grace": "stopped after its answer, without finishing",
   "signal": "killed by a signal",
   "exit": "exited with an error code",
   "no-result": "ended without a result",
@@ -105,10 +110,11 @@ function helperFailures(value, started) {
     if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) failure.model = item.model;
     if (Number.isInteger(item.exit) && item.exit >= 0 && item.exit <= 255) failure.exit = item.exit;
     if (typeof item.signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(item.signal)) failure.signal = item.signal;
-    if (item.killed === "deadline" || item.killed === "shutdown" || item.killed === "idle" || item.killed === "memory" || item.killed === "stopped") failure.killed = item.killed;
+    if (item.killed === "deadline" || item.killed === "shutdown" || item.killed === "idle" || item.killed === "memory" || item.killed === "stopped" || item.killed === "done-grace") failure.killed = item.killed;
     if (typeof item.reported === "boolean") failure.reported = item.reported;
     if (Number.isSafeInteger(item.reportChars) && item.reportChars >= 0) failure.reportChars = Math.min(item.reportChars, 8000);
     if (typeof item.subtype === "string" && /^[a-z0-9_]{1,40}$/.test(item.subtype)) failure.subtype = item.subtype;
+    if (Number.isSafeInteger(item.waiting) && item.waiting > 0 && item.waiting <= 100) failure.waiting = item.waiting;
     if (typeof item.stderr === "string" && item.stderr.trim()) failure.stderr = item.stderr.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(-500);
     out.push(failure);
   }
@@ -202,7 +208,10 @@ function runDiagnostics(value = {}) {
     if (inboxReasons.has(value.inboxCode) || (typeof value.inboxCode === "string" && /^http-[45]\d\d$/.test(value.inboxCode))) result.inboxCode = value.inboxCode;
   }
   const code = value?.codexFailure;
-  if (typeof code === "string") result.codexFailure = failures.has(code) || /^(compact|request)-[45]\d\d$/.test(code) ? code : "other";
+  const known = (said) => (failures.has(said) || /^(compact|request)-[45]\d\d$/.test(said) ? said : "other");
+  if (typeof code === "string") result.codexFailure = known(code);
+  // What Codex last ran into in a turn that was cut off.
+  if (code === "cut" && typeof value?.codexCause === "string") result.codexCause = known(value.codexCause);
   if (value?.is_error === true) result.modelError = true;
   if (value?.modelError === true) result.modelError = true;
   if (value?.subtype === "error_max_turns" || value?.maxTurns === true) result.maxTurns = true;
@@ -218,7 +227,7 @@ function errorLines(run) {
     const label = run.harness === "antigravity" ? "Google Antigravity" : run.harness === "codex" ? "Codex" : "Claude Code";
     const reason = exit === 124 || exit === 137 ? "The process timed out or was terminated."
       : d.maxTurns ? "The run reached its turn limit."
-      : d.codexFailure ? codexFailureWords(d.codexFailure) : "The model run failed.";
+      : d.codexFailure ? codexFailureWords(d.codexFailure) + (d.codexCause && d.codexCause !== "other" ? " Before that: " + codexFailureWords(d.codexCause) : "") : "The model run failed.";
     lines.push(label + (exit ? " (exit " + exit + ")" : "") + " — " + reason);
   }
   if (d.helpersAllFailed) lines.push("Every helper failed (" + d.helpers.failed + " of " + d.helpers.started + "). Their work was not done and will be checked again.");

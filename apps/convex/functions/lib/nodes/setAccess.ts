@@ -128,6 +128,8 @@ export interface Wanted {
   granteeGroupId?: Id<"workspaceGroups">;
   granteeEmail?: string;
   role: Role;
+  /** Who gave it and when, where the caller knows (the object's mirror). Otherwise `writeRowAccess` decides. */
+  given?: { by?: Id<"users">; at: number };
 }
 
 /**
@@ -352,7 +354,8 @@ export interface RowAccessWrite {
 
 /**
  * The write behind every row access change: the row's base, the owner's list, the `access.list` audit row when the
- * list changed, and the readers' side effects. Returns the `nodeAccessState.version` `refreshSnapshot` wrote.
+ * list changed, and the readers' side effects. A grant the change leaves as it was keeps who gave it and when; a new
+ * one, or one at another role, takes this actor and the time now. Returns the `nodeAccessState.version` `refreshSnapshot` wrote.
  */
 export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<number> {
   const { workspaceId, path, row, state, base, replaces, wanted, actorUserId, actorClientId } = write;
@@ -371,8 +374,11 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
   for (const grant of held) {
     if (replaces || grant.source === "privacy.md") await ctx.db.delete(grant._id);
   }
-  const at = Date.now();
+  const now = Date.now();
+  const before = new Map<string, { by?: Id<"users">; at: number }>();
+  for (const grant of held) if (!before.has(keyOf(grant))) before.set(keyOf(grant), { by: grant.grantedBy, at: grant.at });
   for (const grant of wanted) {
+    const given = grant.given ?? before.get(keyOf({ ...grant, granteeKind: grant.kind })) ?? { by: actorUserId, at: now };
     await ctx.db.insert("nodeAccess", {
       workspaceId,
       nodeId: row._id,
@@ -381,8 +387,8 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
       granteeGroupId: grant.granteeGroupId,
       granteeEmail: grant.granteeEmail,
       role: grant.role,
-      grantedBy: actorUserId,
-      at,
+      grantedBy: given.by,
+      at: given.at,
       source: "owner",
     });
   }

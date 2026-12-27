@@ -4,12 +4,15 @@
  * Sabotage, each confirmed to fail a case here:
  *  - use `fresh` in place of `keepOrder` in `readChats` and "the saved copy" fails;
  *  - drop the turn check and "an older answer landing late" fails;
- *  - read at once for each frame in `joined` and "many messages at once" fails, and with no second read it fails too;
+ *  - read at once for each frame in `PacedReads` and "many messages at once" fails, and with no second read it fails too;
+ *  - drop the rest in `PacedReads` and "a busy workspace" fails; let `now` wait for it and "the thread on screen" fails;
+ *  - drop the `closes` checks and "a page closed while a list rests" fails;
  *  - drop `pollInstead` from `not_served` and "not served" fails.
  */
 
 import { MAY_HAVE_SENT } from "../../features/console/agentMail/data/words";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { LIVE_REST_MS } from "../../features/console/agentMail/data/pacedReads";
 import { MailStore, POLL_MS } from "../../features/console/agentMail/data/store";
 import type { ChatsPage } from "../../features/console/agentMail/data/types";
 import { fakeMail } from "../../features/console/agentMail/fake/api";
@@ -140,6 +143,7 @@ describe("live", () => {
     expect(now.fresh).toEqual({ from: now.rows![had.length]!.message, count: 1 });
   });
   test("many messages at once are one read of each list, and one more for what came meanwhile", async () => {
+    jest.useFakeTimers();
     const { store, mail } = await opened();
     store.show("team");
     store.watch(FIRST);
@@ -148,14 +152,78 @@ describe("live", () => {
     for (let i = 0; i < 13; i += 1) mail.arrive(FIRST, `Message ${i}.`);
     await settle();
     await settle();
-    const asked = mail.asked.slice(before);
-    const times = (start: string) => asked.filter((each) => each.startsWith(start)).length;
+    const times = (start: string) => mail.asked.slice(before).filter((each) => each.startsWith(start)).length;
+    expect([times("chats:inbox"), times("chats:team"), times(`thread:${FIRST}`)]).toEqual([1, 1, 2]);
+    jest.advanceTimersByTime(LIVE_REST_MS);
+    await settle();
     expect([times("chats:inbox"), times("chats:team"), times(`thread:${FIRST}`)]).toEqual([2, 2, 2]);
     expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("Message 12.");
     // And the next one on its own is read as ever.
     mail.arrive(FIRST, "One more.");
     await settle();
     expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("One more.");
+  });
+  test("a busy workspace has each list read once in a rest, however often mail changes", async () => {
+    jest.useFakeTimers();
+    const { store, mail } = await opened();
+    const before = mail.asked.length;
+    const inbox = () => mail.asked.slice(before).filter((each) => each.startsWith("chats:inbox")).length;
+    // One message every two seconds for a minute, none of them in a thread on screen.
+    for (let i = 0; i < 30; i += 1) {
+      mail.arrive(FIRST, `Message ${i}.`);
+      await settle();
+      jest.advanceTimersByTime(2_000);
+      await settle();
+    }
+    expect(inbox()).toBeGreaterThanOrEqual(6);
+    expect(inbox()).toBeLessThanOrEqual(7);
+    // The last of them is never left unread, and a quiet page asks for nothing more.
+    jest.advanceTimersByTime(LIVE_REST_MS);
+    await settle();
+    expect(store.get().chats.inbox.rows![0]!.chat).toBe(MARLOW);
+    jest.advanceTimersByTime(LIVE_REST_MS);
+    await settle();
+    const quiet = inbox();
+    jest.advanceTimersByTime(LIVE_REST_MS * 5);
+    await settle();
+    expect(inbox()).toBe(quiet);
+    // And after the quiet, the next change shows at once.
+    mail.arrive(FIRST, "After a while.");
+    await settle();
+    expect(inbox()).toBe(quiet + 1);
+  });
+  test("the thread on screen shows each new line at once, while its lists rest", async () => {
+    jest.useFakeTimers();
+    const { store, mail } = await opened();
+    store.watch(FIRST);
+    await settle();
+    for (const line of ["One.", "Two.", "Three."]) {
+      mail.arrive(FIRST, line);
+      await settle();
+      expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe(line);
+    }
+  });
+  test("a page closed while a list rests reads nothing more, and opened again reads as ever", async () => {
+    jest.useFakeTimers();
+    const mail = fakeMail();
+    const store = new MailStore(mail.api, mail.live, fakeSaved(), ME);
+    const stop = store.open();
+    await settle();
+    mail.arrive(FIRST, "One.");
+    await settle();
+    mail.arrive(FIRST, "Two.");
+    await settle();
+    stop();
+    const closed = mail.asked.length;
+    jest.advanceTimersByTime(LIVE_REST_MS * 2);
+    await settle();
+    expect(mail.asked.length).toBe(closed);
+    stops.push(store.open());
+    await settle();
+    const before = mail.asked.length;
+    mail.arrive(FIRST, "Three.");
+    await settle();
+    expect(mail.asked.slice(before).filter((each) => each.startsWith("chats:inbox")).length).toBe(1);
   });
   test("a held thread that changes off screen is read behind it, and opens at once with no new line", async () => {
     const { store, mail } = await opened();

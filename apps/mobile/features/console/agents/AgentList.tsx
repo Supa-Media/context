@@ -1,8 +1,6 @@
 import { StyleSheet, View } from "react-native";
-import { PressRow } from "../../design/components/Button";
-import { Text } from "../../design/components/Text";
-import { radii, space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { ListGroup, ListRow, ROW_FACE } from "../../design/components/ListRow";
+import { space } from "../../design/tokens";
 import { AgentIdentityFace, useAgentShownName } from "../faces/AgentIdentityFace";
 import { agoShort, describeAgent, noteName, type ActiveAgent } from "./agentActivity";
 
@@ -26,47 +24,35 @@ export function AgentList({
   now: number;
   onOpen: (path: string) => void;
 }) {
-  const styles = useThemedStyles(sheet);
   return (
     <View style={styles.list}>
-      {agents.map((agent) => (
-        <AgentRow key={agent.id} agent={agent} now={now} onOpen={onOpen} />
-      ))}
+      <ListGroup>
+        {agents.map((agent) => (
+          <AgentRow key={agent.id} agent={agent} now={now} onOpen={onOpen} />
+        ))}
+      </ListGroup>
     </View>
   );
 }
 
 function AgentRow({ agent, now, onOpen }: { agent: ActiveAgent; now: number; onOpen: (path: string) => void }) {
-  const styles = useThemedStyles(sheet);
   const name = useAgentShownName(agent.name, agent.bot);
   return (
-    <PressRow
-      accessibilityLabel={`${name}. ${describeAgent(agent)}. Open ${noteName(agent.path)}`}
+    <ListRow
+      title={name}
+      sub={describeAgent(agent)}
+      face={<AgentIdentityFace name={agent.name} bot={agent.bot} size={ROW_FACE} />}
+      side={agoShort(agent.at, now)}
+      oneLine
+      label={`${name}. ${describeAgent(agent)}. Open ${noteName(agent.path)}`}
       onPress={() => onOpen(agent.path)}
-      radius={radii.sm}
-      style={styles.row}
-      hoverStyle={styles.rowHover}
       testID={`agent-row-${agent.id}`}
-    >
-      <AgentIdentityFace name={agent.name} bot={agent.bot} size={20} />
-      <View style={styles.body}>
-        <Text variant="tree" numberOfLines={1} style={styles.name}>
-          {name}
-        </Text>
-        <Text variant="treeMeta" numberOfLines={1} style={styles.meta}>
-          {describeAgent(agent)}
-        </Text>
-      </View>
-      <Text variant="treeMeta" numberOfLines={1} style={styles.when}>
-        {agoShort(agent.at, now)}
-      </Text>
-    </PressRow>
+    />
   );
 }
 
 /** Up to three agents' faces, overlapped, for the foot line: the same faces the list draws. */
 export function AgentStack({ agents }: { agents: readonly ActiveAgent[] }) {
-  const styles = useThemedStyles(sheet);
   return (
     <View style={styles.stack} aria-hidden>
       {agents.slice(0, 3).map((agent, index) => (
@@ -78,21 +64,8 @@ export function AgentStack({ agents }: { agents: readonly ActiveAgent[] }) {
   );
 }
 
-const sheet = (colors: Colors) =>
-  StyleSheet.create({
-    list: { paddingVertical: space.x1 },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x3,
-      paddingVertical: space.x2,
-      paddingHorizontal: space.x3,
-    },
-    rowHover: { backgroundColor: colors.chipFill },
-    body: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    name: { color: colors.text2 },
-    meta: { color: colors.frameMuted },
-    when: { color: colors.frameMuted, flexShrink: 0 },
-    stack: { flexDirection: "row", alignItems: "center" },
-    stacked: { marginLeft: -3 },
-  });
+const styles = StyleSheet.create({
+  list: { paddingVertical: space.x1, paddingHorizontal: space.x3 },
+  stack: { flexDirection: "row", alignItems: "center" },
+  stacked: { marginLeft: -3 },
+});

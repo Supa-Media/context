@@ -47,6 +47,8 @@ const wait = setInterval(() => {
   const run = (command, { stdin = "", more = {} } = {}) => new Promise((resolve) => {
     const [program, ...args] = command.map(local);
     const child = execFile(program, args, { env: { ...env, ...more }, encoding: "utf8", maxBuffer: 1e7 }, (error, stdout) => resolve({ code: error ? error.code ?? 1 : 0, stdout }));
+    // A command that reads nothing may be over before this is written: its own end is the answer.
+    child.stdin.on("error", (error) => { if (error.code !== "EPIPE") throw error; });
     child.stdin.end(stdin);
   });
   const read = async (...groups) => readOf((await run(readCommand(groups))).stdout, groups);

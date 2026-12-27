@@ -1,0 +1,67 @@
+name: Publish the Rust app
+
+# Makes a GitHub Release out of files that `sign-desktop-tauri.yml` already built
+# and signed. Called only by `deploy-desktop.yml`, run by hand with `app:
+# rust-publish`, `publish: true` and the number of the signing run. Nothing is
+# built here, so what was checked is what people get.
+#
+# The way back is an ordinary Electron release (`docs/decisions/desktop/release.md`).
+
+on:
+  workflow_call:
+    inputs:
+      signed_run:
+        description: "The run of Deploy Desktop that signed the release"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check Apple's signature
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          pattern: context-rust-release-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/signed
+      - run: bash apps/desktop-tauri/packaging/check-signed.sh "$RUNNER_TEMP/signed" "$RUNNER_TEMP/mac.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checked-mac-files
+          path: ${{ runner.temp }}/mac.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish it
+    needs: check
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/download-artifact@v4
+        with: { name: checked-mac-files, path: "${{ runner.temp }}" }
+      - name: Publish the files of that run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNED_RUN: ${{ inputs.signed_run }}
+          MAC_SUMS: ${{ runner.temp }}/mac.sha256
+        run: bash apps/desktop-tauri/packaging/publish.sh "$SIGNED_RUN"

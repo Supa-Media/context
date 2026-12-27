@@ -33,6 +33,8 @@ import type { MirrorStore } from "../features/offline/mirrorStoreCore";
  *  - **a hint asks for a walk** — dropping the tree signal's effect fails
  *    "a hint that the tree changed asks for a walk, and its first value does
  *    not".
+ *  - **a person's own change asks at once** — dropping the `own` request in
+ *    `useRunOperation` fails "a person's own new, renamed or deleted note".
  *  - **a refusal takes the tree down** — keeping device rows after the root
  *    is refused fails "a refused context shows none of the device's tree".
  */
@@ -104,6 +106,7 @@ let emptyFolders: string[];
 let listCalls: string[];
 let browser: FileBrowser;
 let refreshRequests: string[];
+let ownRequests: number;
 let stopListening: (() => void) | null = null;
 
 async function settle(rounds = 20) {
@@ -212,7 +215,11 @@ beforeEach(() => {
   emptyFolders = [];
   listCalls = [];
   refreshRequests = [];
-  stopListening = events.onMirrorRefreshRequest((workspaceId) => refreshRequests.push(workspaceId));
+  ownRequests = 0;
+  stopListening = events.onMirrorRefreshRequest((workspaceId, request) => {
+    refreshRequests.push(workspaceId);
+    if (request.own === true) ownRequests += 1;
+  });
   actions[fn("listFiles")] = async (args: never) => {
     const { path } = args as unknown as { path: string };
     listCalls.push(path);
@@ -250,6 +257,59 @@ describe("the tree is drawn from metadata the device holds", () => {
     act(() => mockSignal.set(2_000));
     await settle();
     expect(refreshRequests).toEqual([W, W]);
+  });
+
+  test("a person's own new, renamed or deleted note is in the tree at once, and the device lists again for it", async () => {
+    await walk();
+    unmount = mount();
+    await settle();
+    act(() => browser.toggleFolder("1-projects"));
+    await settle();
+    const rows = () => browser.listings["1-projects"]?.entries.map((entry) => entry.path) ?? [];
+    // Each write is held open, so a row that moved did not wait for the server, let alone for a list.
+    const held = (action: string, land: () => unknown) => {
+      let finish: () => void = () => {};
+      actions[fn(action)] = () =>
+        new Promise((resolve) => {
+          finish = () => resolve(land());
+        });
+      return async () => {
+        await act(async () => finish());
+        await settle();
+      };
+    };
+
+    const created = held("writeNote", () => {
+      paths.push("1-projects/mine.md");
+      return { path: "1-projects/mine.md", etag: "e1", merged: false };
+    });
+    act(() => browser.createNote("1-projects", "mine"));
+    await settle();
+    expect(rows()).toContain("1-projects/mine.md");
+    expect(ownRequests).toBe(0);
+    await created();
+    expect(ownRequests).toBe(1);
+
+    const renamed = held("moveEntry", () => {
+      paths = paths.map((path) => (path === "1-projects/mine.md" ? "1-projects/yours.md" : path));
+      return { path: "1-projects/yours.md", etag: "e2" };
+    });
+    act(() => browser.rename("1-projects/mine.md", "yours"));
+    await settle();
+    expect(rows()).toContain("1-projects/yours.md");
+    expect(rows()).not.toContain("1-projects/mine.md");
+    await renamed();
+    expect(ownRequests).toBe(2);
+
+    const removed = held("trashEntry", () => {
+      paths = paths.filter((path) => path !== "1-projects/yours.md");
+      return { to: ".trash/yours.md" };
+    });
+    act(() => browser.destroy("1-projects/yours.md"));
+    await settle();
+    expect(rows()).not.toContain("1-projects/yours.md");
+    await removed();
+    expect(ownRequests).toBe(3);
   });
 
   test("a reload draws the tree before the bucket answers", async () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { ToastSpec } from "../../../design/components/Toast";
 import { toFileError } from "../browser";
+import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { raceTimeout } from "../../storage/timeout";
 import { findEntry, foldersToRefresh } from "../tree";
 import { NEEDS_CONNECTION, STALE_LISTING_MESSAGE, TIMED_OUT_MESSAGE } from "./copy";
@@ -131,6 +132,7 @@ export function useRunOperation(deps: RunOperationDeps) {
     }
     const result = settled.value;
     onCommitted?.();
+    if (workspaceId !== null) requestMirrorRefresh(workspaceId, { own: true });
     if (ownsChrome()) setBusy(false);
     // Follow editor identity on commit. Confirmation is bounded background
     // work, and its failure can only qualify the listing, never the mutation.

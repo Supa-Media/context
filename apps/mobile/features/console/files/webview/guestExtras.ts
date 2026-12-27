@@ -33,6 +33,7 @@ import { setEditorName } from "../editorName";
 import { setNoteUx } from "../noteUx";
 import { listHost, type ListHostRef, type ListNote, type ListSource, type PropertyValue } from "../listBlock/model";
 import type { NoteLinkRef } from "../noteLinks";
+import { threadOpener } from "./openThread";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost } from "./protocol";
 import { sidewaysTouch } from "./sidewaysTouch";
 
@@ -54,6 +55,7 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
   const pendingSets = new Map<string, (error: string | null) => void>();
   const pendingSheets = new Map<string, (file: { text: string; encrypted: boolean } | null) => void>();
   let token = 0;
+  const threads = threadOpener(post);
 
   const host = (editable: boolean, readable: boolean): ListHostRef["current"] => ({
     load: (folder, subfolders) =>
@@ -107,6 +109,7 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
       commentSheet({ placement: "inline" }),
       noteMail(),
       listHost.of(lists),
+      threads.extension,
       sidewaysTouch(() => post({ v: PROTOCOL_VERSION, type: "sideways" })),
     ],
     documentReplaced: () => {
@@ -127,6 +130,9 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           return true;
         case "note-name":
           view.dispatch({ effects: setEditorName.of(typeof message.name === "string" ? message.name : "") });
+          return true;
+        case "thread":
+          threads.want(message.thread, view);
           return true;
         case "note-ux":
           setNoteUx(message.on === true);

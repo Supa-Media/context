@@ -39,8 +39,8 @@ function rulesOf(set, audience) {
   };
 }
 
-/** A workspace object holding the team folder `areas` and the note `areas/plan.md` in it, with the control plane's first push. */
-export async function object(note = HELD) {
+/** A workspace object holding the team folder `areas` and the note `areas/plan.md` in it, with the control plane's first push. `planId`: the note's row id. */
+export async function object(note = HELD, { planId = "row-plan" } = {}) {
   const { sql, transact } = durableSqlite();
   const store = {
     sql, transact, rows: workspaceRows(sql), access: workspaceAccess(sql), mirror: mirrorOutbox(sql), objects: texObjects(sql),
@@ -49,15 +49,15 @@ export async function object(note = HELD) {
   store.rows.setHome("object");
   store.rows.put([
     { id: "row-areas", path: "areas", kind: "folder", at: 1 },
-    { id: "row-plan", noteId: NOTE, path: "areas/plan.md", kind: "file", storageKey: `notes/${NOTE}.md`, etag: "e1", at: 1 },
+    { id: planId, noteId: NOTE, path: "areas/plan.md", kind: "file", storageKey: `notes/${NOTE}.md`, etag: "e1", at: 1 },
   ]);
-  const push = async (version, { rows = [OPEN, note], pending = [], at = 1, edit = (rules) => rules, set = (access) => access, alone = false } = {}) => {
+  const push = async (version, { rows = [OPEN, note], pending = [], at = 1, edit = (rules) => rules, set = (access) => access, alone = false, live = [], removed = [] } = {}) => {
     const access = { version, rows, pending, accounts: false, sealsChats: false, moving: 0 };
     const rules = { member: edit(rulesOf(access, "member")), guest: edit(rulesOf(access, "guest")) };
     const response = await serveWorkspaceStore(store, new Request("https://ws.test/call", {
       method: "POST",
       headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.apply" })) },
-      body: JSON.stringify({ workspaceId: WS, rows: [], removed: [], at, rules, ...(alone ? {} : { access: set(access) }) }),
+      body: JSON.stringify({ workspaceId: WS, rows: live, removed, at, rules, ...(alone ? {} : { access: set(access) }) }),
     }));
     assert.equal(response.status, 200);
     return await response.json();

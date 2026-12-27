@@ -21,8 +21,7 @@ const mockSignOut = jest.fn(async () => {});
 jest.mock("@convex-dev/auth/react", () => ({ useAuthActions: () => ({ signOut: mockSignOut }) }));
 jest.mock("../features/observability/client", () => ({ resetObservabilityUser: jest.fn() }));
 jest.mock("../features/offline/forget", () => ({
-  unsentOnDevice: async () => ({ pending: 0, conflicted: 0, rejected: 0 }),
-  forgetLocalCopies: async () => {},
+  forgetSavedCopies: async () => {},
 }));
 
 let mockConfirm = "joined";

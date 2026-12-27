@@ -161,6 +161,20 @@ describe("on a desktop", () => {
     expect(starting("agent-mail-topic-").every((each) => each.getAttribute("aria-label")!.includes("New mail"))).toBe(true);
     expect(find("agent-mail-topics-head")!.textContent).not.toContain("selected");
   });
+  test("a second press where Mark as unread was does not open the topic, and the place goes with the pointer", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    const row = topic("Winch parts")!;
+    const id = row.getAttribute("data-testid")!.replace("agent-mail-topic-", "");
+    const point = (name: string) => act(async () => void row.parentElement!.dispatchEvent(new MouseEvent(name, { bubbles: true })));
+    await point("pointerover");
+    await press(`agent-mail-unread-${id}`);
+    await press(`agent-mail-held-${id}`);
+    expect(topic("Winch parts")!.getAttribute("aria-label")).toContain("New mail");
+    expect(find("agent-mail-topics-head")).not.toBeNull();
+    await point("pointerout");
+    expect(find(`agent-mail-held-${id}`)).toBeNull();
+  });
   test("a new thread takes a subject or is named by its first line, and what was written stays", async () => {
     const { mail } = await show(1400);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));

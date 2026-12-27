@@ -92,7 +92,7 @@ export interface AppFrameProps {
   lead?: ReactNode;
   /**
    * The open notes, hanging from the foot of the title bar. **Pointer layouts
-   * only** — tabs are a pointer instrument and a phone has `RecentSheet`.
+   * only** — tabs are a pointer instrument and a phone has search's recent list.
    *
    * A slot in the frame rather than a strip the editor region draws, because
    * the thing that makes a tab look like a tab is the *boundary*: the active
@@ -192,6 +192,8 @@ export interface AppFrameProps {
    * the page has its own way back, its own search and its own new button, and it clears the clock and the home bar itself.
    */
   wholePage?: boolean;
+  /** The file tree goes and comes back at once with a page drawn without it (UI guide, section 6). Off: it slides. */
+  explorerWithPage?: boolean;
   /** Counts and save state, on the bottom edge of a pointer layout. */
   status?: ReactNode;
   /**
@@ -223,6 +225,7 @@ export function AppFrame({
   onSearch,
   explorer,
   wholePage = false,
+  explorerWithPage = false,
   aside,
   status,
   bottomBar,
@@ -257,6 +260,8 @@ export function AppFrame({
   const fillsParent = useContext(FrameFillsParent);
   const asideOutside = !compact && regions.aside === "column";
 
+  const explorerInPage = explorerWithPage ? hasExplorer : undefined;
+
   const swipe = useOwnPageSwipe();
   const barIn = {
     styles,
@@ -274,6 +279,7 @@ export function AppFrame({
     hasExplorer,
     columnTools,
     explorerWidth: state.explorerWidth,
+    explorerInPage,
     toggleExplorer,
   };
   const topBar = (bare && compact) || (wholePage && !holdsLights) ? null : frameTopBar({
@@ -303,6 +309,7 @@ export function AppFrame({
     toggleFocus,
     insets,
     asideOutside,
+    explorerInPage,
   });
 
   return (

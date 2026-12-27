@@ -17,6 +17,9 @@ import { getAuthUserId, requireAuthId } from "./lib/signedIn";
 import {
   CLOUD_TRANSCRIPTION_CONSENT_VERSION,
   CLOUD_TRANSCRIPTION_DISCLOSURE,
+  DICTATION_CONSENT_VERSION,
+  DICTATION_DISCLOSURE,
+  isCurrentDictationConsent,
   isCurrentTranscriptionConsent,
 } from "@context/shared";
 import type { Id } from "../_generated/dataModel";
@@ -29,6 +32,11 @@ import { consumeRateLimit } from "./lib/rateLimit";
 /** Generous for somebody flicking a switch, small for a client stuck in a loop. */
 const WRITES_PER_HOUR = 60;
 const CONSENT_WINDOW_MS = 60 * 60 * 1000;
+
+/** Which question an answer is to: the meetings one when absent, or speaking a message (SUPA-388). */
+const aboutShape = v.optional(v.literal("dictation"));
+/** The `version` of a row that only ever answered about speaking a message: no meeting disclosure had it. */
+const NO_MEETING_ANSWER = 0;
 
 async function rowFor(ctx: QueryCtx, userId: Id<"users">) {
   return await ctx.db
@@ -55,6 +63,8 @@ const answerShape = v.object({
   withdrawnAt: v.union(v.number(), v.null()),
   /** Whose answer this is: a device keeps an unconfirmed Turn off under it. */
   account: v.string(),
+  /** The separate answer about speaking a message in the phone app. */
+  dictation: v.object({ allowed: v.boolean(), currentVersion: v.number() }),
 });
 
 /** The caller's answer, or null when signed out. */
@@ -64,7 +74,8 @@ export const myTranscriptionConsent = query({
   handler: async (ctx) => {
     const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
     if (userId === null) return null;
-    const row = await rowFor(ctx, userId);
+    const kept = await rowFor(ctx, userId);
+    const row = kept?.version === NO_MEETING_ANSWER ? null : kept;
     return {
       allowed: isCurrentTranscriptionConsent(row),
       answeredVersion: row?.version ?? null,
@@ -73,6 +84,7 @@ export const myTranscriptionConsent = query({
       grantedAt: row?.grantedAt ?? null,
       withdrawnAt: row?.withdrawnAt ?? null,
       account: userId,
+      dictation: { allowed: isCurrentDictationConsent(kept), currentVersion: DICTATION_CONSENT_VERSION },
     };
   },
 });
@@ -85,11 +97,11 @@ export const myTranscriptionConsent = query({
  * against a disclosure the person never saw.
  */
 export const allowTranscription = mutation({
-  args: { version: v.number() },
+  args: { version: v.number(), about: aboutShape },
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = (await requireAuthId(ctx)) as Id<"users">;
-    if (args.version !== CLOUD_TRANSCRIPTION_CONSENT_VERSION) {
+    if (args.version !== (args.about === "dictation" ? DICTATION_CONSENT_VERSION : CLOUD_TRANSCRIPTION_CONSENT_VERSION)) {
       throw new ConvexError({
         code: "DISCLOSURE_OUTDATED",
         message: "What cloud transcription uses has changed. Update the app and read the new disclosure first.",
@@ -98,6 +110,12 @@ export const allowTranscription = mutation({
     await consumeRateLimit(ctx, { key: `transcription.consent:${userId}`, limit: WRITES_PER_HOUR, windowMs: CONSENT_WINDOW_MS });
     const now = Date.now();
     const row = await rowFor(ctx, userId);
+    if (args.about === "dictation") {
+      const dictation = { version: DICTATION_CONSENT_VERSION, provider: DICTATION_DISCLOSURE.provider, grantedAt: now };
+      if (row !== null) await ctx.db.patch(row._id, { dictation, updatedAt: now });
+      else await ctx.db.insert("transcriptionConsents", { userId, version: NO_MEETING_ANSWER, provider: "", grantedAt: now, updatedAt: now, dictation });
+      return null;
+    }
     const fields = {
       version: CLOUD_TRANSCRIPTION_CONSENT_VERSION,
       provider: CLOUD_TRANSCRIPTION_DISCLOSURE.provider,
@@ -113,15 +131,20 @@ export const allowTranscription = mutation({
 
 /** Say no. Every boundary refuses this account's audio from the next chunk on. */
 export const withdrawTranscription = mutation({
-  args: {},
+  args: { about: aboutShape },
   returns: v.null(),
-  handler: async (ctx) => {
+  handler: async (ctx, args) => {
     const userId = (await requireAuthId(ctx)) as Id<"users">;
     await consumeRateLimit(ctx, { key: `transcription.consent:${userId}`, limit: WRITES_PER_HOUR, windowMs: CONSENT_WINDOW_MS });
     const row = await rowFor(ctx, userId);
-    // Nothing to withdraw is not an error: the answer is already no.
-    if (row === null || row.withdrawnAt !== undefined) return null;
     const now = Date.now();
+    if (args.about === "dictation") {
+      if (row?.dictation === undefined || row.dictation.withdrawnAt !== undefined) return null;
+      await ctx.db.patch(row._id, { dictation: { ...row.dictation, withdrawnAt: now }, updatedAt: now });
+      return null;
+    }
+    // Nothing to withdraw is not an error: the answer is already no.
+    if (row === null || row.version === NO_MEETING_ANSWER || row.withdrawnAt !== undefined) return null;
     await ctx.db.patch(row._id, { withdrawnAt: now, updatedAt: now });
     return null;
   },
@@ -129,9 +152,10 @@ export const withdrawTranscription = mutation({
 
 /** For `meetings/transcribe.ts`: may this account's audio be sent now? */
 export const hasConsent = internalQuery({
-  args: { userId: v.id("users") },
+  args: { userId: v.id("users"), about: aboutShape },
   returns: v.boolean(),
-  handler: async (ctx, args) => await hasCurrentTranscriptionConsent(ctx, args.userId),
+  handler: async (ctx, args) =>
+    args.about === "dictation" ? isCurrentDictationConsent(await rowFor(ctx, args.userId)) : await hasCurrentTranscriptionConsent(ctx, args.userId),
 });
 
 /**

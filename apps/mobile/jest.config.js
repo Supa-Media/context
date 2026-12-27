@@ -17,7 +17,16 @@
  *    never reaches the client. See `consoleRenderLoop.test.ts` for why a
  *    string renderer cannot catch those.
  */
+const { boxedTestWorkers, refuseWholeSuite, testWorkers } = require("../../scripts/test-workers.cjs");
+
+// Jest's workers load this file too, with their own arguments.
+if (process.argv[1]?.endsWith("jest.js")) refuseWholeSuite(process.argv.slice(2), "pnpm exec jest __tests__/<file>");
+
 module.exports = {
+  maxWorkers: testWorkers(),
+  // In a bot's box, a worker that has grown past 1 GB starts afresh between test files: 3 of them held 5.4 of its 6 GB
+  // without this and 3.6 with it, in the same time (2026-12-26).
+  ...(boxedTestWorkers() === undefined ? {} : { workerIdleMemoryLimit: "1GB" }),
   testEnvironment: "node",
   testMatch: ["**/__tests__/**/*.test.js", "**/__tests__/**/*.test.ts"],
   // See jest.setup.js: `jest-environment-jsdom` has no `TextEncoder`/

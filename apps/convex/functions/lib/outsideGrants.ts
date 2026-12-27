@@ -15,9 +15,9 @@ import type { QueryCtx } from "../../_generated/server";
 import { pageOf, type Page } from "./census";
 import { isDesktopShellClient } from "./machineGrant";
 
-const OWN_PREFIX = "context_";
+export const OWN_PREFIX = "context_";
 /** The first string after every one that starts with `context_`: "`" follows "_". */
-const AFTER_OWN = "context`";
+export const AFTER_OWN = "context`";
 /** Active outside grants one read may take, on each side of the prefix. A person holds one per client and workspace. */
 export const OUTSIDE_GRANTS_CEILING = 2_000;
 

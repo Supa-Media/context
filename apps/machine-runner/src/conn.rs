@@ -17,8 +17,8 @@ use tokio_tungstenite::tungstenite::Message;
 
 pub const SOCKET_PATH: &str = "/machines/socket";
 const CHALLENGE_WAIT: Duration = Duration::from_secs(15);
-const SILENCE_LIMIT: Duration = Duration::from_secs(90);
-const PING_EVERY: Duration = Duration::from_secs(30);
+pub const SILENCE_LIMIT: Duration = Duration::from_secs(90);
+pub const PING_EVERY: Duration = Duration::from_secs(30);
 const STATUS_EVERY: Duration = Duration::from_secs(60);
 
 /// `https://host` becomes `wss://host/machines/socket`.
@@ -106,6 +106,18 @@ async fn connect_once(
     out_rx: &mut mpsc::Receiver<RunnerMsg>,
     on_state: &impl Fn(&str),
 ) -> Result<Stop> {
+    let Some(mut socket) = dial_gateway(dial).await? else {
+        return Ok(Stop::Goodbye(GoodbyeReason::Revoked));
+    };
+    session(machine, &mut socket, &dial.machine_id, out_rx, on_state).await
+}
+
+/// The socket to the workspace object.
+pub type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Dials with the machine's grant. None when the gateway no longer knows this machine (`gone`).
+pub async fn dial_gateway(dial: &Dial) -> Result<Option<Socket>> {
     let mut req = dial.socket_url.as_str().into_client_request()?;
     req.headers_mut().insert(
         "authorization",
@@ -123,49 +135,118 @@ async fn connect_once(
     )
     .await
     .context("connect timed out")?;
-    let (ws, _) = match dialled {
-        Ok(ws) => ws,
+    match dialled {
+        Ok((ws, _)) => Ok(Some(ws)),
         Err(e) => {
             let e = anyhow::Error::from(e);
             if gone(&e) {
                 eprintln!("connection: {e:#}; this device is gone from Context");
-                return Ok(Stop::Goodbye(GoodbyeReason::Revoked));
+                return Ok(None);
             }
-            return Err(e);
+            Err(e)
         }
-    };
-    let (mut tx, mut rx) = ws.split();
+    }
+}
 
-    let challenge = loop {
-        let msg = tokio::time::timeout(CHALLENGE_WAIT, rx.next())
-            .await
-            .context("no challenge from the gateway")?;
-        match msg {
-            Some(Ok(Message::Text(t))) => match serde_json::from_str::<ServerMsg>(&t) {
+/// What came in on a link.
+pub enum Heard {
+    Text(String),
+    /// Something that only says the other end is there.
+    Beat,
+    Closed,
+}
+
+/// Where the gateway's frames come from: its socket, or the keeper that holds the socket (`keeper.rs`).
+pub trait Link {
+    /// Whether this link needs its own pings, and is dead when it goes quiet.
+    const BEATS: bool;
+    /// Safe to drop half way (it is one arm of a `select!`).
+    async fn hear(&mut self) -> Result<Heard>;
+    async fn say(&mut self, frame: String) -> Result<()>;
+    async fn ping(&mut self) -> Result<()>;
+    async fn close(&mut self);
+}
+
+impl Link for Socket {
+    const BEATS: bool = true;
+
+    async fn hear(&mut self) -> Result<Heard> {
+        Ok(match self.next().await {
+            Some(Ok(Message::Text(t))) => Heard::Text(t),
+            Some(Ok(Message::Close(_))) | None => Heard::Closed,
+            // The library answers a ping by itself, with the next read.
+            Some(Ok(_)) => Heard::Beat,
+            Some(Err(e)) => return Err(e.into()),
+        })
+    }
+
+    async fn say(&mut self, frame: String) -> Result<()> {
+        Ok(self.send(Message::Text(frame)).await?)
+    }
+
+    async fn ping(&mut self) -> Result<()> {
+        Ok(self.send(Message::Ping(Vec::new())).await?)
+    }
+
+    async fn close(&mut self) {
+        let _ = self.send(Message::Close(None)).await;
+    }
+}
+
+/// The gateway's challenge, checked, or the goodbye it said instead.
+pub async fn challenge(link: &mut impl Link, wait: Option<Duration>) -> Result<Asked> {
+    let c = loop {
+        let heard = match wait {
+            Some(wait) => tokio::time::timeout(wait, link.hear())
+                .await
+                .context("no challenge from the gateway")??,
+            None => link.hear().await?,
+        };
+        match heard {
+            Heard::Text(t) => match serde_json::from_str::<ServerMsg>(&t) {
                 Ok(ServerMsg::Challenge(c)) => break c,
-                Ok(ServerMsg::Goodbye(g)) => return Ok(Stop::Goodbye(g.reason)),
+                Ok(ServerMsg::Goodbye(g)) => return Ok(Asked::Goodbye(g.reason)),
                 _ => continue,
             },
-            Some(Ok(_)) => continue,
-            Some(Err(e)) => return Err(e.into()),
-            None => bail!("closed before the challenge"),
+            Heard::Beat => continue,
+            Heard::Closed => bail!("closed before the challenge"),
         }
     };
-    if challenge.protocol != PROTOCOL_VERSION {
+    if c.protocol != PROTOCOL_VERSION {
         bail!(
             "the gateway speaks protocol {}, this runner {PROTOCOL_VERSION}; update the runner",
-            challenge.protocol
+            c.protocol
         );
     }
-    if !valid_nonce(&challenge.nonce) {
+    if !valid_nonce(&c.nonce) {
         bail!("the gateway's challenge is not a nonce");
     }
-    send(
-        &mut tx,
-        &machine.hello(&dial.machine_id, &challenge.nonce).await?,
-    )
-    .await?;
-    send(&mut tx, &RunnerMsg::Status(machine.status().await)).await?;
+    Ok(Asked::Challenge(c))
+}
+
+pub enum Asked {
+    Challenge(crate::protocol::Challenge),
+    Goodbye(GoodbyeReason),
+}
+
+pub const CHALLENGED_WITHIN: Option<Duration> = Some(CHALLENGE_WAIT);
+
+/// One connection, from the challenge to its end.
+pub async fn session<L: Link>(
+    machine: &Machine,
+    link: &mut L,
+    machine_id: &str,
+    out_rx: &mut mpsc::Receiver<RunnerMsg>,
+    on_state: &impl Fn(&str),
+) -> Result<Stop> {
+    // The keeper passes a challenge on when it has one, however long it was offline.
+    let wait = if L::BEATS { CHALLENGED_WITHIN } else { None };
+    let nonce = match challenge(link, wait).await? {
+        Asked::Challenge(c) => c.nonce,
+        Asked::Goodbye(reason) => return Ok(Stop::Goodbye(reason)),
+    };
+    send(link, &machine.hello(machine_id, &nonce).await?).await?;
+    send(link, &RunnerMsg::Status(machine.status().await)).await?;
     on_state("online");
     eprintln!("connected");
 
@@ -174,13 +255,13 @@ async fn connect_once(
     let mut last_heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
-            incoming = rx.next() => {
+            incoming = link.hear() => {
                 last_heard = tokio::time::Instant::now();
-                match incoming {
-                    Some(Ok(Message::Text(t))) => match serde_json::from_str::<ServerMsg>(&t) {
+                match incoming? {
+                    Heard::Text(t) => match serde_json::from_str::<ServerMsg>(&t) {
                         Ok(msg) => {
                             if let Stop::Goodbye(r) = machine.handle(msg).await {
-                                let _ = tx.send(Message::Close(None)).await;
+                                link.close().await;
                                 return Ok(Stop::Goodbye(r));
                             }
                         }
@@ -188,10 +269,8 @@ async fn connect_once(
                         // nothing in the protocol is a command.
                         Err(e) => eprintln!("ignored a message the runner does not know ({e})"),
                     },
-                    Some(Ok(Message::Ping(p))) => tx.send(Message::Pong(p)).await?,
-                    Some(Ok(Message::Close(_))) | None => return Ok(Stop::No),
-                    Some(Ok(_)) => {}
-                    Some(Err(e)) => return Err(e.into()),
+                    Heard::Beat => {}
+                    Heard::Closed => return Ok(Stop::No),
                 }
             }
             msg = out_rx.recv() => {
@@ -199,24 +278,19 @@ async fn connect_once(
                 if let RunnerMsg::Usage(u) = &msg {
                     machine.on_usage(machine.tool_of(&u.run_id), u).await;
                 }
-                send(&mut tx, &msg).await?;
+                send(link, &msg).await?;
             }
-            _ = ping.tick() => {
+            _ = ping.tick(), if L::BEATS => {
                 if last_heard.elapsed() > SILENCE_LIMIT { bail!("the gateway went quiet"); }
-                tx.send(Message::Ping(Vec::new())).await?;
+                link.ping().await?;
             }
-            _ = status.tick() => send(&mut tx, &RunnerMsg::Status(machine.status().await)).await?,
+            _ = status.tick() => send(link, &RunnerMsg::Status(machine.status().await)).await?,
         }
     }
 }
 
-async fn send<S>(tx: &mut S, msg: &RunnerMsg) -> Result<()>
-where
-    S: SinkExt<Message> + Unpin,
-    S::Error: std::error::Error + Send + Sync + 'static,
-{
-    tx.send(Message::Text(serde_json::to_string(msg)?)).await?;
-    Ok(())
+async fn send(link: &mut impl Link, msg: &RunnerMsg) -> Result<()> {
+    link.say(serde_json::to_string(msg)?).await
 }
 
 #[cfg(test)]

@@ -1,0 +1,133 @@
+name: Sign Context Preview
+
+# A signed, notarized Context Preview for one person to try. Called only by
+# `deploy-desktop.yml`, run by hand. It reads Messages, and anybody signed in to
+# GitHub can download what a run of this repository carries, so the app leaves a
+# job only sealed (`packaging/seal.mjs`): from the first job to the second, and
+# from there to the holder of `seal_to`. With no key it stops.
+#
+# Two jobs, as in `sign-desktop-tauri.yml`: the one that compiles never holds
+# Apple's certificate. They start together, because the key that opens the
+# unsigned app is made in the second and never leaves that machine.
+
+on:
+  workflow_call:
+    inputs:
+      seal_to:
+        description: "The public.txt of the person it is for (packaging/seal.mjs keys)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: macos-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SEAL_TO: ${{ inputs.seal_to }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Stop if there is no key to seal to
+        run: node apps/desktop-tauri/packaging/seal.mjs check "$SEAL_TO"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: bash apps/desktop-tauri/packaging/build-mac.sh arm64 preview
+      - name: Seal it for the next job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A tar, because an artifact loses which files may be run.
+          tar -cf "$RUNNER_TEMP/unsigned.tar" -C apps/desktop-tauri/packaging/out "Context Preview.app"
+          bash apps/desktop-tauri/packaging/await-artifact.sh preview-handoff-key "$RUNNER_TEMP/key"
+          node apps/desktop-tauri/packaging/seal.mjs seal "$(cat "$RUNNER_TEMP/key/public.txt")" "$RUNNER_TEMP/unsigned.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-unsigned-sealed
+          path: ${{ runner.temp }}/unsigned.tar.sealed
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign, notarize and check
+    runs-on: macos-latest
+    timeout-minutes: 90
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SEAL_TO: ${{ inputs.seal_to }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Stop if there is no key to seal to
+        run: node apps/desktop-tauri/packaging/seal.mjs check "$SEAL_TO"
+      - name: Install the notary client and the checker
+        run: pnpm install --filter "@context/desktop..." --frozen-lockfile --ignore-scripts
+      - name: Make the key for the unsigned app
+        run: node apps/desktop-tauri/packaging/seal.mjs keys "$RUNNER_TEMP/handoff"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-handoff-key
+          path: ${{ runner.temp }}/handoff/public.txt
+          if-no-files-found: error
+          retention-days: 1
+      - name: Wait for the unsigned app, and open it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash apps/desktop-tauri/packaging/await-artifact.sh preview-unsigned-sealed "$RUNNER_TEMP/unsigned"
+          node apps/desktop-tauri/packaging/seal.mjs open "$RUNNER_TEMP/handoff/private.txt" "$RUNNER_TEMP/unsigned/unsigned.tar.sealed" "$RUNNER_TEMP/unsigned.tar"
+          rm "$RUNNER_TEMP/handoff/private.txt"
+          mkdir -p apps/desktop-tauri/packaging/out
+          tar -xf "$RUNNER_TEMP/unsigned.tar" -C apps/desktop-tauri/packaging/out
+      - name: Make the keychain to sign from
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: bash apps/desktop-tauri/packaging/signing-keychain.sh
+      - name: Sign and notarize
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: bash apps/desktop-tauri/packaging/sign-mac.sh arm64 preview
+      - name: Make the dmg and the zip
+        run: bash apps/desktop-tauri/packaging/wrap-mac.sh arm64 preview
+      - name: Delete the signing keychain
+        if: always()
+        run: bash apps/desktop-tauri/packaging/signing-keychain.sh --delete
+      - name: Start it
+        run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
+      # The zip is what is handed over, so the zip is what is installed here.
+      - name: See it look at Messages, only as installed
+        run: |
+          set -euo pipefail
+          cp apps/desktop-tauri/packaging/out/*-mac.zip "$RUNNER_TEMP/context-preview.zip"
+          shasum -a 256 "$RUNNER_TEMP/context-preview.zip" | cut -d ' ' -f 1
+          bash apps/desktop-tauri/packaging/see-preview-read.sh "$RUNNER_TEMP/context-preview.zip"
+      - name: Seal it
+        run: |
+          set -euo pipefail
+          shasum -a 256 "$RUNNER_TEMP/context-preview.zip" | cut -d ' ' -f 1
+          node apps/desktop-tauri/packaging/seal.mjs seal "$SEAL_TO" "$RUNNER_TEMP/context-preview.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-preview-arm64-sealed
+          path: ${{ runner.temp }}/context-preview.zip.sealed
+          if-no-files-found: error
+          retention-days: 3

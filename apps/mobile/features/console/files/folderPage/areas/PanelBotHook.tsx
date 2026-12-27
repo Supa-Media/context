@@ -13,7 +13,7 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
@@ -26,6 +26,7 @@ import { TextLink } from "../../../../design/components/TextLink";
 import { Text } from "../../../../design/components/Text";
 import { fonts, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { useQueryWhileSignedIn } from "../../../useQueryWhileSignedIn";
 
 /** One saved webhook as the list answers it: never the address or a secret. */
 export interface HookRow {
@@ -226,7 +227,7 @@ export function BotHookView({
 /** The webhook of one bot in one workspace, read and saved through the account server. */
 export function BotHookFields({ workspaceId, bot, label = bot, canEdit, extra, compact = false }: { workspaceId: string; bot: string; label?: string; canEdit: boolean; extra?: React.ReactNode; compact?: boolean }) {
   const id = workspaceId as Id<"workspaces">;
-  const rows = useQuery(api.functions.botHooks.botHookList, { workspaceId: id });
+  const rows = useQueryWhileSignedIn(api.functions.botHooks.botHookList, { workspaceId: id });
   const setHook = useAction(api.functions.botHooks.setBotHook);
   const testHook = useAction(api.functions.botHooks.testBotHook);
   const removeHook = useMutation(api.functions.botHooks.removeBotHook);

@@ -83,7 +83,7 @@ export function useGrowth(): GrowthView {
   );
 }
 
-export const growthPageNext: ConsolePage<GrowthView> = {
+export const growthPage: ConsolePage<GrowthView> = {
   key: "growth",
   line: "Are we growing, where people come from, and whether they stay.",
   windowed: false,

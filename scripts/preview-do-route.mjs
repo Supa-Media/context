@@ -159,9 +159,24 @@ export async function readRoute({ pull, head, repository, pr, env, read = settin
   return { existing, route: routeDeployment({ pull, head, repository, existing, host, trustedRevision, classify }) };
 }
 
+/** Whether GitHub's answer is this repository's own pull request `pr`, closed or merged. */
+export function closedPull({ pull, repository, pr }) {
+  return repository === REPO && Number.isInteger(pull?.number) && String(pull.number) === pr && pull.state === "closed" &&
+    pull.head?.repo?.full_name === repository && pull.base?.repo?.full_name === repository;
+}
+
 async function main(env) {
   const pull = JSON.parse(readFileSync(0, "utf8"));
   const { HEAD_SHA: head, GITHUB_REPOSITORY: repository, PR: pr } = env;
+  // The pull request closed before this run got here (SUPA-433): nothing is planned, the deploy steps after this skip,
+  // and the last step deletes its preview. Only this repository's own pull request, plainly closed, ends green.
+  // One that moved to a newer commit still fails below: a green run is a base for the next deploy's plan
+  // (scripts/deploy-plan.mjs), so a run that deployed nothing must not leave an open pull request's preview behind it.
+  if (closedPull({ pull, repository, pr })) {
+    appendFileSync(env.GITHUB_ENV, "PREVIEW_PR_CLOSED=true\n");
+    console.log("Pull request #" + pr + " closed before its preview deployed: nothing is deployed, and the last step deletes the preview.");
+    return;
+  }
   if (repository !== REPO || String(pull.number) !== pr ||
       previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
   // With no `Tex ref:` line the preview is Context alone: nothing is started in Supa-Media/tex or waited for.

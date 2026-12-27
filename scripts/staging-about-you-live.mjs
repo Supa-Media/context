@@ -46,6 +46,11 @@ import { convex, freshPhone, linkFor, pause, persona, setUpByText, simulatorChat
 
 const PREVIEW_NAME = /^pr[1-9][0-9]{0,6}$/;
 const PREVIEW_AGENT = /^https:\/\/context-agent-(pr[1-9][0-9]{0,6})\.[a-z0-9-]+\.workers\.dev$/;
+/**
+ * A project's preview deploy key, `preview:<team>:<project>|<secret>` (docs.convex.dev/cli/deploy-key-types). Only this kind
+ * obeys `--preview-name`: any other, `preview:<deployment>|` included, reaches the one deployment it was made for.
+ */
+const PREVIEW_DEPLOY_KEY = /^preview:[^:|\s]+:[^:|\s]+\|\S/;
 
 /**
  * Where this run texts: staging, or with `APP_ENV=preview` one pull request's preview (`PREVIEW_NAME` pr<N>, its texting
@@ -60,7 +65,8 @@ export function targetFor(env) {
   const origin = String(env.PREVIEW_AGENT_ORIGIN ?? "").replace(/\/+$/, "");
   const match = PREVIEW_AGENT.exec(origin);
   if (match === null || match[1] !== name) throw new StepError("PREVIEW_AGENT_ORIGIN must be that preview's texting Worker on workers.dev.");
-  if (!env.CONVEX_DEPLOY_KEY) throw new StepError("CONVEX_DEPLOY_KEY (the preview deploy key) is required.");
+  // Never says what it got: the log is public.
+  if (!PREVIEW_DEPLOY_KEY.test(env.CONVEX_DEPLOY_KEY ?? "")) throw new StepError("CONVEX_DEPLOY_KEY must be a preview deploy key (preview:<team>:<project>|<secret>).");
   return { origin, preview: name };
 }
 

@@ -16,6 +16,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
 try {
@@ -251,7 +252,7 @@ test("a check-in says which waiting lines are asks, and where to answer", { skip
   w.send(OPS_MAIL, "grok-bot", "What's the top move?", { to: "muse" });
   w.tick(60_000);
   w.send(OPS_MAIL, "muse", "Take these four to Nora?", { to: "grok-bot", kind: "ask" });
-  const store = { objectBots: { check: async (bot) => ({ previousAt: Date.now(), items: w.routines.inbox.check(bot) }) } };
+  const store = { treeFacts: noCard, objectBots: { check: async (bot) => ({ previousAt: Date.now(), items: w.routines.inbox.check(bot) }) } };
   const answer = await botCheckAnswer(store, "Grok Bot", null, Date.now(), async () => [{ bot: "Grok Bot", name: "grok-bot" }]);
   const text = answer.content[0].text;
   assert.match(text, /- ask \(answer or close it\) from muse/);

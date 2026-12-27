@@ -211,3 +211,39 @@ test("the model cannot reach tex_ledger: the dispatcher every model call takes d
   assert.deepEqual(door.structuredContent, { value: { id: "t1", at: 1_000 } });
   assert.equal(texStore("person:ws_a").ledger.read("texts").entries.length, 1);
 });
+
+// A slim read's leaving out is SQLite's work (`texStore/ledger.js`), so 2,000 entries' tool results are never held at once.
+// Sabotage: drop `text` from the reply's list, or `keepArgs`'s branch, and this fails.
+test("a slim read leaves out what it says, keeps a named tool's arguments and, asked, a reply's words", () => {
+  const { texStore } = deployment();
+  const ledger = texStore("person:ws_a").ledger;
+  ledger.append("texts", [
+    text("t1", 1_000, "hi"),
+    { id: "tl1", at: 1_100, kind: "tool", name: "read_note", args: { path: "a.md" }, result: "long", ok: true },
+    { id: "tl2", at: 1_200, kind: "tool", name: "browse", args: { url: "u" }, result: "long" },
+    { id: "s1", at: 1_300, kind: "step", step: "members", args: { a: 1 } },
+    { id: "s2", at: 1_400, kind: "step", step: "send" },
+    { id: "r1", at: 1_500, kind: "reply", text: "hello", timing: { a: 1 }, version: "v", clean: true },
+  ]);
+  const read = (options) => ledger.read("texts", options).entries;
+  const slim = read({ slim: true, keepArgs: ["browse"] });
+  assert.deepEqual(slim.map((entry) => [entry.id, "args" in entry, "result" in entry, "timing" in entry, "version" in entry]), [
+    ["t1", false, false, false, false],
+    ["tl1", false, false, false, false],
+    ["tl2", true, false, false, false],
+    ["s1", false, false, false, false],
+    ["s2", false, false, false, false],
+    ["r1", false, false, false, false],
+  ]);
+  assert.equal(slim[0].text, "hi");
+  assert.equal(slim[1].ok, true);
+  assert.deepEqual([slim[5].text, slim[5].clean], [undefined, true]);
+  assert.equal(read({ slim: true, replyWords: true }).at(-1).text, "hello");
+  assert.equal(read({}).at(-1).text, "hello");
+  // One kind and one step, each read from its own index, either way through the log.
+  assert.deepEqual(read({ kinds: ["tool"], before: Number.MAX_SAFE_INTEGER }).map((entry) => entry.id), ["tl2", "tl1"]);
+  assert.deepEqual(read({ kinds: ["step"], steps: ["members"], before: Number.MAX_SAFE_INTEGER, limit: 200 }).map((entry) => entry.id), ["s1"]);
+  assert.deepEqual(read({ kinds: ["step"], steps: ["members", "send"] }).map((entry) => entry.id), ["s1", "s2"]);
+  assert.deepEqual(read({ kinds: ["step"], steps: ["members"], since: 1_350 }), []);
+  assert.deepEqual(read({ kinds: ["reply", "text"] }).map((entry) => entry.id), ["t1", "r1"]);
+});

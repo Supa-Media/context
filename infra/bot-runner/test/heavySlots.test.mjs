@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -210,6 +210,31 @@ test("a killed holder frees its slot (5), and a killed waiter or helper stops co
   await until(() => b.status().helpers === 1);
   helper.kill();
   await until(() => b.status().helpers === 0);
+});
+
+test("a waiter is counted though a status check reads its file just as it takes the lock", async (t) => {
+  const b = box(t, { memory: 4 * GiB, available: 3000 });
+  // The first lock on a waiter's file (descriptor 6) meets a shared hold on it, as `--status` takes to look.
+  const probe = join(b.root, "probe"), probing = join(b.root, "probing"), flock = join(b.root, "bin", "flock");
+  writeFileSync(flock, [
+    "#!/bin/bash",
+    `if [ "\${!#}" = 6 ] && mkdir "${probe}" 2>/dev/null; then`,
+    `  ( exec 7< /proc/self/fd/6 6<&-; /usr/bin/flock -s 7; mkdir "${probing}"; exec sleep 0.5 ) > /dev/null 2>&1 &`,
+    `  while [ ! -d "${probing}" ]; do sleep 0.01; done`,
+    "fi",
+    'exec /usr/bin/flock "$@"',
+  ].join("\n") + "\n");
+  chmodSync(flock, 0o755);
+  const holder = b.run(["pnpm", "build"], { FAKE_ID: "a", FAKE_SLEEP: "30" });
+  await until(() => b.status().held === 1);
+  const waiter = b.run(["yarn", "test"], { FAKE_ID: "b" });
+  await until(() => /heavy slots 1 of 1 in use/.test(waiter.stderr()));
+  assert.ok(existsSync(probing), "the check really held the file");
+  await sleep(700);
+  assert.equal(b.status().waiters, 1);
+  holder.kill();
+  assert.equal((await waiter.done).code, 0);
+  assert.equal(b.status().waiters, 0);
 });
 
 test("a waiter exits 75 at the run's deadline and nothing runs (6)", async (t) => {

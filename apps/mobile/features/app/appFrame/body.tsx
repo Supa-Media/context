@@ -41,6 +41,15 @@ const INERT = { inert: true } as unknown as { pointerEvents?: undefined };
  * A function returning the element rather than a component, for
  * `frameTopBar`'s reason: the tree stays exactly what `AppFrame` drew inline.
  */
+/** The keyboard goes on to the page that opened, as "skip to the main content" does. */
+function focusPage(): void {
+  const page = typeof document === "undefined" ? null : document.querySelector<HTMLElement>('[data-testid="frame-note-card"]');
+  if (page === null) return;
+  page.tabIndex = -1;
+  page.style.outline = "none";
+  page.focus({ preventScroll: true });
+}
+
 export function frameBody({
   styles,
   regions,
@@ -58,9 +67,12 @@ export function frameBody({
   toggleFocus,
   insets,
   asideOutside = false,
+  explorerInPage,
 }: {
   /** The right panel runs the frame's full height beside the bar and this body (`frameAsideColumn`), so it is not drawn here. */
   asideOutside?: boolean;
+  /** `SideRoom`'s `inPage` for the file tree. */
+  explorerInPage?: boolean;
   styles: FrameStyles;
   regions: Regions;
   state: FrameState;
@@ -86,6 +98,8 @@ export function frameBody({
         closedWidth={explorerFoldable ? layout.seamClosedWidth : 0}
         style={styles.explorerColumn}
         testID="frame-explorer-column"
+        inPage={explorerInPage}
+        onLeftFocused={focusPage}
         {...STEPS_BACK}
         /*
           What is left where the tree was: a seam that is wider than the one

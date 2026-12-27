@@ -26,8 +26,9 @@ search is then the embedding and one call to the object, and the embedding is th
 - **Caught up behind, never in front.** The same trigger-written change log as the word index (`changeLog.js`, as
   `ws_meaning`) says which rows changed. `ws.meaning.build` embeds at most `BUILD_PASSAGES` (512) per call behind a
   response, and the object answers other calls while it waits on the model. A row whose text is unchanged (a move, a
-  change of member rules) has its path and tier rewritten without a model call. A row is taken off the log before
-  the model is asked, put back if the model fails, and written only if it still holds the text that was embedded.
+  change of member rules) has its path and tier rewritten without a model call. A row stays on
+  the log while the model is asked, is written only if it still holds the text that was embedded, and comes off the
+  log in the transaction that writes it (2026-12-25): a build that fails or an object that restarts forgets no note.
   A build gathers its rows first and asks the model for all their passages together, 32 to a call and
   `EMBED_PARALLEL` (4) calls at once: one note at a time, at about 130 ms a call, a 512-passage build took a minute
   and a large workspace's first build never finished (production, 2026-11-03).

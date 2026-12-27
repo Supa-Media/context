@@ -1,6 +1,6 @@
 /**
  * A chat's turn or a helper on the person's own computer, asked for by whatever drives it in the cloud
- * (docs/decisions/app-and-console/node-runs.md). Behind `bots.own-computers`: with it off, `notOn` and nothing else.
+ * (docs/decisions/app-and-console/node-runs.md).
  *
  * - `POST /agent/machine/assign` with `kind: "turn"` `{ workspaceId, machineId, turnId, attempt, tool, permission,
  *   brief, system?, resumeSession?, deadline? }` or `kind: "helper"` `{ ..., jobId, part, folder? }` → `{ ok, runId, machineId,
@@ -14,7 +14,6 @@
  */
 
 import { sha256Hex } from "../controlPlane.js";
-import { flagOn } from "../flags.js";
 import { json } from "../http/responses.js";
 import { TEXTS_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { isNode } from "../workspaceStore/nodeRuns.js";
@@ -23,7 +22,6 @@ import { bodyOf, call, callerWorkspace, grantFrame, ID, invalid, mintRunId, ownR
 import { readComputerJobSettings } from "./jobSettings.js";
 import { jobChatOf, reachedWorkspace } from "./reach.js";
 
-const OWN_COMPUTERS_FLAG = "bots.own-computers";
 const TOOLS = new Set(["claude", "codex"]);
 const MAX_PARTS = 200;
 const MAX_TURN_ID = 256;
@@ -47,10 +45,11 @@ const started = (answer) => json({ ok: true, runId: answer.runId, machineId: ans
  *
  * `run` is the key's fields (`kind`, `jobId`, `part`, and `askerId` or `bot`); `place()` answers the computer's id, or null
  * when none would take it; `mint({ runId, deadline })` answers
- * `{ accessToken, expiresAt, owner? }` or null, `owner` being the handle a bot's grant is ended by; `fields(deadline)`
- * is what else the assignment says; `shown(code)` is the code a caller hears.
+ * `{ accessToken, expiresAt, owner? }` or null, `owner` being the handle a bot's grant is ended by; `fields`
+ * is what else the assignment says; `shown(code)` is the code a caller hears. `kept(machineId)` answers `{ deadline, fields }`
+ * for a computer kept for the bots of whoever asks, where a part may last longer, or null; `mint` hears it as `long`.
  */
-export async function startNode({ env, controlPlane, origin, workspaceId, run, deadline: asked, place, mint, fields, shown = (code) => code }) {
+export async function startNode({ env, controlPlane, origin, workspaceId, run, deadline: usual, place, mint, fields, kept = async () => null, shown = (code) => code }) {
   const claimed = await call(env, workspaceId, "ws.machine.claim", run);
   if (claimed?.ok !== true) return refused(claimed?.code ?? "server_error");
   if (claimed.already === true) return started(claimed);
@@ -61,13 +60,16 @@ export async function startNode({ env, controlPlane, origin, workspaceId, run, d
   const machineId = await place();
   if (machineId === null) return refused("noComputer");
   const runId = mintRunId();
-  const minted = await mint({ runId, deadline: asked });
+  const longer = await kept(machineId);
+  const asked = longer?.deadline ?? usual;
+  const minted = await mint({ runId, deadline: asked, long: longer !== null });
   if (minted === null) return refused("grant");
   const deadline = Math.min(asked, minted.expiresAt);
   const grantHash = await sha256Hex(minted.accessToken);
   const held = { runId, kind: run.kind, ...(run.bot === undefined ? {} : { bot: run.bot.name, grantOwner: minted.owner }), grantHash };
   const answer = await call(env, workspaceId, "ws.machine.assign", {
     ...fields,
+    ...longer?.fields,
     ...run,
     runId,
     machineId,
@@ -109,7 +111,6 @@ export async function startOf(body) {
 }
 
 export async function assignNode(body, { env, session, controlPlane, origin, now, store }) {
-  if (!flagOn(session, OWN_COMPUTERS_FLAG)) return refused("notOn");
   if (typeof body.machineId !== "string" || !ID.test(body.machineId)) return invalid("machineId");
   const { key, answer } = await startOf(body);
   if (answer) return answer;
@@ -137,7 +138,6 @@ export async function assignNode(body, { env, session, controlPlane, origin, now
 }
 
 export async function statusRoute(request, env, session, controlPlane) {
-  if (!flagOn(session, OWN_COMPUTERS_FLAG)) return refused("notOn");
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
   const covered = await callerWorkspace(session, controlPlane, body.workspaceId);

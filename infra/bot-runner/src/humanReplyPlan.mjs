@@ -19,16 +19,16 @@ export const ORCHESTRATOR_SESSION = `${HUMAN_RUN_DIR}/orchestrator-session.json`
 export const STEERS = `${HUMAN_RUN_DIR}/steers`;
 export const STEERS_SEEN = `${HUMAN_RUN_DIR}/steers-seen`;
 
-export const REPLY_TIMEOUT_MS = 120_000;
+export const REPLY_TIMEOUT_MS = 60_000;
 export const POLL_INTERVAL_MS = 250;
 export const KILL_GRACE_MS = 5_000;
 /**
  * A forked reply gets this much of `REPLY_TIMEOUT_MS`; a fresh retry after a fork that did nothing gets what is left of
  * it, and none under `MIN_FRESH_MS`. Fork plus retry, each with its kill grace, stays inside `STOP_WAIT_SECONDS`.
  */
-export const FORK_TIMEOUT_MS = 80_000;
+export const FORK_TIMEOUT_MS = 40_000;
 export const MIN_FRESH_MS = 10_000;
-export const STOP_WAIT_SECONDS = 130;
+export const STOP_WAIT_SECONDS = 70;
 /** The run's wrap-up point, the same as `work.mjs` `WRAP_UP_MS` (a test holds them equal); the box has no `work.mjs`. */
 export const RUN_WRAP_UP_MS = 110 * 60_000;
 /** The live-state snapshot and a steer directive are bounded so a busy run cannot flood the reply prompt or the inbox. */
@@ -143,19 +143,13 @@ export function sessionIdOf(text, harness = "claude-code") {
   return null;
 }
 
-/**
- * The model that answers a person, in the reply slot and in a coordinator's turns: the card's own (Seyi, 2026-12-24:
- * "just use the model that is specified, dont downgrade to a dumber model"). `CARD_MODEL_REPLIES=0` on the runner
- * Worker goes back to the card's small one.
- */
+/** Small/fast model for the reserved reply slot and a coordinator's turns, from HELPER_MODELS (`modelClasses.cjs`), falling back to MODEL. */
 export function humanReplyModel(env = {}) {
-  if (env.CARD_MODEL_REPLIES === "0") {
-    try {
-      const { small } = JSON.parse(env.HELPER_MODELS ?? "{}") ?? {};
-      if (typeof small === "string" && SAFE_MODEL.test(small)) return small;
-    } catch {
-      // The run's own model when HELPER_MODELS is malformed.
-    }
+  try {
+    const { small } = JSON.parse(env.HELPER_MODELS ?? "{}") ?? {};
+    if (typeof small === "string" && SAFE_MODEL.test(small)) return small;
+  } catch {
+    // Fall back to the run's own model when HELPER_MODELS is absent or malformed.
   }
   return typeof env.MODEL === "string" && SAFE_MODEL.test(env.MODEL) ? env.MODEL : "";
 }

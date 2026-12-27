@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { handleMailSocket } from "../src/live/mailSocketRoute.js";
-import { MAIL_READER_HEADER, MAIL_SOCKET_PATH as OBJECT_PATH, mailSockets } from "../src/workspaceStore/mailRows/live.js";
+import { ASKS_GATHER_MS, ASKS_REST_MS, MAIL_READER_HEADER, MAIL_SOCKET_PATH as OBJECT_PATH, mailSockets } from "../src/workspaceStore/mailRows/live.js";
 import { serveMailSeen } from "../src/workspaceStore/mailRows/seen.js";
 import { decodeMailClientFrame, decodeMailServerFrame, MAIL_CLOSE_NOT_SERVED, MAIL_CLOSE_REAUTH, MAIL_PROTOCOL, MAIL_SOCKET_PATH, mailChangeFrame } from "../../../packages/shared/src/mailFrames.cjs";
 import { seedSeats } from "./orgSeats.mjs";
@@ -53,12 +53,12 @@ function world(options) {
   const mail = mailWorld(options);
   const accepted = [];
   const state = { acceptWebSocket: (ws) => accepted.push(ws), getWebSockets: () => accepted.filter((ws) => ws.readyState === 1) };
-  const held = { counts: { ada: { you: 1, directs: 2, team: 3 } }, now: NOW };
+  const held = { counts: { ada: { you: 1, directs: 2, team: 3 } }, now: NOW, waits: [] };
   const make = () =>
     mailSockets(state, mail.sql, mail.store, {
       now: () => held.now,
       pair: () => [fakeSocket(), fakeSocket()],
-      schedule: () => {},
+      schedule: (run, ms) => held.waits.push([run, ms]),
       upgraded: (client) => ({ status: 101, webSocket: client }),
       counts: (_store, _judge, { userId }) => held.counts[userId] ?? null,
     });
@@ -186,6 +186,27 @@ test("a burst on one thread is one frame, and each thread and kind has its own",
   w.live().changed({ ...change, at: 3, threads: [TEAM_THREAD, `${TEAM_NOTE}:t_0b0b`], what: "state" });
   w.live().flush();
   assert.deepEqual(mailOf(ada).map((frame) => [frame.thread, frame.what, frame.at]), [[TEAM_THREAD, "message", 2], [TEAM_THREAD, "state", 3], [`${TEAM_NOTE}:t_0b0b`, "state", 3]]);
+});
+
+test("asks are counted soon after a quiet spell, then once in a rest however much changes", () => {
+  const w = world();
+  const ada = w.open("ada");
+  const due = () => w.held.waits.filter(([run]) => run === w.live().flushAsks);
+  w.tell();
+  w.tell();
+  assert.deepEqual(due().map(([, ms]) => ms), [ASKS_GATHER_MS], "one count waits, and not for long");
+  w.held.counts.ada = { you: 5, directs: 2, team: 3 };
+  w.held.now += ASKS_GATHER_MS;
+  w.live().flushAsks();
+  assert.equal(asksOf(ada).at(-1).you, 5);
+  w.held.now += 2_000;
+  w.tell();
+  assert.deepEqual(due().map(([, ms]) => ms), [ASKS_GATHER_MS, ASKS_REST_MS - 2_000], "the next waits out the rest");
+  w.held.now += ASKS_REST_MS * 3;
+  w.live().flushAsks();
+  w.held.now += ASKS_REST_MS * 3;
+  w.tell();
+  assert.equal(due().at(-1)[1], ASKS_GATHER_MS, "after a quiet spell it is soon again");
 });
 
 test("the number of asks is sent on watch, and again only when it moved for that person", () => {

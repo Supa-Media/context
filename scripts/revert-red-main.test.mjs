@@ -222,6 +222,22 @@ test("GitHub's hourly limit is waited out, and the revert is still opened (2026-
   assert.deepEqual(slept, [1_801_000]);
 });
 
+test("main green again by the time the revert is ready, after a wait say: nothing is pushed or opened", async () => {
+  const runs = [run(sha("b"), "failure"), run(sha("a"), "success")];
+  const hub = fakeGitHub({ runs, pulls: { 98: { title: "Change b", body: "Project: SUPA-1" } } });
+  const { calls, git } = fakeGit();
+  // Main turns green after the merge to revert was picked: its pull request is read just before the revert is made.
+  const request = async (url, init) => {
+    if (url.endsWith("/pulls/98")) runs.unshift(run(sha("c"), "success"));
+    return hub.request(url, init);
+  };
+  const result = await main(env, { request, git, log: () => {} });
+  assert.equal(result.url, undefined);
+  assert.match(result.text, /main changed while this ran: main's latest full run passed/);
+  assert.ok(!calls.some((call) => call.startsWith("push")));
+  assert.ok(!hub.asked.some((asked) => asked.startsWith("POST")));
+});
+
 test("a limit that never lifts ends the run by its deadline, in GitHub's words", async () => {
   const { slept, options } = refusing(redMain(), { times: Infinity, message: LIMIT });
   await assert.rejects(main(env, options), /full-checks\.yml\/runs failed \(HTTP 403\): API rate limit exceeded/);

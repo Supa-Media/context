@@ -327,6 +327,25 @@ export async function runPreloadContractChecks(check) {
     );
   }
   {
+    // The page files the note itself after ten minutes unless it hears this, and that note leaves the waiting words out.
+    const answers = (more) =>
+      installed({
+        replies: {
+          [BRIDGE_CHANNELS.stopCapture]: { ok: true, value: { sessionId: "m_1", segments: 0, frames: 7, ...more } },
+          [BRIDGE_CHANNELS.meetingsWrite]: { ok: true, value: { sessionId: "m_1", queued: true, notePath: null, rejected: null, ...more } },
+        },
+      }).bridge;
+    const write = { sessionId: "m_1", kind: "finalize", context: null, body: {} };
+    const keeps = answers({ audioWaiting: 3 });
+    check("a stopped meeting says how much audio still waits for its words", (await keeps.stopCapture()).audioWaiting === 3);
+    check("...and so does the answer to filing it", (await keeps.meetings.write(write)).audioWaiting === 3);
+    const older = answers({});
+    check(
+      "a shell that keeps no audio says nothing about it",
+      !("audioWaiting" in (await older.stopCapture())) && !("audioWaiting" in (await older.meetings.write(write))),
+    );
+  }
+  {
     const shell = installed();
     check(
       "the version-2 member is on the surface the shell exposes",
@@ -530,6 +549,19 @@ export async function runPreloadContractChecks(check) {
     check(
       "the switches and the bytes copied arrive, a switch that is not a boolean reads as off, and nothing else does",
       files?.pictures === true && files.videos === false && files.bytes === 1500 && Object.keys(files).sort().join() === "bytes,pictures,videos",
+    );
+
+    shell.emit(BRIDGE_CHANNELS.imessageChange, { enabled: true, live: { phase: "online", account: "+1 ••• 4410", machine: "x".repeat(500), text: "a text" } });
+    shell.emit(BRIDGE_CHANNELS.imessageChange, { enabled: true, live: { phase: "exfiltrating" } });
+    check(
+      "a Mac read live is told apart from one that backs up, and only its three fields arrive",
+      JSON.stringify(backups[4]?.live) === JSON.stringify({ phase: "online", account: "+1 ••• 4410", machine: null }) && !("backup" in backups[4]) && !("live" in backups[0]),
+    );
+    check("an unknown live phase reads as off", backups[5]?.live?.phase === "off");
+    shell.emit(BRIDGE_CHANNELS.imessageChange, { enabled: false, sending: { enabled: "yes", automation: "granted", to: "+15555550142" } });
+    check(
+      "whether this Mac may text arrives as its two fields only, and is absent where nothing said it",
+      JSON.stringify(backups.at(-1)?.sending) === JSON.stringify({ enabled: false, automation: "granted" }) && !("sending" in (backups[0] ?? {})),
     );
 
     // Nobody answers in this fake; only what was sent matters here.

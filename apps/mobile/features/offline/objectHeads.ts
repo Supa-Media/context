@@ -1,3 +1,4 @@
+import { headAccess } from "@context/shared/src/treeFrames.cjs";
 import type { ObjectTree, ObjectTreeOptions } from "../console/files/fileBrowser/objectTree";
 
 /**
@@ -20,6 +21,21 @@ export type OpenTree = (options: Pick<ObjectTreeOptions, "head" | "onHead" | "on
 
 /** The prefix a head from an object carries, so it never equals a control-plane token. */
 export const OBJECT_HEAD = "object:";
+
+/**
+ * The part of a head that moves only when what this person may see is decided differently, or null where the head
+ * cannot say: a gateway older than this app, a workspace its object does not serve, or no head at all.
+ */
+export const accessOf = (head: string | undefined): string | null =>
+  head?.startsWith(OBJECT_HEAD) ? headAccess(head.slice(OBJECT_HEAD.length)) : null;
+
+/** What the prompt passes follow (`useMirrorSync.ts`): each context's access, or its whole head where that cannot say. */
+export const promptFeed = (feed: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
+  new Map([...feed].map(([workspaceId, head]) => [workspaceId, accessOf(head) ?? head]));
+
+/** What the passes behind the long floor follow: only the contexts whose access the prompt passes watch. */
+export const patientFeed = (feed: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
+  new Map([...feed].filter(([, head]) => accessOf(head) !== null));
 
 /**
  * @param open opens one workspace's tree socket (the grant and the gateway are the caller's)

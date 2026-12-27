@@ -27,6 +27,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { filedKey, filedStore } from "../features/offline/filed";
+import { keyFor } from "../features/offline/keys";
 import type { KeyValueStore } from "../features/offline/memory";
 
 let mockOpened: KeyValueStore;
@@ -140,6 +142,21 @@ const CLEARED_ELSEWHERE: Record<string, () => Promise<boolean>> = {
     lists at once. Never a message's words.
   */
   mail: sessionCleared("context.lc.mail.v1:w1:private:@ada"),
+  own: async () => {
+    const own = filedKey("test-account", keyFor("outbox", "w1"));
+    const theirs = filedKey("somebody-else", keyFor("outbox", "w1"));
+    mockOpened = filedStore(store({ [own]: "seeded", [theirs]: "seeded" }), "test-account");
+    const cleared = (await forgetLocalCopies()).verdict === "cleared";
+    const kept = [await mockOpened.filed!.device.get(own), await mockOpened.filed!.device.get(theirs)];
+    mockOpened = filedStore(store({ [own]: "seeded" }, { removes: false }), "test-account");
+    const counted = (await forgetLocalCopies()).verdict === "left-behind";
+    return cleared && counted && kept[0] === null && kept[1] === "seeded";
+  },
+  "last-account": async () => {
+    mockOpened = store({ "context.lc.last-account": "test-account" });
+    await forgetLocalCopies();
+    return (await mockOpened.get("context.lc.last-account")) === null;
+  },
 };
 
 /** Every `context.lc.<namespace>` this app's source writes, wherever it writes it. */

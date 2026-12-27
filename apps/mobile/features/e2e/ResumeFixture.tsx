@@ -12,7 +12,7 @@ import { fakeGateway } from "../meetings/fakeGateway";
 import { notesOnlyRecorder } from "../meetings/capture";
 import { memoryStore } from "../offline/memory";
 import { saveMeeting } from "../meetings/local";
-import { currentEpoch } from "../offline/epoch";
+import { currentTypingEpoch } from "../offline/epoch";
 import { emptyAck, metadataFingerprint, type MeetingRecord } from "../meetings/record";
 import { renderMeetingNote } from "../meetings/note";
 import { PROTOCOL_VERSION } from "../meetings/protocol";
@@ -158,7 +158,7 @@ function useSeededMeeting(live: boolean): { ready: boolean; liveId: string | nul
       // real signed-in browser would not show.
       const store = { ...memoryStore(), durable: true };
       const record = filedMeeting(Date.now());
-      await saveMeeting(store, record, currentEpoch());
+      await saveMeeting(store, record, currentTypingEpoch());
       await meetings.configure({
         workspaceId: WORKSPACE_ID,
         store,

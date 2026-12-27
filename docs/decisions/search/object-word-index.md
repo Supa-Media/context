@@ -42,6 +42,12 @@ object keeps the same index beside it and a search is one call to the object.
   Where the object is not the notes' home, the switch is off (`SEARCH_FROM_OBJECT=off`), the object fails, or it has
   more to catch up than one search may spend, the search database answers exactly as before.
 
+**A saved code result is tagged in the index** (SUPA-373). Its words are a stranger's, and a search that shows any of
+them has to say so, but an index row holds no front matter. `projectNote` files every chunk of one under the tag
+`code-result!`, and each query answers whether its row has it, here and in the search database alike, so the mark holds
+after the note is both moved and renamed. A tag needs no new column and no rebuild: nobody had saved a result before
+this. Test: `apps/mcp/test/codeResultUntrusted.test.mjs`.
+
 ## The one narrowing of "a search never builds an index"
 
 [shard-routing](./shard-routing.md#a-search-reads-a-ready-index-and-never-builds-one) separates what a search reads
@@ -103,6 +109,9 @@ the rows, the hits or their order.
   that chat's own object and are not in this index, so a word search the object answers does not find them; this is
   a known gap to close by asking those objects beside it.
 - Meaning search (embedding the query and asking the vector index) is not changed here.
+
+Each note's rows, and its place on the log, change in one transaction (2026-12-25), so a build that fails leaves the
+note as it was and still waiting. `apps/mcp/test/wordIndexKeepsChunks.test.mjs` stops a build at every write in turn.
 
 Reversing this means deleting `searchIndex.js` and `objectSearch.js`, or setting `SEARCH_FROM_OBJECT=off`;
 `apps/mcp/test/workspaceSearchIndex.test.mjs` fails if the tiers, the text triggers, the text budget, the refusals or

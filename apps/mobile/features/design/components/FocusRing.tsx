@@ -14,21 +14,24 @@ import { useThemedStyles, type Colors } from "../theme";
  * exists to prevent, so the ring asks `focusFromKeyboard` once, when the focus
  * begins, and draws only for the keyboard. Every pressable that draws this ring
  * gets that without passing anything.
+ *
+ * `inside` draws it just within the control's edge, for a control whose list
+ * cuts off whatever is drawn past it.
  */
-export function FocusRing({ visible, radius }: { visible: boolean; radius: number }) {
+export function FocusRing({ visible, radius, inside = false }: { visible: boolean; radius: number; inside?: boolean }) {
   if (!visible) return null;
-  return <Ring radius={radius} />;
+  return <Ring radius={radius} inside={inside} />;
 }
 
 /** Mounted when focus begins, so the modality it reads is the one that caused it. */
-function Ring({ radius }: { radius: number }) {
+function Ring({ radius, inside }: { radius: number; inside: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const [fromKeyboard] = useState(focusFromKeyboard);
   if (!fromKeyboard) return null;
   return (
     <View
       aria-hidden
-      style={[styles.ring, { borderRadius: radius + 3 }]}
+      style={[styles.ring, inside ? [styles.inside, { borderRadius: radius }] : { borderRadius: radius + 3 }]}
     />
   );
 }
@@ -45,4 +48,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderColor: colors.accent,
     pointerEvents: "none",
   },
+  // 2 and not 1: a list hides its first row's top pixel, where the line above it is.
+  inside: { top: 2, left: 2, right: 2, bottom: 2 },
 });

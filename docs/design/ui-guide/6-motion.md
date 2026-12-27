@@ -49,6 +49,7 @@ What,Arrives,Leaves,Component
 - **In a browser the browser moves the page** (`element.animate`), on a phone and a computer alike. Its clock starts when the page is painted, so a note that is slow to draw still gets its whole slide, and nothing is left on the page afterwards, so a picture opened to fill the window still fills the window.
 - **Settings' own pages arrive as pages do,** under a bar that stays: a section from the right, the list back from the left.
 - **A tab changes its list at once.** Only the highlighter moves.
+- **A page drawn without the file list takes the list away at once.** Opening or leaving one (Agent Mail) changes the page, the list and the tabs in the same frame, and the list doesn't slide. Hiding or showing the list by hand, or a side panel making room, still takes the middle speed. (Urkel, Dec 25, 2026, for SUPA-430)
 
 ## Popups
 

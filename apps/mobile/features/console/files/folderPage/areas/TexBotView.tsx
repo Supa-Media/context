@@ -9,6 +9,7 @@ import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../../design/components/EmptyState";
 import { Loading } from "../../../../design/components/Loading";
 import type { StatusTone } from "../../../../design/components/StatusWords";
+import { systemOf } from "@context/shared/src/texContract/engineChoice.cjs";
 import { space } from "../../../../design/tokens";
 import { Section } from "../../../agentMail/parts/Section";
 import type { BotView } from "../../../agentMail/ports";
@@ -16,9 +17,8 @@ import type { PropertyChanges } from "../useFolderPage";
 import { BotAnswersRows } from "./BotAnswersRows";
 import { BotRunRows, type BotRunRowsProps } from "./BotRunRows";
 import { BotWorkList } from "./BotWorkList";
-import { answeringNow, answersOf, waitsNow, type OwnComputer } from "./botAnswers";
+import { answeringNow, answersOf, onComputer, waitsNow, type OwnComputer } from "./botAnswers";
 import type { Bot } from "./bots";
-import { useBotOnTex } from "./botsOnTex";
 import type { BotRunIO } from "./useBotRunIO";
 import { useBotWork } from "./useBotWork";
 
@@ -30,9 +30,9 @@ export interface TexBot {
   computers: readonly OwnComputer[] | null | undefined;
 }
 
-/** What the panel needs of a bot on Tex's system, or null for every other bot and every reader without the flag. */
+/** What the panel needs of a bot on Tex's system, or null for every other bot: one still on the bot runner keeps its own page. */
 export function useTexBot(bot: Bot | null, props: Record<string, unknown>, io: BotRunIO | undefined): TexBot | null {
-  const on = useBotOnTex(props) && bot !== null;
+  const on = systemOf(props.system) === "tex" && bot !== null;
   const computers = useOwnComputers(io, on && bot.mine);
   return on ? { bot, props, io, computers } : null;
 }
@@ -46,7 +46,8 @@ export function texBotStatus(tex: TexBot, paused: boolean): { tone: StatusTone; 
 /**
  * The place's own view with what only a bot on the runner has taken out (its run, spend and wake, its webhook's health),
  * and this bot's work and settings put in. `rows` are the runner's, for its environment: the plan's sign-in for Context
- * cloud is kept there, so that row shows wherever the cloud may answer for it.
+ * cloud is kept there, so that row shows wherever the cloud may answer for it. On a computer kept for its person's bots it
+ * starts only with their yes to its logins there, so that row is here too (docs/decisions/app-and-console/computer-logins.md).
  */
 export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }: { editable: boolean; write: (changes: PropertyChanges) => Promise<string | null>; rows: Omit<BotRunRowsProps, "only"> | null }): BotView {
   const { trouble: _trouble, onWake: _wake, run: _run, hint: _hint, ...rest } = view;
@@ -62,7 +63,9 @@ export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }
       <Section head="How it runs">
         <View style={styles.pad}>
           <BotAnswersRows key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} />
-          {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} only={["environment"]} /> : null}
+          {/* The gateway keeps a run order only for a card on Cloudflare, so any other has no backups to warn about. */}
+          {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} {...(rows.run.runsOn === "cloudflare" ? {} : { runOrder: false })} only={["environment"]} /> : null}
+          {rows !== null && onComputer(answers) ? <BotRunRows {...rows} only={cloudMayAnswer ? ["logins"] : ["environment", "logins"]} /> : null}
         </View>
       </Section>
     ),

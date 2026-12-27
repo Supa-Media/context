@@ -1,5 +1,5 @@
 /**
- * A moved head syncs its own context, at most once a minute, and the last
+ * A moved head syncs its own context, at most once every five minutes, and the last
  * move is never dropped.
  *
  * Before this, every move started a pass over every context at once. On
@@ -9,14 +9,16 @@
  * a move inside the floor fails "the last move runs when the floor ends".
  */
 import { describe, expect, test } from "@jest/globals";
-import { FEED_PASS_FLOOR_MS, feedPasses } from "../features/offline/feedPasses";
+import { FEED_PASS_FLOOR_MS, UNANSWERED_RETRY_MS, feedPasses } from "../features/offline/feedPasses";
+import { TREE_SIGNAL_FLOOR_MS } from "../features/offline/useMirrorSync";
 
-function harness() {
+function harness(floorMs = FEED_PASS_FLOOR_MS) {
   let now = 1_000_000;
   const runs: string[][] = [];
   let timer: { fn: () => void; at: number } | null = null;
   const passes = feedPasses({
     now: () => now,
+    floorMs,
     run: (workspaceIds) => runs.push([...workspaceIds].sort()),
     schedule: (fn, ms) => (timer = { fn, at: now + ms }),
     cancel: () => (timer = null),
@@ -51,6 +53,24 @@ describe("passes started by the feed", () => {
     expect(h.runs).toEqual([["a", "b"], ["b"]]);
   });
 
+  // Sabotage: drop `due.add` in `unanswered` → never asked again; drop its `startedAt.set` → asked again at once.
+  test("an ask the object did not answer is made again a minute later, with no new move, whatever the floor", () => {
+    const h = harness(5 * UNANSWERED_RETRY_MS);
+    h.passes.heads(feed({ a: "1" }));
+    h.advance(6 * UNANSWERED_RETRY_MS);
+    h.passes.unanswered("a");
+    expect(h.runs).toEqual([["a"]]);
+    h.advance(UNANSWERED_RETRY_MS - 1);
+    expect(h.runs).toEqual([["a"]]);
+    h.advance(1);
+    expect(h.runs).toEqual([["a"], ["a"]]);
+    expect(h.waiting()).toBe(false);
+    h.passes.unanswered("a");
+    h.passes.stop();
+    h.advance(10 * UNANSWERED_RETRY_MS);
+    expect(h.runs).toHaveLength(2);
+  });
+
   test("a second move waits for the floor, and the last move runs when the floor ends", () => {
     const h = harness();
     h.passes.heads(feed({ a: "1" }));
@@ -63,6 +83,26 @@ describe("passes started by the feed", () => {
     expect(h.runs).toEqual([["a"]]);
     h.advance(1);
     expect(h.runs).toEqual([["a"], ["a"]]);
+    expect(h.waiting()).toBe(false);
+  });
+
+  test("an app waits as long as a browser tab does: five minutes", () => {
+    expect(FEED_PASS_FLOOR_MS).toBe(5 * 60_000);
+    expect(FEED_PASS_FLOOR_MS).toBe(TREE_SIGNAL_FLOOR_MS);
+  });
+
+  test("the tree signal waits for the same floor, and shares the head's pass", () => {
+    const h = harness();
+    h.passes.passed(["a"]);
+    h.advance(5_000);
+    h.passes.moved("a");
+    h.passes.heads(feed({ a: "1" }));
+    h.passes.moved("a");
+    expect(h.runs).toEqual([]);
+    h.advance(FEED_PASS_FLOOR_MS - 5_000 - 1);
+    expect(h.runs).toEqual([]);
+    h.advance(1);
+    expect(h.runs).toEqual([["a"]]);
     expect(h.waiting()).toBe(false);
   });
 

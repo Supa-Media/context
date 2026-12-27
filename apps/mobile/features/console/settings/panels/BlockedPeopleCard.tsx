@@ -1,7 +1,8 @@
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { personLabel } from "../../../report/model";
 import { RowButton, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 /**
  * The people this person blocked, each with Unblock.
@@ -18,7 +19,7 @@ import { RowButton, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
  */
 export function BlockedPeopleCard() {
   const { isAuthenticated } = useConvexAuth();
-  const people = useQuery(api.functions.blocks.listBlockedPeople, isAuthenticated ? {} : "skip");
+  const people = useQueryWhileSignedIn(api.functions.blocks.listBlockedPeople, isAuthenticated ? {} : "skip");
   const unblock = useMutation(api.functions.blocks.unblockPerson);
 
   if (people === undefined || people.length === 0) return null;

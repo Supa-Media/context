@@ -1,6 +1,6 @@
 import { PhoneSettingsFrame } from "../phoneShell/PhoneSettingsFrame";
 import { usePhoneShell } from "../phoneShell/PhoneShellContext";
-import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useState } from "react";
 import { useConvex } from "convex/react";
 import { Overlay } from "../../design/components/Overlay";
@@ -148,6 +148,7 @@ export function SettingsOverlay({
       organization: organizationVisible(current, data.demo),
       invitations: (data.invitations?.length ?? 0) > 0,
       premium: (sellingKnowable && selling) || returned !== null,
+      notifications: Platform.OS === "ios" && !data.demo,
     },
   );
 

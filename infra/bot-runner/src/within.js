@@ -6,6 +6,13 @@
 export const STEP_MS = 60_000;
 export const SNAPSHOT_MS = 240_000;
 
+/** Why a step in the box failed, as a word safe to log: the error's own text can quote what was run. */
+export function whyFailed(error) {
+  const message = String(error?.message ?? "");
+  if (message.endsWith(" timed out")) return "timeout";
+  return message.startsWith("The box ") ? "refused" : "unreachable";
+}
+
 /** `promise`, or a rejection after `ms`; the caller's own catch then handles it as any other failed step. */
 export function within(promise, ms = STEP_MS, what = "step") {
   let timer;

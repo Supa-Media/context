@@ -70,6 +70,12 @@ describe("the list answer, in the page's shapes", () => {
     expect(page([mac({ when: "sometimes", bots: "everyone", canAway: "yes" })])?.machines[0]).toMatchObject({ when: "always", bots: "none", canAway: false });
   });
 
+  test("only for its owner's bots: read only when the gateway says so", () => {
+    expect(page([mac()])?.machines[0]?.dedicated).toBeUndefined();
+    expect(page([mac({ dedicated: "yes" })])?.machines[0]?.dedicated).toBeUndefined();
+    expect(page([mac({ dedicated: true })])?.machines[0]?.dedicated).toBe(true);
+  });
+
   test("whose it is: the gateway's word, else its owner against the reader, else theirs", () => {
     const read = (m: unknown, selfId?: string) => machinesPageOf({ ok: true, machines: [m] }, { now: NOW, ...(selfId ? { selfId } : {}) })?.machines[0];
     expect(read(mac())?.mine).toBeUndefined();
@@ -91,6 +97,12 @@ describe("the list answer, in the page's shapes", () => {
       mac({ id: "d", pausedUntil: NOW + 60_000 }),
     ])?.machines.map((m) => [m.state, m.paused ?? null]);
     expect(states).toEqual([["offline", null], ["notReady", null], ["paused", "limit"], ["paused", "plan"]]);
+  });
+
+  test("a server the day's limit doesn't count on is never paused by it, and one near its plan still is", () => {
+    const used = { todayMs: 41 * 3_600_000, dayCounts: false };
+    const states = page([mac({ id: "a", used }), mac({ id: "b", used, pausedUntil: NOW + 60_000 }), mac({ id: "c", used: { ...used, dayCounts: true } })])?.machines;
+    expect(states?.map((m) => [m.state, m.paused ?? null])).toEqual([["online", null], ["paused", "plan"], ["paused", "limit"]]);
   });
 
   test("today's raise counts, another day's does not, and a rule's people read as handles", () => {
@@ -137,6 +149,8 @@ describe("page actions, as route calls", () => {
     expect(machineCallOf({ type: "machine.set", id: "m1", values: { when: "away" } }, listed)).toEqual({ route: "set", body: { machineId: "m1", patch: { when: "away" } } });
     expect(machineCallOf({ type: "machine.set", id: "m1", values: { bots: "workspace" } }, listed)).toEqual({ route: "set", body: { machineId: "m1", patch: { bots: "workspace" } } });
     expect(machineCallOf({ type: "machine.set", id: "m1", values: { slots: 2 } }, listed)).not.toHaveProperty("body.patch.when");
+    for (const dedicated of [true, false])
+      expect(machineCallOf({ type: "machine.set", id: "m1", values: { dedicated } }, listed)).toEqual({ route: "set", body: { machineId: "m1", patch: { dedicated } } });
   });
 
   test("a chat rule is set under its own key; named people go by id, and a handle the chat lacks is refused", () => {

@@ -151,7 +151,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()), texSits: (handle) => texSitsFor(sql, handle) });
+  const bots = botDirectory({ sql, rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()), texSits: (handle) => texSitsFor(sql, handle) });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
@@ -271,7 +271,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       }
     }
     for (const path of kept.keys()) if (!seen.has(path)) sql.exec("DELETE FROM ws_area_routines WHERE path = ?", path);
-    sql.exec("DELETE FROM ws_bot_usage WHERE at < ?", at - USAGE_KEPT_MS);
+    // Whole weeks, which are indexed: by time it read every line of usage kept, at each scan.
+    sql.exec("DELETE FROM ws_bot_usage WHERE week < ?", weekOf(at - USAGE_KEPT_MS, DEFAULT_ROUTINE_ZONE));
     setMeta("stale", "0");
     setMeta("scanned", at);
   }

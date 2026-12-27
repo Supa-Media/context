@@ -56,6 +56,16 @@ describe("page a, the notes page", () => {
     expect(hero).not.toContain('href="/agents"');
   });
 
+  test("links the search guides from the footer, and titles the page as the Worker does", () => {
+    const foot = PAGE.slice(PAGE.indexOf("<footer"));
+    for (const path of ["/guides", "/guides/mcp-configuration", "/guides/zero-curation"]) {
+      expect(foot).toContain(`href="${path}"`);
+    }
+    const title = /export const HOME_TITLE = "([^"]+)";/.exec(read("../../../infra/router/src/preview/meta.ts"))?.[1];
+    expect(title).toMatch(/^Context /);
+    expect(PAGE).toContain(`export const NOTES_TITLE = "${title}";`);
+  });
+
   test("leads with Dev2's own words, and sends texting to tex.lc rather than drawing a chat", () => {
     expect(PAGE).toMatch(
       /<h1 className="np-h1">Context gives your brain that feeling you have when your room is clean\.<\/h1>/,

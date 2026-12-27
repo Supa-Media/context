@@ -54,7 +54,8 @@ async function sharedWorkspace() {
   store.actor = { workspaceId: "ws_team", userId: "user_a", clientId: "context_texts_group", workspaceKind: "shared", role: "owner" };
   store.contexts = [{ current: true, kind: "shared" }];
   const posted = [];
-  const SITE_SHOTS = { fetch: async (_url, init) => (posted.push(JSON.parse(init.body)), Response.json({ session: "bb-1", ran: [], page: { url: "https://www.netflix.com", title: "", text: "", elements: [] } })) };
+  // The generation read (`/browse/generation`) is answered as the Worker answers it, and is not a browse, so it is not posted.
+  const SITE_SHOTS = { fetch: async (url, init) => (String(url).endsWith("/browse/generation") ? Response.json({ generation: 0, at: 0 }) : (posted.push(JSON.parse(init.body)), Response.json({ session: "bb-1", ran: [], page: { url: "https://www.netflix.com", title: "", text: "", elements: [] } }))) };
   // The chats' own inboxes (`TEXTING.pageJobs`): each chat's people hash, as its last turn used it.
   const TEXTING = { pageJobs: async ({ chat }) => ({ now: Date.now(), jobs: [], ...(PEOPLE.has(chat?.groupKey) ? { people: PEOPLE.get(chat.groupKey) } : {}) }) };
   store.env = { SITE_SHOTS, TEXTING, GATEWAY_SECRET: SECRET };
@@ -111,7 +112,7 @@ test("a card is filled only in a turn somebody in the chat started, a yes alread
   for (const turn of ["job", "job_report", "routine"]) {
     const refused = await pay({ turn });
     assert.equal(refused.isError, true, turn);
-    assert.match(refused.content[0].text, /Nothing was paid.*Ask me in the chat when you're ready to pay/, turn);
+    assert.match(refused.content[0].text, /This call filled nothing.*Ask me in the chat when you're ready to pay/, turn);
     assert.deepEqual(await waitingIn(raw), [], `${turn} raises no question`);
   }
 

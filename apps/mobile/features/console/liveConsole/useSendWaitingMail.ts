@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
+import { sameAccountCheck } from "../../offline/account";
 import { anyMailWaiting, onMailOutbox, sendWaitingMail } from "../../offline/mailOutbox";
 import { knownOffline, useReachability } from "../../offline/reachability";
 import { askMailGatewayFor, mailNotesUrl } from "../mailPage/useMailNotes";
@@ -34,6 +35,7 @@ export function useSendWaitingMail(endpoint: string | null): void {
     let asked = false;
     let wait = AGAIN_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const sameAccount = sameAccountCheck();
     const online = () => !stopped && !knownOffline();
     const pass = async (): Promise<void> => {
       if (stopped) return;
@@ -50,7 +52,12 @@ export function useSendWaitingMail(endpoint: string | null): void {
           const sender = await loadSender();
           left = await sendWaitingMail(
             (workspaceId, me) => {
-              const token = async (refresh: Parameters<typeof mint>[1]) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
+              const token = async (refresh: Parameters<typeof mint>[1]) => {
+                sameAccount();
+                const granted = await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh);
+                sameAccount();
+                return granted.accessToken;
+              };
               return sender((body) => askMailGatewayFor({ url, token, body }), me);
             },
             { online },

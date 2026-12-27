@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { TextField } from "../../../design/components/Input";
 import { nameFeedback, nameStatus, normalizedName, shouldCheckAvailability } from "../../../onboarding/name";
 import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsRow } from "../rows/SettingsRow";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 /**
  * The Username row on Settings › Profile, with Change (Dev2, 2026-11-22: "only allow people to change twice in a
@@ -30,7 +31,7 @@ export function UsernameRows({
   onRenamed?: (name: string) => void;
 }) {
   const { isAuthenticated } = useConvexAuth();
-  const state = useQuery(api.functions.names.myUsername, isAuthenticated ? {} : "skip");
+  const state = useQueryWhileSignedIn(api.functions.names.myUsername, isAuthenticated ? {} : "skip");
   const changeUsername = useMutation(api.functions.names.changeMyUsername);
   const [editing, setEditing] = useState(startEditing);
   const [typed, setTyped] = useState("");
@@ -43,7 +44,7 @@ export function UsernameRows({
   const wanted = normalizedName(typed);
   const ownFormer = former.includes(wanted);
   const asks = editing && !ownFormer && wanted !== current && shouldCheckAvailability(typed);
-  const availability = useQuery(api.functions.names.checkNameAvailable, asks ? { name: wanted } : "skip");
+  const availability = useQueryWhileSignedIn(api.functions.names.checkNameAvailable, asks ? { name: wanted } : "skip");
   const status = ownFormer ? ({ kind: "available", normalized: wanted } as const) : nameStatus(typed, availability);
   const feedback = wanted === current && typed !== "" ? { tone: "crit" as const, message: "That is already your username." } : nameFeedback(status);
   const ready = status.kind === "available" && wanted !== current && left > 0;

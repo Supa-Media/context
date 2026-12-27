@@ -12,6 +12,8 @@ export const ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const RUN_ID = /^run_[0-9a-f]{24}$/;
 /** A part never asks for longer than this; the object clamps to the machine's own longest run as well. */
 export const MAX_PART_MS = 30 * 60 * 1000;
+/** A bot's helper on a computer kept for its owner's bots: as long as in the cloud (`computers.md`, "A server only for your bots"). */
+export const KEPT_PART_MS = 2 * 60 * 60 * 1000;
 
 export const invalid = (detail) => json({ error: "invalid_request", error_description: detail }, 400);
 export const refused = (code) => json({ ok: false, code });
@@ -81,5 +83,5 @@ export async function runGrantEnded(controlPlane, workspaceId, run) {
 }
 
 /** When a part asked for now ends, and the grant its runner is sent. */
-export const partDeadline = (asked, at) => Math.min(Number.isSafeInteger(asked) ? asked : at + MAX_PART_MS, at + MAX_PART_MS);
+export const partDeadline = (asked, at, most = MAX_PART_MS) => Math.min(Number.isSafeInteger(asked) ? asked : at + most, at + most);
 export const grantFrame = (runGrant, deadline, origin) => ({ token: runGrant.accessToken, expiresAt: Math.min(runGrant.expiresAt, deadline), mcpUrl: `${origin.replace(/\/+$/, "")}/mcp` });

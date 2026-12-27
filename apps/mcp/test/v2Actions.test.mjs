@@ -199,6 +199,7 @@ const MANAGE = [
   ["area", "set_area", { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@nora", reach: "webhook" } }],
   ["pair_device", "pair_device", { code: "KQ7-4MP" }],
   ["tex_line", "tex_line", { to: "staging" }],
+  ["flags", "feature_flags", { flag: "bots.on-tex", to: "off", why: "x" }],
   ["run_model", "run_model", { model: "@cf/cloudflare/clef", input: { state: "x" } }],
 ];
 

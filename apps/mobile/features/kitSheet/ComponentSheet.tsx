@@ -470,6 +470,12 @@ function ListRowSection() {
           <ListRow title="Archived project" sub="Read only" icon="archive" idle />
         </ListGroup>
       </State>
+      <State label="a button of its own, beside the row's press" wide>
+        <ListGroup title="Trash">
+          <ListRow title="Interview notes" sub="You deleted it" icon="file" side="28 days left" button={<Button kind="quiet" size="sm" label="Restore" accessibilityLabel="Restore Interview notes" onPress={noop} />} onPress={noop} />
+          <ListRow title="Old site" sub="12 notes" icon="folder" side="21 days left" button={<Button kind="quiet" size="sm" label="Restore" accessibilityLabel="Restore Old site" onPress={noop} />} />
+        </ListGroup>
+      </State>
     </Family>
   );
 }

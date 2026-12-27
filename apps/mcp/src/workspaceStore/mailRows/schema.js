@@ -22,6 +22,9 @@ export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", thr
 export const SEEN_ALL = "";
 /** What starts the `thread` of a seen row that means "marked unread by the person" (`seen.js`). No thread id starts so. */
 export const UNREAD = "unread:";
+/** Before a thread, or a chat, its reader muted (`mute.js`). */
+export const MUTE = "mute:";
+export const MUTE_CHAT = "mute-chat:";
 
 /** A message's `seq` from its sent time: `seqOf(at)` first, then the next free number where that one is taken. */
 export const seqOf = (at) => at * 1000;
@@ -60,6 +63,8 @@ const STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_waiting ON ws_mail_threads (waiting_on, note_id, since) WHERE state = 'waiting'",
   // The waits still open on a name, for Asks: those with no end, then those that end after now (`waits.js`).
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_waits ON ws_mail_threads (waiting_on, closes_at, note_id, since, last_at, archived) WHERE state = 'waiting'",
+  // The waits by who opened the thread, for the asks a bot made (`asks/finishedAsks.js`).
+  "CREATE INDEX IF NOT EXISTS ws_mail_threads_asked ON ws_mail_threads (opened_by) WHERE state = 'waiting'",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_archived ON ws_mail_threads (archived) WHERE archived IS NOT NULL",
   // Which archive copies a note's threads moved to, so those a reader may not see are never in their counts.
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_copies ON ws_mail_threads (note_id, archived) WHERE archived IS NOT NULL",

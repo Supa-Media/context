@@ -48,3 +48,8 @@ process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL = "cuj@example.test";
   `__tests__/phoneShell/`.
 */
 process.env.EXPO_PUBLIC_PHONE_SHELL = "off";
+
+require("./features/offline/account").setCurrentAccount("test-account");
+
+// The router's own files are not built for Jest. A test that follows navigation mocks it itself, and that one wins.
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }) }));

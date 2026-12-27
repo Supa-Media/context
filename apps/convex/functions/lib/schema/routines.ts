@@ -93,7 +93,8 @@ export const routineTables = {
    */
   routineReconciles: defineTable({
     workspaceId: v.id("workspaces"),
-    writers: v.array(v.object({ path: v.string(), userId: v.id("users") })),
+    // `tries` and `retryAt`: the retries this writer's routine has had (`RECONCILE_RETRY_MS`).
+    writers: v.array(v.object({ path: v.string(), userId: v.id("users"), tries: v.optional(v.number()), retryAt: v.optional(v.number()) })),
     scheduledAt: v.number(),
   }).index("by_workspace", ["workspaceId"]),
 

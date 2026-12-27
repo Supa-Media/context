@@ -142,7 +142,7 @@ test("a keyed note move writes no collaboration state, the new name opens the sa
   const after = await readDocument(made.store, "2-areas/a.md");
   assert.equal(after.documentId, opened.documentId, "the note keeps its identity under the new name");
   assert.deepEqual(made.rooms.map((room) => [room.url, room.body]), [
-    ["https://presence.invalid/moved", { to: "2-areas/a.md" }],
+    ["https://presence.invalid/moved", { to: "2-areas/a.md", noteId: await made.store.noteIdAt("2-areas/a.md") }],
   ]);
   assert.ok(made.rooms[0].name.includes("1-projects%2Fa.md"), "the notice goes to the room the old name had");
 });
@@ -155,7 +155,7 @@ test("a move that narrows the note does not tell the old room where it went, but
 
   await toolMoveNote(made.store, "private", narrowing, new Map(), "1-projects/a.md", "2-areas/a.md");
 
-  assert.deepEqual(made.rooms.map((room) => room.body), [{ to: null }]);
+  assert.deepEqual(made.rooms.map((room) => room.body), [{ to: null, noteId: await made.store.noteIdAt("2-areas/a.md") }]);
 });
 
 test("a folder move writes no collaboration state, every note keeps its history, and each old room is told", async () => {
@@ -173,8 +173,8 @@ test("a folder move writes no collaboration state, every note keeps its history,
   assert.deepEqual(collaborationWrites(made), []);
   assert.equal((await readDocument(made.store, "3-resources/launch/has.md")).documentId, had.documentId);
   assert.deepEqual(made.rooms.map((room) => room.body).sort((a, b) => a.to.localeCompare(b.to)), [
-    { to: "3-resources/launch/has.md" },
-    { to: "3-resources/launch/plain.md" },
+    { to: "3-resources/launch/has.md", noteId: await made.store.noteIdAt("3-resources/launch/has.md") },
+    { to: "3-resources/launch/plain.md", noteId: await made.store.noteIdAt("3-resources/launch/plain.md") },
   ]);
 });
 

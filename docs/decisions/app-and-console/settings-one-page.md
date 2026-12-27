@@ -139,3 +139,10 @@ colours. The older set (`LinkPage`, `Title`, `StageBackdrop`, `SignInPreview`, `
 What a "simplification" would cost: a step that draws its own box or intro is the look the owner sent back. Tests:
 `flowPages.test.ts` fails when one of these screens imports a card, a notice or a choice list; the screens' own tests hold their
 buttons and titles. The same file fails when a page in a link's folder draws the old wordmark, stage or card.
+
+## Notifications is on the list on an iPhone (2026-12-25)
+
+Seyi, sent to turn phone alerts on (SUPA-376): *"I dont even see notification settings"*. The control was only a group low
+on Profile. It has its own row under Account and its own page, on the iPhone app alone (`iPhoneOnly` in `sections.ts`),
+because no other app is sent alerts. Profile keeps the same control while Tex's directions name it there.
+Test: `settingsNotificationsRow.test.ts`.

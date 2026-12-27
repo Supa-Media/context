@@ -22,7 +22,7 @@ import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { Popover, type Anchor } from "./Popover";
+import { Popover, type Anchor } from "../../../design/components/Popover";
 import {
   distinctValues,
   filterOpsFor,

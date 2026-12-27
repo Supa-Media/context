@@ -2,6 +2,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordAudit } from "./audit";
 import { domainOf } from "./emailDomains";
+import { takeGrantsOut } from "./grants/takeGrantsOut";
 import { deleteMemberPlaces } from "./places";
 import { confirmedEmailsOf } from "./signInEmails";
 import { takeAwayFirst } from "./accessHandOff/takeAway";
@@ -39,6 +40,7 @@ export async function leaveDroppedDomains(ctx: MutationCtx, userId: Id<"users">,
     if (only !== null && !only.includes(membership.workspaceId)) continue;
     await ctx.db.delete(membership._id);
     await deleteMemberPlaces(ctx, membership.workspaceId, userId);
+    await takeGrantsOut(ctx, { workspaceId: membership.workspaceId, userId, actorUserId: userId, actorRole: "member" });
     await recordAudit(ctx, {
       workspaceId: membership.workspaceId,
       actorUserId: userId,

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
+import { savepoints } from "./durableSqlite.mjs";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceSearch } from "../src/workspaceStore/searchIndex.js";
 
@@ -24,6 +25,7 @@ const KEY = `notes/${ID}.md`;
 function world() {
   const db = new DatabaseSync(":memory:");
   let writes = [];
+  let stopAt = 0;
   const sql = {
     exec(query, ...binds) {
       const statement = db.prepare(query);
@@ -31,6 +33,7 @@ function world() {
         const rows = statement.all(...binds);
         return { toArray: () => rows };
       }
+      if (!/^(SAVEPOINT|RELEASE|ROLLBACK)/.test(query) && stopAt > 0 && (stopAt -= 1) === 0) throw new Error("a write that stops");
       const { changes } = statement.run(...binds);
       if (changes > 0) writes.push(query.trim());
       return { toArray: () => [] };
@@ -42,7 +45,7 @@ function world() {
   const place = (path) => rows.put([{ id: "r1", noteId: ID, path, kind: "file", storageKey: KEY, at: (at += 1) }]);
   let access = 0;
   const share = (folders) => rows.putRules({ etag: `m${(access += 1)}`, accessVersion: access, folders, notes: [] });
-  const search = workspaceSearch(sql, { rows, objects });
+  const search = workspaceSearch(sql, { rows, objects, together: savepoints(sql) });
   const query = (text, ...binds) => sql.exec(text, ...binds).toArray();
   return {
     objects,
@@ -50,6 +53,19 @@ function world() {
     share,
     search,
     query,
+    /** Catch up with the `n`th write failing: whether there was one. */
+    stopped(n) {
+      stopAt = n;
+      try {
+        search.catchUp();
+        return false;
+      } catch (error) {
+        assert.equal(error.message, "a write that stops");
+        return true;
+      } finally {
+        stopAt = 0;
+      }
+    },
     /** Catch up, and say which statements wrote to a full-text table while it did. */
     catchUp() {
       writes = [];
@@ -166,4 +182,32 @@ test("a note made private leaves nothing in the team table, and a removed note l
   await kept.objects.delete(KEY);
   kept.catchUp();
   assert.deepEqual(kept.held(), { team: [], private: [], notes: [], from: [] });
+});
+
+// Sabotage: run `refresh` outside `together`, or `log.done` after it, and a write in between fails it.
+test("a build that stops at any write leaves the note as it was or whole, and the next one goes on from there", { skip }, async () => {
+  const before = long(120);
+  const after = `${before.replace("Paragraph 60 says", "Paragraph 60 zebra says")}${long(60)}`;
+  const starts = [
+    ["changed", async (kept) => await kept.objects.put(KEY, after)],
+    ["new", async (kept) => (await kept.objects.delete(KEY), kept.catchUp(), await kept.objects.put(KEY, after))],
+    ["cut and renamed", async (kept) => (kept.place("plans/b.md"), await kept.objects.put(KEY, "# Plan\n\nshort\n"))],
+  ];
+  for (const [name, start] of starts) {
+    for (let n = 1, more = true; more; n += 1) {
+      const kept = await fresh("plans/a.md", SHARED, before);
+      await start(kept);
+      const was = kept.held();
+      more = kept.stopped(n);
+      if (!more) assert.ok(n > 5, `${name}: every write was stopped in turn (${n})`);
+      else {
+        assert.deepEqual(kept.held(), was, `${name}, write ${n}: as it was`);
+        const [{ waiting }] = kept.query("SELECT (SELECT COUNT(*) FROM ws_search_dirty_rows) + (SELECT COUNT(*) FROM ws_search_dirty_keys) AS waiting");
+        assert.ok(waiting > 0, `${name}, write ${n}: still on the log`);
+      }
+      kept.place("own/c.md");
+      kept.catchUp();
+      assert.deepEqual(kept.held(), (await fresh("own/c.md", SHARED, name === "cut and renamed" ? "# Plan\n\nshort\n" : after)).held(), `${name}, write ${n}: the next build`);
+    }
+  }
 });

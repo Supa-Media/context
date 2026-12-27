@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { filedStore } from "./filed";
 import type { KeyValueStore } from "./memory";
 
 /**
@@ -51,7 +52,8 @@ import type { KeyValueStore } from "./memory";
  * same, but the reason is now "there is nothing here worth writing" rather than
  * "nothing here can be checked".
  */
-export function openStore(): KeyValueStore {
+/** The device's store, everybody's records in it. The app opens `openStore()`. */
+function deviceStore(): KeyValueStore {
   return {
     durable: true,
     get: async (key) => {
@@ -61,6 +63,7 @@ export function openStore(): KeyValueStore {
         return null;
       }
     },
+    getOrThrow: (key) => AsyncStorage.getItem(key),
     // Deliberately unguarded — see the file comment.
     set: (key, value) => AsyncStorage.setItem(key, value),
     remove: async (key) => {
@@ -76,4 +79,9 @@ export function openStore(): KeyValueStore {
     // a plain array the caller may sort in place.
     keys: async () => [...(await AsyncStorage.getAllKeys())],
   };
+}
+
+/** The store as the signed-in account sees it: its own waiting work, filed under it (`filed.ts`). */
+export function openStore(): KeyValueStore {
+  return filedStore(deviceStore());
 }

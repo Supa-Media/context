@@ -1,4 +1,5 @@
 import { getDesktopBridge, offlineStoreOf } from "@context/desktop-bridge";
+import { filedStore } from "./filed";
 import { memoryStore, type KeyValueStore } from "./memory";
 import { isKept, nativeCopy, type NativeCopy } from "./nativeCopy";
 
@@ -100,7 +101,8 @@ function openCopy(storage: Storage): NativeCopy | null {
   return (copy = app === null ? null : nativeCopy(storage, app));
 }
 
-export function openStore(): KeyValueStore {
+/** The browser's store, everybody's records in it. The app opens `openStore()`. */
+function deviceStore(): KeyValueStore {
   if (typeof window === "undefined" || !canWrite()) return (fallback ??= memoryStore());
 
   const storage = window.localStorage;
@@ -151,4 +153,9 @@ export function openStore(): KeyValueStore {
       return found;
     },
   };
+}
+
+/** The store as the signed-in account sees it: its own waiting work, filed under it (`filed.ts`). */
+export function openStore(): KeyValueStore {
+  return filedStore(deviceStore());
 }

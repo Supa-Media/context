@@ -115,6 +115,12 @@ function passes(meta, onlyIf) {
 }
 
 /**
+ * `texObjects`'s `together` over a Durable Object's `storage`: a savepoint, so a save whose second chunk fails leaves the
+ * note it had, inside another transaction or alone. An error a request catches rolls nothing back by itself.
+ */
+export const allOrNone = (storage) => (work) => storage.transactionSync(work);
+
+/**
  * The objects over one Durable Object's `sql`.
  *
  * @param {{exec: (query: string, ...binds: unknown[]) => {toArray(): object[]}}} sql
@@ -126,9 +132,11 @@ function passes(meta, onlyIf) {
  *   `onPut` is told of every put that landed: whether the key is new, and whether its bytes changed (a workspace
  *   object counts its notes created and edited with it, `observability/callCounts.js`), with the etag and the bytes
  *   that landed, in the same synchronous step as the write, so what a listener writes commits with the note. It never
- *   stops a write. `onDelete` is told of every key a `delete` removed, the same way.
+ *   stops a write. `onDelete` is told of every key a `delete` removed, the same way. `beforePut` is told of new bytes
+ *   about to replace the old, which it may still read, whole or a stored piece at a time (`linkNumbers.js`).
+ *   `together` runs one save's row changes, `beforePut`'s too, so that all of them land or none does (`allOrNone`).
  */
-export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, onPut = null, onDelete = null } = {}) {
+export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, onPut = null, onDelete = null, beforePut = null, together = (work) => work() } = {}) {
   if (!TABLE.test(tables?.objects ?? "") || !TABLE.test(tables?.chunks ?? "") || tables.objects === tables.chunks) throw new TypeError("not a pair of table names");
   for (const statement of schemaFor(tables)) sql.exec(statement);
   const O = tables.objects;
@@ -151,6 +159,9 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     const end = Number.isFinite(range.length) ? offset + range.length : size;
     return whole.slice(offset, end);
   }
+
+  /** One stored piece of a body, so a long note is read without holding all of it. */
+  const pieceOf = (key, n) => bytesOf(rows(sql.exec(`SELECT data FROM ${C} WHERE key = ? AND n = ?`, key, n))[0].data);
 
   function remove(key) {
     sql.exec(`DELETE FROM ${C} WHERE key = ?`, key);
@@ -196,10 +207,19 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     // the check above and these writes cannot interleave with another put.
     guard();
     const uploaded = now();
-    store(key, bytes, { etag, uploaded, contentType, custom });
+    together(() => {
+      if (typeof beforePut === "function" && existing?.etag !== etag) {
+        try {
+          beforePut(key, bytes, existing === null ? null : { size: Number(existing.size), pieces: Number(existing.chunks), piece: (n) => pieceOf(key, n), whole: () => bodyOf(existing) });
+        } catch {
+          // What a listener keeps never fails a write.
+        }
+      }
+      store(key, bytes, { etag, uploaded, contentType, custom });
+    });
     if (typeof onPut === "function") {
       try {
-        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes });
+        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes, ...(typeof options.saver === "string" ? { saver: options.saver, ...(options.own === true ? { own: true } : {}) } : {}) });
       } catch {
         // Counting never fails a write.
       }
@@ -353,7 +373,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
       guard();
       const contentType = meta.httpMetadata?.contentType ?? null;
       const custom = meta.customMetadata && Object.keys(meta.customMetadata).length > 0 ? JSON.stringify(meta.customMetadata) : null;
-      store(key, bytes, { etag: meta.etag, uploaded: Number(meta.uploaded), contentType, custom });
+      together(() => store(key, bytes, { etag: meta.etag, uploaded: Number(meta.uploaded), contentType, custom }));
     },
   };
 }

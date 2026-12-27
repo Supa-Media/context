@@ -60,9 +60,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.hostname === "chatgpt.com" && url.protocol === "https:" && !url.port &&
-        request.method === "GET" && ["/backend-api/wham/accounts/check", "/backend-api/codex/models"].includes(url.pathname))
-      return sendCodex(env, request);
+    // The gateway's own calls to ChatGPT, already signed in: `sendCodex` holds them to the paths Codex needs.
+    if (url.hostname === "chatgpt.com") return sendCodex(env, request, { trusted: true });
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     const path = new URL(request.url).pathname;
     const ask = askOf(path, await request.text().catch(() => ""));

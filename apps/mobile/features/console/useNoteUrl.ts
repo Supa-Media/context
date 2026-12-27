@@ -1,5 +1,5 @@
 import { useNavigation, useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { Platform } from "react-native";
 import { browseHref, noteHref } from "./nav";
 import type { CleanPathIndex } from "@context/shared/src/cleanUrls.cjs";
@@ -37,6 +37,20 @@ function withRest(href: string, rest: string): string {
   return `${address}${address!.includes("?") ? "&" : "?"}${rest}${anchor === undefined ? "" : `#${anchor}`}`;
 }
 
+/** The parameters that are not about the note, as they are. An anchor (`#`) is a place in the note, so it goes too. */
+function keptParams(params: AddressParams): AddressParams {
+  return Object.fromEntries(
+    Object.entries(params).filter(([key, value]) => key !== "#" && value !== undefined && !NOTE_PARAMS.has(key)),
+  );
+}
+
+/** What `/console/<workspace>/<note-path>` is made of, or `null` for an address of another shape (`?note=`). */
+function noteSegments(href: string): { slug: string; note: string[] } | null {
+  if (/[?#]/.test(href)) return null;
+  const [slug, ...note] = href.split("/").slice(2);
+  return slug === undefined || note.length === 0 ? null : { slug, note };
+}
+
 /**
  * Write the open note into `/console/@slug?note=…`.
  *
@@ -67,6 +81,13 @@ function withRest(href: string, rest: string): string {
  * anywhere, and an entry for it is a back button that returns to a place
  * nobody chose, or to a path that no longer exists. `noteAddress.ts` decides
  * which of the two this is; this only carries it out.
+ *
+ * On a clean address (`/console/<workspace>/<note-path>`) the note is path
+ * segments, and a correction writes those the same way, with `replaceParams`.
+ * It was `router.replace`, which is a new screen in the old one's place: a
+ * note named while somebody typed in it lost the editor, the cursor and every
+ * letter after (SUPA-439). `replace` is left for what this screen cannot show:
+ * the workspace's root, and a note with no clean path, which are another route.
  *
  * **Web only.** A push on a native stack is a *screen*, so following four
  * links would be four panes stacked on each other and the OS back gesture
@@ -154,15 +175,23 @@ export function useNoteUrl(
   params: AddressParams = {},
 ): (note: string | null, mode: "push" | "replace") => void {
   /*
-    Typed to the one method used. `useNavigation`'s default is React
+    Typed to the two methods used. `useNavigation`'s default is React
     Navigation's whole navigation object against the app's (empty) global param
     list, whose `setParams` therefore takes `undefined` — so the alternative to
     naming the shape here is importing `@react-navigation/native`'s types for
-    one call.
+    two calls.
   */
-  const navigation = useNavigation<{ setParams: (params: { note?: string }) => void }>();
+  const navigation = useNavigation<{
+    setParams: (params: { note?: string }) => void;
+    replaceParams: (params: AddressParams) => void;
+  }>();
   const router = useRouter();
   const rest = restOf(params);
+  // The catch-all route hands the note over as a list; `?note=` is a string, on a route of its own.
+  const onNotePath = Array.isArray(params.note);
+  // Read when an address is written: a new object every render, so it can't be one of the callback's dependencies.
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
   return useCallback(
     (note: string | null, mode: "push" | "replace") => {
       if (cleanUrls && Platform.OS === "web" && slug !== null) {
@@ -170,7 +199,10 @@ export function useNoteUrl(
           note === null
             ? browseHref(slug, { cleanUrls: true })
             : noteHref(slug, note, undefined, { cleanUrls: true, index });
-        if (!pushable) {
+        const segments = mode === "replace" && onNotePath && note !== null ? noteSegments(href) : null;
+        if (segments !== null) {
+          navigation.replaceParams({ ...keptParams(paramsRef.current), ...segments });
+        } else if (!pushable) {
           router.replace(withRest(href, rest));
         } else if (mode === "push") {
           router.push(href);
@@ -185,6 +217,6 @@ export function useNoteUrl(
       }
       navigation.setParams({ note: note ?? undefined });
     },
-    [cleanUrls, index, navigation, pushable, rest, router, slug],
+    [cleanUrls, index, navigation, onNotePath, pushable, rest, router, slug],
   );
 }

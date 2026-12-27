@@ -20,6 +20,7 @@ import { withServedTree } from "./servedTree.mjs";
 import { seedChart, replaceChart } from "./orgSeats.mjs";
 import { setTexInbox } from "../src/workspaceStore/texInbox.js";
 import { stagePersonLine } from "../src/workspaceStore/personLines.js";
+import { noCard } from "./cardRead.mjs";
 
 const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@ana"\nreach: webhook\n---\n\n# ${holder}\n`;
@@ -266,7 +267,7 @@ test("role mail its bot acked reads as accepted in the work list, so the runner 
   await sync();
   const check = async (bot, at, options = {}) => {
     const items = inbox.check(bot, () => true, at, true);
-    const answer = await botCheckAnswer({ objectBots: { check: async () => ({ items, cursor: 0 }) } }, bot, null, 100, async () => [{ bot, name: bot }], { work: true, ...options });
+    const answer = await botCheckAnswer({ treeFacts: noCard, objectBots: { check: async () => ({ items, cursor: 0 }) } }, bot, null, 100, async () => [{ bot, name: bot }], { work: true, ...options });
     return JSON.parse(answer.content[0].text);
   };
   const owed = (page) => owedOf({ scope: null, view: { tasks: page.tasks.map((task) => ({ ...task, from: "@ana" })) } }).length;

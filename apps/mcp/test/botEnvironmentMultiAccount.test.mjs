@@ -256,6 +256,18 @@ test("spreading and failover: bots distribute across healthy accounts, fail over
   assert.equal(recovered.resting, false);
 });
 
+test("a run says what its person calls the sign-in it is on, and nothing when the note names none", async () => {
+  const store = vaultStore();
+  await saveEnvironmentClaude(store, "web", ENV_CLAUDE);
+  const props = CLAUDE_CARD;
+  const named = NOTE.replace("---\n## Setup", "accounts: [claude-code/account-1=team, codex/account-1=spare]\n---\n## Setup");
+  const labelled = await startRun(store, { props, body: { bot: "ledger" }, notes: { "bots/nora/environments/web.md": named } });
+  assert.equal(labelled.answer.run.accountLabel, "team");
+  assert.equal(labelled.answer.run.step, "claude-code/account-1");
+  const plain = await startRun(store, { props, body: { bot: "ledger" } });
+  assert.equal("accountLabel" in plain.answer.run, false);
+});
+
 test("resting never resurrects a disconnected account and Codex 429 fails over to the next healthy Codex account", async () => {
   const store = vaultStore();
   const CODEX_2 = { access_token: jwt("env2-expired", -60), refresh_token: "rt-env2-" + "z".repeat(30), account_id: "acct-env2" };

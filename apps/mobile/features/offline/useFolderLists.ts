@@ -13,7 +13,7 @@ import { capabilitiesForRole } from "../console/capabilities";
 import { withinDepth } from "./serverLists";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
 import { neededEtags } from "./mirrorHolds";
-import { openMirrorStore } from "./mirrorStore";
+import { openSavedCopies } from "./savedCopies";
 import { openStore } from "./store";
 import { keepLogo, keptLogo } from "./keptLogos";
 import { useReachability } from "./reachability";
@@ -80,7 +80,7 @@ export function useFolderLists(
       workspaceId,
       scope: tier,
       canEdit,
-      openMirror: openMirrorStore,
+      openMirror: openSavedCopies,
       needed: (workspace) => neededEtags(openStore(), workspace),
       online: () => !offline.current,
       deviceFirst: deviceFirst(),
@@ -118,6 +118,8 @@ export function useFolderLists(
                   depth,
                   // A folder page's level listing carries its about words, so the page reads none by name.
                   words: depth !== undefined,
+                  // The Projects page asks for the index's answer beside this (`loadProjects`); any other folder's sheets come whole.
+                  indexed: depth !== undefined,
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
                 });
           if (answer === null) throw new Error("folder_notes_unavailable");

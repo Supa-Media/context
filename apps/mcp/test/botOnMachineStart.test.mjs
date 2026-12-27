@@ -90,16 +90,17 @@ test("the cloud runner is asked for the bot's own state, and one that does not a
 });
 
 test("a bot whose turns Tex starts on computers is never started there the old way too", async () => {
-  const on = ["bots.own-computers", "bots.on-tex", "bots.grant-per-run", "bots.turns-on-computers"];
-  const start = async ({ flags = on, wired = async () => ({ on: true }), lines = { system: "tex" } } = {}) => {
+  const start = async ({ wired = async () => ({ on: true }), lines = { system: "tex" } } = {}) => {
     const placed = [];
     const ended = [];
+    const props = { runs_on: "computer", harness: "claude-code", billing: "subscription", ...lines };
     const deps = {
+      readNote: async () => ({ opened: { text: `---\n${Object.entries(props).map(([key, value]) => `${key}: ${value}`).join("\n")}\n---\n`, noteId: "card" } }),
       controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_x", grantId: "g", expiresAt: 1e15 } }), botRunEnd: async () => (ended.push(1), { status: "ended" }) },
-      resolve: async () => ({ workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger", scopes: ["context:read", "context:write"], flags }),
+      resolve: async () => ({ workspaceId: "ws_team", actorUserId: "user_nora", actorClientId: "context_bot_runner_ledger", scopes: ["context:read", "context:write"] }),
       openStore: async () => ({}),
       attach: () => {},
-      findCard: async () => ({ path: "bots/nora/ledger/about.md", name: "Ledger", owner: "@nora", mine: true, props: { runs_on: "computer", harness: "claude-code", billing: "subscription", ...lines } }),
+      findCard: async () => ({ path: "bots/nora/ledger/about.md", name: "Ledger", owner: "@nora", mine: true, props }),
       bind: async () => ({ ok: true }),
       listVault: async () => [],
     };
@@ -108,6 +109,6 @@ test("a bot whose turns Tex starts on computers is never started there the old w
   };
   assert.deepEqual(await start(), ["onTex", 0, true]);
   assert.deepEqual(await start({ wired: async () => { throw new Error("lost"); } }), ["busy", 0, true]);
-  // Off, moved back, or with Tex's own switch off, it starts as before.
-  for (const as of [{ flags: ["bots.own-computers"] }, { flags: on.slice(0, 3) }, { lines: {} }, { wired: async () => ({ on: false }) }]) assert.deepEqual((await start(as)).slice(0, 2), ["started", 1], JSON.stringify(as));
+  // Moved back, or with Tex's own switch off, it starts as before.
+  for (const as of [{ lines: {} }, { wired: async () => ({ on: false }) }]) assert.deepEqual((await start(as)).slice(0, 2), ["started", 1], JSON.stringify(as));
 });

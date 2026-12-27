@@ -56,7 +56,15 @@ export interface NotesCopy {
   clearAll(): Promise<void>;
 }
 
-export type OfflineStoreBridge = UnsentStore & NotesCopy;
+export interface LastLook {
+  /**
+   * Nobody is signed in, so the picture of the last screen that the next launch
+   * would open on is deleted. Optional: a shell from before it still has a store.
+   */
+  forgetPicture?(): Promise<void>;
+}
+
+export type OfflineStoreBridge = UnsentStore & NotesCopy & LastLook;
 
 /** Every method but the optional ones. A shell answers them all or offers none. */
 const METHODS = [

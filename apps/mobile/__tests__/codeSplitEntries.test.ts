@@ -21,6 +21,7 @@ jest.mock("../features/console/files/ShareDialog", () => ({ ShareDialog: functio
 jest.mock("../features/console/files/ConflictResolver", () => ({ ConflictResolver: function ConflictResolver() {} }));
 jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: function MeetingsTab() {} }));
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
+jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay: function AgentSetupOverlay() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
 
 jest.mock("../features/console/emoji/AddEmojiDialog", () => ({ AddEmojiDialog: function AddEmojiDialog() {} }));
@@ -52,6 +53,8 @@ import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
 import * as MeetingsTabModule from "../features/console/aside/MeetingsTab";
 import * as TexChatTabEntry from "../features/tex/chat/TexChatTabEntry";
 import * as TexChatTabModule from "../features/tex/chat/TexChatTab";
+import * as AgentSetupOverlayEntry from "../features/agentSetup/AgentSetupOverlayEntry";
+import * as AgentSetupOverlayModule from "../features/agentSetup/AgentSetupOverlay";
 import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
 import * as ComponentSheetModule from "../features/kitSheet/ComponentSheet";
 
@@ -119,6 +122,10 @@ describe("code split entries with the flag off", () => {
 
   it("hands the kit preview route the same component sheet as before", () => {
     expect(ComponentSheetEntry.ComponentSheet).toBe(ComponentSheetModule.ComponentSheet);
+  });
+
+  it("hands the console sheets the same guided setup as before", () => {
+    expect(AgentSetupOverlayEntry.AgentSetupOverlay).toBe(AgentSetupOverlayModule.AgentSetupOverlay);
   });
 
   it("hands note views the same conflict view as before", () => {

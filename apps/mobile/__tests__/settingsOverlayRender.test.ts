@@ -515,8 +515,8 @@ describe("every section names itself exactly once", () => {
     a bar titled "Overview" over a panel titled "Overview" is what this
     started as.
   */
-  // Plan is listed only where something is sold; `?settings=premium` lands on General.
-  test.each(SETTINGS_SECTIONS.map((e) => [e.key, e.key === "premium" || e.key === "organization" ? "General" : e.label] as const))(
+  // Plan is listed only where something is sold, and Notifications only on an iPhone (`settingsNotificationsRow.test.ts`): here both land on General.
+  test.each(SETTINGS_SECTIONS.map((e) => [e.key, ["premium", "organization", "notifications"].includes(e.key) ? "General" : e.label] as const))(
     "%s",
     (key, label) => {
       const host = overlay(key);

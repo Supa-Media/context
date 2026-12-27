@@ -47,7 +47,7 @@ test("Tex's tool calls fill tex-tool-calls.csv, read from two hours before its n
 test("a deployment without the tool sheets never asks for Tex's tool calls, and says the sheets are missing", { skip }, async () => {
   const w = await usageWorld({ without: ["toolCalls", "toolDays"] });
   const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body.last));
+  assert.equal(armed.body.last.outcome, "partial", JSON.stringify(armed.body.last));
   assert.equal(w.toolReads[0], undefined);
   assert.match(armed.body.last.said, /tex-tool-calls\.csv is missing, so Tex's tool calls weren't written\./);
 });

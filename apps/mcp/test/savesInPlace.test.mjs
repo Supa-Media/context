@@ -5,7 +5,7 @@
 // time the same-text save fails; deleting the rows first fails the kept-row case.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHUNK_BYTES, TEX_TABLES, texObjects } from "../src/texStore/objects.js";
+import { allOrNone, CHUNK_BYTES, TEX_TABLES, texObjects } from "../src/texStore/objects.js";
 import { etagHex } from "../src/texStore/sha256.js";
 import { changeLog } from "../src/workspaceStore/changeLog.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
@@ -150,6 +150,46 @@ for (const tables of [undefined, TEX_TABLES]) {
     assert.deepEqual(heard(), one);
   });
 }
+
+// Sabotage: call `store` without `together` in `writeBody` or `restore` and the note keeps its version over mixed text.
+test("a save whose second chunk fails leaves the old text, version and time whole, alone or inside another transaction", async () => {
+  let failing = false;
+  const { sql, transact } = durableSqlite();
+  const storage = {
+    sql: { exec: (text, ...binds) => {
+      if (failing && /^\s*INSERT INTO chunks\b/.test(text) && binds[1] === 1) throw new Error("the second chunk failed");
+      return sql.exec(text, ...binds);
+    } },
+    transactionSync: transact,
+  };
+  const told = [];
+  const objects = texObjects(storage.sql, { together: allOrNone(storage), onPut: (key) => told.push(key) });
+  const old = body(2 * CHUNK_BYTES + 9, 3);
+  const next = body(2 * CHUNK_BYTES + 9, 5);
+  const first = await objects.put(KEY, old);
+  await objects.put("notes/other.md", "other");
+  told.length = 0;
+  failing = true;
+  const whole = () => {
+    assert.ok(Buffer.from(old).equals(objects.get(KEY).body), "the old text is whole");
+    assert.deepEqual(objects.head(KEY), first);
+    assert.deepEqual(told, [], "no listener is told of a save that did not land");
+  };
+  await assert.rejects(objects.put(KEY, next), /second chunk/);
+  whole();
+  await assert.rejects(objects.restore({ key: KEY, etag: etagHex(next), size: next.byteLength, uploaded: 5 }, next), /second chunk/);
+  whole();
+  transact(() => {
+    objects.putPrepared("notes/other.md", bytes("beside it"), etagHex(bytes("beside it")));
+    assert.throws(() => objects.putPrepared(KEY, next, etagHex(next)), /second chunk/);
+  });
+  assert.equal(new TextDecoder().decode(objects.get("notes/other.md").body), "beside it", "the rest of the outer transaction lands");
+  told.length = 0;
+  whole();
+  failing = false;
+  await objects.put(KEY, next);
+  assert.ok(Buffer.from(next).equals(objects.get(KEY).body));
+});
 
 test("a copied object replaces what was there with its own time", async () => {
   const { sql, objects } = world();

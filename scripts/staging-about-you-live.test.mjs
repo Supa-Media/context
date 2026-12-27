@@ -132,7 +132,7 @@ test("the thread's shape says who sent what, in order, and never a word, host or
 });
 
 test("a preview run texts that preview's Worker, with its own simulator key and deployment", () => {
-  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev/", CONVEX_DEPLOY_KEY: "preview:key" };
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev/", CONVEX_DEPLOY_KEY: "preview:fake-team:fake-project|fake-secret" };
   const target = targetFor(env);
   assert.deepEqual(target, { origin: "https://context-agent-pr42.fake-sub.workers.dev", preview: "pr42" });
   const chat = previewChatTarget(env, target.preview, "+12125550142");
@@ -142,12 +142,34 @@ test("a preview run texts that preview's Worker, with its own simulator key and 
 });
 
 test("a preview run refuses another preview's Worker, a non-main ref and a missing key", () => {
-  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev", CONVEX_DEPLOY_KEY: "k" };
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev", CONVEX_DEPLOY_KEY: "preview:fake-team:fake-project|fake-secret" };
   assert.throws(() => targetFor({ ...env, PREVIEW_AGENT_ORIGIN: "https://context-agent-pr43.fake-sub.workers.dev" }), /PREVIEW_AGENT_ORIGIN/);
   assert.throws(() => targetFor({ ...env, PREVIEW_AGENT_ORIGIN: "https://tex.context.lc" }), /PREVIEW_AGENT_ORIGIN/);
+  assert.throws(() => targetFor({ ...env, PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev.evil.com" }), /PREVIEW_AGENT_ORIGIN/);
   assert.throws(() => targetFor({ ...env, PREVIEW_NAME: "staging" }), /PREVIEW_NAME/);
   assert.throws(() => targetFor({ ...env, CONVEX_DEPLOY_KEY: "" }), /CONVEX_DEPLOY_KEY/);
+  assert.throws(() => targetFor({ ...env, CONVEX_DEPLOY_KEY: undefined }), /CONVEX_DEPLOY_KEY/);
   assert.throws(() => targetFor({ ...env, GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/branch" }), /main/);
+});
+
+// Torvalds on #1646. Convex ignores the preview name for any other kind of key, so the run would reach that key's deployment.
+test("a preview run takes a project's preview deploy key only, and never repeats a refused one", () => {
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev" };
+  assert.equal(targetFor({ ...env, CONVEX_DEPLOY_KEY: "preview:fake-team:fake-project|fake-secret" }).preview, "pr42");
+  const refused = {
+    production: "prod:fake-deployment-123|fake-secret",
+    development: "dev:fake-deployment-123|fake-secret",
+    "project token": "project:fake-team:fake-project|fake-secret",
+    "one preview deployment's own": "preview:fake-deployment-123|fake-secret",
+    "admin, no kind": "fake-deployment-123|fake-secret",
+    "unknown kind": "custom:fake-team:fake-project|fake-secret",
+    "kind not at the start": "prod:preview:fake-project|fake-secret",
+    "no secret": "preview:fake-team:fake-project|",
+    "no kind or name": "fake-secret",
+  };
+  for (const [kind, key] of Object.entries(refused)) {
+    assert.throws(() => targetFor({ ...env, CONVEX_DEPLOY_KEY: key }), (error) => /must be a preview deploy key/.test(error.message) && !/fake/.test(error.message), kind);
+  }
 });
 
 test("a preview run admits its fictional number on that preview before it texts, and staging admits nothing", () => {

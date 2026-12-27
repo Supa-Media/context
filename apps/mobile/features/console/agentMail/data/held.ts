@@ -40,6 +40,8 @@ export interface MailState {
   places: Readonly<Record<string, MailPlace>>;
   /** The saved copy is showing and the current one is on its way. */
   updating: boolean;
+  /** The Inbox has been answered since the page opened: what it holds, nothing included, is so. */
+  answered: boolean;
 }
 
 /** What a page starts with: the last answers kept, or nothing yet. */
@@ -58,6 +60,7 @@ export function startOf(kept: SavedMail | null): MailState {
     mail: {},
     places: kept?.places ?? {},
     updating: kept !== null,
+    answered: false,
   };
 }
 

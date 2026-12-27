@@ -32,12 +32,18 @@ export function narrowForMoves(ctx, moves) {
   const set = judgingSet(ctx);
   if (set === null) return { ready: false, change: null };
   let rules = null;
+  let lasting = null;
   let version = null;
   const pinned = [];
   for (const { from, to } of moves) {
-    rules ??= judged(ctx.access.render("member", undefined, ctx.now));
+    if (rules === null) {
+      const member = ctx.access.memberRules(ctx.now);
+      rules = judged(member.rules);
+      // Where it goes is read without what only a record closes: that ends with the record, and the row stays.
+      lasting = member.lasting === member.rules ? rules : judged(member.lasting);
+    }
     const was = tierOf(effectiveVisibility(from, rules.folders, rules.overrides));
-    const there = tierOf(visibilityOf(to, rules.folders));
+    const there = tierOf(visibilityOf(to, lasting.folders));
     const carry = tierOf(narrowerVisibility(was, there) ?? "private");
     if (carry === there) continue;
     const row = ctx.rows.byPath(from);

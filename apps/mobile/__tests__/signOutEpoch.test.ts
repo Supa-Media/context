@@ -71,6 +71,7 @@ import { forgetLocalCopies, type ForgetResult } from "../features/offline/forget
 import { endSession } from "../features/offline/epoch";
 import * as cache from "../features/offline/cache";
 import { ownedKeys } from "../features/offline/keys";
+import { parseFiled } from "../features/offline/filed";
 import { openStore } from "../features/offline/store.web";
 
 const WORKSPACE = "w1";
@@ -104,7 +105,8 @@ function allKeys(): string[] {
 }
 
 function ownedNow(): string[] {
-  return ownedKeys(allKeys());
+  // This feature's copies, and what waits, filed by account (`offline/filed.ts`).
+  return allKeys().filter((key) => ownedKeys([key]).length > 0 || parseFiled(key) !== null);
 }
 
 /** Everything on the device, as one string. A leak is a substring of this. */

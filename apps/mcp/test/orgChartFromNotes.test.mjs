@@ -57,6 +57,13 @@ const NOTES = {
   "areas/infra/about.md": "---\nposition: cto\n---\n# Infra\n",
 };
 
+test("a seat says its place in the order only when its note has a number, and nothing else changes", () => {
+  const seat = (properties) => positionOfNote({ path: "organization/positions/lead/about.md", properties: { kind: "bot", ...properties } }, true);
+  assert.equal(seat({ order: "2" }).order, 2);
+  assert.equal("order" in seat({ order: "first" }), false);
+  assert.equal("order" in seat({}), false);
+});
+
 test("a person's seat says the handle its note names them by, and never one that isn't a handle", () => {
   const seat = (properties) => positionOfNote({ path: "organization/positions/lead/about.md", properties }, true).handle;
   assert.equal(seat({ kind: "human", actor: "user-lead", holder: "@ada" }), "@ada");

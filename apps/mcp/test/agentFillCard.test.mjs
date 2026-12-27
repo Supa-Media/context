@@ -447,7 +447,10 @@ test("Tex is told no text approves a card saved elsewhere, nothing is paid, and 
   const { pay } = await cardElsewhere();
   const said = (await pay()).result.content[0].text;
   assert.match(said, /no text can approve it, a yes included/);
-  assert.match(said, /Nothing is paid and nothing is allowed yet/);
+  assert.match(said, /This call filled nothing, and this payment is not allowed yet/);
+  // An earlier fill may have paid (a new total, or a yes whose fills are used up), so it never says nothing is paid.
+  assert.match(said, /If a payment had already started, check with the shop before paying again\./);
+  assert.doesNotMatch(said, /nothing (?:is|was) paid/i);
   assert.match(said, /never say you are paying/);
   assert.match(said, /Agent Mail in @team, under Needs you, where they press Go ahead or Not now/);
   // The words the app draws, so the two can't drift apart.

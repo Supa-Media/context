@@ -264,7 +264,7 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
     content_bytes: byteSize(text),
   });
   await projectWrittenNoteAfterResponse(store, { path, content: text, version: put.etag, visibility });
-  await announceWriteToPresence(store, { path, content: text, etag: put.etag, actor: await presenceActor(store.actor) });
+  await announceWriteToPresence(store, { path, noteId: put.noteId, content: text, etag: put.etag, actor: await presenceActor(store.actor) });
   stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null, { scope: session.scope, rules, overrides, tier: visibility });
   stampPositionNumberAfterSave(store, path, { text, etag: put.etag }, null, { workspaceSlug: session.workspaceSlug });
   closePlanningAfterAppSave(store, session, path, text, callToolForSession);

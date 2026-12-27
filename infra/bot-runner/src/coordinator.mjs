@@ -1,7 +1,7 @@
 /**
  * A coordinator run's main process (SUPA-325, the box only). The bot's card says `coordinator: on`, so its main session
  * does no task work: this loop sleeps until someone writes, a thread ends or the runner sends a signal, then gives the
- * bot's own model one turn of at most 3 minutes and sleeps again. It ends when nothing is left to do and no thread
+ * bot's small model one turn of at most 90 seconds and sleeps again. It ends when nothing is left to do and no thread
  * runs, so a person who writes while threads work is always answered here; no reply slot stands in for it.
  *
  * - **What a turn may use** is set by its command (`coordinatorModels.mjs`, Claude Code or Codex): the harness's own
@@ -11,6 +11,7 @@
  * - **Every wake starts from a fresh snapshot** (`work snapshot`): who waits for an answer, the threads, the work.
  * - **Context is asked little**: one connection serves every turn (`coordinatorRelay.mjs`), and the work list is read again
  *   only after new mail or a turn that may have changed it.
+ * - **No thread stays free while there is work for it**: what a turn leaves is started for it (`keepBusy.mjs`).
  * - Turns' output goes to stdout as it came, then one result line with the whole run's tokens (`scripts.js` `resultCommand`).
  */
 import { spawn } from "node:child_process";
@@ -25,6 +26,7 @@ import { coordinatorEnds } from "./replyEnds.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
 import { startRelay } from "./coordinatorRelay.mjs";
 import { readPeople, savePeople } from "./peopleNote.mjs";
+import { forgetMoved, keepBusyOn, picksOf, saveStarts, startPicks, startsIn } from "./keepBusy.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
@@ -37,6 +39,8 @@ export const TIMES = Object.freeze({
   backoff: [5_000, 20_000, 60_000], limited: 300_000,
   // After the pool stops the last threads, one more turn records them; then the run's own last steps need the time.
   last: 120_000,
+  // How soon work the box had no room for is tried again while threads run (`keepBusy.mjs`).
+  room: 60_000,
 });
 /** Turns one run may take before only a person's message wakes it again. */
 export const MAX_TURNS = 150;
@@ -105,7 +109,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
   mkdirSync(home, { recursive: true });
   const model = humanReplyModel(env);
-  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
+  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "KEEP_BUSY", "THREAD_MORE", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
     .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
   const harness = Object.hasOwn(COORDINATOR_MODELS, env.HELPER_HARNESS ?? "") ? env.HELPER_HARNESS : "claude-code";
   const models = COORDINATOR_MODELS[harness];
@@ -145,6 +149,11 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   let left = new Set(); // work and ended threads it has looked at twice and left as they are
   let steers = [], turns = 0, calls = 0, offered = false, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
   let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
+  // Work left while a thread is free is started for it (`keepBusy.mjs`), unless the bot is at its daily limit.
+  const busy = keepBusyOn(env.KEEP_BUSY), startedAgo = startsIn(home);
+  const warned = new Set(); // rows it was told would be started for it
+  let atLimit = false, started = [], roomAt = 0;
+  const leaves = (snapshot) => (busy && !atLimit ? picksOf(snapshot, startedAgo).flatMap(({ keys }) => keys) : []);
 
   const program = (command, args, options) => runProgram(command, args, { env, killMs: times.kill, onChild, ...options });
   const personFile = (name) => { const item = readJson(join(dir, "inbox", name)); return item !== null && fromPerson(item); };
@@ -161,8 +170,25 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     try { now = JSON.parse(result.stdout); } catch (error) { if (now === null) throw error; return now; }
     fresh = true;
     if (Array.isArray(now.steer)) steers.push(...now.steer);
+    forgetMoved(startedAgo, [...now.work, ...(now.rest ?? [])]);
     groups = now.threads.filter((t) => !t.ended).map((t) => t.id.slice(2));
     return now;
+  };
+  /** Starts what the coordinator left. True when a thread started; `roomAt` is when to try what the box refused again. */
+  const fill = async () => {
+    roomAt = 0;
+    const seen = await look();
+    if (!busy || atLimit || !fresh) return false;
+    const { threads, added, refused } = await startPicks(picksOf(seen, startedAgo).filter(({ keys }) => keys.every((key) => warned.has(key))), async (args) => {
+      const { code, cut, stdout } = await program(join(dir, "work"), args, { timeoutMs: 30_000 });
+      return { ok: code === 0 && !cut, out: stdout };
+    }, startedAgo);
+    if (refused) roomAt = Date.now() + times.room;
+    if (threads.length || added) try { saveStarts(home, startedAgo); } catch { /* it may be started once more */ }
+    if (!threads.length) return false;
+    started.push(...threads);
+    await look();
+    return true;
   };
   const running = () => groups.some((group) => !existsSync(join(dir, `helper-${group}.json`)));
   const ended = () => names(dir, /^helper-\d+\.json$/).filter((name) => !ends.has(name));
@@ -180,6 +206,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
         seen.add(id);
         // Thread ids start again at t-1 in every run, so one the last run left behind is never read as this run's.
         if (Date.parse(item.at) < startedAt) item.lastRun = true;
+        else if (item.signal === "budget" && !item.thread) atLimit = true;
       }
       events.push({ name, item, file: join(dir, folder, name) });
     }
@@ -221,6 +248,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     const finished = ended();
     const person = events.some((e) => fromPerson(e.item));
     if (!again && !events.length && !finished.length) {
+      if (roomAt > 0 && (Date.now() >= roomAt || !running())) await fill();
       if (!running()) break;
       burstAt = 0;
       await sleep(times.poll);
@@ -256,8 +284,9 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
     const messages = focus ? [] : (before.messages ?? []).filter((m) => !told.has(m.id)).slice(0, 20);
+    const leftNow = before.room !== 0 && (again === "left" || (again === "work" && idle > 0)) ? leaves(before) : [];
     const turnAt = Date.now();
-    const outcome = await turn((recaps) => wakeText({ snapshot: before, messages, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people" }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
+    const outcome = await turn((recaps) => wakeText({ snapshot: before, messages, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people", started, left: leftNow.length }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
     lastTurnAt = Date.now();
     last = outcome;
     cut = outcome.cut;
@@ -270,6 +299,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       for (const p of before.people) asked.set(p.key, (asked.get(p.key) ?? 0) + 1);
       for (const m of messages) told.add(m.id);
       steers = [];
+      started = [];
+      for (const key of leftNow) warned.add(key);
     } else for (const e of events) if (e.item.type === "signal") seen.delete([e.item.thread, e.item.signal, e.item.at].join("|"));
     if (!outcome.ok) {
       fails += 1;
@@ -291,13 +322,23 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle, left });
     if (!focus) left = leftOf({ left, snapshot: after, before, idle });
     idle = after.moved !== before.moved ? 0 : idle + 1;
+    // The run doesn't rest, or end, on work a free thread could do: it is told once, and then the work is started for it.
+    if (!again) {
+      const open = leaves(after);
+      // With no room on the box, telling it would only cost a turn: the work is started when there is room.
+      if (after.room === 0) for (const key of open) warned.add(key);
+      if (open.some((key) => !warned.has(key))) again = "left";
+      else if (open.length) await fill();
+    }
   }
   near?.close();
   const blind = unreached({ turns, calls, offered, failed: fails > 0, limited: last.limited, snapshot: now });
   // A session that says it has no tools would go on believing it.
   if (blind) { if (session.id) models.drop(session.id, prepared, env); Object.assign(session, { id: null, context: 0, total: null, recaps: [] }); saveSession(); }
   const failed = fails > 0 || blind;
-  emit(JSON.stringify({ type: "result", subtype: blind ? "error_no_tools" : failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
+  emit(JSON.stringify({ type: "result", subtype: blind ? "error_no_tools" : failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}),
+    // How its last Codex turn ended, for the run's log and note (`scripts.js` `terminalFailure`): this row is written after the turn's own.
+    ...(fails > 0 && harness === "codex" ? { codexTurn: last.cut ? "cut" : "failed", error: { message: String(last.error ?? "").slice(0, 2000) } } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
   return { turns, failed, usage };
 }
 

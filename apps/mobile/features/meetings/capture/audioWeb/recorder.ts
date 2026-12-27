@@ -14,6 +14,7 @@ import {
   rmsDbfs,
   shareSystemAudio as askForSystemAudio,
 } from "./capabilities";
+import { sameAccountCheck } from "../../../offline/account";
 import { pickMimeType, stopAndCollect, toBase64 } from "./blob";
 import { FALLBACK_MIME } from "./messages";
 import {
@@ -80,6 +81,7 @@ export function mediaRecorderRecorder(): MeetingRecorder {
 
   /** The sends that have not answered yet. See `MAX_INFLIGHT_CHUNKS`. */
   const inFlight = new Set<Promise<void>>();
+  const sameAccount = sameAccountCheck();
   /** `OFFLINE_NOT_KEPT` has been said for the stretch offline we are in. */
   let offlineSaid = false;
 
@@ -318,6 +320,7 @@ export function mediaRecorderRecorder(): MeetingRecorder {
     const transcriber = resolveTranscriber();
     if (transcriber === null) return;
 
+    sameAccount();
     const { segments, refusedSegments } = await transcriber.transcribe({
       audioBase64,
       mimeType,

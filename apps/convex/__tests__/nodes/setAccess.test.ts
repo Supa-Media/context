@@ -185,6 +185,28 @@ describe("setAccess: the rows are the truth", () => {
     expect(grants.filter((grant) => grant.source === "share")).toHaveLength(1);
   });
 
+  test("a list change keeps who gave each grant it leaves, and when; a new grant or another role takes this change's", async () => {
+    const w = await world();
+    await addRows(w.t, w.ws, ["1-projects/", "1-projects/plan.md"]);
+    const second = await w.t.run((ctx) => ctx.db.insert("users", { email: "second@example.test", emailVerificationTime: 1 } as never));
+    const set = (by: Id<"users">, grantees: { kind: "email"; email: string; role: "view" | "edit" }[]) =>
+      w.t.run(async (ctx) => setAccessRow(ctx as MutationCtx, { workspaceId: w.ws, path: "1-projects/plan.md", base: "private", grantees, actor: { userId: by, role: "owner" } }));
+    const email = (name: string, role: "view" | "edit" = "view") => ({ kind: "email" as const, email: `${name}@example.test`, role });
+    expect(await set(w.owner, [email("kept"), email("raised")])).toMatchObject({ ok: true });
+    await w.t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("nodeAccess").collect()) await ctx.db.patch(grant._id, { at: 5 });
+    });
+    const since = Date.now();
+    expect(await set(second, [email("kept"), email("raised", "edit"), email("added")])).toMatchObject({ ok: true });
+    const held = new Map((await grantsOn(w.t, w.ws, "1-projects/plan.md")).map((grant) => [grant.granteeEmail, grant]));
+    expect(held.size).toBe(3);
+    expect(held.get("kept@example.test")).toMatchObject({ grantedBy: w.owner, at: 5 });
+    for (const name of ["raised@example.test", "added@example.test"]) {
+      expect(held.get(name)?.grantedBy).toBe(second);
+      expect(held.get(name)?.at).toBeGreaterThanOrEqual(since);
+    }
+  });
+
   test("an editor may set a base, but not change a list", async () => {
     const w = await world();
     await addRows(w.t, w.ws, ["1-projects/", "1-projects/plan.md"]);

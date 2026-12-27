@@ -442,7 +442,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     if (!written(result)) return result;
     const size = sizeOf(body);
     await report({ path, key: entry.key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), keyed: true });
-    return result;
+    return Object.assign(result, { noteId: entry.noteId });
   };
 
   /** The etag of whatever holds `key`, or `undefined` when nothing answers. */
@@ -471,7 +471,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     }
     if (answer === null || answer === undefined || typeof answer.etag !== "string" || answer.etag === "") return null;
     // `took`: the object's own time on it, beside the call's whole trip (`obj:ws.create`), for the save's timings.
-    const result = { key, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
+    const result = { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
     return { result, adopted: answer.adopted === true };
   };
 
@@ -503,7 +503,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       await discard(key);
       throw error;
     }
-    if (answer?.adopted === true) return result;
+    if (answer?.adopted === true) return Object.assign(result, { noteId });
     await discard(key);
     if (options?.onlyIf?.absent === true) return null;
     const taken = answer?.taken ?? null;
@@ -530,7 +530,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       throw error?.code === "MAIL_READ_ONLY" ? error : new CheckedCreateDeclined();
     }
     if (answer?.served === true && answer.adopted === true && typeof answer.etag === "string" && answer.etag !== "") {
-      return { key, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
+      return { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
     }
     // Bytes written whose row the control plane would adopt: removed, so the long way starts from nothing.
     if (answer?.served === true) await discard(key);

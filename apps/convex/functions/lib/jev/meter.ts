@@ -9,7 +9,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { planFor, statusOf } from "../billing/plan";
 import { premiumFeaturesOn } from "../premium";
-import { ALL_JEV_FEATURES, JEV_FEATURES, type JevFeatureName } from "./features";
+import { ALL_JEV_FEATURES, JEV_FEATURES, type JevFeature, type JevFeatureName } from "./features";
 import { OPUS_MODEL, SONNET_MODEL } from "./models";
 
 /** Clef's published price: input tokens (Cloudflare's model page, 2026-10-05). Was Jev's $0.042. */
@@ -144,9 +144,11 @@ export async function isPaying(ctx: QueryCtx, workspaceId: Id<"workspaces">): Pr
 /**
  * The daily cap that applies to this workspace: the paying cap, or for a
  * free workspace on a feature open to every plan, its free cap (none: zero).
+ * Null for a feature no count refuses.
  */
-export function capFor(feature: JevFeatureName, paying: boolean): number {
-  const def = JEV_FEATURES[feature];
+export function capFor(feature: JevFeatureName, paying: boolean): number | null {
+  const def: JevFeature = JEV_FEATURES[feature];
+  if (def.dailyCallsPerWorkspace === null) return null;
   if (def.plan === "everyone" && !paying) return def.dailyCallsFree ?? 0;
   return def.dailyCallsPerWorkspace;
 }
@@ -161,6 +163,8 @@ export function capFor(feature: JevFeatureName, paying: boolean): number {
  * 10 parts, so 500 is many days' real use.
  */
 export const BACKGROUND_TURNS_PER_DAY = 500;
+/** The most seat runs (SUPA-254) one person's Tex answers in a UTC day, apart from the person's own daily cap. */
+export const SEAT_RUNS_PER_DAY = 50;
 
 /**
  * May this workspace use this feature right now, and for how many requests?
@@ -173,17 +177,21 @@ export async function gate(
   feature: JevFeatureName,
   workspaceId: Id<"workspaces">,
   now: number,
-  { background = false }: { background?: boolean } = {},
+  { background = false, seat = false }: { background?: boolean; seat?: boolean } = {},
 ): Promise<{ allowed: true; remaining: number } | { allowed: false; reason: JevRefusal }> {
   if (disabledByEnv(feature)) return { allowed: false, reason: "disabled" };
   if (!(await featureIsOn(ctx, feature))) return { allowed: false, reason: "switched_off" };
   const paying = await isPaying(ctx, workspaceId);
   if (JEV_FEATURES[feature].plan === "premium" && !paying) return { allowed: false, reason: "not_premium" };
+  const cap = capFor(feature, paying);
+  if (cap === null) return { allowed: true, remaining: Number.MAX_SAFE_INTEGER };
   const used = await usageRow(ctx, utcDay(now), feature, workspaceId);
   // A background job's turn is held only to its own runaway ceiling, never to the person's cap (Dev2, 2026-10-31).
-  const remaining = background
-    ? BACKGROUND_TURNS_PER_DAY - (used?.background ?? 0)
-    : capFor(feature, paying) - ((used?.calls ?? 0) + (used?.failed ?? 0));
+  const remaining = seat
+    ? SEAT_RUNS_PER_DAY - (used?.seat ?? 0)
+    : background
+      ? BACKGROUND_TURNS_PER_DAY - (used?.background ?? 0)
+      : cap - ((used?.calls ?? 0) + (used?.failed ?? 0));
   if (remaining <= 0) return { allowed: false, reason: "daily_cap" };
   return { allowed: true, remaining };
 }
@@ -192,6 +200,8 @@ export interface UsageDelta {
   calls: number;
   /** A background job's turns (`jevUsage.background`): never in `calls`, so never against the cap. */
   background?: number;
+  /** Seat runs (SUPA-254, `jevUsage.seat`): never in `calls`, held to `SEAT_RUNS_PER_DAY`. */
+  seat?: number;
   failed: number;
   refused: number;
   questions: number;
@@ -278,7 +288,7 @@ export async function addUsage(
   now: number,
 ): Promise<void> {
   const day = utcDay(now);
-  const { writtenMicroUsd = 0, writtenTokens = 0, background = 0, ...counts } = delta;
+  const { writtenMicroUsd = 0, writtenTokens = 0, background = 0, seat = 0, ...counts } = delta;
   const cost = costMicroUsd(Math.max(0, counts.tokens - writtenTokens)) + writtenMicroUsd;
   const row = await usageRow(ctx, day, feature, workspaceId);
   if (row) {
@@ -291,9 +301,10 @@ export async function addUsage(
       costMicroUsd: row.costMicroUsd + cost,
       ms: row.ms + counts.ms,
       ...(background !== 0 ? { background: (row.background ?? 0) + background } : {}),
+      ...(seat !== 0 ? { seat: (row.seat ?? 0) + seat } : {}),
       updatedAt: now,
     });
     return;
   }
-  await ctx.db.insert("jevUsage", { day, feature, workspaceId, ...counts, ...(background !== 0 ? { background } : {}), costMicroUsd: cost, updatedAt: now });
+  await ctx.db.insert("jevUsage", { day, feature, workspaceId, ...counts, ...(background !== 0 ? { background } : {}), ...(seat !== 0 ? { seat } : {}), costMicroUsd: cost, updatedAt: now });
 }

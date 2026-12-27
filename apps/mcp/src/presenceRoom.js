@@ -170,6 +170,10 @@ export class PresenceRoom {
     return await log.holdLogFor.call(this, noteId);
   }
 
+  async holds(noteId) {
+    return await log.holds.call(this, noteId);
+  }
+
   async appendUpdate(update, ...options) {
     return await log.appendUpdate.call(this, update, ...options);
   }

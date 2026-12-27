@@ -540,6 +540,7 @@ export function noteDocument(view: NoteView) {
           }
           accessibilityLabel={state.path === null ? "Note" : `${displayName(state.path.slice(state.path.lastIndexOf("/") + 1))}, note`}
           notePath={state.path}
+          earlierPaths={state.earlierPaths}
           notePaths={notePaths}
           notePathsWhole={notePathsWhole}
           /*

@@ -72,6 +72,13 @@ export const textGroupTables = {
      */
     guestFolderUsers: v.optional(v.array(v.id("users"))),
     /**
+     * The same folder and accounts once `clearGuests` has cleared the fields above, kept only when it could not be told
+     * which folder is the chat's, or the folder refused: a later member list still has them to take off.
+     */
+    guestLeft: v.optional(
+      v.object({ workspaceId: v.id("workspaces"), path: v.string(), groupId: v.optional(v.id("workspaceGroups")), users: v.array(v.id("users")) }),
+    ),
+    /**
      * When Tex speaks up (Dev2, 2026-11-01, mute folded in as `off`; `docs/decisions/texting-assistant.md`).
      * Absent: never chosen, so the Worker asks before its first answer and uses `followAlong` meanwhile. `off`: nothing
      * but "Tex, start" or a level named is answered; `speaksUpBefore` is the level it replaced, put back by "Tex, start".

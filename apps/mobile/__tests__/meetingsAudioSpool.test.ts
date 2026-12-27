@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { accountJoined } from "../features/offline/account";
 import { currentEpoch, endSession } from "../features/offline/epoch";
 import { chunkIdFor } from "../features/meetings/capture/segments";
 
@@ -326,9 +327,27 @@ describe("how a chunk leaves", () => {
         epoch,
       );
     }
-    expect(spool.forgetAll()).toEqual({ left: 0 });
+    expect(spool.forgetAll("test-account")).toEqual({ left: 0 });
     expect(spool.list()).toEqual([]);
     expect([...mockFiles.keys()].filter((uri) => uri.includes("meeting-audio"))).toEqual([]);
+  });
+
+  test("file waiting edits by account", () => {
+    const spool = createDeviceSpool();
+    const keep = (meetingId: string, index: number, account: string) =>
+      spool.keep({ meetingId, index, offsetMs: 0, durationMs: 20_000, account }, { kind: "bytes", bytes: bytes(1), mimeType: WAV }, currentEpoch());
+    keep(ONE, 0, "ana");
+    keep(TWO, 0, "bo");
+    spool.moveAccount("ana", "older");
+    const owners = () => spool.list().map((chunk) => [chunk.meetingId, chunk.index, chunk.account]);
+    expect(owners()).toEqual([[ONE, 0, "older"], [TWO, 0, "bo"]]);
+    // A recording still running when the accounts joined.
+    accountJoined("ana", "older");
+    keep(ONE, 1, "ana");
+    const three = `mtg_${"c".repeat(20)}`;
+    keep(three, 0, "ana");
+    expect(owners()).toEqual([[ONE, 0, "older"], [ONE, 1, "older"], [TWO, 0, "bo"], [three, 0, "older"]]);
+    expect([...mockFiles.keys()].filter((uri) => uri.endsWith("/ana.account"))).toEqual([]);
   });
 
   test("a wipe that did not land says so", () => {
@@ -339,6 +358,6 @@ describe("how a chunk leaves", () => {
       currentEpoch(),
     );
     mockRefuseDelete = true;
-    expect(spool.forgetAll().left).toBeGreaterThan(0);
+    expect(spool.forgetAll("test-account").left).toBeGreaterThan(0);
   });
 });

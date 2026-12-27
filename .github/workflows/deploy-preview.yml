@@ -368,6 +368,7 @@ jobs:
 
       # The candidate commit is read as Git data only. Main supplies the classifier,
       # service identity and authorized per-PR binding, never the preview artifact.
+      # A pull request that has already closed sets PREVIEW_PR_CLOSED here, and every deploy step below skips.
       - name: Plan Durable Object isolation
         env:
           GH_TOKEN: ${{ github.token }}
@@ -382,6 +383,7 @@ jobs:
             | node scripts/preview-do-route.mjs >> "$GITHUB_STEP_SUMMARY"
 
       - name: Derive preview-only credentials on trusted main
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           PREVIEW_AUTH_ROOT: ${{ secrets.PREVIEW_AUTH_ROOT }}
         run: node packages/sandbox/src/preview-credentials.mjs
@@ -389,6 +391,7 @@ jobs:
       # An incomplete preview can still need additional namespaces. A recreated
       # preview needs a fresh budget even if an inventory read still sees its old classes.
       - name: Check there is room for this preview's Durable Objects
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -402,6 +405,7 @@ jobs:
       # Main's Convex CLI, run in the branch's directory: it bundles the branch's functions and uploads them,
       # and runs no code of the branch's here. Types and generated code are the branch's own, as committed.
       - name: Deploy the preview Convex deployment
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         id: convex
         working-directory: .preview-branch
         env:
@@ -429,6 +433,7 @@ jobs:
       # The deployment's own identity, checked again now that it exists. Its
       # URLs are masked and kept for the steps after, as GITHUB_ENV values.
       - name: Check the deployment is the preview's and keep its origins
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
           PREVIEW_DENY_IDENTIFIERS: ${{ secrets.PREVIEW_DENY_IDENTIFIERS }}
@@ -455,12 +460,14 @@ jobs:
       # The keyless build could not know these hosts; main's script writes them into the staged files and
       # fails if any placeholder is left.
       - name: Fill the preview's hosts into the build
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         run: node packages/sandbox/src/build-artifact.mjs fill
 
       # The preview of a merged pull request is torn down by the last step anyway,
       # so the deploy stops here rather than spend minutes on it, and the run ends
       # green. No Worker has been deployed yet at this point.
       - name: Stop if the pull request closed while this ran
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         id: gate1
         env:
           GH_TOKEN: ${{ github.token }}
@@ -861,6 +868,8 @@ jobs:
       # The cleanup sweep leaves a closed pull request's preview to the run still
       # deploying it, so this step deletes it. It runs even when the run was
       # cancelled or failed, so the preview never waits for the daily sweep.
+      # Reopened after the run stopped deploying, its preview is kept but out of date, so the run fails:
+      # scripts/deploy-plan.mjs would count a green run as deployed, and the next push could skip a component.
       - name: Delete the preview if its pull request closed while it deployed
         if: ${{ always() }}
         env:
@@ -873,6 +882,11 @@ jobs:
         run: |
           set -euo pipefail
           state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .state)"
+          if [ "$state" = "open" ] && [ "${PREVIEW_PR_CLOSED:-}" = "true" ]; then
+            echo "PREVIEW_PR_REOPENED=true" >> "$GITHUB_ENV"
+            echo "::error::Pull request $PR closed while its preview deployed, then was reopened, so this commit was not fully deployed. Push a new commit to deploy it." >&2
+            exit 1
+          fi
           if [ "$state" = "open" ]; then exit 0; fi
           echo "Pull request $PR closed while its preview deployed: deleting it."
           node packages/sandbox/src/cleanup.mjs delete "$PR"
@@ -915,7 +929,9 @@ jobs:
             printf '| Router and web app | `context-router-pr%s` | %s |\n\n' "$PR" "$router_changed"
             printf '%s\n' 'Hosts are `https://<name>.<account>.workers.dev`. The account part is left out here, because it names the account and this repository is public. The texting assistant has a simulator at `/texts-simulator` on its host. A preview sends no text and no email.' ''
             printf '%s\n' 'Seconds: commit to job start '"$(seconds "$PREVIEW_PUSHED_AT" "$PREVIEW_STARTED_AT")"'; job start to Convex '"$(seconds "$PREVIEW_STARTED_AT" "${T_CONVEX:-}")"'; Convex to Workers '"$(seconds "${T_CONVEX:-}" "${T_WORKERS:-}")"'; commit to live '"$(seconds "$PREVIEW_PUSHED_AT" "${T_LIVE:-}")"'; commit to smoke passed '"$(seconds "$PREVIEW_PUSHED_AT" "${T_SMOKE:-}")"'.'
-            if [ "${PREVIEW_PR_CLOSED:-}" = "true" ]; then
+            if [ "${PREVIEW_PR_REOPENED:-}" = "true" ]; then
+              printf '%s\n' '' 'The pull request closed while this ran and was then reopened, so this commit was not fully deployed. Push a new commit to deploy it.'
+            elif [ "${PREVIEW_PR_CLOSED:-}" = "true" ]; then
               printf '%s\n' '' 'The pull request closed while this ran, so the deploy stopped early and the preview was deleted.'
             fi
           } > "$body"
