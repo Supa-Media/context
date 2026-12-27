@@ -1,14 +1,14 @@
-// The self-review line (scripts/pr-self-review.mjs), run as the merge check runs it: the real script, with a `gh` on
-// PATH that answers from a scratch git repository the way GitHub's compare, tree and pull request calls do.
+// The self-review line (scripts/pr-self-review.mjs), run as the merge check runs it: the real script against a git
+// repository it fetches from, with a `gh` on PATH that answers for the pull requests and commits in it.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { changedSince, exempt, isReviewed, MAX_FILES, readSelfReview, START } from "./pr-self-review.mjs";
+import { inGrace, isReviewed, readSelfReview } from "./pr-self-review.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./pr-self-review.mjs", import.meta.url));
 const room = mkdtempSync(join(tmpdir(), "self-review-"));
@@ -17,26 +17,17 @@ after(() => rmSync(room, { recursive: true, force: true }));
 const FAKE_GH = `#!/usr/bin/env node
 const { execFileSync } = require("node:child_process");
 const { readFileSync } = require("node:fs");
-const git = (...args) => execFileSync("git", ["-C", process.env.FAKE_REPO, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 const path = process.argv[3];
 const answer = (value) => process.stdout.write(JSON.stringify(value));
 const fail = (code) => { process.stderr.write("gh: failed (HTTP " + code + ")\\n"); process.exit(1); };
+const world = JSON.parse(readFileSync(process.env.FAKE_WORLD, "utf8"));
 let read;
-if (process.env.FAKE_DOWN && path.includes(process.env.FAKE_DOWN)) fail(502);
-if (/\\/pulls\\/7$/.test(path)) answer(JSON.parse(readFileSync(process.env.FAKE_PULL, "utf8")));
-else if ((read = /\\/git\\/trees\\/(\\w+)/.exec(path))) {
-  answer({ truncated: Boolean(process.env.FAKE_CUT), tree: git("ls-tree", "-r", read[1]).trim().split("\\n").map((row) => ({ path: row.split("\\t")[1], sha: row.split(/\\s/)[2] })) });
-} else if ((read = /\\/compare\\/(.+)\\.\\.\\.(\\w+)$/.exec(path))) {
-  const range = decodeURIComponent(read[1]) + "..." + read[2];
-  let raw;
-  try { raw = git("diff", "--raw", "--abbrev=40", "--no-renames", range); } catch { fail(404); }
-  const patches = new Map(git("diff", "--no-renames", range).split(/^(?=diff --git )/m).filter(Boolean)
-    .map((text) => [text.split(" ")[2].slice(2), text.split(/^(?=@@)/m).slice(1).join("")]));
-  answer({ files: raw.trim().split("\\n").filter(Boolean).map((row) => {
-    const [, , was, is, kind, filename] = row.split(/\\s+/);
-    const status = { A: "added", D: "removed", M: "modified" }[kind];
-    return { filename, status, sha: kind === "D" ? was : is, patch: patches.get(filename) };
-  }) });
+if (world.down && path.includes(world.down)) fail(502);
+if ((read = /\\/pulls\\/(\\d+)$/.exec(path))) world.pulls[read[1]] ? answer(world.pulls[read[1]]) : fail(404);
+else if (path.includes("/commits?path=scripts/pr-self-review.mjs&sha=main")) answer(world.landed ? [{ commit: { committer: { date: "2099-01-01T00:00:00Z" } } }, { commit: { committer: { date: world.landed } } }] : []);
+else if ((read = /\\/commits\\/(\\w+)$/.exec(path))) {
+  try { answer({ sha: execFileSync("git", ["-C", world.repo, "rev-parse", "--verify", read[1] + "^{commit}"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() }); }
+  catch { fail(422); }
 } else fail(500);
 `;
 const bin = join(room, "bin");
@@ -45,127 +36,208 @@ writeFileSync(join(bin, "gh"), FAKE_GH);
 chmodSync(join(bin, "gh"), 0o755);
 
 const BASE = Array.from({ length: 30 }, (_, i) => `line ${i}`);
+const LANDED = "2026-12-27T15:00:00Z";
+const plus = (at, line = "mine", from = BASE) => [...from.slice(0, at), line, ...from.slice(at)];
 let made = 0;
+
+/** A repository with `main` and the pull request's branch, `work`, checked out. */
 function repo() {
-  const dir = join(room, `repo-${(made += 1)}`);
-  mkdirSync(dir);
+  const name = `o/r${(made += 1)}`;
+  const dir = join(room, name);
+  mkdirSync(dir, { recursive: true });
   const git = (...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const commit = (files) => {
-    for (const [name, lines] of Object.entries(files)) {
-      mkdirSync(dirname(join(dir, name)), { recursive: true });
-      if (lines === null) rmSync(join(dir, name));
-      else writeFileSync(join(dir, name), `${lines.join("\n")}\n`);
+    for (const [path, lines] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      if (lines === null) rmSync(join(dir, path));
+      else writeFileSync(join(dir, path), `${lines.join("\n")}\n`);
     }
     git("add", "-A");
     git("commit", "-qm", "c");
     return git("rev-parse", "HEAD");
   };
   git("init", "-qb", "main");
+  git("config", "uploadpack.allowFilter", "true");
+  git("config", "uploadpack.allowAnySHA1InWant", "true");
   commit({ "apps/x.js": BASE, "apps/z.js": BASE });
   git("checkout", "-qb", "work");
-  return { dir, git, commit };
+  const onMain = (files) => {
+    git("checkout", "-q", "main");
+    const sha = commit(files);
+    git("checkout", "-q", "work");
+    return sha;
+  };
+  return { name, dir, git, commit, onMain, update: () => git("merge", "-q", "--no-edit", "main") };
 }
-const plus = (at, line = "mine", from = BASE) => [...from.slice(0, at), line, ...from.slice(at)];
 
-function check({ dir, git }, body, { env = {}, ...pull } = {}) {
-  const file = join(dir, "..", `pull-${made}.json`);
-  const opened = new Date(Date.parse(START) + 60_000).toISOString();
-  writeFileSync(file, JSON.stringify({ body, head: { sha: git("rev-parse", "HEAD") }, base: { ref: "main" }, labels: [], user: { login: "someone" }, created_at: opened, ...pull }));
+function check({ name, dir, git }, body, { env = {}, pull = {}, pulls = {}, ...world } = {}) {
+  const live = { body, head: { sha: git("rev-parse", "HEAD") }, base: { ref: "main" }, created_at: "2026-12-27T15:00:01Z", ...pull };
+  const file = join(room, "world.json");
+  const temp = join(room, "tmp");
+  mkdirSync(temp, { recursive: true });
+  writeFileSync(file, JSON.stringify({ repo: dir, landed: LANDED, pulls: { 7: live, ...pulls }, ...world }));
   const run = spawnSync(process.execPath, [SCRIPT], {
     encoding: "utf8",
-    env: { PATH: `${bin}${delimiter}${process.env.PATH}`, PR: "7", GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", FAKE_REPO: dir, FAKE_PULL: file, ...env },
+    env: { PATH: `${bin}${delimiter}${process.env.PATH}`, TMPDIR: temp, PR: "7", GH_TOKEN: "t", GITHUB_REPOSITORY: name, GITHUB_SERVER_URL: `file://${room}`, FAKE_WORLD: file, GIT_ALLOW_PROTOCOL: "file", ...env },
   });
+  assert.deepEqual(readdirSync(temp), [], "the script left its folder behind");
   return { ok: run.status === 0, said: run.stdout + run.stderr };
 }
 const at = (sha, rest = "1 round") => `Follows: none\n\nSelf-review: pass at ${sha.slice(0, 8)}, ${rest}`;
+const passes = (...args) => {
+  const { ok, said } = check(...args);
+  assert.ok(ok, said);
+  return said;
+};
+const refuses = (pattern, ...args) => {
+  const { ok, said } = check(...args);
+  assert.equal(ok, false, said);
+  assert.match(said, pattern);
+};
 
 test("a pass at the head merges; no line, and a pass on another change, stop it", () => {
   const work = repo();
   const first = work.commit({ "apps/x.js": plus(10) });
-  assert.match(check(work, at(first)).said, /in order/);
-  assert.ok(check(work, at(first)).ok);
-  const none = check(work, "Follows: none");
-  assert.equal(none.ok, false);
-  assert.match(none.said, /no "Self-review:" line/);
+  assert.match(passes(work, at(first)), /reviewed at/);
+  refuses(/no "Self-review:" line/, work, "Follows: none");
   work.commit({ "apps/x.js": plus(10, "something else") });
-  const later = check(work, at(first));
-  assert.equal(later.ok, false);
-  assert.match(later.said, /not the one reviewed.*apps\/x\.js/);
+  refuses(/not the one reviewed.*apps\/x\.js/, work, at(first));
 });
 
 test("in a merge group the pull request is the one its branch names", () => {
   const work = repo();
   work.commit({ "apps/x.js": plus(10) });
-  const group = { PR: "", MERGE_GROUP_REF: `refs/heads/gh-readonly-queue/main/pr-7-${"a".repeat(40)}` };
-  assert.equal(check(work, "", { env: group }).ok, false);
-  assert.match(check(work, "", { env: { PR: "" } }).said, /no pull request/);
+  refuses(/no "Self-review:"/, work, "", { env: { PR: "", MERGE_GROUP_REF: `refs/heads/gh-readonly-queue/main/pr-7-${"a".repeat(40)}` } });
+  assert.match(passes(work, "", { env: { PR: "" } }), /no pull request/);
 });
 
-test("a line moved past other code after the review is a change", () => {
+test("a check moved to a twin of its function after the review is a change", () => {
+  const twins = (first, second) => ["function readPrivate() {", "a", "b", "c", ...first, "d", "e", "f", "}", "function readPublic() {", "a", "b", "c", ...second, "d", "e", "f", "}"];
   const work = repo();
-  const first = work.commit({ "apps/x.js": plus(10, "await mustSee()") });
-  work.commit({ "apps/x.js": plus(11, "await mustSee()") });
-  assert.equal(check(work, at(first)).ok, false);
+  work.onMain({ "apps/x.js": twins([], []) });
+  work.update();
+  const first = work.commit({ "apps/x.js": twins(["mustSee();"], []) });
+  work.commit({ "apps/x.js": twins([], ["mustSee();"]) });
+  refuses(/x\.js/, work, at(first));
 });
 
-test("a file added or put back after the review is a change", () => {
+test("a file added, taken out or made runnable after the review is a change", () => {
   const work = repo();
   const first = work.commit({ "apps/x.js": plus(10), "apps/x.test.js": ["test"] });
   work.commit({ "apps/x.test.js": null });
-  assert.match(check(work, at(first)).said, /x\.test\.js/);
+  refuses(/x\.test\.js/, work, at(first));
   work.commit({ "apps/x.test.js": ["test"], "apps/y.js": ["new"] });
-  assert.match(check(work, at(first)).said, /apps\/y\.js/);
+  refuses(/apps\/y\.js/, work, at(first));
+  work.commit({ "apps/y.js": null });
+  passes(work, at(first));
+  chmodSync(join(work.dir, "apps/x.js"), 0o755);
+  work.commit({});
+  refuses(/x\.js/, work, at(first));
 });
 
-test("an update from main keeps the pass, in the same file too; a note edited later does as well", () => {
+test("an update from main keeps the pass, right beside the change too, and so does a later note", () => {
   const work = repo();
   const first = work.commit({ "apps/x.js": plus(20) });
-  work.git("checkout", "-q", "main");
-  work.commit({ "apps/x.js": plus(2, "theirs"), "apps/z.js": plus(5, "theirs") });
-  work.git("checkout", "-q", "work");
-  work.git("merge", "-q", "--no-edit", "main");
+  work.onMain({ "apps/x.js": plus(17, "theirs"), "apps/z.js": plus(5, "theirs") });
+  work.update();
   work.commit({ "docs/a.md": ["note"] });
-  assert.ok(check(work, at(first)).ok, check(work, at(first)).said);
+  passes(work, at(first));
+  // Main moves on without this pull request.
+  work.onMain({ "apps/z.js": ["all new"] });
+  passes(work, at(first));
+});
+
+test("a conflict settled by hand needs another look", () => {
+  const work = repo();
+  const first = work.commit({ "apps/x.js": plus(20) });
+  work.onMain({ "apps/x.js": plus(20, "theirs") });
+  assert.throws(() => work.update());
+  work.commit({ "apps/x.js": plus(20, "theirs", plus(20)) });
+  refuses(/not the one reviewed.*x\.js/, work, at(first));
 });
 
 test("the upper layer of a stack keeps its pass once the lower one has landed", () => {
   const work = repo();
-  work.commit({ "apps/low.js": ["low"], "apps/z.js": null });
-  work.git("checkout", "-qb", "upper");
+  const low = work.commit({ "apps/low.js": ["low"], "apps/z.js": null });
   const first = work.commit({ "apps/up.js": ["up"] });
+  work.git("branch", "lower/one", low);
+  passes(work, at(first), { pull: { base: { ref: "lower/one" } } });
   // The lower layer is squash-merged, and the upper one is put on main.
   work.git("checkout", "-q", "main");
-  work.git("merge", "-q", "--squash", "work");
+  work.git("merge", "-q", "--squash", low);
   work.git("commit", "-qm", "low");
   work.git("checkout", "-qb", "rebased");
   work.git("cherry-pick", first);
-  assert.ok(check(work, at(first)).ok, check(work, at(first)).said);
+  passes(work, at(first));
   work.commit({ "apps/up.js": ["up", "more"] });
-  assert.match(check(work, at(first)).said, /up\.js\)/);
+  refuses(/\(apps\/up\.js\)/, work, at(first));
+});
+
+test("a layer of a stack is judged against the layer below it", () => {
+  const work = repo();
+  work.git("branch", "lower/one", work.commit({ "apps/low.js": ["low"] }));
+  work.commit({ "docs/a.md": ["note"] });
+  assert.match(passes(work, "", { pull: { base: { ref: "lower/one" } } }), /notes or pictures/);
+  refuses(/no "Self-review:"/, work, "");
 });
 
 test("a commit GitHub doesn't have, and an answer it doesn't give, never pass", () => {
   const work = repo();
   const first = work.commit({ "apps/x.js": plus(10) });
   work.commit({ "docs/a.md": ["note"] });
-  assert.match(check(work, at("f".repeat(40))).said, /is not in this repository/);
-  const down = check(work, at(first), { env: { FAKE_DOWN: `...${first.slice(0, 8)}` } });
-  assert.equal(down.ok, false);
-  assert.doesNotMatch(down.said, /is not in this repository/);
-  assert.equal(check(work, at(first), { env: { FAKE_DOWN: "/pulls/" } }).ok, false);
-  assert.equal(check(work, at(first), { head: { sha: "e".repeat(40) } }).ok, false);
-  assert.equal(check(work, at(first), { env: { GH_TOKEN: "" } }).ok, false);
+  passes(work, at(first));
+  refuses(/is not in this repository/, work, at("f".repeat(40)));
+  refuses(/HTTP 502/, work, at(first), { down: "/commits/" });
+  refuses(/HTTP 502/, work, "", { down: "/commits?" });
+  refuses(/HTTP 502/, work, at(first), { down: "/pulls/" });
+  refuses(/Command failed: git/, work, at(first), { pull: { head: { sha: "e".repeat(40) } } });
+  refuses(/Command failed: git/, work, at(first), { env: { GITHUB_SERVER_URL: `file://${room}/nowhere` } });
+  refuses(/GH_TOKEN/, work, at(first), { env: { GH_TOKEN: "" } });
 });
 
-test("a list of the head's files that GitHub cut never passes", () => {
+test("the exact undoing of a merge needs no line; anything more, or a claim of one, does", () => {
   const work = repo();
-  const first = work.commit({ "apps/x.js": plus(10), "apps/z.js": null });
-  work.git("checkout", "-q", "main");
-  work.commit({ "apps/z.js": null });
-  work.git("checkout", "-q", "work");
-  work.git("merge", "-q", "--no-edit", "main");
-  assert.ok(check(work, at(first)).ok);
-  assert.equal(check(work, at(first), { env: { FAKE_CUT: "1" } }).ok, false);
+  const undone = work.onMain({ "apps/x.js": plus(10, "broken"), "apps/new.js": ["new"] });
+  work.onMain({ "apps/z.js": plus(5, "after it") });
+  work.update();
+  const pulls = { 5: { merged_at: "2026-12-27T14:00:00Z", merge_commit_sha: undone }, 6: { merged_at: null, merge_commit_sha: undone } };
+  work.commit({ "apps/x.js": BASE, "apps/new.js": null });
+  assert.match(passes(work, "- Reverts o/r#5\n\nFollows: #5 (incomplete)", { pulls }), /exact revert/);
+  refuses(/no "Self-review:"/, work, "Undoes #5", { pulls });
+  refuses(/no "Self-review:"/, work, "Reverts #6", { pulls });
+  refuses(/no "Self-review:"/, work, "Reverts #5\nReverts #6", { pulls });
+  work.commit({ "apps/x.js": plus(3, "and one more thing") });
+  refuses(/no "Self-review:"/, work, "Reverts #5's limit and adds a thing", { pulls });
+});
+
+test("only notes and pictures go unreviewed, not Markdown that something runs", () => {
+  const work = repo();
+  work.commit({ "docs/a.md": ["note"] });
+  assert.match(passes(work, ""), /notes or pictures/);
+  work.commit({ "CLAUDE.md": ["rule"] });
+  refuses(/no "Self-review:"/, work, "");
+  const moved = repo();
+  moved.onMain({ "apps/skill.md": BASE });
+  moved.update();
+  moved.commit({ "apps/skill.md": null, "docs/skill.md": BASE });
+  refuses(/no "Self-review:"/, moved, "");
+  for (const path of ["docs/staging.md", "README.md", "apps/mcp/README.md", "apps/mobile/assets/a.png"]) assert.equal(isReviewed(path), false, path);
+  for (const path of ["AGENTS.md", ".claude/skills/x/SKILL.md", "plugins/context/skills/login/SKILL.md", "docs/design/mock.html", "requirements.txt", "a.svg"]) {
+    assert.equal(isReviewed(path), true, path);
+  }
+});
+
+test("a pull request opened before the rule reached main has three days without the line", () => {
+  const work = repo();
+  work.commit({ "apps/x.js": plus(10) });
+  const landed = new Date(Date.now() - 1000).toISOString();
+  const early = { created_at: "2026-12-20T00:00:00Z" };
+  assert.match(passes(work, "", { landed, pull: early }), /before the rule/);
+  assert.match(passes(work, "", { landed: null }), /before the rule/);
+  refuses(/no "Self-review:"/, work, "", { landed, pull: { created_at: "2099-01-01T00:00:00Z" } });
+  const [start, day] = [Date.parse(LANDED), 24 * 60 * 60 * 1000];
+  assert.equal(inGrace("2026-12-20T00:00:00Z", LANDED, start + 2.9 * day), true);
+  assert.equal(inGrace("2026-12-20T00:00:00Z", LANDED, start + 3 * day), false);
 });
 
 test("the line: its shapes, and three rounds at most unless the CTO decides", () => {
@@ -177,54 +249,4 @@ test("the line: its shapes, and three rounds at most unless the CTO decides", ()
   assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 3 rounds").rounds, 3);
   assert.match(readSelfReview("Self-review: pass at 1a2b3c4, 4 rounds (CTO said so)").problem, /limit/);
   assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 4 rounds (CTO, https://context.lc/x)").rounds, 4);
-});
-
-test("only notes and pictures go unreviewed, not Markdown that something runs", () => {
-  for (const path of ["docs/staging.md", "README.md", "apps/mcp/README.md", "apps/mobile/assets/a.png"]) assert.equal(isReviewed(path), false, path);
-  for (const path of ["CLAUDE.md", "AGENTS.md", ".claude/skills/x/SKILL.md", "plugins/context/skills/login/SKILL.md", "docs/design/mock.html", "requirements.txt", "a.svg"]) {
-    assert.equal(isReviewed(path), true, path);
-  }
-});
-
-test("who needs no line", () => {
-  const code = [{ filename: "apps/x.js" }];
-  const start = Date.parse(START);
-  const pull = (rest) => ({ labels: [], author: "someone", createdAt: new Date(start).toISOString().replace(".000", ""), files: code, ...rest });
-  assert.equal(exempt(pull(), start), "");
-  assert.equal(exempt(pull({ labels: ["trivial"] }), start), "");
-  assert.match(exempt(pull({ labels: ["Hotfix"] }), start), /hotfix/);
-  assert.match(exempt(pull({ author: "dependabot[bot]" }), start), /dependabot/);
-  assert.equal(exempt(pull({ author: "dependabot-helper" }), start), "");
-  assert.match(exempt(pull({ files: [{ filename: "docs/a.md" }] }), start), /notes/);
-  assert.equal(exempt(pull({ files: [{ filename: "docs/a.md", previous_filename: "apps/a.js" }] }), start), "");
-  assert.equal(exempt(pull({ files: Array(MAX_FILES).fill({ filename: "docs/a.md" }) }), start), "");
-  const early = new Date(start - 1000).toISOString();
-  assert.match(exempt(pull({ createdAt: early }), start + 1000), /before the rule/);
-  assert.equal(exempt(pull({ createdAt: early }), start + 4 * 24 * 60 * 60 * 1000), "");
-});
-
-test("a change with no patch is compared by its bytes, and by its status and old name", () => {
-  const file = (rest) => [{ filename: "a.json", status: "modified", sha: "1", ...rest }];
-  const none = () => assert.fail("asked for the head's files");
-  assert.deepEqual(changedSince(file(), file(), none), []);
-  assert.deepEqual(changedSince(file(), file({ sha: "2" }), none), ["a.json"]);
-  assert.deepEqual(changedSince(file(), file({ status: "added" }), none), ["a.json"]);
-  assert.deepEqual(changedSince(file(), file({ previous_filename: "b.json" }), none), ["a.json"]);
-});
-
-test("a change with more files than GitHub lists is reviewed at its head", () => {
-  const work = repo();
-  const many = Object.fromEntries(Array.from({ length: MAX_FILES }, (_, i) => [`apps/many/${i}.js`, ["x"]]));
-  const first = work.commit(many);
-  assert.ok(check(work, at(first)).ok);
-  work.commit({ "docs/a.md": ["note"] });
-  assert.match(check(work, at(first)).said, /this big/);
-  const small = repo();
-  const one = small.commit({ "apps/x.js": plus(10) });
-  small.commit(many);
-  assert.match(check(small, at(one)).said, /this big/);
-  const shrunk = repo();
-  const big = shrunk.commit(many);
-  shrunk.commit(Object.fromEntries(Object.keys(many).slice(1).map((name) => [name, null])));
-  assert.match(check(shrunk, at(big)).said, /this big/);
 });

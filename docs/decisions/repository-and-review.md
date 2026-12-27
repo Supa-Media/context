@@ -456,14 +456,15 @@ owners stay as they were.
   three rounds at most. A builder rereading its own diff doesn't count.
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
-  when the pull request changes anything else than it did at that commit, a
-  moved line included. An update from main keeps the pass unless it changed
-  lines right beside the change, or a file too big for GitHub to show.
-- **No line needed:** changes to notes under `docs/` and pictures only, and
-  dependabot. Other Markdown is reviewed, because something runs on it. A pull
-  request opened before the rule may merge on the approval it has for three
-  days. A `hotfix` label is for something broken now, such as a revert of a red
-  main; its self-review follows within a day.
+  when the head is not that commit put on the main it is built on. So an update
+  from main keeps the pass, unless a conflict was settled by hand.
+- **No line needed:** a change to pictures, notes under `docs/`, and `README`,
+  `CONTRIBUTING` and `CHANGELOG` files only, because other Markdown is often
+  instructions that something runs; and a `Reverts #N` that is exactly the
+  undoing of #N, so a red main is fixed at once. No label skips the review.
+- **For three days after the check reaches main,** a pull request opened before
+  it needs no line. It should have the approval the old rule asked for, which
+  the check doesn't read.
 - **What the check can't see** is whether the reviewers were fresh or what they
   found, so each finding and its fix gets a line in the description.
 
@@ -607,11 +608,10 @@ one repository and is a single line, with no two branches on the same layer.
    `gh api -X POST repos/<owner>/<repo>/stacks -F 'pull_requests[]=<bottom>' -F 'pull_requests[]=<top>'`.
 4. Self-review each layer separately, with its own `Self-review:` line. Each
    layer runs its own checks.
-5. Settle the lower layers before reviewing higher up. A push to a
-   lower layer means the layers above need rebasing and their checks again. Once a lower
-   layer has landed, a rebased layer keeps its review if its own lines are
-   unchanged. A lower layer that was reworded, or that shares a file with it,
-   means one more look.
+5. Settle the lower layers before reviewing higher up. A push to a lower layer
+   means the layers above need rebasing and their checks again. A rebased layer
+   keeps its review when git can carry the reviewed commit over without a
+   conflict. A lower layer that was reworded means one more look.
 6. Merge bottom-up, only when every layer being merged is reviewed, green and
    unheld. Merging a layer merges everything under it:
    `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash`.

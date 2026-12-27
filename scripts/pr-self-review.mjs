@@ -7,36 +7,34 @@
  *   Self-review: pass at 1a2b3c4, 2 rounds
  *   Self-review: pass at 1a2b3c4, 4 rounds (CTO, <link to the CTO's words>)    past three rounds the CTO decides
  *
- * The line is about one commit. The check compares what that commit changes with what the head changes, each against
- * the branch it merges into, and fails when they differ: a line added, taken out, reworded or moved. An update from
- * that branch keeps the pass unless it changed lines right beside the pull request's own, or a file too big for GitHub
- * to show. When a lower layer of a stack has landed, its files no longer count.
+ * The line is about one commit. The check puts that commit on the main this head is built on, as git would, and fails
+ * when the result is not the head. So an update from main keeps the pass, and so does a rebase, unless a conflict had
+ * to be settled by hand; any other difference is a change nobody reviewed.
  *
- * Needs no line: a change to notes and pictures only (`isReviewed`), a `hotfix` label (something is broken now; the
- * review follows within a day), dependabot, and, for three days, a pull request opened before START.
+ * Needs no line: a change to notes and pictures only (`isReviewed`); a "Reverts #N" that is exactly the undoing of #N;
+ * and, for three days after this file reaches main, a pull request opened before it did.
  *
  * It checks the line, not the review: it can't tell whether the reviewers were fresh or what they said.
  *
  *   PR=<n> GH_TOKEN=... GITHUB_REPOSITORY=<owner/repo> node scripts/pr-self-review.mjs
  */
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { mergeGroupPr } from "./merge-group.mjs";
 
-export const START = "2026-12-27T15:00:00Z";
-/** How long a pull request opened before START may still merge on the approval it already has. */
+const ITSELF = "scripts/pr-self-review.mjs";
+/** How long a pull request opened before the rule may still merge without the line. */
 const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 export const MAX_ROUNDS = 3;
-/** GitHub lists no more than this many files for a comparison, so a full list may be a cut one. */
-export const MAX_FILES = 300;
 
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 const NOTE = /^docs\/.*\.md$|(^|\/)(README|CONTRIBUTING|CHANGELOG)\.md$/;
 
-/** Whether a change to this file is reviewed. Markdown outside docs is often instructions that something runs. */
+/** Whether a change to this file is reviewed. Other Markdown is often instructions that something runs. */
 export const isReviewed = (path) => !NOTE.test(path) && !PICTURE.test(path);
-
-const reviewed = (files) => files.filter((file) => isReviewed(file.filename) || (file.previous_filename && isReviewed(file.previous_filename)));
 
 /** `{ sha, rounds }`, or `{ problem }`. */
 export function readSelfReview(body) {
@@ -57,70 +55,72 @@ export function readSelfReview(body) {
   return { sha: read[1].toLowerCase(), rounds };
 }
 
-/** Why this pull request needs no line, or "". */
-export function exempt({ labels, author, createdAt, files }, now = Date.now()) {
-  if (createdAt < START && now < Date.parse(START) + GRACE_MS) return "opened before the rule began";
-  if (author === "dependabot[bot]") return "opened by dependabot";
-  if (labels.some((label) => label.toLowerCase() === "hotfix")) return "label hotfix";
-  if (files.length < MAX_FILES && reviewed(files).length === 0) return "it changes only notes or pictures";
-  return "";
+/** Whether a pull request opened at `createdAt` is still excused. `landedAt` is undefined before the rule reaches main. */
+export function inGrace(createdAt, landedAt, now = Date.now()) {
+  if (landedAt === undefined) return true;
+  return Date.parse(createdAt) < Date.parse(landedAt) && now < Date.parse(landedAt) + GRACE_MS;
 }
 
-/** One file's change in words that stay the same when the file only moves down: its patch without the line numbers. */
-function changeTo({ status, previous_filename: from = "", patch, sha }) {
-  const lines = typeof patch === "string" ? patch.replace(/^@@ .*$/gm, "@@") : `blob ${sha}`;
-  return JSON.stringify([status, from, lines]);
-}
+const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }));
 
-/**
- * The files whose change differs between the reviewed commit and the head. `blobAtHead(path)` → the file's blob id at
- * the head, or undefined: a file only the reviewed commit changes has already landed when the head holds the same bytes.
- */
-export function changedSince(then, now, blobAtHead) {
-  const before = new Map(reviewed(then).map((file) => [file.filename, file]));
-  const after = new Map(reviewed(now).map((file) => [file.filename, file]));
-  const names = [...new Set([...before.keys(), ...after.keys()])];
-  return names.filter((name) => {
-    const was = before.get(name);
-    const is = after.get(name);
-    if (was && is) return changeTo(was) !== changeTo(is);
-    if (is) return true;
-    return blobAtHead(name) !== (was.status === "removed" ? undefined : was.sha);
-  });
-}
-
-const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }));
-
-/** The files a commit changes against the branch the pull request merges into, or null when GitHub has no such commit. */
-function comparison(repo, base, sha) {
+/** The full id of a commit GitHub knows, or null. It answers 422 for one it doesn't. */
+function fullSha(repo, sha) {
   try {
-    return gh(`repos/${repo}/compare/${encodeURIComponent(base)}...${sha}`).files;
+    return gh(`repos/${repo}/commits/${sha}`).sha;
   } catch (error) {
-    if (/HTTP 404/.test(String(error.stderr))) return null;
+    if (/HTTP (404|422)/.test(String(error.stderr))) return null;
     throw error;
   }
 }
 
-/** Every file at a commit: path → blob id. */
-function blobsAt(repo, sha) {
-  const { tree, truncated } = gh(`repos/${repo}/git/trees/${sha}?recursive=1`);
-  if (truncated) throw new Error("GitHub cut the list of files at the head");
-  return new Map(tree.map(({ path, sha: blob }) => [path, blob]));
+/** The repository's history in a folder of its own: commits now, files only when a merge needs them. */
+function historyIn(dir, url, commits) {
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
+  git("init", "-q", "--bare");
+  git("remote", "add", "origin", url);
+  git("config", "remote.origin.promisor", "true");
+  git("config", "remote.origin.partialclonefilter", "tree:0");
+  git("fetch", "-q", "--no-tags", "--filter=tree:0", "origin", ...commits);
+  /** The tree git makes of `ours` and `theirs`. A conflict leaves its marks in the file, so it never equals a clean one. */
+  const merged = (ours, theirs, ...options) => {
+    try {
+      return git("merge-tree", "--write-tree", ...options, ours, theirs);
+    } catch (error) {
+      if (error.status !== 1) throw error;
+      return error.stdout.split("\n")[0];
+    }
+  };
+  const unlike = (one, other) => git("diff", "--no-renames", "--name-only", "-z", one, other).split("\0").filter((path) => path && isReviewed(path));
+  return { git, merged, unlike };
 }
 
-/** What is wrong with a pull request that needs the line, or "". */
-function problemWith(repo, live, files) {
+/** Whether the description says "Reverts #N" and the head is exactly #N taken back out of the main it is built on. */
+function isExactRevert({ merged, unlike }, repo, body, onto, head) {
+  const named = [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)];
+  if (named.length !== 1) return false;
+  const { merged_at: at, merge_commit_sha: undone } = gh(`repos/${repo}/pulls/${named[0][1]}`);
+  return Boolean(at) && unlike(merged(onto, `${undone}^`, `--merge-base=${undone}`), head).length === 0;
+}
+
+/** `{ why }` when the pull request needs no line or has the right one, or `{ problem }`. */
+function verdict(repo, live, dir) {
+  const url = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}`;
   const head = live.head.sha;
   const read = readSelfReview(live.body);
-  if (read.problem) return read.problem;
-  if (head.startsWith(read.sha)) return "";
-  const then = comparison(repo, live.base.ref, read.sha);
-  if (then === null) return `the reviewed commit ${read.sha} is not in this repository`;
-  if (then.length >= MAX_FILES || files.length >= MAX_FILES) return `the review was at ${read.sha}, not the head; a change this big is reviewed at its head`;
-  let blobs;
-  const names = changedSince(then, files, (path) => (blobs ??= blobsAt(repo, head)).get(path));
-  if (names.length === 0) return "";
-  return `the change is not the one reviewed at ${read.sha} (${names.slice(0, 3).join(", ")}${names.length > 3 ? ", ..." : ""})`;
+  const at = read.problem ? null : fullSha(repo, read.sha);
+  const history = historyIn(dir, url, [`+refs/heads/${live.base.ref}:refs/heads/base`, head, ...(at ? [at] : [])]);
+  const onto = history.git("merge-base", "base", head);
+  if (history.unlike(onto, head).length === 0) return { why: "it changes only notes or pictures" };
+  if (read.problem) {
+    const landed = gh(`repos/${repo}/commits?path=${ITSELF}&sha=main&per_page=100`).at(-1)?.commit.committer.date;
+    if (inGrace(live.created_at, landed)) return { why: "opened before the rule" };
+    if (isExactRevert(history, repo, live.body, onto, head)) return { why: "an exact revert" };
+    return read;
+  }
+  if (at === null) return { problem: `the reviewed commit ${read.sha} is not in this repository` };
+  const names = history.unlike(history.merged(at, onto), head);
+  if (names.length === 0) return { why: `reviewed at ${read.sha}` };
+  return { problem: `the change is not the one reviewed at ${read.sha} (${names.slice(0, 3).join(", ")}${names.length > 3 ? ", ..." : ""})` };
 }
 
 function main() {
@@ -128,15 +128,16 @@ function main() {
   const number = PR || mergeGroupPr(MERGE_GROUP_REF);
   if (!number) return console.log("pr-self-review: no pull request to read; nothing to check.");
   if (!GH_TOKEN || !repo) throw new Error("GH_TOKEN and GITHUB_REPOSITORY are needed to read a pull request");
-  // A read that fails throws, so the check fails: "couldn't tell" is never a pass.
-  const live = gh(`repos/${repo}/pulls/${number}`);
-  const files = comparison(repo, live.base.ref, live.head.sha);
-  if (files === null) throw new Error("GitHub does not know the pull request's own head");
-  const why = exempt({ labels: live.labels.map(({ name }) => name), author: live.user?.login, createdAt: live.created_at, files });
-  if (why) return console.log(`pr-self-review: needs no line (${why}).`);
-  const problem = problemWith(repo, live, files);
-  if (!problem) return console.log("pr-self-review: the self-review line is in order.");
-  console.error(`::error::${problem}.`);
+  const dir = mkdtempSync(join(tmpdir(), "pr-self-review-"));
+  let said;
+  try {
+    // A read that fails throws, so the check fails: "couldn't tell" is never a pass.
+    said = verdict(repo, gh(`repos/${repo}/pulls/${number}`), dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (!said.problem) return console.log(`pr-self-review: in order (${said.why}).`);
+  console.error(`::error::${said.problem}.`);
   console.error(
     [
       "Start two fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
