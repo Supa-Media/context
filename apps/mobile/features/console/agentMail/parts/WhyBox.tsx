@@ -1,7 +1,7 @@
 /** The reason a close needs, and the button that closes. Enter closes; Escape puts it away. */
 
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { StyleSheet, View, type TextInput } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { TextField } from "../../../design/components/Input";
 import { TextLink } from "../../../design/components/TextLink";
@@ -26,18 +26,25 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
   const look = useMailLook();
   const [problem, setProblem] = useState<string | null>(first);
   const [sending, setSending] = useState(false);
+  const field = useRef<TextInput>(null);
+  /** Said under the box, which keeps the cursor so the next key lands in it. */
+  const stay = (why: string) => {
+    setProblem(why);
+    setTimeout(() => field.current?.focus(), 0);
+  };
   const close = async () => {
     if (sending) return;
-    if (words.trim() === "") return setProblem("Say why in a few words.");
+    if (words.trim() === "") return stay("Say why in a few words.");
     setSending(true);
     setProblem(null);
     const said = await onClose(words.trim());
     setSending(false);
-    setProblem(said);
+    if (said !== null) stay(said);
   };
   return (
     <>
       <TextField
+        ref={field}
         size="md"
         label={label}
         hint={hint}

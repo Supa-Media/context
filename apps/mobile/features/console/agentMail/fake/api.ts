@@ -66,7 +66,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     return value();
   };
   const last = (each: FakeThread) => each.messages[each.messages.length - 1]!;
-  const askedAt = (each: FakeThread) => (each.messages.filter((message) => message.kind === "ask").pop() ?? last(each)).at;
+  const askedAt = (each: FakeThread) => (each.answer !== undefined ? last(each) : (each.messages.filter((message) => message.kind === "ask").pop() ?? last(each))).at;
   const newest = (a: FakeThread, b: FakeThread) => last(b).at.localeCompare(last(a).at);
   const overdue = (each: FakeThread) => each.waiting_on !== null && each.due_at != null && Date.parse(each.due_at) < now();
   /** What the reader put off, and until when. */

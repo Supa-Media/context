@@ -1,6 +1,6 @@
 /** The box a new topic is written in, under a chat's topics. In a group it says who the topic asks (`AskTo.tsx`). */
 
-import { askedBy } from "../data/asking";
+import { askedBy, taggedIn } from "../data/asking";
 import { boxName } from "../data/groups";
 import { namesOf } from "../data/names";
 import type { MailParty } from "../data/types";
@@ -26,7 +26,7 @@ export function StartBox({ parties, title, grouped, focus, draft, onDraft, note,
   const asks = grouped ? askedBy(draft, parties) : undefined;
   return (
     <WriteBox>
-      {asks === undefined ? null : <AskTo parties={parties} asked={asks} several onAsk={(to) => onDraft({ ...draft, to })} />}
+      {asks === undefined ? null : <AskTo parties={parties} asked={asks} several tagged={taggedIn(draft.words, parties)} onAsk={(to) => onDraft({ ...draft, to })} />}
       <WriteBox.Composer
         subject
         attach

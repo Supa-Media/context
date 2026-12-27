@@ -13,25 +13,36 @@ import { useMenuAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { NO_ONE } from "../data/asking";
-import { namesOf, shownName } from "../data/names";
+import { allNames, namesOf, shownName } from "../data/names";
 import type { MailParty } from "../data/types";
 import { useMailLook } from "./look";
 
 const NOBODY = "to-no-one";
 
-export function AskTo({ parties, asked, several, onAsk }: { parties: readonly MailParty[]; asked: readonly string[]; /** More than one can be picked. */ several: boolean; onAsk: (asked: readonly string[]) => void }) {
+export function AskTo({ parties, asked, several, tagged = [], onAsk }: { parties: readonly MailParty[]; asked: readonly string[]; /** More than one can be picked. */ several: boolean; /** Those tagged in the words, who are who it asks: the words are what changes them. */ tagged?: readonly string[]; onAsk: (asked: readonly string[]) => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const colors = useColors();
   const trigger = useMenuAnchor();
   const [menu, setMenu] = useState<Anchor | null>(null);
-  const names = asked.length === 0 ? "no one" : namesOf(asked.flatMap((id) => parties.find((each) => each.id === id) ?? []));
+  const called = (ids: readonly string[]) => ids.flatMap((id) => parties.find((each) => each.id === id) ?? []);
+  const names = asked.length === 0 ? "no one" : namesOf(called(asked));
+  const all = allNames(called(asked));
+  if (tagged.length > 0) {
+    const left = called(tagged.filter((id) => !asked.includes(id)));
+    return (
+      <View style={styles.line} testID="agent-mail-ask-to">
+        <Text role="status" style={[styles.muted, styles.warn, { fontSize: look.sub }]} testID="agent-mail-ask-to-tagged">{`To ${all}${left.length === 0 ? "" : `. A reply asks one, so ${allNames(left)} won’t be asked.`}`}</Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.line} testID="agent-mail-ask-to">
       <Text style={[styles.muted, { fontSize: look.sub }]}>To</Text>
       <View ref={trigger.ref}>
-        <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={names} accessibilityLabel={`To ${names}. Change who this asks`} hasPopup="menu" expanded={menu !== null} onPress={() => trigger.measure(setMenu)} icon={({ size, color }) => <Icon name="chevronDown" size={size} color={color} />} testID="agent-mail-ask-to-pick" />
+        <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={names} tip={names === all || all === "" ? undefined : all} accessibilityLabel={`To ${all || names}. Change who this asks`} hasPopup="menu" expanded={menu !== null} onPress={() => trigger.measure(setMenu)} trailing={<Icon name="chevronDown" size={look.icon} color={colors.accent} />} testID="agent-mail-ask-to-pick" />
       </View>
       {asked.length > 0 ? null : <Text role="status" style={[styles.warn, { fontSize: look.sub }]} testID="agent-mail-ask-to-no-one">{NO_ONE}</Text>}
       {menu === null ? null : (

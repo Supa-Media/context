@@ -201,6 +201,9 @@ describe("with a pointer", () => {
     await press(ASK);
     expect(document.querySelectorAll('[data-testid="agent-mail-words"]')).toHaveLength(1);
     expect(find(`${ASK}-answer`)).toBeNull();
+    // The narrow row keeps its title: what else it takes is in its menu, and none of its keys is solid.
+    expect(find(`${ASK}-close`)).toBeNull();
+    await press(`${ASK}-more`);
     expect(find(`${ASK}-close`)).not.toBeNull();
   });
   test("the keyboard's place is kept: the key it pressed after Escape, the next row after a close", async () => {
@@ -440,6 +443,8 @@ describe("Later", () => {
   const heads = () => [...find("agent-mail-topics")!.querySelectorAll('[role="heading"]')].map((each) => each.textContent!.replace(/\s+/g, " ")).filter((each) => each !== "Needs you");
   const tomorrow = () => { const day = new Date(FAKE_NOW); return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 9).getTime(); };
   const put = async (which = "later:tomorrow") => {
+    // Beside an open thread the row's keys are in its menu.
+    if (find(`${ASK}-when`) === null) await press(`${ASK}-more`);
     await press(`${ASK}-when`);
     await press(`menu-item-${which}`);
   };

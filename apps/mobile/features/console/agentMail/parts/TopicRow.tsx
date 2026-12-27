@@ -74,6 +74,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
     setHeld(over);
     onUnread();
   };
+  const end = ends === null ? null : END_WORDS[ends];
   return (
     <View onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)} onPointerLeave={() => { setOver(false); setHeld(false); }}>
       <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} selected={on || picked} radius={radii.card} style={[styles.row, fresh && styles.fresh]} hoverStyle={styles.over} selectedStyle={styles.picked} testID={id}>
@@ -95,7 +96,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
           {/* Only what this topic can take, and never a gap: what ends it is last, so it is in one spot down the list. */}
           {fresh ? (held ? <View style={styles.held} testID={`agent-mail-held-${thread}`} /> : null) : <Button kind="icon" size="sm" label={`Mark as unread: ${subject}`} tip="Mark as unread" onPress={unread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-unread-${thread}`} />}
           {later === null ? null : <LaterKey {...later} subject={subject} onOpen={chose} testID={`agent-mail-later-${thread}`} />}
-          {ends === null ? null : <Button kind="icon" size="sm" label={`${END_WORDS[ends].label}: ${subject}`} tip={END_WORDS[ends].label} onPress={onDone} icon={({ color }) => <Icon name={END_WORDS[ends].icon} size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />}
+          {end === null ? null : <Button kind="icon" size="sm" label={`${end.label}: ${subject}`} tip={end.label} onPress={onDone} icon={({ color }) => <Icon name={end.icon} size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />}
         </View>
       )}
     </View>

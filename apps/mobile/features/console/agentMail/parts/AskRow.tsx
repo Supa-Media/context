@@ -1,5 +1,5 @@
 /**
- * One ask in the Needs you list, with its actions: Answer, Later (`LaterMenu.tsx`), and Can't do with a reason whoever asked reads.
+ * One ask in the Needs you list, with its actions: Answer, Later (`LaterMenu.tsx`), and Can't do this with a reason whoever asked reads.
  * An answer to the reader's own ask is accepted in one press, or asked again. A pointer sees
  * them over the row as it passes; a finger opens them from the row's "more" key. Each opens a box under the row, so an
  * ask is settled without leaving the list. A row can also be picked, to close several at once (`AskFoot.tsx`).
@@ -89,13 +89,13 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   // A line of a page, or a page given to somebody, has no comment to answer in: it is answered on the page.
   const answers = (ends === "cant" || ends === "accept") && !beside;
   const reply = ends === "accept" ? "Ask again" : "Answer";
-  const close = ends === null ? "" : ends === "cant" ? "Can’t do" : ends === "done" ? "Done" : END_WORDS[ends].label;
+  const close = ends === null ? "" : ends === "done" ? "Done" : END_WORDS[ends].label;
   /** Accepted or taken back in one press; the others say why first. */
   const end = () => (ends === "accept" || ends === "take_back" ? acts.markDone([ask.thread!], ask.chat!, null, ends) : acts.open(ask.ask, "close"));
   const asker = ask.from === "" || ask.from === me ? null : nameOf(ask.from, people);
   const picking = acts.picked.size > 0;
   const picked = acts.picked.has(ask.ask);
-  const shown = pointer && box === null && !picking && (over || focused || when !== null);
+  const shown = pointer && box === null && !picking && (over || focused || when !== null || menu !== null);
   const lit = on || picked || (shown && over);
   const id = `agent-mail-ask-${ask.ask}`;
   const wanted = acts.next?.ask === ask.ask ? acts.next : null;
@@ -111,9 +111,13 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   }, [wanted]);
   const face = parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} /></View> : <ChatFace parties={parties} size={36} ground={lit ? colors.surface3 : colors.noteSheet} />;
   const key = (kind: AskKind, label: string) => {
-    const first = kind === (accepts ? "close" : "answer") && ends !== "take_back" && acts.at === null;
+    // One solid key in view: a thread open beside the list has its own.
+    const first = !narrow && kind === (accepts ? "close" : "answer") && ends !== "take_back" && acts.at === null;
     return <Button size="sm" kind={first ? "primary" : "quiet"} label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => (kind === "answer" ? acts.open(ask.ask, kind) : end())} style={first ? styles.middle : styles.key} testID={`${id}-${kind}`} />;
   };
+  /** What can be done to it, in a menu: from a finger, and beside a thread, where the row has no room for every key. */
+  const more = <Button kind="icon" size={pointer ? "sm" : "lg"} label={`What to do with ${title}`} tip="More" hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={pointer ? styles.key : { width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />;
+  const endId: "ask-done" | "ask-accept" | "ask-take-back" | "ask-cant" = ends === null || ends === "done" ? "ask-done" : ends === "accept" ? "ask-accept" : ends === "take_back" ? "ask-take-back" : "ask-cant";
   const put = (pick: LaterItem) => (pick === "custom" ? acts.open(ask.ask, "when") : acts.later([ask], untilOf(pick, acts.now())));
   return (
     <View
@@ -132,29 +136,29 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
           // Always there for the keyboard, which shows them by reaching them.
           <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onLayout={(event) => setRoom(Math.ceil(event.nativeEvent.layout.width))} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
             {accepts ? key("close", close) : null}
-            {answers ? key("answer", reply) : null}
-            {!mine ? null : (
+            {answers && !(narrow && accepts) ? key("answer", reply) : null}
+            {narrow && mine ? more : !mine ? null : (
               <Button size="sm" label="Later" accessibilityLabel={`Later: ${title}`} hasPopup="menu" expanded={when !== null} icon={({ size, color }) => <Icon name="clock" size={size} color={color} />} onPress={(event) => setWhen({ anchor: anchorFromEvent(event) })} style={styles.key} testID={`${id}-when`} />
             )}
-            {accepts ? null : key("close", close)}
+            {accepts || (narrow && mine) ? null : key("close", close)}
           </View>
         ) : (
           <View style={[styles.more, narrow && styles.moreNarrow]}>
-            <Button kind="icon" size="lg" label={`What to do with ${title}`} tip="More" hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={{ width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />
+            {more}
           </View>
         )}
       </View>
       {menu === null ? null : (
-        <Menu<"ask-answer" | "ask-later" | "ask-done" | "select" | LaterItem>
+        <Menu<"ask-answer" | "ask-later" | typeof endId | "select" | LaterItem>
           items={[
-            ...(accepts ? [{ id: "ask-done" as const, label: close, testID: `${id}-close` }] : []),
+            ...(accepts ? [{ id: endId, label: close, testID: `${id}-close` }] : []),
             ...(answers ? [{ id: "ask-answer" as const, label: reply, testID: `${id}-answer` }] : []),
             ...(mine ? [{ id: "ask-later" as const, label: "Later", items: laterItems(back !== null, acts.now()), testID: `${id}-when` }] : []),
-            ...(accepts ? [] : [{ id: "ask-done" as const, label: close, testID: `${id}-close` }]),
+            ...(accepts ? [] : [{ id: endId, label: close, testID: `${id}-close` }]),
             { id: "select", label: "Select", testID: `${id}-select` },
           ]}
           anchor={menu.anchor}
-          onSelect={(kind) => (kind === "select" ? acts.pick(ask.ask) : kind === "ask-answer" ? acts.open(ask.ask, "answer") : kind === "ask-done" ? end() : kind === "ask-later" ? undefined : put(kind))}
+          onSelect={(kind) => (kind === "select" ? acts.pick(ask.ask) : kind === "ask-answer" ? acts.open(ask.ask, "answer") : kind === "ask-later" ? undefined : kind === "ask-done" || kind === "ask-accept" || kind === "ask-take-back" || kind === "ask-cant" ? end() : put(kind))}
           onDismiss={() => setMenu(null)}
         />
       )}

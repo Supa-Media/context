@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../design/components/Button";
+import { FocusReturn } from "../../../design/components/FocusReturn";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
@@ -12,7 +13,7 @@ import { botStateOf, troubleWords, useBotStates } from "../data/botState";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
 import { boxName } from "../data/groups";
-import { askedBy, repliesTo } from "../data/asking";
+import { askedBy, repliesTo, taggedIn } from "../data/asking";
 import { END_WORDS, endsOfOpen, type Ends } from "../data/ends";
 import { namesOf, shownName, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
@@ -125,10 +126,13 @@ export function ThreadPane({
   const inShell = usePhoneShell() !== null && alone;
   const ends = endsOfOpen(thread);
   /** Why the reader can't do what waits on them, being written in place of a reply. */
-  const [cant, setCant] = useState<string | null>(null);
-  const writing = ends === "cant" ? cant : null;
-  const end = () => (ends === "cant" ? setCant(cant === null ? "" : null) : onClose(ends!));
+  const [cant, setCant] = useState(false);
+  const writing = ends === "cant" && cant;
+  const end = () => (ends === "cant" ? setCant(!cant) : onClose(ends!));
   const answered = thread !== null && thread.answer !== undefined && thread.waiting_on === me;
+  const sending = draft.words.trim() !== "" || (draft.quotes?.length ?? 0) + (draft.files?.length ?? 0) > 0;
+  /** Said in words wherever it is: none of these but Mark done can be undone. One solid key in view, so Accept is quiet once there is something to send. */
+  const endKey = ends === null ? null : <Button kind={ends === "accept" && !sending ? "primary" : "quiet"} size={look.compact ? "lg" : "sm"} label={END_WORDS[ends].label} expanded={ends === "cant" ? cant : undefined} onPress={end} icon={END_WORDS[ends].icon === null ? undefined : ({ color }) => <Icon name={END_WORDS[ends].icon!} size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />;
   const line = alone && !look.compact && width >= ONE_LINE_FROM;
   const trouble = troubleWords(parties);
   /** In a group, who the reply asks (`data/asking.ts`). */
@@ -152,7 +156,7 @@ export function ThreadPane({
       */}
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
         {inShell ? (
-          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={ends === null ? undefined : end} done={ends === null ? undefined : END_WORDS[ends]} more={thread !== null && !closed ? menu : null} muted={thread?.muted === true || chatMuted} status={status} />
+          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={ends === "done" ? end : undefined} more={thread !== null && !closed ? menu : null} muted={thread?.muted === true || chatMuted} status={status} />
         ) : (
         <View style={[styles.head, alone && styles.headTouch]}>
           {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
@@ -169,7 +173,7 @@ export function ThreadPane({
           </View>
           {look.compact ? status : null}
           {thread?.muted === true ? <MutedMark size={look.icon} color={colors.muted} style={styles.done} /> : null}
-          {ends === null ? null : <Button kind={ends === "accept" ? "primary" : "quiet"} size={look.compact ? "lg" : "sm"} label={END_WORDS[ends].label} expanded={ends === "cant" ? cant !== null : undefined} onPress={end} icon={({ color }) => <Icon name={END_WORDS[ends].icon} size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
+          {endKey}
           {thread !== null && !closed && !look.compact ? menu : null}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
@@ -191,13 +195,15 @@ export function ThreadPane({
       {foot}
       {onSend === null ? null : (
         <WriteBox start={!alone}>
-          {writing !== null ? (
+          {!inShell || writing || ends === "done" || endKey === null ? null : <View style={styles.end}>{endKey}</View>}
+          {writing ? (
             <View style={styles.why}>
-              <WhyBox words={writing} onWords={setCant} label="Why can’t you do this?" hint={`${to ?? box} reads this, and decides what next.`} action="Send" onClose={onCant} onNotNow={() => setCant(null)} />
+              <FocusReturn />
+              <WhyBox words={draft.why ?? ""} onWords={(why) => onDraft({ ...draft, why })} label="Why can’t you do this?" hint={`${to ?? box} reads this, and decides what next.`} action="Send" onClose={onCant} onNotNow={() => setCant(false)} />
             </View>
           ) : (
             <>
-              {asked === null || thread === null ? null : <AskTo parties={parties} asked={asked} several={false} onAsk={(next) => onDraft({ ...draft, to: next })} />}
+              {asked === null || thread === null ? null : <AskTo parties={parties} asked={asked} several={false} tagged={taggedIn(draft.words, parties)} onAsk={(next) => onDraft({ ...draft, to: next })} />}
               <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={(sent) => onSend(sent, thread === null ? null : asked)} />
             </>
           )}
@@ -239,6 +245,7 @@ const makeStyles = (colors: Colors) =>
     titleTouch: { paddingVertical: 0 },
     names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 16, borderRadius: radii.sm },
     why: { gap: space.x3 },
+    end: { alignItems: "flex-end", paddingBottom: space.x2 },
     write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x3 },
     writeStart: { alignSelf: "flex-start" },
     writeTouch: { paddingHorizontal: space.x3, paddingBottom: space.x3 },

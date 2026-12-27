@@ -30,13 +30,20 @@ export function taggedIn(words: string, parties: readonly MailParty[]): string[]
   return found.sort((a, b) => a.at - b.at).map(({ id }) => id);
 }
 
-/** Who a reply goes to where the writer says nothing: whoever asked the reader, or whoever wrote last. `talk` is oldest first. */
+/**
+ * Who a reply goes to where the writer says nothing: whoever asked the reader, else whoever the reader has just asked and
+ * is waiting on, else whoever wrote last. `talk` is oldest first.
+ */
 export function repliesTo(thread: Pick<OneThread, "waiting_on" | "answer"> | null, talk: readonly MessageRow[], me: string, parties: readonly MailParty[]): string | null {
   const here = (id: string | undefined) => (id !== undefined && parties.some((each) => each.id === id) ? id : null);
   const others = talk.filter((each) => each.from !== me && each.unsent === undefined);
   if (thread?.waiting_on === me && thread.answer === undefined) {
     const asker = here(others.findLast((each) => each.kind === "ask")?.from);
     if (asker !== null) return asker;
+  }
+  if (thread != null && thread.waiting_on !== me && talk.at(-1)?.from === me) {
+    const asked = here(thread.waiting_on ?? undefined);
+    if (asked !== null) return asked;
   }
   return here(others.findLast((each) => each.kind !== "topic" && each.kind !== "close")?.from);
 }

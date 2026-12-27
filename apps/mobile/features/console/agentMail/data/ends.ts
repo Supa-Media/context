@@ -12,17 +12,18 @@ export type Ends = (typeof ENDS)[number];
 
 interface Said {
   label: string;
-  icon: IconName;
+  /** None says "can't" without also saying done or close. */
+  icon: IconName | null;
   /** While it is on its way, and once it is there. */
   going: string;
   did: string;
   /** After a topic's name, where the server would not. */
   not: string;
 }
-export const END_WORDS: Readonly<Record<Ends, Said>> = {
+export const END_WORDS: Readonly<Record<Exclude<Ends, "cant">, Said & { icon: IconName }> & { cant: Said }> = {
   accept: { label: "Accept", icon: "check", going: "Accepting it.", did: "Accepted.", not: "isn’t accepted" },
   take_back: { label: "Take it back", icon: "undo", going: "Taking it back.", did: "Taken back.", not: "isn’t taken back" },
-  cant: { label: "Can’t do this", icon: "close", going: "Sending your answer.", did: "Sent.", not: "wasn’t answered" },
+  cant: { label: "Can’t do this", icon: null, going: "Sending your answer.", did: "Sent.", not: "wasn’t answered" },
   done: { label: "Mark done", icon: "check", going: "Marking it done.", did: "Done.", not: "isn’t marked done" },
 };
 

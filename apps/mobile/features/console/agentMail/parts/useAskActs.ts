@@ -42,8 +42,8 @@ export interface AskActs {
   later(asks: readonly AskRow[], until: number | null, chat?: string | null): void;
   /** Ends these topics of `chat` as the reader may (`ends.ts`): done, accepted or taken back. They go at once, and one that would not comes back, with why in `notDone`. `from` is the chat it was done in, or null for Needs you. */
   markDone(threads: readonly string[], chat: string, from: string | null, how?: Ends): void;
-  /** Answers that the reader can't do what waits on them in this thread, and why, then leaves it. Answers the problem in words, or null when it went. */
-  cant(thread: string, chat: string, why: string, leave: () => void): Promise<string | null>;
+  /** Answers that the reader can't do what waits on them in this thread, and why, then leaves it. `from` as for `markDone`. Answers the problem in words, or null when it went. */
+  cant(thread: string, chat: string, from: string | null, why: string, leave: () => void): Promise<string | null>;
   /** Topics that were not marked done, or not opened again, each with why. They stay until put away. */
   notDone: readonly string[];
   /** Says what was done in this chat, for a few seconds, with what takes it back. */
@@ -96,6 +96,18 @@ function rowAfter(store: MailStore, ask: string): string | null {
   const rows = asksInOrder(sections);
   const at = rows.findIndex((each) => each.ask === ask);
   return at === -1 ? null : (rows[at + 1] ?? rows[at - 1])?.ask ?? null;
+}
+
+/** Where the keyboard goes once these topics of `chat` are gone: the next one there, or from Needs you the next ask. */
+function nextTo(store: MailStore, threads: readonly string[], chat: string, from: string | null): string | null {
+  if (from === null) {
+    const { sections } = store.get().asks;
+    const asked = sections === null ? undefined : asksInOrder(sections).find((each) => each.thread === threads[0]);
+    return asked === undefined ? null : rowAfter(store, asked.ask);
+  }
+  const rows = orderThreads(store.get().threads[chat]?.open.rows ?? []);
+  const last = rows.findIndex((each) => each.thread === threads[threads.length - 1]);
+  return [...rows.slice(last + 1), ...rows.slice(0, Math.max(last, 0)).reverse()].find((each) => !threads.includes(each.thread))?.thread ?? TABS;
 }
 
 /** Why it did not happen, after what did not: the plain "try again" is not said twice over. */
@@ -224,11 +236,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       const nameOfTopic = (thread: string) => rows.find((each) => each.thread === thread)?.topic ?? store.get().mail[thread]?.thread?.topic ?? "It";
       const named = new Map(threads.map((thread) => [thread, `“${nameOfTopic(thread)}”`]));
       if (focusFromKeyboard()) {
-        const last = rows.findIndex((each) => each.thread === threads[threads.length - 1]);
-        const left = [...rows.slice(last + 1), ...rows.slice(0, Math.max(last, 0)).reverse()].find((each) => !threads.includes(each.thread));
-        const sections = store.get().asks.sections;
-        const asked = sections === null ? undefined : asksInOrder(sections).find((each) => each.thread === threads[0]);
-        const to = from !== null ? (left?.thread ?? TABS) : asked === undefined ? null : rowAfter(store, asked.ask);
+        const to = nextTo(store, threads, chat, from);
         if (to !== null) setNext({ ask: to, from: null });
       }
       const going = { words: threads.length === 1 ? END_WORDS[how].going : MANY[how].going(threads.length), chat: from };
@@ -249,10 +257,12 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
         } });
       });
     },
-    cant: async (thread, chat, why, leave) => {
+    cant: async (thread, chat, from, why, leave) => {
+      const next = focusFromKeyboard() ? nextTo(store, [thread], chat, from) : null;
       const sent = await store.reply(thread, why, { cant: true });
       if (!sent.ok) return sent.problem;
-      setSaid({ words: END_WORDS.cant.did, chat });
+      setSaid({ words: END_WORDS.cant.did, chat: from });
+      if (next !== null) setNext({ ask: next, from: null });
       leave();
       return null;
     },

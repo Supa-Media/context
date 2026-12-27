@@ -115,7 +115,7 @@ export function ThreadLog({ held, back = null, me, people, two, reach = "both", 
           <View key={message.message}>
             {fresh?.from === message.message ? <Text style={styles.day} testID="agent-mail-new-line">{newWords}</Text> : null}
             {line(message, {
-              sentNow: message.from === me && message.to !== me && message === talk[talk.length - 1] && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? reach : nameOf(message.to, people)) : null,
+              sentNow: message.from === me && message.to !== me && message === talk[talk.length - 1] && now - Date.parse(message.at) < JUST_NOW_MS ? (two && !asksOne(message, people) ? reach : nameOf(message.to, people)) : null,
               read: readWords(message, talk, { me, people, now, several: two }),
               wait: waits === message ? tail : null,
               answered: answers[message.message] ?? null,
@@ -129,6 +129,9 @@ export function ThreadLog({ held, back = null, me, people, two, reach = "both", 
     </View>
   );
 }
+
+/** Sent to one of several, whom it asks. */
+const asksOne = (message: MessageRow, people: PeopleMap) => message.kind === "ask" && people[message.to] !== undefined && message.to !== "everyone";
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({

@@ -45,6 +45,9 @@ describe("who a message in a group asks", () => {
     expect(repliesTo({ waiting_on: "ada" }, talk, "ada", crew)).toBe("marlow");
     expect(repliesTo({ waiting_on: null }, talk, "ada", crew)).toBe("quill");
     expect(repliesTo({ waiting_on: null }, [line("ada", "note")], "ada", crew)).toBeNull();
+    // The reader has just asked somebody: a line more is to them, whoever wrote before.
+    expect(repliesTo({ waiting_on: "quill" }, [line("marlow", "note"), line("ada", "ask")], "ada", crew)).toBe("quill");
+    expect(repliesTo({ waiting_on: "quill" }, [line("ada", "ask")], "ada", crew)).toBe("quill");
   });
   test("what is tagged wins over what was picked, and everyone taken off is an update", () => {
     expect(askedBy({ words: "@pike?", to: ["quill"] }, crew)).toEqual(["pike"]);
@@ -170,6 +173,19 @@ describe("in the thread", () => {
     await press("agent-mail-ask-close");
     expect(mail.threads.find((each) => each.thread === idOf("Open the gate"))).toMatchObject({ waiting_on: "juniper", answer: "cant" });
     expect(mail.threads.find((each) => each.thread === idOf("Open the gate"))!.closed).not.toBe(true);
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Sent.");
+  });
+  test("the reason half written is there after Not now, and an empty one keeps the cursor", async () => {
+    await open("Open the gate");
+    await press("agent-mail-close");
+    await press("agent-mail-ask-close");
+    expect(document.body.textContent).toContain("Say why in a few words.");
+    expect(document.activeElement).toBe(find("agent-mail-ask-why"));
+    await type("agent-mail-ask-why", "I am at sea");
+    await press("agent-mail-close");
+    expect(find("agent-mail-ask-why")).toBeNull();
+    await press("agent-mail-close");
+    expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("I am at sea");
   });
 });
 
@@ -208,6 +224,11 @@ describe("in a group", () => {
     expect(held().messages.at(-1)).toMatchObject({ kind: "ack", to: "everyone" });
     // The next reply starts from whoever wrote last again.
     await type("agent-mail-words", "@pike can you bring the flags?");
+    // The words name who is asked, so there is no menu beside them to say otherwise, and a second name is said not to be.
+    expect(find("agent-mail-ask-to-pick")).toBeNull();
+    expect(find("agent-mail-ask-to")!.textContent).toBe("To @pike");
+    await type("agent-mail-words", "@pike and @quill can you bring the flags?");
+    expect(find("agent-mail-ask-to")!.textContent).toBe("To @pike. A reply asks one, so Quill won’t be asked.");
     await press("agent-mail-send");
     expect(held().waiting_on).toBe("pike");
   });

@@ -586,7 +586,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onFull={(each) => ports.openFull(each)}
         grouped={groupRow?.group !== undefined || newGroupOf(open.chat) !== null || state.mail[open.thread]?.thread?.group !== undefined}
         onClose={(how) => (acts.markDone([open.thread], open.chat, chat, how), hide())}
-        onCant={(why) => acts.cant(open.thread, open.chat, why, hide)}
+        onCant={(why) => acts.cant(open.thread, open.chat, chat, why, hide)}
         menu={<OpenTopicMenu ports={ports} store={store} acts={acts} turns={turns} open={open} yours={yours} onGone={hide} />}
         chatMuted={groupRow?.muted === true}
         foot={split && chat === open.chat ? null : <AskFoot acts={acts} chat={open.chat} />}

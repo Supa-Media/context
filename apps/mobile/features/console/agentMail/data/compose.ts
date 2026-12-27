@@ -21,6 +21,8 @@ export interface Draft {
   files?: readonly Upload[];
   /** Who in a group it asks, where the writer picked (`asking.ts`). */
   to?: readonly string[];
+  /** Why they can't do what is asked, written in place of a reply. */
+  why?: string;
 }
 export const NO_DRAFT: Draft = { subject: "", words: "" };
 
