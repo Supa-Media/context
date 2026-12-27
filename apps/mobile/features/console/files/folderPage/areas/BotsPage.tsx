@@ -493,7 +493,8 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
   // Its health is read off its webhook, its check-ins or the bot runner. A bot on a computer or our models has none of
   // them, so its health is unknown here and not drawn, unless its card pauses it.
   const known = place === null || place === ELSEWHERE || bot.run?.runsOn === "cloudflare" || health?.state === "paused" ? health : undefined;
-  const now = botStatusNow(known, runner.status?.on === true && runner.status.run.unread !== true ? runner.status.run.state : null);
+  // Its runner gave no answer, so nothing here calls it online.
+  const now = runner.status?.on === true && runner.status.run.unread === true && known?.bad !== true ? null : botStatusNow(known, runner.status?.on === true ? runner.status.run.state : null);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   const unread = (mail?.unread ?? 0) > 0;
   // On a computer it is what runs there, as its panel says, never the app its card once named.

@@ -91,6 +91,7 @@ test("ATTACK: a guest, a group chat and a member who may not see the card read n
     assert.deepEqual(calls, []);
   }
   const { act, session, calls } = await world();
+  assert.equal((await act({ op: "status", bot: "nobody" }))[0].run.unread, true, "never $0 of a day, or Turned off");
   assert.deepEqual(await act({ op: "status" }, { as: { ...session, texChatId: "chat" } }), await act({ op: "status", bot: "nobody" }));
   assert.deepEqual(calls, []);
 });

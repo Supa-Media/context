@@ -398,7 +398,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
     return liveAct(env, where);
   }
   if (ask.op === "status") {
-    if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
+    if (card === null) return ok({ on: true, run: { ...idle, unread: true }, key: NO_KEY });
     const asked = callRunner(env, "/status", where);
     const [run, now, key] = await Promise.all([asked, runNow(env, where, card, openWorkspace, asked), credentialFacts(store, ask.bot)]);
     return ok({ on: true, run: now, key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });

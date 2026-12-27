@@ -466,6 +466,10 @@ describe("the Bots page list", () => {
     expect(all("areas-bot-needs-Steve Jobs", await page(fakeIO(status("idle", 0))))).toHaveLength(0);
     const theirs = await page(fakeIO(status("idle", 0, { ok: false, why: "failing", words: "Its last 3 runs failed." })), { me: "@tess" });
     expect(strip(one("areas-bot-needs-Steve Jobs", theirs).textContent)).toBe("Needs @nora: Last 3 runs failed");
+    const answer = status("idle", 0);
+    if (!answer.on) throw new Error("on");
+    const unread = await page(fakeIO({ ...answer, run: { ...answer.run, state: "off", unread: true } }), { me: "@tess" });
+    expect(all("areas-bot-health-Steve Jobs", unread)).toHaveLength(0);
   });
 });
 
