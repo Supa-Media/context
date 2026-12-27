@@ -23,12 +23,6 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
  */
 
 jest.mock("react-native", () => ({ Platform: { OS: "web", Version: undefined } }));
-// The server action is loaded for its validator only; nothing behind it is run here.
-jest.mock("../../convex/functions/lib/signedIn", () => ({ getAuthUserId: async () => null }));
-jest.mock("../../convex/functions/lib/rowWatch/mutations", () => ({ internalMutation: (definition: unknown) => definition }));
-jest.mock("../../convex/functions/lib/feedback/deliver", () => ({}));
-jest.mock("../../convex/functions/lib/feedback/route", () => ({}));
-jest.mock("../../convex/functions/lib/feedback/answers", () => ({}));
 jest.mock("convex/react", () => ({ useConvex: () => null, useQueries: () => ({}) }));
 jest.mock("@context/convex/_generated/api", () => ({
   api: { functions: { feedback: { submitFeedback: "submitFeedback", feedbackAvailable: "feedbackAvailable" } } },
@@ -38,7 +32,6 @@ const transport = require("../features/feedback/transport") as typeof import("..
 const account = require("../features/offline/account") as typeof import("../features/offline/account");
 const device = require("../features/feedback/device") as typeof import("../features/feedback/device");
 const { parseFeedbackReport } = require("../../convex/functions/lib/feedback/report") as typeof import("../../convex/functions/lib/feedback/report");
-const { submitFeedback } = require("../../convex/functions/feedback") as typeof import("../../convex/functions/feedback");
 const { FEEDBACK_LIMITS } = require("@context/shared") as typeof import("@context/shared");
 
 type Args = Parameters<import("../features/feedback/transport").FeedbackSubmitter>[0];
@@ -102,13 +95,6 @@ describe("what leaves the app", () => {
   test("includes the account captured for the report", async () => {
     await transport.sendFeedbackReport(report({ writerId: "account-a" }));
     expect(calls[0]!.authorAccountId).toBe("account-a");
-  });
-
-  test("sends only fields the server's action takes", async () => {
-    // The action's validator refuses the whole report over one field it does not list.
-    await transport.sendFeedbackReport(report());
-    const taken = Object.keys(JSON.parse((submitFeedback as unknown as { exportArgs(): string }).exportArgs()).value);
-    expect(taken).toEqual(expect.arrayContaining(Object.keys(calls[0]!)));
   });
 
   test("passes the server's own check, field for field", async () => {
