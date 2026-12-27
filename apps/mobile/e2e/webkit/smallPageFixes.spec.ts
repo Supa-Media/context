@@ -109,3 +109,14 @@ test("Escape in a chat on a phone goes back a page, and the keyboard is never no
   }
   await expect(page.getByTestId("phone-pushed")).toHaveCount(0);
 });
+
+test("a half-written message to Tex is still there after leaving Mail's Tex on a phone", async ({ page }) => {
+  await page.goto(`${FIXTURE}phone-shell&fixes=on&at=mail`);
+  await page.getByTestId("phone-mail-tex").click();
+  const box = page.getByTestId("tex-composer").locator("textarea");
+  await box.fill("Half for Tex");
+  await page.getByTestId("agent-mail-to-list").click();
+  await expect(box).toHaveCount(0);
+  await page.getByTestId("phone-mail-tex").click();
+  await expect(box).toHaveValue("Half for Tex");
+});

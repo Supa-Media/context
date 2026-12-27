@@ -10,6 +10,7 @@ import { useHoverTitle } from "../../design/useHoverTitle";
 import { MAX_ATTACHMENTS, MAX_FILE_BYTES, MAX_TEXT } from "./appChatGateway";
 import type { PickedFile } from "./appChatFiles";
 import { TexChatFileChip } from "./TexChatFileChip";
+import { keepTexDraft, texDraft } from "./texDraft";
 import { TexPageKeys } from "./TexPageKeys";
 import { useChatOnPage } from "./chatPage";
 import { chatPlainText } from "./appChatMarkdown";
@@ -50,6 +51,11 @@ const INPUT_MAX = 120;
 function previewOf(file: Blob): string | null {
   if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return null;
   return URL.createObjectURL(file);
+}
+
+function pictureOf(file: Blob): Picture {
+  pictureSeq += 1;
+  return { key: `pic-${pictureSeq}`, file, url: previewOf(file) };
 }
 
 function forget(picture: Picture): void {
@@ -103,6 +109,7 @@ export function TexChatComposer({
   placeholder = "Ask Tex, or tell it what to do",
   attach = true,
   picturesOnly = false,
+  keep,
 }: {
   sending: boolean;
   disabled: boolean;
@@ -125,6 +132,8 @@ export function TexChatComposer({
   attach?: boolean;
   /** The attach key offers pictures only, and leaves any other file out (a bot's chat: SUPA-267, Dev 2026-12-20). */
   picturesOnly?: boolean;
+  /** The name its half-written words are kept under when it goes (`texDraft.ts`); absent, they go with it. */
+  keep?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont(pointerType.lede);
@@ -134,9 +143,9 @@ export function TexChatComposer({
   const clips = attach && !(page && typeof document === "undefined");
   // The send and live-mic keys take the primary pair: Tex blue on paper, cream on the dark board. Never #8A9BF2.
   const primaryDark = useScheme() === "dark" ? styles.primaryDark : undefined;
-  const [text, setText] = useState("");
-  const [pictures, setPictures] = useState<Picture[]>([]);
-  const [files, setFiles] = useState<PickedFile[]>([]);
+  const [text, setText] = useState(() => texDraft(keep).text);
+  const [pictures, setPictures] = useState<Picture[]>(() => texDraft(keep).pictures.map(pictureOf));
+  const [files, setFiles] = useState<PickedFile[]>(() => [...texDraft(keep).files]);
   const [attachHover, setAttachHover] = useState(false);
   /*
     On a phone the box's own edge is the focus mark, as it is on every field (`Input.tsx`: the browser's ring would be a
@@ -157,7 +166,10 @@ export function TexChatComposer({
   // An edit puts its row's words in the box; leaving the edit empties it.
   const editId = edit?.id ?? null;
   const editText = edit?.text ?? "";
+  const editWas = useRef<string | null>(null);
   useEffect(() => {
+    if (editWas.current === editId) return;
+    editWas.current = editId;
     setText(editText);
     setPictures((old) => {
       old.forEach(forget);
@@ -166,6 +178,11 @@ export function TexChatComposer({
     setFiles([]);
     // Keyed on the row, not its words: typing does not reset the box.
   }, [editId]);
+
+  // An edit's words are the row's own, not a draft.
+  useEffect(() => {
+    if (keep !== undefined && editId === null) keepTexDraft(keep, { text, pictures: pictures.map((picture) => picture.file), files });
+  }, [keep, editId, text, pictures, files]);
 
   // Object URLs are released when the composer goes.
   useEffect(
@@ -223,8 +240,7 @@ export function TexChatComposer({
     for (const file of picked) {
       if (left <= 0) break;
       if (file.type.startsWith("image/")) {
-        pictureSeq += 1;
-        nextPictures.push({ key: `pic-${pictureSeq}`, file, url: previewOf(file) });
+        nextPictures.push(pictureOf(file));
         left -= 1;
       } else if (!picturesOnly && file.size <= MAX_FILE_BYTES && KEPT_FILE.test(file.name)) {
         nextFiles.push(file);

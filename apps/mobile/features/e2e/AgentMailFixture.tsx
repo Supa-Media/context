@@ -149,13 +149,13 @@ const TURNS = Object.fromEntries(
   ["5", "90", "done"].map((word) => [
     word,
     function FakeTexTurn() {
-      return <TexChatView view={useFakeTexChat(false, fakeTurn(word))} />;
+      return <TexChatView keep="made-up" view={useFakeTexChat(false, fakeTurn(word))} />;
     },
   ]),
 );
 
 export function FakeTex() {
-  return <TexChatView view={useFakeTexChat(false)} />;
+  return <TexChatView keep="made-up" view={useFakeTexChat(false)} />;
 }
 
 const styles = StyleSheet.create({ page: { flex: 1 } });

@@ -80,7 +80,7 @@ export function TexChatTab({
   useEffect(() => {
     if (active) refreshApprovals.current?.();
   }, [active]);
-  return <TexChatView view={view} approvals={approvals} onOpenNote={onOpenNote} seen={seen} active={active} {...place} />;
+  return <TexChatView view={view} approvals={approvals} onOpenNote={onOpenNote} seen={seen} active={active} {...place} {...(place.aboveBox === undefined ? { keep: workspaceId } : {})} />;
 }
 
 /** What a chat drawn somewhere of its own says there: beside a note on a phone, it is about that note. */
@@ -103,6 +103,7 @@ export function TexChatView({
   aboveBox,
   placeholder,
   empty,
+  keep,
 }: {
   view: AppChatView;
   approvals?: ApprovalsView;
@@ -111,6 +112,8 @@ export function TexChatView({
   seen?: () => SeenBody | null;
   /** False while hidden behind another tab: its keys (Esc) are left to whatever is on screen. */
   active?: boolean;
+  /** Where what is half written waits while the chat is not on screen. One about a note is that note's, and goes with it. */
+  keep?: string;
 } & ChatPlace) {
   const styles = useThemedStyles(makeStyles);
   const page = useChatOnPage();
@@ -360,6 +363,7 @@ export function TexChatView({
       {view.available && !view.busy ? aboveBox?.((text) => send(text, [], []), timeline.length === 0) : null}
 
       <TexChatComposer
+        {...(keep === undefined ? {} : { keep })}
         {...(placeholder === undefined ? {} : { placeholder })}
         sending={view.sending}
         disabled={!view.available}
