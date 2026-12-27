@@ -33,13 +33,14 @@ import { toolError, toolText } from "../tools/results.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { callToolForSession } from "../tools/session.js";
 import { runnerCard } from "./cards.js";
+import { BOX_AT_WORK, askComputers } from "./cloudBackup.js";
 import { bindRetried, mailPause, openForBot, pauseManager } from "./gate.js";
 import { noticeToPerson } from "./notices.js";
 import { call as callMachines } from "../machines/jobCalls.js";
 import { readForLogins } from "./computerLogins.js";
 import { keyOf } from "./workspaceEnvironments.js";
 import { callComputers } from "./machineRun.js";
-import { cardOnOurModels, cardOnTex, onlyComputerOf, texRunsBots } from "./onTex.js";
+import { BACKUP_AFTER_MS, awayLongEnough, backupCardOf, cardOnOurModels, cardOnTex, onlyComputerOf, texRunsBots } from "./onTex.js";
 import { botOfClient } from "./runClient.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
@@ -52,8 +53,6 @@ const WORKSPACE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_MESSAGE_BYTES = 32 * 1024;
 const MAX_WAKE_BYTES = 1024;
 const MAX_LOST_BYTES = 4096;
-/** The runner's states with a run going (`infra/bot-runner/src/runner.js`). */
-const BOX_AT_WORK = new Set(["running", "finishing"]);
 const RUN = /^[0-9a-f]{64}$/;
 /** Tex queues and answers; one that has not by now is told again later. */
 const TEX_TIMEOUT_MS = 20_000;
@@ -123,7 +122,7 @@ function messageCall(body) {
   if (typeof body?.workspaceId !== "string" || !WORKSPACE.test(body.workspaceId) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   if (typeof body.owner !== "string" || !HANDLE.test(body.owner) || typeof body.message?.type !== "string") return null;
   if (body.again !== undefined && (typeof body.again !== "string" || !RUN.test(body.again))) return null;
-  if ([body.wait, body.human].some((each) => each !== undefined && each !== true)) return null;
+  if ([body.wait, body.human, body.backup].some((each) => each !== undefined && each !== true)) return null;
   return body;
 }
 
@@ -144,7 +143,9 @@ function inTime(asked, ms) {
  * `human` marks a person's urgent line, which may start a run past the limit. `"held"` too, with `computerFor` (the
  * bot's person), for a card held to its person's computers while none can take it: nothing was tried, so nothing is lost
  * and nothing can be done twice. `"held"` with neither is one whose person has yet to approve its logins there: their
- * Approve lets it go (`machineRun.js` `serve`). Answers `{answer, until?, computerFor?}`.
+ * Approve lets it go (`machineRun.js` `serve`). `"cloudflare"` for a card with that backup whose computer has been away for
+ * a while (`cloudBackup.js`): the object hands it to the box. `backup` is the object's word that the card may have one, so
+ * a message for a run going in the box is looked at too, and joins it. Answers `{answer, until?, computerFor?}`.
  */
 export async function giveToTex(call, env, deps = {}) {
   const { workspaceId, bot, message } = call;
@@ -159,7 +160,8 @@ export async function giveToTex(call, env, deps = {}) {
     return say("not_taken", "unreachable");
   }
   // A box run from before the bot moved reads the bot's mail to its end, and may answer this message itself.
-  if (await boxAtWork(env, workspaceId, bot)) return say("not_taken", "box_at_work");
+  const boxed = await boxAtWork(env, workspaceId, bot);
+  if (boxed && call.backup !== true) return say("not_taken", "box_at_work");
   const tools = dependencies(env, deps);
   const asked = await openTexBot(env, call, tools);
   if (asked.why !== undefined) return say(TODAYS_PATH.includes(asked.why) ? "today" : asked.why === "paused" ? "taken" : "not_taken", asked.why);
@@ -174,15 +176,32 @@ export async function giveToTex(call, env, deps = {}) {
     const { actorUserId } = opened.session;
     const machines = deps.machines ?? callMachines;
     const want = { bot: { ownerId: actorUserId, name: bot }, ...only };
-    const free = await computerFree(machines, env, workspaceId, want);
+    const looked = await askComputers(machines, env, workspaceId, want);
+    const now = (deps.now ?? Date.now)();
+    const backup = backupCardOf(opened.card) !== null && runnerBound(env);
+    if (backup && awayLongEnough(looked, now)) {
+      await end();
+      return say("cloudflare", "computer_away");
+    }
+    if (boxed) {
+      await end();
+      return say("not_taken", "box_at_work");
+    }
+    const free = freeOf(looked);
     // A turn it would refuse is over with its message read, so what its person has not approved is not started at all.
-    const theirs = free === true ? await approvedNow(opened, env, (asked) => computerFree(machines, env, workspaceId, { ...want, ...asked }), deps) : null;
+    const theirs = free === true ? await approvedNow(opened, env, async (asked) => freeOf(await askComputers(machines, env, workspaceId, { ...want, ...asked })), deps) : null;
     if (theirs !== true) {
       await end();
       if (free === null || (free && theirs === null)) return say("not_taken", "computer_unread");
-      const look = (deps.now ?? Date.now)() + COMPUTER_LOOK_MS;
+      // One that has just gone quiet is looked at again when its backup would answer.
+      const turn = backup && Number.isSafeInteger(looked?.awaySince) ? looked.awaySince + BACKUP_AFTER_MS : Infinity;
+      const look = Math.min(now + COMPUTER_LOOK_MS, turn);
       return free ? say("held", "login_approval", look) : say("held", "computer_away", look, { computerFor: actorUserId });
     }
+  }
+  if (boxed) {
+    await end();
+    return say("not_taken", "box_at_work");
   }
   if (call.wait === true && (await nothingGoing(env, workspaceId, bot, deps.timeoutMs ?? TEX_TIMEOUT_MS))) {
     await end();
@@ -256,11 +275,8 @@ async function computerAtWork(ask, env, workspaceId, whose) {
   return answer?.ok !== true || answer.status?.state === "running";
 }
 
-/** Whether a computer its card allows would take a turn of this bot now, by the rule that starts it; null when nobody can say. */
-async function computerFree(ask, env, workspaceId, want) {
-  const answer = await Promise.resolve(ask(env, workspaceId, "ws.machine.forBot", want)).catch(() => null);
-  return answer?.ok === true && Array.isArray(answer.machines) ? answer.machines.length > 0 : null;
-}
+/** Whether one of them would take a turn now; null when nobody can say. */
+const freeOf = (looked) => (looked === null ? null : looked.machines.length > 0);
 
 /**
  * Whether that computer would take the bot as its card and environment are now (`loginApproval.js`): `free` asks again with
