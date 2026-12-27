@@ -115,6 +115,8 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
     const lost = publishing.left === null ? lostEdits(ui.base, ui.edits) : 0;
     const [next, count] = [ui.model, ui.edits.length - lost];
     const why = lost === 0 ? "" : `${counted(lost, "change")} no longer fit, because somebody changed the same thing first.`;
+    // The last change's own Undo goes with the press: half published, it would take back a change already written.
+    ui.clearToasts();
     if (!(await publishing.publish(ui.base, next))) return;
     setOrgDraft(workspaceId, ({ published }) => ({ edits: [], settling: next, published: published + 1 }));
     ui.close();

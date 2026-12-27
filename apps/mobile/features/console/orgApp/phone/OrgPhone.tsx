@@ -4,7 +4,7 @@
  * so is whatever is opened from the chart; each slides in over the chart, which stays where it was left.
  */
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { ViewSwitch } from "../../../design/components/ViewSwitch";
@@ -39,11 +39,15 @@ export function OrgPhone({ bar, children }: { bar: OrgBarProps; children: ReactN
   );
 }
 
+/** The narrowest screen with room for how many positions there are beside the team's name and the switch (pt). */
+const COUNT_FITS = 360;
+
 /** Whose team is drawn, and Chart or Office; while changes wait, Undo and Publish stand in place of those two. */
 function TeamRow(props: OrgBarProps) {
   const ui = useOrg();
   const styles = useThemedStyles(makeStyles);
   const waiting = ui.edits.length > 0;
+  const { width } = useWindowDimensions();
   const line = teamLine(ui, (reading) => standingOf(reading) === "good");
   return (
     <View style={styles.rows}>
@@ -51,7 +55,7 @@ function TeamRow(props: OrgBarProps) {
         <Pressable onPress={() => ui.setListing(true)} accessibilityRole="button" accessibilityLabel={`${teamWords(ui)}, ${line}. Teams and what the chart shows`} style={({ pressed }) => [styles.team, pressed && styles.pressed]} testID="org-teams">
           <Text numberOfLines={1} style={styles.name}>{teamWords(ui)}</Text>
           <Icon name="chevronDown" size={16} color={styles.count.color} />
-          {ui.everyone && !waiting ? <Text numberOfLines={1} style={styles.count}>{counted(ui.inTeam.size, "position")}</Text> : null}
+          {ui.everyone && !waiting && width >= COUNT_FITS ? <Text numberOfLines={1} style={styles.count}>{counted(ui.inTeam.size, "position")}</Text> : null}
         </Pressable>
         {waiting ? (
           <Waiting {...props} />

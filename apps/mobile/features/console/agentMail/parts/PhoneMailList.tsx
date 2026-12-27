@@ -128,7 +128,7 @@ export function PhoneMailList({
     if (line.draw === "head") return <PhoneSection>{line.words}</PhoneSection>;
     if (line.draw === "none") return <Text style={styles.none} testID="phone-mail-empty">No mail yet</Text>;
     if (line.draw === "all") return <PhoneRow mark={<View style={styles.mark}><Icon name="clock" size={20} color={colors.muted} /></View>} title={`See all ${waiting}`} end={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={onAsks} testID="phone-mail-asks" />;
-    if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
+    if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} strong={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
     if (line.draw === "ask") {
       const from: MailParty = people[line.ask.from] ?? { id: line.ask.from, name: nameOf(line.ask.from, people), seat: "", kind: "person" };
       const { chat } = line.ask;

@@ -110,8 +110,9 @@ export function useOrgUi(input: OrgUiInput) {
   }, []);
   const undo = useCallback(() => {
     setToasts([]);
-    setEdits((was) => was.slice(0, -1));
-  }, [setEdits]);
+    // What is being published, or is half published, can only be finished or dropped.
+    setOrgDraft(workspaceId, (was) => (was.busy || was.stuck !== null || was.settling !== null ? {} : { edits: was.edits.slice(0, -1) }));
+  }, [workspaceId]);
   /** Makes one change, shown at once and kept back until Publish. False, with the reason said, where it can't be made. */
   const edit = useCallback(
     (change: OrgEdit, said?: string): boolean => {
@@ -228,6 +229,7 @@ export function useOrgUi(input: OrgUiInput) {
     setNaming,
     toasts,
     say,
+    clearToasts: () => setToasts([]),
     dropToast: (id: string) => setToasts((was) => was.filter((toast) => toast.id !== id)),
   };
 }

@@ -5,14 +5,14 @@
  * team's name, and the shell is told what the New key makes and what Back leaves.
  *
  * SABOTAGE: drop `usePhoneWorkPage` in `OrgPhone.tsx` and the tests of the New key and Back fail; draw the panel in the
- * chart's place and the first fails.
+ * chart's place and the first fails; drop `clearToasts` from `publish` in `OrgApp.tsx` and the half-published one fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { OrgAppView } from "../features/console/orgApp/OrgApp";
-import { forgetOrgDrafts, setOrgDraft } from "../features/console/orgApp/draft";
+import { forgetOrgDrafts, orgDraft, setOrgDraft } from "../features/console/orgApp/draft";
 import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
 import { PhoneShellProvider, type PhoneShellApi, type WorkPage } from "../features/console/phoneShell/PhoneShellContext";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
@@ -25,15 +25,18 @@ let host: HTMLElement;
 let root: Root;
 let work: WorkPage | null = null;
 let busy = false;
+/** Whether the next publish stops half way. */
+let stops = false;
 const toProjects = jest.fn();
 const shell = { setWorkPage: (page: WorkPage | null) => void (work = page), search: jest.fn(), work: { at: "org", projects: toProjects, org: () => {} } } as unknown as PhoneShellApi;
 
 function Page({ canEdit }: { canEdit: boolean }) {
   const [address, go] = useState<OrgAddress>(ORG_HOME);
+  const [left, setLeft] = useState<number | null>(null);
   return createElement(OrgAppView, {
     model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects: COMPANY_PROJECTS, reading: companyReading, metricNames: [], workspace: { id: "ws-phone", name: "Lumio" }, me: null,
     address, go, canEdit, compact: true, now: COMPANY_NOW, reload: async () => undefined,
-    publishing: { busy, left: null, said: null, publish: async () => true, drop: async () => undefined },
+    publishing: { busy, left, said: left === null ? null : "Try again.", publish: async () => (stops ? (setLeft(2), false) : true), drop: async () => undefined },
   });
 }
 const draw = (canEdit = true) =>
@@ -44,6 +47,7 @@ const press = (id: string) => act(async () => find(id)!.click());
 beforeEach(() => {
   forgetOrgDrafts();
   busy = false;
+  stops = false;
   toProjects.mockClear();
   for (const [key, value] of [["clientWidth", 390], ["clientHeight", 600]] as const) Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value });
   host = document.body.appendChild(document.createElement("div"));
@@ -102,6 +106,30 @@ test("while changes wait, Undo and Publish stand where Chart and Office did", as
   expect(find("org-publish")).not.toBeNull();
   expect(find("org-undo")).not.toBeNull();
   expect(find("org-app-view")).toBeNull();
+});
+
+test("a publish that stops half way leaves Publish and Drop the rest, and no Undo", async () => {
+  stops = true;
+  await draw();
+  await press("org-seat-pos-13");
+  await press("org-remove-seat");
+  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].at(-1)?.click());
+  expect(document.body.textContent).toContain("Undo");
+  await press("org-publish");
+  expect(find("org-publish-failed")).not.toBeNull();
+  expect(find("org-publish")).not.toBeNull();
+  expect(document.body.textContent).not.toContain("Undo");
+});
+
+test("nothing is taken back while it is being published or is half published", async () => {
+  const edits = [{ kind: "seat.set" as const, id: "pos-6", title: "Platform lead" }];
+  await draw();
+  await act(async () => setOrgDraft("ws-phone", () => ({ edits, busy: true })));
+  await press("org-undo");
+  expect(orgDraft("ws-phone").edits).toHaveLength(1);
+  await act(async () => setOrgDraft("ws-phone", () => ({ busy: false })));
+  await press("org-undo");
+  expect(orgDraft("ws-phone").edits).toHaveLength(0);
 });
 
 test("what was found in the list is still there on the way back from it", async () => {
