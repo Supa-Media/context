@@ -258,7 +258,7 @@ async function resolve(get, target) {
  * Opens the draft revert of `commit`; returns its URL, or a reason it was not opened. `stale` is asked last, before
  * anything is pushed: a wait for the hourly limit can outlast the red it started from, and it says why to stop, or "".
  */
-export async function openRevert(env, { get, git, commit, why, stale = async () => "" }) {
+export async function openRevert(env, { get, git, commit, why, stale = async () => "", log = console.log }) {
   const sha = commit.sha;
   let pr = prFromSubject(commit.commit.message);
   if (!pr) pr = (await get(`/commits/${sha}/pulls`)).find((pull) => pull.merged_at && pull.base?.ref === "main")?.number ?? 0;
@@ -284,7 +284,9 @@ export async function openRevert(env, { get, git, commit, why, stale = async () 
   const text = revertText({ pr, title: pull.title ?? commit.commit.message.split("\n")[0], body: pull.body, sha, why });
   const opened = await get("/pulls", { method: "POST", body: JSON.stringify({ ...text, head: branch, base: "main", draft: true }) });
   // The project-link guard reads labels live; a hotfix label lets a revert of untracked work through.
-  await get(`/issues/${opened.number}/labels`, { method: "POST", body: JSON.stringify({ labels: ["hotfix"] }) }).catch(() => {});
+  await get(`/issues/${opened.number}/labels`, { method: "POST", body: JSON.stringify({ labels: ["hotfix"] }) }).catch((error) => {
+    log(`::warning::revert-red-main: opened #${opened.number} without the hotfix label: ${error.message}`);
+  });
   return { url: opened.html_url, number: opened.number };
 }
 
@@ -299,7 +301,7 @@ export async function main(env, { request = fetch, git = gitRunner(env), log = c
   if (target.problem) throw new Error(target.problem);
   if (target.pr || target.sha) {
     const commit = await resolve(get, target);
-    const result = await openRevert(env, { get, git, commit, why: "Asked for by hand (workflow_dispatch)." });
+    const result = await openRevert(env, { get, git, commit, why: "Asked for by hand (workflow_dispatch).", log });
     return { ...result, text: summary({ reason: result.url ? `asked to revert ${commit.sha.slice(0, 7)}` : result.reason, suspects: [commit], opened: result.url, repo: env.GITHUB_REPOSITORY }) };
   }
   const history = async (sha) => get(`/commits?sha=${sha}&per_page=100`);
@@ -311,7 +313,7 @@ export async function main(env, { request = fetch, git = gitRunner(env), log = c
     const then = await readMain();
     return then.action === "open" && then.commit.sha === plan.commit.sha ? "" : `main changed while this ran: ${then.reason}`;
   };
-  const result = await openRevert(env, { get, git, commit: plan.commit, why, stale });
+  const result = await openRevert(env, { get, git, commit: plan.commit, why, stale, log });
   const reason = result.url ? plan.reason : `${plan.reason}, but no revert was opened: ${result.reason}`;
   return { ...result, text: summary({ reason, suspects: plan.suspects, opened: result.url, repo: env.GITHUB_REPOSITORY }) };
 }

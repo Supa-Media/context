@@ -130,6 +130,21 @@ function fakeGit({ conflict = false } = {}) {
 const env = { GITHUB_REPOSITORY: "o/r", GH_TOKEN: "t" };
 const pr98 = { 98: { number: 98, title: "Change b", body: "Project: SUPA-3", merged_at: "x", base: { ref: "main" }, merge_commit_sha: sha("b") } };
 
+test("a refused hotfix label is logged, and the revert is still returned", async () => {
+  const gh = fakeGitHub({ runs: [run(sha("b"), "failure"), run(sha("a"), "success")], pulls: pr98 });
+  const request = async (url, init = {}) => {
+    if (!new URL(url).pathname.endsWith("/issues/900/labels")) return gh.request(url, init);
+    const body = { message: "Resource not accessible by integration" };
+    return { ok: false, status: 403, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  const logged = [];
+  const result = await main(env, { request, git: fakeGit().git, log: (line) => logged.push(line) });
+  assert.equal(result.url, "https://github.com/o/r/pull/900");
+  assert.deepEqual(logged, [
+    "::warning::revert-red-main: opened #900 without the hotfix label: GitHub POST /issues/900/labels failed (HTTP 403): Resource not accessible by integration",
+  ]);
+});
+
 test("a red main with one suspect: a draft revert on its own branch, never main", async () => {
   const gh = fakeGitHub({ runs: [run(sha("b"), "failure"), run(sha("a"), "success")], pulls: pr98 });
   const { calls, git } = fakeGit();
