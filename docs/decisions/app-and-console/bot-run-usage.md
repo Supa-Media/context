@@ -34,13 +34,14 @@ logged and priced as new input. So was the cached input of a run that is one Cod
 the session's earlier total off a later one. A session whose earlier total can't be read counts whole.
 
 - **A Codex bot's dollars on Cloudflare fall with it**, so its daily limit is reached later, at what it really used.
-- **Not counted:** a Codex turn that was stopped or failed says no usage, and if its thread is resumed those tokens are
-  taken off with the rest of the earlier total.
-- **The server's own reader** (`apps/machine-runner/src/codex.rs`) still adds the cached part each time. The log below
-  doesn't go through it.
+- **Not counted:** a helper's Codex turn, or a run that is one Codex turn, says no usage when it is stopped or fails. If
+  that helper's thread is resumed, those tokens are taken off with the rest of the earlier total.
+- **The server's own reader** (`apps/machine-runner/src/codex.rs`, `drive.rs`) still adds the session's whole cached and
+  cache-write totals at every turn, and leaves the cached part in the input. The log below doesn't go through it.
 - **Sent into the box by its source text**, `codexTokens` met a helper the bundle adds (`__name`) and the box lacks, which
-  would have emptied every such run's result. `resultCommand` now has a stand-in, which also gives a failed Codex turn
-  its reason back.
+  would have emptied every such run's result. `resultCommand` now has a stand-in. A failed or cut Codex turn's result was
+  already emptied that way: it now has its reason and its tokens, so it is charged, and a run stopped by a usage limit
+  moves to another sign-in at once.
 - **Codex counts logged before this are wrong** and are not corrected: don't compare across the change.
 
 Tests: `infra/bot-runner/test/codexUsage.test.mjs`.
