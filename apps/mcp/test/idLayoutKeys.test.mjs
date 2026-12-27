@@ -303,15 +303,15 @@ test("a create whose name was taken meanwhile removes its bytes, and an absent-o
   assert.deepEqual([...store.objects.keys()], []);
 });
 
-test("an unconditional create whose name was taken writes the note that holds it", async () => {
+test("an unconditional create whose name was taken is refused and never writes over the note that holds it (SUPA-484)", async () => {
   const store = bucket();
   await store.put(OTHER_KEY, "THEIRS");
   const cp = controlPlaneOver({}, { adoptAnswer: { adopted: false, taken: { state: "keyed", key: OTHER_KEY, etag: "e1" } } });
   const layered = withIdLayout(store, cp.hooks);
-  assert.ok(await layered.put("1-projects/new.md", "MINE"));
+  await assert.rejects(layered.put("1-projects/new.md", "MINE"), (error) => error instanceof NoteNameTaken && error.currentEtag === "e1");
   assert.deepEqual([...store.objects.keys()], [OTHER_KEY]);
-  assert.equal(store.objects.get(OTHER_KEY).body, "MINE");
-  assert.equal(cp.calls.filter(([name]) => name === "wrote").length, 1);
+  assert.equal(store.objects.get(OTHER_KEY).body, "THEIRS");
+  assert.equal(cp.calls.filter(([name]) => name === "wrote").length, 0);
 });
 
 test("a create whose row was refused outright removes its bytes and fails", async () => {
