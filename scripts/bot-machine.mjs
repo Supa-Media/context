@@ -100,7 +100,7 @@ function isDirectRun(moduleUrl, argvPath) {
 
 if (isDirectRun(import.meta.url, process.argv[1]) && process.argv[2] === "refuse") {
   const what = onBotMachine() ? fullRun(process.argv[3] ?? "", process.argv.slice(4)) : null;
-  if (what && fullRunReason()) console.error(`Running ${what} in full on a bot's machine. The reason given: ${fullRunReason()}`);
+  if (what && fullRunReason()) console.error(`Running ${what} in full on a bot's machine.`);
   else if (what) {
     console.error(refusal(what));
     process.exitCode = 3;
