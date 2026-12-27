@@ -145,6 +145,16 @@ describe("an answer waits with whoever asked", () => {
   });
 });
 
+test("Not now on several puts the keyboard back on the key that opened the box", async () => {
+  await show(1400, answered());
+  await press("agent-mail-asks");
+  await press(`${rowOf("Open the gate")}-pick`);
+  await press("agent-mail-picking-cant");
+  expect(document.activeElement).toBe(find("agent-mail-ask-why"));
+  await press("agent-mail-ask-not-now");
+  expect(document.activeElement).toBe(find("agent-mail-picking-cant"));
+});
+
 describe("in the thread", () => {
   const open = async (words: string, mail = answered()) => {
     await show(1400, mail);

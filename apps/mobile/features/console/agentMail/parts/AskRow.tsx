@@ -152,7 +152,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
         <Menu<"ask-answer" | "ask-later" | typeof endId | "select" | LaterItem>
           items={[
             ...(accepts && !pointer ? [{ id: endId, label: close, testID: `${id}-close` }] : []),
-            ...(answers ? [{ id: "ask-answer" as const, label: reply, testID: `${id}-answer` }] : []),
+            ...(answers && !(pointer && !accepts) ? [{ id: "ask-answer" as const, label: reply, testID: `${id}-answer` }] : []),
             ...(mine ? [{ id: "ask-later" as const, label: "Later", items: laterItems(back !== null, acts.now()), testID: `${id}-when` }] : []),
             ...(accepts ? [] : [{ id: endId, label: close, testID: `${id}-close` }]),
             { id: "select", label: "Select", testID: `${id}-select` },

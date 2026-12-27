@@ -1,7 +1,7 @@
 /** Under the Asks list: what is picked and its close, else the line that says what just happened. */
 
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { UndoLine } from "../../../design/components/UndoLine";
 import { space } from "../../../design/tokens";
 import { END_WORDS, ENDS, type Ends } from "../data/ends";
@@ -23,7 +23,7 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
   const ways = ENDS.filter((how) => acts.ways[how] !== undefined);
   const label = (how: Ends) => (ways.length === 1 ? END_WORDS[how].label : COUNTED[how](acts.ways[how]!));
   return (
-    <Picking count={count} acts={ways.map((how) => ({ label: label(how), onPress: () => (how === "accept" || how === "take_back" ? acts.closePicked(how) : setClosing(how)), testID: how === "done" ? "agent-mail-picking-close" : `agent-mail-picking-${how}` }))} problem={acts.failed} onClear={acts.clear}>
+    <Picking count={count} acts={ways.map((how) => ({ label: label(how), onPress: () => (how === "accept" || how === "take_back" ? acts.closePicked(how) : setClosing(how)), testID: keyOf(how) }))} problem={acts.failed} onClear={acts.clear}>
       {closing === null ? undefined : (
         <View style={styles.why}>
           <WhyBox
@@ -36,13 +36,19 @@ export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) 
               acts.closePicked(closing);
               return null;
             }}
-            onNotNow={() => setClosing(null)}
+            onNotNow={() => {
+              setClosing(null);
+              // The box took the place of the key that opened it, so the keyboard goes back once the key is there again.
+              if (Platform.OS === "web") setTimeout(() => document.querySelector<HTMLElement>(`[data-testid="${keyOf(closing)}"]`)?.focus(), 0);
+            }}
           />
         </View>
       )}
     </Picking>
   );
 }
+
+const keyOf = (how: Ends) => (how === "done" ? "agent-mail-picking-close" : `agent-mail-picking-${how}`);
 
 /** Beside a count, where the picked ones can be ended in more than one way. */
 const COUNTED: Readonly<Record<Ends, (many: number) => string>> = {

@@ -195,7 +195,7 @@ export function ThreadPane({
       {foot}
       {onSend === null ? null : (
         <WriteBox start={!alone}>
-          {!inShell || writing || ends === "done" || endKey === null ? null : <View style={styles.end}>{endKey}</View>}
+          {!inShell || ends === "done" || endKey === null ? null : <View style={styles.end}>{endKey}</View>}
           {writing ? (
             <View style={styles.why}>
               <FocusReturn />
