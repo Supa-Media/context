@@ -78,7 +78,7 @@ describe("changing a note from a folder list", () => {
     expect(problem).toBeNull();
     expect(mockCalls).toEqual([
       ["readNote", { workspaceId: "ws_one", path: "p/web.md" }],
-      ["writeNote", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1" }],
+      ["writeNote", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1", onlyCurrent: true }],
     ]);
   });
 
