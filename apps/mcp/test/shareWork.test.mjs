@@ -172,7 +172,7 @@ test("one manager is shown the most urgent few", async () => {
 });
 
 test("the switch: off, nothing is asked and nothing is shown", async () => {
-  assert.deepEqual([undefined, "on", "off", " OFF ", "0", "no"].map((value) => shareWorkOn({ CONTEXT_SHARE_WORK: value })), [true, true, false, false, false, false]);
+  assert.deepEqual([undefined, "on", "off", " OFF ", "0", "no"].map((value) => shareWorkOn({ CONTEXT_SHARE_WORK: value })), [false, true, false, false, false, false]);
   const w = world();
   await w.look(4);
   w.on = false;
@@ -203,7 +203,7 @@ test("the workspace's own list: added after the bot's own projects, with only fr
 test("the real object: its cards, projects and runner give the manager the row, and its own check-in shows it", async () => {
   const claims = [];
   const states = { builder: () => ({ ok: true, ...running(4, claims) }), helper: () => ({ ok: true, ...idle }), lead: () => ({ ok: true, ...idle }) };
-  const env = { CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (url, init) => Response.json(url.endsWith("/status") ? states[JSON.parse(init.body).bot]() : { ok: true }) } };
+  const env = { CONTEXT_SHARE_WORK: "on", CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (url, init) => Response.json(url.endsWith("/status") ? states[JSON.parse(init.body).bot]() : { ok: true }) } };
   const { store, put } = await objectOf("ws_fake", { env });
   store.rows.runnerWorkspace("fake");
   store.members.setMeta("identity", { kind: "personal", slug: "nora" });

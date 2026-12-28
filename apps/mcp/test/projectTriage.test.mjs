@@ -62,6 +62,7 @@ test("the owner is started for it, though the project is in the backlog", async 
   const task = await taskFor({ status: "backlog", priority: "P1" }, "lead");
   assert.deepEqual([task.disposition, movable(task, T0), kindOf(task), planOf([task]).yours.count], ["actionable", true, "yours", 1]);
   assert.match(task.ask, /set assignee/);
+  assert.match(task.ask, /the one bot that will carry it from start to finish, not one for each step/, "one bot keeps it (Seyi, 2026-12-27)");
   assert.match(task.ask, /name yourself and say in ask what it waits on/);
   assert.doesNotMatch(task.ask, /look_again|YYYY/, "a backlog project is not snoozed to a date (Seyi, 2026-12-25)");
   const kept = await taskFor({ status: "backlog", assignee: "Lead", ask: "Waits on the new door" }, "lead");

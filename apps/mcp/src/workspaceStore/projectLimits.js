@@ -56,15 +56,15 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 /** What the manager is asked, in place of the project's own `ask:`. */
 export function raisedAsk({ holder, why }, reason = null) {
   if (why === "cant") return `${holder} can't do this${reason === null ? "" : `: "${reason}"`}. Set assignee and ask to whoever should do it next, change what is asked, or drop the project, and take the cant line out.`;
-  if (why === "answered") return `${holder} settled what this waited on${reason === null ? "" : `: "${reason}"`}. Take it on: set assignee to yourself, or to whoever should do the next step, and ask to what that is.`;
+  if (why === "answered") return `${holder} settled what this waited on${reason === null ? "" : `: "${reason}"`}. Take it on: set assignee to yourself and ask to the next step.`;
   const what = {
     offline: `${holder} holds this and has not checked in for over 2 hours.`,
     left: `${holder} holds this, was started for it twice and left it as it was.`,
     away: `${holder} holds this, does not check in here, and nothing in its folder was saved for a day.`,
     bounced: `This went back and forth ${BOUNCES / 2} times today, last to ${holder}.`,
   }[why];
-  if (why === "away") return `${what} Find out if they are still on it. If they are, save where it stands in its about.md, which gives it back to them. If not, set assignee and ask to whoever should do it next.`;
-  return `${what} Get it moving: set assignee and ask to whoever should do it next, or do it yourself.`;
+  if (why === "away") return `${what} Find out if they are still on it. If they are, save where it stands in its about.md, which gives it back to them. If not, set assignee to the bot that will carry it to the end, or yourself, and ask to what it does first.`;
+  return `${what} Get it moving: set assignee to the bot that will carry it to the end, or yourself, and ask to what it does first.`;
 }
 
 /**
