@@ -4,6 +4,7 @@
   "scripts": {
     "sim": "node --no-warnings infra/bot-runner/sim/run.mjs",
     "sim:grounding": "node --no-warnings infra/bot-runner/sim/grounding.mjs",
+    "sim:handoffs": "node --no-warnings infra/bot-runner/sim/handoffRun.mjs",
     "sim:org": "node --no-warnings infra/bot-runner/sim/orgRun.mjs",
     "dev": "node scripts/dev.js",
     "dev:mobile": "node scripts/dev.js --mobile",
@@ -16,6 +17,7 @@
     "architecture": "supa-architecture-check",
     "check": "node scripts/precheck.mjs",
     "precheck": "node scripts/precheck.mjs",
+    "check:quick": "node scripts/quick-check.mjs",
     "ai": "node apps/mcp/bench/run.mjs"
   },
   "devDependencies": {

@@ -403,6 +403,7 @@ export class Box {
     if (kind === "pulls") return this.pulls(options.env);
     if (kind === "burst" && exact) this.burst(options.env);
     if (!exact && kind !== null) return this[kind](options.env ?? {});
+    if (!exact && argv[0] === "head" && argv[1] === "-c" && argv.length === 4) return this.#head(Number(argv[2]), argv[3].replaceAll(RUN_DIR, this.dir));
     return this.#shell(argv, options);
   }
 
@@ -431,6 +432,13 @@ export class Box {
   }
 
   // ── Fast copies of the small file scripts in scripts.js; `exact` runs the originals ──
+
+  /** `head -c`, asked for on most polls: a process each time was a sixth of a simulated day. */
+  #head(bytes, path) {
+    if (!existsSync(path)) return ["", 1];
+    this.touch();
+    return [readFileSync(path).subarray(0, bytes), 0];
+  }
 
   #drop(folder, item) {
     mkdirSync(this.path(folder), { recursive: true });

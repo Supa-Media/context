@@ -191,7 +191,7 @@ export class SnapshotTypingMixin {
    *
    * A no-op when nothing changes, because `end()` clears it unconditionally in
    * a `finally` and every `set` wakes every subscriber — a notification that
-   * carries no new fact is a render of the recording bar and both meeting
+   * carries no new fact is a render of the recording pill and both meeting
    * screens for nothing.
    */
   setEnding(this: MeetingsControllerShape, meetingId: string | null): void {

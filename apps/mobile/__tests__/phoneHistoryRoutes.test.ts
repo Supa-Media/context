@@ -46,10 +46,10 @@ afterEach(() => {
   resetPhoneHistory();
 });
 
-test("a note opened from Notes says Notes", () => {
+test("a note opened from Home says Home", () => {
   go("");
   go("people.md");
-  expect(back("people.md")).toBe("Notes");
+  expect(back("people.md")).toBe("Home");
 });
 
 test("a note opened from another note says that note, one page at a time", () => {
@@ -58,7 +58,7 @@ test("a note opened from another note says that note, one page at a time", () =>
   go("people.md");
   expect(back("people.md")).toBe("romans-8");
   go("reading/romans-8.md");
-  expect(back("reading/romans-8.md")).toBe("Notes");
+  expect(back("reading/romans-8.md")).toBe("Home");
 });
 
 test("a note opened straight from its address still goes up to its folder", () => {
@@ -80,7 +80,7 @@ test("a renamed note leaves its old name nowhere to go back to", () => {
   go("untitled.md");
   movePage("untitled.md", "psalm-23.md", "w1");
   go("psalm-23.md");
-  expect(back("psalm-23.md")).toBe("Notes");
+  expect(back("psalm-23.md")).toBe("Home");
   // And from a page opened after it.
   go("people.md");
   movePage("psalm-23.md", "psalm-24.md", "w1");
@@ -92,7 +92,7 @@ test("a note shown at its new path before the move lands is one page, not two", 
   go("untitled.md");
   go("psalm-23.md");
   movePage("untitled.md", "psalm-23.md", "w1");
-  expect(back("psalm-23.md")).toBe("Notes");
+  expect(back("psalm-23.md")).toBe("Home");
 });
 
 test("a moved folder takes the pages inside it along, and only those", () => {

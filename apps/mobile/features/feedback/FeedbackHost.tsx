@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useReachability } from "../offline/reachability";
 import { FeedbackDialog } from "./FeedbackDialog";
+import { RefusedNotice } from "./RefusedNotice";
 import { drainQueue } from "./queue";
 import { useCanSendFeedback, useFeedbackTransport } from "./transport";
 import { closeFeedback, useOpenFeedback } from "./request";
@@ -37,7 +38,8 @@ export function FeedbackHost() {
     if (reachability !== "offline" && canReport) void drainQueue();
   }, [reachability, canReport]);
 
-  return report === null ? null : (
-    <FeedbackDialog key={report.openedAt} report={report} onClose={closeFeedback} />
-  );
+  if (report !== null) {
+    return <FeedbackDialog key={report.openedAt} report={report} onClose={closeFeedback} />;
+  }
+  return <RefusedNotice />;
 }

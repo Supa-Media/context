@@ -5,7 +5,6 @@ import { Button } from "../../../design/components/Button";
 import { useMenuAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
-import { STEPS_BACK, useTypingDim } from "../../../design/typingDim";
 import { layout, space } from "../../../design/tokens";
 import { Breadcrumb } from "../../files/Breadcrumb";
 import type { Dialog } from "../../files/actions";
@@ -63,13 +62,12 @@ export function NoteBar({
 }) {
   const nav = useConsoleNav();
   const more = useMenuAnchor();
-  useTypingDim();
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<Anchor | undefined>(undefined);
   const texWriting = useTexWritingIn(presence);
   const words: NoteSay | null = texWriting ? { text: "Tex is writing", tone: "quiet" } : say;
   return (
-    <View style={styles.bar} testID="note-bar" {...STEPS_BACK}>
+    <View style={styles.bar} testID="note-bar">
       <View style={styles.path}>
         <Breadcrumb 
           path={entry.path}
@@ -95,12 +93,16 @@ export function NoteBar({
       ) : null}
       {extra}
       {presence === undefined ? null : <PresencePile presence={presence} compact={false} you={you} />}
+      {data.visitor?.oneNote === true && data.visitor.signIn !== undefined ? (
+        <Button kind="quiet" size="sm" label="Sign in" onPress={data.visitor.signIn} style={styles.share} testID="note-sign-in" />
+      ) : null}
       {trashed !== undefined ? (
         <RestoreButton trashed={trashed} />
       ) : onShare === undefined || entry.readOnly ? null : (
         <Button kind="quiet" size="sm" label="Share" onPress={() => onShare(entry.path)} style={styles.share} testID="browse-share" />
       )}
-      {trashed !== undefined ? null : (
+      {/* On a public link the menu held only Copy link, which Share already does, and a switch between two views that look the same. */}
+      {trashed !== undefined || data.visitor?.oneNote === true ? null : (
         <View ref={more.ref} collapsable={false}>
           <FrameIconButton
             icon="more"

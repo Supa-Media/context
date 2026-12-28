@@ -21,6 +21,23 @@ export function mailTidyOn(env) {
   return mailRowsOn(env) && String(env?.CONTEXT_MAIL_TIDY ?? "").trim().toLowerCase() === "on";
 }
 
+/**
+ * Whether every message is an Ask, an Answer, an Accept or an Update (SUPA-493,
+ * `docs/decisions/note-mail-four-messages.md`): `CONTEXT_FOUR_MESSAGES = "on"`, and only with the rows on, which hold
+ * who has an answer to accept. Off, lines are sent as before; the ones already answered are still read right.
+ */
+export function fourMessagesOn(env) {
+  return mailRowsOn(env) && String(env?.CONTEXT_FOUR_MESSAGES ?? "").trim().toLowerCase() === "on";
+}
+
+const four = new WeakSet();
+/** The same for one object's SQL, set beside the rows. */
+export function setFourMessages(sql, enabled) {
+  if (enabled) four.add(sql);
+  else four.delete(sql);
+}
+export const fourMessagesHere = (sql) => four.has(sql);
+
 /** Turn the rows on or off for one object's SQL (the workspace object, from its env; a test, by hand). */
 export function setMailRows(sql, enabled) {
   if (enabled) on.add(sql);

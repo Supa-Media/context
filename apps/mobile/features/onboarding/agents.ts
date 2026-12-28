@@ -117,4 +117,4 @@ export const CLAUDE_CUSTOM_INSTRUCTION =
 export const INSTALL_COMMAND = "npx -y @supa-media/context install";
 
 export const INSTALL_NOTE =
-  "Finds the coding agents on this computer (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, VS Code) and adds Context to each. For ChatGPT, Claude and other apps, paste the endpoint below.";
+  "Finds the coding agents on this computer (Claude Code, Codex, Grok Build, Gemini CLI, OpenCode, VS Code) and adds Context to each. For ChatGPT, Claude and other apps, paste the endpoint below.";

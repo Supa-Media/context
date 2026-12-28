@@ -17,13 +17,16 @@ const pushed: string[] = [];
 /** Mutable, so a test can put the router somewhere and see what a screen does there. */
 let mockPathname = "/";
 jest.mock("expo-router", () => {
-  const { createElement: h } = require("react") as typeof import("react");
+  const { createElement: h, useEffect } = require("react") as typeof import("react");
   return {
+    // One page is mounted at a time, so it is always the one in front.
+    useFocusEffect: (effect: () => (() => void) | undefined) => useEffect(effect, [effect]),
     Stack: () => null,
     Slot: () => null,
     Link: ({ children }: { children?: unknown }) => h("div", null, children as never),
     useRouter: () => ({
       replace: () => {},
+      canGoBack: () => true,
       push: (href: string) => pushed.push(href),
       back: () => {},
     }),
@@ -34,17 +37,16 @@ jest.mock("expo-router", () => {
 });
 
 import {
-  LiveMeetingScreen,
-  MeetingNoteScreen,
+  OnPage,
+  choose,
   configure,
   fakeGateway,
   fakeRecorder,
-  has,
+  field,
   meetings,
   memoryStore,
   mount,
   notesOnlyRecorder,
-  press,
 } from "./fixtures";
 
 /**
@@ -79,7 +81,7 @@ describe("web-target honesty", () => {
       id = await meetings.start({ title: "Design review" });
     });
 
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(mounted.container.textContent).toContain("This browser can't hear the meeting");
     expect(mounted.container.textContent).not.toContain("Transcribing");
     // The notepad is still the screen, which is the whole point of degrading
@@ -94,7 +96,7 @@ describe("web-target honesty", () => {
     await act(async () => {
       id = await meetings.start({ title: "Design review" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
 
     act(() => {
       (recorder as ReturnType<typeof fakeRecorder>).fail({
@@ -117,21 +119,19 @@ describe("web-target honesty", () => {
     await act(async () => {
       id = await meetings.start({ title: "Design review" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
-    expect(has(mounted.container, "meeting-source-chip")).toBe(false);
-    expect(mounted.container.textContent).toContain("In person");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(field(mounted.container, "meeting-facts").textContent).toMatch(/^Today, \d{1,2}:\d{2} [AP]M$/);
     mounted.unmount();
   });
 
-  test("a detected source is announced, with the platform's name", async () => {
+  test("a detected source is named under the title", async () => {
     await configure();
     let id = "";
     await act(async () => {
       id = await meetings.start({ title: "Design review", source: { kind: "zoom", app: "zoom.us" } });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
-    expect(has(mounted.container, "meeting-source-chip")).toBe(true);
-    expect(mounted.container.textContent).toContain("Zoom detected");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(field(mounted.container, "meeting-facts").textContent).toMatch(/ · Zoom$/);
     mounted.unmount();
   });
 });
@@ -205,8 +205,8 @@ describe("a meeting can be got off the device", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    press(mounted.container, "meeting-copy");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    choose(mounted.container, "meeting-copy");
     await act(async () => {
       await Promise.resolve();
     });
@@ -246,8 +246,8 @@ describe("a meeting can be got off the device", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    press(mounted.container, "meeting-copy");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    choose(mounted.container, "meeting-copy");
     await act(async () => {
       await Promise.resolve();
     });
@@ -285,9 +285,9 @@ describe("a meeting can be got off the device", () => {
       await meetings.end();
     });
 
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(mounted.container.textContent).toContain("Not in your bucket yet");
-    expect(has(mounted.container, "meeting-copy")).toBe(true);
+    choose(mounted.container, "meeting-copy");
     mounted.unmount();
   });
 });

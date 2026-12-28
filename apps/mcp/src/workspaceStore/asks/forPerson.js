@@ -15,6 +15,7 @@
  *   that newly shows here, or has a new message, wakes the bot once by its own wake path (`personWake.js`), which reads
  *   this same list, so the wake and the list never disagree. `CONTEXT_PERSON_ASK_WAKE=off` turns the wake off.
  * - `whose` is their account, for the gateway to run their standing rules by (`asks/ruleRun.js`); no answer says it.
+ * - An Answer to the person's own ask is not here: only they accept it (SUPA-493).
  * - Judged for the connection checking in, so an ask in a note it can't open is not here. Reviews are the person's to
  *   decide, and an ask the bot made itself is not here.
  * - **Once.** An assistant whose link holds the person's `mail` power also has their role mail routed to its own queue
@@ -61,11 +62,13 @@ export function asksOf(store, bot, { account, handle }, judge, now) {
   const who = { userId: account, grantId: null, helper: null, handles: [handle] };
   const reader = mailReader(store, who, judge);
   const waiting = [];
+  // Each page walked every open ask again: eight pages were most of what a check-in read (SUPA-476).
+  const walk = {};
   let next;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const answer = serveMailRowAsk(store, { ...who, ask: "asks", ...(next === undefined ? {} : { next }) }, judge, { now });
+    const answer = serveMailRowAsk(store, { ...who, ask: "asks", ...(next === undefined ? {} : { next }) }, judge, { now, walk });
     if (answer.served !== true || answer.error !== undefined) break;
-    const asks = answer.you.filter((each) => each.source !== "review" && each.from !== bot);
+    const asks = answer.you.filter((each) => each.source !== "review" && each.answer === undefined && each.from !== bot);
     waiting.push(...withLooks(store, reader, asks, { now }).filter((each) => each.looked === null));
     // The person's own come first, so a page that reaches somebody else's is the last with any.
     if (answer.next === null || answer.directs.length + answer.team.length > 0) break;

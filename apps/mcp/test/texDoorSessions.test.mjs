@@ -34,8 +34,10 @@
  *     → "a grant revoked through this gateway stops at the door at once" fails
  *   `doorControlPlane` keeping `getStorageBinding`'s answer under the token's entry
  *     → "the door answers a Tex token's second call …, and opens its binding again" and "a binding is never kept" fail
- *   `keptSession` keeping the payload whole (no field allowlist)
- *     → "a kept session holds only what a session is built from" fails
+ *   `keptSession` keeping an answer with a field it does not know, whole or trimmed
+ *     → "an answer with a field the door does not know is never kept" fails
+ *   `keptSession` handing back a trimmed copy
+ *     → "a kept session is the whole answer" and the two checks after it fail
  */
 
 import assert from "node:assert/strict";
@@ -45,7 +47,10 @@ import worker from "../src/index.js";
 import { TEX_MCP_CALL_PATH, serveTexMcp } from "../src/http/texMcpDoor.js";
 import { DOOR_SESSION_TTL_MS, createDoorSessions, doorControlPlane, doorSessionsFor } from "../src/http/texDoorSessions.js";
 import { createControlPlane } from "../src/controlPlane.js";
-import { mcpSessionsFor } from "../src/http/mcpSessions.js";
+import { mcpControlPlane, mcpSessionsFor } from "../src/http/mcpSessions.js";
+import { resolvePresentedSession } from "../src/http/presentedToken.js";
+import { SessionRefusal } from "../src/session.js";
+import { TOKEN as SEAT_TOKEN, payload as seatPayload } from "./texSeatRunWorld.mjs";
 import { revokeAnywhere } from "../src/oauth/objectGrants.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend, sha256Hex } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -310,26 +315,53 @@ test("a binding is never kept: the control plane is asked for it on every call, 
   assert.equal(doorControlPlane(inner, { TEX_DOOR_SESSIONS: "off" }, createDoorSessions()), inner);
 });
 
-test("a kept session holds only what a session is built from: no token, secret or key", async () => {
-  const sessions = createDoorSessions();
-  const t = token(21);
-  const answer = payload("context_texts", "g21", {
-    defaultWorkspaceId: "ws_a",
-    workspaces: [{ workspaceId: "ws_a", slug: "a", role: "owner", kind: "personal", grantedNames: [], binding: { secretAccessKey: "EXAMPLE-BINDING-SECRET" } }],
-    accessToken: t,
-    refreshToken: "EXAMPLE-REFRESH",
-    encryptionKey: { key: "EXAMPLE-KEY" },
-    texterIdentity: { name: "Dev" },
-  });
-  const first = await sessions.session(t, async () => answer);
-  assert.equal(first, answer, "the first answer goes back as it came");
-  const kept = sessions.keptFor(await sha256Hex(t));
-  const text = JSON.stringify(kept);
-  for (const leak of [t, "EXAMPLE-REFRESH", "EXAMPLE-KEY", "EXAMPLE-BINDING-SECRET", "accessToken", "refreshToken", "encryptionKey", "binding"]) {
-    assert.ok(!text.includes(leak), `the kept session holds ${leak}: ${text}`);
+test("an answer with a field the door does not know is never kept, so no token, secret or key is, and nothing is trimmed", async () => {
+  const row = { workspaceId: "ws_a", slug: "a", role: "owner", kind: "personal", grantedNames: [] };
+  const known = { defaultWorkspaceId: "ws_a", workspaces: [row], texterIdentity: { name: "Dev" } };
+  for (const [n, extra] of [
+    [30, { accessToken: token(30) }],
+    [31, { refreshToken: "EXAMPLE-REFRESH" }],
+    [32, { encryptionKey: { key: "EXAMPLE-KEY" } }],
+    [33, { aFieldAddedLater: true }],
+    [34, { workspaces: [{ ...row, binding: { secretAccessKey: "EXAMPLE-BINDING-SECRET" } }] }],
+  ]) {
+    const sessions = createDoorSessions();
+    const answer = payload("context_texts", `g${n}`, { ...known, ...extra });
+    let asks = 0;
+    for (let i = 0; i < 2; i += 1) assert.equal(await sessions.session(token(n), async () => ((asks += 1), answer)), answer, "each call gets the answer whole");
+    assert.equal(asks, 2, `asked every time: ${Object.keys(extra)}`);
+    assert.equal(sessions.size, 0, `kept nothing: ${Object.keys(extra)}`);
   }
-  assert.deepEqual(kept.workspaces, [{ workspaceId: "ws_a", slug: "a", role: "owner", kind: "personal", grantedNames: [] }]);
-  assert.deepEqual(kept.texterIdentity, { name: "Dev" });
+  const sessions = createDoorSessions();
+  await sessions.session(token(21), async () => payload("context_texts", "g21", known));
+  assert.equal(sessions.size, 1, "the same answer without one is kept");
+});
+
+test("a kept session is the whole answer, for the door and for /mcp", async () => {
+  const answer = seatPayload();
+  for (const sessions of [createDoorSessions(), mcpSessionsFor({})]) {
+    await sessions.session(SEAT_TOKEN, async () => answer);
+    assert.deepEqual(await sessions.session(SEAT_TOKEN, async () => assert.fail("kept")), answer);
+  }
+});
+
+test("a seat run's session reads the same on each door call", async () => {
+  const seen = [];
+  const answer = seatPayload();
+  const plane = doorControlPlane({ resolveSession: async () => answer }, {}, createDoorSessions());
+  for (let i = 0; i < 3; i += 1) {
+    const session = await resolvePresentedSession(new Request("https://gateway/mcp", { method: "POST", headers: { Authorization: `Bearer ${SEAT_TOKEN}` } }), { pathToken: null, path: "/mcp", slug: null, controlPlane: plane, seatRun: true });
+    seen.push(session.seatRun);
+  }
+  assert.ok(seen[0]);
+  assert.deepEqual(seen, [seen[0], seen[0], seen[0]]);
+});
+
+test("/mcp refuses a token that belongs to another route each time", async () => {
+  const plane = mcpControlPlane({ resolveSession: async () => seatPayload() }, {});
+  for (let i = 0; i < 2; i += 1) {
+    await assert.rejects(resolvePresentedSession(new Request("https://gateway/mcp", { method: "POST", headers: { Authorization: `Bearer ${SEAT_TOKEN}` } }), { pathToken: null, path: "/mcp", slug: null, controlPlane: plane }), SessionRefusal);
+  }
 });
 
 test("a kept session keeps the control plane's staging test account word, so a cached call is not refused on staging", async () => {

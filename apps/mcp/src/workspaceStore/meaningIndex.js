@@ -405,11 +405,13 @@ export function workspaceMeaning(sql, { rows, objects, embed, together = (work) 
     }
     // Moved or re-tiered, never embedded again. Its text may have changed too: until the build has the new one, a query
     // answers with the passages held, and a note just made private must not stay in the team tier till then.
-    if (was !== null && (was.path !== want.path || was.tier !== want.tier)) {
-      sql.exec("UPDATE ws_meaning_passages SET path = ?, tier = ? WHERE row_id = ?", want.path, want.tier, rowId);
-      sql.exec("UPDATE ws_meaning_held SET path = ?, tier = ? WHERE row_id = ?", want.path, want.tier, rowId);
+    // One shared with new text goes to the team tier with that text (`keep`), never with the passages of the old.
+    const tier = was !== null && was.etag !== want.etag && want.tier === "team" ? was.tier : want.tier;
+    if (was !== null && (was.path !== want.path || was.tier !== tier)) {
+      sql.exec("UPDATE ws_meaning_passages SET path = ?, tier = ? WHERE row_id = ?", want.path, tier, rowId);
+      sql.exec("UPDATE ws_meaning_held SET path = ?, tier = ? WHERE row_id = ?", want.path, tier, rowId);
       if (held !== null) {
-        for (const row of all(sql.exec("SELECT id FROM ws_meaning_passages WHERE row_id = ?", rowId))) Object.assign(held.get(Number(row.id)) ?? {}, { path: want.path, tier: want.tier, archived: isArchived(want.path) });
+        for (const row of all(sql.exec("SELECT id FROM ws_meaning_passages WHERE row_id = ?", rowId))) Object.assign(held.get(Number(row.id)) ?? {}, { path: want.path, tier, archived: isArchived(want.path) });
       }
       packed = null;
     }

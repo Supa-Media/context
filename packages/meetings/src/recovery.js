@@ -79,7 +79,7 @@ export function checkFinalizeTimeout(session, now, options = {}) {
   if (retriedAt === null) {
     return {
       action: "retry",
-      reason: `finalize did not complete within ${minutesOf(timeoutMs)}`,
+      reason: `it did not finish saving within ${minutesOf(timeoutMs)}`,
     };
   }
   if (now - retriedAt < timeoutMs) {

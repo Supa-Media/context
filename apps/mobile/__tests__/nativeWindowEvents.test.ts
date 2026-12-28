@@ -228,6 +228,7 @@ const RAW_WINDOW_LISTENERS_ALLOWED: Record<string, string> = {
   "features/app/ShellTitleBandView.tsx": "checks `typeof window.addEventListener` itself before listening for full screen",
   "features/console/agents/useAgentActivity.ts": "checks `typeof window.addEventListener` itself before listening",
   "features/tex/useTexComputer.ts": "checks `typeof window.addEventListener` itself before listening, as `useAgentActivity` does",
+  "features/console/orgApp/panel/useDialogEscape.ts": "returns first off the web, and checks `typeof window.addEventListener` itself before listening",
   "features/console/files/imageBlock/widget.ts": "a CodeMirror widget, bundled into the editor's WebView and never into the app",
   "features/console/files/livePreview/diagram.ts": "a CodeMirror widget, drawn only where the web editor configures a `diagramHost`, never in the app or its WebView",
   "features/console/files/mockFrame/widget.ts": "a CodeMirror widget, drawn only where the web editor configures a `mockHost` (mockFrame/decorate.ts), never in the app or its WebView",

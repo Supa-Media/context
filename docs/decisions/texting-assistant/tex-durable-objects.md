@@ -78,6 +78,7 @@ again. In a made-up log of 3,000 turns with 100 KB tool results, one load held a
 
 - One kind of entry, and one step's name, are read from their own indexes (`ledger_by_kind`, `ledger_by_step`).
 - A slim read's leaving out happens in SQLite, a row at a time, never in JavaScript after loading.
+- The chat's history file is loaded 25 entries at a time and stops once it is full; the Pages list leaves results out.
 - Tex's statements in a workspace object run on its counted SQL, so its `cost` points name what Tex read.
 - The page's socket waits longer after each connection that drops within a minute, up to 30 seconds.
 

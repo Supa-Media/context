@@ -16,17 +16,21 @@ bots; what differs is `service install --system --server`, which root writes in 
 - **The kernel holds the size.** 2 GB for a quick turn, 6 GB for a long thread or a helper. From 590 real runs: nine in
   ten quick turns stayed under 1.8 GB, and nine in ten of the largest helpers under 4.9. A run that grows ends itself.
 - **A server is filled by memory, not by a count of slots** (`boxes/room.rs`). Some room is kept for quick turns, 2 GB
-  for each 16 GB of the server up to eight, so long work never makes a person wait for an answer. A computer's usual
+  for each 16 GB of the server up to eight, so long work never makes a person wait for an answer. Each run counts as 2 GB
+  whatever its size, because over a day of ten bots 41 tasks at once used 45 GB between them, and 67 used 61. A long run
+  starts only while its whole 6 GB is free and the system's 8 GB too. A computer's usual
   limits of 4 hours a day and 20 a week don't count here, because many runs at once would use them up in minutes. A limit
-  the owner chose does.
+  the owner chose does. The computer's page is told the same (`used.dayCounts`), so it doesn't call such a server paused.
+- **If the server itself runs out, a long run goes first,** then a quick turn, and the runner last (`oom-score-adj`). That
+  can happen, because the sizes together are more than the server has: many builds would have to grow at the same moment.
 - **The disk is watched, not walled.** Podman without root can't hold a folder to a size. So no run starts when less than
   40 GB is free, and a run is ended when its own files pass its share (10 GB for a quick turn, 60 GB for a long one), or
   when the disk is nearly full and it has more than a little (`boxes/disk.rs`). A run can pass its share for a moment,
   which is what the free room is for.
 - **Codex may not run "read only" here.** It keeps such a run to reading with walls of its own that no box has room for.
   With its environment's logins it could still change something elsewhere, so the server refuses it.
-- **Only what its owner's environment can log in runs here.** A run without that tool's login, a run for somebody else,
-  and one that wants the screen are refused.
+- **Only what an environment can log in runs here.** A run without that tool's login and one that wants the screen are
+  refused. So is a run for somebody else, unless the server is kept for every bot of its workspace (below).
 - **The bot's environment is put in the box, each time** (`boxes/environment.rs`): its variables, its repositories in
   `~/work`, then its setup script, from the words its owner approved and Context sent. All of it happens inside the box,
   never on the server. The tool starts at once and the rest goes on beside it, so an answer never waits for a setup
@@ -50,8 +54,39 @@ bots; what differs is `service install --system --server`, which root writes in 
   back to running outside a box.
 - **The image is built on the server** from `box/Containerfile`, again every week, so the tools and the system in it are
   never old. The one in use stays until the new one is whole and each tool in it has started once. A run never waits for it or fetches anything.
-- **One owner's trusted bots.** Boxes share the server's kernel. That is enough between one owner's own bots and not
-  between strangers, so a server is never lent.
+- **Trusted bots of one workspace.** Boxes share the server's kernel. That is enough between bots its owner trusts and not
+  between strangers, so a server is never lent to a chat or outside its workspace.
+
+## A server for every bot of its workspace
+
+Seyi (as Dev2), 2026-12-25: "I want everyones bots running on this, not just mine".
+
+Its owner may choose "Every bot here" and still keep the server just for bots. Then each bot of the workspace runs there as
+the owner's own do: its own environment, its own logins, no share of the owner's limits. What holds it:
+
+- **Only where each run has its own box** (`keptForAll`, `apps/mcp/src/workspaceStore/machineRoom.js`): a runner paired by its
+  system service, that says it runs in boxes and takes environments. A laptop can't be kept for everyone.
+- **The owner says it for everyone.** A yes given for "Only mine" ends when "Every bot here" is chosen, and is asked again.
+  It goes back to "Only mine" once other people's runs there are over. "None" always works at once.
+- **Each person's logins stay theirs.** A run gets only the logins of its own bot's person, from the card and environment that
+  person approved in the app. The server's owner can't approve for them.
+- **A bot comes there by name.** "Any" still means its person's own computers, so its card names the server. Naming it changes
+  the card, so its person approves it for that server, and is told what whoever runs it could do.
+- **It counts as theirs once named** (2026-12-26): their bot's own turns run there as well as its helpers, `only_my_computers`
+  allows it, and a bot held to it waits for it as for a computer of theirs. Until then only helpers could, so a colleague's
+  bot on Tex had no place to answer from. A laptop lent to every bot, and a server kept for its owner's own, still don't.
+- **Several environments at once,** because no two runs share a box. A computer without boxes still keeps to one.
+
+What it costs: whoever runs the server controls it. They could read what every bot there writes while it runs, and its
+conversation for the week it is kept, and use a run's logins, through Context, until that run ends. So could a bot that broke
+out of its box. A login itself never reaches the server, so none outlives its run there.
+
+What a runner says of its boxes is its own word: a server's owner could change their runner to say it. That gives them no
+more than running the server does. It takes their own yes, the bot's person naming that server and approving it, and a
+live run there, each checked by Context.
+
+To its runner such a run is the owner's own (`fromOwner`), because the owner said so in the app. Reversing any of this fails
+`apps/mcp/test/serverForAll.test.mjs`.
 
 What it costs: a run's code is fetched again every time, because nothing is shared between boxes.
 
@@ -65,3 +100,61 @@ alone, and the runner. Only Linux can be a server.
 Reversing any of this fails a test in `src/boxes/tests.rs`, `src/boxes/room.rs`, `src/boxes/filter.rs` or
 `src/forwarder/tests/boxes.rs`. The last one starts real boxes and tries every wall from inside; it runs on Linux in the
 full checks.
+
+How often long work waits is in the log: `computer_full` for each start refused for room, with the long work and turns
+running then, and `freeMb` on every `tex_bot_runners` line. Context doesn't know the processor's load; a runner would
+have to send it.
+
+## One full plan never stops the server
+
+2026-12-26, 4:51 PM ET: one person's Claude plan reached 95%, the runner paused Claude until its reset three days later,
+and the server refused every bot, those on ChatGPT too. "Pause near my plan's limit" is for somebody's own computer, where
+the computer's login is that person's. A server has none: each run brings its environment's. So Context tells a server's
+runner not to pause and keeps no pause it names (`workspaceStore/machineRoom.js` `pausesWhole`); a login Claude refuses
+rests alone, and another saved for the same environment is tried (`http/claudeSignIn.js`). Reversing it fails
+`apps/mcp/test/machineSockets.test.mjs`.
+
+## Whether it is up is looked at every five minutes
+
+*Seyi, 2026-12-27:* "this can be done tonight, also it doesn't have to notify me, just update the metric and alert
+torvalds maybe, things only come to me if it's something only I can handle".
+
+Until now a bot worked out a day's uptime from the logs the next morning, and a stop nobody asked about was missed.
+
+- **The workspace object looks, by plain code** (`workspaceStore/serverWatch.js`), so no bot is woken to find nothing and
+  the watch does not stop with the server. Only a server kept for every bot is watched, never somebody's laptop.
+- **Up** means its runner spoke within three minutes and says it is ready. Being connected says nothing: a server that lost
+  its power keeps its socket for a while, and each release of Context cuts every connection for some seconds. A login that Claude or ChatGPT refuses is not seen here.
+- **Time nobody looked is not counted**, up or down. The day is New York's.
+- **A stop is told once, and once more when it is over**, each after two looks in a row that agree.
+- **Who is told is a note, not code.** A routine in `routines/when-server-down/` or `when-server-back/` waits for that
+  instead of a time (`packages/shared/src/areaRoutines.cjs`), and goes to whoever holds the seat. An event outside this
+  list is still a folder that "isn't a schedule".
+- **The metric's sheet** is filled every hour by a data source whose about.md says `source: server`
+  (`data/sync/runServer.js`). It writes `minutes` and `up`. `turns` and `answered` in the same rows are kept by whoever
+  runs the bots, and it never changes them. Any owner or editor may start it, in the app or with `data_sync`.
+
+It cannot see Context itself being down. Reversing any of this fails `apps/mcp/test/serverWatch.test.mjs`.
+
+## Cloudflare answers while the server is away
+
+*Seyi, 2026-12-27:* "backup wise I was thinking cloudflare", "i also don't want to run up a bill on cloudflare when not
+needed".
+
+A bot held to the server (`only_my_computers: on`) used to wait until the server was back. With `computer_backup: cloudflare`
+on its card, the bot runner's box answers for it meanwhile (`apps/mcp/src/botRunner/cloudBackup.js`).
+
+- **The same tool on the same plan.** The box starts the card's own coding tool with the environment's sign-in. Tex's own
+  models, which are paid by use, are never tried, because `only_my_computers` stays on. Turning that off is not this: it
+  sends the bot to Tex's models, and at a brief gap too.
+- **Away is five minutes of silence** from every computer the card allows. A runner speaks every minute and a reconnection
+  takes seconds, so neither opens a box. A server that is there but full, or signed out of a tool, is not away: its work
+  waits for it as before.
+- **Checked where the message is handed over and again as the box starts**, so a server that came back in between leaves
+  the box off, and one message is never answered twice. A run already going in the box finishes, and mail for that bot
+  waits until it has.
+- **Nothing stays on.** The box closes as its run ends, whatever `warm_minutes` says, and nothing is kept ready.
+- **It is the card's word, one bot at a time.** Any other value is no backup. The app has no switch for it yet.
+
+Not covered: a turn the server was in the middle of. Tex reports it lost, and it is given again only if it had changed
+nothing yet. Reversing any of this fails `apps/mcp/test/cloudBackup.test.mjs`.

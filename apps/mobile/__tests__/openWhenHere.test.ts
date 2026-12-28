@@ -4,16 +4,13 @@
  * SABOTAGE: open without waiting and 1 fails; drop the timer and 2 fails; make `cancel` do nothing and 3 fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
-import { drawArrivedViewsAtOnce } from "../features/console/files/workspaceViewsNow";
 import { HOLD_PAGE_MS, openWhenHere, stopWaitingForMail } from "../features/console/mailPage/openWhenHere";
 
 beforeEach(() => {
   jest.useFakeTimers();
-  drawArrivedViewsAtOnce(true);
 });
 afterEach(() => {
   stopWaitingForMail();
-  drawArrivedViewsAtOnce(false);
   jest.useRealTimers();
 });
 const never = () => new Promise(() => {});
@@ -59,10 +56,8 @@ test("3: the last press wins", () => {
   expect(first).not.toHaveBeenCalled();
 });
 
-test("at once with the flag off, or in a build that carries its views whole", () => {
+test("at once in a build that carries its views whole", () => {
   const open = jest.fn();
   openWhenHere(open, null);
-  drawArrivedViewsAtOnce(false);
-  openWhenHere(open, never);
-  expect(open).toHaveBeenCalledTimes(2);
+  expect(open).toHaveBeenCalledTimes(1);
 });

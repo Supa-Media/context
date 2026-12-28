@@ -5,7 +5,7 @@
  * update that person's one item instead of piling up.
  *
  * What it keeps: who, the note's id (never its path, so a rename still opens the right note), the thread id, the
- * newest comment's key (`<thread>|<author>|<at>`), who wrote it and when, why it is for them (`mention` | `owner` |
+ * newest comment's key (`<thread>|<author>|<at>`), who wrote it and when, why it is for them (`answer` | `mention` | `owner` |
  * `following` | `subscribed`), the person it was routed for when a delegate holds it (`via`), and when it was answered.
  * Never the comment's words or the quoted text: a reader's list reads those out of the note, at that reader's own
  * clearance (`commentInbox.js`).
@@ -33,8 +33,8 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_comment_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
 ];
 
-/** Why an item is for its holder, strongest first: a stronger reason replaces a weaker one on the same item. */
-export const PING_REASONS = Object.freeze(["mention", "owner", "following", "subscribed"]);
+/** Why an item is for its holder (`answer`: to what they asked), strongest first: a stronger reason replaces a weaker one on the same item. */
+export const PING_REASONS = Object.freeze(["answer", "mention", "owner", "following", "subscribed"]);
 /** An item kept this long after its newest comment, answered or not; older ones go. */
 export const PING_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** Items one holder keeps; the oldest go first. */
@@ -77,8 +77,10 @@ export const isPerson = (who) => typeof who === "string" && who.startsWith("@");
 export function commentPings(sql, { now = Date.now, onPing = () => {} } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
 
+  let pinged = 0;
   function prune(who, at) {
-    sql.exec("DELETE FROM ws_comment_pings WHERE at < ?", at - PING_KEPT_MS);
+    // Everyone's old ones go now and then, never on every ping: it reads the whole table.
+    if ((pinged += 1) % 100 === 1) sql.exec("DELETE FROM ws_comment_pings WHERE at < ?", at - PING_KEPT_MS);
     sql.exec("DELETE FROM ws_comment_pings WHERE who = ? AND rowid NOT IN (SELECT rowid FROM ws_comment_pings WHERE who = ? ORDER BY at DESC LIMIT ?)", who, who, MAX_PINGS_PER_WHO);
   }
 
@@ -151,7 +153,7 @@ export function commentPings(sql, { now = Date.now, onPing = () => {} } = {}) {
       const keys = [...new Set((Array.isArray(whos) ? whos : [whos]).map(whoKey).filter((key) => key !== null))];
       const items = [];
       for (const key of keys) {
-        for (const row of all(sql.exec("SELECT * FROM ws_comment_pings WHERE who = ? ORDER BY at DESC", key))) {
+        for (const row of all(sql.exec("SELECT * FROM ws_comment_pings WHERE who = ? AND at >= ? ORDER BY at DESC", key, now() - PING_KEPT_MS))) {
           items.push({ who: row.who, noteId: row.note_id, thread: row.thread, commentKey: row.comment_key, from: row.sender ?? null, at: Number(row.at), reason: row.reason, via: row.via ?? null, answeredAt: row.answered_at === null ? null : Number(row.answered_at) });
         }
       }
@@ -175,7 +177,7 @@ export function commentPings(sql, { now = Date.now, onPing = () => {} } = {}) {
       sql.exec("INSERT INTO ws_comment_follow (who, note_id, thread, mode, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(who, note_id, thread) DO UPDATE SET mode = excluded.mode, at = excluded.at", key, noteId, where, mode, now());
       // Muting or leaving answers what waits there: an item with Mute or Unsubscribe is done with.
       if (mode === "mute") sql.exec("UPDATE ws_comment_pings SET answered_at = ? WHERE who = ? AND note_id = ? AND thread = ? AND answered_at IS NULL", now(), key, noteId, where);
-      if (mode === "unsubscribe") sql.exec("UPDATE ws_comment_pings SET answered_at = ? WHERE who = ? AND note_id = ? AND reason <> 'mention' AND answered_at IS NULL", now(), key, noteId);
+      if (mode === "unsubscribe") sql.exec("UPDATE ws_comment_pings SET answered_at = ? WHERE who = ? AND note_id = ? AND reason NOT IN ('mention', 'answer') AND answered_at IS NULL", now(), key, noteId);
       return true;
     },
     /** The follow rows of one note: `{subscribed: Set, unsubscribed: Set, muted: Set<"who|thread">}`. */

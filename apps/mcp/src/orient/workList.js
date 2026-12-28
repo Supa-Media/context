@@ -5,6 +5,7 @@
 import { guidanceQuote } from "../projects/decisionGuidance.js";
 import { forPersonHow } from "./forPeople.js";
 import { shortWords } from "../workspaceStore/lifecycleAsks.js";
+import { HELD_UNTIL } from "../workspaceStore/ownedProjects.js";
 import { toolError, toolText } from "../tools/results.js";
 
 const encoder = new TextEncoder();
@@ -24,7 +25,7 @@ function blockerOf(item, due) {
   if (item.holds === false && typeof item.assignee === "string" && item.assignee !== "") {
     // The project's one holder is someone else (`ownedProjects.js` One holder): it waits on them.
     const owner = shortWords(item.assignee, 80) || null;
-    const fields = { owner, doneWhen: "the assignee passes it to you", due: Number.isFinite(item.blocker?.due) ? item.blocker.due : Number.isFinite(due) ? due : null };
+    const fields = { owner, doneWhen: HELD_UNTIL, due: Number.isFinite(item.blocker?.due) ? item.blocker.due : Number.isFinite(due) ? due : null };
     return { ...fields, needsTriage: Object.keys(fields).filter((key) => fields[key] === null) };
   }
   if (!step?.unblock?.blocked && !step?.roles?.includes("waiting") &&
@@ -41,7 +42,7 @@ function blockerOf(item, due) {
 }
 
 function disposition(kind, item, blocker) {
-  if (kind === "board" || kind === "handover") return "info";
+  if (kind === "board" || kind === "handover" || (kind === "comment" && item.ask === false)) return "info";
   // An ask another bot is late on is the asker's to move, until it writes in that thread after the due time
   // (`workspaceStore/asks/answerBy.js`). Every other ask it sent only waits.
   if (kind === "sent") return item.chase === true ? "actionable" : "waiting";
@@ -118,18 +119,30 @@ async function taskOf(bot, item, kind = item.kind) {
     "reason",
     "assignee",
     "holds",
+    "unassigned",
+    "overloaded",
     "group",
+    "expects",
   ]) {
     if (item[field] != null) task[field] = item[field];
   }
+  if (kind === "project" && item.ask) task.ask = item.ask;
   if (kind === "for_person") Object.assign(task, { ask: item.ask, person: item.person, topic: item.topic ?? undefined });
   if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
   // An ack on role mail is told beside the version too: the ask is the same, so a helper's claim on it stays good.
   const { state, ...unacked } = task;
   const unblocked = unblockedMail(item, kind);
   const version = unblocked !== null ? (await taskOf(bot, unblocked, kind)).version : await fingerprint([ackedRoleMail(task) ? unacked : task, step?.unblock]);
-  // Told beside the version, not in it: `seen` moves on every check, and the ask has not.
-  return { ...task, version, ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}) };
+  // Told beside the version, not in it: `seen` moves on every check, and the ask has not. A project's `since` moves on
+  // every save, and `until` is the end of the bot's own block (`askBlockers.js`), which `blocker.due` is not always.
+  return {
+    ...task,
+    version,
+    ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}),
+    ...(kind === "project" && item.since != null ? { since: item.since } : {}),
+    ...(kind === "project" && item.room?.length > 0 ? { room: item.room } : {}),
+    ...(item.blocker?.until != null ? { until: item.blocker.until } : {}),
+  };
 }
 
 async function decisionTask(bot, review) {
@@ -218,7 +231,7 @@ export function withTaskBlock(task, blocks) {
   const owner = typeof hold.owner === "string" ? shortWords(hold.owner, 80) || null : null;
   const blocker = { owner, doneWhen: null, due: Number.isFinite(hold.due) ? hold.due : null };
   blocker.needsTriage = Object.keys(blocker).filter((key) => blocker[key] === null);
-  return { ...task, disposition: "waiting", state: "blocked", blocker };
+  return { ...task, disposition: "waiting", state: "blocked", blocker, until: blocker.due };
 }
 
 export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined, onLastPage = undefined }) {

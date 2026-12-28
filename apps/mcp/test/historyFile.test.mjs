@@ -20,7 +20,7 @@ import { historyWriteRefusal, HISTORY_PATH } from "../../../packages/shared/src/
 import { callTool } from "../src/tools/dispatch.js";
 import { texLedger } from "../src/texStore/ledger.js";
 import { TexObjectRefused, texObjects } from "../src/texStore/objects.js";
-import { HISTORY_VIEW_MARKER, withHistoryView } from "../src/texStore/historyView.js";
+import { HISTORY_VIEW_MARKER, renderHistory, VIEW_BYTES, VIEW_ENTRIES, withHistoryView } from "../src/texStore/historyView.js";
 import { durableSql } from "./texStoreFixture.mjs";
 
 const KEY = "notes/01890000-0000-7000-8000-000000000001.json";
@@ -60,6 +60,42 @@ test("a group chat's object shows its one chat", async () => {
   await objects.put(KEY, HISTORY_VIEW_MARKER);
   stored.ledger.append("ab".repeat(32), [entry("g1", "text", { text: "hey all" })]);
   assert.deepEqual(JSON.parse(text(objects.get(KEY).body)).entries.map((e) => e.id), ["g1"]);
+});
+
+/** `ledger` with the characters each read loaded kept in `loaded`. */
+function counted(ledger) {
+  const loaded = [];
+  const read = (...args) => {
+    const answer = ledger.read(...args);
+    loaded.push(JSON.stringify(answer.entries).length);
+    return answer;
+  };
+  return { loaded, ledger: { ...ledger, read } };
+}
+
+// 2026-12-25: a chat log loaded whole put a person's object in a restart loop. Sabotage: read `VIEW_ENTRIES` in one read
+// and this fails.
+test("a chat with long tool results is loaded only until the file is full", () => {
+  const { ledger: log } = object();
+  for (let n = 0; n < 1200; n += 100) log.append("texts", Array.from({ length: 100 }, (_, i) => entry(`h${n + i}`, "tool", { name: "read_note", result: "r".repeat(40_000) })));
+  const { loaded, ledger } = counted(log);
+  const shown = JSON.parse(renderHistory(ledger).text);
+  assert.ok(shown.entries.length > 50, `shows ${shown.entries.length}`);
+  assert.equal(shown.view.older, true);
+  assert.equal(shown.entries.at(-1).id, "h1199", "the newest entry is last");
+  const total = loaded.reduce((sum, chars) => sum + chars, 0);
+  assert.ok(total < VIEW_BYTES * 1.5, `loaded ${total} characters for a file of at most ${VIEW_BYTES}`);
+});
+
+test("a long chat of short entries shows the newest thousand, each once and in order", () => {
+  const { ledger: log } = object();
+  for (let n = 0; n < 1100; n += 100) log.append("texts", Array.from({ length: 100 }, (_, i) => entry(`s${n + i}`, "text", { text: "hi" })));
+  const shown = JSON.parse(renderHistory(log).text);
+  assert.deepEqual(shown.entries.map((e) => e.id), Array.from({ length: VIEW_ENTRIES }, (_, i) => `s${i + 100}`));
+  assert.equal(shown.view.older, true);
+  const { ledger: exact } = object();
+  for (let n = 0; n < VIEW_ENTRIES; n += 100) exact.append("texts", Array.from({ length: 100 }, (_, i) => entry(`x${n + i}`, "text", { text: "hi" })));
+  assert.equal(JSON.parse(renderHistory(exact).text).view.older, false, "all of it is shown");
 });
 
 test("nothing writes over it, and every other key is as it was", async () => {

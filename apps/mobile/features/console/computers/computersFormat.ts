@@ -88,14 +88,20 @@ export function whenLine(when: MachineWhen): string {
   return "Work can start any time, within its limits.";
 }
 
-export function botsLine(bots: MachineBots): string {
+/** `server`: each run there has a box of its own, so no bot has the computer's sign-ins. */
+export function botsLine(bots: MachineBots, server = false): string {
   if (bots === "none") return "No bot runs here.";
   if (bots === "mine") return "Only bots you own run here.";
+  if (server) return "Every bot in this workspace can run here.";
   return "Other people's bots use this computer and its Claude sign-in.";
 }
 
-/** Two limits lift on a computer kept for its owner's bots, and it says which (computers.md, "A server only for your bots"). */
-export function keptLine(kept: boolean): string {
+/**
+ * Two limits lift on a computer kept for its owner's bots, and it says which (computers.md, "A server only for your
+ * bots"). `everyone`: a server kept for every bot of the workspace (server-boxes.md).
+ */
+export function keptLine(kept: boolean, everyone = false): string {
+  if (kept && everyone) return "Everyone's bots here can bring their own repositories and logins, and work for up to two hours. Keep nothing personal here.";
   return kept
     ? "Your bots can bring their repositories and logins, and work for up to two hours. Keep nothing personal here."
     : "Bots that need repositories or logins stay off this computer. Say yes only for a server used for nothing else.";

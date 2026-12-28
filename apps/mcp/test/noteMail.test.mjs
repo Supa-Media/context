@@ -398,6 +398,13 @@ test("Tex sends without joining and keeps a mailbox, so an answer to it wakes Te
   assert.ok(!answer.isError, answer.text);
   assert.match(answer.text, /delivered at once to tex/);
   assert.deepEqual(controlPlaneStub.texAsks.map(({ path, mailboxId, answered }) => [path, mailboxId, answered]), [[NOTE, box.mailboxId, "ws_mail"]]);
+  assert.doesNotMatch(answer.text, /NOTHING STARTED TEX/);
+  // Where Tex keeps no mailbox (a background job of Tex's sent the line it answers), the send starts nothing and says so.
+  controlPlaneStub.mailboxes.delete([...controlPlaneStub.mailboxes].find(([, row]) => row === box)[0]);
+  const missed = await call(TOKEN_BUILDER, "write_note", { path: NOTE, mail: { text: "Did you see this?", to: "tex", kind: "ask" } });
+  assert.ok(!missed.isError, missed.text);
+  assert.match(missed.text, /mail told: nobody\. NOTHING STARTED TEX/);
+  assert.doesNotMatch(missed.text, /delivered at once|told: tex/);
 });
 
 

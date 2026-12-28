@@ -84,6 +84,8 @@ import { ingestTarget } from "./analyticsIngest";
 import { MCP_PAGE_PATH, publicPageFor, type PublicPageName } from "./publicPages";
 import { homePagePathOf } from "./homeSite";
 import { cleanSiteLookupFrom, cleanUrlRedirect } from "./cleanUrls";
+import { WRITING_PATH } from "./writing";
+import { INDEXNOW_KEY_PATH } from "./indexNow";
 
 /** The services this Worker fronts. index.ts maps each to a real origin. */
 export type Upstream = "expo" | "convex";
@@ -157,6 +159,9 @@ export type RouteDecision =
   | { kind: "agent-doc"; doc: AgentDocName }
   // /sitemap.xml, /shared-ai-memory, /mcp, /mcp.md and the guides, from constants (`publicPages.ts`).
   | { kind: "public-page"; page: PublicPageName }
+  | { kind: "writing" }
+  | { kind: "first-touch-script" }
+  | { kind: "indexnow-key" }
   // A crawler asking for an address that is neither a page nor a screen.
   | { kind: "not-found" }
   // A crawler asking for one of the homepage website's own addresses
@@ -334,8 +339,14 @@ export function route(
   // guide.
   const agentDoc = agentDocFor(pathname);
   if (agentDoc !== null) return { kind: "agent-doc", doc: agentDoc };
+  if (pathname.replace(/\/+$/, "") === WRITING_PATH) return { kind: "writing" };
+  if (pathname === "/first-touch.js") return { kind: "first-touch-script" };
+  if (pathname === INDEXNOW_KEY_PATH) return { kind: "indexnow-key" };
   const publicPage = publicPageFor(pathname);
   if (publicPage !== null) return { kind: "public-page", page: publicPage };
+  // There is no Markdown index at /guides.md. Do not send a .md URL to the
+  // app's link-preview fallback, which would return HTML with a root canonical.
+  if (pathname === "/guides.md") return { kind: "not-found" };
 
   // The legal pages have one complete public document each
   // (`apps/mobile/public/legal/`). The short addresses are the app's screens

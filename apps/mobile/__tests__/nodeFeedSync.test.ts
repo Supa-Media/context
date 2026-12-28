@@ -39,7 +39,10 @@ jest.mock("../features/offline/reachability", () => ({
 const { FEED_PASS_FLOOR_MS } = require("../features/offline/feedPasses") as typeof import("../features/offline/feedPasses");
 const { AppState } = require("react-native") as typeof import("react-native");
 const { requestMirrorRefresh, onMirrorListed } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
-const { useMirrorSync, MIRROR_INTERVAL_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
+const { setCleanUpOwed } = require("../features/offline/savedCopies") as typeof import("../features/offline/savedCopies");
+const { serverTree } = require("../features/offline/serverTree") as typeof import("../features/offline/serverTree");
+const { currentEpoch } = require("../features/offline/epoch") as typeof import("../features/offline/epoch");
+const { useMirrorSync, MIRROR_INTERVAL_MS, TREE_SIGNAL_FLOOR_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 /** A head whose gateway says when access moved (`objectHeads.ts` `accessOf`): the same access, whatever changed. */
@@ -204,6 +207,34 @@ describe("the feed drives the device copy", () => {
     expect(walks).toBeGreaterThan(3);
     stop();
     await harness.unmount();
+  });
+
+  test("while a clean-up of saved copies is owed, the list comes from the server, and an own change asks for none", async () => {
+    setCleanUpOwed(true);
+    requestMirrorRefresh("w1"); // Before anything listens, as a cold start does.
+    const harness = await mount(() => new Map([["w1", TOLD("1")]]));
+    try {
+      expect(walks).toBe(1);
+      const later = async () => {
+        await act(async () => {
+          jest.advanceTimersByTime(TREE_SIGNAL_FLOOR_MS);
+        });
+        await settle();
+      };
+      await later();
+      const before = walks;
+      await act(async () => requestMirrorRefresh("w1", { own: true }));
+      await settle();
+      await later();
+      expect(walks).toBe(before);
+      await act(async () => requestMirrorRefresh("w1"));
+      await settle();
+      expect(walks).toBe(before + 1);
+      expect(serverTree("private", "w1", currentEpoch())).not.toBeNull();
+    } finally {
+      await harness.unmount();
+      setCleanUpOwed(false);
+    }
   });
 
   test("no timed pass while every context is fed; the timed pass stays for one that is not", async () => {

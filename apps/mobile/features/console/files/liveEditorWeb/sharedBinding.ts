@@ -219,7 +219,7 @@ export function bindSharedDocument({
     const roomText = room.text.toString();
     if (roomText !== live.state.doc.toString()) {
       latestValue.current = roomText;
-      refreshNote(live, roomText);
+      refreshNote(live, roomText, room);
     }
     live.dispatch({
       // No cast: `SharedDoc.text` is a `Y.Text`, which is exactly what the

@@ -17,6 +17,8 @@ export const MESSAGE_MAX = FEEDBACK_LIMITS.messageChars;
 /** What the report screen was opened for. */
 export interface FeedbackRequest {
   source: FeedbackSource;
+  /** The account present when the report was opened. */
+  writerId?: string;
   /** Cleaned route of the screen behind the report, from `telemetryRoute`. */
   screen: string;
   /** The Sentry event of the error the report is about, from the broken page. */
@@ -36,6 +38,8 @@ export interface FeedbackDraft {
   screenshot?: { base64: string; contentType: string };
   /** Epoch ms before which a queued report is not sent: when the server said the day's limit frees up. */
   notBefore?: number;
+  /** The account signed in when it was written, or absent on a report from before this was kept. */
+  writerId?: string;
 }
 
 export function canSubmit(message: string): boolean {

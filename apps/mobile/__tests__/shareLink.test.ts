@@ -349,14 +349,13 @@ describe("what renaming a shared note costs", () => {
 
 describe("what an open link is said to reach", () => {
   /**
-   * Copy is a guard on this surface. The one sentence used to say "the note and
-   * the notes it links to" for every link, which is false of a folder link and
-   * false in the direction that matters — it understates what is being handed
-   * over.
+   * Copy is a guard on this surface: a public note link opens one note, and a
+   * folder link opens what is under it, so each says its own reach.
    */
-  test("a note link names the note and its links", () => {
+  test("a note link names the one note", () => {
     const said = describeOpenLink("file");
-    expect(said).toContain("the note and the notes it links to");
+    expect(said).toContain("read this note, and no other");
+    expect(said).not.toMatch(/links to/i);
     expect(said).not.toContain("folder");
   });
 

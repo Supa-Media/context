@@ -452,7 +452,7 @@ test("every row of ACTIONS names a tool, and every row is covered above", () => 
   const rows = Object.entries(ACTIONS).flatMap(([verb, actions]) => Object.keys(actions).map((action) => `${verb}.${action}`));
   const covered = new Set([
     // `write.save_many` is covered through the worker in `bulkNotes.test.mjs`.
-    ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows", "write.open_project"],
+    ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows", "write.open_project", "write.seat_check"],
     ...MANAGE.map(([action]) => `manage.${action}`),
     ...["manage.website", "manage.project_authority", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.answer_report", "send.slack", "send.google_chat", "send.app"],
   ]);
@@ -609,9 +609,9 @@ describe("v2 calls through the worker", { concurrency: false }, () => {
     assert.equal(textOf(viaWrite), textOf(viaNamed));
   });
 
-  test("tools/list offers a writing connection exactly the six v2 tools", async () => {
+  test("tools/list offers a writing connection the six v2 tools and send_to_human", async () => {
     const { body } = await request(world.env, TOKEN_MCP, "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
-    assert.deepEqual(body.result.tools.map((entry) => entry.name).sort(), ["fetch", "manage", "orient", "search", "send", "write"]);
+    assert.deepEqual(body.result.tools.map((entry) => entry.name).sort(), ["fetch", "manage", "orient", "search", "send", "send_to_human", "write"]);
   });
 
   test("tools/list offers a read-only connection orient, search and fetch, and nothing that writes", async () => {

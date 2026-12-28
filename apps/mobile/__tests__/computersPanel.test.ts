@@ -44,12 +44,10 @@ const machine = (extra: Partial<Machine> = {}): Machine => ({
   running: [],
   usedMin: 0,
   limitMin: 240,
-  othersPerDay: 0,
   pauseNearPlan: true,
   tools: { claude: "signedIn", codex: "missing" },
   folders: [],
   computerUse: false,
-  chats: [],
   when: "always",
   bots: "none",
   canAway: true,
@@ -241,9 +239,9 @@ describe("one question per computer", () => {
     expect(text("computer-bots-line-m1")).toBe("Other people's bots use this computer and its Claude sign-in.");
   });
 
-  test("kept just for bots: asked with the switch, of the owner's own computer, for their bots alone; it saves at once", async () => {
+  test("kept just for bots: asked of the owner's own computer, for their bots alone; it saves at once", async () => {
     const { actions, acts } = fakes([machine({ bots: "mine" })]);
-    await draw(actions, { startAt: { open: "m1" }, offerKept: true });
+    await draw(actions, { startAt: { open: "m1" } });
     expect(find("computer-detail-m1")?.textContent).toContain("Kept just for bots?");
     expect(text("computer-kept-line-m1")).toBe(keptLine(false));
     press("computer-kept-m1-no");
@@ -254,25 +252,34 @@ describe("one question per computer", () => {
     expect(text("computer-kept-line-m1")).toBe(keptLine(true));
   });
 
-  test("kept just for bots is not asked without the switch, of a lent computer, or of somebody else's", async () => {
-    for (const [extra, offerKept] of [
-      [{ bots: "mine" }, false],
-      [{ bots: "workspace" }, true],
-      [{ bots: "none" }, true],
-      [{ bots: "mine", mine: false }, true],
-      [{ bots: "mine", canBots: false }, true],
+  test("kept just for bots is not asked of a lent computer, or of somebody else's", async () => {
+    for (const extra of [
+      { bots: "workspace" },
+      { bots: "none" },
+      { bots: "mine", mine: false },
+      { bots: "mine", canBots: false },
     ] as const) {
       const { actions } = fakes([machine(extra)]);
-      await draw(actions, { startAt: { open: "m1" }, offerKept });
+      await draw(actions, { startAt: { open: "m1" } });
       expect(find("computer-kept-m1-yes")).toBeNull();
       act(() => root.render(null));
     }
-    // One already kept can always be taken back, the switch off too.
+    // One already kept can always be taken back.
     const { actions, acts } = fakes([machine({ bots: "mine", dedicated: true })]);
     await draw(actions, { startAt: { open: "m1" } });
     press("computer-kept-m1-no");
     await flush();
     expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: false } }]);
+  });
+
+  test("a server that gives each run its own box can be kept for every bot here, and says what that means", async () => {
+    const { actions, acts } = fakes([machine({ bots: "workspace", canKeepAll: true })]);
+    await draw(actions, { startAt: { open: "m1" } });
+    expect(text("computer-bots-line-m1")).toBe("Every bot in this workspace can run here.");
+    press("computer-kept-m1-yes");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.set", id: "m1", values: { dedicated: true } }]);
+    expect(text("computer-kept-line-m1")).toBe("Everyone's bots here can bring their own repositories and logins, and work for up to two hours. Keep nothing personal here.");
   });
 
   test("whose bots is not asked about a computer that is not the reader's own", async () => {
@@ -416,7 +423,7 @@ describe("adding a computer", () => {
     await draw(actions);
     press("computers-add");
     expect(find("computers-add-mac")?.textContent).toContain("A Mac with the Context app");
-    expect(find("computers-add-mac")?.textContent).toContain("Nothing to install.");
+    expect(find("computers-add-mac")?.textContent).toContain("turn that off and run the command below instead");
     // Outside the Mac app there is no switch that could do anything.
     expect(find("computers-add-this-mac")).toBeNull();
     expect(find("computers-add-other")?.textContent).toContain("A server, or any other computer");
@@ -440,7 +447,8 @@ describe("adding a computer", () => {
     press("computers-add-this-mac");
     expect(setEnabled).toHaveBeenCalledWith(true);
     expect(find("computers-add-this-mac-line")).toBeNull();
-    expect(text("computers-add-mac-how")).toContain("Nothing to install.");
+    // The switch or the command, never both: the Mac would be listed twice.
+    expect(text("computers-add-mac-how")).toContain("turn this off and run the command below instead");
   });
 
   test("inside the Mac app, a switch that can't work says why beside it", async () => {

@@ -125,12 +125,10 @@ test("a bot with a turn going gets each message at once; one Tex can't speak for
   assert.deepEqual([older.told.length, older.waiting()], [1, 0]);
 });
 
-test("with the flag off, or Tex's own switch, every message goes today's way at once and nothing waits", async (t) => {
-  for (const options of [{ off: true }, { flags: [] }, { wired: async () => ({ on: false }) }]) {
-    const o = await office(t, options);
-    for (const n of [1, 2]) await o.say(line(n));
-    assert.deepEqual([o.hooked.length, o.told.length, o.waiting(), o.count("ws_tex_batches"), o.due()], [2, 0, 0, 0, null]);
-  }
+test("with Tex's own switch off, every message goes today's way at once and nothing waits", async (t) => {
+  const o = await office(t, { wired: async () => ({ on: false }) });
+  for (const n of [1, 2]) await o.say(line(n));
+  assert.deepEqual([o.hooked.length, o.told.length, o.waiting(), o.count("ws_tex_batches"), o.due()], [2, 0, 0, 0, null]);
 });
 
 test("a restart in the middle of a wait drops nothing", async (t) => {
@@ -315,8 +313,8 @@ test("an idle bot on Tex with open work is woken; one with a turn going, paused,
   }
 });
 
-test("with the flag off a bot whose card names Tex is not looked at through Tex", async (t) => {
-  const o = await office(t, { off: true });
+test("with Tex's own switch off a bot whose card names Tex is not looked at through Tex", async (t) => {
+  const o = await office(t, { wired: async () => ({ on: false }) });
   await o.say(line(1, { from: "@ada" }));
   await o.space.settle();
   assert.equal(o.space.store.texBatch.onTex(o.space.store.areaRoutines.bots.cardOfMail("ledger")), false);

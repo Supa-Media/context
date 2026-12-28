@@ -134,7 +134,7 @@ const FETCH_ACTIONS = [
   { name: "contact", action: "contact", call: { id: "people/ada.md", args: { activity: true } }, args: [], line: "a contact note with args `{ activity }`: with or without their activity" },
   { name: "history", action: "note", call: { id: "tex/history.ledger.json" }, args: ["before", "job", "lines", "section", "outline", "full"], line: "`tex/history.ledger.json`: the person's whole chat with Tex (`history.ledger.json` in a group chat's home: that chat's)" },
   { name: "render", action: "render", call: { id: "map:", args: { render: true } }, args: ["width", "height"], line: "a note or folder path, or `map:`, `mail:`, `home:`, with args `{ render: true, width? }`: a PNG of that page in the app as the person sees it" },
-  { name: "meetings:", action: "meetings", call: { id: "meetings:" }, args: ["limit"], line: "`meetings:`: their meetings" },
+  { name: "meetings:", action: "meetings", call: { id: "meetings:" }, args: ["limit", "person", "query", "from", "to"], line: "`meetings:`: their meetings; `person`, `query` (words) and `from`, `to` (days) narrow them" },
   { name: "messages:", action: "messages", call: { id: "messages:" }, args: ["channel", "account", "limit"], line: "`messages:`: the days of their communications (Slack and other channels) you can see" },
   { name: "contacts:", action: "contacts", call: { id: "contacts:" }, args: ["limit"], line: "`contacts:`: their contacts" },
   { name: "activity:", action: "activity", call: { id: "activity:" }, args: ["limit"], line: "`activity:`: what people and AI clients changed lately" },

@@ -48,5 +48,7 @@ export async function toolBotRunDoor(store, raw, session) {
 function nextOf(ask, body) {
   if (ask.op === "order-save") return { next: "Saved. The bot's next run follows this order." };
   if (body.mine !== true || body.sharing || body.sharedLogins === 0) return {};
-  return { next: "This bot doesn't use the shared logins first yet. Before order-save, tell its person: if you switch, this bot will use the shared logins first, and its work will count against their plans." };
+  const lost = body.drops.map((each) => each.name).join(" and ");
+  const drops = lost === "" ? "" : ` The save also takes ${lost} off its backups: no login${body.environment === null ? "" : ` in ${body.environment}`}.`;
+  return { next: `This bot doesn't use the shared logins first yet. Before order-save, tell its person: if you switch, this bot will use the shared logins first, and its work will count against their plans.${drops}` };
 }

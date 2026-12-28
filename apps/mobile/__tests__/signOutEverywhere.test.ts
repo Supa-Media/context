@@ -42,13 +42,16 @@ jest.mock("@convex-dev/auth/react", () => ({
   }),
 }));
 
-jest.mock("../features/offline/forget", () => ({
-  forgetLocalCopies: async () => {
+jest.mock("../features/offline/signOut", () => ({
+  forgetForSignOut: async () => {
     mockSteps.push("forget");
     return { verdict: "cleared" };
   },
-  unsentOnDevice: async () => mockUnsent,
-  unsentMeetingAudio: () => 0,
+  forgetReports: async () => {
+    mockSteps.push("forget reports again");
+    return { verdict: "cleared" };
+  },
+  signOutLosses: async () => ({ changes: mockUnsent, meetings: 0, meetingAudio: 0, reports: 0 }),
 }));
 
 let mockSessions: { id: string; signedInAt: number; current: boolean }[] | undefined = [];
@@ -143,7 +146,7 @@ describe("signing out everywhere", () => {
       finished = true;
     });
     await settle();
-    expect(mockSteps).toEqual(["server", "forget", "sign out here", "go /"]);
+    expect(mockSteps).toEqual(["server", "forget", "sign out here", "forget reports again", "go /"]);
     expect(finished).toBe(true);
     app.unmount();
   });
@@ -192,7 +195,7 @@ describe("signing out everywhere", () => {
     });
     await settle();
     await press(buttonLabelled("Sign out everywhere and discard"));
-    expect(mockSteps).toEqual(["server", "forget", "sign out here", "go /"]);
+    expect(mockSteps).toEqual(["server", "forget", "sign out here", "forget reports again", "go /"]);
     app.unmount();
   });
 
@@ -203,7 +206,7 @@ describe("signing out everywhere", () => {
     await settle();
     expect(document.body.textContent).toContain("Sign out with work still on this device?");
     await press(buttonLabelled("Sign out and discard"));
-    expect(mockSteps).toEqual(["forget", "sign out here", "go /"]);
+    expect(mockSteps).toEqual(["forget", "sign out here", "forget reports again", "go /"]);
     app.unmount();
   });
 });

@@ -18,6 +18,8 @@ export const MORE = Symbol("more lines");
  * not thirty messages. A symbol for the same reason: no request can say so of itself.
  */
 export const SETTLES = Symbol("settles asks");
+/** `args[AS_IS]`: a line that ends asks of its own accord, never one of the four messages (`fourMessages.js`): work that is finished. */
+export const AS_IS = Symbol("as is");
 const LANDED = Symbol("landed");
 
 export const landed = (result) => result?.[LANDED] ?? null;
@@ -28,17 +30,21 @@ export const withLanded = (result, more) => (more === null ? result : { ...resul
  * are none. A close or an ack rides along with any: it goes to everyone and asks nobody, so nothing is owed a check. One
  * that says something to somebody rides only with a first line of its own kind to that same reader, who was checked.
  */
-export function moreMail(text, asked, { request: led, events, path, entry, at, bot, tex, subjects }) {
+export async function moreMail(text, asked, { plan = null, request: led, events, path, entry, at, bot, tex, subjects }) {
   if (!Array.isArray(asked) || asked.length === 0) return null;
   const first = Date.parse(at);
   const more = { changes: [], entries: [], at: [] };
   for (const [index, asking] of asked.entries()) {
-    const { request, error } = threadLineRequest(asking);
+    const { request: sent, error: wrong } = threadLineRequest(asking);
+    const planned = plan === null || wrong !== undefined ? null : await plan({ kind: asking.kind, mailKind: sent.kind ?? "note", text: sent.text, to: sent.to ?? mail.EVERYONE, named: sent.to !== undefined, replyTo: sent.reply_to ?? null, cant: sent.cant === true, closing: sent !== asking && sent.kind === "close" });
+    const error = wrong ?? planned?.error;
+    const request = planned === null || error !== undefined ? sent : { ...sent, kind: planned.mailKind, text: planned.text ?? sent.text, ...(planned.to === undefined ? {} : { to: planned.to }) };
+    const marks = { answer: planned?.answer, accepted: planned?.accepted, asks: planned?.asks };
     const silent = ["close", "ack"].includes(request?.kind);
-    const rides = error === undefined && (silent || (entry.replyTo !== undefined && request.reply_to !== undefined && request.kind === led.kind && request.to === led.to && request.approval === undefined));
+    const rides = error === undefined && (silent || planned?.answer !== undefined || (entry.replyTo !== undefined && request.reply_to !== undefined && request.kind === led.kind && request.to === led.to && request.approval === undefined));
     const filed = rides ? fileLine({ events, path, from: entry.from, mailKind: request.kind ?? "note", text: request.text, replyTo: request.reply_to, bot, tex, subjects }) : null;
     // A line is known by its time, so no two of one save share one.
-    const each = filed === null || filed.error ? null : { ...entry, also: undefined, approval: undefined, to: silent ? mail.EVERYONE : entry.to, text: filed.text, mailKind: request.kind ?? "note", replyTo: filed.replyTo, at: new Date(first + index + 1).toISOString() };
+    const each = filed === null || filed.error ? null : { ...entry, also: undefined, approval: undefined, ...marks, to: silent ? mail.EVERYONE : (planned?.to ?? entry.to), text: filed.text, mailKind: request.kind ?? "note", replyTo: filed.replyTo, at: new Date(first + index + 1).toISOString() };
     const outcome = each === null ? null : mail.appendMail(text, each);
     const goes = outcome !== null && outcome.error === undefined;
     more.at.push(goes ? each.at : null);

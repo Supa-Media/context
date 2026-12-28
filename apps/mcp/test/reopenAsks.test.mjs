@@ -15,7 +15,7 @@
  *  7. every ask of a thread written as its first → "several at once";
  *  8. the line refused by an unknown position not sent to everyone → "an ask to a position the org chart no longer has";
  *  9. an ask not let ride in `moreMail` (`tools/notes/moreLines.js`) → "thirty closed together open together";
- * 10. `sends` left out of `mailGuard` (`tools/notes/mail.js`) → the same, where nora still writes to them;
+ * 10. `sends` left out of `mailGuard` (`tools/notes/mailGuard.js`) → the same, where nora still writes to them;
  * 11. `SETTLES` not asked in `mailBotGroup.js` → "a bot outside a group";
  * 12. `settles` not passed to `mailGuard` → "someone who wrote twenty lines this hour";
  * 13. `readOnlyFor` left out of either act → "a bot that may only read".
@@ -31,7 +31,7 @@ import comments from "../../../packages/shared/src/comments.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { reopenAsks } from "../src/asks/reopenAsks.js";
 import { groupNoteText } from "../src/mail/botGroups.js";
-import { mailGuard } from "../src/tools/notes/mail.js";
+import { mailGuard } from "../src/tools/notes/mailGuard.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 

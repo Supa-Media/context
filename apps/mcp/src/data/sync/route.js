@@ -30,9 +30,10 @@ import { json } from "../../http/responses.js";
 import { normalizePath } from "../../notes/paths.js";
 import { objectReader } from "../../store/objectLookup.js";
 import { frontMatterFields } from "./about.js";
-import { ARM_REFUSED, armUrlSource, mayArm, readSources, sourcesStatus } from "./arm.js";
+import { ARM_REFUSED, armServerSource, armUrlSource, mayArm, readSources, sourcesStatus } from "./arm.js";
 import { callDataSync, dataSyncStub } from "./object.js";
 import { isMailAbout } from "./runMail.js";
+import { isServerAbout } from "./runServer.js";
 import { isUsageAbout, usageWorkspaceOf } from "./runUsage.js";
 import { parseFormula } from "../formula/index.js";
 import { CONNECT_OPS, handleConnect, mayConnect, parseConnect } from "../connect/route.js";
@@ -133,7 +134,7 @@ export async function handleDataSync(request, store, session, _path, env) {
   if (asked.kind === "metric") return await armMetric(stub, session, row, text);
   if (isUsageAbout(text)) return await armUsage(stub, session, row, env);
   if (isMailAbout(text)) return await armMail(stub, session, row);
-  const armed = await armUrlSource(stub, session, row, text);
+  const armed = isServerAbout(text) ? await armServerSource(stub, session, row) : await armUrlSource(stub, session, row, text);
   return json(armed.body, armed.status);
 }
 
