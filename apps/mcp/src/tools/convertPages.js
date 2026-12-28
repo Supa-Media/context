@@ -184,7 +184,14 @@ async function convertOne(run, path) {
 
   const uncopied = await keepCopy(run, page, copy);
   if (uncopied) return left(uncopied);
-  if (!(await tieCopy(run, path, copy))) return left("its original could not be tied to it, so it would not become private with the note: run again to finish it");
+  if (!(await tieCopy(run, path, copy))) {
+    // An untied copy cannot follow its page's later narrowing, so a refused tie must not leave it wider than the
+    // page's old reach: keep it private until a later run ties it.
+    if (copy.was === null ? page.visibility === "team" : copy.was.visibility === "team") {
+      await persistExactVisibility(run.store, copy.path, "private", run.rules);
+    }
+    return left("its original could not be tied to it, so it would not become private with the note: run again to finish it");
+  }
   let etag = page.etag;
   if (!sameButForRepairs(run, note.text, page.text, path, path)) {
     const saved = await savePage(run, path, note.text, etag, "turned this page into a note");

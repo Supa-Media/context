@@ -14,7 +14,7 @@
  * (`originals`), and `ws.write.originals` names them.
  */
 
-import { commitAccess, judgingSet } from "./accessWrite.js";
+import { commitAccess, judgingSet, keyOf } from "./accessWrite.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 import { effectiveVisibility, PrivacyOverrides } from "../privacy/engine.js";
 import { isEncryptedNote, parseEncryptedNote } from "../encryption/format.js";
@@ -38,7 +38,6 @@ const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const NOBODY = Object.freeze({ team: false, list: Object.freeze([]) });
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const text = (value) => typeof value === "string" && value !== "" && value.length <= 1024 && !value.includes("\0");
-const keyOf = (grantee) => `${grantee.kind}:${grantee.id}`;
 const refusal = (code) => ({ answer: { ok: false, code }, change: null, narrows: false });
 const kept = (row) => ({ copyId: row.copy_id, noteId: row.note_id, reach: JSON.parse(row.reach), closed: row.closed === 1, lost: JSON.parse(row.lost), locked: row.locked === 1, open: row.open === 1 });
 

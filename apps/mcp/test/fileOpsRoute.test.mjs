@@ -174,10 +174,12 @@ test("a trash or move says where an original stayed open, and says nothing where
   }
 });
 
-test("a restore stands where its original could not be asked after", async () => {
-  const { store } = storeWith({ ok: true, count: 1, at: 5 });
-  store.objectReading.client.write.originals = async () => { throw new Error("busy"); };
-  const response = await handleFileOp(post("/files/restore", { from: ".context/trash/s/plans/a.md", to: "plans/a.md" }), "/files/restore", store, session);
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).said, undefined);
+test("a restore says when the original could not be checked after", async () => {
+  for (const answer of [async () => { throw new Error("busy"); }, async () => ({ ok: false, code: "NOT_READY" })]) {
+    const { store } = storeWith({ ok: true, count: 1, at: 5 });
+    store.objectReading.client.write.originals = answer;
+    const response = await handleFileOp(post("/files/restore", { from: ".context/trash/s/plans/a.md", to: "plans/a.md" }), "/files/restore", store, session);
+    assert.equal(response.status, 200);
+    assert.match((await response.json()).said, /could not be checked just now/);
+  }
 });

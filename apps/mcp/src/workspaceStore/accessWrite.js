@@ -71,7 +71,8 @@ function sealedHere(ctx, path) {
   return touchesChatHomes(path) && (ctx.rows.byPath(CHAT_HOMES_FOLDER) ?? ctx.rows.byFoldedPath?.(CHAT_HOMES_FOLDER) ?? null) !== null;
 }
 
-const keyOf = (grantee) => `${grantee.kind}:${grantee.kind === "email" ? grantee.id.trim().toLowerCase() : grantee.id}`;
+/** One grantee's identity, with an email's case and outer spaces folded as the rows store it. */
+export const keyOf = (grantee) => `${grantee.kind}:${grantee.kind === "email" ? grantee.id.trim().toLowerCase() : grantee.id}`;
 
 function checkGrantees(list) {
   if (!Array.isArray(list) || list.length > MAX_GRANTEES) throw new WriteOpRefused("grantees come as a list of at most " + MAX_GRANTEES);

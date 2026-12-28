@@ -10,12 +10,12 @@
 const TAKES_AWAY = new Set(["set_visibility", "set_folder_visibility", "set_encryption", "archive_note", "move_note", "move_notes", "move_folder", "move_folders"]);
 const SHOWN = 5;
 
-/** The originals still open to people who lost their note, asked of the object: `{open, paths, closed}`, or null where there is none to ask. */
+/** The originals still open to people who lost their note, asked of the object: `{open, paths, closed}`, or null where there is none to ask. Throws when the object refuses or fails the question. */
 export async function originalsOf(store, note) {
   const reading = store?.objectReading;
   if (reading?.home !== "object" || typeof reading.client?.write?.originals !== "function") return null;
   const answer = await reading.client.write.originals(note === undefined ? {} : { note });
-  if (answer?.ok !== true) return null;
+  if (answer?.ok !== true) throw new Error("the object could not say which originals are open");
   return { open: answer.originals ?? 0, paths: answer.paths ?? [], closed: answer.closed ?? [] };
 }
 
@@ -68,15 +68,18 @@ function closedInApp({ closed }, owner) {
 export async function originalsSaid(store, session, restored) {
   const client = store?.objectReading?.client;
   const owner = session?.role === "owner";
+  const due = client?.originalsDue?.() === true;
+  if (!due && restored === undefined) return {};
   try {
-    const due = client?.originalsDue?.() === true;
-    if (!due && restored === undefined) return {};
     const told = await originalsOf(store, restored);
     if (told === null) return {};
     const lines = [due ? openInApp(told, owner) : null, restored === undefined ? null : closedInApp(told, owner)].filter((line) => line !== null);
     return lines.length === 0 ? {} : { said: lines.join(" ") };
   } catch {
-    // The change itself landed: its answer stands without this.
-    return {};
+    // The change itself landed; say the check failed rather than taking a failure for "nothing open".
+    const line = due
+      ? "Whether the originals of pages that became notes are closed too could not be checked just now."
+      : "Whether the original page is still private could not be checked just now.";
+    return { said: line };
   }
 }

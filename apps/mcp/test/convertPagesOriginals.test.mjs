@@ -68,6 +68,20 @@ test("a page is left as it is where its original cannot be tied to it", async ()
   assert.match(said.text, /could not be tied/);
   assert.notEqual(w.textAt(DINNER), null);
   assert.equal(w.textAt(NOTE), null);
+  assert.equal((await w.read("kim", COPY)).isError, true, "an untied copy is never left readable to an editor");
+  assert.match((await w.read("nora", COPY)).text, /^visibility: private$/m, "the refused copy stays private until a later tie");
+});
+
+test("a workspace not served by its object keeps a refused tie's copy private too", async () => {
+  const w = await world({ [DINNER]: page("Dinner") });
+  const said = await w.direct({ dry_run: false }, (store) => {
+    Object.defineProperty(store, "objectReading", { value: { ...store.objectReading, home: "control" }, configurable: true });
+  });
+  assert.match(said, /could not be tied/);
+  assert.notEqual(w.textAt(DINNER), null);
+  assert.equal(w.textAt(NOTE), null);
+  assert.equal((await w.read("kim", COPY)).isError, true);
+  assert.match((await w.read("nora", COPY)).text, /^visibility: private$/m);
 });
 
 test("what is said names an original to an owner alone", () => {
