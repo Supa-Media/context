@@ -23,7 +23,7 @@
  * surface nobody taught is a key written without one.
  */
 
-import { setNoteProperty } from "../../../../../mcp/src/lists.js";
+import { propertyEdit } from "@context/sdk";
 import { toFileError } from "../browser/errors";
 import { isWritableProperty, whyNotWritable } from "./writable";
 
@@ -62,19 +62,7 @@ export async function writeNoteProperties(
 ): Promise<string | null> {
   const refused = changes.find(([key]) => !isWritableProperty(key));
   if (refused !== undefined) return whyNotWritable(refused[0]);
-  return rewriteNote(
-    io,
-    path,
-    (text) => {
-      for (const [key, value] of changes) {
-        const changed = setNoteProperty(text, key, value) as { text: string } | { error: string };
-        if ("error" in changed) return changed;
-        text = changed.text;
-      }
-      return { text };
-    },
-    options,
-  );
+  return rewriteNote(io, path, (text) => propertyEdit.apply(text, changes), options);
 }
 
 /**

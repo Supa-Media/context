@@ -57,6 +57,9 @@ export const NEIGHBOR_ROWS = 4_000;
 export const READ_BUDGET = 2_000;
 /** Longest path an ask may name. */
 const PATH_LENGTH = 4096;
+// Bound synchronous parsing on the write path. For larger bodies, invalidate
+// both caches inside the transaction. The first interested read rebuilds them.
+const EAGER_BYTES = 1024 * 1024;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_facts (
@@ -138,8 +141,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   const parsed = (note) => local(note) && note.parsed === note.etag && !movedSince(note) && Number(note.whole) === 1;
 
   /** Read one note's text and keep what it says. */
-  function read(note) {
-    const found = objects.get(note.key, {});
+  function read(note, found = objects.get(note.key, {})) {
     sql.exec("DELETE FROM ws_links WHERE key = ?", note.key);
     if (found === null || found.body === undefined) {
       sql.exec("DELETE FROM ws_facts WHERE key = ?", note.key);
@@ -149,8 +151,10 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     const props = propsOf(text);
     // An encrypted note's links are inside its ciphertext: none kept, which is what a rewrite does with it too.
     const plain = indexableText(text);
-    const links = linkRowsOf(note.path, plain);
-    const place = holdsRelativeLink(plain) ? note.path : null;
+    // A first save can precede its tree row. Cache the fields now, but leave
+    // the shared etag stale until we can resolve links against the real path.
+    const links = note.path ? linkRowsOf(note.path, plain) : [];
+    const place = note.path && holdsRelativeLink(plain) ? note.path : null;
     const json = props === null ? null : JSON.stringify(props);
     const whole = links.length <= LINK_ROWS && (json === null || json.length <= PROPS_BYTES);
     for (const [kind, target] of links.slice(0, LINK_ROWS)) {
@@ -160,7 +164,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
       `INSERT INTO ws_facts (key, etag, props, sealed, whole, place) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET etag = excluded.etag, props = excluded.props, sealed = excluded.sealed, whole = excluded.whole, place = excluded.place`,
       note.key,
-      found.etag,
+      note.path ? found.etag : "",
       whole ? json : null,
       props === null ? 1 : 0,
       whole ? 1 : 0,
@@ -223,6 +227,13 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return {
+    /** Called inside the body transaction, never from the private Tex store. */
+    projectBody(key, saved) {
+      if (!key.startsWith("notes/") || !isWorkspaceObjectKey(key)) return;
+      if (saved && saved.body.byteLength > EAGER_BYTES) return read({ key }, null);
+      const path = saved ? index.liveNote(key)?.path : undefined;
+      read({ key, path }, saved);
+    },
     /** Read again every note whose links may have changed, for the move log's sweep (`linkSweep.js`): whether all are current. */
     linkIndexCurrent: () => current() !== null,
     // A note's text changed or went (the object's `onPut` / `onDelete`, `workspaceStore.js`): its project id is read again.

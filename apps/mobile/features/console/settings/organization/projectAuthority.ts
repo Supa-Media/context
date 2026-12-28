@@ -1,3 +1,4 @@
+import { organizationChart } from "@context/sdk";
 import { postDataSync } from "../../files/data/dataSync";
 
 export type Position = {
@@ -61,7 +62,7 @@ export type Vote = {
   reason: string;
 };
 export type Request =
-  | { action: "chart"; position?: string; offset?: number; seats?: boolean }
+  | ReturnType<typeof organizationChart.request>
   // The unified inbox (Agent Mail's Owed tab): what you and your team owe, and "On it" on one of yours.
   | { action: "owed" }
   | { action: "claim"; id: string }
@@ -123,10 +124,15 @@ export function approvalVote(
 /** How long one project-authority call may take before the console gives up on it. */
 export const AUTHORITY_TIMEOUT_MS = 90_000;
 
+function chartInput({ action: _, ...input }: ReturnType<typeof organizationChart.request>) {
+  return input;
+}
+
 export async function requestAuthority(
   options: Omit<Parameters<typeof postDataSync>[0], "payload"> & { workspaceId: string; request: Request },
 ) {
-  const { workspaceId, request, ...transport } = options;
+  const { workspaceId, request: input, ...transport } = options;
+  const request = input.action === organizationChart.action ? organizationChart.request(chartInput(input)) : input;
   // The chart read walks every position and area note: on a busy workspace it has taken over 20 s, and the 30 s
   // default cut it off as "Couldn't reach the workspace" while the gateway was still answering.
   const answer = await postDataSync({ timeoutMs: AUTHORITY_TIMEOUT_MS, ...transport, payload: { workspaceId, ...request } });

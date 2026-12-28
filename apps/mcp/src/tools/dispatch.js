@@ -301,6 +301,8 @@ async function runTool(name, args, store, scope, options = {}) {
     case "render_page":
       return toolRenderPage(store, args);
     case "write_note":
+      // Refuse mixed commands before any other branch can perform a side effect.
+      if (args.properties !== undefined) return toolWriteNotePart(store, scope, rules, overrides, args, options.noteWrite);
       // An owner taking words out of a note for good: its text, then its earlier versions (`notes/redact.js`).
       if (args.redact !== undefined) return toolRedactNote(store, scope, rules, overrides, args);
       if (args.site !== undefined) return toolSiteAction(store, args, { scope, rules, overrides });

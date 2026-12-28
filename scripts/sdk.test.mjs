@@ -1,0 +1,73 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { defineAction, organizationChart as chart } from "../packages/sdk/index.js";
+import { translateV2Params } from "../apps/mcp/src/tools/v2/translate.js";
+import { validateArguments } from "../apps/mcp/src/toolArguments.js";
+import { authoritySchema } from "../apps/mcp/src/tools/schemas/projectAuthority.js";
+
+test("one chart definition makes both requests, without credentials or workspace selection", async () => {
+  const input = { position: "p", offset: 0, seats: true };
+  const args = { action: "chart", ...input };
+  const result = await chart.call((path, body) => ({ path, body }), input);
+  assert.deepEqual(result, { path: "/files/project-authority", body: args });
+  const mcp = chart.mcp(input);
+  assert.deepEqual(mcp, { name: "manage", arguments: { action: "project_authority", args } });
+  const { params } = translateV2Params(mcp, { env: { CONTEXT_AUTHORITY_PREVIEW: "on" } });
+  assert.deepEqual(params, { name: "project_authority", arguments: args });
+  assert.equal(Boolean(validateArguments(authoritySchema, args)), false);
+});
+
+test("invalid SDK input cannot choose a different action or reach the caller's transport", () => {
+  for (const input of [null, [], { seats: "yes" }, { offset: -1 }, { offset: 1.5 }, { position: "" },
+    { action: "configure" }, { workspaceId: "other" }, { grantId: "other" }, { toString: 1 }]) {
+    assert.throws(() => chart.call(() => assert.fail("sent"), input), TypeError);
+    assert.throws(() => chart.mcp(input), TypeError);
+  }
+});
+
+test("each action requires either an agent mapping or an explicit human handoff", () => {
+  const base = { id: "example.confirm", description: "Confirm.", path: "/confirm", action: "confirm", fields: {} };
+  assert.throws(() => defineAction(base), TypeError);
+  assert.throws(() => defineAction({ ...base, handoff: " " }), TypeError);
+  const human = defineAction({ ...base, handoff: "Open Settings to confirm." });
+  assert.equal(human.mcp, undefined);
+  assert.throws(() => defineAction({ ...base, handoff: "Open Settings.", agent: chart.agent }), TypeError);
+});
+
+import { propertyEdit } from "../packages/sdk/index.js";
+import { callToolForSession } from "../apps/mcp/src/tools/session.js";
+import { createMemoryStore } from "../apps/mcp/test/gmailSync/fixtures.mjs";
+import { withServedTree } from "../apps/mcp/test/servedTree.mjs";
+import { withPrivacyAuthority } from "../apps/mcp/src/store/privacyAuthority.js";
+
+test("MCP write.save takes the SDK patch with a live etag through the same grant checks", async () => {
+  const path = "projects/site/about.md";
+  const raw = createMemoryStore();
+  await raw.put(path, "---\nstatus: active\n---\n# Keep me");
+  const store = withPrivacyAuthority(withServedTree(raw), {
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] },
+  });
+  const reader = { workspaceId: "w", actorUserId: "a", actorClientId: "example", scopes: ["context:read"] };
+  const editor = { ...reader, scopes: ["context:read", "context:write"] };
+  const read = () => callToolForSession({ name: "read_note", arguments: { path } }, store, reader);
+  const first = (await read()).content[0].text;
+  const version = /^etag: (\S+)$/m.exec(first)?.[1];
+  assert.ok(version, first);
+  const cmd = propertyEdit.mcp(path, version, [["status", "done"]]);
+  assert.ok((await callToolForSession(cmd, store, reader)).isError);
+  const changed = await callToolForSession(cmd, store, editor);
+  assert.ok(!changed.isError, changed.content[0].text);
+  assert.match((await read()).content[0].text, /status: done\n---\n# Keep me/);
+  assert.ok((await callToolForSession(cmd, store, editor)).isError);
+});
+
+test("patches cannot discard an unsupported block, nested configuration, or ambiguous duplicate key", () => {
+  for (const lines of ["team:\n  owner: Bo", "team: {owner: Bo}", "team: |\n  a\n  b", "team: a\nteam: b",
+    "team:\n  - name: Bo", "team:\n  - Bo\n\n  - Alex", "team:\n  # comment\n  owner: Bo"]) {
+    const source = "---\n" + lines + "\n---\n# Keep";
+    assert.ok(propertyEdit.apply(source, [["team", "new"]]).error, lines);
+  }
+  const source = "---\nteam:\n  - Bo\n  - Alex\n---\n# Keep";
+  assert.deepEqual(propertyEdit.apply(source, [["team", "new"]]), { text: "---\nteam: new\n---\n# Keep" });
+  for (const value of [false, 42, {}, ["a", 3]]) assert.ok(propertyEdit.apply(source, [["team", value]]).error);
+});

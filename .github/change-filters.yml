@@ -110,6 +110,7 @@ mobile:
   - 'packages/desktop-bridge/**'
   - 'packages/drawings/**'
   - 'packages/meetings/**'
+  - 'packages/sdk/**'
   - 'packages/obsidian-runtime/**'
   - 'plugins/context/skills/sync/SKILL.md'
   - 'scripts/build-plugin-sandbox.mjs'

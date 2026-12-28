@@ -175,3 +175,23 @@ test("a part write to a note the caller cannot see is refused as a whole write w
   assert.equal(refused.isError, true);
   assert.deepEqual(refused, read);
 });
+
+test("structured front matter edits preserve the body, refuse stale versions, and apply all or none", async () => {
+  const path = "projects/plan.md";
+  const store = await storeWith({ [path]: "---\nowner: Mia\n---\n" + NOTE, "private/plan.md": NOTE });
+  const version = etagOf(await callTool("read_note", { path }, store, "team"));
+  const save = (properties, extra = {}) => callTool("write_note", { path, expected_etag: version, properties, ...extra }, store, "team");
+  const update = [{ key: "status", value: "active" }];
+  for (const extra of [{ content: "" }, { section: "Goals" }, { path: "private/plan.md" }, { share: "anyone" }, { expected_etag: "" }]) {
+    assert.equal((await save(update, extra)).isError, true);
+  }
+  for (const key of ["Visibility", "FOLDER", "bad key"]) {
+    assert.equal((await save([...update, { key, value: "new" }])).isError, true);
+  }
+  const result = await save(update);
+  assert.notEqual(result.isError, true, text(result));
+  assert.match(text(await save([{ key: "status", value: "stale" }])), /conflict/);
+  const after = await bodyNow(store);
+  assert.match(after, /owner: Mia\nstatus: active\n---\n# Plan/);
+  assert.match(after, /<!--c:k7f2-->Friday/);
+});

@@ -1,17 +1,18 @@
+import { chart as organizationChart } from "../../../../../packages/sdk/chart.js";
 const word = { type: "string", minLength: 1, maxLength: 512 };
 export const authoritySchema = {
   type: "object",
   properties: {
-    action: { type: "string", enum: ["chart", "open", "read", "vote", "retry", "configure", "request", "revise", "withdraw", "simulate", "owed", "claim"] },
+    action: { type: "string", enum: [organizationChart.action, "open", "read", "vote", "retry", "configure", "request", "revise", "withdraw", "simulate", "owed", "claim"] },
     id: word,
     next: { type: "string", maxLength: 400 },
-    offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+    offset: organizationChart.fields.offset,
     project: word,
     step: word,
     area: word,
     decision: word,
-    position: word,
-    seats: { type: "boolean" },
+    position: organizationChart.fields.position,
+    seats: organizationChart.fields.seats,
     outcome: { type: "string", enum: ["approve", "decline", "changes"] },
     topic: word,
     revision: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
@@ -69,7 +70,7 @@ export const authoritySchema = {
 };
 
 export const projectAuthorityDefinition = {
-  name: "project_authority",
+  name: organizationChart.agent.tool,
   title: "Project authority",
   description: "Org chart. Mail, decisions, reviews. Use chart with position and offset for mail and the reviews it owes. Configure the chart or open, read, vote on and retry a decision. Reviews: request (position, topic, revision, require), vote (id rv-…, position, revision, outcome, under, key), revise, withdraw, read. simulate runs the org through its own policies and chart (seed, hours, perDay; fork with policies, seats or options to compare the same day twice); read-only. owed lists what you and the positions under yours owe (role mail, tags, reviews), working or waiting, with next for the rest when there is more; claim (id) marks one of yours as being worked on.",
   inputSchema: authoritySchema,

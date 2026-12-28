@@ -1,3 +1,4 @@
+import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
 /**
  * `read_image`, `write_note`, and the tools that set a note's or a folder's visibility and encryption.
  *
@@ -176,7 +177,8 @@ export function noteWriteToolDefinitions() {
         type: "object",
         properties: {
           path: { type: "string", description: "Destination path ending in .md, or .csv for a sheet" },
-          content: { type: "string", description: "The whole note, or with section the section's new text. Required unless comment or edits is passed instead." },
+          [propertyEdit.field]: propertyEdit.schema,
+          content: { type: "string", description: "The whole note, or with section the section's new text. Required unless properties, comment or edits is passed instead." },
           site: {
             type: "object",
             additionalProperties: false,

@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { architectureCommand, newLockfileOnly } from "./precheck-architecture.mjs";
-import { baseRef, description, isDirectRun, runShell, scriptsToRun } from "./precheck.mjs";
+import { SDK_CHECK, baseRef, description, isDirectRun, runShell, scriptsToRun } from "./precheck.mjs";
 import { changedFiles, reachesSuite } from "./precheck-tests.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -73,6 +73,7 @@ function quietShell(name, command, env) {
 
 async function guards(env) {
   const all = scriptsToRun(readFileSync(join(ROOT, ".github/workflows/fast-guards.yml"), "utf8"));
+  all.push(SDK_CHECK);
   const scripts = env.TEX_PR_BODY ? all : all.filter((script) => !READS_DESCRIPTION.test(script));
   // The first writes the description that later ones read.
   let worst = await quietShell("guard 1", scripts[0], env);

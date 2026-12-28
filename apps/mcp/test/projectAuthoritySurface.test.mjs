@@ -1,3 +1,4 @@
+import { organizationChart } from "../../../packages/sdk/index.js";
 import { chatgptCall } from "../src/mcp/chatgpt/call.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -60,12 +61,11 @@ test("both surfaces return the live chart through the authenticated workspace ob
     get: async () => ({ [PRE_PARSED_RULES]: { rules: [], overrides: new Map() } }),
     objectReading: { home: "object", scope: "team", workspaceId: "w-a", userId: "alice", client },
   };
-  const args = { action: "chart" };
-  const response = await APP_ROUTES.get(path)(post({ workspaceId: "w-a", ...args }), store, viewer);
+  const response = await organizationChart.call((route, args) => APP_ROUTES.get(route)(post({ workspaceId: "w-a", ...args }), store, viewer));
   const expected = { chart: null, version: 0, myPositions: [], reviews: [], canCreate: false, issues: [], authorityStale: false };
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), expected);
-  const mcp = await callToolForSession({ name: "manage", arguments: { action: "project_authority", args } }, store, viewer);
+  const mcp = await callToolForSession(organizationChart.mcp(), store, viewer);
   assert.equal(mcp.isError, undefined);
   assert.deepEqual(JSON.parse(mcp.content[0].text), expected);
   const refused = await callToolForSession({
@@ -80,4 +80,22 @@ test("both surfaces return the live chart through the authenticated workspace ob
   assert.equal(connector.isError, undefined, connector.content[0].text);
   assert.deepEqual(JSON.parse(connector.content[0].text), expected);
   assert.deepEqual(calls, ["chart", "chart", "chart"]);
+});
+
+test("the SDK chart read cannot outlive a revoked binding or forge fields on either path", async () => {
+  const viewer = { ...session, actorUserId: "alice", grantId: "grant-a", role: "member" };
+  let checked = 0;
+  const store = { ...enabled,
+    get: async () => ({ [PRE_PARSED_RULES]: { rules: [], overrides: new Map() } }),
+    objectReading: { home: "object", scope: "team", workspaceId: "w-a", userId: "alice",
+      client: { mail: { bound: async () => { checked++; return { served: false }; } } } },
+  };
+  const app = (route, args) => APP_ROUTES.get(route)(post({ workspaceId: "w-a", ...args }), store, viewer);
+  assert.equal((await organizationChart.call(app, { seats: true })).status, 400);
+  const agent = organizationChart.mcp({ seats: true });
+  assert.ok((await callToolForSession(agent, store, viewer)).isError);
+  assert.equal(checked, 2);
+  agent.arguments.args.actor = "forged";
+  assert.ok((await callToolForSession(agent, store, viewer)).isError);
+  assert.equal(checked, 2);
 });
