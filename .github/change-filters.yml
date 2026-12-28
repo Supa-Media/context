@@ -173,6 +173,7 @@ convex:
   - 'apps/mcp/src/tools/approvalKeys.js'
   - 'apps/mcp/src/tools/calendarEdit.js'
   - 'apps/mcp/src/tools/calendarTimes.js'
+  - 'apps/mcp/src/tools/botsTotalGuard.js'
   - 'apps/mcp/src/tools/calendarWrite.js'
   - 'apps/mcp/src/tools/emailRead.js'
   - 'apps/mcp/src/tools/etagPlace.js'
