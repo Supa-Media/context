@@ -533,7 +533,7 @@ test("a card paid with an OpenRouter key runs its own model, with who may serve 
   // Nothing starts on a runner that can't hold the key to one model, a model nobody offers, a list that didn't load, or another key.
   for (const [body, openOffer, skip, key] of [
     [{}, async () => OFFER, "old runner"], [{ openRouter: true }, async () => null, "no model"],
-    [{ openRouter: true }, async () => { throw new Error("down"); }, "workspace busy"],
+    [{ openRouter: true }, async () => { throw new Error("down"); }, "models unread"],
     [{ openRouter: true }, async () => OFFER, "no key", { billing: "deepseek-key", token }],
   ]) {
     const { calls, answer } = await ask(body, openOffer, key);
@@ -542,10 +542,11 @@ test("a card paid with an OpenRouter key runs its own model, with who may serve 
   // Renewing a going run's keys asks OpenRouter nothing, so its trouble never ends a run's other keys.
   const renewed = (await ask({ openRouter: true, step: "claude-code/own" }, async () => { throw new Error("asked"); })).answer.run;
   assert.deepEqual([renewed.price, renewed.secrets[0].openRouter.hosts], [null, []]);
-  // A name OpenRouter doesn't have is refused as itself, never swapped for the default.
+  // A name OpenRouter can't have is refused as itself: never swapped for the default, passed on or logged.
   const { deps } = harness({ card: { ...ROUTED, props: { ...ROUTED.props, model: "z-ai/glm-5.4:tee" } }, key: { billing: "openrouter-key", token } });
-  const named = [];
-  await serveRunnerGate(start({ openRouter: true }), env, { ...deps, openOffer: async (id) => { named.push(id); return null; } });
-  assert.deepEqual(named, ["z-ai/glm-5.4:tee"]);
+  for (const step of [undefined, "claude-code/own"]) {
+    const refused = await (await serveRunnerGate(start({ openRouter: true, step }), env, { ...deps, openOffer: async () => { throw new Error("asked"); } })).json();
+    assert.deepEqual([refused.skip, refused.run], ["no model", undefined]);
+  }
   assert.throws(() => harnessInjection({ billing: "openrouter-key", token }, "z-ai/glm-5.4"));
 });

@@ -40,7 +40,7 @@ export const REFRESH_RETRY_MS = [1, 2, 4, 8, 15].map((minutes) => minutes * 60 *
  * environment"); the run started with both, so at a refresh either one is the moment, not a decision
  * (2026-12-25: Tex Worker and Torvalds each lost one refresh to a busy @supa and were never tried again).
  */
-const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "no environment"]);
+const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "models unread", "no environment"]);
 
 /** Whether a refresh that answered `answer` and swapped `swapped` hosts left the run without fresh credentials for a reason that may pass. */
 export function refreshFailed(answer, { swapped }) {
@@ -73,8 +73,9 @@ export function refreshedInjects(run, answer) {
   const hosts = new Set(Array.isArray(run.injectHosts) ? run.injectHosts : []);
   if (hosts.size === 0) return [];
   return egressPlan(fresh).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host) &&
-    // An OpenRouter key doesn't expire, and it names the model, companies and price this run started with.
-    each.props?.openRouter === undefined);
+    // An OpenRouter key doesn't expire, and it names the model, companies and price this run started with. A DeepSeek card's
+    // (`true`) names the same ones every time, so a key its person replaced reaches a run that started on such a card.
+    (each.props?.openRouter === undefined || (each.props.openRouter === true && !String(run.model).includes("/"))));
 }
 
 /** Registers `injects` on the running `box` again: registering a host again replaces its handler. */

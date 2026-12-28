@@ -60,7 +60,7 @@ const MAX_MESSAGES = 50;
 const MESSAGE_PART = 1900;
 const ROOT = "0:0";
 /** The gate's refusals that may pass by themselves; any other is an answer. */
-const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy"]);
+const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "models unread"]);
 
 const decode = (buffer) => new TextDecoder().decode(buffer);
 const refusal = (error) => ({ ok: false, error });

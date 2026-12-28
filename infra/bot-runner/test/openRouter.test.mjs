@@ -7,7 +7,10 @@ import { egressPlan, injectFetch, secretsOf } from "../src/egressPlan.js";
 import { priceIn, runCost } from "../src/ledger.js";
 import { refreshedInjects } from "../src/refresh.js";
 import { costSoFar } from "../src/texHelperScripts.js";
+import { parseModelClasses, modelClassesOf } from "../../../packages/shared/src/modelClasses.cjs";
 import { capabilities } from "../src/harnesses.js";
+import { humanReplyModel } from "../src/humanReplyPlan.mjs";
+import { helperModel } from "../src/work.mjs";
 import { askOf } from "../src/asks.js";
 import { OPENROUTER_MODEL } from "../src/openRouter.js";
 
@@ -137,6 +140,22 @@ test("a refresh leaves the key as the run started with it, whatever its card say
     const secrets = [{ host: "openrouter.ai", header: "Authorization", value: props.value, openRouter }, { host: "mcp.example.invalid", header: "Authorization", value: "Bearer fresh" }];
     assert.deepEqual(refreshedInjects(going, { run: { harness: "claude-code", env: {}, secrets } }).map((each) => each.host), ["mcp.example.invalid"]);
   }
+});
+
+test("a DeepSeek card's key its person replaced still reaches a run that started on such a card", () => {
+  const secrets = [{ host: "openrouter.ai", header: "Authorization", value: "Bearer replaced", openRouter: true }];
+  const swapped = (model) => refreshedInjects({ harness: "claude-code", injectHosts: ["openrouter.ai"], model }, { run: { harness: "claude-code", env: {}, secrets } });
+  assert.deepEqual(swapped("deepseek-flash").map((each) => each.props.value), ["Bearer replaced"]);
+  assert.deepEqual(swapped(picked.model), [], "a run on another model never moves to DeepSeek's");
+});
+
+test("a coordinator and its helpers take a model named with a slash", () => {
+  const same = { small: picked.model, medium: picked.model, large: picked.model };
+  const classes = modelClassesOf({}, { harness: "claude-code", model: picked.model, provider: "openrouter", modelOf: () => null });
+  assert.deepEqual(classes, same);
+  assert.deepEqual(parseModelClasses(JSON.stringify(classes)), same);
+  assert.equal(helperModel("small", JSON.stringify(same), "other"), picked.model);
+  assert.equal(humanReplyModel({ MODEL: picked.model }), picked.model);
 });
 
 test("the runner says it can hold such a key, and keeps a run's price", async () => {
