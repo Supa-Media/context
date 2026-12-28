@@ -97,6 +97,8 @@ export interface ListWriteBack {
 }
 
 export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, needed, online, deviceFirst = false }: FolderListInputs): FolderListSource & ListWriteBack {
+  // A delayed write-back belongs to the session that opened this source.
+  const epoch = currentEpoch();
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of [...listeners]) listener();
@@ -366,6 +368,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           remember: async (written: readonly string[], gone: readonly string[]) => {
             for (const path of written) await remember(path).catch(() => {});
             if (gone.length > 0) await forget(gone).catch(() => {});
+            if (epoch !== currentEpoch()) return;
             stale();
             changed();
           },
@@ -374,7 +377,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   };
 
   async function forget(paths: readonly string[]): Promise<void> {
-    const epoch = currentEpoch();
+    if (epoch !== currentEpoch()) return;
     const store = await openMirror();
     if (store === null) return;
     for (const path of paths) {
@@ -412,8 +415,9 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         written = (await io.writeNote(at, text, expectedEtag, onlyCurrent)).path;
       },
     });
-    if (answer === null) {
+    if (answer === null && epoch === currentEpoch()) {
       await remember(written).catch(() => {});
+      if (epoch !== currentEpoch()) return answer;
       stale();
       changed();
     }
@@ -421,9 +425,9 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   }
 
   async function remember(path: string): Promise<void> {
-    const epoch = currentEpoch();
+    if (epoch !== currentEpoch()) return;
     const store = await openMirror();
-    if (store === null) return;
+    if (store === null || epoch !== currentEpoch()) return;
     const note = await io.readNote(path);
     const holds = await needed(workspaceId);
     if (epoch !== currentEpoch()) return;

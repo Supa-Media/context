@@ -76,10 +76,15 @@ async function identify(session, store, action) {
   ensure(observer || (actors.length && actors.every((x) => typeof x === "string" && x.trim())));
   return { client, reader, principal: { human, actors, observer } };
 }
-function present(id, { version, record }, guidance) {
+function present(ctx, chart, id, { version, record }, guidance) {
   const { proposal, route, delivery, ballots } = record;
   const { project, step, area, decision } = proposal;
   const { status, reason, nextHuman, eligible, approved } = route;
+  // Every decision response, including a read after opening the chart,
+  // must use the participants this reader can see in the current notes.
+  const admin = fullChartOwner(ctx);
+  const seats = new Set(chart.record.positions.map(p => p.id));
+  const actors = new Set(chart.record.positions.map(p => p.actor).filter(Boolean));
   return {
     id,
     version,
@@ -92,13 +97,13 @@ function present(id, { version, record }, guidance) {
     decision,
     status,
     reason,
-    nextHuman,
-    eligible: eligible ?? [],
-    approved: approved ?? [],
+    nextHuman: admin || nextHuman == null || seats.has(nextHuman) ? nextHuman : null,
+    eligible: (eligible ?? []).filter(actor => admin || actors.has(actor)),
+    approved: (approved ?? []).filter(actor => admin || actors.has(actor)),
     delivery,
     deadline: record.deadline,
     ...(guidance && { guidance }),
-    feedback: ballots.filter((v) => v.reason).map(({ position, outcome, reason }) => ({ position, outcome, reason })),
+    feedback: ballots.filter((v) => v.reason && (admin || seats.has(v.position))).map(({ position, outcome, reason }) => ({ position, outcome, reason })),
   };
 }
 async function openDecision(ctx, chart, stored) {
@@ -123,7 +128,7 @@ async function openDecision(ctx, chart, stored) {
   };
   const id = await decisionId(proposal);
   const existing = await readRecord(client, id);
-  if (existing) return present(id, existing, guidance);
+  if (existing) return present(ctx, chart, id, existing, guidance);
   const route = decisionRoute({ ...withChart(proposal, chart), policyMarkdown, votes: [], now });
   const deadline = now + parsePolicy(policyMarkdown).escalateAfterMs;
   const record = {
@@ -136,7 +141,7 @@ async function openDecision(ctx, chart, stored) {
     nextAttemptAt: route.status === "pending" ? deadline : null,
   };
   await recheckGrant(ctx, stored, proposal, chart.record.positions);
-  return present(id, await saveRecord(client, id, 0, record, chart.version), guidance);
+  return present(ctx, chart, id, await saveRecord(client, id, 0, record, chart.version), guidance);
 }
 function withChart(proposal, chart) {
   const { positions, links, authorizedHumans } = chart.record;
@@ -190,7 +195,7 @@ async function flush(ctx, id, current, chart, guidance) {
       chart.version,
     );
   }
-  return present(id, current, guidance);
+  return present(ctx, chart, id, current, guidance);
 }
 
 export async function authorityAction({ store, session, args, markdownReads = false }) {
@@ -243,9 +248,9 @@ export async function authorityAction({ store, session, args, markdownReads = fa
   const [files, published] = await Promise.all([organizationFiles(ctx), readRecord(client, "chart")]);
   let stored = published;
   if (action === "configure") {
-    // A limited owner must never replace grants from a partial view. A
-    // delegated assistant has its own exact grant comparison in publishChart.
-    if (stored && principal.human && !fullChartOwner(ctx)) {
+    // An omitted link is a deletion in a whole-chart replacement. This
+    // applies even to an assistant allowed to remove its person's links.
+    if (stored && !fullChartOwner(ctx)) {
       ensure(session.role === "owner");
       const previous = await grantsForFiles(stored, files);
       const { chart: visible } = await chartView(ctx, previous.chart, present);
@@ -300,10 +305,10 @@ export async function authorityAction({ store, session, args, markdownReads = fa
 
   ensure(proposal.chartRevision === String(chart.version));
   const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...proposal });
-  if (action === "read") return present(id, current, guidance);
+  if (action === "read") return present(ctx, chart, id, current, guidance);
   if (action === "retry" && args.expectedVersion !== undefined) ensure(args.expectedVersion === current.version);
   if (action === "retry" && route.status === "approved") return flush(ctx, id, current, chart, guidance);
-  if (action === "retry" && (route.status !== "pending" || now < deadline)) return present(id, current, guidance);
+  if (action === "retry" && (route.status !== "pending" || now < deadline)) return present(ctx, chart, id, current, guidance);
   ensure(!["approved", "declined"].includes(route.status));
   const step = await readDecisionStep({ session, store, ...proposal });
   ensure(step.revision === proposal.revision);
@@ -351,5 +356,5 @@ export async function authorityAction({ store, session, args, markdownReads = fa
     },
     chart.version,
   );
-  return approved ? flush(ctx, id, current, chart, guidance) : present(id, current, guidance);
+  return approved ? flush(ctx, id, current, chart, guidance) : present(ctx, chart, id, current, guidance);
 }

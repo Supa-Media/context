@@ -113,7 +113,7 @@ export async function chartView(ctx, chart, present, candidates = null) {
               !ballots.some((b) => b.actor === p.actor || b.grantId === session.grantId),
         )
         .map((p) => p.id);
-      if (positions.length) reviews.push({ ...present(id, state, guidance), positions });
+      if (positions.length) reviews.push({ ...present(ctx, chart, id, state, guidance), positions });
     } catch (error) {
       if (!quietReviewSkips.has(error?.message)) {
         console.warn(JSON.stringify({ event: "authority_review_rule_failed" }));
@@ -122,13 +122,7 @@ export async function chartView(ctx, chart, present, candidates = null) {
     return { rules, reviews };
   }));
   const rules = shown.flatMap((each) => each.rules);
-  const reviews = shown.flatMap(each => each.reviews).map(review => admin ? review : {
-    ...review,
-    nextHuman: seats.has(review.nextHuman) ? review.nextHuman : null,
-    eligible: review.eligible.filter(actor => actors.has(actor)),
-    approved: review.approved.filter(actor => actors.has(actor)),
-    feedback: review.feedback.filter(ballot => seats.has(ballot.position)),
-  });
+  const reviews = shown.flatMap(each => each.reviews);
   // A delegation can name other seats, areas and a source policy, even
   // when its two endpoints are visible. Keep a partial grant out entirely.
   const links = (data?.links ?? []).filter(link =>

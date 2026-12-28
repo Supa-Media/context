@@ -106,12 +106,12 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
 // An SDK cell only represents text or a flat list. The low-level editor still
 // supports replacing a whole block. A cell must never remove one by accident.
 function plainItem(item) {
-  return item !== "" && item === item.trim() && !/[\u2028\u2029]/.test(item) && !/^[|>&*!#]|^[-?](?:\s|$)|:\s|:$|\s#|[{}[\]]/.test(item);
+  return item !== "" && item === item.trim() && !/[\u2028\u2029]/.test(item) && !/^[|>&*!#]|^[-?](?:\s|$)|:\s|:$|[\s"']#|[{}[\]]/.test(item);
 }
 
 function simpleValue(lines, at, close) {
   const value = lines[at].slice(lines[at].indexOf(":") + 1).trim();
-  if (/^[{|>&*!#]|\s#/.test(value)) return false;
+  if (/^[{|>&*!#]|[\s"']#/.test(value)) return false;
   if (value.startsWith("[")) {
     if (!value.endsWith("]")) return false;
     const inside = value.slice(1, -1).trim();

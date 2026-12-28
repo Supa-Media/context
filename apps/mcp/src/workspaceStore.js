@@ -230,9 +230,8 @@ export class WorkspaceStore {
     let moves = null;
     // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
     const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
-    let noteFacts;
     const objects = texObjects(sql, {
-      project: (key, saved) => noteFacts.projectBody(key, saved),
+      project: (key, saved) => store.facts.projectBody(key, saved),
       together: allOrNone(this.state.storage),
       beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
@@ -289,7 +288,6 @@ export class WorkspaceStore {
     rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
     const facts = grantFacts(sql);
-    noteFacts = orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE, this.env?.CONTEXT_POSITION_ACTOR_LINKS, this.env?.CONTEXT_MOVE_LOG);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
@@ -299,7 +297,7 @@ export class WorkspaceStore {
       rows,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
       // What its notes say about themselves, read from the text held here (`facts.js`); the org chart reads them too.
-      facts: noteFacts,
+      facts: orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE, this.env?.CONTEXT_POSITION_ACTOR_LINKS, this.env?.CONTEXT_MOVE_LOG),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
       forwarding: workspaceForwarding(sql),
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).

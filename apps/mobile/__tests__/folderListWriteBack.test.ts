@@ -18,7 +18,7 @@
 
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
-import { currentEpoch } from "../features/offline/epoch";
+import { currentEpoch, endSession } from "../features/offline/epoch";
 import { putMirroredNotes } from "../features/offline/mirror";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
 import { forgetMirrorLists } from "../features/offline/mirrorLists";
@@ -118,6 +118,28 @@ describe("a list write is what the device holds afterwards", () => {
     await listening.setProperty!("1-projects/web/overview.md", "status", "done");
     stop();
     expect(heard.length).toBeGreaterThan(0);
+  });
+
+  test("a cell save completing after sign-out leaves the cleared mirror empty", async () => {
+    const path = "1-projects/web/overview.md";
+    const sourceBeforeSignOut = folderListSource({
+      workspaceId: W, scope: "private", canEdit: true,
+      io: { ...io, writeNote: async (...args) => {
+        const result = await io.writeNote(...args);
+        endSession();
+        store = memoryMirrorStore();
+        return result;
+      } },
+      openMirror: async () => store,
+      needed: async () => () => new Set(),
+      online: () => false,
+    });
+    expect(await sourceBeforeSignOut.setProperty!(path, "status", "done")).toBeNull();
+    expect(bucket.get(path)?.text).toContain("status: done");
+    await sourceBeforeSignOut.remember!([path], []);
+    expect(await afterRefresh(path)).toBeUndefined();
+    await source().remember!([path], []);
+    expect(await afterRefresh(path)).toBe("done");
   });
 
   test("a refused write moves nothing on the device", async () => {

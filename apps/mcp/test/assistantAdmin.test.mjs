@@ -207,3 +207,14 @@ test("an admin assistant may test and switch the person's other bots, never itse
   w.state.bots = ["pip"];
   assert.equal(await assistantMaySwitch({ op: "test", bot: "workhorse", harness: "claude-code", model: "x" }, w.store, session, card), false);
 });
+
+test("a delegated chart replacement needs a complete view of the existing grants", async () => {
+  const w = world();
+  const other = link("helper", "chief", ["routine"], "chief", { areas: ["unlisted"] });
+  await w.run(publish({ ...base, links: [adminLink, other] }, 0));
+  w.state.bots = ["pip"];
+  const { chart, version } = await w.run({ action: "chart" });
+  assert.deepEqual(chart.links, [adminLink]);
+  await assert.rejects(w.run(publish(base, version)));
+  assert.equal(w.current().record.links.length, 2);
+});

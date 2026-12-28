@@ -423,4 +423,7 @@ test("a chart review names only visible participants", { skip: !DatabaseSync }, 
   const view = mcpAnswer(await mcpCall({ action: "chart" }, limited));
   assert.equal(view.chart.positions.some(p => p.id === "backup"), false);
   assert.deepEqual(view.reviews[0].eligible, ["reviewer-bot"]);
+  const detail = mcpAnswer(await mcpCall({ action: "read", id: view.reviews[0].id }, limited));
+  assert.deepEqual(detail.eligible, view.reviews[0].eligible);
+  assert.deepEqual(mcpAnswer(await mcpCall({ action: "open", ...gate }, limited)).eligible, detail.eligible);
 });

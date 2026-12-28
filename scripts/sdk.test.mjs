@@ -76,7 +76,7 @@ test("patches cannot discard an unsupported block, nested configuration, or ambi
 test("SDK edits preserve unrelated line endings and refuse unsafe list values or comments", () => {
   const text = "---\r\nstatus: active\r\n---\r\nbody\nlast\r\n";
   assert.deepEqual(propertyEdit.apply(text, [["status", "done"]]), { text: text.replace("active", "done") });
-  for (const line of ["[a, {name: Bo}]", "[a, [b, c]]", "active # keep", "\n  - A\n    - B", "\n  - A\n  - - B", "\n  - A # keep"]) {
+  for (const line of ["[a, {name: Bo}]", "[a, [b, c]]", "active # keep", '"active"#keep', "'go'#keep", '\n  - "go"#keep', "\n  - A\n    - B", "\n  - A\n  - - B", "\n  - A # keep"]) {
     assert.ok(propertyEdit.apply("---\nteam: " + line + "\n---", [["team", "public"]]).error, line);
   }
   for (const next of [["one", "{nested: key}"], ["a", "item: a"], [" A"], "x\u2028y", ["x\u2029y"], "  X\n", "\n", ["X\t"]]) {
