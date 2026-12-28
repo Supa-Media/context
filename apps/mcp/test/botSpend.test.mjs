@@ -445,3 +445,38 @@ test("Messages waits across cancellation and keeps CR and multiline dispatch int
     assert.deepEqual(reports, [{ incomplete: true }]);
   }
 });
+
+test("Messages recognizes every split of CRLF plus LF and fails malformed usage closed", async () => {
+  const wire = 'data: {"type":"message_stop"}\r\n\n';
+  for (let width = 1; width <= wire.length; width++) {
+    const src = new ReadableStream({ start(c) {
+      for (let at = 0; at < wire.length; at += width) c.enqueue(new TextEncoder().encode(wire.slice(at, at + width)));
+      c.close();
+    } });
+    const reports = [];
+    const body = countedBody(src, async (_, _usage, more) => reports.push(more), { requireStop: true });
+    assert.equal(await new Response(body).text(), wire);
+    assert.deepEqual(reports, [{}]);
+  }
+  const reports = [];
+  const src = new Response('data: {"usage":}\n\n' + wire).body;
+  const body = countedBody(src, async (_, _usage, more) => reports.push(more), { requireStop: true });
+  await assert.rejects(new Response(body).text(), /Malformed Messages event/);
+  assert.deepEqual(reports, [{ incomplete: true }]);
+});
+
+test("Messages bounds lines and events, and cancels a stream after failed persistence", async () => {
+  const huge = "a".repeat(1024 * 1024);
+  for (const text of [huge + "a", "data: " + huge.slice(0, 600000) + "\ndata: " + huge.slice(0, 600000) + "\n"]) {
+    const stream = countedBody(new Response(text).body, async () => {}, { requireStop: true });
+    await assert.rejects(new Response(stream).text(), /too long/);
+  }
+  let cancelled = false;
+  const src = new ReadableStream({
+    start(c) { c.enqueue(new TextEncoder().encode('data: {"type":"message_stop"}\r\r')); },
+    cancel() { cancelled = true; },
+  });
+  const stream = countedBody(src, async () => { throw new Error("unconfirmed"); }, { requireStop: true });
+  await assert.rejects(stream.getReader().read(), /unconfirmed/);
+  assert.ok(cancelled);
+});
