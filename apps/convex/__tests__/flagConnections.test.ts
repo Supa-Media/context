@@ -137,6 +137,25 @@ describe("who may set a flag from an AI connection", () => {
     expect(await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).toEqual([]);
   });
 
+  test("an unmarked sibling never hides Stop on a previously restored grant", async () => {
+    const { t, staff, space, console } = await world();
+    const sibling = await connect(t, space, staff);
+    const restored = await connect(t, space, staff, { mark: true });
+    await t.run(async (ctx) => {
+      const actor = { actorUserId: staff, actorEmail: STAFF, at: Date.now() };
+      for (const grantId of [sibling.grantId, restored.grantId]) {
+        await ctx.db.insert("adminAuditEvents", { ...actor, action: "flag.connection_stopped", details: { grantId } });
+      }
+      await ctx.db.insert("adminAuditEvents", { ...actor, action: "flag.connection_allowed", details: { grantId: restored.grantId } });
+    });
+    const { connections } = await console.query(api.functions.featureFlags.listFlags, {});
+    expect(connections.find((c) => c.grantId === sibling.grantId)?.allowed).toBe(false);
+    expect(connections.find((c) => c.grantId === restored.grantId)?.allowed).toBe(true);
+    expect(await call(t, restored.token, up)).toMatchObject({ status: "set" });
+    await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId: restored.grantId, allow: false });
+    expect(await call(t, restored.token, up)).toEqual({ status: "not_allowed" });
+  });
+
   test("old grants on opposite sides of a full history agree with their Stop controls", async () => {
     const { t, staff, space, console } = await world();
     const old = await connect(t, space, staff);
