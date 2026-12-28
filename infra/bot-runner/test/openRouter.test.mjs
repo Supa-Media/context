@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { egressPlan, injectFetch, secretsOf } from "../src/egressPlan.js";
 import { priceIn, runCost } from "../src/ledger.js";
-import { refreshedInjects } from "../src/refresh.js";
+import { holdsDeepSeekKey, refreshedInjects } from "../src/refresh.js";
 import { costSoFar } from "../src/texHelperScripts.js";
 import { parseModelClasses, modelClassesOf } from "../../../packages/shared/src/modelClasses.cjs";
 import { capabilities } from "../src/harnesses.js";
@@ -144,11 +144,18 @@ test("a refresh leaves the key as the run started with it, whatever its card say
   }
 });
 
-test("a DeepSeek card's key its person replaced still reaches a run that started on such a card", () => {
-  const secrets = [{ host: "openrouter.ai", header: "Authorization", value: "Bearer replaced", openRouter: true }];
-  const swapped = (model) => refreshedInjects({ harness: "claude-code", injectHosts: ["openrouter.ai"], model }, { run: { harness: "claude-code", env: {}, secrets } });
-  assert.deepEqual(swapped("deepseek-flash").map((each) => each.props.value), ["Bearer replaced"]);
-  assert.deepEqual(swapped(picked.model), [], "a run on another model never moves to DeepSeek's");
+test("a DeepSeek card's key its person replaced reaches only a run that started with such a key", async () => {
+  const answer = (secret) => ({ run: { harness: "claude-code", env: {}, secrets: [{ host: "openrouter.ai", header: "Authorization", ...secret }] } });
+  const swapped = (startedWith) => {
+    const plan = egressPlan(answer(startedWith).run);
+    return refreshedInjects({ harness: "claude-code", injectHosts: ["openrouter.ai"], deepSeekKey: holdsDeepSeekKey(plan) }, answer({ value: "Bearer replaced", openRouter: true })).map((each) => each.props.value);
+  };
+  assert.deepEqual(swapped({ value: "Bearer first", openRouter: true }), ["Bearer replaced"]);
+  assert.deepEqual(swapped({ value: "Bearer first", openRouter: picked }), [], "a run on a picked model never moves to DeepSeek's");
+  assert.deepEqual(swapped({ value: "Bearer environment" }), [], "nor does one whose environment holds its own secret for that host");
+  for (const file of ["runner.js", "texHelpers.js"]) {
+    assert.match(await readFile(new URL(`../src/${file}`, import.meta.url), "utf8"), /\(holdsDeepSeekKey\(plan\) \? \{ deepSeekKey: true \} : \{\}\)/, file);
+  }
 });
 
 test("a test of a switch may name a model with a slash", () => {

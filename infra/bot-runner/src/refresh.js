@@ -74,9 +74,12 @@ export function refreshedInjects(run, answer, count = null) {
   if (hosts.size === 0) return [];
   return egressPlan(fresh, count).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host) &&
     // An OpenRouter key doesn't expire, and it names the model, companies and price this run started with. A DeepSeek card's
-    // (`true`) names the same ones every time, so a key its person replaced reaches a run that started on such a card.
-    (each.props?.openRouter === undefined || (each.props.openRouter === true && !String(run.model).includes("/"))));
+    // (`true`) names the same ones every time, so a key its person replaced reaches a run that started with such a key.
+    (each.props?.openRouter === undefined || (each.props.openRouter === true && run.deepSeekKey === true)));
 }
+
+/** Whether a run starts with a DeepSeek card's OpenRouter key, kept as its `deepSeekKey`: an environment's own secret for that host isn't one. */
+export const holdsDeepSeekKey = (plan) => plan.intercepts.some((each) => each.kind === "inject" && each.props?.openRouter === true);
 
 /** Registers `injects` on the running `box` again: registering a host again replaces its handler. */
 export function registerInjects(box, injects) {
