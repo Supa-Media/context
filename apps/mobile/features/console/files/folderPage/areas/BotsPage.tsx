@@ -25,6 +25,9 @@ import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversat
 import { botsFolder } from "./seat";
 import { AnyBotPanel } from "./LiveBotPanel";
 import { AnyEnvironmentPanel } from "./EnvironmentPanel";
+import { BotDirectoryRows } from "./BotDirectoryRows";
+import type { BotDirectory } from "./useBotDirectory";
+import { ownerFolder, refreshTargets } from "./botDirectory";
 import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView, type EnvironmentHeld } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
@@ -68,6 +71,7 @@ import { useThreads } from "./useThreads";
 const ROWS_AT_ONCE = 4;
 
 export interface BotsPageProps {
+  directory?: BotDirectory;
   root: string;
   /** On a bot's own folder page, that bot's slug: the page is that bot's panel. */
   only?: string;
@@ -120,13 +124,22 @@ export function threadPathsFor(bot: Bot | undefined, conversations: readonly Con
 
 export function BotsPage(props: BotsPageProps) {
   const { hooks, routineState = null, seat, run, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace, storePicture, readPicture, onTex, complete = false } = props;
+  const { directory } = props;
+  const toolsHere = !directory || directory.mine;
+  const memory = directory ? JSON.stringify([workspaceId, directory.folder, me]) : root;
   const { width: windowWidth } = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
   // A bot with a saved webhook is reached by it, whatever its card says (`bots.ts` `withHooks`); every bot's health, for
   // everyone who can see the page (Dev, 2026-11-27: "see the health of each bot at a glance, even if I dont own the bot").
   const hooked = useMemo(() => (hooks === undefined ? undefined : new Set(hooks.map((row) => row.bot))), [hooks]);
   const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState]);
-  const bots = useMemo(() => withHooks(botsOf(root, notes, me), hooked), [root, notes, me, hooked]);
+  const cards = directory?.cards;
+  const bots = useMemo(() => {
+    const all = withHooks(botsOf(root, notes, me), hooked);
+    if (!cards) return all;
+    const paths = new Set(cards.map(card => card.path));
+    return all.filter(bot => paths.has(bot.card.path));
+  }, [root, notes, me, hooked, cards]);
   const conversations = useMemo(() => conversationsOf(root, notes, bots, me), [root, notes, bots, me]);
   const [selected, setSelectedBot] = useState<string | null>(null);
   // A bot's chat (SUPA-267), where the reader can write. In the side panel a row opens the bot's profile, whose Chat
@@ -166,9 +179,11 @@ export function BotsPage(props: BotsPageProps) {
   // On a phone, a bot's settings opened from its chat's header go back to that chat, not to the list.
   const [fromChat, setFromChat] = useState<string | null>(null);
   const mineCloud = bots.filter((each) => each.mine && each.run?.runsOn === "cloudflare");
-  const envFolder = (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
+  const linked = useLinkedEnvironment();
+  const linkedOwner = linked && directory?.home ? ownerFolder(me) : null;
+  const envFolder = directory ? (linkedOwner ?? directory.folder) + "/environments" : (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
   // `bots/<owner>/environments/` is a folder lower than the page's listing goes, so it is read on its own.
-  const withEnvironments = useNotesUnder(props.source, envFolder, notes);
+  const withEnvironments = useNotesUnder(props.source, (toolsHere || linkedOwner) && (!directory || run) ? envFolder : null, notes);
   const environments = useMemo(() => environmentsIn(envFolder, withEnvironments), [envFolder, withEnvironments]);
   const editEnvironment = (name: string | null) => {
     setSelectedBot(null);
@@ -181,21 +196,22 @@ export function BotsPage(props: BotsPageProps) {
   // bots on this page?"); the reader is offered first as whose it is.
   const [adding, setAdding] = useState(false);
   // Under the bot runner flag, "+ Add a bot" opens its steps in the side panel instead (`AddBotPanel.tsx`).
-  const [addPanel, setAddPanelState] = useState(() => addMemoryOf(root).open);
+  const [addPanel, setAddPanelState] = useState(() => !directory && addMemoryOf(memory).open);
   const setAddPanel = (open: boolean) => {
-    rememberAdd(root, open ? { open } : { open: false, draft: null, done: null });
+    rememberAdd(memory, open ? { open } : { open: false, draft: null, done: null });
     setAddPanelState(open);
   };
-  const startAdding = () => {
+  const showAdd = () => {
     if (run === undefined || me === undefined) return setAdding(true);
     setSelected(null);
     setAddPanel(true);
   };
+  const startAdding = () => directory ? directory.prepare(null, showAdd) : showAdd();
   // Sent here from Agent Mail's "Add a bot": opened on it, and not sent on to Tex for having no bot yet.
-  const [sentToAdd] = useState(() => addBotAsked(workspaceId));
+  const [sentToAdd] = useState(() => toolsHere && (addBotAsked(workspaceId, directory?.folder) || (!!directory && addMemoryOf(memory).open)));
   const mayAdd = addBot !== undefined;
   // Left before it could open, it is not asked for any more.
-  useEffect(() => addBotAnswered, []);
+  useEffect(() => { if (!directory) return addBotAnswered; }, [directory]);
   useEffect(() => {
     if (!sentToAdd || !mayAdd) return;
     addBotAnswered();
@@ -203,7 +219,7 @@ export function BotsPage(props: BotsPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as soon as the reader may
   }, [sentToAdd, mayAdd]);
   const known = usePeopleList(people, adding);
-  const whoseChoices = me === undefined ? known : [me, ...known.filter((each) => each.toLowerCase() !== me.toLowerCase())];
+  const whoseChoices = directory && me ? [me] : me === undefined ? known : [me, ...known.filter((each) => each.toLowerCase() !== me.toLowerCase())];
   // `only` is a bot's own folder (`bots/shyoh/muse`), or an owner's (`bots/shyoh`), whose bots are listed (bots grouped
   // by owner, Dev2 2026-11-28). An older caller's bare slug still finds its bot.
   const onlyBot =
@@ -219,16 +235,15 @@ export function BotsPage(props: BotsPageProps) {
   // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
   const threads = useThreads(threadPaths, read);
-  const texFirst = onTex?.tex === true && only === undefined;
-  useStraightToTex(`${workspaceId ?? ""}:${root}`, !texFirst || !complete || sentToAdd ? null : bots.length === 0);
+  const texFirst = toolsHere && onTex?.tex === true && only === undefined;
+  useStraightToTex(`${workspaceId ?? ""}:${root}`, directory || !texFirst || !complete || sentToAdd ? null : bots.length === 0);
   // The reader's newest line with each bot, for the chat list: only their own notes that exist, read once per list.
-  const lasts = useChatLasts(chatOn ? bots : [], me, notes, read);
+  const lasts = useChatLasts(chatOn && !directory ? bots : [], me, notes, read);
 
   // A secret link (`bot_run` secret-link, `?environment=web-app`): that environment opens once, on its Add secret form.
   // A name the page doesn't hold leaves the page as it is.
-  const linked = useLinkedEnvironment();
   const linkOpened = useRef(false);
-  const linkHeld = linked !== null && run !== undefined && listOnly === undefined && environments.some((each) => each.name === linked);
+  const linkHeld = (toolsHere || !!linkedOwner) && linked !== null && run !== undefined && listOnly === undefined && environments.some((each) => each.name === linked);
   useEffect(() => {
     if (!linkHeld || linkOpened.current) return;
     linkOpened.current = true;
@@ -260,11 +275,11 @@ export function BotsPage(props: BotsPageProps) {
           },
           onClose: () => setAddPanel(false),
           remembered: (() => {
-            const kept = addMemoryOf(root);
+            const kept = addMemoryOf(memory);
             return kept.draft !== null && kept.done !== null ? { draft: kept.draft, done: kept.done } : null;
           })(),
-          onCreated: (draft, done) => rememberAdd(root, { draft, done }),
-          onAgain: () => rememberAdd(root, { draft: null, done: null }),
+          onCreated: (draft, done) => rememberAdd(memory, { draft, done }),
+          onAgain: () => rememberAdd(memory, { draft: null, done: null }),
         };
   // On a phone a panel is a page of its own, with Back to the list (the bot runner mocks, fix 6), or to the chat it was
   // opened from.
@@ -382,7 +397,7 @@ export function BotsPage(props: BotsPageProps) {
   const groups = new Map<string, Bot[]>();
   // With chat on, each group is ordered by its newest message with the reader, then by name (chat-ui-spec section 1).
   const listed = ownersBots.length > 0 ? ownersBots : bots;
-  const ordered = chatOn ? chatListOrder(listed.map((each) => ({ ...chatItemOf(each, lasts), bot: each }))).map((item) => item.bot) : listed;
+  const ordered = directory ? [] : chatOn ? chatListOrder(listed.map((each) => ({ ...chatItemOf(each, lasts), bot: each }))).map((item) => item.bot) : listed;
   for (const each of ordered) {
     const key = each.mine ? "mine" : each.whose || "nobody";
     groups.set(key, [...(groups.get(key) ?? []), each]);
@@ -418,17 +433,18 @@ export function BotsPage(props: BotsPageProps) {
   // The reader's own seat (placement A, SUPA-194), drawn only while the seat is on for them, and Refresh all. The gateway
   // knows who is reading, so the bar never waits on the owner search that names the "Yours" group. Above the list, or
   // under it with one kind of bot, where nothing comes between Tex and the bots.
+  const targets = directory ? refreshTargets(root, directory.folder, me ?? "", bots, directory.cards) : bots;
   const tools = (
     <>
-      {seat === undefined ? null : <DelegateBar io={seat} faceOf={faceOf} compact={compact} />}
-      {canEdit && create !== undefined && me !== undefined && bots.length > 0 ? (
-        <AnyRefreshAll bots={bots} notes={notes} me={me} create={create} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
+      {seat === undefined ? null : <DelegateBar rows={!!directory} io={seat} faceOf={faceOf} compact={compact} />}
+      {canEdit && create !== undefined && me !== undefined && targets.length > 0 ? (
+        <AnyRefreshAll {...(directory && props.source ? { own: { directory, source: props.source, root, compact } } : {})} bots={targets} notes={notes} me={me} create={create} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
       ) : null}
     </>
   );
   return (
     <BotLookupsScope lookups={lookups}>
-    <View style={styles.page} testID="areas-bots-view">
+    <View style={directory ? styles.directory : styles.page} testID="areas-bots-view">
       {phonePage}
       {texFirst ? (
         <TexRow
@@ -442,6 +458,19 @@ export function BotsPage(props: BotsPageProps) {
           }}
         />
       ) : null}
+      {directory ? (
+        <BotDirectoryRows directory={directory} bots={bots} faceOf={faceOf} open={open}
+          adder={directory.mine && directory.canWrite ? adder : null} selected={selected ?? chatting}
+          onBot={each => {
+            if (each.slug === selected) return setSelected(null);
+            directory.prepare(each.card.path, () => {
+              setAddPanel(false);
+              setFromChat(null);
+              if (chatOn && onPanel === undefined) openChat(each.slug);
+              else setSelected(each.slug);
+            });
+          }} />
+      ) : <>
       {onTex === undefined ? tools : null}
       {bots.length === 0 && !addsToMine ? (
         <Text variant="treeMeta" style={styles.muted}>
@@ -463,8 +492,9 @@ export function BotsPage(props: BotsPageProps) {
         </View>
       ))}
       {addsToMine || adder === null ? null : adding ? adder : <ListGroup>{adder}</ListGroup>}
-      {onTex === undefined ? null : tools}
-      {run === undefined || me === undefined || ownersBots.length > 0 ? null : (
+      </>}
+      {toolsHere && (directory || onTex !== undefined) ? tools : null}
+      {!toolsHere || run === undefined || me === undefined || ownersBots.length > 0 ? null : (
         <EnvironmentsList environments={environments} bots={bots.filter((each) => each.mine)} selected={envOpen === null ? undefined : envOpen.name} onOpen={editEnvironment} canAdd={canEdit} run={run} secretsBot={mineCloud[0]?.slug ?? null} />
       )}
     </View>
@@ -550,6 +580,7 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     page: { gap: space.x2 },
+    directory: { gap: space.x6 },
     end: { alignSelf: "flex-end" },
     muted: { color: colors.muted },
     group: { gap: 2, marginTop: space.x2 },

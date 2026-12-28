@@ -3,7 +3,7 @@ import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
-import { aboutNotesThroughGateway, folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
+import { queryNotesThroughGateway, aboutNotesThroughGateway, folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
 import { noteReadUrl } from "../console/files/gatewayNoteRead";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -172,9 +172,14 @@ export function useFolderLists(
     const keptPicture = (leaf: string) => keptLogo(tier, workspaceId, leaf);
     // Every project the reader may see, wherever it sits: the Projects List's rows from outside its folder.
     const loadProjects = () => (offline.current ? Promise.resolve(null) : projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }));
-    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects };
+    const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input) => {
+      if (offline.current) throw new Error("offline");
+      return queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
+    };
+    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes };
     return {
       ...source,
+      queryNotes,
       loadProjects,
       resolveOwners,
       readPicture,

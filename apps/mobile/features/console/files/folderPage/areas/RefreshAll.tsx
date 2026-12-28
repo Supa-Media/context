@@ -4,18 +4,21 @@
  * when its own bot was refreshed.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMailIO } from "../../../mailPage/useMailIO";
-import type { ListNote } from "../../listBlock/model";
+import type { FolderListSource, ListNote } from "../../listBlock/model";
+import { directoryRows, refreshTargets, viewer } from "./botDirectory";
+import type { BotDirectory } from "./useBotDirectory";
 import { botMailNote, type Bot } from "./bots";
 import { noteStarted, refreshBot, startedMail, type RefreshIO } from "./refreshBot";
 
 export interface RefreshAllProps {
+  own?: { directory: Pick<BotDirectory, "cards" | "folder">; source: FolderListSource; root: string; compact: boolean };
   bots: readonly Bot[];
   notes: readonly ListNote[];
   me: string;
@@ -25,12 +28,33 @@ export interface RefreshAllProps {
 }
 
 /** Sends each bot its Refresh and says how it went: "Refreshed 3 bots", or which didn't go. */
-export async function refreshAll({ bots, notes, me, workspace, create, io }: RefreshAllProps): Promise<string> {
+export async function refreshAll({ bots, notes, me, workspace, create, io, own }: RefreshAllProps, current = () => true): Promise<string> {
+  const query = own?.source.queryNotes;
+  if (own) {
+    if (!query || await viewer(own.source) !== me) return "Couldn’t verify your bots. Try again.";
+    const { folder, cards } = own.directory;
+    const fresh = await directoryRows(query, folder, undefined, current);
+    const shown = new Map(cards.map(card => [card.path, card.noteId]));
+    const same = fresh.filter(row => row.noteId === shown.get(row.path));
+    bots = refreshTargets(own.root, folder, me, bots, same);
+    if (!bots.length) return "Your bots changed. Reopen the folder.";
+  }
   const failed: string[] = [];
   let sent = 0;
   for (const bot of bots) {
     const path = botMailNote(bot, me);
-    const exists = notes.some((note) => note.path === path) || startedMail(path);
+    if (!current()) break;
+    let exists = notes.some((note) => note.path === path) || startedMail(path);
+    if (own && query) {
+      try {
+        const mail = await directoryRows(query, bot.mailFolder, [], current);
+        exists = mail.some(note => note.path === path);
+        if (!current()) break;
+      } catch {
+        failed.push(bot.name);
+        continue;
+      }
+    }
     const result = await refreshBot(bot, { me, ...(workspace === undefined ? {} : { workspace }), exists, create, ...(io === undefined ? {} : { io }) });
     if ("error" in result) failed.push(bot.name);
     else {
@@ -46,18 +70,26 @@ export function RefreshAllButton(props: RefreshAllProps) {
   const styles = useThemedStyles(makeStyles);
   const [running, setRunning] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  const live = useRef(true);
+  const busy = useRef(false);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const run = async () => {
-    if (running) return;
+    if (busy.current) return;
+    busy.current = true;
+    setSaid(null);
     setRunning(true);
     try {
-      setSaid(await refreshAll(props));
+      setSaid(await refreshAll(props, () => live.current));
+    } catch {
+      setSaid("Couldn’t verify your bots. Try again.");
     } finally {
+      busy.current = false;
       setRunning(false);
     }
   };
   return (
     <View style={styles.bar}>
-      {said !== null ? (
+      {props.own && running ? <Text variant="treeMeta" role="status" style={styles.grow}>Refreshing…</Text> : said !== null ? (
         <Text variant="treeMeta" style={[styles.muted, styles.grow]} numberOfLines={2} testID="bots-refresh-all-said">
           {said}
         </Text>
@@ -65,13 +97,13 @@ export function RefreshAllButton(props: RefreshAllProps) {
         <View style={styles.grow} />
       )}
       <Button
-        label={running ? "Sending…" : "Refresh all"}
+        label={props.own ? "Refresh my bots" : running ? "Sending…" : "Refresh all"}
         kind="quiet"
-        size="sm"
+        size={props.own ? props.own.compact ? "lg" : "md" : "sm"}
         style={{ alignSelf: "center" }}
         onPress={() => void run()}
-        disabled={running}
-        accessibilityLabel="Ask every bot here to refresh its setup, name and logo"
+        disabled={!props.own && running}
+        accessibilityLabel={props.own ? "Refresh my bots" : "Ask every bot here to refresh its setup, name and logo"}
         testID="bots-refresh-all"
       />
     </View>
