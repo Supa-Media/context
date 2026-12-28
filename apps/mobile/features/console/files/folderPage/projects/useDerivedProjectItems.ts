@@ -131,7 +131,8 @@ export function useDerivedProjectItemsState(
       const diagnosis = diagnoseProject(item.properties, body.text);
       const stage = diagnosis.state === "unavailable" ? "Unavailable" :
         open.map(step => stageLabel(step.id, step.step, step.state)).join(" / ") || "Finished";
-      return { ...derived, projectWork: { stage, diagnosis } };
+      const clocks = open.map(row => ({step: row.step, estimate: row.estimateMinutes ?? 0, at: row.at, active: row.state === "active"}));
+      return { ...derived, projectWork: { stage, diagnosis, clocks } };
     });
     return { derived, held };
   }, [items, ownPaths, source, loaded, cacheVersion]);

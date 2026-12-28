@@ -35,6 +35,7 @@ export interface LifecycleStep {
   readonly state: StepState;
   readonly by: string;
   readonly at: string;
+  readonly estimateMinutes?: number;
   readonly link: string;
   /** Approvers who have approved so far, from the `approved` column (or, in an older copy, "X approved" in `link`). */
   readonly approved: readonly string[];
@@ -107,6 +108,7 @@ export function parseLifecycle(text: string): LifecycleStep[] {
         state,
         by: col(cells, "by"),
         at: col(cells, "at"),
+        ...(col(cells, "estimate_min") ? { estimateMinutes: Number(col(cells, "estimate_min")) } : {}),
         link,
         note: col(cells, "note") || skippedLifecycleReason(stateCell),
         due: col(cells, "due"),
@@ -428,6 +430,7 @@ export function unblockStep(text: string, stepId: string): string | null {
   const step = sheet.open(stepId);
   if (step === null || step.state !== "blocked") return null;
   sheet.set(stepId, "state", "active");
+  if (step.estimateMinutes) sheet.set(stepId, "at", new Date().toISOString());
   sheet.set(stepId, "note", "");
   return sheet.text();
 }
@@ -483,7 +486,11 @@ function sheetOf(text: string, columns: readonly string[]) {
       const at = head.indexOf("state");
       for (const open of currentSteps(steps())) {
         const row = rowOf(open.id);
-        if (row !== undefined && at >= 0 && open.state === "waiting") row[at] = "active";
+        if (row !== undefined && at >= 0 && open.state === "waiting") {
+          row[at] = "active";
+          const stamp = head.indexOf("at");
+          if (open.estimateMinutes && stamp >= 0) row[stamp] = new Date().toISOString();
+        }
       }
     },
     text: () => serialize(rows),

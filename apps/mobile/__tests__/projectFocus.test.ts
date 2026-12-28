@@ -8,7 +8,7 @@
  * `FocusHead.tsx`), drawn by the real folder page over the fixture's made-up café.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -230,7 +230,7 @@ describe("the page", () => {
     expect(words("projects-focus-place")).toEqual(["Kitchen lead2 P0, 2 P16 projects", "CFO1 P12 projects", "No leadNothing urgent1 project"]);
     expect([...words("projects-focus-parked"), ...words("projects-focus-finished")]).toEqual(["1 parked", "1 finished"]);
     await click(one("projects-focus-finished"));
-    expect(labels("projects-focus-row")).toEqual(["Spring rota, Stage · Finished, Size unset · Progress unavailable, Assignee till-bot · CFO, Owner till-bot"]);
+    expect(labels("projects-focus-row")).toEqual(["Spring rota, Stage · Finished, Activity Finished, Size unset · Progress unavailable, Assignee till-bot · CFO, Owner till-bot"]);
   });
 
   test("a lead's page is theirs alone, and a position under them has a page of its own", async () => {
@@ -240,16 +240,16 @@ describe("the page", () => {
     expect(strip(one("projects-focus-path").textContent)).toBe("Projects/Kitchen lead");
     expect(words("projects-focus-word")).toEqual(["All 6", "Menu & recipe writer 2", "Supplier lead 2", "Other 2"]);
     expect(labels("projects-focus-row")).toEqual([
-      "Autumn menu, Verifying, Stage · Unavailable, Size unset · Progress unavailable, Assignee menu-bot · Menu & recipe writer, Owner oven-bot",
-      "Oven repair, Stage · Unavailable, Size unset · Progress unavailable, Assignee oven-bot · Kitchen lead, Owner oven-bot",
-      "Allergen cards, Stage · Unavailable, Size unset · Progress unavailable, Assignee Menu Bot · Menu & recipe writer, Owner oven-bot",
-      "Second bakery, Blocked: The oven has no permit, Stage · Unavailable, Size unset · Progress unavailable, Assignee stock-bot · Supplier lead, Owner oven-bot",
-      "Fridge alarms, Stage · Unavailable, Size unset · Progress unavailable, Assignee stock-bot · Supplier lead, Owner oven-bot",
-      "Tasting evening, Stage · Unavailable, Size unset · Progress unavailable, Assignee @lin, Owner oven-bot",
+      "Autumn menu, Verifying, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee menu-bot · Menu & recipe writer, Owner oven-bot",
+      "Oven repair, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee oven-bot · Kitchen lead, Owner oven-bot",
+      "Allergen cards, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee Menu Bot · Menu & recipe writer, Owner oven-bot",
+      "Second bakery, Blocked: The oven has no permit, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee stock-bot · Supplier lead, Owner oven-bot",
+      "Fridge alarms, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee stock-bot · Supplier lead, Owner oven-bot",
+      "Tasting evening, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee @lin, Owner oven-bot",
     ]);
 
     await click(at("projects-focus-word", "Other"));
-    expect(labels("projects-focus-row")).toEqual(["Oven repair, Stage · Unavailable, Size unset · Progress unavailable, Assignee oven-bot · Kitchen lead, Owner oven-bot", "Tasting evening, Stage · Unavailable, Size unset · Progress unavailable, Assignee @lin, Owner oven-bot"]);
+    expect(labels("projects-focus-row")).toEqual(["Oven repair, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee oven-bot · Kitchen lead, Owner oven-bot", "Tasting evening, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee @lin, Owner oven-bot"]);
     // The one parked project is the supplier lead's, not one of the others'.
     expect(all("projects-focus-parked")).toHaveLength(0);
 
@@ -257,7 +257,7 @@ describe("the page", () => {
     expect(strip(one("projects-focus-path").textContent)).toBe("Projects/Kitchen lead/Supplier lead");
     expect(all("projects-focus-word")).toHaveLength(0);
     // Every row here is the supplier lead's, so none says so.
-    expect(labels("projects-focus-row")).toEqual(["Second bakery, Blocked: The oven has no permit, Stage · Unavailable, Size unset · Progress unavailable, Assignee stock-bot, Owner oven-bot", "Fridge alarms, Stage · Unavailable, Size unset · Progress unavailable, Assignee stock-bot, Owner oven-bot"]);
+    expect(labels("projects-focus-row")).toEqual(["Second bakery, Blocked: The oven has no permit, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee stock-bot, Owner oven-bot", "Fridge alarms, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee stock-bot, Owner oven-bot"]);
     expect(words("projects-focus-parked")).toEqual(["1 parked"]);
     expect(all("projects-focus-finished")).toHaveLength(0);
 
@@ -299,7 +299,7 @@ describe("the page", () => {
     expect(words("projects-focus-word")).toEqual(["All 6", "Cold store 1", "Suppliers 1", "Other 4"]);
     await click(at("projects-focus-word", "Suppliers"));
     // An area's rows always say whose each is.
-    expect(labels("projects-focus-row")).toEqual(["Second bakery, Blocked: The oven has no permit, Stage · Unavailable, Size unset · Progress unavailable, Assignee stock-bot · Supplier lead, Owner oven-bot"]);
+    expect(labels("projects-focus-row")).toEqual(["Second bakery, Blocked: The oven has no permit, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee stock-bot · Supplier lead, Owner oven-bot"]);
   });
 
   test("a project opens beside its lead's list, and closes on the way to another", async () => {
@@ -344,7 +344,7 @@ describe("the page", () => {
     expect(row.textContent).toContain("25%");
     expect(row.textContent).toContain("10 / 40 min");
     if (width === 1440) {
-      expect(one("project-work-head").textContent).toContain("ProjectSizeVerifiedLifecycle stageAssigneeOwner");
+      expect(one("project-work-head").textContent).toContain("ProjectSizeVerifiedStageActivityStep timeAssigneeOwner");
       expect(one("project-cell-size").textContent).toBe("S");
       expect(one("project-cell-name").textContent).not.toContain("25%");
       expect(one("project-cell-assignee").textContent).toContain("menu-bot");
@@ -353,6 +353,19 @@ describe("the page", () => {
     expect(row.textContent).toContain("menu-bot");
     expect(row.textContent).toContain("oven-bot");
     expect(row.textContent).toContain("Build");
+  });
+
+  test("shares one runner read across assigned projects and highlights elapsed time above twice scope", async () => {
+    const files = ["first","second"].flatMap(name => [
+      ["projects/"+name+"/about.md", "---\ntitle: "+name+"\npriority: p0\nstatus: in progress\nowner: oven-bot\nassignee: menu-bot\n---\n"] as const,
+      ["projects/"+name+"/lifecycle.csv", "id,step,state,estimate_min,at\na,Build,active,10,"+new Date(Date.now()-21*60000).toISOString()+"\n"] as const,
+    ]);
+    const work = jest.fn(async () => ({items:[{task:"projects/first/about.md",state:"working",lastProgressAt:Date.now(),endedAt:null}]}));
+    await mount({...page(LEADS_CHART,files),botRun: {work} as unknown as FolderPageHost["botRun"] & {}},store(files).listing("projects"));
+    await click(at("projects-focus-place", "Kitchen lead"));
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(words("project-cell-activity")).toEqual(["Working","Idle"]);
+    expect(words("project-cell-time")[0]).toContain("Over 2×");
   });
 
   test("sorts estimated progress within priority and keeps unknown values last", async () => {
