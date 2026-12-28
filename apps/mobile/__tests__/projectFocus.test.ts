@@ -133,12 +133,14 @@ describe("the page", () => {
   };
   const at = (testID: string, name: string) => all(testID).find((node) => strip(node.textContent).startsWith(name));
 
+  const originalMatch = window.matchMedia;
   beforeEach(() => {
     windowOf(1280);
     setBots(LEADS_BOTS);
     setProjectsRedesign(true);
   });
   afterEach(() => {
+    window.matchMedia = originalMatch;
     unmountAll();
     clearBots();
     forgetViews();
@@ -377,7 +379,8 @@ describe("the page", () => {
     expect(all("projects-focus-place")).toHaveLength(3);
   });
 
-  test.each([390, 1440])("shows stage and weighted evidence beside distinct assignee and owner at %i", async width => {
+  test.each([390, 800, 1440])("shows stage and weighted evidence beside distinct assignee and owner at %i", async width => {
+    if (width === 800) window.matchMedia = query => ({ matches: query.includes("pointer: fine"), media: query }) as MediaQueryList;
     windowOf(width);
     const sheet = "id,step,state,estimate_min,link\nbrief,Plan,done,10,plan.md\ncode,Build,active,30,https://github.com/example/site/pull/4\n";
     const files = [
@@ -390,7 +393,8 @@ describe("the page", () => {
     expect(row.getAttribute("aria-label")).toContain("Size S · 25% verified · 10 of 40 estimated min");
     expect(row.textContent).toContain("25%");
     expect(row.textContent).toContain("10 / 40 min");
-    if (width === 1440) {
+    if (width >= 800) {
+      expect(getComputedStyle(one("project-work-table")).minWidth).toBe("800px");
       expect(one("project-work-head").textContent).toContain("ProjectSizeVerifiedStageActivityStep timeAssigneeOwner");
       expect(one("project-cell-size").textContent).toBe("S");
       expect(one("project-cell-name").textContent).not.toContain("25%");

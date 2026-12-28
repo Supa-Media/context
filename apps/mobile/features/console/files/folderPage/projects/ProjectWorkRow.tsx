@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { ListRow, RowFact } from "../../../../design/components/ListRow";
 import { PickedName } from "../../../../design/components/PickedName";
 import { PressRow } from "../../../../design/components/PressRow";
@@ -120,8 +120,8 @@ export function ProjectWorkTable({ rows, wide }: { rows: readonly WorkRow[]; wid
           : String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: "base" });
       return sorted.dir === "asc" ? delta : -delta;
     });
-  return (
-    <View testID="project-work-table">
+  const table = (
+    <View testID="project-work-table" style={wide ? tableStyle.columns : undefined}>
       {wide && (
         <TableHead
           plain
@@ -137,7 +137,20 @@ export function ProjectWorkTable({ rows, wide }: { rows: readonly WorkRow[]; wid
       ))}
     </View>
   );
+  // The normal desktop page is capped at 800. A narrower split pane
+  // scrolls the header and rows together instead of switching to cards.
+  return wide ? (
+    <ScrollView horizontal style={tableStyle.scroll} contentContainerStyle={tableStyle.content}>
+      {table}
+    </ScrollView>
+  ) : table;
 }
+
+const tableStyle = StyleSheet.create({
+  scroll: { flexGrow: 0 },
+  content: { flexGrow: 1 },
+  columns: { minWidth: 800, flexGrow: 1 },
+});
 
 function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean }) {
   const st = useThemedStyles(styles);

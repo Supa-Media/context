@@ -32,9 +32,6 @@ import { byUrgencyGroups, urgentWords, type FocusPlace } from "./projectFocus";
 import type { ProjectFocus } from "./useProjectFocus";
 
 const ROW_WHO = 20;
-/** Narrower than this, a row says its assignee under its name: a phone, and a list beside an open panel. */
-const COLUMN_FROM = 820;
-
 const countWords = (count: number) => (count === 1 ? "1 project" : `${count} projects`);
 
 export interface FocusPageProps {
@@ -51,8 +48,7 @@ export interface FocusPageProps {
 export function FocusPage(props: FocusPageProps) {
   const { focus, compact } = props;
   const styles = useThemedStyles(makeStyles);
-  const [drawn, setDrawn] = useState(0);
-  const columns = !compact && (drawn === 0 || drawn >= COLUMN_FROM);
+
   const here = focus.trail.at(-1);
   const at = focus.trail.map((place) => place.id);
   // "Other" is a pick on this page, not a place: another place starts from All.
@@ -61,12 +57,12 @@ export function FocusPage(props: FocusPageProps) {
   const other = otherAt === where && here !== undefined && here.own.length > 0;
   const report = useProjectActivity(here ? (other ? here.own : here.items) : [], props.readWork);
   const rows = (items: readonly FolderItem[], saysWho: boolean) => (
-    <ProjectWorkTable wide={columns} rows={items.map(item => ({...workRow(props, item, saysWho), ...report(item)}))} />
+    <ProjectWorkTable wide={!compact} rows={items.map(item => ({...workRow(props, item, saysWho), ...report(item)}))} />
   );
   /** On a position's own page every row is that position's. */
   const saysWho = !(focus.view === "leads" && focus.trail.length > 1 && here?.inside.length === 0);
   return (
-    <View style={styles.page} onLayout={(event) => setDrawn(Math.round(event.nativeEvent.layout.width))} testID="projects-focus">
+    <View style={styles.page} testID="projects-focus">
       {here === undefined ? (
         focus.places.length === 0 ? (
           <EmptyState icon="folder" headline="No active projects" testID="projects-focus-empty" />
