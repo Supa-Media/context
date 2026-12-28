@@ -53,7 +53,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { isCantLifecycleState, isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../packages/shared/src/lifecycleCells.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
-import { runsSeatCheck, seatStepNote } from "../projects/seatSteps.js";
+import { runsSeatCheck, seatStepNote, seatStepPrompt } from "../projects/seatSteps.js";
 import { propsOf } from "./commentReach.js";
 import { personNamed, plainName, sameName } from "./personNamed.js";
 import { delegateOfPrincipal, texAssists } from "./principals.js";
@@ -157,7 +157,7 @@ export function lifecycleSteps(text) {
       due: col(cells, "due"),
       at: col(cells, "at"),
       doneWhen: col(cells, "done when"),
-      prompt: col(cells, "prompt"),
+      prompt: seatStepPrompt(col(cells, "type")) ?? col(cells, "prompt"),
       waitingOn: col(cells, "waiting_on"),
     });
     if (steps.length >= MAX_STEPS) break;

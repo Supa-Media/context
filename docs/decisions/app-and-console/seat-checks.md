@@ -10,16 +10,20 @@ had to approve, for as long as that bot was busy, paused or out of money.
   that has the project. Context no longer writes approvers of its own into a new project's sheet.
 - **One action runs it** (`apps/mcp/src/tools/notes/seatCheck.js`, write action `seat_check`). `start` takes one exact
   version (a pull request with its commit, or a note) and answers a short brief with a one-time ticket for a new subagent.
-  `open` tells that subagent what to check. `verdict` records pass or fail with the reasons. A fail sets the row to
+  `open` tells that subagent what to check, `done when` and `check` in the template's row. `verdict` records pass or fail with the reasons. A fail sets the row to
   `failed`; the bot fixes it and starts again. After 3 fails the seat of the project's lead decides what happens.
 - **Context writes the question, not the bot being checked.** `open` answers from the seat's folder and the template's
-  row. The project's own words are shown beside the template's, never in their place.
+  row. The project's own words are shown beside the template's, never in their place; where no template here has the
+  step, it says so and shows the project's.
+- **A verdict is of what was asked.** The ticket is kept hashed with the seat and version, so a link, seat or state changed
+  while the check runs ends it, and it has to be started again.
 - **Every verdict is mail** (Seyi: "I still want it to show up as mail from the role to the person running the
   subagent"). It goes in the project's `mail.md`, from `<seat>-subagent` to whoever started the check, as a closed thread,
   so nobody owes an answer. It is posted before the row is saved. A verdict that can't be mailed isn't recorded, and one
-  sent again is mailed once.
-- **An ordinary save can't mark such a row `done`,** or change the version a passed one names (`seatStepProblem`, asked in
-  `tools/notes/write.js`). `skipped` with the reason is always open: that is how a person's yes, or a step that doesn't
+  sent again is mailed once. The mail is never seen by more people than the project's sheet and front note are: for a
+  private project it is made private, and where it can't be, the check isn't started.
+- **An ordinary save can't mark such a row `done`,** or change the version a passed one names or give one another type (`seatStepProblem`,
+  asked in `tools/notes/write.js`). `skipped` with the reason is always open: that is how a person's yes, or a step that doesn't
   apply, is recorded. The app's own editor, which is people, is not held to this.
 - **What it is not.** It is not a security boundary. A subagent writes with its bot's own login, so a bot that set out to
   forge a verdict could, by answering its own ticket. It stops steps passed by hand or by habit, and leaves a record.

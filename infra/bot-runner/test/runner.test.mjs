@@ -262,7 +262,7 @@ test("every bot prompt says pushes work through the App, and to try a step befor
     assert.ok(prompt.includes(GITHUB_ACCESS));
     assert.match(prompt, /permissions all false/);
     assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
-    assert.ok(prompt.includes(ONE_HOLDER), "every prompt says one assignee holds a project and how to pass it on");
+    assert.ok(prompt.includes(ONE_HOLDER), "every prompt says one assignee holds a project and keeps it");
   }
 });
 

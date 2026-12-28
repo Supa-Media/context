@@ -18,7 +18,9 @@ export const RUN_COLUMN = "check_run";
 /** After this many fails the seat of the project's lead decides whether to split, change or stop it. */
 export const FAILS_BEFORE_LEAD = 3;
 
-export const cellOf = (row, name) => String(row?.[name] ?? "").trim();
+/** The column `name` names in `row` or `columns`, whatever its letter case, or undefined. */
+export const columnNamed = (names, name) => names.find((each) => each.trim().toLowerCase() === name);
+export const cellOf = (row, name) => String(row?.[columnNamed(Object.keys(row ?? {}), name)] ?? "").trim();
 export const isSeatStep = (row) => cellOf(row, "type").toLowerCase() === SEAT_STEP;
 const stateOf = (row) => cellOf(row, "state").toLowerCase();
 
@@ -32,9 +34,9 @@ export const writeRun = ({ ticket = null, to = null, fails = 0 }) => [...(ticket
 
 /**
  * The refusal for an ordinary save of a lifecycle sheet that decides a seat's step itself: moving one to `done`, or
- * changing what a passed one says was checked (a new version needs a new check). Null when the save may stand. A row
- * counts when it was a seat's step before the save or is one after it, so changing its type in the same save is no way
- * round. `skipped`, with the reason, is always open: it says no check was made.
+ * changing what a passed one says was checked (a new version needs a new check), or turning one into another type, which
+ * would let the next save mark it. Null when the save may stand. `skipped`, with the reason, is always open: it says no
+ * check was made.
  */
 export function seatStepProblem(path, previous, next) {
   if (!isLifecyclePath(path) || typeof next !== "string") return null;
@@ -45,25 +47,33 @@ export function seatStepProblem(path, previous, next) {
   const refused = [];
   for (const row of after.rows) {
     const was = old.get(cellOf(row, "id"));
-    if (stateOf(row) !== "done" || !(isSeatStep(row) || (was && isSeatStep(was)))) continue;
-    if (was && stateOf(was) === "done" && ["type", "seat", "link", "by"].every((name) => cellOf(was, name) === cellOf(row, name))) continue;
+    const turned = was !== undefined && isSeatStep(was) && !isSeatStep(row);
+    if (!turned && (!isSeatStep(row) || stateOf(row) !== "done")) continue;
+    if (!turned && was && isSeatStep(was) && stateOf(was) === "done" && ["seat", "link", "by"].every((name) => cellOf(was, name) === cellOf(row, name))) continue;
     refused.push(cellOf(row, "id") || "(no id)");
   }
   if (refused.length === 0) return null;
   const many = refused.length > 1;
   return (
-    `nothing was written: ${refused.slice(0, 5).join(", ")} ${many ? "are approved by seats" : "is approved by a seat"}, so only a check by a fresh subagent marks ${many ? "them" : "it"} done. ` +
+    `nothing was written: ${refused.slice(0, 5).join(", ")} ${many ? "are approved by seats" : "is approved by a seat"}, so only a check by a fresh subagent marks ${many ? "them" : "it"} done, and ${many ? "their types stay" : "its type stays"}. ` +
     'Run write { action: "seat_check", args: { op: "start", project, step, version } } and give its answer to a new subagent. ' +
     "When a person already said yes, or the step doesn't apply, set it to skipped with the reason in link."
   );
 }
 
-/** Whether a step's `prompt` sends its owner to the check: the asks kept of a sheet hold no step type. */
-export const runsSeatCheck = (prompt) => /\bseat_check\b/.test(String(prompt ?? ""));
+/**
+ * What is kept as a seat's step's prompt, whatever its sheet says, or null for any other type: the asks kept of a sheet
+ * hold no step type, so `runsSeatCheck` knows one by these words.
+ */
+export const seatStepPrompt = (type) => (type.toLowerCase() === SEAT_STEP ? "Run write action seat_check." : null);
+export const runsSeatCheck = (prompt) => prompt === seatStepPrompt(SEAT_STEP);
 
 /** What the owner of a seat's step is told in its work list (`lifecycleAsks.js` `unblockNote`): run the check, never set it done. */
 export function seatStepNote({ step, stepName, ownerName, state, doneWhen }) {
-  const again = state === "failed" ? "fix what its last check found (the verdict is in the project's mail), then start a new one: " : "";
+  const again =
+    state === "failed" ? "fix what its last check found (the verdict is in the project's mail), then start a new one: "
+    : state === "active" ? "wait for its verdict if a check of it is running, else start one: "
+    : "";
   return {
     waitsOn: `${ownerName} to have ${stepName} checked`,
     action: `${again}write action seat_check, op start, step ${step}, and give its answer to a new subagent`,
