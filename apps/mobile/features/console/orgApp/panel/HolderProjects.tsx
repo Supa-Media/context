@@ -13,13 +13,14 @@ import { Group, PanelRow } from "./panelParts";
 
 /** The overview is workspace-wide. A seat uses its bot's mail name or its person's handle. */
 export function OrgController({ holder }: { holder?: OrgHolder }) {
-  const { projectSource, workspace } = useOrg();
+  const { projectSource, workspace, projects } = useOrg();
   if (projectSource === undefined) return null;
   // A person without a handle can be shown by a display name shared with somebody else.
   if (holder?.kind === "human" && !/^@[^@\s]+$/.test(holder.name)) return null;
   const who = holder?.kind === "human" ? holder.name : holder?.id;
   if (holder !== undefined && !who?.trim()) return null;
-  return <ControllerPanel key={JSON.stringify([workspace.id, who])} source={projectSource} folder={projectsFolderNow()} {...(who === undefined ? {} : { holder: who })} />;
+  const inherited = new Set(holder && projects.kind === "ready" ? projects.of.get(holder.id)?.map(item => item.path) : []);
+  return <ControllerPanel inherited={inherited} key={JSON.stringify([workspace.id, who])} source={projectSource} folder={projectsFolderNow()} {...(who === undefined ? {} : { holder: who })} />;
 }
 
 /** Every open project whoever holds the position has, most urgent first, each opening its own note. One list for all the positions they hold. */

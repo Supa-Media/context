@@ -16,14 +16,16 @@ interface Props {
   project?: string;
   folder?: string;
   holder?: string;
+  /** Authoritative chart assignment when no explicit assignee exists. */
+  inherited?: ReadonlySet<string>;
   /** Front-note paths for the active lead and everyone reporting to that position. */
   targets?: ReadonlySet<string>;
 }
-type RecordRow = { title: string; path: string; noteId: string; diagnosis: ProjectDiagnosis };
+type RecordRow = { properties: NoteRow["properties"]; title: string; path: string; noteId: string; diagnosis: ProjectDiagnosis };
 type Snapshot = { source: FolderListSource; rows: RecordRow[]; fallback: boolean };
 const groups = ["Attention", "Next", "Monitoring", "Done"] as const;
 const groupFor = (state: string) => (state === "complete" ? 3 : state === "monitoring" ? 2 : ["ready", "review", "close"].includes(state) ? 1 : 0);
-function applies(row: NoteRow, project?: string, holder?: string) {
+function applies(row: Pick<NoteRow,"properties"|"path">, project?: string, holder?: string, inherited?: ReadonlySet<string>) {
   const p = row.properties;
   if (!isProjectId(p.id)) return false;
   if (project) return row.path === project;
@@ -31,6 +33,8 @@ function applies(row: NoteRow, project?: string, holder?: string) {
   if (archive && row.path.startsWith(archive + "/")) return false;
   if (!holder) return true;
   const assigned = assigneeOf(p);
+  if (!assigned && /^(not started|backlog|parked|paused|idea|done|finished|closed|completed|archived|on hold)\b/i.test(String(p.status ?? "").trim())) return false;
+  if (!assigned && inherited) return inherited.has(row.path);
   const names = assigned ? [assigned] : [p.builder, p.owner].flat();
   const first = names.find((name) => name?.trim());
   return first?.trim().toLowerCase() === holder.trim().toLowerCase();
@@ -44,7 +48,7 @@ function inQuery(path: string, root: string) {
   return name !== "about.md" && (/^[^/]+\.md$/i.test(name) || /^[^/]+\/about\.md$/.test(name));
 }
 
-async function snapshot(source: FolderListSource, root: string, project?: string, holder?: string): Promise<Snapshot> {
+async function snapshot(source: FolderListSource, root: string, project?: string): Promise<Snapshot> {
   let notes: NoteRow[] = [];
   let fallback = false;
   const queryRoot = !project || inQuery(project, root);
@@ -83,8 +87,9 @@ async function snapshot(source: FolderListSource, root: string, project?: string
     fallback ||= !visible;
   }
   const rows = notes
-    .filter((note) => applies(note, project, holder))
+    .filter((note) => applies(note, project))
     .map((note) => ({
+      properties: note.properties,
       noteId: note.noteId,
       path: note.path,
       title: String(note.properties.title || note.properties.id || note.path),
@@ -99,7 +104,7 @@ export function ControllerPanel(props: Props) {
   return <Disclosure key={JSON.stringify([props.source.tabKey, props.project, props.folder, props.holder])} {...props} source={props.source} />;
 }
 
-function Disclosure({ source, project, folder = "projects", holder, targets }: Props & { source: FolderListSource }) {
+function Disclosure({ source, project, folder = "projects", holder, inherited, targets }: Props & { source: FolderListSource }) {
   const st = useThemedStyles(styles);
   const [open, show] = useState(!!project);
   const [data, set] = useState<Snapshot | null>(null);
@@ -125,7 +130,7 @@ function Disclosure({ source, project, folder = "projects", holder, targets }: P
       do {
         again = false;
         try {
-          const value = await snapshot(source, folder, project, holder);
+          const value = await snapshot(source, folder, project);
           if (alive && !again) set(value);
         } catch {
           if (alive && !again) fail(true);
@@ -141,7 +146,7 @@ function Disclosure({ source, project, folder = "projects", holder, targets }: P
     };
   }, [source, folder, project, holder, open, version]);
   const current = data?.source === source ? data : null;
-  const rows = current?.rows.filter((row) => !targets || targets.has(row.path)) ?? [];
+  const rows = current?.rows.filter((row) => (!targets || targets.has(row.path)) && (!holder || applies(row, project, holder, inherited))) ?? [];
   const title = project ? "Next action" : "Project controller";
   const visible = rows.filter((r) => filter === null || groupFor(r.diagnosis.state) === filter);
   return (
@@ -223,7 +228,7 @@ function Disclosure({ source, project, folder = "projects", holder, targets }: P
                     )}
                   </View>
                   <Text variant="meta" style={groupFor(d.state) === 0 ? st.alert : st.sub}>
-                    {[d.owner, d.reason].filter(Boolean).join(" · ")}
+                    {[holder || d.owner, d.reason].filter(Boolean).join(" · ")}
                   </Text>
                   {d.step ? (
                     <Text variant="meta" style={st.sub}>

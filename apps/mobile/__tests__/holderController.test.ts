@@ -205,3 +205,16 @@ test("a burst of mirror changes discards the stale snapshot and shares one fresh
   expect(queryNotes).toHaveBeenCalledTimes(2);
   expect(container.textContent).toContain("Delivery 0");
 });
+
+test("chart resolves an unassigned active project, never a future one", async () => {
+  const notes = ["in progress", "not started"].map((status,i) => ({
+    ...indexed("projects/fallback-"+i+".md","",i),
+    properties: { id:"ACME-"+(i+1), status, title:"Assigned "+i, builder:["unknown","pipeline"], assignee:"unassigned" },
+  }));
+  const source = { ...projects(), queryNotes: async ():Promise<NotePage> => ({kind:"noteQuery",rows:notes,nextCursor:null}) };
+  const container = await render(createElement(ControllerPanel, {source,holder:"pipeline",inherited:new Set(notes.map(n=>n.path))}));
+  await press(one("project-controller-toggle",container));
+  expect(container.textContent).toContain("Assigned 0");
+  expect(container.textContent).not.toContain("Assigned 1");
+  expect(container.textContent).not.toContain("unassigned");
+});

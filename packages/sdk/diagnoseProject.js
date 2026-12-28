@@ -108,7 +108,9 @@ export function diagnoseProject(properties, text) {
   const remaining = total ? total - minutes(recorded) : null;
   const percent = total ? Math.floor(((total - remaining) * 100) / total) : null;
   const row = open.find((r) => !monitor(r) || !r.owner || !dated(r.due) || !["waiting", "active"].includes(r.state)) ?? open[0];
-  const owner = clean(properties.assignee || properties.builder || row?.owner || properties.owner);
+  const assignee = clean([properties.assignee].flat()[0]);
+  const owner = assignee && !/^(unassigned|nobody|none|tbd)$/i.test(assignee) ? assignee :
+    clean([properties.builder, row?.owner, properties.owner].flat().find(value => clean(value)));
   const result = (state, reason, next, target = row) => ({
     state,
     reason,
