@@ -14,6 +14,7 @@ import { test } from "node:test";
 
 import { botSpendOf, botsTotalHere, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
 import { countedBody } from "../../../packages/shared/src/answerUsage.cjs";
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texObjects } from "../src/texStore/objects.js";
 import { texModelAction } from "../src/tools/texModel.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -231,6 +232,34 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 1, "a key on a lent computer, whatever the projects' count made of it");
   w.down(true);
   await assert.rejects(botsTotalHere(w.env, WS, box));
+});
+
+test("a bucket workspace has no total; dual, missing or unreadable home never does; deploy seed uses project days only when every bot is paid", async () => {
+  const { spendDay } = botRunner;
+  const seedTable = (sql, day, micro) => {
+    sql.exec("CREATE TABLE IF NOT EXISTS ws_project_use (day TEXT NOT NULL, project TEXT NOT NULL, part TEXT NOT NULL, runs INTEGER NOT NULL DEFAULT 0, answers REAL NOT NULL DEFAULT 0, fresh REAL NOT NULL DEFAULT 0, cache_write REAL NOT NULL DEFAULT 0, cache_read REAL NOT NULL DEFAULT 0, output REAL NOT NULL DEFAULT 0, micro_usd REAL NOT NULL DEFAULT 0, PRIMARY KEY (day, project, part)) WITHOUT ROWID");
+    sql.exec("INSERT INTO ws_project_use (day, project, part, micro_usd) VALUES (?, 'SUPA-1', 'turn', ?)", day, micro);
+  };
+  const box = { owner: "@nora", bot: "ledger" };
+  const day = spendDay(Date.now());
+  const w = await spendWorld({ limit: "50" });
+  w.store.areaRoutines.bots.dailyTotal = () => "$10";
+  await w.client.setHome("bucket");
+  assert.equal(await botsTotalHere(w.env, WS, box), null, "an explicit bucket workspace has no total");
+  await w.client.setHome("dual");
+  await assert.rejects(botsTotalHere(w.env, WS, box), "a dual workspace is not no total");
+  await w.client.setHome("object");
+  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
+  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  seedTable(w.sql, day, 5_000_000);
+  assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 5, "a box-paid deploy day seed comes from the day's project rows when every bot is paid");
+
+  const v = await spendWorld({ limit: "50" });
+  v.store.areaRoutines.bots.dailyTotal = () => "$10";
+  v.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
+  v.cards[1].props = { daily_limit: "50" }; // a sign-in bot's project spend is not paid money
+  seedTable(v.sql, day, 5_000_000);
+  assert.equal((await botsTotalHere(v.env, WS, box)).paidUsd, 0, "sign-in spend is never seeded into the total");
 });
 
 test("the total is the bots folder's own line, and a line that is no amount holds everything rather than nothing", () => {

@@ -23,36 +23,51 @@ export function totalOf(value) {
   return Number.isFinite(usd) && usd > 0 ? usd : 0;
 }
 
+const isPaidCard = (props) => paidByKey(props) || cardOnOurModels({ props });
+
 /** Note ids of the bots whose spend is paid money: a card billed to a key, or one on our own models. */
 export function paidBotIds(store) {
   const ids = new Set();
   for (const card of store.areaRoutines?.bots?.cards?.() ?? []) {
-    if (!(paidByKey(card.props) || cardOnOurModels({ props: card.props }))) continue;
+    if (!isPaidCard(card.props)) continue;
     const row = store.rows?.byPath?.(card.path);
     if (typeof row?.noteId === "string") ids.add(row.noteId);
   }
   return ids;
 }
 
+/** Whether every bot in the workspace is a paid card (so project-day rows, which hold no bot id, are all paid). */
+export function allBotsPaid(store) {
+  let all = true;
+  for (const card of store.areaRoutines?.bots?.cards?.() ?? []) {
+    const row = store.rows?.byPath?.(card.path);
+    if (typeof row?.noteId !== "string") continue;
+    if (!isPaidCard(card.props)) all = false;
+  }
+  return all;
+}
+
 /** Today's already-counted spend from the rows that predate `ws_bots_total` (first look on deploy day). Box reports
  *  put their paid dollars in the project day rows, not in `ws_bot_spend`, so take the larger of the bot rows' paid
  *  sum and the day's recorded project spend; this can only count more, never reset the cap mid-day. */
-function seedFrom(sql, day, ids) {
+function seedFrom(sql, day, ids, everyPaid = false) {
   let bots = 0;
   if (ids instanceof Set && ids.size > 0 && hasTable(sql, "ws_bot_spend")) {
     for (const row of sql.exec("SELECT bot, micro_usd FROM ws_bot_spend WHERE day = ?", day).toArray()) {
       if (ids.has(row.bot)) bots += row.micro_usd;
     }
   }
+  // Project-day rows have no bot id, so they are used only when every bot is a paid card; otherwise they could count
+  // a sign-in bot's dollars, which nobody is charged.
   let projects = 0;
-  if (hasTable(sql, "ws_project_use")) {
+  if (everyPaid && hasTable(sql, "ws_project_use")) {
     for (const row of sql.exec("SELECT micro_usd FROM ws_project_use WHERE day = ?", day).toArray()) projects += row.micro_usd ?? 0;
   }
   return Math.max(bots, projects);
 }
 
 /** Counts `microUsd` on all the bots' day. On the first count of a day without a row, seeds from today's paid spend already in `ws_bot_spend`. */
-export function addToTotal(sql, microUsd, now, paidIds = () => null) {
+export function addToTotal(sql, microUsd, now, paidIds = () => null, everyPaid = () => false) {
   if (!(microUsd > 0)) return;
   sql.exec(SCHEMA);
   const day = spendDay(now);
@@ -61,7 +76,7 @@ export function addToTotal(sql, microUsd, now, paidIds = () => null) {
   const fresh = sql.exec("SELECT 1 AS hit FROM ws_bots_total LIMIT 1").toArray().length === 0;
   // full-scan-ok: one row, today's; the day before goes as the next one starts
   sql.exec("DELETE FROM ws_bots_total WHERE day <> ?", day);
-  const seed = fresh ? seedFrom(sql, day, paidIds()) : 0;
+  const seed = fresh ? seedFrom(sql, day, paidIds(), everyPaid()) : 0;
   sql.exec("INSERT INTO ws_bots_total (day, micro_usd) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd", day, seed + Math.ceil(microUsd));
 }
 
@@ -72,7 +87,7 @@ export function spendingToday(store, now) {
   const day = spendDay(now);
   // Only a brand-new table (first deploy mid-day) seeds today's already-counted paid spend; a later day starts at zero.
   if (store.sql.exec("SELECT 1 AS hit FROM ws_bots_total LIMIT 1").toArray().length === 0) {
-    store.sql.exec("INSERT INTO ws_bots_total (day, micro_usd) VALUES (?, ?)", day, seedFrom(store.sql, day, paidBotIds(store)));
+    store.sql.exec("INSERT INTO ws_bots_total (day, micro_usd) VALUES (?, ?)", day, seedFrom(store.sql, day, paidBotIds(store), allBotsPaid(store)));
   }
   const [row] = store.sql.exec("SELECT micro_usd FROM ws_bots_total WHERE day = ?", day).toArray();
   const paidUsd = (row?.micro_usd ?? 0) / 1e6;

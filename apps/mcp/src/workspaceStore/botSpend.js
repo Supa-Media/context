@@ -20,7 +20,7 @@ import { cardOnOurModels } from "../botRunner/onTex.js";
 import { HOMES } from "./api.js";
 import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
-import { addToTotal, paidBotIds, totalToday } from "./botsTotal.js";
+import { addToTotal, allBotsPaid, paidBotIds, totalToday } from "./botsTotal.js";
 import { botDayLimit } from "./texLimits.js";
 
 const { paidByKey, spendDay } = botRunner;
@@ -111,9 +111,22 @@ function paidMicroUsd({ own, use, microUsd }, props) {
 }
 
 /** One of the two ops, only for a member's call and only where the notes live in this object. */
+/** The raw stored home (`bucket`, `dual`, `object`), or null when unreadable/missing: never silently treated as a bucket. */
+function storedHome(store) {
+  try {
+    const row = store.sql?.exec("SELECT value FROM ws_meta WHERE name = 'home'")?.toArray?.()[0];
+    return typeof row?.value === "string" ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
 export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
-  // A workspace whose notes live elsewhere (a bucket) has no daily total, which is not the same as unreadable.
-  if (store.rows.home() !== HOMES.OBJECT) return { served: false, reason: "no_object" };
+  // Only an explicit bucket workspace (notes not in its object) has no total. Dual, object, missing or unreadable home
+  // must not silently read as "no cap": they fail closed.
+  if (store.rows.home() !== HOMES.OBJECT) {
+    return storedHome(store) === HOMES.BUCKET ? { served: false, reason: "no_object" } : { served: false };
+  }
   if (fields.audience !== "member" || judge.clearance === null) return { served: false };
   if (op === BOT_SPEND_OPS.ADD && !isMicroUsd(fields.microUsd)) return { served: false };
   if (fields.key !== undefined && !(typeof fields.key === "string" && KEY.test(fields.key))) return { served: false };
@@ -124,7 +137,7 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
       if (fields.key !== undefined && !firstTime(store.sql, held.bot, fields.key, now)) return;
       // Before addSpend so a brand-new table's seed does not count this answer's own row twice.
       // Before the projects' count, which may drop a report: money paid is counted whatever it was for.
-      addToTotal(store.sql, paidMicroUsd(fields, held.props), now, () => paidBotIds(store));
+      addToTotal(store.sql, paidMicroUsd(fields, held.props), now, () => paidBotIds(store), () => allBotsPaid(store));
       addSpend(store.sql, held.bot, fields.microUsd, now);
       if (fields.own === true && fields.use !== undefined) countUse(store, held.bot, fields, now);
     });
