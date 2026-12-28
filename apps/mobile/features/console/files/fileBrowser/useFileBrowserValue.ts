@@ -27,6 +27,7 @@ import type { LinkedTitleValues } from "./useLinkedTitle";
 import type { ListingsValues } from "./useListings";
 import type { NoteReadsValues } from "./useNoteReads";
 import type { OfflineQueueValues } from "./useOfflineQueue";
+import type { OlderEditsValues } from "./useOlderEdits";
 import type { OpenNoteValues } from "./useOpenNote";
 import type { BesideNoteValues } from "./useBesideNote";
 import type { PendingOpsValues } from "./usePendingOps";
@@ -137,6 +138,7 @@ type FileBrowserValueDeps =
   >
   & Pick<ShareScopeValues, "setScope" | "setSharePreviewTitle" | "shareWithGroup">
   & Pick<PendingOpsValues, "answerOp" | "pending">
+  & Pick<OlderEditsValues, "olderEdits">
   & Pick<FolderIconsValues, "iconOf" | "setIcon" | "suggestIcon">
   & Pick<FolderJobsValues, "moveFolder" | "placeFolder" | "setFolderSort">
   & Pick<BuiltInFoldersValues, "addBuiltInFolder" | "folderJobs" | "setFolderJob">
@@ -153,7 +155,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
     linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
-    opening, paste, pending, probeNotePath, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
+    opening, paste, pending, probeNotePath, olderEdits, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
@@ -230,7 +232,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       discard,
       sync: {
         reachability: offline.reachability,
-        counts: offline.counts,
+        counts: olderEdits === undefined ? offline.counts : (offline.ownCounts ?? offline.counts),
+        ...(olderEdits === undefined ? {} : { older: olderEdits.rows.length, olderUnchecked: olderEdits.unchecked }),
         ownCounts: offline.ownCounts,
         ready: offline.ready,
         durable: offline.durable,
@@ -247,6 +250,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       },
       pending,
       answerOp,
+      olderEdits,
       notice,
       unreadable,
       didntOpen,
@@ -378,6 +382,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       notFound,
       mirrorStatus,
       offline.counts,
+      offline.ownCounts,
+      olderEdits,
       offline.durable,
       offline.outbox,
       offline.reachability,
