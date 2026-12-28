@@ -73,6 +73,7 @@ type FileBrowserValueDeps =
   & Pick<
     NoteReadsValues,
     | "conflict"
+    | "probeNotePath"
     | "readFormResponses"
     | "readRaw"
     | "retractFormResponse"
@@ -152,7 +153,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
     linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
-    opening, paste, pending, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
+    opening, paste, pending, probeNotePath, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
@@ -312,6 +313,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setShareCollecting,
       setSharePreviewTitle,
       ensureListing,
+      probeNotePath,
       readRaw,
       titleEdit,
       setTitleCaret,
@@ -432,6 +434,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       collapseAll,
       useTheirs,
       ensureListing,
+      probeNotePath,
       readRaw,
       iconOf,
       setIcon,

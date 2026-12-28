@@ -427,7 +427,13 @@ export function resolveLink(link, fromPath, byName, options = {}) {
   const target = linkTargetOf(link, fromPath);
   if (target === null) return null;
   if (target.kind === "path") return target.path;
-  const candidates = byName?.get(target.name) ?? looselyNamed(byName, target.name);
+  let candidates = byName?.get(target.name) ?? looselyNamed(byName, target.name);
+  // An old page name (`lunch.page`, `lunch.page.md`) whose page became a note: when the archived copy is hidden
+  // from this reader, no candidate answers the page name; look for the note the page became instead.
+  if ((candidates === undefined || candidates === null || candidates.length === 0) && /\.page$/i.test(target.name)) {
+    const plain = target.name.replace(/\.page$/i, "");
+    candidates = byName?.get(plain) ?? looselyNamed(byName, plain);
+  }
   if (candidates === undefined || candidates === null || candidates.length === 0) return null;
   if (candidates.length === 1) return candidates[0];
   return options.strict === true ? null : nearestNamed(candidates, fromPath);
@@ -680,19 +686,47 @@ function topLevelPath(link, bare, fromPath, path, names) {
 }
 
 /**
+ * The page path an archived conversion copy at `path` stands for, or `null`.
+ *
+ * `convert_pages` keeps each page's original at `<archive>/pages/<same path>` (`tools/convertPages.js`, `COPIES`). A
+ * copy is a backup, not the note an old link meant: a bare `[[lunch.page]]` must find the page, or the note it
+ * became, and never its copy under the archive. So `indexByName` keys a copy by the original page's path: a bare
+ * link resolves to that old path, which the forwarding ledger sends on to the note, and a move's link repair
+ * resolves a moved page to itself instead of finding two notes with its name.
+ *
+ * `archives` are the workspace's archive folder paths when the caller knows them; otherwise a top-level `archive` or
+ * `<n>-archive` folder is recognized.
+ */
+export function pageCopyOriginal(path, archives = []) {
+  for (const root of archives) {
+    const prefix = `${root.replace(/\/+$/, "")}/pages/`;
+    if (!path.startsWith(prefix)) continue;
+    const original = path.slice(prefix.length);
+    return /\.page\.md$/i.test(original) ? original : null;
+  }
+  const parts = path.split("/");
+  if (parts.length < 3 || parts[1] !== "pages" || !/^(?:\d+-)?archive$/i.test(parts[0])) return null;
+  const original = parts.slice(2).join("/");
+  return /\.page\.md$/i.test(original) ? original : null;
+}
+
+/**
  * Basename → every path carrying it, for resolving bare links.
  *
  * Built once per operation over the note keys the caller can see, and handed to
  * every `rewriteLinks` call: a name that is ambiguous is ambiguous for the whole
- * bucket, not per note.
+ * bucket, not per note. An archived conversion copy is indexed under the page
+ * path it keeps (`pageCopyOriginal`), never under the copy's own path.
  */
-export function indexByName(paths) {
+export function indexByName(paths, archives = []) {
   const byName = new Map();
   for (const path of paths) {
-    const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+    const live = pageCopyOriginal(path, archives) ?? path;
+    const name = live.slice(live.lastIndexOf("/") + 1).replace(/\.md$/, "");
     const existing = byName.get(name);
-    if (existing) existing.push(path);
-    else byName.set(name, [path]);
+    if (existing) {
+      if (!existing.includes(live)) existing.push(live);
+    } else byName.set(name, [live]);
   }
   return byName;
 }
