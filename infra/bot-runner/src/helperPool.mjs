@@ -450,7 +450,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               : "") + worktreeRule(space);
             const go = (words, extra, before) => {
               // Claude Code looks for --resume sessions under the current cwd's project directory.
-              if (!placeClaudeSession(record.session, space.cwd ?? process.cwd(), process.env)) {
+              if (!placeClaudeSession(record.sessionId, space.cwd ?? process.cwd(), process.env)) {
                 console.log(JSON.stringify({ event: "claude_session_move_failed" }));
               }
               return execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd);

@@ -55,7 +55,7 @@ function copyPool(work) {
   return lib;
 }
 
-const ENV_KEYS = ["HELPER_WORKTREE_BASE", "HELPER_WORKTREES", "HELPER_WORKTREE_MAX_MIB", "AGENTS", "POOL_DEADLINE_MS", "HELPER_IDLE_TIMEOUT_SECONDS", "REPOS", "COORDINATOR", "COORDINATOR_HOME", "HELPER_HARNESS", "THREAD_RESUME", "THREAD_MORE"];
+const ENV_KEYS = ["HOME", "HELPER_WORKTREE_BASE", "HELPER_WORKTREES", "HELPER_WORKTREE_MAX_MIB", "AGENTS", "POOL_DEADLINE_MS", "HELPER_IDLE_TIMEOUT_SECONDS", "REPOS", "COORDINATOR", "COORDINATOR_HOME", "HELPER_HARNESS", "THREAD_RESUME", "THREAD_MORE"];
 
 test("worktrees are opt-in by a base directory, and the rollback switch turns them off", () => {
   assert.equal(worktreesEnabled({}), false);
@@ -359,6 +359,55 @@ test("the helper pool waits for repos-ready, sweeps stale roots at start, starts
   assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
 });
 
+test("a resumed Claude helper moves its session file into the new worktree cwd before spawning", async (t) => {
+  const { base, work } = sandbox(t);
+  const realWork = realpathSync(work);
+  repoAt(realWork, "context");
+  const runDir = join(base, "run");
+  const home = join(base, "home");
+  const uuid = "11111111-2222-4333-8444-555555555555";
+  const oldFile = join(home, ".claude/projects/-old-cwd", uuid + ".jsonl");
+  const recordsDir = join(home, ".coordinator");
+  mkdirSync(runDir, { recursive: true });
+  mkdirSync(join(home, ".claude/projects/-old-cwd"), { recursive: true });
+  mkdirSync(recordsDir, { recursive: true });
+  writeFileSync(oldFile, '{"type":"user"}\n');
+  writeFileSync(join(recordsDir, "thread-records.json"), JSON.stringify({ last: 1, threads: [{
+    id: "t-1", name: "Old code", description: "", brief: "", size: "medium", harness: "claude-code", model: "claude",
+    session: uuid, rows: [], startedAt: Date.now() - 2000, endedAt: Date.now() - 1000, state: "done",
+  }] }));
+  writeFileSync(join(runDir, "repos-ready"), "");
+  const report = join(runDir, "session.json");
+  const script = join(runDir, "resumed.cjs");
+  writeFileSync(script, `const fs = require("node:fs");
+    fs.readFileSync(0, "utf8");
+    const encoded = process.cwd().replace(/[^A-Za-z0-9]/g, "-");
+    const file = process.env.HOME + "/.claude/projects/" + encoded + "/${uuid}.jsonl";
+    fs.writeFileSync(${JSON.stringify(report)}, JSON.stringify({ cwd: process.cwd(), session: process.env.HELPER_SESSION, found: fs.existsSync(file) }));
+    console.log(JSON.stringify({ type: "result", result: "done" }));`);
+  const kept = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  t.after(() => { for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+  Object.assign(process.env, {
+    HOME: home, COORDINATOR: "1", COORDINATOR_HOME: recordsDir, HELPER_HARNESS: "claude-code", THREAD_RESUME: "1",
+    HELPER_WORKTREE_BASE: realWork, HELPER_WORKTREES: "1", AGENTS: JSON.stringify({ helper: { prompt: "fixture" } }),
+  });
+  delete process.env.POOL_DEADLINE_MS;
+  delete process.env.HELPER_IDLE_TIMEOUT_SECONDS;
+  delete process.env.REPOS;
+  const lib = copyPool(realWork);
+  const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
+  const snapshot = () => {
+    if (existsSync(join(runDir, "helper-1.json"))) writeFileSync(join(runDir, "model-exit"), "0");
+    return new Map([[1, [{ claim: "a:v", kind: "task", note: "projects/p/about.md", resume: "t-1" }]]]);
+  };
+  await supervise(runDir, snapshot, `${JSON.stringify(process.execPath)} ${JSON.stringify(script)}`, 1, null);
+  const seen = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(seen.session, "--resume " + uuid, "the reopened thread resumes its UUID");
+  assert.equal(seen.cwd, join(realWork, WORKTREE_DIR, "wt-1", "context"));
+  assert.equal(seen.found, true, "the session file was moved into the worktree cwd's project dir before the helper spawned");
+  assert.equal(existsSync(oldFile), false, "the stale copy under the old cwd is gone");
+});
+
 test("a code helper stopped by the idle timeout has its worktree swept", async (t) => {
   const { work } = sandbox(t);
   const repo = repoAt(work, "context");
@@ -426,7 +475,7 @@ test("the prompt wording follows the worktree rollback switch, and the runner fo
   const read = (file) => readFileSync(new URL("../" + file, import.meta.url), "utf8");
   assert.match(read("src/runner.js"), /helperWorktreesOn\(this\.env\.HELPER_WORKTREES\)/);
   assert.match(read("src/texHelpers.js"), /helperWorktreesOn\(worker\.HELPER_WORKTREES\)/);
-  assert.match(read("src/helperPool.mjs"), /placeClaudeSession\(record\.session, space\.cwd \?\? process\.cwd\(\), process\.env\)/);
+  assert.match(read("src/helperPool.mjs"), /placeClaudeSession\(record\.sessionId, space\.cwd \?\? process\.cwd\(\), process\.env\)/);
   assert.equal(outcomeOf({ status: "failed", reason: "worktree" }).retry, true);
 });
 

@@ -65,7 +65,7 @@ const usage = { input_tokens: 10, output_tokens: 1 };
 (async () => {
   if (!args.includes("--tools")) {
     const [resumed, session] = [args.includes("--resume"), args[args.indexOf(args.includes("--resume") ? "--resume" : "--session-id") + 1]];
-    const file = process.env.HOME + "/.claude/projects/-home-bot-work/" + session + ".jsonl";
+    const file = process.env.HOME + "/.claude/projects/" + process.cwd().replace(/[^A-Za-z0-9]/g, "-") + "/" + session + ".jsonl";
     if (resumed && !fs.existsSync(file)) throw Error("No conversation found with session ID " + session);
     fs.mkdirSync(require("node:path").dirname(file), { recursive: true });
     fs.appendFileSync(file, JSON.stringify({ type: "user", message: { role: "user", content: input } }) + "\\n");

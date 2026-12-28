@@ -211,8 +211,12 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     // The helper's own admin dir and git's object/ref/log dirs must be group-writable for Antigravity commits.
     // Hooks and config stay bot-only, so an agy helper cannot plant a hook the runner later runs.
     const admin = await run(["rev-parse", "--absolute-git-dir"], { cwd: target, env });
-    const adminDir = admin.ok && admin.stdout.trim() ? admin.stdout.trim() : join(repoPath, ".git", "worktrees", repo);
-    if (!(await makeWritable(adminDir))) {
+    // Never guess `<repo>1`/`<repo>2`: parallel groups share a repo basename, so a guessed path could make another helper's admin dir writable.
+    if (!admin.ok || !admin.stdout.trim()) {
+      await cleanup();
+      return failed("worktree-setup");
+    }
+    if (!(await makeWritable(admin.stdout.trim()))) {
       await cleanup();
       return failed("worktree-setup");
     }

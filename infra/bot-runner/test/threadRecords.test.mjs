@@ -47,6 +47,15 @@ test("a new thread names its session, and a reopened one resumes it under a new 
   assert.notEqual(third.sessionId, first.sessionId);
 });
 
+test("the record wrapper exposes the session UUID, not just the Codex setter method", (t) => {
+  const env = home(t);
+  const record = threadRecords(env, () => NOW).open({ group: 1, model: "m", tasks: [{ name: "Code" }] });
+  const { session } = readRecords(env.COORDINATOR_HOME).threads.at(-1);
+  assert.equal(typeof record.session, "function", "session(id) remains the Codex setter");
+  assert.equal(record.sessionId, session, "the Claude resume path uses the UUID");
+  assert.match(record.sessionId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+});
+
 test("a resumed Claude session follows its helper into the new worktree cwd", (t) => {
   const env = home(t);
   const first = run(env, [{ name: "Code" }]);
