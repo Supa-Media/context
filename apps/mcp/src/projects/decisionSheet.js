@@ -30,7 +30,9 @@ export const readRun = (cell) => Object.fromEntries(Object.entries(FIELDS).map((
 export const writeRun = ({ ticket, to, asked }) =>
   [["ticket", ticket], ["for", to], ["asked", asked]].flatMap(([name, value]) => (value ? [`${name} ${value}`] : [])).join(" · ");
 
-const isDecisions = (path) => path === DECISIONS || /(?:^|\/)(?:1-)?projects\/.+\/decisions\.csv$/.test(path);
+// Any folder's decisions.csv (a custom job folder such as Work/Projects, or any case) is guarded once it holds our
+// columns (isOurs): an ordinary sheet that happens to share the name has none of them.
+const isDecisions = (path) => typeof path === "string" && (path === DECISIONS || /^(?:[^/]+\/){2,}decisions\.csv$/i.test(path));
 /** A sheet of somebody's own that is only called decisions.csv has none of these. */
 const isOurs = (sheet) => ["id", "decided_by", "overturned", "run"].every((name) => sheet.columns.some((column) => column.name === name));
 

@@ -78,6 +78,21 @@ async function placeOf(access, project) {
   return tier.error ? tier : { folder, path, sheet, shared, tier };
 }
 
+/** The place and its loaded sheet holding what `find` finds, checking the other possible sheet too so a question stays
+ *  reachable when its project's visibility flips between shared and private (no duplicate, no stranded ticket). */
+async function placeHolding(access, place, find) {
+  const held = await load(access, place.sheet);
+  if (held.error) return { error: held.error };
+  if (find(held.rows)) return { place, held };
+  const other = place.shared ? `${place.folder}/decisions.csv` : DECISIONS;
+  if (other === place.sheet) return { place, held };
+  const alt = await load(access, other);
+  if (alt.error) return { place, held };
+  const rows = place.shared ? alt.rows : alt.rows.filter((row) => cellOf(row, "project") === place.folder);
+  if (!find(rows)) return { place, held };
+  return { place: { ...place, sheet: other }, held: { ...alt, rows } };
+}
+
 /** A sheet's rows and the version read, `{rows: []}` where there is none yet, or `{error}`: one that can't be read is never "no answer". */
 async function load(access, path) {
   const current = await readSheet(...access, path);
@@ -156,10 +171,12 @@ function rowOf(rows, { question }, folder) {
 
 async function ask(access, fields, options, now) {
   const [store] = access;
-  const place = await placeOf(access, fields.project);
-  if (place.error) return toolError(place.error);
-  const held = await load(access, place.sheet);
-  if (held.error) return toolError(held.error);
+  const initial = await placeOf(access, fields.project);
+  if (initial.error) return toolError(initial.error);
+  const found = await placeHolding(access, initial, (rows) => rowOf(rows, fields, initial.folder));
+  if (found.error) return toolError(found.error);
+  const place = found.place;
+  const held = found.held;
   const row = rowOf(held.rows, fields, place.folder);
   if (row && cellOf(row, "state") === STATES.ANSWERED) return toolText(standing(row, place));
   if (!row && !place.shared) {
@@ -264,10 +281,12 @@ async function askStandIn(access, asking, options, now) {
 
 /** The open question a ticket is for: `{place, row, seat, hash}`, with `error` when the ticket is over. */
 async function openQuestion(access, fields) {
-  const place = await placeOf(access, fields.project);
-  if (place.error) return place;
-  const held = await load(access, place.sheet);
-  if (held.error) return held;
+  const initial = await placeOf(access, fields.project);
+  if (initial.error) return initial;
+  const found = await placeHolding(access, initial, (rows) => rows.find((each) => cellOf(each, "id") === fields.id && cellOf(each, "project") === initial.folder));
+  if (found.error) return found;
+  const place = found.place;
+  const held = found.held;
   const row = held.rows.find((each) => cellOf(each, "id") === fields.id && cellOf(each, "project") === place.folder);
   if (!row) return { error: `${place.sheet} has no question ${fields.id} for ${place.folder}.` };
   const seat = await titled(access, place, cellOf(row, "seat"));
