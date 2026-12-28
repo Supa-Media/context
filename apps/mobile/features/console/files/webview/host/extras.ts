@@ -18,7 +18,7 @@ export interface ExtrasSink {
   /** The notes under `folder` (and its subfolders), as the web editor's lists read them. */
   onLoadList?: (folder: string, subfolders: boolean) => Promise<WireListSource | null>;
   /** Change one property of one listed note: `null` once written, or why not. */
-  onSetListProperty?: (path: string, key: string, value: string | null, seen?: string | null, projectId?: string) => Promise<string | null>;
+  onSetListProperty?: (path: string, key: string, value: string | null, seen?: string | null, projectId?: string, displayedEtag?: string) => Promise<string | null>;
   /** One embedded CSV's text, as a folder page reads a note's body; `null` when this viewer has no such file. */
   onReadSheet?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
   /** A thread asked for with `setThread` is open, its line `top` pixels below the editor's top edge. */
@@ -55,6 +55,7 @@ export interface HostExtras {
 export function wireListSource(source: {
   readonly notes: ReadonlyArray<{
     readonly path: string;
+    readonly rawEtag?: string;
     readonly updatedAt?: number;
     readonly properties: Readonly<Record<string, string | readonly string[]>>;
     readonly heading?: string | null;
@@ -66,6 +67,7 @@ export function wireListSource(source: {
     complete: source.complete,
     notes: source.notes.map((note) => ({
       path: note.path,
+      ...(note.rawEtag && { rawEtag: note.rawEtag }),
       properties: Object.fromEntries(
         Object.entries(note.properties).map(([key, value]) => [key, typeof value === "string" ? value : [...value]]),
       ),
@@ -197,6 +199,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
             typeof message.path === "string" &&
             listed.has(message.path) &&
             typeof message.key === "string" &&
+            (message.displayedEtag === undefined || typeof message.displayedEtag === "string") &&
             (message.projectId === undefined || typeof message.projectId === "string") &&
             (message.seen === undefined || message.seen === null || typeof message.seen === "string") &&
             (message.value === null || typeof message.value === "string");
@@ -205,7 +208,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
             return true;
           }
           const { path, key, value, seen } = message;
-          const result = seen === undefined ? set(path, key, value) : set(path, key, value, seen, message.projectId);
+          const result = seen === undefined ? set(path, key, value) : set(path, key, value, seen, message.projectId, message.displayedEtag);
           result.then(answer, (error: unknown) =>
             answer(errorWords(error, "That change wasn’t saved.")),
           );

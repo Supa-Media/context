@@ -356,7 +356,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     },
     ...(canEdit
       ? {
-          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean }, seen?: ListNote["properties"]) =>
+          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string }, seen?: ListNote["properties"]) =>
             write(path, [[key, value]], options, seen),
           setProperties: (
             path: string,
@@ -390,7 +390,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   async function write(
     path: string,
     changes: readonly (readonly [string, string | readonly string[] | null])[],
-    options?: { create?: boolean },
+    options?: { create?: boolean; displayedEtag?: string },
     seen?: ListNote["properties"],
   ): Promise<string | null> {
     return remembering(path, (noteIO) => writeNoteProperties(noteIO, path, changes, options, seen));

@@ -28,7 +28,7 @@ import { toFileError } from "../browser/errors";
 import { isWritableProperty, whyNotWritable } from "./writable";
 
 export interface NoteReadWrite {
-  read(path: string): Promise<{ text: string; etag: string; encrypted?: boolean; readOnly?: boolean }>;
+  read(path: string): Promise<{ text: string; etag: string; rawEtag?: string; encrypted?: boolean; readOnly?: boolean }>;
   /** `expectedEtag` undefined is a create, refused if the note exists. */
   write(path: string, text: string, expectedEtag: string | undefined, onlyCurrent?: true): Promise<unknown>;
 }
@@ -43,7 +43,7 @@ export async function writeNoteProperty(
   path: string,
   key: string,
   value: PropertyWriteValue,
-  options: { create?: boolean } = {},
+  options: { create?: boolean; displayedEtag?: string } = {},
   seen?: ListNote["properties"],
 ): Promise<string | null> {
   return writeNoteProperties(io, path, [[key, value]], options, seen);
@@ -59,7 +59,7 @@ export async function writeNoteProperties(
   io: NoteReadWrite,
   path: string,
   changes: readonly (readonly [string, PropertyWriteValue])[],
-  options: { create?: boolean } = {},
+  options: { create?: boolean; displayedEtag?: string } = {},
   seen?: ListNote["properties"],
 ): Promise<string | null> {
   const refused = changes.find(([key]) => !isWritableProperty(key));
@@ -91,8 +91,11 @@ export async function writeNoteProperties(
     if (now !== (seen[key] ?? null) && now !== desired) {
       return { error: "the property changed while you were editing. Check its value and try again" };
     }
+    if (!options.displayedEtag && !(typeof seen.id === "string" && seen.id.trim())) {
+      return { error: "refresh the list to verify this note before editing" };
+    }
     return propertyEdit.apply(text, changes);
-  }, { onlyCurrent: true });
+  }, { onlyCurrent: true, displayedEtag: options.displayedEtag });
 }
 
 /**
@@ -105,11 +108,11 @@ export async function rewriteNote(
   io: NoteReadWrite,
   path: string,
   change: (text: string) => { text: string } | { error: string },
-  options: { create?: boolean; onlyCurrent?: true } = {},
+  options: { create?: boolean; onlyCurrent?: true; displayedEtag?: string } = {},
 ): Promise<string | null> {
   let previousVersion: string | undefined;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    let note: { text: string; etag: string | undefined; encrypted?: boolean; readOnly?: boolean };
+    let note: { text: string; etag: string | undefined; rawEtag?: string; encrypted?: boolean; readOnly?: boolean };
     try {
       note = await io.read(path);
     } catch (error) {
@@ -118,6 +121,11 @@ export async function rewriteNote(
     }
     if (note.encrypted === true) return "That note is encrypted, so it can only be changed from inside it.";
     if (note.readOnly === true) return "You can read that note but not change it.";
+    // The listing carries the stored object's version. A collaborative
+    // save instead takes the document version from this read.
+    if (attempt === 1 && options.displayedEtag && options.displayedEtag !== (note.rawEtag ?? note.etag)) {
+      return "The note changed. Refresh the list and try again.";
+    }
     // A new note can occupy this path after a move. Retry only with the
     // same collaboration document, or an identical opaque version.
     if (options.onlyCurrent && previousVersion && previousVersion !== note.etag) {

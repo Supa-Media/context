@@ -157,3 +157,10 @@ test("a scalar edit or clear cannot replace a list, including an owner group on 
     }
   }
 });
+
+test("a YAML end marker never lets a property patch reach body text", () => {
+  for (const ending of ["...", "...  ", "... # end"]) {
+    const text = "---\ntitle: Project\n" + ending + "\n\nstatus: Keep this sentence\n\n---\n# Next";
+    for (const value of ["done", null]) assert.ok(propertyEdit.apply(text, [["status", value]]).error);
+  }
+});

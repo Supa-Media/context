@@ -33,7 +33,7 @@ export interface FolderNotesResult {
   /** False: the facts cannot answer yet; the List is drawn incomplete, never read from the bucket. */
   available: boolean;
   /** Each visible note: `props` is `{ properties, heading, lede }` as JSON; `size` its bytes, when the tree knows it. */
-  notes: { path: string; updatedAt?: number; size?: number; props: string }[];
+  notes: { path: string; updatedAt?: number; size?: number; rawEtag?: string; props: string }[];
   /** Ask again after this path; null when this was the last page. */
   cursor: string | null;
   /** Visible notes that could not be read this time: a gap, not an absence. */
@@ -131,6 +131,7 @@ export async function folderNotesFromNodes(
       stale: row === undefined || (etag !== null && etag !== row.version),
       encrypted: row?.encrypted === true,
       props: row?.props ?? null,
+      factsVersion: row?.version ?? null,
     };
   });
   return answerFromFacts(visible, cursor);
@@ -163,6 +164,8 @@ export function answerFromFacts(visible: readonly PropRow[], cursor: string | nu
       ...(row.uploaded === null ? {} : { updatedAt: row.uploaded }),
       ...(row.size === null || row.size === undefined ? {} : { size: row.size }),
       props: row.props,
+      // A stale row still describes the old object, even when the tree knows a newer one.
+      ...(row.factsVersion ? { rawEtag: row.factsVersion } : {}),
     });
   }
   return { kind: "folderNotes", available: true, notes, cursor, missing, fill };
@@ -173,6 +176,7 @@ interface PropRow {
   path: string;
   etag: string | null;
   uploaded: number | null;
+  factsVersion?: string | null;
   /** The note's bytes, as the tree lists them; the AI tab draws a prompt's size from it. */
   size?: number | null;
   stale: boolean;

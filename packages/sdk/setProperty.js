@@ -63,6 +63,9 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
   // another line separator must never be mistaken for part of a scalar.
   if (simple && /^---(?:\s|$)/.test(source)) {
     const header = source.match(/^---[\s\S]*?\n---[ \t]*\r?(?:\n|$)/)?.[0] ?? source;
+    if (/^\.\.\.(?:\s|$)/m.test(header)) {
+      return { error: "edit this note directly. Its frontmatter ends with three dots" };
+    }
     if (/\r(?!\n)|[\u0085\u2028\u2029]/.test(header)) {
       return { error: "this note has ambiguous frontmatter line breaks. Edit it in the note" };
     }

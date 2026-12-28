@@ -13,6 +13,8 @@
 import { afterEach, beforeAll, describe, expect, jest, test } from "@jest/globals";
 import { parseComments } from "@context/shared/src/comments.cjs";
 import { setActiveThread } from "../../features/console/files/comments/extension";
+import { writeNoteProperty } from "../../features/console/files/listBlock/writeProperty";
+import { listSink } from "../../features/console/files/webview/host/useExtras";
 import { listSource } from "../../features/console/files/webview/guestExtras";
 import { hostExtras, wireListSource } from "../../features/console/files/webview/host/extras";
 import { PROTOCOL_VERSION, type ToGuest, type WireListSource } from "../../features/console/files/webview/protocol";
@@ -126,6 +128,33 @@ describe("folder lists in the iOS editor", () => {
       ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
   });
 
+  test.each(["raw1", "replacement"])("a native menu binds an ordinary note to its displayed version %s", async rawEtag => {
+    let text = "---\nstatus: active\n---\n# Project";
+    const io = {
+      read: async () => ({ text, etag: "c2.sample.1", rawEtag }),
+      write: async (_path: string, next: string, expected?: string, onlyCurrent?: true) => {
+        expect(expected).toBe("c2.sample.1");
+        expect(onlyCurrent).toBe(true);
+        text = next;
+      },
+    };
+    const sink = listSink(() => ({
+      load: async () => ({ complete: true, notes: [
+        { path: "1-projects/a.md", properties: { status: "active" }, rawEtag: "raw1", updatedAt: 5 },
+        { path: "1-projects/b.md", properties: { status: "done" }, rawEtag: "raw3", updatedAt: 3 },
+      ] }),
+      setProperty: (...args) => writeNoteProperty(io, ...args),
+    }));
+    wired = connect({ doc: LISTED.replace("show: owner", "show: status"), editable: true }, sink);
+    wired.host.setLists(true, true);
+    await settle();
+    const dom = wired.view.contentDOM;
+    dom.querySelector<HTMLElement>('[title="Change status"]')!.click();
+    [...dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][1].click();
+    await settle();
+    expect(text).toContain(rawEtag === "raw1" ? "status: done" : "status: active");
+  });
+
   test("without a source the block stays as its source, as before", () => {
     wired = connect({ doc: LISTED, editable: false });
     expect(wired.view.contentDOM.querySelector(".cm-lp-list")).toBeNull();
@@ -185,7 +214,7 @@ describe("the host's half", () => {
     extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w1", path: "1-projects/website.md", key: "owner", value: "Ada", seen: "Maya", projectId: "101" }, reply);
     extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w2", path: "privacy.md", key: "owner", value: "Ada" }, reply);
     await settle();
-    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Maya", "101"]]);
+    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Maya", "101", undefined]]);
     const results = replies.filter((message) => message.type === "list-set-result");
     // Refusals answer at once and a write answers when it lands, so by token.
     expect(results.map((message) => [message.token, message.error]).sort()).toEqual([

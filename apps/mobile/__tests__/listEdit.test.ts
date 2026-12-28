@@ -350,7 +350,7 @@ describe("the read, the change and the write", () => {
         if (first) { first = false; return { ...note, etag: "c2.doc.r1" }; }
         return { text: `---\nstatus: ${status}\n---\n# New body`, etag: "c2.doc.r2" };
       };
-      const error = await writeNoteProperty(store, "x.md", "status", "active", undefined, { status: "planned" });
+      const error = await writeNoteProperty(store, "x.md", "status", "active", { displayedEtag: "c2.doc.r1" }, { status: "planned" });
       if (status === "planned") {
         expect(error).toBeNull();
         expect(written).toEqual([["x.md", "---\nstatus: active\n---\n# New body", "c2.doc.r2"]]);
@@ -365,7 +365,7 @@ describe("the read, the change and the write", () => {
     const { store, written } = io({}, ["CONFLICT"]);
     const versions = ["c2.doc-1.r1", "c2.doc-2.r2"];
     store.read = async () => ({ ...note, etag: versions.shift()! });
-    expect(await writeNoteProperty(store, "x.md", "status", "active", undefined, { status: "planned" })).toMatch(/changed/);
+    expect(await writeNoteProperty(store, "x.md", "status", "active", { displayedEtag: "c2.doc-1.r1" }, { status: "planned" })).toMatch(/changed/);
     expect(written).toEqual([]);
   });
 
@@ -503,4 +503,27 @@ test("a board menu uses the original status, including its casing and the projec
     expect(text).toContain(id === "101" ? "status: done" : "status: Active");
     view.destroy();
   }
+});
+
+test.each(["raw1", "raw2", undefined])("an ordinary note under a menu requires its displayed version %s", async displayedEtag => {
+  let text = "---\nstatus: active\nowner: Nora\n---\n# Note";
+  const io = {
+    read: async () => ({ text, etag: "c2.document.revision", rawEtag: "raw1" }),
+    write: async (_path: string, value: string, expected?: string, onlyCurrent?: true) => {
+      expect(onlyCurrent).toBe(true);
+      expect(expected).toBe("c2.document.revision");
+      text = value;
+    },
+  };
+  const view = mount(doc("from: p", "show: status"), {
+    notes: NOTES.map(note => ({ ...note, rawEtag: displayedEtag })),
+    source: (...args) => writeNoteProperty(io, ...args),
+  });
+  try {
+    await flush();
+    edits(view)[0].click();
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][2].click();
+    await flush();
+    expect(text).toContain(displayedEtag === "raw1" ? "status: done" : "status: active");
+  } finally { view.destroy(); }
 });

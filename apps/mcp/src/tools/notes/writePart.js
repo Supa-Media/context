@@ -92,6 +92,7 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   const { section, insert, edits, properties, expected_etag: _read, expected_part_hash: _hash, ...rest } = args;
   const written = await toolWriteNote(store, scope, rules, overrides, { ...rest, content: built.text, expected_etag: current }, options);
   if (written.isError && /^conflict/.test(written.content?.[0]?.text ?? "")) {
+    if (properties !== undefined) return toolError("conflict: the save could not be confirmed. Read the note again before retrying.");
     // Somebody saved between the read above and this write. The conflict answer carries the whole note; this is a part.
     return toolError("conflict: the note changed while this was being saved. Nothing was written; call it again.");
   }

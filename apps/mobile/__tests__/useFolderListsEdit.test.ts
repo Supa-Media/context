@@ -84,7 +84,7 @@ describe("changing a note from a folder list", () => {
 
   test("a list cell requires the displayed status and current version", async () => {
     mockCalls.length = 0;
-    const problem = await sourceFor("editor")!.setProperty!("p/web.md", "status", "active", undefined, { status: "planned" });
+    const problem = await sourceFor("editor")!.setProperty!("p/web.md", "status", "active", { displayedEtag: "e1" }, { status: "planned" });
     expect(problem).toBeNull();
     expect(mockCalls).toEqual([
       ["readNote", { workspaceId: "ws_one", path: "p/web.md" }],
