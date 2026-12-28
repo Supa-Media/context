@@ -41,6 +41,21 @@ export function threadName(tasks) {
 
 const cleanNote = (note) => typeof note === "string" && NOTE.test(note) && !note.includes("..");
 
+const PROJECT = /(?:^|[\s(`"'[])(?:archive\/)?projects\/(?:backlog\/)?(?!backlog\/)([a-z0-9][a-z0-9-]{0,79})\//g;
+const projectsIn = (text) => [...String(text ?? "").matchAll(PROJECT)].map(([, folder]) => folder);
+
+/**
+ * The header a helper's requests to its model carry, so what it uses is counted on its projects (`answerCount.js`): the
+ * folders of the rows it was given, else those its name, description or brief says.
+ */
+export function workHeader(group, tasks) {
+  const rows = (Array.isArray(tasks) ? tasks : []).filter(Boolean);
+  const given = rows.flatMap((each) => projectsIn(each.note));
+  const [first] = rows;
+  const folders = given.length ? given : projectsIn([first?.name, first?.description, first?.brief].join("\n"));
+  return ["x-context-work: t-" + group, ...[...new Set(folders)].slice(0, 5)].join(" ");
+}
+
 /** The pull request a command opened, "owner/repo#12", from the command and what it printed; null for any other command. */
 export function openedPull(command, output) {
   if (typeof command !== "string" || !OPENS_PULL.test(command)) return null;

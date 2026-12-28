@@ -23,6 +23,8 @@ import { flagOn } from "../flags.js";
  *   no `grants`, all the bot's end.
  * - `POST /runner/spend` `{workspaceId, bot, owner, usd, key}` → `{ok}`: what a helper's box spent since its last report,
  *   counted with what the bot spends on Tex (`spend.js`). `ok: false` was not counted; the same `key` counts once.
+ * - `POST /runner/use` `{workspaceId, bot, owner, key, use}` → `{ok}`: what one model answer in a box used, counted on its
+ *   projects and never on the limit (`spend.js` `countBoxUse`).
  * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
  *   events}` → `{ok, path}` or `{skip}`: the run's visible transcript, scrubbed again here and saved as the bot at
  *   `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` beside its card (`botTranscript.cjs`). A grant is minted for the
@@ -68,7 +70,7 @@ import { gitIdentityOf, githubSecrets } from "./github.js";
 import { cardOnOurModels, heldForTex, helpersBoxOn } from "./onTex.js";
 import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
-import { botSpentHere, countBotSpend } from "./spend.js";
+import { botSpentHere, countBotSpend, countBoxUse } from "./spend.js";
 import { boxPropsOf } from "./texBotCard.js";
 
 const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
@@ -78,6 +80,7 @@ const { sessionPathOf, transcriptMarkdown } = botTranscript;
 export const RUNNER_START_PATH = "/runner/start";
 export const RUNNER_END_PATH = "/runner/end";
 export const RUNNER_SPEND_PATH = "/runner/spend";
+export const RUNNER_USE_PATH = "/runner/use";
 export const RUNNER_TRANSCRIPT_PATH = "/runner/transcript";
 export const RUNNER_ALERT_PATH = "/runner/alert";
 
@@ -183,7 +186,7 @@ async function mintRunGrant(once, wait) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep, callWorkspace, standIn = backupNow, openOffer = readOffer } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, countUse = countBoxUse, wait = sleep, callWorkspace, standIn = backupNow, openOffer = readOffer } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -196,6 +199,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     const counted = await countSpend(env, body.workspaceId, { owner: where.owner, bot: body.bot, usd: body.usd, key: body.key }).then(() => true, () => false);
     log({ event: "helper_spend", workspaceId: body.workspaceId, bot: body.bot, counted });
     return json({ ok: counted });
+  }
+  if (path === RUNNER_USE_PATH) {
+    return json({ ok: await countUse(env, body.workspaceId, { owner: where.owner, bot: body.bot, key: body.key, use: body.use }).then(() => true, () => false) });
   }
   if (path === RUNNER_END_PATH) {
     const grants = namedGrants(body);

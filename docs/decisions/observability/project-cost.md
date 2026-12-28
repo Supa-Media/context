@@ -24,7 +24,15 @@ afterwards from the helpers' own words left about a tenth of the spending matche
 - **Names stay out of the logs.** `login_out` says the part and how many projects, not which: a project's name is a
   folder's.
 
-Not counted here: the few bots whose helpers still run in the cloud box, and pull requests or people's own work.
+- **A run in the cloud box is counted as its answers pass** (2026-12-27). The runner's intercept that adds the model key also
+  reads each answer's tokens (`infra/bot-runner/src/answerCount.js`) and tells the gateway (`/runner/use`), so a run stopped
+  before it wrote its result still counts: one of 38 minutes had been recorded as nothing. Each helper's requests carry a
+  header with its number and the folders of the rows it was given; the intercept takes it off before anything is sent on.
+  This count is never charged to the daily limit, which the box's own ledger keeps. Dollars are what OpenRouter says it
+  charged, else the run's own price, else list price. `answer_use` logs the company that answered and the cached share.
+
+Not counted here: runs in the cloud box on Codex or Antigravity, and pull requests or people's own work.
 
 Simplifying it to one row a project would lose the overhead, which is what the owner needs to compare. The tests are
-`apps/mcp/test/projectUse.test.mjs` and the project tests in `botSpend.test.mjs`, `loginOut.test.mjs` and `serverWatch.test.mjs`.
+`apps/mcp/test/projectUse.test.mjs`, the project tests in `botSpend.test.mjs`, `loginOut.test.mjs` and `serverWatch.test.mjs`,
+and `infra/bot-runner/test/answerCount.test.mjs`.

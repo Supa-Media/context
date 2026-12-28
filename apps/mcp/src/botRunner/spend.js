@@ -75,3 +75,13 @@ export async function countBotSpend(env, workspaceId, { owner, bot, usd, key, us
   const counted = await askHere(env, workspaceId, "add", { owner, bot, microUsd: Math.ceil(usd * 1e6), key, ...(use === undefined ? {} : { use }) });
   return { usd: counted.usd };
 }
+
+/**
+ * Counts one answer of a run in the bot's box on its projects, and nothing on its daily limit, which the box keeps
+ * itself. `use` is `{part, run, named, fresh, cacheWrite, cacheRead, output, microUsd}`: `named` are projects' folders, and
+ * the first answer of a `run` counts it.
+ */
+export async function countBoxUse(env, workspaceId, { owner, bot, key, use }) {
+  if (typeof key !== "string" || key === "" || use === null || typeof use !== "object") throw new Error("not a use");
+  await askHere(env, workspaceId, "add", { owner, bot, microUsd: 0, key, use });
+}

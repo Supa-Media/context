@@ -67,12 +67,12 @@ export function refreshDue(run, now = Date.now()) {
  * every running run without fresh credentials until it ended (2026-12-25: nine bots moved from Opus to Sonnet at
  * 16:29Z, and every refresh after that swapped nothing).
  */
-export function refreshedInjects(run, answer) {
+export function refreshedInjects(run, answer, count = null) {
   const fresh = answer?.run;
   if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness) return [];
   const hosts = new Set(Array.isArray(run.injectHosts) ? run.injectHosts : []);
   if (hosts.size === 0) return [];
-  return egressPlan(fresh).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host) &&
+  return egressPlan(fresh, count).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host) &&
     // An OpenRouter key doesn't expire, and it names the model, companies and price this run started with.
     each.props?.openRouter === undefined);
 }

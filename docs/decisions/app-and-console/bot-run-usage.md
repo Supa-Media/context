@@ -53,7 +53,7 @@ read for the daily limit and thrown away. Seyi: "WHY ISNT IT LOGGED ON THE RENTE
 
 A model's answer that passes through `/machines/out` now logs a `login_out` line in `context-mcp` with `outcome:
 "counted"`: the bot, `kind` (a sign-in: `claude` is Claude Code, `codex` is Codex; an API key: `claude_key`, `openai_key`), the run, the model, and the same `fresh`,
-`cacheWrite`, `cacheRead` and `output` as `run_end` (`apps/mcp/src/http/planUsage.js` `tokenSplit`). One line an answer,
+`cacheWrite`, `cacheRead` and `output` as `run_end` (`packages/shared/src/answerUsage.cjs` `tokenSplit`). One line an answer,
 so any hour can be added up. The model's name is held to our list here too.
 
 - **OpenAI's input count includes what it read from cache.** The log takes it out. The daily limit's dollars still price
