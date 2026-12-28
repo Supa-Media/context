@@ -440,3 +440,39 @@ test("the run cell reads back as written, questions match by their words, and wr
   const said = await callTool("write_note", { path: DECISIONS, ask_lead: { op: "ask", project: "gate" } }, w.store, "team", {});
   assert.match(said.content[0].text, /ask_lead ask needs question/);
 });
+
+test("when a project turns private its open question moves out of the organization sheet, and back when shared", async () => {
+  const w = world();
+  const said = await w.ask();
+  const brief = briefOf(said);
+  assert.equal(w.rows().length, 1, "asked while shared: the row is in the organization sheet");
+  const OWN = "projects/gate/decisions.csv";
+  w.pin("projects/gate/about.md", "private");
+  w.access[1] = "private";
+  const again = await w.ask();
+  assert.equal(again.isError, false, again.text);
+  assert.equal(w.rows().length, 0, "nothing about the private project stays in the shared sheet");
+  assert.equal(w.rows(OWN).length, 1, "its row is now in the project's own sheet");
+  assert.equal(w.rows(OWN)[0].id, brief.id);
+  w.pin(OWN, "private"); // as the save of the new private sheet records it
+  w.pin(MAIL_PATH, "private"); // and the project's mail is private too
+  // The question still opens (with the ticket from the latest brief) and its answer is recorded in the private sheet.
+  const current = /Give this to a new subagent/.test(again.text) ? briefOf(again) : brief;
+  const answered = await w.call({ op: "answer", id: current.id, ticket: current.ticket, answer: "No, one at a time.", rule: "Fixes to saving notes ship one at a time.", reason: "Easier to undo." });
+  assert.match(answered.text, /^recorded:/, answered.text);
+  assert.equal(w.rows(OWN)[0].state, "answered");
+  // Becoming shared again brings the row into the organizations sheet.
+  w.access[3] = new PrivacyOverrides();
+  w.access[1] = "team";
+  const third = await w.ask();
+  assert.match(third.text, /^already answered/, third.text);
+  assert.equal(w.rows().length, 1, "the shared sheet has the answered row");
+  assert.equal(w.rows(OWN).length, 0, "the project sheet no longer duplicates it");
+});
+
+test("the decisions guard covers custom project roots and case variants", () => {
+  const row = `${HEADER}q-1,,,,,,,answered,Yes,,,,,\n`;
+  assert.match(decisionRowsProblem("Work/Projects/Gate/decisions.csv", null, row), /not an answer/);
+  assert.match(decisionRowsProblem("2 - Projects/Gate/Decisions.csv", null, row), /not an answer/);
+  assert.equal(decisionRowsProblem("data/decisions.csv", null, row), null, "an ordinary sheet of that name is left alone");
+});

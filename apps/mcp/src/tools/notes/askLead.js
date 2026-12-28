@@ -75,7 +75,104 @@ async function placeOf(access, project) {
   const shared = ![path, `${folder}/about.md`].some((each) => wider(access, DECISIONS, each));
   const sheet = shared ? DECISIONS : `${folder}/decisions.csv`;
   const tier = shared ? {} : tierUnder(access, sheet, { folder, path });
-  return tier.error ? tier : { folder, path, sheet, shared, tier };
+  if (tier.error) return tier;
+  const place = { folder, path, sheet, shared, tier };
+  // Rows follow the project's current visibility before anything reads or writes them: private rows leave the shared
+  // sheet, and a project that has become shared brings its private rows into the organization's sheet.
+  const moved = shared ? await migrateSharedRows(access, place) : await migratePrivateRows(access, place);
+  if (moved.error) return moved;
+  return place;
+}
+
+/** Brings a now-shared project's private rows into the organization's sheet, so every project sees the same answer. */
+async function migrateSharedRows(access, place) {
+  const ownPath = `${place.folder}/decisions.csv`;
+  for (let attempt = 0; attempt < TRIES; attempt += 1) {
+    const own = await load(access, ownPath);
+    if (own.error) return own;
+    const mine = own.rows.filter((row) => cellOf(row, "project") === place.folder);
+    if (!mine.length) return {};
+    const shared = await load(access, DECISIONS);
+    if (shared.error) return shared;
+    const have = new Set(shared.rows.map((row) => cellOf(row, "id")));
+    const add = mine.filter((row) => !have.has(cellOf(row, "id")));
+    if (add.length || shared.etag === null) {
+      const next = add.length ? changeRows(shared.sheet, { append: add }) : null;
+      if (next && !next.ok) return { error: `nothing was written: ${next.errors.slice(0, 3).join("; ")}` };
+      const content = serializeSheet(next ? next.sheet : shared.sheet);
+      const saved = await toolWriteNote(...access, {
+        path: DECISIONS,
+        content,
+        ...(shared.etag === null ? {} : { expected_etag: shared.etag }),
+        summary: "brought a now-shared project's decisions into the organization sheet",
+      }, { askLead: true });
+      if (saved?.isError) {
+        if (isConflict(saved)) continue;
+        return { error: textOf(saved) };
+      }
+    }
+    const ids = new Set(mine.map((row) => cellOf(row, "id")));
+    const after = { ...own.sheet, rows: own.rows.filter((row) => !ids.has(cellOf(row, "id"))) };
+    const removed = await toolWriteNote(...access, {
+      path: ownPath,
+      content: serializeSheet(after),
+      ...(own.etag === null ? {} : { expected_etag: own.etag }),
+      summary: "moved this project's decisions into the shared sheet",
+    }, { askLead: true });
+    if (!removed?.isError) return {};
+    if (isConflict(removed)) continue;
+    return { error: textOf(removed) };
+  }
+  return { error: `conflict: ${place.sheet} kept changing while this project's rows were moved out; try again.` };
+}
+
+/** Moves a now-private project's rows from the organization's sheet to its own, so they stay as private as the project.
+ *  Copies first, then removes (idempotent on retry); refuses while the project's own sheet is wider than the project. */
+async function migratePrivateRows(access, place) {
+  for (let attempt = 0; attempt < TRIES; attempt += 1) {
+    const shared = await load(access, DECISIONS);
+    if (shared.error) return shared;
+    const mine = shared.rows.filter((row) => cellOf(row, "project") === place.folder);
+    if (!mine.length) return {};
+    const own = await load(access, place.sheet);
+    if (own.error) return own;
+    if (own.etag !== null && place.tier.mustMake) return { error: `${place.sheet} is seen by more people than the project. Make it private, then try again.` };
+    const have = new Set(own.rows.map((row) => cellOf(row, "id")));
+    const add = mine.filter((row) => !have.has(cellOf(row, "id")));
+    if (add.length || own.etag === null) {
+      const next = add.length || own.etag === null ? changeRows(own.sheet, add.length ? { append: add } : {}) : null;
+      const content = own.etag === null && !add.length ? serializeSheet(own.sheet) : next?.ok ? serializeSheet(next.sheet) : null;
+      if (content === null) return { error: `nothing was written: ${next?.errors?.slice(0, 3).join("; ") || "could not move the decisions"}` };
+      const visibility = own.etag === null && place.tier.visibility ? { visibility: place.tier.visibility } : {};
+      const saved = await toolWriteNote(...access, {
+        path: place.sheet,
+        content,
+        ...(own.etag === null ? {} : { expected_etag: own.etag }),
+        ...visibility,
+        summary: "moved this project's decisions to its private sheet",
+      }, { askLead: true, ...(own.etag === null ? { mustCreate: true } : {}) });
+      if (saved?.isError) {
+        if (isConflict(saved)) continue;
+        return { error: textOf(saved) };
+      }
+    }
+    const ids = new Set(mine.map((row) => cellOf(row, "id")));
+    const after = { ...shared.sheet, rows: shared.rows.filter((row) => !ids.has(cellOf(row, "id"))) };
+    const removed = await toolWriteNote(...access, {
+      path: DECISIONS,
+      content: serializeSheet(after),
+      ...(shared.etag === null ? {} : { expected_etag: shared.etag }),
+      summary: "moved a now-private project's decisions out of the shared sheet",
+    }, { askLead: true });
+    if (!removed?.isError) {
+      // Its own sheet is now private (or created private while it was absent), so later saves need no make-it-private guard.
+      place.tier = {};
+      return {};
+    }
+    if (isConflict(removed)) continue;
+    return { error: textOf(removed) };
+  }
+  return { error: `conflict: ${DECISIONS} kept changing while this project's rows were moved out; try again.` };
 }
 
 /** The place and its loaded sheet holding what `find` finds, checking the other possible sheet too so a question stays
@@ -84,11 +181,13 @@ async function placeHolding(access, place, find) {
   const held = await load(access, place.sheet);
   if (held.error) return { error: held.error };
   if (find(held.rows)) return { place, held };
-  const other = place.shared ? `${place.folder}/decisions.csv` : DECISIONS;
+  // Never widen a private project's sheet to the shared decisions sheet.
+  if (!place.shared) return { place, held };
+  const other = `${place.folder}/decisions.csv`;
   if (other === place.sheet) return { place, held };
   const alt = await load(access, other);
-  if (alt.error) return { place, held };
-  const rows = place.shared ? alt.rows : alt.rows.filter((row) => cellOf(row, "project") === place.folder);
+  if (alt.error) return alt;
+  const rows = alt.rows;
   if (!find(rows)) return { place, held };
   return { place: { ...place, sheet: other }, held: { ...alt, rows } };
 }
@@ -180,10 +279,15 @@ async function ask(access, fields, options, now) {
   const row = rowOf(held.rows, fields, place.folder);
   if (row && cellOf(row, "state") === STATES.ANSWERED) return toolText(standing(row, place));
   if (!row && !place.shared) {
-    // The organization's rules hold for a private project too.
+    // The organization's rules hold for a private project too, but a row from a project that has since gone private
+    // is not an organization rule for somebody who can no longer see that project.
     const everyone = await load(access, DECISIONS);
     if (everyone.error) return toolError(everyone.error);
-    const rule = rowOf(everyone.rows, fields, null);
+    const visible = everyone.rows.filter((each) => {
+      const project = cellOf(each, "project");
+      return project === "" || !wider(access, DECISIONS, `${project}/about.md`);
+    });
+    const rule = rowOf(visible, fields, null);
     if (rule) return toolText(standing(rule, { sheet: DECISIONS }));
   }
   const runner = await runnerOf(store, `${place.folder}/about.md`, options.mailbox);
