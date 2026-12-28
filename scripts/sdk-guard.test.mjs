@@ -2,13 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, callsSdk } from "./sdk-guard.mjs";
 
-test("every gateway entry is accounted for; chart is one of twelve operations, not the whole tool", () => {
+test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
   const report = inspectSdk();
-  assert.ok(report.sdk.includes("organization.chart"));
   assert.ok(report.sdk.includes("notes.properties"));
   assert.ok(report.human.some(x => x.includes("/machines/app/answer")));
   assert.ok(report.legacy.includes("tool:project_authority.vote"));
-  assert.ok(!report.legacy.includes("tool:project_authority.chart"));
+  assert.ok(!report.legacy.includes("tool:write_note.properties"));
 });
 
 test("unregistered routes, operations and loss of a binding break the gate", () => {
@@ -18,9 +17,9 @@ test("unregistered routes, operations and loss of a binding break the gate", () 
   assert.throws(() => inspectSdk({ bindings: [] }), /unregistered/);
   assert.throws(() => inspectSdk({ bindings: [...sdkBindings, sdkBindings[0]] }), /duplicate/);
   assert.throws(() => inspectSdk({ previous: legacy.slice(1) }), /grew/);
-  assert.throws(() => inspectSdk({ entries: inventory().filter(x => x !== "tool:project_authority.chart") }), /missing/);
-  const [chart, ...rest] = sdkBindings;
-  assert.throws(() => inspectSdk({ bindings: [{ ...chart, agent: { ...chart.agent, name: "fake" } }, ...rest] }), /MCP/);
+  assert.throws(() => inspectSdk({ entries: inventory().filter(x => x !== "tool:write_note.properties") }), /missing/);
+  const [edit, ...rest] = sdkBindings;
+  assert.throws(() => inspectSdk({ bindings: [{ ...edit, agent: { ...edit.agent, name: "fake" } }, ...rest] }), /MCP/);
 });
 
 test("adding an unmediated client call in an old file is detected, including a second call", () => {
@@ -39,9 +38,9 @@ test("an unused import, a comment and a local namesake cannot register a client"
   assert.equal(uses(imported + ' // propertyEdit.apply()'), false);
   assert.equal(uses('propertyEdit.apply()'), false);
   assert.equal(uses(imported + ' propertyEdit.apply(text, changes)'), true);
-  const [chart, edit] = sdkBindings;
-  assert.throws(() => inspectSdk({ bindings: [chart, { ...edit, client: chart.client.slice(0, 1) }] }), /missing SDK client/);
-  assert.throws(() => inspectSdk({ bindings: [chart, edit, { id: "fake", path: "/fake", handoff: "ask" }] }), /handoff/);
+  const [edit] = sdkBindings;
+  assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: edit.client.slice(0, 1) }] }), /missing SDK client/);
+  assert.throws(() => inspectSdk({ bindings: [edit, { id: "fake", path: "/fake", handoff: "ask" }] }), /handoff/);
 });
 
 test("a concurrent success cannot hide a failed SDK guard in the local check", async () => {
@@ -51,8 +50,9 @@ test("a concurrent success cannot hide a failed SDK guard in the local check", a
 });
 
 test("a client binding cannot claim a different SDK operation", () => {
-  const [chart, edit] = sdkBindings;
-  assert.throws(() => inspectSdk({ bindings: [{ ...chart, client: edit.client }, edit] }), /missing SDK client/);
-  const extra = { ...chart, action: "extra", id: "organization.extra" };
-  assert.throws(() => inspectSdk({ entries: [...inventory(), "tool:project_authority.extra"], bindings: [...sdkBindings, extra] }), /missing SDK client/);
+  const [edit] = sdkBindings;
+  const extra = { ...edit, field: "extra", id: "notes.extra" };
+  assert.throws(() => inspectSdk({ entries: [...inventory(), "tool:write_note.extra"], bindings: [...sdkBindings, extra] }), /missing SDK client/);
+  assert.throws(() => inspectSdk({ bindings: [{ ...edit, mcp: undefined }] }), /missing MCP/);
+  assert.throws(() => inspectSdk({ bindings: [{ ...edit, apply: undefined }] }), /missing implementation/);
 });

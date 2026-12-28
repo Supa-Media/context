@@ -19,8 +19,6 @@ type Paired<A extends string, I> = Action<A, I> & {
 };
 export function defineAction<A extends string, I>(spec: Spec<A, I> & { agent: Agent; handoff?: never }): Paired<A, I>;
 export function defineAction<A extends string, I>(spec: Spec<A, I> & { handoff: string; agent?: never }): Action<A, I> & { handoff: string };
-export type ChartInput = { position?: string; offset?: number; seats?: boolean };
-export const organizationChart: Paired<"chart", ChartInput>;
 
 export type PropertyChanges = readonly (readonly [string, string | readonly string[] | null])[];
 export { isWritableProperty, whyNotWritable } from "./writable.js";

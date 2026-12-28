@@ -77,6 +77,9 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   if (args.properties !== undefined && (!current || args.expected_etag !== bareVersion(current))) {
     return toolError("conflict: read the note again and pass its current expected_etag.");
   }
+  if (args.properties !== undefined && store.capabilities?.conditionalWrite !== true) {
+    return toolError("this storage does not support conditional writes. Open the note to edit it.");
+  }
   const built = args.properties !== undefined
     ? propertyEdit.apply(before, args.properties.map(({ key, value }) => [key, value]))
     : args.edits !== undefined ? applyEdits(before, args) : addsToBody(args) ? insertIntoBody(before, args) : replaceSection(before, args, current);

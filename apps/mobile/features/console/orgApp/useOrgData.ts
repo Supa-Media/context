@@ -1,4 +1,3 @@
-import { organizationChart } from "@context/sdk";
 /**
  * Everything the Organization app reads, as one model: the positions (the project authority door's `chart`, with each
  * note's version), the areas and their metrics (`useOrgAreas`, the Areas page's own reads), and what waits on whom (the
@@ -78,7 +77,7 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
   const send = useCallback(
     (request: Request) =>
       requestAuthority({
-        url: `${new URL(MCP_ENDPOINT).origin}/@${encodeURIComponent(context.slug)}${organizationChart.path}`,
+        url: `${new URL(MCP_ENDPOINT).origin}/@${encodeURIComponent(context.slug)}/files/project-authority`,
         workspaceId: context.id,
         request,
         token: async (refresh) => (await mint({ workspaceId: context.id as Id<"workspaces"> }, refresh)).accessToken,

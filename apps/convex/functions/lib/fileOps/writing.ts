@@ -119,6 +119,9 @@ export async function writeFile(
   if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
 
   const existing = await store.get(path);
+  if (options.onlyCurrent && store.capabilities?.conditionalWrite !== true) {
+    throw new FileOpError("STORAGE_UNSAFE", "This storage cannot check the note version during a cell edit. Open the note to edit it.");
+  }
 
   /*
    * AND A CREATE ASKS A SECOND QUESTION: DOES THE FOLDER ADMIT A NOTE FROM

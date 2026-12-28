@@ -679,3 +679,15 @@ test("a cell save through the fallback keeps a newer status and reports conflict
   expect(error.code).toBe("CONFLICT");
   expect((await readFile(store, { path, clearance })).text).toBe(text("cancelled"));
 });
+
+test("a cell save needs conditional writes, while a whole-note edit can still use read-compare", async () => {
+  const store = bucket({ ignoreIfMatch: true });
+  const path = "1-projects/context-lc.md";
+  const clearance = clearanceOf("private");
+  const before = await readFile(store, { path, clearance });
+  const edit = { path, clearance, expectedEtag: before.etag, text: "# Next\n", now: NOW };
+  const failure = await capture(() => writeFile(store, { ...edit, onlyCurrent: true }));
+  expect(failure.code).toBe("STORAGE_UNSAFE");
+  expect((await readFile(store, { path, clearance })).etag).toBe(before.etag);
+  expect((await writeFile(store, edit)).conflictCheck).toBe("read-compare");
+});

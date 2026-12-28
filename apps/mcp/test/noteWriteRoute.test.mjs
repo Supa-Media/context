@@ -453,3 +453,37 @@ test("a cell save refuses a concurrent edit instead of merging its text", { skip
   assert.equal(next.status, 200);
   assert.equal((await open(w, path)).body.text, doc("active"));
 }));
+
+test("a cell, MCP and the note editor see the same workspace property in SQLite", { skip }, withBucket(async () => {
+  const { propertyEdit } = await import("../../../packages/sdk/index.js");
+  const { workspaceFacts } = await import("../src/workspaceStore/facts.js");
+  const { savepoints } = await import("./durableSqlite.mjs");
+  const w = await world();
+  const store = w.object.store;
+  const { sql } = store;
+  store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+  store.facts = workspaceFacts(sql, store.objects);
+  const path = "todo.md";
+  const status = () => JSON.parse(sql.exec("SELECT props FROM ws_facts WHERE key = ?", TODO_KEY).toArray()[0].props).properties.status;
+  const first = (await open(w, path)).body;
+  const cell = propertyEdit.apply(first.text, [["status", "active"]]);
+  const saved = await save(w, { path, text: cell.text, expectedEtag: first.etag, onlyCurrent: true });
+  assert.equal(saved.status, 200);
+  assert.equal(status(), "active");
+  const rpc = async (params) => {
+    const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+    return (await res.json()).result?.content?.[0]?.text;
+  };
+  const note = await rpc({ name: "read_note", arguments: { path } });
+  assert.match(note, /status: active/);
+  const edit = propertyEdit.mcp(path, /etag: (\S+)/.exec(note)[1], [["status", "done"]]);
+  assert.match(await rpc(edit), /^written: todo\.md/);
+  assert.equal(status(), "done");
+  const after = (await open(w, path)).body;
+  assert.match(after.text, /status: done/);
+  assert.ok(after.text.includes("Buy milk."));
+  assert.equal((await save(w, { path, text: after.text.replace("status: done", "status: paused"), expectedEtag: after.etag })).status, 200);
+  assert.equal(status(), "paused");
+  assert.match(await rpc(edit), /conflict/);
+  assert.equal(status(), "paused");
+}));

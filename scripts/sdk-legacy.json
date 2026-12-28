@@ -164,6 +164,7 @@
   "tool:orient",
   "tool:pair_device",
   "tool:project_authority",
+  "tool:project_authority.chart",
   "tool:project_authority.claim",
   "tool:project_authority.configure",
   "tool:project_authority.open",

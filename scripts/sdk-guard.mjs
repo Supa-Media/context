@@ -12,13 +12,12 @@ import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { ACTIONS } from "../apps/mcp/src/tools/v2/actions.js";
 import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
-const { organizationChart, propertyEdit } = sdk;
+const { propertyEdit } = sdk;
 
 const baseline = "scripts/sdk-legacy.json";
 export const legacy = JSON.parse(readFileSync(baseline, "utf8"));
 const consoleRoot = "apps/mobile/features/console/";
 export const sdkBindings = [
-  { ...organizationChart, client: [consoleRoot + "settings/organization/projectAuthority.ts", "organizationChart", "request"] },
   { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
 ];
 // This existing human-only step predates the SDK. New handoffs need both

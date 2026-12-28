@@ -47,12 +47,6 @@ export async function decisionId(proposal) {
   return "d-" + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// An owner can connect a client with team scope only. Such a client
-// must pass the same live policy and lifecycle checks as any team reader.
-export function fullChartOwner({ session, reader, principal }) {
-  return session.role === "owner" && principal.human && session.scope === "private" && reader.scope === "private";
-}
-
 // Review discovery uses the same lifecycle and policy visibility as opening
 // a gate. Never expose a hidden project's name to another team member.
 export async function chartView(ctx, chart, present, candidates = null) {
@@ -65,14 +59,7 @@ export async function chartView(ctx, chart, present, candidates = null) {
     (p) => p.kind === (principal.human ? "human" : "bot") && principal.actors.includes(p.actor),
   );
   const myPositions = mine.map((p) => p.id);
-  const admin = fullChartOwner(ctx);
-  // The position notes already carry only areas visible to this reader.
-  // Even a grant's key can otherwise name an area the reader cannot see.
-  const areas = new Set((data?.positions ?? []).flatMap(p => p.areas ?? []));
-  const seats = new Set((data?.positions ?? []).map(p => p.id));
-  const actors = new Set((data?.positions ?? []).map(p => p.actor).filter(Boolean));
-  const visiblePolicies = new Set();
-  const authorizedHumans = Object.fromEntries(Object.entries(data?.authorizedHumans ?? {}).filter(([area]) => areas.has(area)));
+  const admin = session.role === "owner" && principal.human;
   // Each rule's reads are its own: run them together (in the chart's order when shown), not one rule after another.
   // A project's lifecycle sheet is read once for the whole pass, however many rules and checks ask (`readDecisionSheet`).
   const sheets = flagOn(session, REVIEW_SHEET_ONCE_FLAG) ? new Map() : null;
@@ -81,10 +68,8 @@ export async function chartView(ctx, chart, present, candidates = null) {
       reviews = [];
     try {
       const { project, step, area, decision } = rule;
-      if (!admin && !areas.has(area)) return { rules, reviews };
       await requireDecisionAccess({ store, session, project, sheets, markdownReads: ctx.markdownReads === true });
-      const { policyMarkdown, guidance, path } = await loadDecisionPolicy({ client, reader, ...rule });
-      visiblePolicies.add(path);
+      const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...rule });
       if (principal.observer) {
         rules.push({ project, step, area, decision });
         return { rules, reviews };
@@ -113,7 +98,7 @@ export async function chartView(ctx, chart, present, candidates = null) {
               !ballots.some((b) => b.actor === p.actor || b.grantId === session.grantId),
         )
         .map((p) => p.id);
-      if (positions.length) reviews.push({ ...present(ctx, chart, id, state, guidance), positions });
+      if (positions.length) reviews.push({ ...present(id, state, guidance), positions });
     } catch (error) {
       if (!quietReviewSkips.has(error?.message)) {
         console.warn(JSON.stringify({ event: "authority_review_rule_failed" }));
@@ -122,17 +107,9 @@ export async function chartView(ctx, chart, present, candidates = null) {
     return { rules, reviews };
   }));
   const rules = shown.flatMap((each) => each.rules);
-  const reviews = shown.flatMap(each => each.reviews);
-  // A delegation can name other seats, areas and a source policy, even
-  // when its two endpoints are visible. Keep a partial grant out entirely.
-  const links = (data?.links ?? []).filter(link =>
-    Array.isArray(link.areas) && link.areas.every(area => areas.has(area)) &&
-    (!link.positions || (Array.isArray(link.positions) && link.positions.every(id => seats.has(id)))) &&
-    (!link.grantedBy || seats.has(link.grantedBy)) &&
-    (!link.grantor || actors.has(link.grantor)) &&
-    (!link.source || link.source === "chart" || visiblePolicies.has(link.source)));
+  const reviews = shown.flatMap((each) => each.reviews);
   return {
-    chart: data ? (admin ? data : { ...data, rules, authorizedHumans, links }) : null,
+    chart: data ? (admin ? data : { ...data, rules }) : null,
     version: chart?.version ?? 0,
     myPositions,
     reviews,

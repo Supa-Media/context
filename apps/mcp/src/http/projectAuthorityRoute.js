@@ -1,4 +1,3 @@
-import { chart as organizationChart } from "../../../../packages/sdk/chart.js";
 import { json } from "./responses.js";
 import { actorFor } from "../context/identity.js";
 import { authoritySchema } from "../tools/schemas/projectAuthority.js";
@@ -9,7 +8,7 @@ import {
   runProjectAuthority,
 } from "../tools/projectAuthority.js";
 
-export const PROJECT_AUTHORITY_PATH = organizationChart.path;
+export const PROJECT_AUTHORITY_PATH = "/files/project-authority";
 const MAX_BODY_BYTES = 64 * 1024;
 
 async function bodyOf(request) {

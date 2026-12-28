@@ -2,14 +2,10 @@
 
 Use this workspace package for new user-facing operations in Context. The host supplies the signed-in transport and workspace. The gateway continues to decide access, validate inputs and record the operation. An SDK definition grants no access.
 
-## Two working examples
+## Edit a property
 
 ```ts
-import { organizationChart, propertyEdit } from "@context/sdk"
-
-const input = { seats: true }
-const chart = await organizationChart.call(send, input) // host sends (path, body)
-const chartTool = organizationChart.mcp(input)          // manage.project_authority
+import { propertyEdit } from "@context/sdk"
 
 const changes = [["status", "done"]] as const
 const draft = propertyEdit.apply(markdown, changes) // check for .error before saving
@@ -27,13 +23,13 @@ The two forms are alternatives. The console requires the current version for exi
 }
 ```
 
-Patch 1–32 top-level properties in one request. Text, flat word lists and null (remove) use the same grammar in both clients. Re-read on conflict. Use Share for visibility and edit the page itself to publish a folder. IDs, automatic timestamps, encryption markers, commented or complex values, encrypted notes and patches mixed with other edits are refused. Existing whole-note writes still work.
+Patch 1–32 top-level properties in one request. Text, flat word lists and null (remove) use the same grammar in both clients. Re-read on conflict. Use Share for visibility and edit the page itself to publish a folder. IDs, automatic timestamps, encryption markers, commented or complex values, encrypted notes and patches mixed with other edits are refused. Structured edits require storage with conditional writes. Existing whole-note writes still work on older providers.
 
 Markdown is authoritative. In a workspace Durable Object, a changed note and its SQLite properties and links commit together. When the tree path arrives after the body, the stored version remains stale until a read can resolve relative links. Saves over 1 MiB clear both cached records for lazy repair. Reads keep the existing visibility checks and size limits. No direct SQL edits, new database or folder migration are required. This does not add a general filtering engine or inherited folder schemas.
 
 ## Add an operation
 
-1. Export the descriptor, its TypeScript types and the defined action. Follow `chart.js` and `index.js`. Keep gateway descriptors loadable without package installation. Give the action a stable ID, input fields, path and MCP family, action and tool. A human-only step needs a handoff and a matching workaround in the [capability contract](../../docs/decisions/texting-assistant/capabilities.md).
+1. Export the descriptor, its TypeScript types and the defined action. Use `defineAction` from `index.js`. The chart in `scripts/sdk.test.mjs` illustrates a route declaration. Its live migration is separate. Keep gateway descriptors loadable without package installation. Give the action a stable ID, input fields, path and MCP family, action and tool. A human-only step needs a handoff and a matching workaround in the [capability contract](../../docs/decisions/texting-assistant/capabilities.md).
 2. Wire the authenticated route and MCP handler to the same operation. Import the descriptor in the schema. Regenerate the catalog with `node scripts/tex-tool-catalog.mjs --write`. Call the SDK from the app. For a local draft, share the pure transform as in `propertyEdit.js`.
 3. Register the definition and client invocation in `scripts/sdk-guard.mjs`. Remove only the entries migrated from `scripts/sdk-legacy.json`. Shared transports may still serve older operations. Test matching results, denials and compatibility through both real paths.
 4. Run `pnpm sdk:report` (or `node scripts/sdk-guard.mjs --json`) and `pnpm check`. The merge check compares the legacy list and changed clients with the Git base.

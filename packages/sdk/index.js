@@ -1,4 +1,3 @@
-import { chart } from "./chart.js";
 // The transport comes from the host. Nothing here issues a grant or runs a server handler.
 import { validateArguments } from "@context/shared/src/texShared/toolArguments.cjs";
 
@@ -28,8 +27,6 @@ export function defineAction({ id, description, path, action, fields, required =
     mcp: agent && ((input) => ({ name: agent.family, arguments: { action: agent.name, args: request(input) } })),
   });
 }
-
-export const organizationChart = defineAction(chart);
 
 export { propertyEdit, patchProperties } from "./propertyEdit.js";
 export { isWritableProperty, whyNotWritable } from "./writable.js";

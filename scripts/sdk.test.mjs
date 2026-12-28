@@ -1,9 +1,23 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { defineAction, organizationChart as chart } from "../packages/sdk/index.js";
+import { defineAction } from "../packages/sdk/index.js";
 import { translateV2Params } from "../apps/mcp/src/tools/v2/translate.js";
 import { validateArguments } from "../apps/mcp/src/toolArguments.js";
 import { authoritySchema } from "../apps/mcp/src/tools/schemas/projectAuthority.js";
+
+// A fixture for the next route migration. The live chart remains on its existing path.
+const chart = defineAction({
+  id: "organization.chart",
+  description: "Read the organization chart and the caller's visible positions and reviews.",
+  path: "/files/project-authority",
+  action: "chart",
+  agent: { family: "manage", name: "project_authority", tool: "project_authority" },
+  fields: {
+    position: { type: "string", minLength: 1, maxLength: 512 },
+    offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+    seats: { type: "boolean" },
+  },
+});
 
 test("one chart definition makes both requests, without credentials or workspace selection", async () => {
   const input = { position: "p", offset: 0, seats: true };
@@ -104,4 +118,23 @@ test("a local draft and an MCP patch agree on batch and key limits", () => {
   const changes = Array.from({ length: 32 }, (_, i) => ["k" + i, "text"]);
   assert.ok(propertyEdit.apply("# Draft", changes).text);
   assert.equal(propertyEdit.mcp("note.md", "e1", changes).arguments.args.properties.length, 32);
+});
+
+test("MCP refuses a property patch on a store without conditional writes", async () => {
+  const path = "projects/site/about.md";
+  const raw = createMemoryStore({ conditionalWrite: false });
+  const text = "---\nstatus: active\n---\n# Keep me";
+  await raw.put(path, text);
+  const store = withPrivacyAuthority(withServedTree(raw), {
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] },
+  });
+  const editor = { workspaceId: "w", actorUserId: "a", actorClientId: "example", scopes: ["context:read", "context:write"] };
+  const read = () => callToolForSession({ name: "read_note", arguments: { path } }, store, editor);
+  const before = (await read()).content[0].text;
+  const version = /^etag: (\S+)$/m.exec(before)?.[1];
+  assert.ok(version);
+  const result = await callToolForSession(propertyEdit.mcp(path, version, [["status", "done"]]), store, editor);
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /conditional writes/);
+  assert.equal((await read()).content[0].text, before);
 });
