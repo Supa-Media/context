@@ -91,7 +91,7 @@ export function RefreshAllButton(props: RefreshAllProps) {
   return (
     <View style={styles.bar}>
       {props.own && running ? <Text variant="treeMeta" role="status" style={styles.grow}>Refreshing…</Text> : said !== null ? (
-        <Text variant="treeMeta" style={[styles.muted, styles.grow]} numberOfLines={2} testID="bots-refresh-all-said">
+        <Text variant="treeMeta" style={[styles.muted, styles.grow]} {...(props.own ? { role: "status" as const } : { numberOfLines: 2 })} testID="bots-refresh-all-said">
           {said}
         </Text>
       ) : (

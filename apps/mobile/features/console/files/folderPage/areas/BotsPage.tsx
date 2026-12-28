@@ -19,6 +19,7 @@ import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
+import { useFocusBack } from "../tasks/usePanelBox";
 import { OwnerFace, type Face } from "../Glyphs";
 import { DelegateBar, type SeatIO } from "./DelegateBar";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
@@ -199,6 +200,7 @@ export function BotsPage(props: BotsPageProps) {
   const [adding, setAdding] = useState(false);
   // Under the bot runner flag, "+ Add a bot" opens its steps in the side panel instead (`AddBotPanel.tsx`).
   const [addPanel, setAddPanelState] = useState(() => !directory && addMemoryOf(memory).open);
+  useFocusBack(directory && (addPanel || adding) ? "add" : null, { add: ["bots-add"] });
   const setAddPanel = (open: boolean) => {
     rememberAdd(memory, open ? { open } : { open: false, draft: null, done: null });
     setAddPanelState(open);
