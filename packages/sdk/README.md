@@ -12,7 +12,9 @@ const draft = propertyEdit.apply(markdown, changes) // check for .error before s
 const tool = propertyEdit.mcp("projects/site/about.md", etag, changes)
 ```
 
-The two forms are alternatives. List blocks in the Markdown editor pass the raw displayed value and project ID when available. An ordinary note without a stable ID requires the storage version from the listed row. Older rows may need a refresh. A card can only move inside the board render where its drag began. List blocks require the current version for a single existing scalar cell on both the gateway and its fallback. It retries once if the same document changed elsewhere and the edited values still agree. Bulk folder commands, task moves, Undo and ordinary offline text edits keep their existing behavior. MCP clients can submit the following to the existing `write` tool after reading the full note.
+List cells use the workspace note ID from the selected row. Pass it through every read, retry and conditional save. The path supplies the current location and permissions. A front matter `id` is editable data. A content version can match a different note. If the row lacks an ID or the note moved, refresh the list. MCP clients must pass the complete etag returned by the read, including the workspace and note ID.
+
+The gateway and fallback require the current version to change one existing scalar cell. A single retry can preserve unrelated changes to the same collaborative document. Bulk folder commands, task moves, Undo and ordinary offline text edits keep their existing behavior. MCP clients can submit the following to the existing `write` tool after reading the full note.
 
 ```json
 {

@@ -1,3 +1,4 @@
+import { sameNote } from "./identity.js";
 import { setNoteProperty } from "./setProperty.js";
 import { isWritableProperty, whyNotWritable } from "./writable.js";
 
@@ -44,6 +45,7 @@ export const propertyEdit = Object.freeze({
     },
   },
   apply: patchProperties,
+  sameNote,
   mcp(path, expected_etag, changes) {
     const error = checkBatch(changes);
     if (error) throw new TypeError(error);

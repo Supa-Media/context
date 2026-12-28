@@ -56,7 +56,7 @@ export interface FolderListIO extends ServerListIO {
   /** Every `about.md` beneath `folder`, read the quick way; `null` where it could not answer, and the folder is listed. */
   aboutNotes?(folder: string): Promise<ListSource | null>;
   /** `expectedEtag` undefined is a create, refused if the note exists. */
-  writeNote(path: string, text: string, expectedEtag: string | undefined, onlyCurrent?: true): Promise<{ path: string }>;
+  writeNote(path: string, text: string, expectedEtag: string | undefined, onlyCurrent?: true, expectedNoteId?: string): Promise<{ path: string }>;
 }
 
 export interface FolderListInputs {
@@ -356,7 +356,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     },
     ...(canEdit
       ? {
-          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string }, seen?: ListNote["properties"]) =>
+          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string; noteId?: string }, seen?: ListNote["properties"]) =>
             write(path, [[key, value]], options, seen),
           setProperties: (
             path: string,
@@ -390,7 +390,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   async function write(
     path: string,
     changes: readonly (readonly [string, string | readonly string[] | null])[],
-    options?: { create?: boolean; displayedEtag?: string },
+    options?: { create?: boolean; displayedEtag?: string; noteId?: string },
     seen?: ListNote["properties"],
   ): Promise<string | null> {
     return remembering(path, (noteIO) => writeNoteProperties(noteIO, path, changes, options, seen));
@@ -412,8 +412,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     let written = path;
     const answer = await run({
       read: (at) => io.readNote(at),
-      write: async (at, text, expectedEtag, onlyCurrent) => {
-        written = (await io.writeNote(at, text, expectedEtag, onlyCurrent)).path;
+      write: async (at, text, expectedEtag, onlyCurrent, expectedNoteId) => {
+        written = (await io.writeNote(at, text, expectedEtag, onlyCurrent, expectedNoteId)).path;
       },
     });
     if (answer === null && epoch === currentEpoch()) {

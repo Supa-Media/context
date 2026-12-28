@@ -149,10 +149,11 @@ describe("changing a value from a list", () => {
     let status = "active";
     let wrote = false;
     const io = {
-      read: async () => ({ text: "---\nstatus: " + status + "\n---", etag: "latest" }),
+      read: async () => ({ noteId: "row-a", text: "---\nstatus: " + status + "\n---", etag: "latest" }),
       write: async () => { wrote = true; },
     };
     const view = mount(doc("from: p", "group: status", "show: status"), {
+      notes: NOTES.map(n => ({...n, noteId: "row-a", rawEtag: "latest"})),
       source: (...args) => writeNoteProperty(io, ...args),
     });
     await flush();
@@ -347,10 +348,10 @@ describe("the read, the change and the write", () => {
       const { store, written } = io({ "x.md": note }, ["CONFLICT"]);
       let first = true;
       store.read = async () => {
-        if (first) { first = false; return { ...note, etag: "c2.doc.r1" }; }
-        return { text: `---\nstatus: ${status}\n---\n# New body`, etag: "c2.doc.r2" };
+        if (first) { first = false; return { ...note, noteId: "row-a", etag: "c2.doc.r1" }; }
+        return { noteId: "row-a", text: `---\nstatus: ${status}\n---\n# New body`, etag: "c2.doc.r2" };
       };
-      const error = await writeNoteProperty(store, "x.md", "status", "active", { displayedEtag: "c2.doc.r1" }, { status: "planned" });
+      const error = await writeNoteProperty(store, "x.md", "status", "active", { noteId: "row-a", displayedEtag: "c2.doc.r1" }, { status: "planned" });
       if (status === "planned") {
         expect(error).toBeNull();
         expect(written).toEqual([["x.md", "---\nstatus: active\n---\n# New body", "c2.doc.r2"]]);
@@ -364,8 +365,8 @@ describe("the read, the change and the write", () => {
   test("a different document occupying the same path never receives the retry", async () => {
     const { store, written } = io({}, ["CONFLICT"]);
     const versions = ["c2.doc-1.r1", "c2.doc-2.r2"];
-    store.read = async () => ({ ...note, etag: versions.shift()! });
-    expect(await writeNoteProperty(store, "x.md", "status", "active", { displayedEtag: "c2.doc-1.r1" }, { status: "planned" })).toMatch(/changed/);
+    store.read = async () => ({ ...note, noteId: "row-a", etag: versions.shift()! });
+    expect(await writeNoteProperty(store, "x.md", "status", "active", { noteId: "row-a", displayedEtag: "c2.doc-1.r1" }, { status: "planned" })).toMatch(/changed/);
     expect(written).toEqual([]);
   });
 
@@ -485,12 +486,12 @@ test("a board menu uses the original status, including its casing and the projec
   for (const id of ["101", "102"]) {
     const notes = [
       { path: "p/a.md", updatedAt: 3, properties: { status: "active", id: "100" } },
-      { path: "p/b.md", updatedAt: 2, properties: { status: "Active", id: "101" } },
+      { path: "p/b.md", noteId: "row-a", rawEtag: "latest", updatedAt: 2, properties: { status: "Active", id: "101" } },
       { path: "p/c.md", updatedAt: 1, properties: { status: "done", id: "103" } },
     ];
     let text = `---\nid: ${id}\nstatus: Active\n---`;
     const io = {
-      read: async () => ({ text, etag: "latest" }),
+      read: async () => ({ text, noteId: "row-a", etag: "latest" }),
       write: async (_path: string, next: string) => { text = next; },
     };
     const view = mount(doc("from: p", "group: status", "as: board", "show: owner"), {
@@ -508,15 +509,16 @@ test("a board menu uses the original status, including its casing and the projec
 test.each(["raw1", "raw2", undefined])("an ordinary note under a menu requires its displayed version %s", async displayedEtag => {
   let text = "---\nstatus: active\nowner: Nora\n---\n# Note";
   const io = {
-    read: async () => ({ text, etag: "c2.document.revision", rawEtag: "raw1" }),
-    write: async (_path: string, value: string, expected?: string, onlyCurrent?: true) => {
+    read: async () => ({ text, noteId: "row-a", etag: "c2.document.revision", rawEtag: "raw1" }),
+    write: async (_path: string, value: string, expected?: string, onlyCurrent?: true, expectedNoteId?: string) => {
+      expect(expectedNoteId).toBe("row-a");
       expect(onlyCurrent).toBe(true);
       expect(expected).toBe("c2.document.revision");
       text = value;
     },
   };
   const view = mount(doc("from: p", "show: status"), {
-    notes: NOTES.map(note => ({ ...note, rawEtag: displayedEtag })),
+    notes: NOTES.map(note => ({ ...note, noteId: "row-a", rawEtag: displayedEtag })),
     source: (...args) => writeNoteProperty(io, ...args),
   });
   try {
@@ -526,4 +528,16 @@ test.each(["raw1", "raw2", undefined])("an ordinary note under a menu requires i
     await flush();
     expect(text).toContain(displayedEtag === "raw1" ? "status: done" : "status: active");
   } finally { view.destroy(); }
+});
+
+test.each(["row-b", undefined])("a cached cell cannot write a replacement even with identical Markdown and version (%s)", async noteId => {
+  const written: string[] = [];
+  const io = {
+    read: async () => ({ text: "---\nstatus: active\n---\n# Template", etag: "same", noteId: "row-a" }),
+    write: async (path: string) => { written.push(path); },
+  };
+  const error = await writeNoteProperty(io, "x.md", "status", "done",
+    { displayedEtag: "same", noteId }, { status: "active" });
+  expect(written).toEqual([]);
+  expect(error).toBeTruthy();
 });

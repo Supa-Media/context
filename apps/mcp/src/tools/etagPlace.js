@@ -127,6 +127,9 @@ export async function checkEtagPlaces(args, { workspace, store }) {
         continue;
       }
     }
+    // Carry the selected ID through to the conditional property save, which
+    // rechecks it on the same row used for the write.
+    if (holder === args && field === "expected_etag" && Array.isArray(holder.properties) && placed.noteId) continue;
     holder[field] = placed.version;
   }
   return null;

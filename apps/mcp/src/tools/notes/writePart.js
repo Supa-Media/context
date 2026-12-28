@@ -1,5 +1,7 @@
 import { isDrawingPath } from "../../../../../packages/drawings/src/excalidraw.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
+import { parsePlacedEtag } from "../etagPlace.js";
+import { noteWriteTarget } from "../../../../../packages/sdk/identity.js";
 import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
 /**
  * `write_note` for part of a note: one section replaced, added to at its end
@@ -74,8 +76,14 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   if (isDrawingPath(args.path)) return toolError("a drawing has no sections: open it in the app to change it, then try again.");
   const current = /^etag: (\S+)$/m.exec(read.content?.[0]?.text ?? "")?.[1];
   const before = opened.text;
-  if (args.properties !== undefined && (!current || args.expected_etag !== bareVersion(current))) {
+  if (args.properties !== undefined && (!current || bareVersion(args.expected_etag) !== bareVersion(current))) {
     return toolError("conflict: read the note again and pass its current expected_etag.");
+  }
+  if (args.properties !== undefined && (opened.noteId || typeof store.noteIdAt === "function")) {
+    const selected = parsePlacedEtag(args.expected_etag)?.noteId;
+    const target = propertyEdit.sameNote(selected, opened.noteId) && await noteWriteTarget(store, args.path, selected);
+    if (!target) return toolError("conflict: read the note again and pass its complete expected_etag.");
+    store = target;
   }
   if (args.properties !== undefined && store.capabilities?.conditionalWrite !== true) {
     return toolError("this storage does not support conditional writes. Open the note to edit it.");

@@ -636,9 +636,12 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
    * remembered answer that went stale meanwhile can only refuse a save, never misplace one: the bucket's own version
    * check and the object's row check (`replaceInObject`, `wrote`) judge the write against what is there now.
    */
-  wrapped.oneWrite = (outer = wrapped) => {
+  wrapped.oneWrite = (outer = wrapped, pinnedPath = null) => {
     // A one-path question asks for the note's Markdown too, so an edit's load is served from the same trip.
     const ask = rememberingLookup((paths) => lookup(paths, { withBody: paths.length === 1 }));
+    // For a cell's single save, even a declined in-object replacement must
+    // never re-resolve the path to a different storage key on fallback.
+    const invalidate = path => { if (path !== pinnedPath) ask.forget(path); };
     const view = Object.create(outer);
     const define = (name, value) =>
       Object.defineProperty(view, name, { value, enumerable: false, writable: false, configurable: true });
@@ -661,7 +664,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
         try {
           return await outer.put(path, body, routed(path) ? carrying(options) : options, ...rest);
         } finally {
-          ask.forget(path);
+          invalidate(path);
         }
       });
     }
@@ -670,7 +673,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
         try {
           return await outer.replaceInObject(path, carrying(input));
         } finally {
-          ask.forget(path);
+          invalidate(path);
         }
       });
     }
@@ -679,7 +682,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
         try {
           return await outer.delete(path, ...rest);
         } finally {
-          ask.forget(path);
+          invalidate(path);
         }
       });
     }
@@ -688,7 +691,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
         try {
           return await outer.copy(source, destination, ...rest);
         } finally {
-          ask.forget(destination);
+          invalidate(destination);
         }
       });
     }

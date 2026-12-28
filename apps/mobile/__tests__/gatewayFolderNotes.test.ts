@@ -16,7 +16,7 @@ const URL_ = "https://gateway.test/files/folder-notes";
 const PAGE = {
   kind: "folderNotes",
   available: true,
-  notes: [{ path: "2-areas/health.md", updatedAt: 5, size: 40, rawEtag: "displayed", props: JSON.stringify({ properties: { status: "active" }, heading: "Health", lede: "Stay well." }) }],
+  notes: [{ path: "2-areas/health.md", updatedAt: 5, size: 40, rawEtag: "displayed", noteId: "row-a", props: JSON.stringify({ properties: { status: "active" }, heading: "Health", lede: "Stay well." }) }],
   cursor: null,
   missing: [],
   fill: false,
@@ -48,7 +48,7 @@ describe("a folder page through the gateway", () => {
   test("is the page the gateway answers, asked with the grant and nothing else", async () => {
     const sent: { url: string; init: RequestInit }[] = [];
     const page = await ask(fakeFetch([{ status: 200, body: PAGE }], sent), "2-areas/a.md");
-    expect(page).toEqual({ available: true, notes: [{ path: "2-areas/health.md", updatedAt: 5, rawEtag: "displayed", props: PAGE.notes[0].props }], cursor: null, missing: [] });
+    expect(page).toEqual({ available: true, notes: [{ path: "2-areas/health.md", updatedAt: 5, rawEtag: "displayed", noteId: "row-a", props: PAGE.notes[0].props }], cursor: null, missing: [] });
     expect(sent[0].url).toBe(URL_);
     expect((sent[0].init.headers as Record<string, string>).authorization).toBe("Bearer t1");
     expect(JSON.parse(String(sent[0].init.body))).toEqual({ folder: "2-areas", subfolders: true, cursor: "2-areas/a.md" });

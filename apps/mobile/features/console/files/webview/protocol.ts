@@ -247,6 +247,7 @@ export function acceptsCommand(editable: boolean, command: EditorCommand): boole
  */
 export interface WireListNote {
   rawEtag?: string;
+  noteId?: string;
   path: string;
   updatedAt?: number;
   properties: Record<string, string | string[]>;
@@ -608,7 +609,7 @@ export type ToHost =
    * menu. The host refuses unless its source can write (`lists.editable`),
    * and the server refuses again behind the credential barrier.
    */
-  | { v: number; type: "list-set"; token: string; path: string; key: string; value: string | null; seen?: string | null; projectId?: string; displayedEtag?: string }
+  | { v: number; type: "list-set"; token: string; path: string; key: string; value: string | null; seen?: string | null; projectId?: string; displayedEtag?: string; noteId?: string }
   /**
    * The text of one CSV this note embeds (`csvEmbed/`). The host reads only a
    * `.csv` path, through the same source as a list, which holds only what

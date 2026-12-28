@@ -197,6 +197,7 @@ test("a folder's notes come back with their front matter, listed and parsed by t
   assert.equal(body.available, true);
   assert.deepEqual(paths(body), ["areas/health.md", "areas/metrics.csv.md", "areas/money.md", "areas/secret.md"]);
   const health = body.notes.find((note) => note.path === "areas/health.md");
+  assert.ok(health.noteId, "the displayed cell carries its stable identity");
   assert.ok(health.rawEtag, "the version of the displayed facts travels with the cell");
   const props = JSON.parse(health.props);
   assert.equal(props.properties.status, "active");

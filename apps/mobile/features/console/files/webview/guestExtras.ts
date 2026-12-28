@@ -72,12 +72,13 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
     },
     ...(editable
       ? {
-          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string }, displayed?: ListNote["properties"]) =>
+          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string; noteId?: string }, displayed?: ListNote["properties"]) =>
             new Promise<string | null>((resolve) => {
               const id = `w${++token}`;
               pendingSets.set(id, resolve);
               const seen = displayed?.[key];
               post({ v: PROTOCOL_VERSION, type: "list-set", token: id, path, key, value,
+                ...(options?.noteId && { noteId: options.noteId }),
                 ...(options?.displayedEtag && { displayedEtag: options.displayedEtag }),
                 ...(typeof displayed?.id === "string" && { projectId: displayed.id }),
                 ...(displayed && { seen: typeof seen === "string" ? seen : null }) });
@@ -205,6 +206,7 @@ export function listSource(value: unknown): ListSource | null {
     }
     read.push({
       path: note.path,
+      ...(typeof note.noteId === "string" ? { noteId: note.noteId } : {}),
       ...(typeof note.rawEtag === "string" ? { rawEtag: note.rawEtag } : {}),
       properties,
       ...(typeof note.updatedAt === "number" ? { updatedAt: note.updatedAt } : {}),

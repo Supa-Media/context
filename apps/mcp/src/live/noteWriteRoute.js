@@ -25,6 +25,7 @@
  */
 
 import { announceCommittedToPresence, announceWriteToPresence, presenceActor } from "./presence.js";
+import { noteWriteTarget } from "../../../../packages/sdk/identity.js";
 import { replaceLiveText } from "./collaborationInObject.js";
 import { MAX_COLLABORATION_NOTE_BYTES } from "./collaborationHttp.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
@@ -106,8 +107,9 @@ async function readBody(request) {
 
 /** The body, checked field by field; unknown keys are refused, so nothing rides along. */
 function parse(body) {
-  if (Object.keys(body).some((key) => !["workspaceId", "path", "text", "expectedEtag", "onlyCurrent"].includes(key))) return null;
-  const { workspaceId, path, text, expectedEtag, onlyCurrent } = body;
+  if (Object.keys(body).some((key) => !["workspaceId", "path", "text", "expectedEtag", "onlyCurrent", "expectedNoteId"].includes(key))) return null;
+  const { workspaceId, path, text, expectedEtag, onlyCurrent, expectedNoteId } = body;
+  if (onlyCurrent === true ? typeof expectedNoteId !== "string" || !expectedNoteId || expectedNoteId.length > 64 : expectedNoteId !== undefined) return null;
   if (onlyCurrent !== undefined && (onlyCurrent !== true || expectedEtag === undefined)) return null;
   if (typeof workspaceId !== "string" || workspaceId === "" || workspaceId.length > 128) return null;
   if (typeof path !== "string" || path.length > MAX_PATH || path.includes("\0")) return null;
@@ -115,7 +117,7 @@ function parse(body) {
   if (expectedEtag !== undefined && (typeof expectedEtag !== "string" || expectedEtag === "" || expectedEtag.length > MAX_ETAG)) return null;
   const normalized = normalizePath(path);
   if (!normalized) return null;
-  return { workspaceId, path: normalized, text, onlyCurrent, ...(expectedEtag === undefined ? {} : { expectedEtag }) };
+  return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, ...(expectedEtag === undefined ? {} : { expectedEtag }) };
 }
 
 /** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
@@ -173,6 +175,11 @@ export async function handleNoteWrite(request, store, session) {
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
   if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
 
+  if (asked.onlyCurrent) {
+    const target = await noteWriteTarget(store, path, asked.expectedNoteId);
+    if (!target) return conflict("changed");
+    store = target;
+  }
   const stored = await getWithLegacyFallback(store, path);
   // Only the person may move their own delegate seat, from the app as from an agent (`personSeat.js`, SUPA-194).
   if (stored === null) {

@@ -671,11 +671,16 @@ test("a cell save through the fallback keeps a newer status and reports conflict
   const path = "1-projects/context-lc.md";
   const clearance = clearanceOf("private");
   const text = (status: string) => `---\nstatus: ${status}\n---\n# Plan`;
+  Object.assign(store, { oneWrite: () => store, noteIdAt: async () => "row-a" });
   store.seed(path, text("planned"));
   const first = await readFile(store, { path, clearance });
   const options = { path, clearance, expectedEtag: first.etag, now: NOW };
-  await writeFile(store, { ...options, text: text("cancelled") });
-  const error = await capture(() => writeFile(store, { ...options, text: text("active"), onlyCurrent: true }));
+  expect(first.noteId).toBe("row-a");
+  const cell = { ...options, onlyCurrent: true, expectedNoteId: first.noteId };
+  const other = await capture(() => writeFile(store, { ...cell, expectedNoteId: "row-b", text: text("active") }));
+  expect(other.code).toBe("CONFLICT");
+  await writeFile(store, { ...cell, text: text("cancelled") });
+  const error = await capture(() => writeFile(store, { ...cell, text: text("active") }));
   expect(error.code).toBe("CONFLICT");
   expect((await readFile(store, { path, clearance })).text).toBe(text("cancelled"));
 });

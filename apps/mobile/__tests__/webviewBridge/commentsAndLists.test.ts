@@ -128,10 +128,10 @@ describe("folder lists in the iOS editor", () => {
       ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
   });
 
-  test.each(["raw1", "replacement"])("a native menu binds an ordinary note to its displayed version %s", async rawEtag => {
+  test.each([["raw1", "row-a"], ["raw1", "row-b"], ["replacement", "row-a"]])("a native menu checks version %s and identity %s", async (rawEtag, noteId) => {
     let text = "---\nstatus: active\n---\n# Project";
     const io = {
-      read: async () => ({ text, etag: "c2.sample.1", rawEtag }),
+      read: async () => ({ text, etag: "c2.sample.1", noteId, rawEtag }),
       write: async (_path: string, next: string, expected?: string, onlyCurrent?: true) => {
         expect(expected).toBe("c2.sample.1");
         expect(onlyCurrent).toBe(true);
@@ -140,7 +140,7 @@ describe("folder lists in the iOS editor", () => {
     };
     const sink = listSink(() => ({
       load: async () => ({ complete: true, notes: [
-        { path: "1-projects/a.md", properties: { status: "active" }, rawEtag: "raw1", updatedAt: 5 },
+        { path: "1-projects/a.md", properties: { status: "active" }, rawEtag: "raw1", noteId: "row-a", updatedAt: 5 },
         { path: "1-projects/b.md", properties: { status: "done" }, rawEtag: "raw3", updatedAt: 3 },
       ] }),
       setProperty: (...args) => writeNoteProperty(io, ...args),
@@ -152,7 +152,7 @@ describe("folder lists in the iOS editor", () => {
     dom.querySelector<HTMLElement>('[title="Change status"]')!.click();
     [...dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][1].click();
     await settle();
-    expect(text).toContain(rawEtag === "raw1" ? "status: done" : "status: active");
+    expect(text).toContain(rawEtag === "raw1" && noteId === "row-a" ? "status: done" : "status: active");
   });
 
   test("without a source the block stays as its source, as before", () => {
@@ -214,7 +214,7 @@ describe("the host's half", () => {
     extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w1", path: "1-projects/website.md", key: "owner", value: "Ada", seen: "Maya", projectId: "101" }, reply);
     extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w2", path: "privacy.md", key: "owner", value: "Ada" }, reply);
     await settle();
-    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Maya", "101", undefined]]);
+    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Maya", "101", undefined, undefined]]);
     const results = replies.filter((message) => message.type === "list-set-result");
     // Refusals answer at once and a write answers when it lands, so by token.
     expect(results.map((message) => [message.token, message.error]).sort()).toEqual([

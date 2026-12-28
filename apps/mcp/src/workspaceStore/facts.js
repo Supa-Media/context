@@ -119,7 +119,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   function notes(where = "", ...binds) {
     const found = all(
       sql.exec(
-        `SELECT r.path AS path, ${KEY} AS key, o.etag AS etag, f.etag AS parsed, f.whole AS whole, f.place AS place, r.at AS at
+        `SELECT r.path AS path, r.note_id AS noteId, ${KEY} AS key, o.etag AS etag, f.etag AS parsed, f.whole AS whole, f.place AS place, r.at AS at
          FROM ws_rows r
          LEFT JOIN objects o ON o.key = ${KEY}
          LEFT JOIN ws_facts f ON f.key = ${KEY}
@@ -321,7 +321,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
         if (!parsed(note)) continue;
         const row = all(sql.exec("SELECT props, sealed FROM ws_facts WHERE key = ?", note.key))[0];
         if (!row) continue;
-        props.push({ path, version: note.etag, sealed: Number(row.sealed) === 1, props: row.props ?? null });
+        props.push({ path, ...(note.noteId && !Number(row.sealed) ? { noteId: note.noteId } : {}), version: note.etag, sealed: Number(row.sealed) === 1, props: row.props ?? null });
       }
       return { served: true, props };
     },

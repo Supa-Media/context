@@ -457,6 +457,7 @@ export const writeNote = action({
     text: v.string(),
     expectedEtag: v.optional(v.string()),
     onlyCurrent: v.optional(v.literal(true)),
+    expectedNoteId: v.optional(v.string()),
   },
   returns: writtenValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "written" }>> => await writeNoteHandler(ctx, args),

@@ -445,12 +445,12 @@ test("a cell save refuses a concurrent edit instead of merging its text", { skip
   const first = await open(w, path);
   const expectedEtag = first.body.etag;
   assert.equal((await save(w, { path, text: doc("cancelled"), expectedEtag })).status, 200);
-  const stale = await save(w, { path, text: doc("active"), expectedEtag, onlyCurrent: true });
+  const stale = await save(w, { path, text: doc("active"), expectedEtag, onlyCurrent: true, expectedNoteId: ROWS[1].noteId });
   assert.equal(stale.status, 409);
   assert.equal(stale.body.error, "conflict");
   const current = await open(w, path);
   assert.equal(current.body.text, doc("cancelled"));
-  const next = await save(w, { path, text: doc("active"), expectedEtag: current.body.etag, onlyCurrent: true });
+  const next = await save(w, { path, text: doc("active"), expectedEtag: current.body.etag, onlyCurrent: true, expectedNoteId: ROWS[1].noteId });
   assert.equal(next.status, 200);
   assert.equal((await open(w, path)).body.text, doc("active"));
 }));
@@ -468,7 +468,7 @@ test("a cell, MCP and the note editor see the same workspace property in SQLite"
   const status = () => JSON.parse(sql.exec("SELECT props FROM ws_facts WHERE key = ?", TODO_KEY).toArray()[0].props).properties.status;
   const first = (await open(w, path)).body;
   const cell = propertyEdit.apply(first.text, [["status", "active"]]);
-  const saved = await save(w, { path, text: cell.text, expectedEtag: first.etag, onlyCurrent: true });
+  const saved = await save(w, { path, text: cell.text, expectedEtag: first.etag, onlyCurrent: true, expectedNoteId: ROWS[1].noteId });
   assert.equal(saved.status, 200);
   assert.equal(status(), "active");
   const rpc = async (params) => {
@@ -477,7 +477,12 @@ test("a cell, MCP and the note editor see the same workspace property in SQLite"
   };
   const note = await rpc({ name: "read_note", arguments: { path } });
   assert.match(note, /status: active/);
-  const edit = propertyEdit.mcp(path, /etag: (\S+)/.exec(note)[1], [["status", "done"]]);
+  const placed = /etag: (\S+)/.exec(note)[1];
+  assert.ok(placed.includes(`/${ROWS[1].noteId}:`));
+  const wrong = placed.replace(`/${ROWS[1].noteId}:`, `/${ROWS[2].noteId}:`);
+  assert.match(await rpc(propertyEdit.mcp(path, wrong, [["status", "done"]])), /conflict/);
+  assert.equal(status(), "active");
+  const edit = propertyEdit.mcp(path, placed, [["status", "done"]]);
   assert.match(await rpc(edit), /^written: todo\.md/);
   assert.equal(status(), "done");
   const after = (await open(w, path)).body;
@@ -502,3 +507,34 @@ test("only an owner saves the bots daily total through the app write route", asy
   const owner = await handleNoteWrite(ask("bots/about.md", "owner"), {}, sessionOf("owner"));
   assert.notEqual(owner.status, 403, "an owner is not refused by this guard");
 });
+
+test("only the note ID selected in the list can receive the edit, even with identical contents", { skip }, withBucket(async () => {
+  const { workspaceFacts } = await import("../src/workspaceStore/facts.js");
+  const { savepoints } = await import("./durableSqlite.mjs");
+  const w = await world();
+  const store = w.object.store;
+  const { sql } = store;
+  store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+  store.facts = workspaceFacts(sql, store.objects);
+  const path = "todo.md";
+  const template = "---\nstatus: planned\n---\n# Task";
+  await store.objects.put(TODO_KEY, template);
+  const row = () => store.facts.props({ paths: [path] }, () => true).props[0];
+  const displayed = row();
+  assert.equal(displayed.noteId, ROWS[1].noteId);
+  const old = (await open(w, path)).body;
+  assert.equal(old.noteId, displayed.noteId);
+  store.rows.put([{ ...ROWS[1], path: "projects/previous.md", at: 10 }, { ...ROWS[2], path, at: 11 }]);
+  await store.objects.put(ROWS[2].storageKey, template);
+  assert.equal(row().version, displayed.version);
+  const current = (await open(w, path)).body;
+  assert.equal(current.noteId, ROWS[2].noteId);
+  const change = { path, text: template.replace("planned", "done"), expectedEtag: current.etag, onlyCurrent: true };
+  assert.equal((await save(w, { ...change, expectedNoteId: displayed.noteId })).status, 409);
+  assert.equal((await save(w, change)).status, 400);
+  assert.equal(await stored(w, TODO_KEY), template);
+  assert.equal(await stored(w, ROWS[2].storageKey), template);
+  assert.equal((await save(w, { ...change, expectedNoteId: current.noteId })).status, 200);
+  assert.equal(await stored(w, ROWS[2].storageKey), change.text);
+  assert.equal(await stored(w, TODO_KEY), template);
+}));

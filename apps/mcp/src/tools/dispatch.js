@@ -184,7 +184,7 @@ export async function callTool(name, args, store, scope, options = {}) {
     args = partial.args;
   }
   // A placed etag (`@name/id:version`) made bare: a routed call was checked in `session.js`; the gateway's own calls are in one store.
-  args = bareEtagArguments(args);
+  if (!(name === "write_note" && Array.isArray(args?.properties))) args = bareEtagArguments(args);
   // A chat's history file is a view of its log, read only (`agent/historyFile.js`): nothing changes it, whoever asks.
   if (changes(name)) {
     const refusal = pathsNamed(args ?? {}).map(historyWriteRefusal).find((words) => words !== null);

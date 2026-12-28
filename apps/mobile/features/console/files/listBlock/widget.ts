@@ -393,7 +393,7 @@ export class ListView {
     const set = this.host?.current?.setProperty;
     if (set === undefined) return "This list can’t change notes here.";
     if (!displayed) return "The note changed. Reopen it and try again.";
-    const options = displayed.rawEtag ? { displayedEtag: displayed.rawEtag } : undefined;
+    const options = { displayedEtag: displayed.rawEtag, noteId: displayed.noteId };
     const problem = await set(path, key, value, options, displayed.properties);
     if (problem === null) {
       this.chosen.set(`${path}\n${key}`, value === null ? null : value.trim());

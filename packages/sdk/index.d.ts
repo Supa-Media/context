@@ -30,6 +30,7 @@ export const propertyEdit: {
   readonly field: "properties";
   readonly schema: object;
   apply: typeof patchProperties;
+  sameNote(expected: unknown, actual: unknown): boolean;
   mcp(path: string, etag: string, changes: PropertyChanges): {
     name: "write";
     arguments: { action: "save"; path: string; expected_etag: string; args: { properties: { key: string; value: string | readonly string[] | null }[] } };

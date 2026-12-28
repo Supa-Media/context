@@ -78,6 +78,7 @@ export async function writeNoteThroughGateway(options: {
   text: string;
   expectedEtag?: string;
   onlyCurrent?: boolean;
+  expectedNoteId?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<GatewayWritten | null> {
@@ -88,7 +89,7 @@ export async function writeNoteThroughGateway(options: {
     path: options.path,
     text: options.text,
     // Never dropped and never replaced: no version is a create, and the gateway refuses it over an existing note.
-    ...(options.onlyCurrent ? { onlyCurrent: true } : {}),
+    ...(options.onlyCurrent ? { onlyCurrent: true, expectedNoteId: options.expectedNoteId } : {}),
     ...(options.expectedEtag === undefined ? {} : { expectedEtag: options.expectedEtag }),
   });
   const send = async (token: string): Promise<{ status: number; body: unknown }> => {

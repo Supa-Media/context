@@ -138,14 +138,14 @@ export function useFolderLists(
         },
         readNotes: async (paths) =>
           (await withTimeout(readNotes({ workspaceId: id, paths, plain: true }), READ_TIMEOUT_MS)).results,
-        writeNote: async (path, text, expectedEtag, onlyCurrent) => {
+        writeNote: async (path, text, expectedEtag, onlyCurrent, expectedNoteId) => {
           // No version is a create, which the server refuses over an existing note.
           const written = await writeNote({
             workspaceId: id,
             path,
             text,
             ...(expectedEtag === undefined ? {} : { expectedEtag }),
-            ...(expectedEtag && onlyCurrent ? { onlyCurrent } : {}),
+            ...(expectedEtag && onlyCurrent ? { onlyCurrent, expectedNoteId } : {}),
           });
           // The file browser's listing is told, as every write outside it does.
           announceBucketWrite({ workspaceId, path: written.path });

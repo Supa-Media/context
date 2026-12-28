@@ -157,7 +157,7 @@ describe("the app's save, gateway first", () => {
 
   test("a cell requires the current version on both the gateway and the fallback", async () => {
     const { write, sent, convex } = writer({ slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
-    const strict = { workspaceId: "ws1", path: "a.md", text: "ok", expectedEtag: "c2.doc.r1", onlyCurrent: true };
+    const strict = { workspaceId: "ws1", path: "a.md", text: "ok", expectedEtag: "c2.doc.r1", onlyCurrent: true, expectedNoteId: "row-a" };
     await write(strict as never);
     expect(JSON.parse(String(sent[0].init.body))).toEqual(strict);
     expect(convex).toEqual([strict]);
