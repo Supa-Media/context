@@ -3,7 +3,8 @@
  * row a bot a day, by the note id of its card, so a rename keeps the count, and by the Eastern day a card's
  * `daily_limit` counts in (`botRunner.cjs` `spendDay`). Whole millionths of a dollar, at list price.
  *
- * - `ws.botspend.check {bot, handles, run?, ...reader}` → `{served, bot, usd, limitUsd, until, over}`
+ * - `ws.botspend.check {bot, handles, run?, total?, ...reader}` → `{served, bot, usd, limitUsd, until, over, total}`; `total` is
+ *   what all the bots together may still spend (`botsTotal.js`), or null
  * - `ws.botspend.add {bot, handles, microUsd, key?, use?, ...reader}` → `{served, bot, usd}`: the same `key` counts once;
  *   `use`, the gateway's own alone, is what one answer used and for which projects (`projectUse.js`)
  *
@@ -15,12 +16,14 @@
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { cardOnOurModels } from "../botRunner/onTex.js";
 import { HOMES } from "./api.js";
 import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
+import { addToTotal, allBotsPaid, paidBotIds, totalToday } from "./botsTotal.js";
 import { botDayLimit } from "./texLimits.js";
 
-const { spendDay } = botRunner;
+const { paidByKey, spendDay } = botRunner;
 
 export const BOT_SPEND_OPS = Object.freeze({ CHECK: "ws.botspend.check", ADD: "ws.botspend.add" });
 export const isBotSpendOp = (op) => op === BOT_SPEND_OPS.CHECK || op === BOT_SPEND_OPS.ADD;
@@ -97,9 +100,34 @@ function countUse({ sql, facts }, bot, { use: said, microUsd }, now) {
   }
 }
 
+/**
+ * What of a report was really paid for. A bot running on Tex spends the workspace's own allowance. A box names its
+ * answer's dollars, paid when its card bills to a key; a lent computer says so itself, by the login the answer was sent with.
+ */
+function paidMicroUsd({ own, use, microUsd }, props) {
+  if (own !== true) return microUsd;
+  if (use?.microUsd !== undefined) return paidByKey(props) && isMicroUsd(use.microUsd) ? use.microUsd : 0;
+  return use?.paid === true ? microUsd : 0;
+}
+
 /** One of the two ops, only for a member's call and only where the notes live in this object. */
+/** The raw stored home (`bucket`, `dual`, `object`), or null when unreadable/missing: never silently treated as a bucket. */
+function storedHome(store) {
+  try {
+    const row = store.sql?.exec("SELECT value FROM ws_meta WHERE name = 'home'")?.toArray?.()[0];
+    return typeof row?.value === "string" ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
 export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
-  if (store.rows.home() !== HOMES.OBJECT || fields.audience !== "member" || judge.clearance === null) return { served: false };
+  // Only an explicit bucket workspace (notes not in its object) has no total. Dual, object, missing or unreadable home
+  // must not silently read as "no cap": they fail closed.
+  if (store.rows.home() !== HOMES.OBJECT) {
+    return storedHome(store) === HOMES.BUCKET ? { served: false, reason: "no_object" } : { served: false };
+  }
+  if (fields.audience !== "member" || judge.clearance === null) return { served: false };
   if (op === BOT_SPEND_OPS.ADD && !isMicroUsd(fields.microUsd)) return { served: false };
   if (fields.key !== undefined && !(typeof fields.key === "string" && KEY.test(fields.key))) return { served: false };
   const held = openStore(store, fields, judge);
@@ -107,6 +135,9 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
   if (op === BOT_SPEND_OPS.ADD) {
     store.transact(() => {
       if (fields.key !== undefined && !firstTime(store.sql, held.bot, fields.key, now)) return;
+      // Before addSpend so a brand-new table's seed does not count this answer's own row twice.
+      // Before the projects' count, which may drop a report: money paid is counted whatever it was for.
+      addToTotal(store.sql, paidMicroUsd(fields, held.props), now, () => paidBotIds(store), () => allBotsPaid(store));
       addSpend(store.sql, held.bot, fields.microUsd, now);
       if (fields.own === true && fields.use !== undefined) countUse(store, held.bot, fields, now);
     });
@@ -115,7 +146,12 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
   const { usd } = botSpentToday(store.sql, held.bot, now);
   // Today's raise counts, and so does the one run a person's urgent line started past the limit.
   const { usd: limitUsd, until, exempt } = botDayLimit(store.sql, held.bot, held.props, now, fields.run ?? null);
-  return { served: true, bot: held.bot, usd, limitUsd, until, over: usd >= limitUsd && !exempt };
+  // The gateway asks for the bots' total by name. A bot on Tex's own models is held to it, and one on a computer never is
+  // (`texLimits.js`), so neither its answers nor anybody else's wait on a total that can't be read.
+  const onTex = fields.own !== true && cardOnOurModels({ props: held.props });
+  const total = onTex || fields.total === true ? totalToday(store, now) : null;
+  const spentOut = onTex && total !== null && total.leftUsd <= 0;
+  return { served: true, bot: held.bot, usd, limitUsd, until, over: (usd >= limitUsd || spentOut) && !exempt, total };
 }
 
 /** The calls about a bot's own rows, its store (`botStores.js`) and its spend, as `serve.js` hands them on. */

@@ -48,12 +48,15 @@ import { remapFolderIcons } from "../../../../../packages/shared/src/folderIcons
 import { recordPartialMove } from "./notes.js";
 import { rewriteReferencesAfterMove } from "./references.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
+import { botsTotalRefusal } from "../botsTotalGuard.js";
 
 export async function toolMoveFolder(store, scope, rules, overrides, sourceArg, destinationArg, dryRun) {
   const source = normalizePath(sourceArg)?.replace(/\/+$/, "");
   const destination = normalizePath(destinationArg)?.replace(/\/+$/, "");
   if (!source || !destination) return toolError("invalid folder path: give the folder's full path, like projects/portal");
   if (source === destination) return toolText("source and destination are the same");
+  const capRefusal = botsTotalRefusal(store, [source, destination]);
+  if (capRefusal) return toolError(capRefusal);
   if (
     isPlumbing(source) ||
     isPlumbing(destination) ||

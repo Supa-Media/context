@@ -9,6 +9,7 @@
 //   state           working | waiting (on a person) | review (ended with a pull request it opened) | done | failed
 //   model, startedAt, lastProgressAt, endedAt (null while it runs), pr ("owner/repo#12" or null)
 //   steps           its checklist, [{ text, state: todo | doing | done }] (`threadSteps.mjs`)
+//   waits           ended only: what it waits on now, { kind, which } (`waits.mjs`)
 //   reason          failed only: helperOutcome's fixed word
 //
 // An ended thread stays in the file until the run ends. `lastProgressAt` moves on any output or tool call, and while
@@ -90,15 +91,17 @@ export function threadBoard(dir, now = Date.now) {
         id: "t-" + group, name: threadName(tasks), task: tasks.find((task) => cleanNote(task?.note))?.note ?? null,
         state: "working", model: model ?? null, startedAt: at, lastProgressAt: at, endedAt: null, pr: null, steps: [],
       };
+      let waits = null; // what it said it waits on, which counts once it has ended
       threads.push(row);
       flush();
       return {
         progress() { row.lastProgressAt = now(); },
         /** What the thread itself last said (`threadSteps.mjs`): its checklist, and whether it waits on a person. */
-        report({ steps, state }) {
+        report({ steps, state, wait }) {
           if (row.endedAt !== null) return;
           row.steps = steps;
           row.state = state;
+          waits = wait ?? null;
         },
         opened(pr) {
           if (!pr || row.pr === pr) return;
@@ -110,7 +113,10 @@ export function threadBoard(dir, now = Date.now) {
           if (result?.status !== "done") {
             row.state = "failed";
             row.reason = result?.reason ?? "error";
-          } else if (row.state !== "waiting") row.state = row.pr ? "review" : "done";
+          } else if (row.state !== "waiting") {
+            row.state = row.pr ? "review" : "done";
+            if (waits) row.waits = waits;
+          }
           flush();
           return row;
         },

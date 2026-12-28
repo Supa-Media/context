@@ -38,6 +38,7 @@ function harness({ card = { path: "bots/nora/ledger/about.md", props: CLOUD, nam
       store.treeFacts = async () => ({ served: true, props: [] });
     },
     findCard: async () => card,
+    botsTotal: async () => null,
     openKey: async () => key,
     bind: async (_store, what) => {
       calls.bound.push(what);
@@ -290,6 +291,27 @@ test("at its limit the bot pauses, mails its person once, and its raise counts",
   const raised = harness();
   const going = await (await serveRunnerGate(start({ spentUsd: 12, raisedUsd: 5 }), env, raised.deps)).json();
   assert.equal(going.run.limitUsd, 15);
+});
+
+test("a bot paid by a key stops at what all the bots may spend together, and one on a sign-in is never asked", async () => {
+  const keyed = { card: { path: "bots/nora/ledger/about.md", props: { ...CLOUD, billing: "deepseek-key", model: "deepseek-flash" }, name: "Ledger", owner: "@nora", mine: true }, key: { billing: "deepseek-key", token: "sk-" + "d".repeat(32) } };
+  const ask = async (total, body, made = harness(keyed)) => ({ made, answer: await (await serveRunnerGate(start(body), env, { ...made.deps, botsTotal: total })).json() });
+  const left = (leftUsd) => async () => ({ totalUsd: 30, paidUsd: 30 - leftUsd, leftUsd });
+
+  assert.equal((await ask(left(4), { spentUsd: 3 })).answer.run.limitUsd, 10, "under the total, its own limit");
+  assert.equal((await ask(left(0), { spentUsd: 1, urgentHuman: true, urgentExtra: 0 })).answer.run.urgentExtra, true, "a person's urgent line still starts one");
+  const open = (await ask(async () => null, {})).answer.run;
+  assert.equal(open.limitUsd, 10);
+
+  const out = await ask(left(0), { spentUsd: 1, raisedUsd: 20 });
+  assert.deepEqual([out.answer.skip, out.answer.paused, out.made.calls.ended], ["limit", true, 1], "a raise of one bot does not lift the total");
+  assert.match(out.made.calls.mailed[0].arguments.args.text, /all the bots together reached their \$30 total.*raise `daily_total`/);
+  assert.equal((await ask(left(0), { spentUsd: 1, step: open.step })).answer.run.limitUsd, 10, "a going run keeps its keys, so it can save its work");
+  assert.match((await ask(left(0), { spentUsd: 10 })).made.calls.mailed[0].arguments.args.text, /I spent \$10 of my \$10 limit/);
+
+  assert.equal((await ask(async () => { throw new Error("away"); }, {})).answer.skip, "workspace busy", "a total that can't be read is never no total");
+  const subscribed = await ask(async () => assert.fail("asked"), {}, harness());
+  assert.equal(subscribed.answer.run.limitUsd, 10);
 });
 
 test("a malformed ask is refused before anything is minted", async () => {

@@ -70,10 +70,10 @@ import { gitIdentityOf, githubSecrets } from "./github.js";
 import { cardOnOurModels, heldForTex, helpersBoxOn } from "./onTex.js";
 import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
-import { botSpentHere, countBotSpend, countBoxUse } from "./spend.js";
+import { botSpentHere, botsTotalHere, countBotSpend, countBoxUse } from "./spend.js";
 import { boxPropsOf } from "./texBotCard.js";
 
-const { isOpenRouterId, money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
+const { isOpenRouterId, money, paidByKey, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
 const { modelClassesOf } = modelClasses;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
@@ -186,7 +186,7 @@ async function mintRunGrant(once, wait) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, countUse = countBoxUse, wait = sleep, callWorkspace, standIn = backupNow, openOffer = readOffer } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, botsTotal = botsTotalHere, countSpend = countBotSpend, countUse = countBoxUse, wait = sleep, callWorkspace, standIn = backupNow, openOffer = readOffer } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -275,12 +275,17 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
   // A Raise is kept by the runner, or for a bot on Tex in the count's own limit: whichever has it.
   const limitUsd = Math.max(primary.dailyLimit + raised, onTex.limitUsd);
+  // What all the bots may still spend together today, for a bot paid by a key. One that can't be read starts nothing.
+  // A going run (it says its `step`) keeps its keys: without them it would go on spending and could save nothing.
+  const total = !paidByKey(card.props) || body.step !== undefined ? null : await botsTotal(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => undefined);
+  if (total === undefined) return end("workspace busy");
+  const over = spent >= limitUsd || (total !== null && total.leftUsd <= 0);
   // SUPA-267 decision 1 (Seyi, 2026-12-20): a run started for a person's urgent line goes past the daily cap, at most
   // URGENT_EXTRA_RUNS times a day per bot. The runner counts those runs in its own ledger; a refresh of one counts once.
-  const exempt = spent >= limitUsd && urgentExempt(body);
+  const exempt = over && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
-  if (spent >= limitUsd && !exempt) {
-    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
+  if (over && !exempt) {
+    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner), totalUsd: spent < limitUsd ? total.totalUsd : null }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
     return end("limit", { paused: true, limitUsd, mailed });
   }
 
@@ -533,17 +538,20 @@ export function cardsWithoutLimit(cards) {
  * day; best effort. One failed notice never stops the other, and each is logged with the mail step's own reason.
  * Answers whether the person's own was written: the runner tries again when it was not.
  */
-export async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
+export async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null, totalUsd = null }, { callTool, bind }) {
   await bind(store, { bot, name: card.name }).catch(() => null);
   const to = { store, session, callTool };
-  const topic = "Paused at my daily limit";
-  const paused = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today.`;
-  const text = `${paused} You don't need to do anything if my work can wait: I start again after midnight ET. To let me go on now, open my panel on the Bots page and press Raise for today.`;
+  // At the total for every bot, raising this one's limit would start nothing.
+  const together = totalUsd !== null;
+  const topic = together ? "Paused: the bots' total for today is used up" : "Paused at my daily limit";
+  const paused = together ? `I've paused: all the bots together reached their ${money(totalUsd)} total for today.` : `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today.`;
+  const raise = together ? "raise `daily_total` in the front matter of the Bots folder's about.md, then open my panel on the Bots page and press Raise for today" : "open my panel on the Bots page and press Raise for today";
+  const text = `${paused} You don't need to do anything if my work can wait: I start again after midnight ET. To let me go on now, ${raise}.`;
   const failed = [];
   const owed = await noticeToPerson(to, card, owner, { text, topic });
   if (owed !== null) failed.push(`${owner}: ${owed}`);
   if (manager !== null) {
-    const told = `${paused} I start again after midnight ET, or sooner if @${owner} raises my limit for today. If work I owe can't wait, please give it to someone else.`;
+    const told = `${paused} I start again after midnight ET, or sooner if @${owner} raises ${together ? "the bots' total" : "my limit for today"}. If work I owe can't wait, please give it to someone else.`;
     const refused = await noticeToManager(to, card, bot, manager, { text: told, topic });
     if (refused !== null) failed.push(`${manager}: ${refused}`);
   }

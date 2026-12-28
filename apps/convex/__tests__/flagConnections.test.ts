@@ -278,6 +278,7 @@ describe("what an allowed connection can do", () => {
       "mcp.orient-narrow-listing", "mcp.waiting-prefetch",
       "app.instant-pages",
       "mobile.small-page-fixes",
+      "files.offline-single-send",
     ];
     expect(Object.keys(FLAGS).filter((id) => !FLAGS[id]!.guarded && !safe.includes(id))).toEqual([]);
   });

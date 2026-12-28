@@ -332,6 +332,7 @@ async function open(runner, who, log) {
   }, worker);
   // Tex passes on what one helper needs to tell another.
   env.THREAD_MESSAGES = "0";
+  env.THREAD_WAITS = "0"; // Tex has no loop that would end a wait
   const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
   if (leaksSecret(env, secrets)) return { why: "secret-in-env", again: false };
   validateLaunch(adapter, { run, unified: true, env, secrets, log });

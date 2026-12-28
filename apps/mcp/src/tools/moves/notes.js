@@ -37,6 +37,7 @@ import { remapIcons } from "../../../../../packages/shared/src/folderIcons.cjs";
 import { rewriteReferencesAfterMove } from "./references.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
+import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { planKeyedBatchMove, startKeyedBatchMove } from "./queuedFolder.js";
 
 export async function toolMoveNotes(store, scope, rules, overrides, movesArg, dryRun) {
@@ -53,6 +54,8 @@ export async function toolMoveNotes(store, scope, rules, overrides, movesArg, dr
       return toolError("invalid path (every source and destination must end in .md): give each its full note path, ending in .md");
     }
     if (source === destination) return toolError(`source and destination are the same: ${source}; leave it out, or give it a new destination`);
+    const capRefusal = botsTotalRefusal(store, [source, destination]);
+    if (capRefusal) return toolError(capRefusal);
     if (isPlumbing(source) || isPlumbing(destination)) return toolError("that path is reserved: pick another path outside Context's own files");
     moves.push({ source, destination, expectedSourceEtag: raw.expected_source_etag });
   }

@@ -57,6 +57,7 @@ import { readWithNamedAlike } from "./notes/namedAlike.js";
 import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
 import { toolWriteNotePart, withoutBlankPart, writesPart } from "./notes/writePart.js";
 import { toolOpenProject } from "./notes/openProject.js";
+import { toolAskLead } from "./notes/askLead.js";
 import { toolSeatCheck } from "./notes/seatCheck.js";
 import { toolListNoteVersions, toolReadNoteVersion, toolRestoreNoteVersion } from "./notes/versions.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
@@ -315,6 +316,8 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.open_project !== undefined) return toolOpenProject(store, scope, rules, overrides, args, options.noteWrite);
       // A project's step checked by a fresh subagent for the seat it names (`notes/seatCheck.js`).
       if (args.seat_check !== undefined) return toolSeatCheck(store, scope, rules, overrides, args, options.noteWrite);
+      // A stuck bot's question, for its lead or a stand-in (`notes/askLead.js`).
+      if (args.ask_lead !== undefined) return toolAskLead(store, scope, rules, overrides, args, options.noteWrite);
       // One of the note's recent versions put back, as a new save (`notes/versions.js`).
       if (args.restore !== undefined) return toolRestoreNoteVersion(store, scope, rules, overrides, args, options.noteWrite);
       // One section, or find-and-replace edits: the gateway builds the whole text and saves it as below (`writePart.js`).
