@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { ListRow, RowFact } from "../../../../design/components/ListRow";
+import { PickedName } from "../../../../design/components/PickedName";
 import { PressRow } from "../../../../design/components/PressRow";
 import { TableHead, columnBox, nextSort, TABLE_ROW, type Column, type Sorted } from "../../../../design/components/Table";
 import { Text } from "../../../../design/components/Text";
@@ -67,7 +68,11 @@ function sortValue(row: WorkRow, s: Cell, key: string) {
     case "progress":
       return s.measured ? s.measured.part / s.measured.total : null;
     case "size":
-      return s.size ? (sizes.includes(s.size) ? sizes.indexOf(s.size) : sizes.length + parseInt(s.size, 10)) : null;
+      return s.size
+        ? sizes.includes(s.size)
+          ? sizes.indexOf(s.size)
+          : sizes.length * (1 + parseInt(s.size, 10)) + sizes.indexOf(s.size.replace(/^\d+\s*[X×]\s*/, ""))
+        : null;
     case "stage":
       return s.stage === "Unavailable" ? null : s.stage;
     case "assignee":
@@ -181,7 +186,9 @@ function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean
       />
     );
   const cells = [
-    <Text style={[st.title, picked && st.active]}>{name}</Text>,
+    <PickedName on={picked} seed={row.item.path}>
+      <Text style={st.title}>{name}</Text>
+    </PickedName>,
     <Text style={st.cell}>{s.size ?? "Unset"}</Text>,
     verified,
     stage,
@@ -218,10 +225,9 @@ const styles = (c: Colors) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderColor: c.line,
     },
-    title: { fontSize: pointerType.ui, color: c.text },
-    active: { fontWeight: "600" },
+    title: { minWidth: 0, maxWidth: "100%", fontSize: pointerType.ui, color: c.text },
     hover: { backgroundColor: c.chipFill },
-    cell: { fontSize: pointerType.ui, color: c.text2, flexShrink: 1 },
+    cell: { minWidth: 0, maxWidth: "100%", fontSize: pointerType.ui, color: c.text2, flexShrink: 1 },
     value: { fontSize: pointerType.ui, color: c.text, fontVariant: ["tabular-nums"], fontWeight: "600" },
     words: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
     number: { alignItems: "flex-end", width: 106 },

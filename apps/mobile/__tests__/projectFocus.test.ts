@@ -356,12 +356,14 @@ describe("the page", () => {
   });
 
   test("sorts estimated progress within priority and keeps unknown values last", async () => {
-    const files = [["first", "9"], ["second", "75"], ["third", ""]].flatMap(([name,done]) => [
-      ["projects/"+name+"/about.md", "---\ntitle: "+name+"\npriority: p0\nstatus: in progress\nowner: oven-bot\nassignee: menu-bot\n---\n"] as const,
+    const files = [["first", "9","2×XL"], ["second", "75","2×S"], ["third", "","M"]].flatMap(([name,done,size]) => [
+      ["projects/"+name+"/about.md", "---\ntitle: "+name+"\nsize: "+size+"\npriority: p0\nstatus: in progress\nowner: oven-bot\nassignee: menu-bot\n---\n"] as const,
       ["projects/"+name+"/lifecycle.csv", "id,step,state,estimate_min,link\na,A,done,"+done+",plan.md\nb,B,waiting,"+(100-Number(done))+",\n"] as const,
     ]);
     await mount(page(LEADS_CHART, files), store(files).listing("projects"));
     await click(at("projects-focus-place", "Kitchen lead"));
+    await click(one("table-sort-size"));
+    expect(words("project-cell-size")).toEqual(["M","2×S","2×XL"]);
     await click(one("table-sort-progress"));
     expect(words("project-cell-progress")).toEqual(["9%9 / 100 min", "75%75 / 100 min", "Unknown"]);
     await click(one("table-sort-progress"));
