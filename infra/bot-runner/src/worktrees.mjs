@@ -17,7 +17,7 @@
  */
 import { execFile as execFileCallback } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import sharedWorktrees from "./helperWorktrees.cjs";
@@ -107,15 +107,22 @@ export async function groupWritable(path) {
 
 /** Make this user's entries under a shared directory group-writable, leaving files made by another user (agy) alone. */
 export async function groupWritableOwned(path) {
-  const uid = typeof process.getuid === "function" ? String(process.getuid()) : null;
+  const uid = typeof process.getuid === "function" ? process.getuid() : null;
   if (uid === null) return groupWritable(path);
-  try {
-    await execFile("find", [path, "-user", uid, "-type", "d", "-exec", "chmod", "u+rwx,g+rwx", "{}", "+"], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
-    await execFile("find", [path, "-user", uid, "-type", "f", "-exec", "chmod", "u+rw,g+rw", "{}", "+"], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+  const walk = (at) => {
+    let stat;
+    try { stat = lstatSync(at); } catch { return false; }
+    if (stat.isSymbolicLink()) return true;
+    if (stat.uid === uid) {
+      try { chmodSync(at, stat.mode | (stat.isDirectory() ? 0o770 : 0o660)); } catch { /* another owner or gone */ }
+    }
+    if (!stat.isDirectory()) return true;
+    let entries = [];
+    try { entries = readdirSync(at); } catch { return true; }
+    for (const name of entries) walk(join(at, name));
     return true;
-  } catch {
-    return false;
-  }
+  };
+  return walk(path);
 }
 
 /** Expected repository directory names from the run's REPOS list, or [] when none were configured. */

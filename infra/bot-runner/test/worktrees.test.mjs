@@ -104,6 +104,7 @@ test("a code helper gets its own checkout without touching the shared repository
   await space.cleanup();
   assert.equal(existsSync(space.root), false);
   assert.doesNotMatch(git(repo, "worktree", "list"), /wt-7/);
+  assert.equal(git(repo, "branch", "--list", "helper-wt-7-*").trim(), "", "a helper branch with no commit is removed on cleanup");
   assert.equal(git(repo, "status", "--porcelain"), "");
 });
 
