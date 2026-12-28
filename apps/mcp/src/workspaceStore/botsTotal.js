@@ -34,14 +34,21 @@ export function paidBotIds(store) {
   return ids;
 }
 
-/** Today's already-counted spend of the paid bots, from the rows that predate `ws_bots_total` (first look on deploy day). */
+/** Today's already-counted spend from the rows that predate `ws_bots_total` (first look on deploy day). Box reports
+ *  put their paid dollars in the project day rows, not in `ws_bot_spend`, so take the larger of the bot rows' paid
+ *  sum and the day's recorded project spend; this can only count more, never reset the cap mid-day. */
 function seedFrom(sql, day, ids) {
-  if (!(ids instanceof Set) || ids.size === 0 || !hasTable(sql, "ws_bot_spend")) return 0;
-  let sum = 0;
-  for (const row of sql.exec("SELECT bot, micro_usd FROM ws_bot_spend WHERE day = ?", day).toArray()) {
-    if (ids.has(row.bot)) sum += row.micro_usd;
+  let bots = 0;
+  if (ids instanceof Set && ids.size > 0 && hasTable(sql, "ws_bot_spend")) {
+    for (const row of sql.exec("SELECT bot, micro_usd FROM ws_bot_spend WHERE day = ?", day).toArray()) {
+      if (ids.has(row.bot)) bots += row.micro_usd;
+    }
   }
-  return sum;
+  let projects = 0;
+  if (hasTable(sql, "ws_project_use")) {
+    for (const row of sql.exec("SELECT micro_usd FROM ws_project_use WHERE day = ?", day).toArray()) projects += row.micro_usd ?? 0;
+  }
+  return Math.max(bots, projects);
 }
 
 /** Counts `microUsd` on all the bots' day. On the first count of a day without a row, seeds from today's paid spend already in `ws_bot_spend`. */

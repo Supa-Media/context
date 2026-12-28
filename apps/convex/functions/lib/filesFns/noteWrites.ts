@@ -11,6 +11,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { callerId } from "./access";
 import { parseFormBlocks } from "../../../../mcp/src/forms.js";
 import type { OperationResult } from "./operationTypes";
+import { requireBotsTotalOwner } from "./botsTotalGuard";
 
 /**
  * Save a note. Requires `editor`.
@@ -38,11 +39,8 @@ export async function writeNoteHandler(
       ? {}
       : { memberWrite: { path: args.path, formBlocks: parseFormBlocks(args.text).length > 0 } }),
   });
-  // The bots folder's about.md holds the workspace's daily spending cap (daily_total), which only an owner sets:
-  // an editor can save any other note, but not lift the owner's limit through this door.
-  if (args.path === "bots/about.md" && role !== "owner") {
-    throw new Error("Only a workspace owner can change the bots' daily total.");
-  }
+  // The bots folder's about.md holds the workspace's daily spending cap (daily_total), which only an owner sets.
+  requireBotsTotalOwner(role, [args.path]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
@@ -99,11 +97,12 @@ export async function removeNoteEncryptionHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "written" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.path]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,

@@ -77,8 +77,9 @@ export async function botsTotalHere(env, workspaceId, { owner, bot }) {
   const client = workspaceClient(env, workspaceId);
   if (client === null) throw new Error("not read");
   const answer = await client.botSpend.check({ own: true, total: true, scope: "private", groups: [], audience: "member", bot, handles: [`@${String(owner ?? "").replace(/^@/, "")}`] });
-  // Anything but a served answer carrying `total` (null for no line) is unread, never "no cap".
-  if (answer?.served !== true || typeof answer.bot !== "string" || !answer || !Object.hasOwn(answer, "total")) throw new Error("not read");
+  // A workspace whose notes aren't in its object has no total; anything else not served with `total` is unread.
+  if (answer?.served === false && answer.reason === "no_object") return null;
+  if (answer?.served !== true || typeof answer.bot !== "string" || !Object.hasOwn(answer, "total")) throw new Error("not read");
   return answer.total ?? null;
 }
 

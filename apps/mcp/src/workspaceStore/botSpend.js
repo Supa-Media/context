@@ -112,7 +112,9 @@ function paidMicroUsd({ own, use, microUsd }, props) {
 
 /** One of the two ops, only for a member's call and only where the notes live in this object. */
 export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
-  if (store.rows.home() !== HOMES.OBJECT || fields.audience !== "member" || judge.clearance === null) return { served: false };
+  // A workspace whose notes live elsewhere (a bucket) has no daily total, which is not the same as unreadable.
+  if (store.rows.home() !== HOMES.OBJECT) return { served: false, reason: "no_object" };
+  if (fields.audience !== "member" || judge.clearance === null) return { served: false };
   if (op === BOT_SPEND_OPS.ADD && !isMicroUsd(fields.microUsd)) return { served: false };
   if (fields.key !== undefined && !(typeof fields.key === "string" && KEY.test(fields.key))) return { served: false };
   const held = openStore(store, fields, judge);

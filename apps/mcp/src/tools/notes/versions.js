@@ -17,6 +17,7 @@ import { noteVersions, supported as collaborationSupported } from "@context/coll
 import { isEncryptedNote } from "../../encryption.js";
 import { noteStructure } from "../../notes/sections.js";
 import { toolError, toolText } from "../results.js";
+import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 
@@ -111,6 +112,8 @@ export function restoredText(versionText, currentText) {
 /** `write_note { path, restore }`: put one version back, as a new save. */
 export async function toolRestoreNoteVersion(store, scope, rules, overrides, args, options = {}) {
   if (typeof args.restore !== "string" || args.restore.trim() === "") return toolError("restore is a version's etag: list them with read_note { path, versions: true }.");
+  const capRefusal = botsTotalRefusal(store, [args.path]);
+  if (capRefusal) return toolError(capRefusal);
   if (args.content !== undefined || args.section !== undefined || args.edits !== undefined) return toolError("restore takes only path: leave content, section and edits out.");
   const found = await versionsFor(store, scope, rules, overrides, args.path);
   if (found.error) return found.error;

@@ -20,8 +20,13 @@ own limits could still add up to any amount.
 - **"Raise for today" lifts one bot's limit, never the total,** and the pause mail says which of the two was met. After
   raising the total, that press starts what was held. An urgent line from the bot's person still starts a bounded number of
   runs past it, as with a bot's own limit.
-- **Whoever can edit the bots folder's note can change the total,** as whoever can edit a card can change its `daily_limit`.
-  The amount is named in the pause mail to the bot's person and manager.
+- **Only a workspace owner can change the total.** The console's `writeNote` and the MCP `write_note` require an owner for
+  `bots/about.md` (after path normalization), and so do move, copy, archive, trash, delete and version restore of that
+  note or its folder. Editors and members can still edit every other note. The amount is named in the pause mail to the
+  bot's person and manager.
+- **The org page shows and controls it** (`projects/org-app/daily-cap-design.md`): the Spending section in the left rail
+  shows today's spend and cap to anyone who can open `bots/about.md`, and an owner edits it there (with the same
+  owner-only rule on the server). A blank or bare `daily_total:` is $0, not no cap.
 
 So it can be passed, by what the runs already going still spend, two hours of each at most. Reserving an amount for each
 run would hold money back from the others, so it isn't done.
