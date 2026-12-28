@@ -42,7 +42,7 @@ import type { SyncFacts } from "../../../offline/copy";
 import type { PendingMarks } from "../pendingMarks";
 import type { ConflictReview } from "../useConflictReview";
 import type { AppliedPluginNoteWrite } from "../../plugins/runtime";
-import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing } from "./supportingTypes";
+import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing, NotePathProbe } from "./supportingTypes";
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
@@ -957,11 +957,16 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * Never touches `editor`, `opening` or any of `select`'s bookkeeping — this
    * is a plain read, not a navigation, and does not compete with one for the
    * generation counters that keep a superseded read from landing.
-   *
-   * `path` is where the note was read: the address asked for, or the new path a move forwarded it to. Absent only
-   * from a browser that predates it.
    */
-  readRaw: (path: string) => Promise<{ text: string; etag: string; path?: string } | null>;
+  readRaw: (path: string) => Promise<{ text: string; etag: string } | null>;
+  /**
+   * Ask the server what is at `path` before a pressed link makes a note there: the note found (at `path`, or at the
+   * new path a move forwarded it to), `missing` when the server itself says `FILE_NOT_FOUND`, or `failed` when the
+   * read could not be answered (refused, errored, timed out). A failed check is never read as absent, so it cannot
+   * write an empty note at an old link's path. Optional with `readNotePaths` and `createLinkedNote`: a browser
+   * without it creates as before.
+   */
+  probeNotePath?: (path: string) => Promise<NotePathProbe>;
 }
 
 /** Every folder currently loaded, for the move dialog's destination list. */

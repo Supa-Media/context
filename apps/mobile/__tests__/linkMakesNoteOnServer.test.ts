@@ -149,6 +149,28 @@ test("an address a move forwarded opens the note it leads to, and nothing is wri
   expect(browser.editor.path).toBe("study/renamed.md");
 });
 
+test("when the path check errors, nothing is made at the old path", async () => {
+  await open();
+  actions[at("readNote")] = async () => {
+    throw new Error("network down");
+  };
+  await press("/study/old.page.md");
+  expect(writes).toEqual([]);
+  expect(browser.editor.path).toBe(HERE);
+  expect(browser.toasts.at(-1)?.message).toMatch(/Couldn't check whether/);
+});
+
+test("when the path check is refused, nothing is made at the old path", async () => {
+  await open();
+  actions[at("readNote")] = async () => {
+    throw new ConvexError({ code: "STORAGE_UNUSABLE", message: "This context's bucket is not usable right now." });
+  };
+  await press("/study/old.page.md");
+  expect(writes).toEqual([]);
+  expect(browser.editor.path).toBe(HERE);
+  expect(browser.toasts.at(-1)?.message).toMatch(/Couldn't check whether/);
+});
+
 test("a note in a folder nobody has opened is opened, and nothing is written", async () => {
   await open();
   bucket.set("far/away/romans-8.md", "# there\n");

@@ -147,12 +147,19 @@ export function useLinkedNote({
         else {
           // Before making a note, ask the server what is at that path: an address a move forwarded — an old
           // `.page.md` name, or any note renamed before its links were rewritten — opens at its new path, the way
-          // `useOpenNote.ts` opens one. A note that is really absent answers null and is made as before.
+          // `useOpenNote.ts` opens one. Only the server's own `FILE_NOT_FOUND` is an absent note; a check that
+          // failed or timed out is not read as absent, so it never writes an empty note at an old link's path.
           const candidate = joinPath(plan.folder, plan.name);
-          const found = typeof now.files.readRaw === "function" ? await now.files.readRaw(candidate) : null;
+          const probe = typeof now.files.probeNotePath === "function" ? await now.files.probeNotePath(candidate) : null;
           if (stillOn(start) === null) return;
-          if (found !== null && typeof found.path === "string" && found.path !== "") {
-            go(found.path, anchor);
+          if (probe?.kind === "found") {
+            go(probe.path, anchor);
+            return;
+          }
+          if (probe?.kind === "failed") {
+            const name = displayName(baseName(candidate));
+            now.files.say(`Couldn't check whether ${name} already exists, so it was not made.`);
+            now.onSearch?.(name);
             return;
           }
           await now.files.createLinkedNote?.(plan.folder, plan.name, (path) => {
