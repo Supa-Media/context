@@ -176,18 +176,24 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     const result = await program(join(dir, "work"), ["refresh"], { timeoutMs, ...(known ? { until: () => freshPerson(known), poll: times.poll } : {}) });
     return result.code === 0 && !result.cut;
   };
-  let now = null, fresh = false;
+  let now = null, fresh = false, lookedAt = 0;
   const look = async () => {
+    const readAt = Date.now();
     const result = await program(join(dir, "work"), ["snapshot"], { timeoutMs: 20_000 });
     fresh = false;
     // One read that fails must not end the loop while threads run: the last snapshot stands until the next one.
     try { now = JSON.parse(result.stdout); } catch (error) { if (now === null) throw error; return now; }
     fresh = true;
+    lookedAt = readAt;
     if (Array.isArray(now.steer)) steers.push(...now.steer);
     forgetMoved(startedAgo, [...now.work, ...(now.rest ?? [])]);
     groups = now.threads.filter((t) => !t.ended).map((t) => t.id.slice(2));
-    // One it settled or reopened without waiting for GitHub waits no more.
-    for (const group of held().keys()) if (!now.threads.some((t) => t.id === "t-" + group)) endWait(dir, group, "settled");
+    // One it settled or reopened without waiting for GitHub waits no more. A wait recorded after this snapshot was
+    // read is not in the snapshot yet: leave it for the next look instead of settling a live one.
+    for (const [group, since] of held()) {
+      if (since > lookedAt) continue;
+      if (!now.threads.some((t) => t.id === "t-" + group)) endWait(dir, group, "settled");
+    }
     return now;
   };
   /** Starts what the coordinator left. True when a thread started; `roomAt` is when to try what the box refused again. */
@@ -227,7 +233,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
         const id = [item.thread, item.signal, item.at].join("|");
         const group = String(item.thread ?? "").slice(2);
         // The end of a thread is seen here first, from its result file; the runner's word for it is old news.
-        if (seen.has(id) || (["finished", "failed", "exited"].includes(item.signal) && ends.has(`helper-${group}.json`))) { shown.add(name); continue; }
+        if (seen.has(id) || (["finished", "failed", "exited"].includes(item.signal) && ends.has(`helper-${group}.json`)) || (item.signal === "finished" && held().has(group))) { shown.add(name); continue; }
         seen.add(id);
         // GitHub is done with what a thread waited on. One nobody waits for any more is old news.
         if (item.signal?.startsWith("wait_") && Date.parse(item.at) >= startedAt) {

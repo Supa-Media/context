@@ -94,7 +94,7 @@ async function deployOf(repo, { merge, mergedAt }, runsOf, github) {
     if (file === "deploy-production.yml" && !all.some((each) => String(each.head_branch ?? "").startsWith("prod-deploy/"))) return null;
     const found = [];
     // A minute of slack for GitHub's clocks; `has` is what decides.
-    for (const run of all.filter((each) => (file !== "deploy-production.yml" || String(each.head_branch ?? "").startsWith("prod-deploy/")) && each.conclusion !== "cancelled" && Date.parse(each.created_at) >= mergedAt - 60_000).slice(-MAX_COMPARED)) if (await has(run)) found.push(run);
+    for (const run of all.filter((each) => (file !== "deploy-production.yml" || String(each.head_branch ?? "").startsWith("prod-deploy/")) && each.conclusion !== "cancelled" && Date.parse(each.created_at) >= mergedAt - 60_000).slice(0, MAX_COMPARED)) if (await has(run)) found.push(run);
     return found;
   };
   const deploys = await since("deploy-production.yml");

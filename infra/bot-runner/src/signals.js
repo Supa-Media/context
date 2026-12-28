@@ -205,7 +205,9 @@ export function signalsFrom({ threads, seen, pulls = new Map(), overs = new Map(
     if (!ended) delete is.e;
     const say = (signal) => signals.push(itemOf(signal, id, now));
     const move = moved(was.s, state);
-    if (move) say(move);
+    // A thread ending to wait for GitHub says so through its wait, not as a finished thread: its end wakes nobody.
+    const waitsNow = wait !== undefined && ended && was.e !== 1;
+    if (move && !(waitsNow && move === "finished")) say(move);
     if (ending && (state === "working" || (state === "waiting" && !ended))) say("exited");
     if (!ending && state === "working" && progressAt > 0) {
       const told = was.p === progressAt ? was.q ?? 0 : 0;
