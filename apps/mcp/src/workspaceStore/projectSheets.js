@@ -212,12 +212,12 @@ export function projectSheets({ sql, now = Date.now }) {
     const found = new Map();
     for (const row of all(
       sql.exec(
-        "SELECT r.path AS path, r.etag AS etag, s.etag AS kept, s.steps AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
+        "SELECT r.path AS path, r.etag AS etag, r.size AS bytes, s.etag AS kept, s.steps AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
         JSON.stringify(paths),
       ),
     )) {
       const told = row.kept === row.etag && (Number(row.blank) === 1 || Number(row.sealed) === 1 || String(row.steps ?? "").startsWith(`{"version":${KEPT_VERSION},`));
-      found.set(row.path, { etag: row.etag, told });
+      found.set(row.path, { etag: row.etag, told, ...(row.bytes > 512 * 1024 ? { oversized: true } : {}) });
     }
     return found;
   }

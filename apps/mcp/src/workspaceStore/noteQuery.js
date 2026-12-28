@@ -52,7 +52,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
     LEFT JOIN objects o ON o.key = ${key}
     LEFT JOIN ws_facts f ON f.key = ${key}
     WHERE r.gone = 0 AND r.kind = 'file' AND r.path IN (SELECT value FROM json_each(?))`;
-  return async function queryNotes({ folder, candidates, query }, sees, folderSees) {
+  return async function queryNotes({ folder, candidates, query, projections = [] }, sees, folderSees) {
     if (!Array.isArray(candidates) || candidates.length > QUERY_NOTES || !folderSees(folder)) return { served: false };
     const { where, sort, limit, cursor, select, diagnose } = checkedQuery(query);
     const [column] = Object.keys(sort);
@@ -124,7 +124,10 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
         const versions = sheets.versions(batch.map(item => item.sheet).filter(Boolean));
         for (const item of batch) {
           const version = versions.get(item.sheet);
-          if (version?.told) item.sheetEtag = version.etag;
+          if (version) {
+            item.sheetEtag = version.etag;
+            item.cold = !version.told && !version.oversized;
+          }
         }
       }
     }
@@ -132,20 +135,32 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
       JSON.stringify(page.map(row => row.key))).toArray();
     const byKey = new Map(source.map(row => [row.key, row.props]));
     const rows = [];
+    const missing = [];
     let total = 0;
-    for (const { path, noteId, key, sheet, sheetEtag } of page) {
+    for (const { path, noteId, key, sheet, sheetEtag, cold } of page) {
       const props = overflow.get(key) ?? JSON.parse(byKey.get(key)).properties;
       const properties = select ? Object.fromEntries(select.filter(k => Object.hasOwn(props, k)).map(k => [k, props[k]])) : props;
       const row = { noteId, path, properties };
       if (diagnose) {
-        const current = sheetEtag ? sheets.own(sheet) : null;
-        row.diagnosis = diagnoseProject(props, current && current.etag === sheetEtag ? current.text : null);
+        // Ask the gateway only for visible, current versions on this page.
+        // A cold read never changes the index, inboxes or the cursor digest.
+        let text = null;
+        if (sheetEtag && cold) {
+          if (missing.length >= 8) break;
+          const copy = projections.find(p => p.path === path && p.etag === sheetEtag);
+          if (typeof copy?.text === "string") text = copy.text;
+        } else if (sheetEtag) {
+          const current = sheets.own(sheet);
+          if (current?.etag === sheetEtag) text = current.text;
+        }
+        row.diagnosis = diagnoseProject(props, text);
       }
       total += new TextEncoder().encode(JSON.stringify(row)).length + 1;
       if (total > RESPONSE_BYTES) {
         if (!rows.length) return fail("select_fewer_properties");
         break;
       }
+      if (cold && sheetEtag) missing.push({ path, etag: sheetEtag });
       rows.push(row);
     }
     const end = offset + rows.length;
@@ -153,6 +168,6 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
       folder, where, sort, select, found.map(row => diagnose ? [row.noteId, row.path, row.version, row.sheetEtag ?? null] : [row.noteId, row.path, row.version]),
     ])) : null;
     if (cursor && (offset >= found.length || cursor !== offset + "." + snapshot)) return fail("stale_cursor");
-    return { served: true, page: { kind: "noteQuery", rows, nextCursor: end < found.length ? end + "." + snapshot : null } };
+    return { served: true, ...(missing.length ? { missing } : {}), page: { kind: "noteQuery", rows, nextCursor: end < found.length ? end + "." + snapshot : null } };
   };
 }
