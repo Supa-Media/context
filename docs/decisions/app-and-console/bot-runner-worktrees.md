@@ -7,8 +7,11 @@ A code helper waits for `PREPARE` to write `/tmp/botrun/repos-ready` before it s
 before its worktree is made; a worktree is created on a local helper branch so a commit made there stays reachable
 after removal; if `REPOS` is configured and no repository is on disk yet, that helper fails with reason
 `worktree` rather than falling back to the shared checkout. Cleanup succeeds only when the root is actually gone; a
-root that cannot be removed fails the helper with reason `worktree` and detail `worktree-cleanup`, and is left on
-disk for inspection. Git worktree commands on one repository are serialized in the pool process. Roots and files are
+root that cannot be removed fails the helper with reason `worktree` and detail `worktree-cleanup`; if the root can
+be renamed it is quarantined under `wt-x-<group>-<time>` (freeing the group path without hiding the failure), else it
+stays at the group path and blocks reuse with `worktree-stale`. Leftover roots from an earlier run are swept at run
+start and end (even while the switch is off): removable ones are deleted, undeletable group roots are quarantined, and
+a failed sweep is logged; a quarantined root is retried on each sweep until removed, and local helper branches merged into HEAD are deleted by the sweep while unmerged helper branches carrying commits stay. Git worktree commands on one repository are serialized in the pool process. Roots and files are
 group-writable (`2775` and `g+rwX`); only git's `objects`, `refs`, `logs` subdirs and the helper's own admin dir are
 made group-writable, never hooks or config (`git` hooks could run as `bot`), and `agy` trusts only its worktree via
 `safe.directory`. `HELPER_WORKTREE` reaches Antigravity through the sudoers `env_keep` and `agy-headless.mjs`

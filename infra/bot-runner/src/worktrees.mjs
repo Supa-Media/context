@@ -17,7 +17,7 @@
  */
 import { execFile as execFileCallback } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import sharedWorktrees from "./helperWorktrees.cjs";
@@ -31,7 +31,7 @@ export const worktreesEnabled = sharedWorktrees.worktreesEnabled;
 const GIT_TIMEOUT_MS = 30_000;
 const DU_TIMEOUT_MS = 15_000;
 const GIT_ENV_KEYS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
-const DEFAULT_FS = { existsSync, mkdirSync, readdirSync, rmSync, chmodSync, statSync };
+const DEFAULT_FS = { existsSync, mkdirSync, readdirSync, renameSync, rmSync, chmodSync, statSync };
 
 /** Serialize worktree-mutating git commands per shared repository path in this pool process. */
 const repoLocks = new Map();
@@ -148,6 +148,55 @@ export async function removeWorktreeRoot({ root, repos, base, run = runGit, fs =
   return gone;
 }
 
+/** Move an undeletable root out of the group path to `wt-x-<group>-<time>` so the group can be reused. */
+function quarantineRoot({ root, container, group, fs = DEFAULT_FS }) {
+  const target = join(container, `wt-x-${Number.isInteger(group) ? group : 0}-${Date.now()}`);
+  try {
+    (fs.renameSync ?? renameSync)(root, target);
+    console.log(JSON.stringify({ event: "worktree_quarantined" }));
+    return true;
+  } catch {
+    console.log(JSON.stringify({ event: "worktree_quarantine_failed" }));
+    return false;
+  }
+}
+
+/** Delete local helper branches already merged into HEAD (no new work) from an earlier run. Never forces a branch. */
+async function pruneHelperBranches({ repoPath, env = process.env, run = runGit }) {
+  await withRepoLock(repoPath, async () => {
+    const merged = await run(["branch", "--merged", "HEAD", "--format=%(refname:short)"], { cwd: repoPath, env });
+    if (!merged.ok) return;
+    for (const branch of merged.stdout.split(/\r?\n/).map((line) => line.trim()).filter((name) => /^helper-wt-\d+-[0-9a-f]{8}$/.test(name))) {
+      await run(["branch", "-d", branch], { cwd: repoPath, env });
+    }
+  });
+}
+
+/** Remove or quarantine leftover worktree roots from an earlier run (a crash or a kept workspace). */
+export async function sweepStaleWorktrees({ base, run = runGit, fs = DEFAULT_FS } = {}) {
+  if (typeof base !== "string" || base.trim() === "") return { removed: 0, quarantined: 0, failed: 0 };
+  const container = join(base, WORKTREE_DIR);
+  if (!(fs.existsSync ?? existsSync)(container)) return { removed: 0, quarantined: 0, failed: 0 };
+  const repos = repositoriesUnder(base, fs);
+  let removed = 0, quarantined = 0, failed = 0;
+  for (const entry of (fs.readdirSync ?? readdirSync)(container, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^(?:wt-\d+|wt-x-\d+-\d+)$/.test(entry.name)) continue;
+    const root = join(container, entry.name);
+    if (await removeWorktreeRoot({ root, repos, base, run, fs })) {
+      removed += 1;
+      continue;
+    }
+    if (/^wt-\d+$/.test(entry.name) && quarantineRoot({ root, container, group: Number(entry.name.slice(3)), fs })) {
+      quarantined += 1;
+      continue;
+    }
+    failed += 1;
+    console.log(JSON.stringify({ event: "worktree_sweep_failed" }));
+  }
+  for (const repo of repos) await pruneHelperBranches({ repoPath: join(base, repo), env: process.env, run });
+  return { removed, quarantined, failed };
+}
+
 /**
  * Create a helper's worktrees. Returns `{ root, cwd, repos, cleanup }` or `{ error }`; disabled/non-code helpers get
  * `{ root: null, cwd: undefined, repos: [], cleanup: async () => {} }`.
@@ -171,7 +220,8 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   const cleanup = async () => {
     const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
     if (!gone) {
-      console.log(JSON.stringify({ event: "worktree_cleanup_failed" }));
+      const quarantined = quarantineRoot({ root, container, group, fs });
+      console.log(JSON.stringify({ event: "worktree_cleanup_failed", ...(quarantined ? { quarantined: true } : {}) }));
       return false;
     }
     for (const [repo, { branch, baseCommit }] of branches) {
@@ -192,8 +242,8 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     fs.chmodSync?.(container, 0o755);
     if ((fs.existsSync ?? existsSync)(root)) {
       const removed = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
-      if (!removed) return failed("worktree-stale");
-      console.log(JSON.stringify({ event: "worktree_stale_removed" }));
+      if (removed) console.log(JSON.stringify({ event: "worktree_stale_removed" }));
+      else if (!quarantineRoot({ root, container, group, fs })) return failed("worktree-stale");
     }
     fs.mkdirSync(root, { recursive: true, mode: 0o2775 });
     fs.chmodSync?.(root, 0o2775);
