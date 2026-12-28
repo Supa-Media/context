@@ -287,6 +287,8 @@ describe("the page", () => {
     await click(at("projects-focus-place", "Kitchen lead"));
     expect(all("folder-view-switch")).toHaveLength(0);
     expect(strip(one("projects-focus-path").textContent)).toBe("Projects/Kitchen lead");
+    expect(all("project-work-head")).toHaveLength(1);
+    expect(all("project-priority")).toHaveLength(3);
     expect(words("projects-focus-word")).toEqual(["All 6", "Menu & recipe writer 2", "Supplier lead 2", "Other 2"]);
     expect(labels("projects-focus-row")).toEqual([
       "Autumn menu, Verifying, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee menu-bot · Menu & recipe writer, Owner oven-bot",
@@ -309,6 +311,9 @@ describe("the page", () => {
     expect(labels("projects-focus-row")).toEqual(["Second bakery, Blocked: The oven has no permit, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee stock-bot, Owner oven-bot", "Fridge alarms, Stage · Unavailable, Activity Unknown, Size unset · Progress unavailable, Assignee stock-bot, Owner oven-bot"]);
     expect(words("projects-focus-parked")).toEqual(["1 parked"]);
     expect(all("projects-focus-finished")).toHaveLength(0);
+    await click(one("projects-focus-parked"));
+    expect(all("project-work-head")).toHaveLength(1);
+    expect(all("projects-focus-row")).toHaveLength(3);
 
     await click(all("projects-focus-up")[0]);
     expect(all("projects-focus-place")).toHaveLength(3);
@@ -392,7 +397,8 @@ describe("the page", () => {
     const row = one("projects-focus-row");
     expect(row.getAttribute("aria-label")).toContain("Size S · 25% verified · 10 of 40 estimated min");
     expect(row.textContent).toContain("25%");
-    expect(row.textContent).toContain("10 / 40 min");
+    expect(row.textContent).not.toContain("10 / 40 min");
+    expect(one("project-verified-ring").title).toBe("10 of 40 estimated minutes verified · 30 min remaining");
     if (width >= 800) {
       expect(getComputedStyle(one("project-work-table")).minWidth).toBe("800px");
       expect(one("project-work-head").textContent).toContain("ProjectSizeVerifiedStageActivityStep timeAssigneeOwner");
@@ -429,9 +435,9 @@ describe("the page", () => {
     await click(one("table-sort-size"));
     expect(words("project-cell-size")).toEqual(["M","2×S","2×XL"]);
     await click(one("table-sort-progress"));
-    expect(words("project-cell-progress")).toEqual(["9%9 / 100 min", "75%75 / 100 min", "Unknown"]);
+    expect(words("project-cell-progress")).toEqual(["9%", "75%", "—"]);
     await click(one("table-sort-progress"));
-    expect(words("project-cell-progress")).toEqual(["75%75 / 100 min", "9%9 / 100 min", "Unknown"]);
+    expect(words("project-cell-progress")).toEqual(["75%", "9%", "—"]);
   });
 
   test("a project parked at its lifecycle's open step is parked, whatever its status says", async () => {

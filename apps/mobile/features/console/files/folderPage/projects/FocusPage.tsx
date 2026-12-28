@@ -56,9 +56,14 @@ export function FocusPage(props: FocusPageProps) {
   const [otherAt, setOtherAt] = useState<string | null>(null);
   const other = otherAt === where && here !== undefined && here.own.length > 0;
   const report = useProjectActivity(here ? (other ? here.own : here.items) : [], props.readWork);
-  const rows = (items: readonly FolderItem[], saysWho: boolean) => (
-    <ProjectWorkTable wide={!compact} rows={items.map(item => ({...workRow(props, item, saysWho), ...report(item)}))} />
-  );
+  const table = (groups: readonly ProjectGroup[]) =>
+    groups.length === 0 ? null : (
+      <ProjectWorkTable wide={!compact} groups={groups.map(({ label, items }) => ({
+        label,
+        heading: <Group label={label} count={items.length} />,
+        rows: items.map(item => ({ ...workRow(props, item, saysWho), ...report(item) })),
+      }))} />
+    );
   /** On a position's own page every row is that position's. */
   const saysWho = !(focus.view === "leads" && focus.trail.length > 1 && here?.inside.length === 0);
   return (
@@ -92,14 +97,9 @@ export function FocusPage(props: FocusPageProps) {
               {here.own.length === 0 ? null : <Word label="Other" count={here.own.length} on={other} onPress={() => setOtherAt(where)} />}
             </SideScroll>
           )}
-          {byUrgencyGroups(other ? here.own : here.items).map((group) => (
-            <Group key={group.key} label={group.label} count={group.items.length}>
-              {rows(group.items, saysWho)}
-            </Group>
-          ))}
         </>
       )}
-      <PutAway key={`${where}${other}`} parked={other ? focus.parked.own : focus.parked.items} finished={other ? focus.finished.own : focus.finished.items} rows={(items) => rows(items, saysWho)} />
+      <PutAway key={`${where}${other}`} parked={other ? focus.parked.own : focus.parked.items} finished={other ? focus.finished.own : focus.finished.items} groups={here ? byUrgencyGroups(other ? here.own : here.items) : []} table={table} />
     </View>
   );
 }
@@ -108,8 +108,8 @@ function Word({ label, count, on, onPress }: { label: string; count: number; on:
   return <SwipeChoice label={`${label} ${count}`} on={on} onPress={onPress} accessibilityLabel={`${label}, ${countWords(count)}`} testID="projects-focus-word" />;
 }
 
-/** A priority's head, its count beside it and a rule under both, over its projects. */
-function Group({ label, count, children }: { label: string; count: number; children: ReactNode }) {
+/** A priority's head, its count beside it over its projects. */
+function Group({ label, count }: { label: string; count: number }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View testID="projects-focus-group">
@@ -119,23 +119,30 @@ function Group({ label, count, children }: { label: string; count: number; child
           <Text style={styles.count}>{`   ${count}`}</Text>
         </GroupHeading>
       </View>
-      {children}
     </View>
   );
 }
 
-/** "2 parked" and "8 finished": quiet links that show those projects under them. */
-function PutAway({ parked, finished, rows }: { parked: readonly FolderItem[]; finished: readonly FolderItem[]; rows: (items: readonly FolderItem[]) => ReactNode }) {
+type ProjectGroup = { label: string; items: readonly FolderItem[] };
+
+/** Include expanded groups in the same sort and horizontal scroll position. */
+function PutAway({ parked, finished, groups, table }: {
+  parked: readonly FolderItem[];
+  finished: readonly FolderItem[];
+  groups: readonly ProjectGroup[];
+  table: (groups: readonly ProjectGroup[]) => ReactNode;
+}) {
   const styles = useThemedStyles(makeStyles);
   const [shown, setShown] = useState<"parked" | "finished" | null>(null);
   const kinds = [
     { kind: "parked" as const, label: "Parked", items: parked },
     { kind: "finished" as const, label: "Finished", items: finished },
   ].filter(({ items }) => items.length > 0);
-  if (kinds.length === 0) return null;
+  if (kinds.length === 0) return table(groups);
   const open = kinds.find(({ kind }) => kind === shown);
   return (
     <>
+      {table(open ? [...groups, open] : groups)}
       <View style={styles.foot}>
         {kinds.map(({ kind, items }) => (
           <TextLink
@@ -146,11 +153,6 @@ function PutAway({ parked, finished, rows }: { parked: readonly FolderItem[]; fi
           />
         ))}
       </View>
-      {open === undefined ? null : (
-        <Group label={open.label} count={open.items.length}>
-          {rows(open.items)}
-        </Group>
-      )}
     </>
   );
 }
@@ -181,7 +183,7 @@ const makeStyles = (colors: Colors) =>
     scroll: { flexGrow: 0, marginLeft: -6 },
     words: { flexDirection: "row", alignItems: "center", gap: space.x4, paddingVertical: space.x1 },
     wordsTouch: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x1 },
-    head: { borderBottomWidth: 1, borderBottomColor: colors.lineStrong, marginBottom: space.x1 },
+    head: { marginTop: space.x3, marginBottom: space.x1 },
     count: { fontSize: pointerType.meta, fontWeight: "400", color: colors.muted },
     foot: { flexDirection: "row", gap: space.x5 },
   });
