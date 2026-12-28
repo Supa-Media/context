@@ -457,7 +457,7 @@ correctness, then integration and regression coverage. Sensitive changes
 (money, access, security, privacy, data loss or review controls) get three
 fresh reviewers in parallel, one round. Sensitivity overrides size.
 Count the lifecycle code reviewer as part of this work.
-Report only concrete defects introduced by the change, with a trigger,
+Report only concrete defects introduced or exposed by the change, with a trigger,
 affected path and evidence. Only demonstrated serious findings block
 review. Recheck fixes and affected paths only. Reclassify new scope.
 Keep independent access approval, holds, design, QA and required checks.
