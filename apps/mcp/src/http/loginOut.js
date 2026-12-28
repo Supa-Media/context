@@ -66,6 +66,11 @@ const CUT_EVENT = (() => {
 })();
 
 const FLASH_CUT = new TextEncoder().encode('\n\nevent: error\ndata: {"type":"error","error":{"type":"api_error","message":"The answer or its charge could not be confirmed. Check OpenRouter usage before retrying."}}\n\n');
+const unconfirmed = () => Response.json({
+  error: "charge_unconfirmed",
+  message: "The answer or its charge could not be confirmed. Check OpenRouter usage before retrying.",
+}, { status: 502, headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
+
 const OVER = Symbol("over");
 const STATUS = { unauthorized: 401, unknown_run: 403, not_allowed: 403, no_login: 409, over_limit: 409, login_in_answer: 502, unreachable: 502, busy: 503 };
 const refused = (error) => Response.json({ error }, { status: STATUS[error], headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
@@ -370,7 +375,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     watch.stop();
     if (flashAnswer) {
       log({ ...where, kind, outcome: "uncounted" });
-      return refused("unreachable");
+      return unconfirmed();
     }
     return new Response(null, { status: response.status, headers });
   }
@@ -416,7 +421,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
       log({ ...where, kind, outcome: "cut" });
       throw new Error("OpenRouter stream incomplete");
     }
-  }, { requireStop: flashAnswer && events });
+  }, { requireStop: flashAnswer && events, wholeJSON: flashAnswer && !events });
   let complete = false;
   const passed = withoutLogins(counted, spellings, {
     ...(events ? { last: flashAnswer ? FLASH_CUT : CUT_EVENT } : {}),
@@ -441,12 +446,12 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
         if (bytes > 1024 * 1024) throw new Error("Oversize Flash response");
         chunks.push(part.value);
       }
-      if (!complete) return refused("unreachable");
+      if (!complete) return unconfirmed();
       return new Response(new Blob(chunks), { status: response.status, headers });
     } catch {
       watch.cut();
       void reader.cancel().catch(() => {});
-      return refused("unreachable");
+      return unconfirmed();
     }
   }
   // The length of an answer that came packed is not the length of what is passed on.
