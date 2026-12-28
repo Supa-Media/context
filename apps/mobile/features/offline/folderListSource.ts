@@ -362,8 +362,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
             path: string,
             changes: readonly (readonly [string, string | readonly string[] | null])[],
             options?: { create?: boolean },
-            seen?: ListNote["properties"],
-          ) => write(path, changes, options, seen),
+          ) => write(path, changes, options),
           setLede: (path: string, text: string, options?: { create?: boolean }) =>
             rewrite(path, (current) => setNoteLede(current, text), options),
           remember: async (written: readonly string[], gone: readonly string[]) => {

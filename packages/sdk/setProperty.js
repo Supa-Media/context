@@ -87,6 +87,9 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
     if (simple && at > 0 && (lastKeyLine(lines, at, key) !== -1 || !simpleValue(lines, at, close))) {
       return { error: "this property is repeated, commented or complex. Edit it in the note" };
     }
+    if (simple && at > 0 && !Array.isArray(value) && Array.isArray(noteProperties(text)[key])) {
+      return { error: "this property holds a list. Supply the whole list or edit it in the note" };
+    }
     if (at === -1) {
       if (line === null) return { text };
       lines.splice(close, 0, line + (lines[0].endsWith("\r") ? "\r" : ""));

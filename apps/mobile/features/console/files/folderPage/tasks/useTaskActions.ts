@@ -188,7 +188,7 @@ export function useTaskActions({
           }
           return done;
         },
-        setProperties: (path, changes, options, seen) => chooseMany(path, changes, options?.create === true, seen),
+        setProperties: (path, changes, options) => chooseMany(path, changes, options?.create === true),
         ...(hostIO.remove === undefined
           ? {}
           : {

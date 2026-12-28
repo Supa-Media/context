@@ -31,9 +31,9 @@ beforeAll(() => {
 
 type Call = [path: string, key: string, value: string | null];
 
-function mount(text: string, writes: Call[] | null): EditorView {
+function mount(text: string, writes: Call[] | null, notes = NOTES): EditorView {
   const host: ListHostContext = {
-    load: async () => ({ notes: NOTES, complete: true }),
+    load: async () => ({ notes, complete: true }),
     open: () => undefined,
     selfPath: "p/README.md",
     ...(writes !== null
@@ -87,6 +87,31 @@ describe("a board", () => {
     expect(lanes(view).map(cardsIn)).toEqual([["web"], ["app"], ["old"], ["new"]]);
     expect(view.dom.querySelectorAll(".cm-lp-list-group")).toHaveLength(0);
     view.destroy();
+  });
+
+  test("a grouped owner list keeps every co-owner on a board", async () => {
+    const writes: Call[] = [];
+    const notes = [
+      { path: "p/web.md", updatedAt: 2, properties: { owner: ["Ada", "Bea"] } },
+      { path: "p/app.md", updatedAt: 1, properties: { owner: "Cal" } },
+    ];
+    const view = mount(doc("from: p", "group: owner", "as: board", "show: status"), writes, notes);
+    await flush();
+    try {
+      const first = lanes(view).find(lane => cardsIn(lane).includes("web"))!;
+      const next = lanes(view).find(lane => cardsIn(lane).includes("app"))!;
+      const card = first.querySelector<HTMLElement>(".cm-lp-board-card")!;
+      const data = new Map<string, string>();
+      card.dispatchEvent(drag("dragstart", data));
+      next.dispatchEvent(drag("drop", data));
+      await flush();
+      expect(writes).toEqual([]);
+      expect(card.getAttribute("draggable")).not.toBe("true");
+      expect(card.querySelector('[title="Change owner"]')).toBeNull();
+      expect(next.querySelector('[title="Change owner"]')).not.toBeNull();
+    } finally {
+      view.destroy();
+    }
   });
 
   test("a card dropped on another column writes that one property", async () => {

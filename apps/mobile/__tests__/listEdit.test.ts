@@ -350,7 +350,7 @@ describe("the read, the change and the write", () => {
         if (first) { first = false; return { ...note, etag: "c2.doc.r1" }; }
         return { text: `---\nstatus: ${status}\n---\n# New body`, etag: "c2.doc.r2" };
       };
-      const error = await writeNoteProperty(store, "x.md", "status", "active");
+      const error = await writeNoteProperty(store, "x.md", "status", "active", undefined, { status: "planned" });
       if (status === "planned") {
         expect(error).toBeNull();
         expect(written).toEqual([["x.md", "---\nstatus: active\n---\n# New body", "c2.doc.r2"]]);
@@ -365,7 +365,7 @@ describe("the read, the change and the write", () => {
     const { store, written } = io({}, ["CONFLICT"]);
     const versions = ["c2.doc-1.r1", "c2.doc-2.r2"];
     store.read = async () => ({ ...note, etag: versions.shift()! });
-    expect(await writeNoteProperty(store, "x.md", "status", "active")).toMatch(/changed/);
+    expect(await writeNoteProperty(store, "x.md", "status", "active", undefined, { status: "planned" })).toMatch(/changed/);
     expect(written).toEqual([]);
   });
 

@@ -24,7 +24,7 @@ export interface BoardHost {
   /** The notes the rows came from, for the columns nothing is in yet. */
   readonly notes: readonly ListNote[];
   /** Whether a card can be moved at all. */
-  readonly canMove: boolean;
+  canMove(path: string): boolean;
   /** A card's face: its title, progress and values, as the list draws them. */
   drawCard(row: ListRow): HTMLElement;
   /** A card was dropped on a column; `null` is the unset column. */
@@ -72,7 +72,7 @@ export function drawBoard(rows: readonly ListRow[], config: ListConfig, host: Bo
     for (const row of cards) body.append(card(row, host));
     if (cards.length === 0) body.append(el("div", "cm-lp-board-empty", "Nothing here"));
     lane.append(head, body);
-    if (host.canMove) acceptDrops(lane, column, host);
+    acceptDrops(lane, column, host);
     board.append(lane);
   }
   return board;
@@ -81,7 +81,7 @@ export function drawBoard(rows: readonly ListRow[], config: ListConfig, host: Bo
 function card(row: ListRow, host: BoardHost): HTMLElement {
   const face = host.drawCard(row);
   face.classList.add("cm-lp-board-card");
-  if (host.canMove) {
+  if (host.canMove(row.path)) {
     face.draggable = true;
     face.addEventListener("dragstart", (event) => {
       event.dataTransfer?.setData(DRAG_TYPE, row.path);
@@ -107,7 +107,7 @@ function acceptDrops(lane: HTMLElement, column: string, host: BoardHost): void {
   lane.addEventListener("drop", (event) => {
     lane.classList.remove("cm-lp-board-over");
     const path = event.dataTransfer?.getData(DRAG_TYPE);
-    if (!path) return;
+    if (!path || !host.canMove(path)) return;
     event.preventDefault();
     host.move(path, column === "" ? null : column);
   });

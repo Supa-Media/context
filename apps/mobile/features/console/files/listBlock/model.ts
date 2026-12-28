@@ -200,7 +200,6 @@ export interface FolderListSource {
     path: string,
     changes: readonly (readonly [string, string | readonly string[] | null])[],
     options?: { create?: boolean },
-    seen?: ListNote["properties"],
   ): Promise<string | null>;
   /**
    * Replace the first paragraph of one note — what a folder page draws under

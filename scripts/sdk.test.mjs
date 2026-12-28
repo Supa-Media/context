@@ -83,7 +83,7 @@ test("patches cannot discard an unsupported block, nested configuration, or ambi
     assert.ok(propertyEdit.apply(source, [["team", "new"]]).error, lines);
   }
   const source = "---\nteam:\n  - Bo\n  - Alex\n---\n# Keep";
-  assert.deepEqual(propertyEdit.apply(source, [["team", "new"]]), { text: "---\nteam: new\n---\n# Keep" });
+  assert.deepEqual(propertyEdit.apply(source, [["team", ["new"]]]), { text: "---\nteam: [new]\n---\n# Keep" });
   for (const value of [false, 42, {}, ["a", 3]]) assert.ok(propertyEdit.apply(source, [["team", value]]).error);
 });
 
@@ -146,4 +146,14 @@ test("cell edits leave ambiguous front matter line endings to the Markdown edito
   }
   const note = "---\r\nstatus: active\r\nowner: Maya\r\n---\n# Keep\rme";
   assert.deepEqual(propertyEdit.apply(note, [["status", "done"]]), { text: note.replace("active", "done") });
+});
+
+test("a scalar edit or clear cannot replace a list, including an owner group on a board", () => {
+  for (const team of ["[Ada, Bea]", "[Ada]", "[]", "\n  - Ada\n  - Bea"]) {
+    const source = "---\nowner: " + team + "\n---\n# Team";
+    for (const value of ["Cal", null]) assert.ok(propertyEdit.apply(source, [["owner", value]]).error);
+    for (const list of [["Ada", "Cal"], []]) {
+      assert.equal(propertyEdit.apply(source, [["owner", list]]).text, "---\nowner: [" + list.join(", ") + "]\n---\n# Team");
+    }
+  }
 });

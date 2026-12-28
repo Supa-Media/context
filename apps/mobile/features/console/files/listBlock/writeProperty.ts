@@ -22,6 +22,7 @@
  */
 
 import type { ListNote } from "./model";
+import { setNoteProperty } from "../../../../../mcp/src/lists.js";
 import { noteProperties, propertyEdit } from "@context/sdk";
 import { toFileError } from "../browser/errors";
 import { isWritableProperty, whyNotWritable } from "./writable";
@@ -63,23 +64,35 @@ export async function writeNoteProperties(
 ): Promise<string | null> {
   const refused = changes.find(([key]) => !isWritableProperty(key));
   if (refused !== undefined) return whyNotWritable(refused[0]);
-  let original = seen;
+  // Only a list block supplies the raw cell that opened its menu. Folder
+  // commands can create, move and undo notes. Keep their existing writer
+  // until a command can carry its own before and after values.
+  if (seen === undefined) {
+    return rewriteNote(io, path, (text) => {
+      for (const [key, value] of changes) {
+        const changed = setNoteProperty(text, key, value) as { text: string } | { error: string };
+        if ("error" in changed) return changed;
+        text = changed.text;
+      }
+      return { text };
+    }, options);
+  }
+  if (options.create || changes.length !== 1 || Array.isArray(changes[0][1])) return "Edit one existing cell at a time.";
+  const [key, desired] = changes[0];
   return rewriteNote(io, path, (text) => {
     const current = noteProperties(text);
-    if (original) {
-      if (original.id !== undefined && JSON.stringify(original.id) !== JSON.stringify(current.id)) {
-        return { error: "the note at this path changed. Reopen it and try again" };
-      }
-      for (const [key, desired] of changes) {
-        const now = JSON.stringify(current[key] ?? null);
-        if (now !== JSON.stringify(original[key] ?? null) && now !== JSON.stringify(desired)) {
-          return { error: "the property changed while you were editing. Check its value and try again" };
-        }
-      }
+    if (seen.id !== undefined && seen.id !== current.id) {
+      return { error: "the note at this path changed. Reopen it and try again" };
     }
-    original = current;
+    if (Array.isArray(seen[key]) || Array.isArray(current[key])) {
+      return { error: "edit that list in the note" };
+    }
+    const now = current[key] ?? null;
+    if (now !== (seen[key] ?? null) && now !== desired) {
+      return { error: "the property changed while you were editing. Check its value and try again" };
+    }
     return propertyEdit.apply(text, changes);
-  }, { ...options, onlyCurrent: true });
+  }, { onlyCurrent: true });
 }
 
 /**

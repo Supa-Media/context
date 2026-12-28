@@ -12,7 +12,7 @@ const draft = propertyEdit.apply(markdown, changes) // check for .error before s
 const tool = propertyEdit.mcp("projects/site/about.md", etag, changes)
 ```
 
-The two forms are alternatives. The console requires the current version for existing cells on both the gateway and its fallback. It retries once if the same document changed elsewhere and the edited values still agree. Ordinary offline text edits keep their merge behavior. MCP clients can submit the following to the existing `write` tool after reading the full note.
+The two forms are alternatives. List blocks in the Markdown editor pass the raw displayed value and project ID when available. They require the current version for a single existing scalar cell on both the gateway and its fallback. It retries once if the same document changed elsewhere and the edited values still agree. Bulk folder commands, task moves, Undo and ordinary offline text edits keep their existing behavior. MCP clients can submit the following to the existing `write` tool after reading the full note.
 
 ```json
 {
@@ -23,7 +23,7 @@ The two forms are alternatives. The console requires the current version for exi
 }
 ```
 
-Patch 1–32 top-level properties in one request. Text, flat word lists and null (remove) use the same grammar in both clients. Re-read on conflict. Use Share for visibility and edit the page itself to publish a folder. IDs, automatic timestamps, encryption markers, commented or complex values, encrypted notes and patches mixed with other edits are refused. Structured edits require storage with conditional writes. Existing whole-note writes still work on older providers.
+MCP can patch 1–32 top-level properties in one request. A list requires a full list replacement, including `[]` to empty one. Cell menus and board drops only change scalar values. Text, flat word lists and null (remove) use the same grammar in both clients. Re-read on conflict. Use Share for visibility and edit the page itself to publish a folder. IDs, automatic timestamps, encryption markers, commented or complex values, encrypted notes and patches mixed with other edits are refused. Structured edits require storage with conditional writes. Existing whole-note writes still work on older providers.
 
 Markdown is authoritative. In a workspace Durable Object, a changed note and its SQLite properties and links commit together. When the tree path arrives after the body, the stored version remains stale until a read can resolve relative links. Saves over 1 MiB clear both cached records for lazy repair. Reads keep the existing visibility checks and size limits. No direct SQL edits, new database or folder migration are required. This does not add a general filtering engine or inherited folder schemas.
 

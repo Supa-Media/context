@@ -117,6 +117,7 @@ export class ListView {
   private run = 0;
   private unsubscribe: (() => void) | null = null;
   private notes: readonly ListNote[] = [];
+  private displayed = new Map<string, ListNote["properties"]>();
   /** Projects whose sub-projects are shown, by path. Kept across redraws. */
   private readonly open = new Set<string>();
   private panel: ListPanel | null = null;
@@ -210,6 +211,7 @@ export class ListView {
       return;
     }
     this.notes = this.withChosen(source.notes);
+    this.displayed = new Map(this.notes.map(note => [note.path, note.properties]));
     const selection = selectRows(config, this.notes, selfPath);
     const now = Date.now();
     const counts = new Map<string, number>();
@@ -217,19 +219,20 @@ export class ListView {
     let group: string | null = null;
     rows.classList.toggle("cm-lp-list-rows-board", config.as === "board" && config.group !== null);
     if (config.as === "board" && config.group !== null) {
-      const shown = this.notes;
+      const shown = this.displayed;
+      const key = config.group;
       rows.append(
         drawBoard(selection.rows, config, {
           notes: this.notes,
-          canMove: this.canSet(),
+          canMove: path => this.canSet() && shown.has(path) && isEditableValue(key, shown.get(path)?.[key]),
           drawCard: (row) => {
             const face = this.drawRow(row, now, config, false);
             face.querySelector(".cm-lp-list-twisty")?.remove();
             return face;
           },
           move: (path, value) => {
-            const original = shown.find(note => note.path === path)?.properties;
-            void this.setValue(path, config.group!, value, original).then((problem) => {
+            const original = shown.get(path);
+            void this.setValue(path, key, value, original).then((problem) => {
               if (problem !== null) this.foot.textContent = problem;
             });
           },
@@ -330,7 +333,7 @@ export class ListView {
   /** A value beside a title; a button that opens its menu when the reader may change it. */
   private drawValue(path: string, key: string, value: ListRow["values"][number]["value"], className: string, now: number): HTMLElement {
     const text = formatValue(key, value, now);
-    if (!this.canSet() || !isEditableValue(key, value)) return el("span", className, text);
+    if (!this.canSet() || !isEditableValue(key, value) || Array.isArray(this.displayed.get(path)?.[key])) return el("span", className, text);
     const button = el("button", `${className} cm-lp-list-edit${text === "" ? " cm-lp-list-unset" : ""}`, text === "" ? "Set" : text);
     button.type = "button";
     button.title = `Change ${key}`;
@@ -359,7 +362,7 @@ export class ListView {
         : undefined;
     // A column label can normalize the spelling of a status. Compare
     // against the raw property from the row that opened this menu.
-    const displayed = this.notes.find(note => note.path === path)?.properties;
+    const displayed = this.displayed.get(path);
     const menu = new ValueMenu(
       key,
       path,

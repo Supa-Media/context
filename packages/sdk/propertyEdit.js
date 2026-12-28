@@ -34,7 +34,7 @@ export const propertyEdit = Object.freeze({
   field: "properties",
   schema: {
     type: "array", minItems: 1, maxItems: MAX_CHANGES,
-    description: "Patch front matter on an existing Markdown note with expected_etag. Each entry has key and value (text, a list of words or null to remove). Pass no content or other edits.",
+    description: "Patch front matter on an existing Markdown note with expected_etag. Each entry has key and value (text, a list of words or null to remove). Replace a list with a list, including [] to empty it. Pass no content or other edits.",
     items: {
       type: "object", required: ["key", "value"], additionalProperties: false,
       properties: {
