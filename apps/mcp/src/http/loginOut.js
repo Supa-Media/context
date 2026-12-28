@@ -421,7 +421,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
       log({ ...where, kind, outcome: "cut" });
       throw new Error("OpenRouter stream incomplete");
     }
-  }, { requireStop: flashAnswer && events });
+  }, { requireStop: flashAnswer && events, wholeJSON: flashAnswer && !events });
   let complete = false;
   const passed = withoutLogins(counted, spellings, {
     ...(events ? { last: flashAnswer ? FLASH_CUT : CUT_EVENT } : {}),
