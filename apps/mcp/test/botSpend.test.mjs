@@ -415,3 +415,33 @@ test("Messages reports incomplete usage on early cancellation, and never release
   const stopped = new Response('data: {"type":"message_stop"}\n\n').body;
   await assert.rejects(countedBody(stopped, async () => { throw new Error("unconfirmed"); }, { requireStop: true }).getReader().read(), /unconfirmed/);
 });
+
+test("Messages waits across cancellation and keeps CR and multiline dispatch intact", async () => {
+  for (const wire of ['data: {"type":"message_stop"}\r\r', 'data: {"type":\r\ndata: "message_stop"}\r\n\r\n']) {
+    let allow;
+    const gate = new Promise(resolve => { allow = resolve; });
+    const reports = [];
+    const reader = countedBody(new Response(wire).body, async (_, _usage, more) => {
+      reports.push(more);
+      await gate;
+    }, { requireStop: true }).getReader();
+    const read = reader.read();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(reports, [{}]);
+    let cancelled = false;
+    const cancel = reader.cancel().then(() => { cancelled = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, false);
+    allow();
+    await Promise.all([read, cancel]);
+    assert.equal(reports.length, 1);
+    const echoed = countedBody(new Response(wire).body, async () => {}, { requireStop: true });
+    assert.equal(await new Response(echoed).text(), wire);
+  }
+  for (const wire of ['data: {"type":"message_stop"}\n', 'data: {"type":"message_start"}\n\n', 'event: {"type":"message_stop"}\n\n']) {
+    const reports = [];
+    const incomplete = countedBody(new Response(wire).body, async (_, _usage, more) => reports.push(more), { requireStop: true });
+    await new Response(incomplete).text();
+    assert.deepEqual(reports, [{ incomplete: true }]);
+  }
+});
