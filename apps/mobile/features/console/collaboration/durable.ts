@@ -10,6 +10,7 @@ import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } fr
 import { UnseenWords } from "./unseenWords";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
+import { captureQueuedRecovery } from "./queuedRecovery";
 
 export { textEdits } from "./textEdits";
 export { keepsEveryWord } from "./offlineDraft";
@@ -395,6 +396,17 @@ export class DurableCollaborationController {
       this.readyState = false;
       // An offline draft from an earlier visit goes on taking typing.
       this.armDraft(true);
+      let matched: Awaited<ReturnType<typeof captureQueuedRecovery>>;
+      try {
+        matched = await captureQueuedRecovery(this.store, this.options.workspaceId, this.options.path, () => this.record.recovery);
+      } catch {
+        matched = undefined;
+      }
+      if (!this.stopped && matched !== undefined && this.record.recovery === matched.recovery) {
+        this.record.recovery = { ...matched.recovery, adopt: matched.adopt };
+        await this.persist();
+      }
+      if (this.stopped) return;
       if (this.options.online?.() === false) this.emit("offline");
       else await this.replaceRecovery();
       this.scheduleRepair();

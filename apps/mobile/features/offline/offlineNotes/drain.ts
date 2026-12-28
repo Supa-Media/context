@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { isEmpty, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
-import { drainOutbox, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
+import { drainOutbox, type DrainDeps, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
 import type { OpenNote, Visibility } from "../../console/files/types";
 import { reconcile } from "./reconcile";
 import { applyPass, rememberLanded } from "./applyPass";
@@ -29,8 +29,11 @@ export interface DrainInputs {
   writeRef: { readonly current: (write: PendingWrite) => Promise<WriteOutcome> };
   shouldWriteRef: { readonly current: ((write: PendingWrite) => boolean) | undefined };
   opRef: { readonly current: ((op: PendingOp) => Promise<OpOutcome>) | undefined };
+  storedRef: { readonly current: DrainDeps["stored"] };
+  /** A new note took another name: its draft and the open editor follow it. */
+  onMoved: (from: string, to: string) => void;
   onWrittenRef: {
-    readonly current: ((result: { path: string; etag: string; shownAt?: string }) => void) | undefined;
+    readonly current: ((result: { path: string; etag: string; shownAt?: string; created: boolean; text?: string }) => void) | undefined;
   };
   onOpDoneRef: { readonly current: ((done: OpSent) => void) | undefined };
   folderDefaultRef: { readonly current: ((path: string) => Visibility) | undefined };
@@ -59,6 +62,8 @@ export function drainLiveQueue({
   writeRef,
   shouldWriteRef,
   opRef,
+  storedRef,
+  onMoved,
   onWrittenRef,
   onOpDoneRef,
   folderDefaultRef,
@@ -85,7 +90,10 @@ export function drainLiveQueue({
   const send = opRef.current;
   void drainOutbox(current, {
     write: (write) => writeRef.current(write),
-    shouldWrite: (write) => !collaborationOwnedRef.current.has(write.path) && (shouldWriteRef.current?.(write) ?? true),
+    // A create is never another protocol's: a path it holds is the note already stored there.
+    shouldWrite: (write) =>
+      write.baseEtag === null || (!collaborationOwnedRef.current.has(write.path) && (shouldWriteRef.current?.(write) ?? true)),
+    ...(storedRef.current === undefined ? {} : { stored: storedRef.current }),
     ...(send === undefined ? {} : { op: (op: PendingOp) => send(op) }),
     now: () => Date.now(),
     maySend,
@@ -105,11 +113,12 @@ export function drainLiveQueue({
         const latest = reconcile(await getOutbox(store, workspaceId), next, report);
         if (!typing()) return;
         await putOutbox(store, latest);
+        for (const { from, to } of report.moved) onMoved(from, to);
         rememberLanded({ folderDefaultRef, rememberCreated, rememberSent }, pass);
         return;
       }
       applyPass(
-        { commit, outboxRef, onWrittenRef, onOpDoneRef, setLastDrain, folderDefaultRef, rememberCreated, rememberSent },
+        { commit, outboxRef, onMoved, onWrittenRef, onOpDoneRef, setLastDrain, folderDefaultRef, rememberCreated, rememberSent },
         pass,
       );
     })
