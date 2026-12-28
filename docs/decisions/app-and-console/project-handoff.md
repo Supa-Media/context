@@ -25,7 +25,8 @@ its next hourly look.
   such a wait was a handoff. The holder's block is refused (`projectHandoff.js` `refusedFor`), naming the bot by its name
   or the position it holds, and the holder has a fresh subagent stand in for that seat ([seat checks](./seat-checks.md)).
   The runner keeps the claim and shows those words. A wait on a date, a check, a pull request or somebody outside is
-  still a block, because nobody here could go on.
+  still a block, because nobody here could go on. A project still moves when its holder is offline or full: up the
+  ladder, or by its manager's choice, both below.
 - **A bot written as a person is still a bot** (`botByHandle`). On 2026-12-26 a block on another bot was refused, and a
   minute later the same bot recorded it on "@" and that bot's name. A handle no person card here has is read as the bot's.
 - **Waiting on a person with a mailbox gives them the project** (2026-12-26; Seyi: "if its a person, why isnt the person

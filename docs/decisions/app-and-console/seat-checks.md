@@ -15,8 +15,8 @@ had to approve, for as long as that bot was busy, paused or out of money.
 - **Context writes the question, not the bot being checked.** `open` answers from the seat's folder and the template's
   row. The project's own words are shown beside the template's, never in their place; where no template here has the
   step, it says so and shows the project's.
-- **A verdict is of what was asked.** The ticket is kept hashed with the seat and version, so a link, seat or state changed
-  while the check runs ends it, and it has to be started again.
+- **A verdict is of what was asked.** The ticket is kept hashed with the seat and version (for a note, its etag too), so a link,
+  seat, state or note changed while the check runs ends it, and it has to be started again.
 - **Every verdict is mail** (Seyi: "I still want it to show up as mail from the role to the person running the
   subagent"). It goes in the project's `mail.md`, from `<seat>-subagent` to whoever started the check, as a closed thread,
   so nobody owes an answer. It is posted before the row is saved. A verdict that can't be mailed isn't recorded, and one

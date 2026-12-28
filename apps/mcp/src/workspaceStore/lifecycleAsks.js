@@ -296,9 +296,9 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
   const relay = dark === null ? null : darkRelay(sql, { seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
-  // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`). `v3`: a due
-  // that names its zone is read in it, so due times stored five hours late are corrected.
-  const modeNow = () => `routing-v3:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
+  // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`). `v4`:
+  // a step a seat approves is asked for by its type, so one open before that is told right (`projects/seatSteps.js`).
+  const modeNow = () => `routing-v4:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
   const roots = () => {
     const root = projectsRoot();

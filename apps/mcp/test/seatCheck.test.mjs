@@ -103,8 +103,8 @@ function world() {
 }
 
 const ticketIn = (said) => /"ticket":"([0-9a-f]+)"/.exec(said.text)[1];
-const started = async (w) => {
-  const said = await w.check({ op: "start", version: VERSION });
+const started = async (w, version = VERSION) => {
+  const said = await w.check({ op: "start", version });
   assert.equal(said.isError, false, said.text);
   return ticketIn(said);
 };
@@ -136,16 +136,49 @@ test("the subagent is asked the template's question, with the project's own word
 });
 
 test("a check ends when what it was asked about changes: a verdict never lands on another version", async () => {
-  for (const set of [{ link: `${VERSION}ff` }, { seat: "cfo" }, { state: "skipped", link: "Said yes" }]) {
+  for (const set of [{ link: `${VERSION}ff` }, { state: "waiting" }, { seat: "cfo" }, { state: "skipped", link: "Said yes" }]) {
     const w = world();
     w.put("organization/positions/cfo/about.md", "---\ntitle: CFO\n---\n# CFO\n");
     const ticket = await started(w);
     await toolWriteSheetRows(...w.access, { path: SHEET_PATH, rows: { update: { match: { id: "code-check" }, set } } });
     const before = { ...w.row() };
-    assert.match((await w.check({ op: "verdict", ticket, result: "pass", reasons: "ok" })).text, /its row was changed/);
+    assert.match((await w.check({ op: "verdict", ticket, result: "pass", reasons: "ok" })).text, /its row or the note it checks was changed/);
     assert.deepEqual(w.row(), before);
     assert.equal(w.lines().length, 0);
   }
+});
+
+test("a note is checked as it read at the start", async () => {
+  const w = world();
+  const version = "projects/gate/brief.md";
+  assert.match((await w.check({ op: "start", version })).text, /not found: projects\/gate\/brief\.md/);
+  w.put(version, "# Plan\n");
+  const begin = async () => ticketIn(await w.check({ op: "start", version }));
+  const old = await begin();
+  w.put(version, "# Another plan\n");
+  assert.match((await w.check({ op: "verdict", ticket: old, result: "pass", reasons: "ok" })).text, /the note it checks was changed/);
+  assert.equal((await w.check({ op: "verdict", ticket: await begin(), result: "pass", reasons: "ok" })).isError, false);
+  assert.equal(w.row().state, "done");
+});
+
+test("a start leaves a passed or a skipped step as it is", async () => {
+  const w = world();
+  await w.check({ op: "verdict", ticket: await started(w), result: "pass", reasons: "ok" });
+  assert.match((await w.check({ op: "start", version: VERSION })).text, /already passed at this version/);
+  assert.equal(w.row().state, "done");
+  await started(w, `${VERSION}ff`);
+  await toolWriteSheetRows(...w.access, { path: SHEET_PATH, rows: { update: { match: { id: "code-check" }, set: { state: "skipped", link: "Said yes" } } } });
+  assert.match((await w.check({ op: "start", version: VERSION })).text, /is skipped: Said yes/);
+  assert.equal(w.row().link, "Said yes");
+});
+
+test("a bot known by its mailbox gets the verdict itself", async () => {
+  const w = world();
+  const [store] = w.access;
+  const asked = [];
+  store.mail = { get: async (id) => (asked.push(id), null) };
+  await callTool("write_note", { path: SHEET_PATH, mailbox: "mb-1", seat_check: { op: "start", project: "gate", step: "code-check", version: VERSION } }, store, "team", {});
+  assert.ok(asked.includes("mb-1"), "its mailbox is what says which bot it is");
 });
 
 test("a verdict is never seen by more people than its project", async () => {
@@ -195,6 +228,15 @@ test("somebody else's save in between is read again, for the row and for the mai
     assert.equal(w.row().state, "done");
     assert.equal(w.lines().length, 2);
   }
+});
+
+test("the same verdict sent twice at once is recorded once, and both are told so", async () => {
+  const w = world();
+  const answer = { op: "verdict", ticket: await started(w), result: "fail", reasons: "Leaks" };
+  const both = await Promise.all([w.check(answer), w.check(answer)]);
+  for (const said of both) assert.match(said.text, /^(already )?recorded: code-check is failed/);
+  assert.equal(w.row().check_run, "fails 1");
+  assert.equal(w.lines().length, 2);
 });
 
 test("a sheet headed in capitals works the same", async () => {
@@ -315,7 +357,7 @@ test("a check that can't be made says why", async () => {
   assert.match((await w.check({ op: "start", version: VERSION, step: "qa" })).text, /names seat "nobody-here"/);
   assert.match((await w.check({ op: "start", version: VERSION, step: "ship" })).text, /no step ship.*code, code-check, qa/);
   assert.match((await w.check({ op: "start", version: VERSION, project: "elsewhere" })).text, /not found/);
-  assert.match((await w.check({ op: "start", version: "trust me" })).text, /can't be active without a link/);
+  assert.match((await w.check({ op: "start", version: "trust me" })).text, /version is a link to what is checked/);
   w.put("projects/gate/lifecycle.csv", `${SHEET}code-check,Twice,subagent approval,cto,Wren,ok,,waiting,,,\n`);
   assert.match((await w.check({ op: "start", version: VERSION })).text, /more than one step code-check/);
   assert.match((await w.check({ op: "start", version: VERSION, project: "inbox/gate" })).text, /no project folder/);
