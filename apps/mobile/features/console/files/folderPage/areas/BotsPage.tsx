@@ -19,6 +19,7 @@ import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
+import { giveFocusBack } from "../../../../design/components/menuPress";
 import { useFocusBack } from "../tasks/usePanelBox";
 import { OwnerFace, type Face } from "../Glyphs";
 import { DelegateBar, type SeatIO } from "./DelegateBar";
@@ -277,7 +278,13 @@ export function BotsPage(props: BotsPageProps) {
             const made = bots.find((each) => each.slug === mail);
             return made === undefined ? null : botSetupPrompt(made.card, [], workspace, made.card.path);
           },
-          onClose: () => setAddPanel(false),
+          onClose: () => {
+            // The desktop slot remains mounted as it closes, so its Close button still holds focus.
+            if (directory && onPanel && typeof document !== "undefined") {
+              giveFocusBack(document.querySelector('[data-testid="bots-add"]'), [document.querySelector('[data-testid="add-bot-panel"]')]);
+            }
+            setAddPanel(false);
+          },
           remembered: (() => {
             const kept = addMemoryOf(memory);
             return kept.draft !== null && kept.done !== null ? { draft: kept.draft, done: kept.done } : null;
