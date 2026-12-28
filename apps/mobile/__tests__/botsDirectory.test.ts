@@ -290,3 +290,33 @@ test("a mail conflict rechecks the card after reading the thread again", async (
   expect(writes).toEqual(["1"]);
   expect(result).toContain("Refreshed 0 bots");
 });
+
+test.each([true, false])("a card replaced during opening never brings back stale tools, directory first=%s", async directoryFirst => {
+  windowOf(1440);
+  const { live, load, queryNotes } = setup();
+  const listeners = new Set<() => void>();
+  const source = { ...live.source, subscribe: (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; } };
+  let releaseAreas!: () => void;
+  const areas = new Promise<void>(done => { releaseAreas = done; });
+  load.mockImplementation(async folder => {
+    if (folder === "areas") await areas;
+    return { complete: true, notes: folder === "areas" ? [] : [mine] };
+  });
+  await mount({ ...live, source }, owner);
+  await press(one("areas-bot-Forge"));
+  const replacement = { ...card("bots/nora/forge", "Replacement", "@tess"), noteId: "different" };
+  let releaseDirectory!: () => void;
+  const refresh = new Promise<void>(done => { releaseDirectory = done; });
+  queryNotes.mockImplementation(async () => {
+    await refresh;
+    return { kind: "noteQuery", rows: [replacement], nextCursor: null };
+  });
+  await act(async () => { for (const signal of listeners) signal(); });
+  if (directoryFirst) await act(async () => releaseDirectory());
+  await act(async () => releaseAreas());
+  expect(all("bot-panel")).toHaveLength(0);
+  if (!directoryFirst) await act(async () => releaseDirectory());
+  expect(all("areas-bot-Replacement")).toHaveLength(1);
+  expect(all("areas-bot-Forge")).toHaveLength(0);
+  expect(all("bots-refresh-all")).toHaveLength(0);
+});

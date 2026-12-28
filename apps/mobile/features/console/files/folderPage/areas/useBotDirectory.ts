@@ -65,6 +65,9 @@ export function useBotDirectory(
   const [round, setRound] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const request = useRef(0);
+  // A notification invalidates even an opening that is still waiting for its area or mail reads.
+  // Only the exact directory snapshot that started the opening can publish that panel.
+  const latest = useRef<Info | null>(null);
   const active = useRef<{ path: string | null; id: string | undefined } | null>(null);
   const release = useCallback(() => { active.current = null; setExtra(undefined); }, []);
   const busy = useRef(false);
@@ -75,10 +78,12 @@ export function useBotDirectory(
     setExtra(undefined);
     setWaiting(false);
     busy.current = false;
+    latest.current = null;
     setResult(undefined);
     if (scope === null || loading) return;
     let version = 0;
     const read = () => {
+      latest.current = null;
       const id = ++version;
       const current = () => id === version;
       void directory(scope, current).then(async info => {
@@ -90,6 +95,7 @@ export function useBotDirectory(
           if (!current()) return;
           if (held === active.current) setExtra({ scope, notes, path: held.path });
         }
+        latest.current = info;
         setResult({ scope, info });
       }).catch(() => {
         if (!current()) return;
@@ -136,6 +142,7 @@ export function useBotDirectory(
     void run(async () => {
       const notes = await details(scope, path, cards);
       return () => {
+        if (latest.current !== info) throw new Error("Directory changed");
         active.current = { path, id: cards.find(card => card.path === path)?.noteId };
         setExtra({ scope, notes, path });
         next();
