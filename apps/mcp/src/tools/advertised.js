@@ -18,6 +18,8 @@ import { editsPinnedContext } from "../context/identity.js";
 import { machineRunRefuses } from "./machineRun.js";
 import { validateArguments } from "../toolArguments.js";
 import { toolsOfShapeBy } from "../../../../packages/shared/src/texContract/toolShapes.cjs";
+import { flagOn } from "../flags.js";
+import { EXECUTE_FLAG } from "./execute/tool.js";
 import { coercedBySchema } from "../../../../packages/shared/src/texShared/argumentCoercion.cjs";
 
 /** The same check, for Tex's actions held to their own schemas (`Supa-Media/tex:tex/gateway/agent/actionArgs.js`), through this seam. */
@@ -79,7 +81,7 @@ export const UNLISTED_TOOLS = new Set(["create_form", "search_texts", "list_text
  * assistant's guards are written against the full list (`shape: "v1"`), and
  * it is shown the six over whatever those guards leave (`agent/sixTools.js`).
  */
-export const V2_TOOLS = new Set(["orient", "search", "fetch", "write", "manage", "send", "send_to_human", "tex_dev"]);
+export const V2_TOOLS = new Set(["orient", "search", "fetch", "write", "manage", "send", "send_to_human", "tex_dev", "execute"]);
 
 /** The v2-only names, which the full (v1) list does not show. */
 export const V2_ONLY_TOOLS = new Set(["write", "manage", "send", "send_to_human"]);
@@ -187,6 +189,8 @@ export async function toolsForSession(session, store, { shape = "v2", disabled =
   const off = disabled instanceof Set ? disabled : await disabledToolNames(store);
   const enabled = (off.size === 0 ? scoped : scoped.filter((tool) => !off.has(tool.name))).filter(
     (tool) => tool.name !== "project_authority" || store?.env?.CONTEXT_AUTHORITY_PREVIEW === "on",
+  ).filter(
+    (tool) => tool.name !== "execute" || flagOn(session, EXECUTE_FLAG),
   ).filter(
     (tool) => !STAFF_ONLY_TOOLS.has(tool.name) || editsPinnedContext(session),
   );

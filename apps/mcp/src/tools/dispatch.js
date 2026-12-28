@@ -32,6 +32,7 @@ import { toolApplyLayout, toolConnectGoogle, toolCreateWorkspace, toolInviteMemb
 import { toolDreamNow } from "./dreamNow.js";
 import { toolRunModel } from "./runModel.js";
 import { toolTexDev } from "../http/texDevForward.js";
+import { toolExecute } from "./execute/tool.js";
 import { toolFillDates } from "./fillDates.js";
 import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
@@ -244,6 +245,8 @@ async function runTool(name, args, store, scope, options = {}) {
   const { rules, overrides } = privacy;
   let memoryMove;
   switch (name) {
+    case "execute":
+      return toolExecute(store, args, options);
     case "orient":
       return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot, block: args.block, onAsks: options.onAsks });
     case "scope_info":

@@ -199,7 +199,7 @@ function accessTokenFor(label) {
 // the person chose on the consent screen and the grant records — being the
 // owner is necessary and no longer sufficient, which is the entire point of
 // this change and the reason ~200 privacy checks below still read the same.
-await controlPlane.addGrant({
+await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
   accessToken: ACCESS_TOKENS["priv-token"],
   workspaceId: WORKSPACE_ID,
   role: "owner",
@@ -214,7 +214,7 @@ await controlPlane.addGrant({
 // It is also what every grant issued before the tier existed looks like, so the
 // checks against this token are simultaneously the migration test: an unmarked
 // legacy grant reads as `team`, not as the owner's ceiling.
-await controlPlane.addGrant({
+await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
   accessToken: ACCESS_TOKENS["owner-team-token"],
   workspaceId: WORKSPACE_ID,
   role: "owner",
@@ -225,7 +225,7 @@ await controlPlane.addGrant({
 // A member whose grant somehow carries the tier scope anyway — the control
 // plane refuses to write this, twice, so reaching it takes a compromised
 // control plane. The gateway must still refuse to honour it.
-await controlPlane.addGrant({
+await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
   accessToken: ACCESS_TOKENS["member-asked-private-token"],
   workspaceId: WORKSPACE_ID,
   role: "member",
@@ -236,7 +236,7 @@ await controlPlane.addGrant({
 // The same owner, connected through ChatGPT's connector. Identical to
 // `priv-token` except the client's registered name, which is what the gateway
 // reads to choose the OpenAI JSON answers for a bare `search` or `fetch`.
-await controlPlane.addGrant({
+await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
   accessToken: ACCESS_TOKENS["chatgpt-token"],
   workspaceId: WORKSPACE_ID,
   role: "owner",
@@ -249,7 +249,7 @@ await controlPlane.addGrant({
 // `pub-token` used to be a second static credential and the checks that used it
 // are really checks about the team tier.
 for (const label of ["team-token", "pub-token"]) {
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],  flags: ["mcp.readonly-execute"], 
     accessToken: ACCESS_TOKENS[label],
     workspaceId: WORKSPACE_ID,
     role: "editor",
@@ -259,7 +259,7 @@ for (const label of ["team-token", "pub-token"]) {
   });
 }
 // Capture-only: may POST to /inbox and may not read a single note.
-await controlPlane.addGrant({
+await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
   accessToken: ACCESS_TOKENS["inbox-token"],
   workspaceId: WORKSPACE_ID,
   role: "editor",
@@ -268,7 +268,7 @@ await controlPlane.addGrant({
   userId: "user_automation",
 });
 // An owner whose client was connected read-only.
-await controlPlane.addGrant({
+await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
   accessToken: ACCESS_TOKENS["readonly-token"],
   workspaceId: WORKSPACE_ID,
   role: "owner",
@@ -292,7 +292,7 @@ const USER_OF_LABEL = {
   "team-token": "user_colleague",
   "pub-token": "user_colleague",
 };
-await controlPlane.addGrant({
+await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
   accessToken: CONSOLE_TOKENS.user_owner,
   workspaceId: WORKSPACE_ID,
   role: "owner",
@@ -300,7 +300,7 @@ await controlPlane.addGrant({
   clientId: "context_console",
   userId: "user_owner",
 });
-await controlPlane.addGrant({
+await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
   accessToken: CONSOLE_TOKENS.user_colleague,
   workspaceId: WORKSPACE_ID,
   role: "editor",

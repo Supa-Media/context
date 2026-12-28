@@ -21,7 +21,9 @@ until call logs show nobody uses them. They are no longer in `tools/list`.
 - **`send`** does what Context cannot take back: a call to an outside API with
   a key the person saved, which the model never sees.
 
-A new capability is a new **action** in `args` of one of these tools. The
+Read-only Code Mode is the one later addition: `execute` (SUPA-501,
+[readonly-execute.md](./readonly-execute.md)) runs a confined script calling only the read-only tools, and is not
+an action-bearing tool. A new capability is still a new **action** in `args` of one of the six tools. The
 gateway validates the action and its arguments against the table in
 `apps/mcp/src/tools/v2/actions.js`, which says which existing tool carries it
 out. The table is the only place an action is named; `orient` renders it.

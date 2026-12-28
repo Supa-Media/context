@@ -56,6 +56,7 @@ import { splitMessageAnchor } from "../search/commsIndex.js";
 import { authorityPreviewEnabled, readsProjectAuthority } from "./projectAuthority.js";
 import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./advertised.js";
 import { toolError } from "./results.js";
+import { EXECUTE_FLAG } from "./execute/tool.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machineRun.js";
 import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
@@ -391,6 +392,8 @@ export async function callToolForSession(params, store, session, options = {}) {
   // A seat run's answer is an ack, so the ask stays open on the person's list (`seatRun.js` `asSeatAck`).
   call = asSeatAck(session, call);
   if (call?.name === "project_authority" && !authorityPreviewEnabled(store)) return toolError("unknown tool: project_authority");
+  // SUPA-501: the read-only Code Mode tool is on for everyone by default; the flag `off` row is the instant rollback.
+  if (call?.name === "execute" && !flagOn(session, EXECUTE_FLAG)) return toolError("execute is turned off; call orient, search, fetch, read_note or read_notes directly.");
   // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
   // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.
   const sandbox = sandboxGateOf(store?.env) ?? session?.labSandbox ?? null;
@@ -770,7 +773,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
-  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
+  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks", "execute"].includes(params?.name) ? { ...options, session: target, ...(params?.name === "execute" ? { innerCall: (innerName, innerArgs) => callToolForSession({ name: innerName, arguments: { ...(typeof args.mailbox === "string" && args.mailbox ? { mailbox: args.mailbox } : {}), ...innerArgs } }, targetStore, target, { ...options, legacy: false }) } : {}) }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
     : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
