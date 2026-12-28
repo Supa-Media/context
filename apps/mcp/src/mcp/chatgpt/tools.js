@@ -61,6 +61,7 @@ export function operationSchema(op) {
   if (op.name === "send_email" || op.name === "save_email_draft") delete properties.attach;
   if (op.name === "save_context") properties.content = { type: "string", minLength: 1, maxLength: 12000, description: "Concise task-specific decisions and outcomes the user requested saving; no raw conversation history." };
   if (op.name === "orient") properties.about = { type: "string", description: "tools, access, website, pages, health, or the name of one exposed tool. Omit for the workspace overview." };
+  for (const [field, description] of Object.entries(op.describe ?? {})) properties[field] = { ...properties[field], description };
   return close({ type: "object", properties, required, additionalProperties: false });
 }
 

@@ -2,14 +2,36 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { json, stringField } from "../gatewayAuth";
-import type { SearchAnsweredBy } from "../searchTiming";
+import type { SearchAnsweredBy, SearchRefresh, SearchRefreshWork } from "../searchTiming";
 import { isActorId, validHits } from "../searchTimingIds";
 
 const ANSWERED_BY: ReadonlySet<string> = new Set(["fast", "index", "scan", "none", "failed"]);
+const REFRESH: ReadonlySet<string> = new Set(["none", "listed", "rechecked", "found", "failed"]);
+
+/** A refresh's counts, kept only when all four are as a listing reports them. */
+function refreshWorkOf(value: unknown): SearchRefreshWork | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const w = value as Record<string, unknown>;
+  const count = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0;
+  if (!count(w.touched) || !count(w.removed) || !count(w.pending) || typeof w.truncated !== "boolean") return undefined;
+  // `pages` and `objects` arrived after the first four; an older gateway omits them.
+  const pages = w.pages === undefined ? undefined : count(w.pages) ? (w.pages as number) : undefined;
+  const objects = w.objects === undefined ? undefined : count(w.objects) ? (w.objects as number) : undefined;
+  return {
+    touched: w.touched as number,
+    removed: w.removed as number,
+    pending: w.pending as number,
+    truncated: w.truncated,
+    ...(pages === undefined ? {} : { pages }),
+    ...(objects === undefined ? {} : { objects }),
+  };
+}
 
 /** The optional fields a gateway timing may carry, each already checked. */
 export interface SearchTimingFields {
   surface: "ai" | "app";
+  refresh?: SearchRefresh;
+  refreshWork?: SearchRefreshWork;
   who?: "ai" | "tex";
   actor?: string;
   hits?: string[];
@@ -20,14 +42,22 @@ export interface SearchTimingFields {
  * the row is still recorded: `surface: "app"` (the app's own search, routed
  * through the gateway) keeps no quality fields at all; `who` needs an actor
  * to be opened by, so it is dropped with the actor it could not pair with.
+ * `refresh` is kept on both, and only when it is one of the four outcomes.
  */
 export function searchTimingFields(body: Record<string, unknown>): SearchTimingFields {
-  if (body.surface === "app") return { surface: "app" };
+  const refresh = typeof body.refresh === "string" && REFRESH.has(body.refresh) ? (body.refresh as SearchRefresh) : undefined;
+  const work = refreshWorkOf(body.refreshWork);
+  const kept = {
+    ...(refresh === undefined ? {} : { refresh }),
+    ...(work === undefined ? {} : { refreshWork: work }),
+  };
+  if (body.surface === "app") return { surface: "app", ...kept };
   const actor = isActorId(body.actor) ? body.actor : undefined;
   const who = (body.who === "ai" || body.who === "tex") && actor !== undefined ? body.who : undefined;
   const hits = validHits(body.hits);
   return {
     surface: "ai",
+    ...kept,
     ...(who === undefined ? {} : { who }),
     ...(actor === undefined ? {} : { actor }),
     ...(hits === undefined ? {} : { hits }),
@@ -74,6 +104,8 @@ export async function gatewaySearchTimingHandler(
       answeredBy: answeredBy as SearchAnsweredBy,
       found,
       ms,
+      ...(fields.refresh === undefined ? {} : { refresh: fields.refresh }),
+      ...(fields.refreshWork === undefined ? {} : { refreshWork: fields.refreshWork }),
       ...(fields.who === undefined ? {} : { who: fields.who }),
       ...(fields.actor === undefined ? {} : { actor: fields.actor }),
       ...(fields.hits === undefined ? {} : { hits: fields.hits }),

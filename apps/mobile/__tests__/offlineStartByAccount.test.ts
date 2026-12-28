@@ -38,6 +38,13 @@ const setToken = (token: string | null) => {
 
 const WS = "wShared";
 const PATH = "private/plan.md";
+/** Nothing here reaches a server: a connection that never opens. */
+class NoSocket {
+  readyState = 0;
+  send() {}
+  close() {}
+}
+const browserSocket = globalThis.WebSocket;
 let root: Root | null = null;
 /** What the device keeps from one start to the next, beside `localStorage`. */
 let disk: KeyValueStore;
@@ -92,6 +99,7 @@ function start() {
 }
 
 beforeEach(() => {
+  globalThis.WebSocket = NoSocket as never;
   localStorage.clear();
   disk = memoryStore();
   warned.mockClear();
@@ -102,6 +110,7 @@ beforeEach(() => {
 afterEach(() => {
   root?.unmount();
   root = null;
+  globalThis.WebSocket = browserSocket;
   Reflect.deleteProperty(window.navigator, "onLine");
 });
 

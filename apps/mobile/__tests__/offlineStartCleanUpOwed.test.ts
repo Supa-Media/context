@@ -34,6 +34,13 @@ const until = async (met: () => boolean) => {
 const WS = "wShared";
 const PATH = "projects/plan.md";
 const PICTURE = "paste-0123456789abcdef.png";
+/** Nothing here reaches a server: a connection that never opens. */
+class NoSocket {
+  readyState = 0;
+  send() {}
+  close() {}
+}
+const browserSocket = globalThis.WebSocket;
 let root: Root | null = null;
 let disk: KeyValueStore;
 /** Whether the device refuses to delete: what it keeps beside `localStorage`, and in it. */
@@ -107,7 +114,7 @@ function start() {
         (await notes!.instantCopy(PATH))?.value.text,
         (await notes!.ancestorFor(PATH, "v1"))?.text,
         (await cache.getNote(openStore(), "private", WS, PATH))?.value.text,
-        ...Object.keys((await notes!.cachedTree(WS))?.value ?? {}),
+        ...[...((await notes!.cachedTree(WS))?.value.keys() ?? [])].map((folder) => `listed: ${folder}`),
         ...(await openStore().keys()).filter((key) => key.includes(PATH)),
         (await place.recallPlace(openStore()))?.note,
         (await notes!.devicePicture(PICTURE)) === null ? null : PICTURE,
@@ -119,6 +126,7 @@ function start() {
 }
 
 beforeEach(() => {
+  globalThis.WebSocket = NoSocket as never;
   refuses = false;
   Storage.prototype.removeItem = function (this: Storage, key: string) {
     if (refuses && !key.includes("\u001foutbox\u001f") && key.startsWith("context.lc.") && key !== "context.lc.probe") throw new Error("busy");
@@ -131,6 +139,7 @@ beforeEach(() => {
 afterEach(() => {
   root?.unmount();
   root = null;
+  globalThis.WebSocket = browserSocket;
   Storage.prototype.removeItem = removeItem;
   Reflect.deleteProperty(window.navigator, "onLine");
 });
@@ -147,7 +156,7 @@ for (const [name, desktop, online] of [["offline", false, false], ["desktop, onl
     await first.keep("first words");
     await first.type(PATH, "first typing");
     // It is all there to be shown.
-    expect(await first.shows()).toEqual(expect.arrayContaining(["first words", PATH, PICTURE]));
+    expect(await first.shows()).toEqual(expect.arrayContaining(["first words", PATH, "listed: projects", PICTURE]));
 
     refuses = true;
     localStorage.setItem(KEY, jwt("bo"));

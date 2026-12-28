@@ -140,7 +140,7 @@ impl Shell {
         self.on_main(|shell| {
             if let Err(why) = window::create(shell) {
                 eprintln!("[desktop] there is no window: {why}");
-                std::process::exit(1);
+                crate::leave::now(1);
             }
             if let Some(link) = &shell.flags.link {
                 window::open_link(shell, link);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
+import { useBusyPart } from "../../../observability/timing/busy";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
 import { motion } from "../../../design/tokens/motion";
@@ -34,6 +35,7 @@ export function NoteLoading() {
   const [shown, setShown] = useState(false);
   const reduced = useReducedMotion();
   const pulse = useRef(new Animated.Value(1)).current;
+  useBusyPart("note-loading");
 
   useEffect(() => {
     const timer = setTimeout(() => setShown(true), NOTE_LOADING_DELAY_MS);

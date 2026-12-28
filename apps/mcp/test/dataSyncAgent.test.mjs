@@ -19,7 +19,7 @@ import { createWorkerCtx } from "./workerCtx.mjs";
 import { skip, ABOUT, workspace, world, roleOf, sheetOf, audits, readOnlyGrantOf, countDataReaches } from "./dataSyncWorld.mjs";
 
 const NOT_HERE = "That source isn't here.";
-const ONLY_URL = "Only a Fetch from a URL source can be started from here; Context usage and agent mail sources are started on their page in the Context app.";
+const ONLY_URL = "Only a Fetch from a URL source or the bots' server can be started from here; Context usage and agent mail sources are started on their page in the Context app.";
 const PUBLIC_ONLY = "The address must be https on a public name, with no port, login or IP address.";
 
 /** One `manage` call, as an AI client makes it, through the worker. Returns the MCP result. */

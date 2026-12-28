@@ -1,5 +1,6 @@
 /** Who a chat is with, beside it: a bot's own panel (`BotDetails.tsx`), or the two sides of a chat between others. */
 
+import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
@@ -9,11 +10,12 @@ import { botStateOf, useBotStates } from "../data/botState";
 import { seatLine, shownName, shownSides } from "../data/names";
 import type { MailParty } from "../data/types";
 import type { BotView } from "../ports";
-import { Bar, CloseKey } from "./Bits";
+import { BackKey, Bar, CloseKey } from "./Bits";
 import { BotDetails, OpenLinks, type OpenFile, type PanelLink } from "./BotDetails";
 import { MailFace } from "./Faces";
 import { useMailLook } from "./look";
 import { Section } from "./Section";
+import { LoneMore } from "./usePhoneChat";
 
 export function Details({
   parties,
@@ -23,6 +25,7 @@ export function Details({
   onParty,
   onBotPage,
   onNote,
+  more = null,
   onClose,
 }: {
   parties: readonly MailParty[];
@@ -35,6 +38,8 @@ export function Details({
   onBotPage: (() => void) | null;
   /** Opens the note this mail is kept in; null until it is known. */
   onNote: (() => void) | null;
+  /** The chat's own ••• in the phone's tabs. */
+  more?: ReactNode;
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -48,8 +53,11 @@ export function Details({
   return (
     <View style={styles.panel} role="complementary" accessibilityLabel="Details" testID="agent-mail-details">
       <Bar>
+        {/* In the phone's tabs, the same way back and place for the ••• as the chat it opened from. */}
+        {more === null ? null : <BackKey to="the chat" onPress={onClose} testID="agent-mail-details-close" />}
         <View style={styles.grow} />
-        <CloseKey label="Close details" onPress={onClose} testID="agent-mail-details-close" />
+        <LoneMore>{more}</LoneMore>
+        {more !== null ? null : <CloseKey label="Close details" onPress={onClose} testID="agent-mail-details-close" />}
       </Bar>
       <ScrollView style={styles.grow} contentContainerStyle={styles.body}>
         {one === null ? (

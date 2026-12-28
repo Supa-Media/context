@@ -377,7 +377,7 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
     dispatch({ type: "edited", text });
   }, []);
   const setCollaborationState = useCallback(
-    (next: { text: string; etag: string | null; status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked"; pending: number; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => {
+    (next: { text: string; etag: string | null; status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked"; pending: number; unsynced?: "refused" | "revoked"; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => {
       if (next.legacyAdopted !== undefined) {
         offlineRef.current.adoptLegacy(next.legacyAdopted);
       }

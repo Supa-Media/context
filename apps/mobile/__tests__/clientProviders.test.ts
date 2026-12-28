@@ -5,6 +5,7 @@ import {
   CUSTOMIZATION_INSTRUCTION,
   cursorInstallHref,
   fieldsCaption,
+  providerIdForClientName,
   SERVER_DESCRIPTION,
   SERVER_NAME,
   SERVER_SLUG,
@@ -335,3 +336,23 @@ describe("commands are safe to paste", () => {
 function decodeBase64Loose(value: string): string {
   return Buffer.from(value, "base64").toString("utf8");
 }
+
+describe("the app that was called Cursor", () => {
+  test("is recognised by either name", () => {
+    for (const name of ["Cursor", "cursor-vscode", "Grok Build", "grok-build", "GrokBuild"]) {
+      expect(providerIdForClientName(name)).toBe("cursor");
+    }
+  });
+
+  test("Grok Bot is another app", () => {
+    for (const name of ["Grok Bot", "grok-bot", "Grok"]) expect(providerIdForClientName(name)).toBeNull();
+  });
+});
+
+describe("a button naming an app", () => {
+  test("keeps to the guide's three words, with the verb", () => {
+    for (const provider of CLIENT_PROVIDERS) {
+      expect(`Open ${provider.shortName ?? provider.name}`.split(" ").length).toBeLessThanOrEqual(3);
+    }
+  });
+});

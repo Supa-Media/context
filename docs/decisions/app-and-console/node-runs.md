@@ -5,8 +5,8 @@ bots needs a third: work that something in the cloud drives step by step, on the
 That is a **turn** (one reply in a person's chat) and a **helper** (one thread of a bot's work). The protocol calls them
 `Assign.kind: "turn" | "helper"`; the code calls either a node run.
 
-Everything here is behind `bots.own-computers` (staff only). With it off, a turn or a helper is refused `notOn`, and a
-job's or a bot's frames, answers and rows are what they were (`machineNodeRuns.test.mjs`, "with the flag off").
+Everyone has this, with no switch, since 2026-12-26. A job's frames, answers and rows are what they were
+(`machineNodeRuns.test.mjs`, "a job's frame").
 
 ## Only on the asking person's own computer
 
@@ -27,9 +27,7 @@ the kind, the person, the bot and the caller's id. A thread called `bot_b` never
 ## A bot's own helpers
 
 A bot that runs on Tex starts helpers itself, on the same five routes, with its own run grant as the bearer. Until now
-they took a person's texting grant alone. `bots.own-computers`, `bots.on-tex` and `bots.grant-per-run` must all be on
-for the bot's person; otherwise `notOn` (the last because, without a grant for each run, making the helper's would end
-the run that asks).
+they took a person's texting grant alone.
 
 - **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`,
   and either `runs_on: computer` or, for a bot on our own models, a `computer:` line; not be paused; and pick no environment that needs a secret.
@@ -37,7 +35,7 @@ the run that asks).
   somebody else's, the locked folder of [computer-runs](./computer-runs.md) holds it as it holds any bot. Every other
   computer answers `unknown_machine`, the same as one that isn't there. With none named, or `any`, the card's
   `computer:` line decides, and any means one the bot's own person owns: a lent computer is only used by name. A card
-  with `only_my_computers` on uses no lent one at all.
+  with `only_my_computers` on uses no lent one at all, but for such a server.
 - **The helper's grant** is one more run grant of that bot. It is never made from its person's grant, so a bot reaches
   no computer through its person, and it is not the asking run's, so either may end without the other. Its hash is
   kept with the run, and every end names it: a cancel, a read of an ended run, a newer part, a start that failed.
@@ -58,22 +56,22 @@ reading or cancelling it, that grant runs out by itself.
 ## A bot's own turn
 
 A bot on Tex whose card says `runs_on: computer` has its messages read by the coding tool there, and our own models are
-its backup (Dev2, 2026-12-25). Tex starts it on the same route with the bot's run grant and `kind: "turn"`, behind
-`bots.turns-on-computers` (staff). The tool answers on that computer's own sign-in, as a run the bot runner starts there
+its backup (Dev2, 2026-12-25). Tex starts it on the same route with the bot's run grant and `kind: "turn"`. The tool answers on that computer's own sign-in, as a run the bot runner starts there
 does, and a card moves only by asking for a computer itself. It is a bot's helper in
 every way above, its marked grant included, so it starts, messages and ends nothing itself. It is held closer in three:
 
 - the card itself must say `runs_on: computer`, and the tool is the card's `harness:`;
-- the computer is one the bot's own person owns, never a lent one, since the turn carries the bot's chat; the body can't
-  name another than the card does;
+- the computer is one the bot's own person owns, never a lent one, since the turn carries the bot's chat. A server kept for
+  every bot of the workspace counts as theirs, when their card names it and they approved the bot there
+  ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)). The body can't name another than the card does;
 - the bot's thread tools come with the start (`workTools`) and are kept on that run. Its MCP connection is shown them
   beside Context's own, and a call to one goes to Tex by the turn's id. Whose turn it is comes from the grant, asked of
   the workspace object on every list and call: a helper, an ended run and any other client have none
   (`machines/turnTools.js`). A tool with the name of one of Context's is refused at the start.
 
-To the runner it is a helper, so no new runner is needed. `onTex.js` `onTexFor` is the one place that says whose bot it
-is: with the switch on, the old start on a computer refuses it (`onTex`); with any switch off, the gate answers "today"
-and the runner starts it as before. A message that comes while an old run of the bot is still going waits for its end.
+To the runner it is a helper, so no new runner is needed. `onTex.js` `cardOnTex` is the one place that says whose bot it
+is: the old start on a computer refuses it (`onTex`); with Tex's own switch off, the gate answers "today" and the runner
+starts it as before. A message that comes while an old run of the bot is still going waits for its end.
 
 ## One attempt is one run
 
@@ -128,3 +126,10 @@ stdin. Claude Code keeps a resumed session's first system prompt, so anything th
 Nothing. Each field is sent only to a runner whose facts say it takes it (`turnRuns`, `helperRuns`, `messageAcks`,
 `runChecks`); any other is refused `runnerTooOld` before a frame is sent. The tools `antigravity` and `pi` have names in
 the protocol and no driver, so the gateway, the workspace object and the runner all refuse them.
+
+## A run missing from a full list is asked after
+
+A runner that reconnects names the runs it still holds, 64 at most, and one it doesn't name ends as lost. It keeps finished
+runs until a welcome clears them, so a busy server's list fills with old ones, and a run that finished while the connection
+was down could be left out though its result was there. When the list is full, the run is kept and the runner asked about it
+(`checkRun`): it sends the result again, or says `unknown`, which ends the run as lost. `machineSockets.test.mjs` holds this.

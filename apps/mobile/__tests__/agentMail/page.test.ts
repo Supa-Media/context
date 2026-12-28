@@ -20,10 +20,17 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { FAKE_THREADS, type FakeThread } from "../../features/console/agentMail/fake/mail";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 import type { MailPorts } from "../../features/console/agentMail/ports";
+
+/** One the reader asked, answered and waiting for them. */
+const ANSWERED: FakeThread = (() => {
+  const timber = FAKE_THREADS.find((each) => each.topic.startsWith("Which timber"))!;
+  const [first] = timber.messages;
+  return { ...timber, answer: "done", messages: [{ ...first!, kind: "ask" }, { ...timber.messages.at(-1)!, kind: "reply", answer: "done" }] };
+})();
 
 let root: Root;
 let host: HTMLElement;
@@ -128,7 +135,9 @@ describe("on a desktop", () => {
     await settle();
     expect(mail.asked.filter((each) => each === "close")).toHaveLength(1);
     expect(topic("Winch parts")).toBeUndefined();
-    await press(`agent-mail-done-${id("Which timber")}`);
+    // Marlow waits on the reader there: it takes a word, so its row has no key to end it.
+    expect(find(`agent-mail-done-${id("Which timber")}`)).toBeNull();
+    await press(`agent-mail-done-${id("Paint for")}`);
     await settle();
     expect(starting("agent-mail-topic-")).toHaveLength(open - 2);
     await press("agent-mail-topics-tab-done");
@@ -160,6 +169,20 @@ describe("on a desktop", () => {
     await press("agent-mail-topics-unread");
     expect(starting("agent-mail-topic-").every((each) => each.getAttribute("aria-label")!.includes("New mail"))).toBe(true);
     expect(find("agent-mail-topics-head")!.textContent).not.toContain("selected");
+  });
+  test("a second press where Mark as unread was does not open the topic, and the place goes with the pointer", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    const row = topic("Winch parts")!;
+    const id = row.getAttribute("data-testid")!.replace("agent-mail-topic-", "");
+    const point = (name: string) => act(async () => void row.parentElement!.dispatchEvent(new MouseEvent(name, { bubbles: true })));
+    await point("pointerover");
+    await press(`agent-mail-unread-${id}`);
+    await press(`agent-mail-held-${id}`);
+    expect(topic("Winch parts")!.getAttribute("aria-label")).toContain("New mail");
+    expect(find("agent-mail-topics-head")).not.toBeNull();
+    await point("pointerout");
+    expect(find(`agent-mail-held-${id}`)).toBeNull();
   });
   test("a new thread takes a subject or is named by its first line, and what was written stays", async () => {
     const { mail } = await show(1400);
@@ -228,6 +251,14 @@ describe("on a desktop", () => {
     // Others write in a chat named for one bot (an assistant answering for its person), so every message is named.
     expect(find("agent-mail-theirs")!.textContent).toContain("Marlow");
   });
+  test("a long message is drawn whole, with nothing to press for the rest", async () => {
+    await show(1400);
+    await press(topic("Which timber"));
+    const log = find("agent-mail-log")!.textContent!;
+    expect(log).toContain("The new slipway plan is ready");
+    expect(log).toContain("Can I order it today?");
+    expect(log).not.toMatch(/Show (all|less)/);
+  });
   test("done topics sit under their own tab, and marking one done says who did", async () => {
     await show(1400);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
@@ -277,7 +308,8 @@ describe("on a desktop", () => {
     expect(topic("Winch parts")).toBeDefined();
   });
   test("Undo after Mark done opens the topic again as it was; one with no ask in it offers none", async () => {
-    await show(1400);
+    // Only a server from before four messages lets the reader mark done what somebody still waits on them for.
+    await show(1400, {}, fakeMail({ says: false }));
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
     await press(topic("Which timber"));
     await press("agent-mail-close");
@@ -293,29 +325,38 @@ describe("on a desktop", () => {
   test("done from the keyboard, the next topic has it, then the tabs once none is left", async () => {
     await show(1400);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
-    for (const [name, next] of [["Which timber", "Winch parts"], ["Winch parts", "Paint for"], ["Paint for", null]] as const) {
+    for (const [name, next] of [["Winch parts", "Paint for"], ["Paint for", "Which timber"]] as const) {
       await press(topic(name));
       await key(document, "Enter");
       await press("agent-mail-close");
-      expect(document.activeElement).toBe(next === null ? find("agent-mail-topics-tab-open") : topic(next));
+      expect(document.activeElement).toBe(topic(next));
     }
-  });
-  test("the last thing on Needs you marked done still says so, over All caught up", async () => {
-    await show(1400, {}, fakeMail({ threads: FAKE_THREADS.filter((each) => each.topic.startsWith("Which timber")), closed: [] }));
-    await press("agent-mail-asks");
     await press(topic("Which timber"));
     await press("agent-mail-close");
-    expect(find("agent-mail-clear")).not.toBeNull();
-    expect(find("agent-mail-ask-said")!.textContent).toContain("Done.");
+    await type("agent-mail-ask-why", "I am away this week.");
+    await key(document, "Enter");
+    await press("agent-mail-ask-close");
+    // It is Marlow's to decide on now, so it stays open.
+    expect(topic("Which timber")).toBeDefined();
   });
-  test("from Needs you, Mark done returns to what is left there", async () => {
-    await show(1400);
+  test("the last thing on Needs you accepted still says so, over All caught up", async () => {
+    await show(1400, {}, fakeMail({ threads: [ANSWERED], closed: [] }));
+    await press("agent-mail-asks");
+    await press(topic("Which timber"));
+    expect(find("agent-mail-close")!.textContent).toBe("Accept");
+    await press("agent-mail-close");
+    expect(find("agent-mail-clear")).not.toBeNull();
+    // Accepting is the reader's own word: nothing takes it back but a new ask.
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
+  });
+  test("from Needs you, Accept returns to what is left there", async () => {
+    await show(1400, {}, fakeMail({ threads: FAKE_THREADS.map((each) => (each.topic === ANSWERED.topic ? ANSWERED : each)) }));
     await press("agent-mail-asks");
     await press(topic("Which timber"));
     await press("agent-mail-close");
     expect(find("agent-mail-thread")).toBeNull();
     expect(topic("Which timber")).toBeUndefined();
-    expect(find("agent-mail-ask-said")!.textContent).toContain("Done.");
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Accepted.");
   });
   test("a page opens over its thread with comments on, the messages stay under it, and Escape goes back", async () => {
     await show(1400);

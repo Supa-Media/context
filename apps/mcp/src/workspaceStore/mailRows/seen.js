@@ -56,8 +56,8 @@ export function mailSeen(sql, { now = () => Date.now() } = {}) {
         `INSERT INTO ${MAIL_ROW_TABLES.seen} (who, thread, seen_at) VALUES (?, ?, ?) ON CONFLICT (who, thread) DO UPDATE SET seen_at = excluded.seen_at`,
         who, thread, seen,
       );
-      // A mark on everything covers the older marks beneath it.
-      if (thread === SEEN_ALL) sql.exec(`DELETE FROM ${MAIL_ROW_TABLES.seen} WHERE who = ? AND thread <> '' AND seen_at <= ?`, who, seen);
+      // A mark on everything covers the older marks beneath it. What is muted (`mute.js`) stays so.
+      if (thread === SEEN_ALL) sql.exec(`DELETE FROM ${MAIL_ROW_TABLES.seen} WHERE who = ? AND thread <> '' AND NOT (thread >= 'mute' AND thread < 'mutf') AND seen_at <= ?`, who, seen);
       return true;
     },
 

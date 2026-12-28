@@ -15,8 +15,8 @@
  *     by the control plane on one person's personal workspace, `Supa-Media/tex:tex/gateway/agent/heartbeatHere.js`), or a
  *     night's (`context_dreams`, `context_housekeeping`, one run minted the same way, `nightlyHere.js`), or a routine's
  *     (`context_routines`, the one grant per person and workspace a routine runs as its writer on, `routineHere.js`):
- *     the run this answers for is a text's, a check-in's, a night's or a routine's. With `bots.on-tex` on for its
- *     person, a bot's own run grant too (`context_bot_runner_<bot>`), for the bot's turn on Tex.
+ *     the run this answers for is a text's, a check-in's, a night's or a routine's. A bot's
+ *     own run grant too (`context_bot_runner_<bot>`), for the bot's turn on Tex.
  *   - The answer is `texContract/turnSession.cjs` `turnSessionFacts`: the session's own fields as data, the
  *     deployment's search settings, whether the session may read the person's texts (`textsCleared`), and whether its
  *     grant reads only its chat's home (`readsAsChat`, the privacy engine's own answer). Never the token, which the
@@ -33,7 +33,6 @@ import { textsCleared } from "../communications/messagesBackup.js";
 import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
 import { DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID, HOUSEKEEPING_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { botOfRun } from "../botRunner/texBotCard.js";
-import { flagOn } from "../flags.js";
 import { toolError } from "./results.js";
 import { ROUTINES_CLIENT_ID } from "./texTurn.js";
 import { readsAsChat } from "../privacy/engine.js";
@@ -67,8 +66,8 @@ export async function texSessionAction(store, session, args, door = {}) {
   if (given === null || typeof given !== "object" || Array.isArray(given) || Object.keys(given).length > 0) {
     return toolError(`${TEX_SESSION_TOOL} takes no arguments: it answers the grant's own session. Call it with {}.`);
   }
-  // A bot's own run, once bots run on Tex for its person (SUPA-367): it learns its own session, and has no seals.
-  const botRun = botOfRun(session) !== null && flagOn(session, "bots.on-tex");
+  // A bot's own run (SUPA-367): it learns its own session, and has no seals.
+  const botRun = botOfRun(session) !== null;
   if (!TURN_CLIENTS.has(session?.actorClientId) && !botRun) {
     return toolError(`${TEX_SESSION_TOOL} answers a texting, check-in, nightly or routine grant's own session only: call it with the token the text came with.`);
   }

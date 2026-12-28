@@ -19,7 +19,7 @@ nav: 0
 
 # Notes for your team and your AI tools
 
-Context is a notes app your team writes in, and so do Claude, ChatGPT, Cursor and any other AI tool that speaks MCP. Every note is a plain Markdown file in storage you own.
+Context is a notes app your team writes in, and so do Claude, ChatGPT, Grok Build and any other AI tool that speaks MCP. Every note is a plain Markdown file in storage you own.
 
 [<kbd>Get started</kbd>](/login)
 
@@ -54,7 +54,7 @@ You can belong to as many workspaces as you like. One connection reaches all of 
 
 ## One address for every AI tool
 
-You add one address to Claude, ChatGPT, Cursor or VS Code, and sign in once. After that, each tool can search your notes, read them and write back.
+You add one address to Claude, ChatGPT, Grok Build or VS Code, and sign in once. After that, each tool can search your notes, read them and write back.
 
 Every change is recorded in your workspace's history, under the name of the tool that made it. You can revoke any tool's access at any time.
 
@@ -77,7 +77,9 @@ Any AI tool that supports MCP can use your workspace. Setup takes about a minute
 
 Add Context as a connector, then sign in. The app walks you through it and checks each step as you go.
 
-## Claude Code, Cursor and VS Code
+OpenAI's help page lists custom servers only for ChatGPT Business and Enterprise/Edu, and an admin or owner may need to add it.
+
+## Claude Code, Grok Build (formerly Cursor) and VS Code
 
 Run one command in a terminal:
 

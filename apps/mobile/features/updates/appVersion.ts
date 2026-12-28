@@ -51,6 +51,16 @@ export function versionLines(app: RunningApp, now: Date = new Date()): VersionLi
   return { app: appLine, update, detail, warning };
 }
 
+/**
+ * The running copy as a send names itself to the gateway's log, `ios/1.4.0+52/1a2b3c4d` (SUPA-490): the last part is
+ * the same short update id Profile shows. Null where the platform, version or build is unknown.
+ */
+export function appStamp(app: { platform: string; version: string | null; build: string | null; embedded: boolean; updateId: string | null }): string | null {
+  if ((app.platform !== "ios" && app.platform !== "android") || !app.version || !app.build) return null;
+  const update = app.embedded || app.updateId === null ? "embedded" : shortId(app.updateId).toLowerCase();
+  return `${app.platform}/${app.version}+${app.build}/${update}`;
+}
+
 /** The first block of the update's id, enough to match it to a deploy. */
 function shortId(id: string): string {
   return id.split("-")[0] ?? id;

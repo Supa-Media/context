@@ -25,22 +25,8 @@ import { createRoot, type Root } from "react-dom/client";
  *
  * ## What jsdom can and cannot prove here
  *
- * jsdom lays nothing out, so *no* assertion below is a layout assertion. What
- * it can read is react-native-web's inline geometry — `position`, `bottom`, a
- * declared height — which is enough for the one geometric claim that matters:
- * the entry is in the rail's pinned **head**, in normal flow at the top of the
- * panel, while the recording bar is absolutely positioned against the
- * **bottom** of the glass. Two objects at opposite edges cannot cover each
- * other, and that is a claim about the declarations rather than about pixels.
- *
- * **The pixels have not been checked on a device or in a browser for this
- * change**, and that is stated rather than assumed: `appFrameRender.test.ts`
- * makes the same split and records where its numbers were verified. What is
- * unverified here is how the pinned head *looks* at each of the two rail modes
- * a layout can actually be in — `full` and `icons`; see the enumeration below
- * for where `sheet` went — and how the back control on `/meetings` sits against
- * the reading margin. What is verified is that they exist, that they are
- * reachable, and that pressing them does what they say.
+ * jsdom lays nothing out, so the claims are about declarations: what is
+ * drawn, where the recording pill's box is anchored, and what a press does.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -61,8 +47,6 @@ let mockBacks = 0;
 /** Whether this navigator has anywhere to go back to. See the round-trip tests. */
 let mockHistory = true;
 let mockQuickParams: { quickAction?: string } = {};
-/** Where the bar is being drawn. See "ending a meeting takes you to it". */
-let mockPathname = "/console/@nora";
 jest.mock("expo-router", () => ({
   useRouter: () => ({
     replace: (href: string) => {
@@ -75,23 +59,20 @@ jest.mock("expo-router", () => ({
     },
     canGoBack: () => mockHistory,
   }),
-  usePathname: () => mockPathname,
+  usePathname: () => "/console/@nora",
+  useGlobalSearchParams: () => ({}),
   useLocalSearchParams: () => mockQuickParams,
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { SwitcherMenu } =
   require("../features/console/SwitcherMenu") as typeof import("../features/console/SwitcherMenu");
-const { RecordingBar } =
-  require("../features/meetings/components/RecordingBar") as typeof import("../features/meetings/components/RecordingBar");
+const { FloatingRecordingPill } =
+  require("../features/meetings/components/RecordingPill") as typeof import("../features/meetings/components/RecordingPill");
 const { MEETINGS_ROUTE } =
   require("../features/meetings/route") as typeof import("../features/meetings/route");
 const { MeetingsListScreen } =
   require("../features/meetings/MeetingsListScreen") as typeof import("../features/meetings/MeetingsListScreen");
-const { MeetingNoteScreen } =
-  require("../features/meetings/MeetingNoteScreen") as typeof import("../features/meetings/MeetingNoteScreen");
-const { meetingHref } =
-  require("../features/meetings/route") as typeof import("../features/meetings/route");
 const { CONSOLE_ROOT } =
   require("../features/console/nav") as typeof import("../features/console/nav");
 const { meetings } =
@@ -102,8 +83,6 @@ const { fakeRecorder } =
   require("../features/meetings/capture/fake") as typeof import("../features/meetings/capture/fake");
 const { memoryStore } =
   require("../features/offline/memory") as typeof import("../features/offline/memory");
-const { floatingStackBottom } =
-  require("../features/app/bottomChrome") as typeof import("../features/app/bottomChrome");
 const { layout } = require("../features/design/tokens") as typeof import("../features/design/tokens");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -409,16 +388,9 @@ describe("starting a meeting is a consent moment, so the entry point never start
 
 describe("it coexists with a recording that is already running", () => {
   /**
-   * Two floating bars in the same 66pt of glass is worse than either
-   * (`AppFrame`), which is why `bottomChrome.ts` exists and why the recording
-   * bar stacks above the console's toolbar rather than replacing it. **The
-   * entry point stays out of that glass altogether**: it was the pinned head
-   * of a full-height rail, and it is now a row in the menu under the workspace
-   * name in the title bar. Both are the top edge; the recording bar is
-   * anchored to the bottom one.
-   *
-   * The entry
-   * stays out of the 66pt of glass the recording bar floats in.
+   * The pill is at the top of every page, over the middle of the top bar, and
+   * the way in is the account key at the bar's end. Both have to be there, and
+   * the pill's box may take no press but its own.
    */
   test("both are on screen, and the entry is still the thing you press", async () => {
     await configure();
@@ -428,7 +400,7 @@ describe("it coexists with a recording that is already running", () => {
 
     const seen: number[] = [];
     // The order `(app)/_layout.tsx` mounts them in: the routed tree first, the
-    // bar last, because later siblings paint over earlier ones.
+    // pill last, because later siblings paint over earlier ones.
     const app = mount(
       createElement(
         Fragment,
@@ -442,15 +414,19 @@ describe("it coexists with a recording that is already running", () => {
           onOpenMeetings: () => seen.push(1),
           trigger: "phone",
         } as never),
-        createElement(RecordingBar, { bottomInset: 34 }),
+        createElement(FloatingRecordingPill),
       ),
     );
     const find = (testId: string) =>
       document.body.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 
-    expect(find("recording-bar")).not.toBeNull();
+    const over = find("recording-pill")!.parentElement!;
+    expect(window.getComputedStyle(over).pointerEvents).toBe("none");
+    expect(window.getComputedStyle(over).position).toBe("absolute");
+    // Under the notch (47 here), in the middle of the phone's own top bar.
+    expect(Number.parseFloat(window.getComputedStyle(over).top)).toBe(47 + (layout.phoneTopBar - 36) / 2);
+
     click(find("account-menu")!);
-    expect(find("switcher-meetings")).not.toBeNull();
     click(find("switcher-meetings")!);
     expect(seen).toHaveLength(1);
 
@@ -458,181 +434,5 @@ describe("it coexists with a recording that is already running", () => {
     await act(async () => {
       await meetings.end();
     });
-  });
-
-  /**
-   * The geometry, in the only form jsdom can hold: the two are declared at
-   * opposite edges.
-   *
-   * **This asserted the rail's three children in order** — head, scrolling
-   * context list, account block — and that the entry was in the head rather
-   * than in the foot beside sign-out, which is the tidy-looking placement the
-   * recording bar lies across. The rail is gone, so the children are gone with
-   * it, and what is left to hold is the half that was ever about the collision:
-   * the entry is reached from the title bar at the top of the window, and the
-   * bar is anchored to the bottom of the glass.
-   *
-   * The `Menu` the entry lives in is a popover, so "not in the bottom band" is
-   * the claim about it that can still be wrong — a menu that opened flush to
-   * the foot of the window would put its rows under the bar. It is anchored to
-   * the press, which is in the title bar, so the assertion is on the trigger.
-   */
-  test("the entry is reached from the title bar and the bar is against the glass", async () => {
-    await configure();
-    await act(async () => {
-      await meetings.start({ title: "Reboot Camp" });
-    });
-
-    const app = switcher(() => {});
-    const bar = mount(createElement(RecordingBar, { bottomInset: 34 }));
-
-    // Nothing about the trigger is anchored to an edge; it is in normal flow,
-    // in the phone's top bar, across the top of the window.
-    const trigger = app.find("account-menu")!;
-    expect(window.getComputedStyle(trigger).position).not.toBe("absolute");
-
-    // The bar is, and to the far one. 34 here rather than 25, because
-    // `floatingGapFor` takes the larger of the home indicator and the gap.
-    const slot = bar.find("recording-bar")!;
-    const style = window.getComputedStyle(slot);
-    expect(style.position).toBe("absolute");
-    expect(Number.parseFloat(style.bottom)).toBe(floatingStackBottom(34, 0));
-    // The band it occupies, from the bottom of the glass. Stated so that a
-    // change to either number is a change to this line.
-    expect(floatingStackBottom(34, 0) + layout.bottomBarHeight).toBe(100);
-
-    bar.unmount();
-    app.unmount();
-    await act(async () => {
-      await meetings.end();
-    });
-  });
-});
-
-/* -------------------------------------------------------------------------- */
-
-/**
- * Ending a meeting takes you to the meeting.
- *
- * `controller.end` touches no router — deliberately, because the controller
- * owns no navigation — and for a while nothing else did either. So the bar's
- * End left somebody standing on whatever screen they happened to be reading,
- * with their meeting filed into a list a phone had no route into. The owner's
- * words for that were "the note sort of just disappeared… I don't know if it
- * succeeded, if it failed. Just nothing at all."
- *
- * Taking them to it is the stronger guarantee than any list entry: the thing
- * they just made is in front of them, saying what state it is in, rather than
- * somewhere they have to know how to look.
- *
- * The live screen's own End needs nothing — `/meetings/:id` is the same route
- * before and after End, and it swaps `LiveMeetingScreen` for `MeetingNoteScreen`
- * off the session's state (`app/(app)/meetings/[id].tsx`). That is also why the
- * bar checks the path first: pressing End *on* the meeting must not push a
- * second copy of the screen you are already looking at.
- *
- * SABOTAGE RECORD, each applied, whole suite run, reverted:
- *
- *  1. Dropped the `router.push` from the bar's End, back to `void meetings.end()`.
- *     → `pressing End lands on the meeting that just ended` failed, alone.
- *  2. Dropped the `pathname` check, pushing unconditionally.
- *     → `and does not push a second copy of a screen you are already on`
- *     failed, alone.
- *  3. Made `MeetingNoteScreen` skip its `notePath === null` arm, so every
- *     meeting claims "Saved to your bucket".
- *     → 2 failed: `and that meeting says plainly it has not reached the bucket`
- *     here, and `a meeting still on the device does not claim to be saved` in
- *     `meetingsScreens.test.ts`.
- */
-describe("ending a meeting takes you to it", () => {
-  test("pressing End lands on the meeting that just ended", async () => {
-    await configure();
-    mockPathname = "/console/@nora";
-    pushed.length = 0;
-
-    let id = "";
-    await act(async () => {
-      id = await meetings.start({ title: "Reboot Camp" });
-    });
-
-    const bar = mount(createElement(RecordingBar, { bottomInset: 34 }));
-    click(bar.find("recording-bar-end")!);
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(pushed).toEqual([meetingHref(id)]);
-    expect(meetings.getSnapshot().live).toBeNull();
-    bar.unmount();
-  });
-
-  test("and draws nothing at all on the screen you are already on", async () => {
-    /*
-      This used to press the bar's End here and assert that nothing was pushed.
-      The bar draws no End on this route any more, which is the stronger form of
-      the same property and a different defect's fix: the live screen floats its
-      own transport in this exact 66pt of glass, so the bar was a second copy of
-      the same three controls lying almost exactly over the first — and `zIndex`
-      cannot arbitrate, because the two are in different stacking contexts.
-
-      Ending from here is the screen's own transport, which is tested next door.
-    */
-    await configure();
-    pushed.length = 0;
-
-    let id = "";
-    await act(async () => {
-      id = await meetings.start({ title: "Reboot Camp" });
-    });
-    // The bar is mounted above every route, this one included.
-    mockPathname = meetingHref(id);
-
-    const bar = mount(createElement(RecordingBar, { bottomInset: 34 }));
-    expect(bar.find("recording-bar")).toBeNull();
-    expect(bar.find("recording-bar-end")).toBeNull();
-    expect(pushed).toEqual([]);
-    // And the meeting is untouched: rendering nothing is not ending anything.
-    expect(meetings.getSnapshot().live?.session.id).toBe(id);
-    bar.unmount();
-
-    mockPathname = "/console/@nora";
-    await act(async () => {
-      await meetings.end();
-    });
-  });
-
-  test("and that meeting says plainly it has not reached the bucket", async () => {
-    /*
-      The screen the person lands on has to answer the question they arrived
-      with. The gateway credential is deliberately unwired (`gateway.ts`), so
-      the ordinary outcome of ending a meeting on this build is a note that has
-      not been written anywhere — and *silence* about that is what made this
-      feel like data loss. A green tick would be worse than the silence.
-    */
-    const gateway = await configure();
-    /*
-      The state this build actually ends a meeting in. The gateway credential
-      is deliberately unwired (`gateway.ts`), so nothing reaches the bucket and
-      `notePath` stays `null` — modelled here as a gateway that will not answer
-      rather than as a hand-built record, so the screen is being read off a
-      session the controller really produced.
-    */
-    gateway.offlineFor(50);
-
-    let id = "";
-    await act(async () => {
-      id = await meetings.start({ title: "Reboot Camp" });
-      // Filler, so this session is not `hasNothingCaptured` — this test is
-      // about a note that has not *reached* the bucket, not about one with
-      // nothing in it to send.
-      meetings.setNotes(id, "camp notes");
-      await meetings.end();
-    });
-
-    const screen = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    const landing = screen.find("meeting-landing")!;
-    expect(landing.textContent).toContain("Not in your bucket yet");
-    expect(landing.textContent).not.toContain("Saved to your bucket");
-    screen.unmount();
   });
 });

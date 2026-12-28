@@ -13,6 +13,7 @@ export function useProjectCommentsHost(
   viewerName: string | undefined,
   visitor: boolean,
   members: readonly { handle?: string; name?: string }[] | undefined,
+  owner: boolean,
 ): ProjectCommentsHost | undefined {
   const io = useProjectNoteIO(workspaceId ?? "");
   return useMemo(
@@ -20,8 +21,8 @@ export function useProjectCommentsHost(
       workspaceId == null
         ? undefined
         : // Signed as the viewer's handle; a visitor and a name without one write nothing.
-          { io, me: !visitor && viewerName?.startsWith("@") === true ? viewerName : null, members: members ?? [] },
-    [workspaceId, io, visitor, viewerName, members],
+          { io, me: !visitor && viewerName?.startsWith("@") === true ? viewerName : null, members: members ?? [], moderator: !visitor && owner },
+    [workspaceId, io, visitor, viewerName, members, owner],
   );
 }
 

@@ -153,7 +153,7 @@ export function answerHits(found, entries, { keyField = "key", query = undefined
       const { loose: _loose, ...word } = entry.word;
       out.push({ ...word, meaningOnly: false });
     } else if (entry.read) {
-      out.push({ [keyField]: entry.key, title: entry.read.title, snippets: entry.read.snippets, meaningOnly: true });
+      out.push({ [keyField]: entry.key, title: entry.read.title, snippets: entry.read.snippets, meaningOnly: true, ...(entry.read.untrusted === true ? { untrusted: true } : {}) });
     }
   }
   const added = out.filter((hit) => hit.meaningOnly).length;

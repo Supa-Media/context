@@ -34,6 +34,42 @@ const HELPER_ID_PATTERN = /^hlp_[0-9a-f]{16}$/;
 const HELPER_NOTE_PATTERN = /^(?:[^\s]{1,200}\/)?bots\/(?:[a-z0-9][a-z0-9-]{0,39}\/)?[a-z0-9][a-z0-9-]{0,39}\/helpers\/[^\s/]{1,200}\.md$/;
 const DOT_SEGMENT_PATTERN = /(?:^|\/)\.\.?(?:\/|$)/;
 
+/** A seat run's mailbox id (`apps/convex/functions/noteMail.ts`). */
+const MAILBOX_PATTERN = /^mb_[a-z0-9]{8,32}$/;
+/** The most asks one seat run answers (`seatRunGrants.ts` `MAX_SEAT_ASKS`). */
+const MAX_SEAT_ASKS = 20;
+const SEAT_RUN_SCOPES = new Set(["context:read", "context:write"]);
+
+/**
+ * `{ seatRun }` from a seat run's bounded token (`apps/convex/functions/lib/controlPlane/seatRunGrants.ts`, SUPA-254),
+ * `{}` when it has none. Honoured only bounded: the texting client, one shared workspace that is the session's default,
+ * read below owner with no granted names, and no scope beyond read and write. Anything wider is an auth failure, never
+ * a session with the mark dropped, so a seat run never runs on an unbounded token.
+ */
+function seatRunField(seatRun, { clientId, scopes, reach, setup, defaultWorkspaceId }, fail) {
+  if (seatRun === undefined || seatRun === null) return {};
+  if (typeof seatRun !== "object" || Array.isArray(seatRun) || clientId !== TEXTS_CLIENT) throw fail();
+  const { workspaceId, path, mailboxId, asks } = seatRun;
+  if (typeof workspaceId !== "string" || workspaceId === "" || typeof path !== "string" || path === "" || path.length > 1024) throw fail();
+  if (typeof mailboxId !== "string" || !MAILBOX_PATTERN.test(mailboxId)) throw fail();
+  if (!Array.isArray(asks) || asks.length === 0 || asks.length > MAX_SEAT_ASKS) throw fail();
+  const kept = asks.map((ask) => {
+    if (ask === null || typeof ask !== "object" || typeof ask.at !== "string" || typeof ask.from !== "string") throw fail();
+    if (ask.at === "" || ask.at.length > 40 || ask.from === "" || ask.from.length > 64) throw fail();
+    // The member whose line it is, and how many follow-ups it has had, so a follow-up checks and counts the same ask.
+    const writer = typeof ask.writer === "string" && ask.writer !== "" && ask.writer.length <= 64 ? { writer: ask.writer } : {};
+    const attempt = Number.isInteger(ask.attempt) && ask.attempt > 0 ? { attempt: Math.min(ask.attempt, 3) } : {};
+    return Object.freeze({ at: ask.at, from: ask.from, ...writer, ...attempt });
+  });
+  if (scopes.some((scope) => !SEAT_RUN_SCOPES.has(scope))) throw fail();
+  if (setup !== undefined || reach.length !== 1 || defaultWorkspaceId !== workspaceId) throw fail();
+  const [only] = reach;
+  if (only.workspaceId !== workspaceId || only.kind !== "shared" || only.role === "owner" || only.grantedNames.length > 0) throw fail();
+  if (only.homeOnly === true || only.askerOwn === true || only.people !== undefined || only.chatHome !== undefined) throw fail();
+  const person = Array.isArray(seatRun.person) ? seatRun.person.filter((name) => typeof name === "string" && name !== "" && name.length <= 64).map((name) => name.replace(/^@+/, "").toLowerCase()) : [];
+  return { seatRun: Object.freeze({ workspaceId, path, mailboxId, asks: Object.freeze(kept), ...(person.length > 0 ? { person: Object.freeze(person) } : {}) }) };
+}
+
 /** `{ helper }` from a session's helper field, `{}` when it has none; throws `fail()` on a malformed one. */
 function helperField(helper, fail) {
   if (helper === undefined || helper === null) return {};
@@ -188,6 +224,8 @@ export function normalizeSession(raw) {
     // A bot's helper's token (`apps/convex/.../helperGrants.ts`): names and paths only, and only whole. It acts as the
     // bot's grant; this says who to sign and show it as ("Claude via Grok Bot"). A malformed one is refused.
     ...helperField(raw.helper, fail),
+    // A seat run's bounded token (SUPA-254): only bounded, or refused (`seatRunField`; `tools/seatRun.js`).
+    ...seatRunField(raw.seatRun, { clientId, scopes, reach, setup, defaultWorkspaceId }, fail),
     // Optional for the reason `clientName` is: it decides nothing, it only
     // chooses which tool news `orient` shows. A control plane older than the
     // field omits it, and the news is then left out rather than guessed.

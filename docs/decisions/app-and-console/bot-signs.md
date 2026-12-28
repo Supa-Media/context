@@ -29,12 +29,22 @@ so opening the page asks for nothing more.
   says which, and only a model we list is taken. After Dev saw "Opus 5.6" over a reply from Haiku (2026-12-24).
 - **Codes, never words.** No error text, sign-in name or line of mail is sent. The one exception is the bot's own few
   words on a thread it is working on, given only to someone who may read that thread's note.
-- **The word is for everyone who may see the bot; why is for its own person.** An error count or a missing sign-in is
-  that person's business.
+- **The word and why are for every member who may see the bot**; a guest gets the word alone. Why was its own person's
+  until 2026-12-27 ([bots-are-open](./bots-are-open.md)).
+- **A bot on a computer says it too** (Dev2, 2026-12-26: "not seeing the usual indicators"). It has no runner Worker,
+  but its queue is in the workspace object, which knows when each run starts and ends (`botRunner/machineRun.js`). It
+  writes the same row: "Working" with its time on a person's thread, "Stopped" where the run failed. No step is shown,
+  since a computer sends none. The word is written when a run changes and every 5 minutes while its computer is there, so
+  a read costs no more than before and a computer that vanishes leaves no "Working" behind.
+- **A bot on Tex says it as well** (Dev, 2026-12-27), on a computer or on our own models. The workspace object hears each
+  turn begin, step and end, and keeps it in rows of its own (`workspaceStore/texSigns.js`;
+  [note-mail-signs](../note-mail-signs.md)).
 - A bot that runs elsewhere is offline after three missed check-ins, and only if its card says it checks in.
 
 ## What a reversal costs, and what fails
 
 `apps/mcp/test/botStates.test.mjs` fails if a state is taken for someone else's bot, if a reader is told of a card or
-note they may not see, or if the reason goes to everyone. `infra/bot-runner/test/botState.test.mjs` fails if it is sent on
+note they may not see, or if a guest is told the reason. `apps/mcp/test/botOnMachineSign.test.mjs`
+fails if a run on a computer shows nothing, or a finished one goes on saying "Working".
+`infra/bot-runner/test/botState.test.mjs` fails if it is sent on
 every poll, or if the alarm that renews a sign ever holds up mail.

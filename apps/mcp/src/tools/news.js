@@ -41,6 +41,32 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-28",
+    text:
+      'New write action seat_check: a lifecycle.csv step of type "subagent approval" names a seat, and a fresh subagent checks it as that seat. write { action: "seat_check", args: { op: "start", project, step, version } } answers a brief to give a new subagent; its verdict sets the row to done or failed and is mailed to you in the project\'s mail. Saving such a row as done yourself is refused.',
+  },
+  {
+    date: "2026-12-27",
+    newTool: true,
+    text:
+      "send_to_human { creed, why, text, to or reply_to } is how a bot mails a person: the creed first, word for word, then why they need it now, then the message. " +
+      'Without the tool in your list, send mail as before with creed and why beside text.',
+  },
+  {
+    date: "2026-12-27",
+    text:
+      'Mail is now four messages. args { kind: "ask", to }: one named reader owes an answer. { kind: "answer", reply_to, text }, with cant: true when you can\'t: ' +
+      'it always goes back to whoever asked. { kind: "accept", reply_to }: only whoever asked closes an ask, and nothing closes by itself. { kind: "update" }: nobody owes a reply. Older kinds still work.',
+  },
+  {
+    date: "2026-12-27",
+    text: 'list_meetings, and fetch { id: "meetings:", args }, take person (a name), query (words in the title, people or path), from and to (days, YYYY-MM-DD), so "the last meeting with Mara" is one call. Each line also says how many to-dos are open.',
+  },
+  {
+    date: "2026-12-25",
+    text: 'manage action mail_pins mutes mail for the person: args { op: "mute", chat }, or { op: "mute", note, thread } for one thread, keeps it from ever showing as unread for them, and unmute ends it. What waits on them still shows.',
+  },
+  {
     date: "2026-12-25",
     text: 'manage action asks puts asks off for the person: args { op: "later", asks, until } takes them out of what waits on them until that time, an ISO time with its offset, and until: "now" brings them back. Nobody is told, and op list still shows them.',
   },
@@ -817,7 +843,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f3a16053";
+export const TOOL_SHAPE = "658fc8a2";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

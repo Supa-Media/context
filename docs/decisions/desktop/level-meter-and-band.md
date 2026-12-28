@@ -65,7 +65,7 @@ phone, a browser, or a shell older than this, and it draws the static mark it
 always did. Reading that as `0` would be the invented fact one layer down.
 
 **The re-render argument survived intact and is answered by placement.**
-`LiveMeetingScreen`'s whole promise is that nothing moves while you type, so
+The meeting page's whole promise is that nothing moves while you type, so
 the subscription lives in `LiveWaveform` — a leaf — and a level ten times a
 second re-renders that component and nothing above it. It is not on
 `MeetingRecorder` either: four of the five recorders cannot produce one, and

@@ -2,10 +2,11 @@
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { Waiting } from "./Bits";
 import { useMailLook } from "./look";
 
@@ -20,6 +21,8 @@ export interface MailRowProps {
   note?: string | null;
   /** What follows it after a colon, in the colour of the words people read first. */
   why?: string | null;
+  /** A quiet bell before the time. */
+  muted?: boolean;
   time: string;
   on: boolean;
   quiet?: boolean;
@@ -38,8 +41,9 @@ export interface MailRowProps {
   testID: string;
 }
 
-export function MailRow({ title, line, waiting = false, lines = 1, note = null, why = null, time, on, quiet = false, read, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
+export function MailRow({ title, line, waiting = false, lines = 1, note = null, why = null, muted = false, time, on, quiet = false, read, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const look = useMailLook();
   // A chat's threads are the closer rows; an ask has its face and more to say.
   const close = read !== undefined;
@@ -55,6 +59,7 @@ export function MailRow({ title, line, waiting = false, lines = 1, note = null, 
         {waiting ? <Waiting words={line} size={sub} /> : <Text numberOfLines={lines} style={quietLine}>{line}</Text>}
         {note === null ? null : <Text numberOfLines={2} style={quietLine}>{note}{why === null ? null : <>: <Text style={[quietLine, styles.why]}>{why}</Text></>}</Text>}
       </View>
+      {muted ? <View style={styles.bell}><Icon name="bellOff" size={16} color={colors.muted} /></View> : null}
       <Text style={[styles.muted, styles.time, { fontSize: look.meta, lineHeight: tall, marginRight: room }]}>{time}</Text>
     </PressRow>
   );
@@ -76,5 +81,6 @@ const makeStyles = (colors: Colors) =>
     unread: { color: colors.text, fontWeight: "600" },
     why: { color: colors.text },
     muted: { color: colors.muted },
+    bell: { marginTop: 3 },
     time: { flexShrink: 0 },
   });

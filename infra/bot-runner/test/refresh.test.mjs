@@ -42,12 +42,16 @@ test("refresh: only the hosts the run already injects are replaced, and never a 
   assert.ok(!JSON.stringify(injects).includes("fake-new-host"));
 });
 
-test("refresh: a skip, no answer, another harness or another model changes nothing", () => {
+test("refresh: a skip, no answer or another harness changes nothing", () => {
   assert.deepEqual(refreshedInjects(run, null), []);
   assert.deepEqual(refreshedInjects(run, { skip: "limit", paused: true }), []);
   assert.deepEqual(refreshedInjects(run, answer({ harness: "codex" })), []);
-  assert.deepEqual(refreshedInjects(run, answer({ model: "claude-opus-5-5" })), []);
   assert.deepEqual(refreshedInjects({ ...run, injectHosts: [] }, answer()), []);
+});
+
+test("refresh: a card moved to another model mid-run still renews the running harness's sign-in", () => {
+  const injects = refreshedInjects(run, answer({ model: "claude-opus-5-5" }));
+  assert.deepEqual(injects.map((each) => each.host).sort(), ["api.anthropic.com", "api.github.com", "mcp.context.lc"]);
 });
 
 test("refresh: registering again replaces each host's handler with the fresh props", () => {
@@ -89,7 +93,7 @@ test("refresh: a failed one is tried again in 1, 2, 4, 8 and 15 minutes, then on
 
 test("refresh: what may pass is tried again; a decided refusal is not", () => {
   const none = { swapped: 0, failed: null };
-  for (const each of [null, { skip: "not bound" }, { skip: "no grant" }, { skip: "repository unavailable" }, { skip: "workspace busy" }, { skip: "no environment" }, answer()]) assert.equal(refreshFailed(each, none), true, JSON.stringify(each?.skip));
+  for (const each of [null, { skip: "not bound" }, { skip: "no grant" }, { skip: "repository unavailable" }, { skip: "workspace busy" }, { skip: "models unread" }, { skip: "no environment" }, answer()]) assert.equal(refreshFailed(each, none), true, JSON.stringify(each?.skip));
   for (const skip of ["limit", "paused", "off", "flag off", "self-hosted", "not found"]) assert.equal(refreshFailed({ skip }, none), false, skip);
   assert.equal(refreshFailed(answer(), { swapped: 3, failed: null }), false);
 });

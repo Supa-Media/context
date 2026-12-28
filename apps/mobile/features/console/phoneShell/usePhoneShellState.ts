@@ -1,19 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Side } from "./dragTrackContract";
-import type { PhoneShellApi, ToolsPane } from "./PhoneShellContext";
+import type { PhoneShellApi, ToolsPane, WorkPage } from "./PhoneShellContext";
 
 /** For the review fixture's own screen (`?screen=phone-shell`); see `HELD`. */
 export const PhoneShellForced = createContext(false);
 
-export interface PhoneShellState extends Omit<PhoneShellApi, "texTab"> {
+export interface PhoneShellState extends Omit<PhoneShellApi, "search" | "work"> {
   on: boolean;
   side: Side;
   setSide: (side: Side) => void;
   pane: ToolsPane;
   setPane: (pane: ToolsPane) => void;
-  /** Tex or You: the two tabs that lie over the console and are no page of its own. */
-  over: "tex" | "you" | null;
-  setOver: (over: "tex" | "you" | null) => void;
+  /** Profile: the tab that lies over the console and is no page of its own. */
+  over: "you" | null;
+  setOver: (over: "you" | null) => void;
   /** Begins a message while Mail's list is on screen, and `null` while it is not. */
   mailNew: ((kind: "message" | "group") => void) | null;
 }
@@ -34,6 +34,7 @@ export function usePhoneShellState({ phone, signedIn, page }: { phone: boolean; 
   const [pane, setPane] = useState<ToolsPane>("tex");
   const [over, setOver] = useState<PhoneShellState["over"]>(null);
   const [selecting, setSelecting] = useState(false);
+  const [workPage, setWorkPage] = useState<WorkPage | null>(null);
   const [mailNew, setMailNew] = useState<PhoneShellState["mailNew"]>(null);
   // Another page is on screen: whatever was open over the last one is put away.
   useEffect(() => {
@@ -47,5 +48,5 @@ export function usePhoneShellState({ phone, signedIn, page }: { phone: boolean; 
   }, []);
   // A function in state is called when it is set, so it goes in wrapped.
   const setMailList = useCallback((onNew: PhoneShellState["mailNew"]) => setMailNew(() => onNew), []);
-  return useMemo(() => ({ on, side, setSide, pane, setPane, over: on ? over : null, setOver, selecting, setSelecting, mailNew, openFiles, openTools, setMailList }), [on, side, pane, over, selecting, mailNew, openFiles, openTools, setMailList]);
+  return useMemo(() => ({ on, side, setSide, pane, setPane, over: on ? over : null, setOver, selecting, setSelecting, mailNew, workPage, setWorkPage, openFiles, openTools, setMailList }), [on, side, pane, over, selecting, mailNew, workPage, openFiles, openTools, setMailList]);
 }

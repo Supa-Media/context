@@ -66,6 +66,14 @@ async fn never_refuses_the_next_assignment_with_rule() {
     assert!(m.inner.lock().await.running.is_empty());
 }
 
+/// What the stand-in podman was asked, a line a call. Each call writes its own file: two at once tear a shared one.
+#[cfg(unix)]
+fn asked(dir: &std::path::Path) -> String {
+    let calls = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+    let calls = calls.filter(|p| p.file_stem().is_some_and(|n| n == "asked"));
+    calls.map(|p| std::fs::read_to_string(p).unwrap()).collect()
+}
+
 /// A server, and a stand-in podman that writes down what it is asked and answers as Claude Code would in a box.
 #[cfg(unix)]
 async fn server(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
@@ -73,7 +81,7 @@ async fn server(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
     let podman = dir.join("podman");
     let script = format!(
         r#"#!/bin/sh
-echo "$@" >> "{}"
+echo "$@" > "{}.$$"
 [ "$1" = run ] && echo '{{"type":"result","subtype":"success","is_error":false,"result":"from the box"}}'
 exit 0
 "#,
@@ -113,7 +121,8 @@ fn helper(dir: &std::path::Path, run_id: &str, more: serde_json::Value) -> Serve
         "brief": "b", "doneWhen": "", "grant": { "token": "t", "expiresAt": 1, "mcpUrl": "https://context.example/mcp" },
         "deadline": now_ms() + 600_000, "fromOwner": true, "network": true, "helpers": false, "computerUse": false,
         "kind": "helper", "system": "You are a helper.",
-        "logins": { "url": "https://mcp.example.com/machines/out", "hosts": ["api.example.com"], "claude": "sign-in", "codex": "key" }
+        "logins": { "url": "https://mcp.example.com/machines/out", "hosts": ["api.example.com"], "claude": "sign-in", "codex": "key" },
+        "environment": { "network": "full" }
     });
     for (name, value) in more.as_object().unwrap() {
         a[name] = value.clone();
@@ -139,7 +148,7 @@ async fn a_server_starts_a_run_in_a_box_and_nowhere_else() {
         }
     };
     assert_eq!(result.answer.as_deref(), Some("from the box"), "{result:?}");
-    let asked = std::fs::read_to_string(dir.join("asked")).unwrap();
+    let asked = asked(&dir);
     let runs: Vec<&str> = asked.lines().filter(|l| l.starts_with("run ")).collect();
     assert_eq!(runs.len(), 1, "{asked}");
     assert!(
@@ -162,7 +171,7 @@ async fn a_server_refuses_a_run_no_box_can_take() {
         other => panic!("{other:?}"),
     }
     assert!(m.inner.lock().await.running.is_empty());
-    assert!(!dir.join("asked").exists());
+    assert_eq!(asked(&dir), "");
 }
 
 #[cfg(unix)]

@@ -34,6 +34,6 @@ export function rowSays(row: ChatRow, people: PeopleMap, seat: boolean): RowSays
   const title = seat && row.title === null && sides.length === 1 ? seatLine(sides[0]!) : "";
   const trouble = troubleWords(row.with);
   const unread = unreadWords(row);
-  const label = [name, title === "" ? null : title, trouble, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null].filter(Boolean).join(". ");
+  const label = [name, title === "" ? null : title, trouble, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null, row.muted === true ? "Muted" : null].filter(Boolean).join(". ");
   return { name, shown: chatName(row.with, row.title), seat: title, trouble, waits, mark, unread, label };
 }

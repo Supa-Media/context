@@ -44,6 +44,8 @@ export interface BotPanelStatusProps {
   showSetup: () => void;
   /** Opens the Setup tab with its numbered steps (Set it up again, Show it); Setup alone where absent. */
   showSteps?: () => void;
+  /** Opens the Logins row, for a bot that waits for its person's approval; absent for anybody else. */
+  onLogins?: () => void;
   /** When its saved webhook last took a call, for a short reason; null for none. */
   lastCallAt?: number | null;
   /**
@@ -53,7 +55,7 @@ export interface BotPanelStatusProps {
   managedCard?: boolean;
 }
 
-export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup }: BotPanelStatusProps) {
+export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup, onLogins }: BotPanelStatusProps) {
   const styles = useThemedStyles(makeStyles);
   const [copied, setCopied] = useState<string | null>(null);
   const variant = useRowVariant();
@@ -65,7 +67,7 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
       </View>
     );
   }
-  if (live !== null) {
+  if (live !== null && live.run.unread !== true) {
     const paused = live.run.state === "paused";
     // On a computer: that it waits for one and why (amber, it may need its person), or the one its run is on.
     const where = paused || !live.run.health.ok ? null : placeStatus(live.place, live.run.state === "running");
@@ -74,14 +76,11 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
     return (
       <View style={styles.box} testID="bot-panel-health">
         {paused ? (
-          <RowText style={styles.reason}>
-            <StatusWords tone="waiting" variant={variant} testID="bot-run-paused">
-              Paused
-            </StatusWords>
-            {" at today’s limit, owner mailed"}
-          </RowText>
+          <StatusWords tone="waiting" variant={variant} testID="bot-run-paused">
+            Paused at today’s limit, owner mailed
+          </StatusWords>
         ) : null}
-        <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} />
+        <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} {...(bot.mine ? {} : { whose: bot.whose || "its person" })} />
         {where === null ? null : (
           <View testID="bot-panel-status">
             <StatusWords tone={where.tone} variant={variant} testID="bot-panel-place">
@@ -90,6 +89,7 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
             {where.more === undefined ? null : (
               <RowText style={styles.muted} testID="bot-panel-place-why">{`${where.more}.`}</RowText>
             )}
+            {live.place?.waiting?.reason !== "loginApproval" || onLogins === undefined ? null : <TextLink style={link} label="Review and approve" onPress={onLogins} testID="bot-panel-approve-logins" />}
           </View>
         )}
         {paused || !live.run.health.ok || where !== null ? null : (
@@ -104,8 +104,8 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   if (managedCard) {
     return (
       <View style={styles.box} testID="bot-panel-health">
-        <StatusWords tone={health === undefined ? "quiet" : healthWordsTone(health.tone)} variant={variant} testID="bot-panel-status">
-          {`${health === undefined ? "" : `${health.word}. `}No answer from the runner. New mail still starts a run.`}
+        <StatusWords tone={health?.bad === true ? healthWordsTone(health.tone) : "quiet"} variant={variant} testID="bot-panel-status">
+          {`${health?.bad === true ? `${health.word}. ` : ""}No answer from the runner right now`}
         </StatusWords>
       </View>
     );

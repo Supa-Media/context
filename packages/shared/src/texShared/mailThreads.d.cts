@@ -24,6 +24,13 @@ export interface MailThread {
   auto: boolean;
   /** When an ask was first answered; null until then. */
   answeredAt: string | null;
+  /** Who sent the ask it waits on, or whose ask was answered; null for a note. */
+  askedBy: string | null;
+  /** What the Answer waiting to be accepted said, and who gave it. `waitingOn` is then whoever asked. */
+  answer: "done" | "cant" | null;
+  answeredBy: string | null;
+  /** How many more its opener asked have not answered yet, once one has. */
+  stillOwed: number;
   /** Closed at launch as old mail: an untitled ask from before threads, quiet a day. */
   archived?: boolean;
 }
@@ -34,6 +41,9 @@ export declare const THREADS_LAUNCH_AT: string;
 export declare const REFUSAL_LIST: number;
 /** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
 export declare function threadsOf(events: readonly MailEvent[], now?: number, place?: string | null): MailThread[];
+/** A bot's plain note to a named reader in a thread already answered or closed: nobody's to answer (SUPA-459). */
+export declare function settledLines(events: readonly MailEvent[], place?: string | null): Set<MailEvent>;
+export declare function isSettledNote(events: readonly MailEvent[], line: MailEvent, place?: string | null): boolean;
 export declare function titleOf(thread: MailThread): string;
 export declare function excerptOf(text: string): string;
 export declare function cleanTopic(raw: unknown): { topic: string; error?: undefined } | { error: string; topic?: undefined };

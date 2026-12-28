@@ -105,6 +105,9 @@ enum Command {
         port: u16,
         #[arg(long)]
         socket: PathBuf,
+        /// What to put in the box first (`boxes/environment.rs`).
+        #[arg(long)]
+        environment: Option<PathBuf>,
         #[arg(last = true)]
         tool: Vec<String>,
     },
@@ -318,8 +321,14 @@ async fn real_main(args: Args) -> Result<()> {
     if let Command::Guard { person, server } = &args.command {
         return guard::guard(person, *server).await;
     }
-    if let Command::BoxDoor { port, socket, tool } = args.command {
-        std::process::exit(boxes::door::inside(port, socket, &tool).await?);
+    if let Command::BoxDoor {
+        port,
+        socket,
+        environment,
+        tool,
+    } = args.command
+    {
+        std::process::exit(boxes::door::inside(port, socket, environment, &tool).await?);
     }
     if let Command::Service {
         action:

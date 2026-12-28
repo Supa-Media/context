@@ -9,17 +9,18 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
-import { indexByName, linkAnchor, looseName, parseLinks, resolveLink, styleOf } from "@context/shared/src/links";
+import { indexByName, looseName } from "@context/shared/src/links";
 
 import { aboveTop, absentPath } from "./absentPath";
-import { webUrl } from "./webUrl";
 import { tagUnder } from "./tagUnder";
 import { linkHoldGesture, type HeldLink } from "./linkHold";
 import { linkRect, type LinkRect } from "./linkRect";
 import { linkTheme } from "./noteLinkTheme";
 import { noteUxOn } from "./noteUx";
+import { noteLinkAt, noteLinksIn, notesLinkedIn, unresolvedNoteLinksIn, type NoteLinkSpan } from "./noteLinkSpans";
 
 export { webUrl } from "./webUrl";
+export { noteLinkAt, noteLinksIn, unresolvedNoteLinksIn, type NoteLinkSpan } from "./noteLinkSpans";
 export {
   TAP_MAX_MS,
   TAP_SLOP,
@@ -151,6 +152,11 @@ export interface NoteLinkContext {
    */
   whole?: boolean;
   /**
+   * This page opens no other note (a public link's): a link to one is drawn as
+   * the plain words around it and answers no press. Web links still do.
+   */
+  closed?: boolean;
+  /**
    * A click, a ⌘-click, a middle-click, or a tap. `anchor` is the place inside
    * the note the link names (`[[day#msg-…]]`), for the note to scroll to.
    */
@@ -186,123 +192,13 @@ export interface NoteLinkRef {
   current: NoteLinkContext;
 }
 
-/** A followable link in the buffer. */
-export interface NoteLinkSpan {
-  /** The whole construct, brackets included, so all of it is a target. */
-  from: number;
-  to: number;
-  /** Where it points, already resolved to a path this context holds. */
-  path: string;
-  /** The place inside that note it names — `msg-…` of `[[day#msg-…]]` — when it names one. */
-  anchor?: string;
-}
-
-/**
- * Every followable link in `text`.
- *
- * Pure, and exported for its own test: what makes this correct is which links
- * it *refuses*, and that is a property of text and a note list rather than of a
- * mounted editor.
- *
- * The span is widened from the target to the whole link — `[[` and `]]`, the
- * alias, the `!` of an embed, `[label](…)` — because a person aiming at a link
- * aims at the words, and in an inline link the words are the label, which is
- * not the part `parseLinks` returns.
- */
-export function noteLinksIn(
-  text: string,
-  context: { path: string | null; paths?: readonly string[] },
-): NoteLinkSpan[] {
-  if (context.path === null) return [];
-  const byName = indexByName(context.paths ?? []);
-  const spans: NoteLinkSpan[] = [];
-
-  for (const link of parseLinks(text)) {
-    /*
-      `resolveLink` answers `null` for everything that is not a path into this
-      bucket — an external URL, a bare anchor, a traversal above the root — and
-      for a bare name these paths cannot settle. Each of those is a thing not to
-      draw, for a different reason, and they are one branch here because the
-      resulting behaviour is the same: leave the text alone.
-    */
-    /*
-      `[site](example.com/page)` is a web page somebody forgot the scheme on,
-      not a note in a folder called `example.com` — see `webUrl`. Left to
-      `webLinkAt`, which opens it, rather than drawn as a note that is not there.
-    */
-    if (link.kind === "inline" && webUrl(link.target) !== null) continue;
-    const path = resolveLink(link, context.path, byName);
-    if (path === null) continue;
-    const anchor = linkAnchor(link.target);
-    spans.push(anchor === "" ? { ...widen(text, link), path } : { ...widen(text, link), path, anchor });
-  }
-  return spans;
-}
-
-/**
- * Every bare `[[name]]` that no note this surface knows answers to — drawn as
- * an unresolved link rather than as one that works.
- *
- * Live preview paints every `[[…]]` in link colour (it cannot know what
- * resolves), so a bare name nothing matched looked exactly like a link and
- * opened nothing when clicked: the owner's `[[Eve]]`, 2026-10-11. This is the
- * list `noteLinks` dims, with the tooltip saying why, so what looks followable
- * and what is followable are one set again. An embed is not words and is left
- * to `imageBlock`. With `climbs`, a path above the top of the workspace too.
- */
-export function unresolvedNoteLinksIn(
-  text: string,
-  context: { path: string | null; paths?: readonly string[]; climbs?: boolean },
-): { from: number; to: number; name: string }[] {
-  if (context.path === null) return [];
-  const byName = indexByName(context.paths ?? []);
-  const out: { from: number; to: number; name: string }[] = [];
-  for (const link of parseLinks(text)) {
-    const name = link.target.trim().split("#")[0]!;
-    const climbs = context.climbs === true && aboveTop(name, context.path);
-    if (!climbs && (link.kind !== "wiki" || name === "" || styleOf(name) !== "bare")) continue;
-    if (resolveLink(link, context.path, byName) !== null) continue;
-    const span = widen(text, link);
-    if (text[span.from] === "!") continue;
-    out.push({ ...span, name: name.replace(/\.md$/, "") });
-  }
-  return out;
-}
-
-/**
- * Grow a target's span to the whole link.
- *
- * Done by scanning outward from the target rather than by re-matching, because
- * the parser has already decided where the link is and a second regex here
- * would be a second, disagreeing answer to the same question.
- */
-function widen(text: string, link: { kind: string; start: number; end: number }): {
-  from: number;
-  to: number;
-} {
-  if (link.kind === "wiki") {
-    const close = text.indexOf("]]", link.end);
-    const open = text.lastIndexOf("[[", link.start);
-    if (open === -1 || close === -1) return { from: link.start, to: link.end };
-    return { from: text[open - 1] === "!" ? open - 1 : open, to: close + 2 };
-  }
-  const close = text.indexOf(")", link.end);
-  const open = text.lastIndexOf("[", link.start);
-  if (open === -1 || close === -1) return { from: link.start, to: link.end };
-  return { from: text[open - 1] === "!" ? open - 1 : open, to: close + 1 };
-}
-
-/** The link under a position, or `null`. */
-export function noteLinkAt(spans: readonly NoteLinkSpan[], pos: number): NoteLinkSpan | null {
-  return spans.find((span) => pos >= span.from && pos <= span.to) ?? null;
-}
-
 
 /** The note list changed under an open note: draw its links again. The list is not in the document, so no other change says so. */
 export const refreshNoteLinks = StateEffect.define<null>();
 
 const linkMark = Decoration.mark({ class: "cm-note-link" });
 const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
+const closedMark = Decoration.mark({ class: "cm-note-link-closed" });
 const makesNoteMark = Decoration.mark({ class: "cm-note-link-unresolved cm-note-link-makes" });
 
 /** What a press landed on: a note, a web address, a tag, or a name with no note (`missing`). */
@@ -340,7 +236,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   const missingAt = (view: EditorView, pos: number) =>
     linksOf(view.state.doc.toString()).missing.find((span) => pos >= span.from && pos <= span.to);
 
-  const spansOf = (view: EditorView): NoteLinkSpan[] => linksOf(view.state.doc.toString()).open;
+  const spansOf = (view: EditorView): NoteLinkSpan[] =>
+    ref.current.closed === true ? [] : linksOf(view.state.doc.toString()).open;
 
   const decorations = ViewPlugin.fromClass(
     class {
@@ -357,7 +254,9 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   );
 
   function build(view: EditorView): DecorationSet {
-    const { open, missing } = linksOf(view.state.doc.toString());
+    const text = view.state.doc.toString();
+    if (ref.current.closed === true) return Decoration.set(notesLinkedIn(text).map((span) => closedMark.range(span.from, span.to)), true);
+    const { open, missing } = linksOf(text);
     const marks = [
       ...open.map((span) => linkMark.range(span.from, span.to)),
       ...missing.map((span) =>
@@ -369,7 +268,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
 
   const tooltip = hoverTooltip((view, pos): Tooltip | null => {
     const span = noteLinkAt(spansOf(view), pos);
-    if (span === null) return unresolvedTooltip(view, pos) ?? webTooltip(view, pos);
+    if (span === null) return (ref.current.closed === true ? null : unresolvedTooltip(view, pos)) ?? webTooltip(view, pos);
     return {
       pos: span.from,
       end: span.to,
@@ -638,7 +537,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   });
 
   // A hold on a link's words opens the host's link menu (`linkHold.ts`).
-  return [decorations, tooltip, events, linkTheme, linkHoldGesture(targetUnder, () => ref.current.onHold)];
+  const closedAttributes = EditorView.editorAttributes.of(() => (ref.current.closed === true ? { class: "cm-notes-closed" } : null));
+  return [closedAttributes, decorations, tooltip, events, linkTheme, linkHoldGesture(targetUnder, () => ref.current.onHold)];
 }
 
 /**

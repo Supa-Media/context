@@ -26,6 +26,12 @@ Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (se
 - A folder page and a note page share the head. A page never has its own back button on desktop; the explorer and the path do that.
 - Lists fit beside a side panel (#431). A board beside a panel scrolls sideways and cuts at a column edge, never through a card (A-H21).
 
+## A meeting's note (Dev, 2026-12-27)
+
+- A meeting is the note page with four additions and no others: one quiet line under the title (when · how long · who) in place of its property chips; the transcript folded to a row at the end, a chevron, "Transcript" and its length; a row at the foot; and the recording pill on every other page.
+- **The foot row** is the last thing on the page, a hairline over it, as wide as the text. Recording: the sound, the clock, Pause, and End as the main action. Paused: "Paused" and an outlined Resume. Ended: the length, "Ended" and an outlined Resume. On a phone it stays above the keyboard.
+- **The recording pill** is at the top of every page while a meeting records and is not the page itself: a dot, the time and "Recording", amber and "Paused" when held, and the time alone where the bar is short. It is the one dot that marks a state, because a recording is a thing somebody must never miss. A press goes back to the meeting.
+
 ## Side panels
 
 - A thing opened from a list (a project, a task, a person) opens in the side panel, with Expand (to a full page), New tab and Close at its top.
@@ -54,7 +60,7 @@ The menu under your picture, top left. **Picked: the trimmed menu with a blue hi
 - **A thin line, then quieter rows:** Settings, Invite friends (3 left), Send feedback, Sign out. Sign out is not red.
 - **Where you are:** the current workspace has a highlighter swipe behind its name instead of a checkmark, in the pick's wash (`pickWash`): yellow in light, #2E45BF blue in dark, the same as a chosen row in Settings (Sayo, 2026-12-23, replacing the #C3CDFA light blue). It swipes on when you switch, in the highlight's own slow time (section 6).
 - **Moved out:** Tex (already in the right rail), Meetings and Trash. Steve's call (Dec 9): Meetings goes in the right rail, and Trash is the last row of the file list.
-- **Confirmed by Sayo (11:46 PM ET Dec 8):** the same highlight marks the open note in the file list ("where you are"), on notes and files only, never on a folder (Sayo, 2026-12-23), and swipes on when you open one; filters have a highlighter swipe behind the pick (Dev, 2026-12-22; a pencil loop before) and view switches the plain underline. No pale purple rings or dots on workspace pictures: a workspace with something new shows its name in bold instead.
+- **Confirmed by Sayo (11:46 PM ET Dec 8):** the same highlight marks the open note in the file list ("where you are"), on notes and files only, never on a folder (Sayo, 2026-12-23), and swipes on when you open one; filters and view switches have a highlighter swipe behind the pick (Dev, 2026-12-22 and 24). No pale purple rings or dots on workspace pictures: a workspace with something new shows its name in bold instead.
 - Still to check: the dark yellow note highlighter looked brown in the review drawings; Urkel checks the app's own dark yellow before it ships.
 
 ## Call 4: rows wider than the screen

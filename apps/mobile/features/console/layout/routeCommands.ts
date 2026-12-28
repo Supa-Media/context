@@ -16,7 +16,7 @@ import { mapFromQuery } from "../map/live/route";
 import { mailFromQuery } from "../mailPage/MailRouteContext";
 import { orgFromQuery } from "../orgPage/OrgRouteContext";
 import { inboxFolder } from "../files/jobIcons/folderJobs";
-import { meetingsPanelFromQuery } from "../../meetings/route";
+import { meetingFromQuery, meetingsPanelFromQuery } from "../../meetings/route";
 import type { ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
 
@@ -40,6 +40,7 @@ export function useConsoleParams() {
     map?: string | string[];
     trash?: string | string[];
     meetings?: string | string[];
+    meeting?: string | string[];
     vault?: string | string[];
     tex?: string | string[];
     mail?: string | string[];
@@ -67,6 +68,8 @@ export function useConsoleParams() {
   const trashOpen = trashFromQuery(settingsParams.trash);
   // The right panel on Meetings — where `/meetings` sends a pointer layout.
   const meetingsOpen = meetingsPanelFromQuery(settingsParams.meetings);
+  // A meeting, or the table of them, drawn where a note would be — see `meetingPage/`.
+  const meetingAt = meetingFromQuery(settingsParams.meeting);
   // The vault: the rail's tab, or a phone's page (`vault/route.ts`). An old `?settings=vault` lands here too.
   const vaultOpen = vaultFromQuery(settingsParams.vault, settingsParams.settings);
   // The Mail page, drawn where a note would be — see `mailPage/MailPage.tsx`.
@@ -77,7 +80,7 @@ export function useConsoleParams() {
   const texOpen = texFromQuery(settingsParams.tex);
   // `?change=username`: Profile opens on the new-username box (`changeUsernameLink.ts`).
   const changeUsername = changeUsernameFromQuery(settingsParams.change);
-  return { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, orgOpen, texOpen };
+  return { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, meetingAt, vaultOpen, mailOpen, orgOpen, texOpen };
 }
 
 /**

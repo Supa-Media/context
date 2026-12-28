@@ -176,7 +176,7 @@ export function afterPushedPage(go: () => void): void {
  * step to the same screen.
  * The router hears of neither step (`features/app/browserSteps.ts`).
  */
-function useBrowserBack(onBack: () => void) {
+export function useBrowserBack(onBack: () => void) {
   const latest = useRef(onBack);
   latest.current = onBack;
   useEffect(() => {

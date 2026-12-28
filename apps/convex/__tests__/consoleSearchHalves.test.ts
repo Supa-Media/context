@@ -18,6 +18,7 @@
  *   the `half !== "words"` guard removed in `searchNotes`  → "the words half asks…" fails
  *   the meaning half not answered on its own               → "the meaning half answers…" and "the words
  *                                                             half answers…" fail
+ *   `shownHit` returning the hit whole                      → "a saved code result found by meaning…" fails
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -110,6 +111,22 @@ describe("a search in two halves", () => {
     expect(asTeam.hits.map((hit) => hit.path)).toEqual(["1-projects/garden.md"]);
     const asOwner = await searchNotes(store, { query: "money", clearance: clearanceOf("private"), refreshOnMiss: false, half: "meaning" });
     expect(asOwner.hits.map((hit) => hit.path)).toContain("2-areas/salary.md");
+  });
+
+  test("a saved code result found by meaning keeps the shape the app takes: no assistant mark on the hit", async () => {
+    const store = bucket();
+    store.seed("1-projects/changes.md", "---\ntype: code-result\ntrust: untrusted\n---\n\n# Changes to octo/hello\n\nA fence for tomatoes.\n");
+    await indexed(store);
+    attachMeaningIndex(store, DESCRIPTOR, null);
+    stubCloudflare(["1-projects/changes.md"]);
+
+    // Both ways of asking: the half on its own, and the merged search. `searchResultsValidator` refuses a field it does not name.
+    for (const half of ["meaning", undefined] as const) {
+      const found = await searchNotes(store, { query: "vegetables", clearance: clearanceOf("private"), refreshOnMiss: false, ...(half ? { half } : {}) });
+      const hit = found.hits.find((each) => each.path === "1-projects/changes.md");
+      expect(hit?.meaningOnly).toBe(true);
+      expect(hit).not.toHaveProperty("untrusted");
+    }
   });
 
   test("closeness rides through the blend", () => {

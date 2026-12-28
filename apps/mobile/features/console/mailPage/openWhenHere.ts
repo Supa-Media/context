@@ -1,10 +1,10 @@
 /**
  * Opening Agent Mail before its code is here keeps the page on screen until it is, for 0.3 seconds at most, instead of
- * an empty one (Urkel, Dec 25, 2026, for SUPA-430). With the code here, or `app.no-empty-frame` off, it opens at once.
+ * an empty one (Urkel, Dec 25, 2026, for SUPA-430). With the code here it opens at once.
  */
 
 import { loadWorkspaceViews } from "../files/prefetchWorkspaceViews";
-import { drawsArrivedViewsAtOnce, workspaceViewsNow } from "../files/workspaceViewsNow";
+import { workspaceViewsNow } from "../files/workspaceViewsNow";
 
 export const HOLD_PAGE_MS = 300;
 
@@ -19,7 +19,7 @@ export function stopWaitingForMail(): boolean {
 
 export function openWhenHere(open: () => void, load: (() => Promise<unknown>) | null = loadWorkspaceViews): void {
   stopWaitingForMail();
-  if (load === null || !drawsArrivedViewsAtOnce() || workspaceViewsNow() !== null) return open();
+  if (load === null || workspaceViewsNow() !== null) return open();
   let over = false;
   const end = (then?: () => void) => {
     if (over) return;

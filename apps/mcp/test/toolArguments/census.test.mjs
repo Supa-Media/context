@@ -67,15 +67,15 @@ export async function runToolArgumentCensusChecks(check, harness) {
   shared.set("1-projects/probe.md", { body: "SHARED-MARKER", etag: "c1" });
 
   /*
-    Two lists, for two questions. `tools/list` now answers the six v2 tools
+    Two lists, for two questions. `tools/list` now answers the v2 tools
     (docs/decisions/gateway-protocol/six-tools.md), so what a client is offered
-    is checked against those six. Every older tool is still dispatched and
+    is checked against those. Every older tool is still dispatched and
     still validated, and the census of schemas below is over that FULL list
     (`fullToolList.mjs`), since that is the set the validator must enforce.
   */
   const v2Advertised = (await rpc(env, TOKEN_OWNER, "tools/list", {}))?.result?.tools || [];
   check(
-    "the owner's connection is offered exactly the six v2 tools",
+    "the owner's connection is offered exactly the v2 tools",
     JSON.stringify(v2Advertised.map((tool) => tool.name).sort()) === JSON.stringify(V2_LIST_NAMES)
   );
   const advertised = await fullToolList(env, TOKEN_OWNER);
@@ -150,7 +150,7 @@ export async function runToolArgumentCensusChecks(check, harness) {
   }
   const walked = advertised.map((tool) => walkNodes(tool.inputSchema, tool.name));
   /* The open `args` every v2 action carries, which is exempt here and checked below. */
-  const V2_ARGS = /^(?:search|fetch|write|manage|send)\.args$/;
+  const V2_ARGS = /^(?:search|fetch|write|manage|send|send_to_human)\.args$/;
   /*
     A connected app's own tool arguments (`tools/apps.js`): their schema is the
     app's, listed by its server at call time, so there is nothing of Context's
@@ -177,7 +177,7 @@ export async function runToolArgumentCensusChecks(check, harness) {
     barePropertyNodes.length === 0
   );
   /*
-    The six v2 tools are the one place a closed object is not the rule, and
+    The v2 tools are the one place a closed object is not the rule, and
     only at their `args`: an open object an action's own arguments travel in,
     because a capability added next year is a new action, not a new property
     a frozen client copy would strip (`v2/schemas.js`). It is not a hole: the
@@ -188,7 +188,7 @@ export async function runToolArgumentCensusChecks(check, harness) {
   const v2Walked = v2Advertised.map((tool) => walkNodes(tool.inputSchema, tool.name));
   const v2Open = v2Walked.flatMap((entry) => [...entry.open, ...entry.bare]);
   check(
-    `the six v2 tools are closed everywhere except the open args each action carries (${v2Open.filter((where) => !V2_ARGS.test(where)).join(", ") || "none other"})`,
+    `the v2 tools are closed everywhere except the open args each action carries (${v2Open.filter((where) => !V2_ARGS.test(where)).join(", ") || "none other"})`,
     v2Open.every((where) => V2_ARGS.test(where))
   );
   check(

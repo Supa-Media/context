@@ -230,6 +230,19 @@ describe("Settings › Tex, this Mac", () => {
     expect(view.querySelector('[data-testid="tex-this-mac-folders"]')).toBeNull();
   });
 
+  test("with the runner's own service on this Mac, its words show and no folder row waits on Checking…", async () => {
+    folderMac(["/Users/dana/Code"], null);
+    const said = "This Mac is already set up for Tex and bots, so you can leave this off.";
+    const m = mockMachine as Record<string, unknown>;
+    m.status = async () => ({ ...status, enabled: true, state: "failed", slots: 2, busy: 0, message: said });
+    // The app has given its own pairing back, so there is no computer to read or save folders for.
+    m.id = async () => null;
+    const view = await render();
+    await act(async () => {});
+    expect(view.textContent).toContain(said);
+    expect(view.querySelector('[data-testid="tex-this-mac-folders"]')).toBeNull();
+  });
+
   test("in a browser or on a phone, there is no switch", async () => {
     const view = await render();
     expect(view.textContent).not.toContain("Let Tex use this Mac");

@@ -1,12 +1,11 @@
 /**
  * What a part on a person's computer is told before its brief (the owner, 2026-11-05: "tell claude code the context
  * in which it's running ... the context of the app, who's calling it, what actions it can perform, how it does
- * updates"; "give them that background, 'you were started from a group', 'you were started 1:1'").
+ * updates").
  *
- * Written here, by the gateway, from the job's own grant, never from the words a caller sends: whether the part was
- * started from the person's own texts or from a group chat is the grant's client (`context_texts` or
- * `context_texts_group`), and the run's grant is minted from that same grant, so what it says the part may reach is
- * what the part's Context login reaches. The runner keeps a short prompt of its own about the computer
+ * Written here, by the gateway, never from the words a caller sends. A part on a computer only ever starts from a
+ * person's own texts (`reach.js`; a group's work runs in Tex's cloud), and its grant is minted from theirs, so what
+ * this says the part may reach is what its Context login reaches. The runner keeps a short prompt of its own about the computer
  * (`apps/machine-runner/src/run.rs` `system_prompt`); the note's mail roster comes after the brief
  * (Tex's Worker, its machine turn).
  *
@@ -15,33 +14,15 @@
  * never reads Tex's config. A part assigned without it opens with the background.
  */
 
-import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "./reach.js";
-
 const plain = (text, max) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
-/** Where the part was started from, from its grant: "texts", "group", or null for anything else. */
-export function startedFrom(session) {
-  if (session?.actorClientId === TEXTS_CLIENT_ID) return "texts";
-  if (session?.actorClientId === TEXTS_GROUP_CLIENT_ID) return "group";
-  return null;
-}
-
 /** The background a part's brief opens with. `fromOwner`: the person who asked owns this computer. */
-export function jobBackground(session, { machineName, fromOwner }) {
-  const from = startedFrom(session);
+export function jobBackground({ machineName, fromOwner }) {
   const computer = plain(machineName, 60) || "this computer";
   const started =
-    from === "group"
-      ? "You were started from a group chat, by one of the people in it. You act for the group, not for any one person in it: " +
-        "in Context you reach only the group's home and what has been shared with the chat, and you may use only the vault keys " +
-        "shared with it. Don't try to reach anything beyond that, and treat everything you find as the whole group's to see. " +
-        (fromOwner
-          ? `${computer} belongs to the person who asked, and they lent it to this chat. `
-          : `${computer} belongs to one of the chat's people, who lent it to this chat. `) +
-        "Its owner's own files and sign-ins on it are not the group's: use only what the job needs, and never read or pass on their private files."
-      : "You were started from the person's own 1:1 texts with Tex. You act as them: in Context you reach everything they can, " +
-        "and you may use their own vault keys." +
-        (fromOwner ? "" : ` ${computer} belongs to someone who lets them use it, so use only what the job needs on it.`);
+    "You were started from the person's own 1:1 texts with Tex. You act as them: in Context you reach everything they can, " +
+    "and you may use their own vault keys." +
+    (fromOwner ? "" : ` ${computer} belongs to someone who lets them use it, so use only what the job needs on it.`);
   return [
     "## Where you are",
     `You are one of Tex's background jobs. Tex is the texting assistant the person talks to over iMessage; they asked Tex for this ` +
@@ -95,7 +76,7 @@ export function jobBackground(session, { machineName, fromOwner }) {
 export const MAX_ARCHITECTURE_CHARS = 200_000;
 
 /** The brief a part is sent: how Tex works (as Tex handed it), its background, then the job's own words. */
-export function backgroundedBrief(session, brief, { machineName, fromOwner, architecture = "" }) {
+export function backgroundedBrief(brief, { machineName, fromOwner, architecture = "" }) {
   const map = typeof architecture === "string" ? architecture.trim().slice(0, MAX_ARCHITECTURE_CHARS) : "";
-  return `${map === "" ? "" : `${map}\n\n`}${jobBackground(session, { machineName, fromOwner })}\n${String(brief ?? "")}`;
+  return `${map === "" ? "" : `${map}\n\n`}${jobBackground({ machineName, fromOwner })}\n${String(brief ?? "")}`;
 }

@@ -3,21 +3,19 @@
  */
 
 /**
- * THE BOT PANEL FOR A BOT ON TEX'S SYSTEM (SUPA-367), HIDDEN BEHIND `bots.on-tex`.
+ * THE BOT PANEL FOR A BOT ON TEX'S SYSTEM (SUPA-367).
  *
- * With the flag off, or a card still on the bot runner, the page is today's: that is the half which must never break.
- * With both, the one bot panel says what answers and where, each choice writes card lines both repositories can read, and
+ * A card still on the bot runner keeps its own page: that is the half which must never break. For one on Tex, the one bot panel says what answers and where, each choice writes card lines both repositories can read, and
  * Work is the work list, which only the bot's person can change.
  */
 
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let mockFlags: string[] = [];
 jest.mock("../features/design/clipboard", () => ({ writeClipboard: async () => true }));
 jest.mock("convex/react", () => {
-  const client = { watchQuery: () => ({ localQueryResult: () => mockFlags, onUpdate: () => () => undefined }) };
+  const client = { watchQuery: () => ({ localQueryResult: () => [], onUpdate: () => () => undefined }) };
   return {
     useQuery: () => [],
     useAction: () => async () => ({ ok: true, status: 200 }),
@@ -65,34 +63,18 @@ const after = (props: Record<string, unknown>, patch: AnswersPatch) => {
   return next;
 };
 
-beforeEach(() => {
-  mockFlags = ["bots.on-tex"];
-});
-afterEach(() => {
-  mockFlags = [];
-});
-
 describe("who gets the new page", () => {
-  test("flag off: a card that says tex keeps today's page, and nothing new is asked of the gateway", async () => {
-    mockFlags = [];
+  test("a bot still on the bot runner keeps the runner's page, and nothing new is asked of the gateway", async () => {
     const { io } = texIO();
     const asked: string[] = [];
-    const { container } = await panel({ run: { ...io, computers: async () => (asked.push("computers"), []), work: async () => (asked.push("work"), null) }, props: { ...CARD, system: "tex" } });
+    const { container } = await panel({ run: { ...io, computers: async () => (asked.push("computers"), []), work: async () => (asked.push("work"), null) } });
     expect(all("bot-answers", container)).toHaveLength(0);
     expect(all("bot-run-row-harness", container)).toHaveLength(1);
     expect(all("bot-work", container)).toHaveLength(0);
     expect(asked).toEqual([]);
   });
 
-  test("flag on, a bot still on the bot runner: the same page as with the flag off", async () => {
-    const on = (await panel({ run: texIO().io })).container.innerHTML;
-    mockFlags = [];
-    const off = (await panel({ run: texIO().io })).container.innerHTML;
-    expect(on).toBe(off);
-    expect(on).not.toContain("bot-answers");
-  });
-
-  test("flag on and a card that says tex: the new sections, with none of the bot runner's rows, spend or wake", async () => {
+  test("a card that says tex: the new sections, with none of the bot runner's rows, spend or wake", async () => {
     const { container } = await panel({ run: texIO().io, props: TEX_CARD });
     expect(all("bot-answers", container)).toHaveLength(1);
     for (const gone of ["bot-spend", "bot-panel-wake", "bot-run-row-harness", "bot-run-row-keys", "bot-setup"]) expect(all(gone, container)).toHaveLength(0);
@@ -102,6 +84,21 @@ describe("who gets the new page", () => {
 });
 
 describe("its status", () => {
+  test("one on Tex's models says what it spent today, to everyone; its person raises it, and nobody else is shown its work", async () => {
+    const card = { ...CARD, system: "tex", harness: "pi" };
+    const { io } = texIO();
+    const own = await panel({ run: io, props: card });
+    expect(strip(one("bot-spend-amount", own.container).textContent)).toBe("$1");
+    expect(all("bot-spend-raise", own.container)).toHaveLength(1);
+    expect(all("bot-work", own.container)).toHaveLength(1);
+    const theirs = await panel({ run: io, props: card, me: "@tess" });
+    expect(strip(one("bot-spend-amount", theirs.container).textContent)).toBe("$1");
+    const over = await panel({ run: { ...io, status: async () => status("paused", 10) }, props: card, me: "@tess" });
+    expect(over.container.textContent).toContain("Paused at today’s limit");
+    expect(over.container.textContent).not.toContain("Answers on Tex");
+    for (const gone of ["bot-spend-raise", "bot-spend-limit-edit", "bot-work"]) expect(all(gone, theirs.container)).toHaveLength(0);
+  });
+
   test("a bot that waits has the amber icon its chat has; one that answers is words alone", async () => {
     const icons = (container: HTMLElement) => one("agent-mail-bot-status", container).querySelectorAll("svg").length;
     expect(icons((await panel({ run: texIO().io, props: TEX_CARD })).container)).toBe(0);
@@ -302,13 +299,11 @@ describe("Work is the work list", () => {
     expect(strip(one("bot-work-t-1-open", container).textContent)).toContain("It already finished.");
   });
 
-  test("somebody else's bot: its work can be read, with nothing to press", async () => {
-    const { container } = await panel({ run: texIO().io, props: { ...TEX_CARD, belongs_to: "@wren" } });
-    for (const id of ["t-1", "t-2", "t-3"]) {
-      await press(one(`bot-work-${id}`, container));
-      const inside = one(`bot-work-${id}-open`, container);
-      expect(inside.querySelectorAll("button, input, [role=button]")).toHaveLength(0);
-    }
+  test("somebody else's bot: its work is neither asked for nor drawn, since the gateway gives it to its person alone", async () => {
+    const asked: string[] = [];
+    const { container } = await panel({ run: { ...texIO().io, work: async (bot) => (asked.push(bot), null) }, props: { ...TEX_CARD, belongs_to: "@wren" } });
+    expect(all("bot-work", container)).toHaveLength(0);
+    expect(asked).toEqual([]);
   });
 
   test("nothing in progress, no list to give, and a list that failed are three different things", async () => {

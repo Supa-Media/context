@@ -267,9 +267,10 @@ const CALLED_BY_DEPLOYS = new Set([
   "build-web.yml",
   "health-check.yml",
   "upload-server-source-map.yml",
-  // Both by deploy-desktop.yml, which only a person starts.
+  // All by deploy-desktop.yml, which only a person starts.
   "publish-desktop-tauri.yml",
   "sign-desktop-tauri.yml",
+  "sign-desktop-tauri-preview.yml",
 ]);
 
 /**

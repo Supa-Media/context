@@ -11,6 +11,8 @@ import { itemOf, urgentOf, viaRunner } from "../src/botRunner/deliver.js";
 import { harnessInjection, credentialShaped, INJECTED_PLACEHOLDER } from "../src/botRunner/credential.js";
 import { runAskOf } from "../src/botRunner/appRoute.js";
 import { runnerCard } from "../src/botRunner/cards.js";
+import { ControlPlaneError } from "../src/controlPlane/client.js";
+import { resolveSession } from "../src/session.js";
 
 const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
@@ -91,8 +93,8 @@ test("a run starts with placeholders in its environment and the credential and p
   assert.equal(answer.run.limitUsd, 10);
   assert.equal(answer.run.helperLimit, 6);
   assert.equal(answer.run.warmMinutes, 0, "no box is kept warm unless the card asks");
-  // Helpers start by the class the orchestrator gives each group, never on a smaller model than the card's unless it names one.
-  assert.deepEqual(answer.run.modelClasses, { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  // Helpers start on the harness's small, medium and large models, capped at the card's own tier unless helper_models says otherwise.
+  assert.deepEqual(answer.run.modelClasses, { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
   assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
   assert.deepEqual(answer.run.env, { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER, CONTEXT_TOKEN: INJECTED_PLACEHOLDER });
   assert.deepEqual(answer.run.secrets, [
@@ -198,12 +200,78 @@ test("a card that could not be read (a busy workspace) waits and tries again, ne
 test("a card naming an ultra model for a class never starts a helper on it", async () => {
   const { deps } = harness({ card: { path: "bots/nora/ledger/about.md", props: { ...CLOUD, model_large: "claude-fable-5-2", model_small: "claude-sonnet-5-5" }, name: "Ledger", owner: "@nora", mine: true } });
   const answer = await (await serveRunnerGate(start({}), env, deps)).json();
-  assert.deepEqual(answer.run.modelClasses, { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  assert.deepEqual(answer.run.modelClasses, { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-sonnet-5-5" });
 });
 
 test("no grant from the control plane starts nothing", async () => {
   const { deps } = harness({ grant: null });
   assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "no grant");
+});
+
+/** A mint that answers 503 `failures` times before `answer`. */
+function flaky(failures, answer = { grant: { accessToken: TOKEN, grantId: "g1", expiresAt: 1 } }) {
+  const h = harness();
+  const waits = [];
+  let tries = 0;
+  h.deps.wait = async (ms) => { waits.push(ms); };
+  h.deps.controlPlane.botRunGrant = async () => {
+    tries += 1;
+    if (tries <= failures) throw new ControlPlaneError("status 503", 503);
+    return answer;
+  };
+  return { ...h, waits, tries: () => tries };
+}
+
+test("a grant answered 503 is tried again and the run starts", async () => {
+  const { deps, waits, tries } = flaky(1);
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.ok(answer.run);
+  assert.equal(tries(), 2);
+  assert.deepEqual(waits, [500]);
+});
+
+test("a grant that keeps answering 503 reads as a busy workspace, never as no access", async () => {
+  const { deps, waits, tries, calls } = flaky(Infinity);
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.skip, "workspace busy");
+  assert.equal(tries(), 3);
+  assert.deepEqual(waits, [500, 1500]);
+  assert.equal(calls.mailed.length, 0);
+});
+
+test("a grant that times out is not tried again, and is not a refusal", async () => {
+  const { deps } = harness();
+  let tries = 0;
+  deps.controlPlane.botRunGrant = async () => {
+    tries += 1;
+    throw new ControlPlaneError("timed out");
+  };
+  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "workspace busy");
+  assert.equal(tries, 1);
+});
+
+test("a real refusal after a 503, or a refused request, still reads as no grant", async () => {
+  const refused = flaky(1, { grant: null });
+  assert.equal((await (await serveRunnerGate(start({}), env, refused.deps)).json()).skip, "no grant");
+  const { deps } = harness();
+  let tries = 0;
+  deps.controlPlane.botRunGrant = async () => {
+    tries += 1;
+    throw new ControlPlaneError("status 403", 403);
+  };
+  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "no grant");
+  assert.equal(tries, 1);
+});
+
+test("a session Context could not resolve just then is busy, and its grant ends", async () => {
+  // The real `resolveSession`, which answers every control-plane failure as a 401 of its own.
+  for (const [answer, skip] of [[async () => { throw new ControlPlaneError("status 503", 503); }, "workspace busy"], [async () => null, "no session"]]) {
+    const { deps, calls } = harness();
+    deps.resolve = resolveSession;
+    deps.controlPlane.resolveSession = answer;
+    assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, skip);
+    assert.equal(calls.ended, 1);
+  }
 });
 
 test("at its limit the bot pauses, mails its person once, and its raise counts", async () => {
@@ -246,11 +314,14 @@ test("each billing's harness reads a placeholder under its credential's name, an
   assert.deepEqual(sub, { env: { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER }, secret: { host: "api.anthropic.com", header: "Authorization", value: `Bearer ${token}` } });
   const key = harnessInjection({ billing: "anthropic-key", token }, "m");
   assert.deepEqual(key, { env: { ANTHROPIC_API_KEY: INJECTED_PLACEHOLDER }, secret: { host: "api.anthropic.com", header: "x-api-key", value: token } });
-  const deepseek = harnessInjection({ billing: "deepseek-key", token }, "deepseek-flash");
+  const deepseek = harnessInjection({ billing: "deepseek-key", token: `sk-${token}` }, "deepseek-flash");
   assert.equal(deepseek.env.ANTHROPIC_BASE_URL, "https://api.deepseek.com/anthropic");
   assert.equal(deepseek.env.ANTHROPIC_AUTH_TOKEN, INJECTED_PLACEHOLDER);
-  assert.deepEqual(deepseek.secret, { host: "api.deepseek.com", header: "Authorization", value: `Bearer ${token}` });
-  for (const each of [sub, key, deepseek]) assert.equal(JSON.stringify(each.env).includes(token), false);
+  assert.deepEqual(deepseek.secret, { host: "api.deepseek.com", header: "Authorization", value: `Bearer sk-${token}` });
+  const routed = harnessInjection({ billing: "deepseek-key", token: `sk-or-v1-${token}` }, "deepseek-flash");
+  assert.equal(routed.env.ANTHROPIC_BASE_URL, "https://openrouter.ai/api");
+  assert.deepEqual(routed.secret, { host: "openrouter.ai", header: "Authorization", value: `Bearer sk-or-v1-${token}`, openRouter: true });
+  for (const each of [sub, key, deepseek, routed]) assert.equal(JSON.stringify(each.env).includes(token), false);
   assert.equal(credentialShaped("short"), false);
   assert.equal(credentialShaped("has a space in it but long enough"), false);
   assert.equal(credentialShaped("sk-ant-oat01-" + "c".repeat(30)), true);
@@ -363,18 +434,12 @@ test("the card's warm_minutes reaches the run, capped at an hour", async () => {
 
 test("by default a pause also mails the card's reports_to, once, and a failed write is logged", async () => {
   const card = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, reports_to: "Boss" }, name: "Ledger", owner: "@nora", mine: true };
-  const on = env;
-  const rollback = { ...env, CONTEXT_PAUSE_NOTICE_MANAGER: "off" };
   const both = harness({ card });
-  await serveRunnerGate(start({ spentUsd: 10 }), on, both.deps);
+  await serveRunnerGate(start({ spentUsd: 10 }), env, both.deps);
   assert.deepEqual(both.calls.mailed.map((call) => call.arguments.path), ["bots/nora/ledger/mail/nora.md", "bots/nora/ledger/mail/boss.md"]);
 
-  const off = harness({ card });
-  await serveRunnerGate(start({ spentUsd: 10 }), rollback, off.deps);
-  assert.equal(off.calls.mailed.length, 1);
-
   const same = harness({ card: { ...card, props: { ...card.props, reports_to: "@Nora" } } });
-  await serveRunnerGate(start({ spentUsd: 10 }), on, same.deps);
+  await serveRunnerGate(start({ spentUsd: 10 }), env, same.deps);
   assert.equal(same.calls.mailed.length, 1);
 
   const failing = harness({ card });
@@ -383,7 +448,7 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
   const original = console.log;
   console.log = (line) => lines.push(line);
   try {
-    const answer = await (await serveRunnerGate(start({ spentUsd: 10 }), on, failing.deps)).json();
+    const answer = await (await serveRunnerGate(start({ spentUsd: 10 }), env, failing.deps)).json();
     assert.equal(answer.skip, "limit");
     assert.equal(answer.mailed, false, "the runner is told the person's notice did not go out");
   } finally {
@@ -441,8 +506,55 @@ test("a workspace still unreachable after three binds starts nothing and ends th
     const { calls, deps } = harness({ bound });
     deps.wait = async () => {};
     const answer = await (await serveRunnerGate(start({}), env, deps)).json();
-    assert.equal(answer.skip, "not bound");
+    assert.equal(answer.skip, tries === 3 ? "workspace busy" : "not bound");
     assert.equal(calls.bound.length, tries);
     assert.equal(calls.ended, 1);
   }
+});
+
+const OFFER = { id: "z-ai/glm-5.4", private: true, hosts: ["acme/fp8"], context: 131072, price: { inPerM: 1, outPerM: 4, cachePerM: 0.1, cacheWritePerM: 1 } };
+const ROUTED = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, billing: "openrouter-key", model: "Z-ai/GLM-5.4" }, name: "Ledger", owner: "@nora", mine: true };
+
+test("a card paid with an OpenRouter key runs its own model, with who may serve it and its price, on one runner that holds it to them", async (t) => {
+  const token = "sk-or-v1-" + "d".repeat(40);
+  const ask = async (body, openOffer, key = { billing: "openrouter-key", token }) => {
+    const { calls, deps } = harness({ card: ROUTED, key });
+    return { calls, answer: await (await serveRunnerGate(start(body), env, { ...deps, openOffer })).json() };
+  };
+  const asked = [];
+  const { answer: { run } } = await ask({ openRouter: true }, async (id) => { asked.push(id); return OFFER; });
+  assert.deepEqual(asked, ["z-ai/glm-5.4"]);
+  assert.equal(run.model, "z-ai/glm-5.4");
+  assert.deepEqual(run.price, OFFER.price);
+  assert.deepEqual(run.modelClasses, { small: run.model, medium: run.model, large: run.model });
+  assert.deepEqual(run.secrets[0], { host: "openrouter.ai", header: "Authorization", value: `Bearer ${token}`, openRouter: { model: OFFER.id, hosts: OFFER.hosts, private: true } });
+  assert.equal(run.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, "131072");
+  assert.equal(JSON.stringify(run.env).includes(token), false);
+  // Nothing starts on a runner that can't hold the key to one model, a model nobody offers, a list that didn't load, or another key.
+  for (const [body, openOffer, skip, key] of [
+    [{}, async () => OFFER, "old runner"], [{ openRouter: true }, async () => null, "no model"],
+    [{ openRouter: true }, async () => { throw new Error("down"); }, "models unread"],
+    [{ openRouter: true }, async () => OFFER, "no key", { billing: "deepseek-key", token }],
+  ]) {
+    const { calls, answer } = await ask(body, openOffer, key);
+    assert.deepEqual([answer.skip, answer.run, calls.ended], [skip, undefined, 1]);
+  }
+  // Renewing a going run's keys asks OpenRouter nothing, so its trouble never ends a run's other keys.
+  const renewed = (await ask({ openRouter: true, step: "claude-code/own" }, async () => { throw new Error("asked"); })).answer.run;
+  assert.deepEqual([renewed.price, renewed.secrets[0].openRouter.hosts], [null, []]);
+  // A name OpenRouter can't have is refused as itself: never swapped for the default, passed on or logged.
+  const { deps } = harness({ card: { ...ROUTED, props: { ...ROUTED.props, model: "z-ai/glm-5.4:tee" } }, key: { billing: "openrouter-key", token } });
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  const typed = { ...deps, openOffer: async () => { throw new Error("asked"); } };
+  const refused = await (await serveRunnerGate(start({ openRouter: true }), env, typed)).json();
+  assert.deepEqual([refused.skip, refused.run], ["no model", undefined]);
+  // Typed over mid-run, it doesn't end the run's other keys.
+  assert.ok((await (await serveRunnerGate(start({ openRouter: true, step: "claude-code/own" }), env, typed)).json()).run);
+  assert.ok(lines.some((line) => line.includes('"event":"start"')));
+  assert.equal(lines.join().includes(":tee"), false);
+  // The log says whether a run's hosts are private.
+  await ask({ openRouter: true }, async () => ({ ...OFFER, private: false }));
+  assert.equal(JSON.parse(lines.findLast((line) => line.includes('"event":"start"'))).privateHosts, false);
+  assert.throws(() => harnessInjection({ billing: "openrouter-key", token }, "z-ai/glm-5.4"));
 });

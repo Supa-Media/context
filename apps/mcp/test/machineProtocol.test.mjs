@@ -76,7 +76,12 @@ test("the protocol has no message that runs a command", () => {
   assert.deepEqual(protocol.schema.$defs.Install.properties.tool, { $ref: "#/$defs/Tool" });
   // Asking after a run names it and the question, nothing more.
   assert.deepEqual(Object.keys(protocol.schema.$defs.CheckRun.properties).sort(), ["askId", "runId", "type"]);
-  for (const key of Object.keys(protocol.schema.$defs.Assign.properties)) assert.doesNotMatch(key, /command|shell|exec|argv|env/i);
+  // One exception, on a server and nowhere else (owner, 2026-12-25, server-boxes.md): the setup script and variables of
+  // the environment a run's owner wrote and approved, run inside that run's own throwaway box. A runner without boxes
+  // refuses the whole assignment (`boxes.rs` `turned_away`), so no message runs a command on anybody's computer.
+  for (const key of Object.keys(protocol.schema.$defs.Assign.properties)) if (key !== "environment") assert.doesNotMatch(key, /command|shell|exec|argv|env/i);
+  assert.deepEqual(protocol.schema.$defs.Assign.properties.environment, { $ref: "#/$defs/RunEnvironment" });
+  assert.deepEqual(Object.keys(protocol.schema.$defs.RunEnvironment.properties).sort(), ["hosts", "network", "repos", "setup", "variables"]);
   // Mail to a whole machine is words for its session and nothing else (2026-11-04).
   for (const key of Object.keys(protocol.schema.$defs.Mail.properties)) assert.doesNotMatch(key, /command|shell|exec|argv|env|run/i);
 });

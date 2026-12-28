@@ -1,7 +1,7 @@
 /**
  * Each run's own grant at the runner's door (`src/botRunner/gate.js`, SUPA-367): the gateway names the grant it minted
  * by its token's hash, so what a transcript, an alert, a refused start or a run's end ends is that one and never the
- * grant of a run still going. The control plane here keeps grants as the real one does with `bots.grant-per-run` on
+ * grant of a run still going. The control plane here keeps grants as the real one does
  * (`apps/convex/__tests__/botRunGrants.test.ts` holds the real one). Fake values throughout.
  *
  * Sabotage, confirmed: ending by the bot alone (`where`) in `alert.js`, `saveTranscript` or `openForBot` fails the

@@ -35,6 +35,8 @@ export function attachChangeReporters(store, workspaceId, controlPlane, { readLe
     controlPlane.reportWebsiteChange(workspaceId, paths).catch(() => {});
   store.reportRoutineChange = (paths, userId) =>
     controlPlane.reportRoutineChange(workspaceId, userId, paths).catch(() => {});
+  // A chat's own turn saving a reminder in its home hears whether it is scheduled (`notes/routineConfirm.js`).
+  store.confirmRoutine = (path, userId) => controlPlane.reportRoutineChange(workspaceId, userId, [path], { confirm: true });
   // A person's own Tex routines run on their Tex store's alarm, set from the file (`texStore/routineAlarm.js`).
   // Given the Worker's env only where the session's own workspace is the one written (never a cross-context store).
   if (env !== undefined) store.syncRoutineAlarms = (paths) => syncRoutineAlarms(env, workspaceId, store, paths);

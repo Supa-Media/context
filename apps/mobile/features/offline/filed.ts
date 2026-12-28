@@ -8,11 +8,14 @@ import { cleanUpOwed, isSavedCopy } from "./savedCopies";
 const SEP = "\u001f";
 const PREFIX = `context.lc.own${SEP}v1${SEP}`;
 const MEETINGS = `context.lc.meetings${SEP}`;
+/** The feedback queue and its sign-in mark (`feedback/queue.ts`, `feedback/queueSession.ts`): each report is its writer's. */
+const FEEDBACK = "context.feedback.queue.v1";
 const NOBODY = "nobody.known";
 
 /** Is this one of the records that is filed by account? */
 export function isFiledKind(key: string): boolean {
   if (key.startsWith(MEETINGS)) return true;
+  if (key === FEEDBACK || key.startsWith(`${FEEDBACK}.`)) return true;
   const parsed = parseKey(key);
   return parsed !== null && isOwnTyping(parsed.kind);
 }
@@ -53,6 +56,10 @@ export function filedStore(device: KeyValueStore, opened: string | null = curren
     durable: device.durable,
     get: async (key) => {
       const value = await device.get(deviceKey(key));
+      return hidden(key) ? null : value;
+    },
+    getOrThrow: async (key) => {
+      const value = await (device.getOrThrow ?? device.get)(deviceKey(key));
       return hidden(key) ? null : value;
     },
     set: async (key, value) => {

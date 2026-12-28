@@ -19,6 +19,7 @@ on:
       - "apps/desktop/src/core/shell/bridge.ts"
       - "packages/desktop-bridge/**"
       - ".github/workflows/desktop-tauri.yml"
+      - ".github/workflows/sign-desktop-tauri-preview.yml"
   workflow_dispatch:
 
 permissions:
@@ -81,6 +82,10 @@ jobs:
           set -- "$PWD/$app" --smoke-load --fake-signals "--user-data-dir=$RUNNER_TEMP/context"
           if [ "$RUNNER_OS" = Linux ]; then set -- xvfb-run -a "$@"; fi
           "$@"
+
+      - name: Quit it as a person does
+        if: runner.os == 'macOS'
+        run: bash packaging/quit-mac.sh "$PWD/target/release/context-desktop"
 
   page:
     name: Page side

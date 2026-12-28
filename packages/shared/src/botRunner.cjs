@@ -13,16 +13,19 @@
  *   the bot, never a colleague's) or one machine's id. A computer runs `claude-code` and `codex` on its own sign-in; no key is sent.
  * - `harness:` the agent program a run starts. runs `claude-code` and `codex` on Cloudflare; the others stay self-hosted.
  * - `model:` the model id the harness is started with.
- * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key` or `deepseek-key`. The credential itself
+ * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key`, `deepseek-key` or `openrouter-key`
+ *   (any model OpenRouter lists, named as it names them: `z-ai/glm-5.4`). The credential itself
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
  * - `helper_limit:` maximum concurrent helpers per run, from 1 to 20 (default 6).
+ * - `helper_models:` which small, medium and large classes helpers may use (`packages/shared/src/modelClasses.cjs`).
+ *   Omitted, helpers may use any class at or below the card's own `model:`.
  * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`),
  *   `claude` (`claude-code`, `claude-haiku`) for a `codex` card, or `none`. `fallback_model:` the model it starts
  *   with: a Codex model, `gpt-6.1-terra` when the card names none, or for a Claude fallback a Claude model,
- *   its `claude_model:` when it names none, then Sonnet, or Opus for a card on a large model (`claude-haiku` is
- *   Haiku). A fallback needs the bot's sign-in for it (ChatGPT for Codex, Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
+ *   `claude-haiku-5-5` when the card names none. A fallback needs the bot's sign-in for it (ChatGPT for Codex,
+ *   Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
  * - `fallbacks:` the ranked list of harnesses tried after the card's own, in order (`[codex, claude]`), each with the
  *   same model rules as `fallback:`, plus `google` (`antigravity`, `gemini-4-neon-medium` unless the card names another
  *   Antigravity model). When the card has it, it replaces `fallback:`; `none` or `[]` is no fallback
@@ -48,14 +51,14 @@ const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencod
 const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
 /** What a lent computer can start, on its own sign-in. */
 const COMPUTER_HARNESSES = Object.freeze(["claude-code", "codex"]);
-const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
+const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key", "openrouter-key"]);
 /** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
 const CLAUDE_SIGN_IN = BILLINGS[0];
 const CHATGPT_SIGN_IN = BILLINGS[0];
 const ANTIGRAVITY_SIGN_IN = BILLINGS[0];
 const PLANS = Object.freeze(["pro", "max-5x", "max-20x"]);
 const DEFAULT_DAILY_LIMIT = 10;
-const MAX_DAILY_LIMIT = 1000;
+const MAX_DAILY_LIMIT = 5000;
 /** A mail batch window, in whole minutes, and the one a card with none gets. */
 const MIN_BATCH_MINUTES = 1;
 const MAX_BATCH_MINUTES = 30;
@@ -139,10 +142,13 @@ const MODELS = Object.freeze([
   { id: "deepseek-flash", label: "DeepSeek Flash", provider: "deepseek", inPerM: 0.3, outPerM: 1.2 },
   { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", provider: "deepseek", inPerM: 1.32, outPerM: 3.96 },
 ]);
-const DEFAULT_MODEL = { openai: "gpt-5.4", anthropic: "claude-sonnet-5-5", deepseek: "deepseek-flash" };
+const DEFAULT_MODEL = { openai: "gpt-5.4", anthropic: "claude-sonnet-5-5", deepseek: "deepseek-flash", openrouter: "deepseek/deepseek-v4.1-flash-1214" };
+/** A model as OpenRouter names it: its maker, a slash, its name. Which ones it has is read live (`openRouterCatalog.js`). */
+const OPENROUTER_ID = /^[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9._-]{0,95}$/;
+const isOpenRouterId = (id) => typeof id === "string" && OPENROUTER_ID.test(id);
 
 const HARNESS_LABEL = Object.freeze({ "claude-code": "Claude Code", codex: "Codex", antigravity: "Google Antigravity", opencode: "OpenCode", "deepseek-cli": "DeepSeek CLI", hermes: "Hermes", grok: "Grok" });
-const BILLING_LABEL = Object.freeze({ subscription: "Claude Code (Max/Pro)", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key" });
+const BILLING_LABEL = Object.freeze({ subscription: "Claude Code (Max/Pro)", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key", "openrouter-key": "OpenRouter API key" });
 const PLAN_LABEL = Object.freeze({ pro: "Claude Pro", "max-5x": "Claude Max 5x", "max-20x": "Claude Max 20x" });
 
 const word = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "");
@@ -154,6 +160,7 @@ function modelOf(id) {
 
 /** Which provider a billing pays. */
 function providerOf(billing) {
+  if (billing === "openrouter-key") return "openrouter";
   return billing === "deepseek-key" ? "deepseek" : "anthropic";
 }
 
@@ -192,7 +199,8 @@ function runSettings(props) {
   const harness = oneOf(HARNESSES, p.harness, "claude-code");
   const billing = oneOf(BILLINGS, p.billing, "subscription");
   const provider = harness === "codex" ? "openai" : providerOf(billing);
-  const named = modelOf(p.model);
+  // A name OpenRouter doesn't have is kept, so the run is refused by name and never starts on another model.
+  const named = provider === "openrouter" ? (word(p.model) === "" ? null : { id: word(p.model), provider }) : modelOf(p.model);
   const model = harness === "antigravity" ? (typeof p.model === "string" ? p.model : "") : named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
   const plan = harness === "claude-code" && billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
   const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;
@@ -222,7 +230,7 @@ function runsOnCloudflare(props) {
   if (props?.harness != null && !HARNESSES.includes(word(props.harness))) return false;
   if (settings.harness === "antigravity") {
     const hasOwnAccount = /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
-    const hasEnvironment = typeof props.environment === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
+    const hasEnvironment = typeof props.environment === "string" && /^(@?[a-z0-9][a-z0-9._-]{0,63}\/)?[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
     return settings.runsOn === "cloudflare" && props.billing === "subscription" &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(settings.model) &&
       (hasOwnAccount || hasEnvironment);
@@ -233,6 +241,8 @@ function runsOnCloudflare(props) {
 
 /** The model a fallback to Codex starts with when the card names none. */
 const DEFAULT_FALLBACK_MODEL = "gpt-6.1-terra";
+/** The model a fallback to Claude starts with when the card names none. */
+const DEFAULT_CLAUDE_FALLBACK_MODEL = "claude-haiku-5-5";
 /** The model a fallback to Antigravity starts with when the card names none it could be. */
 const DEFAULT_GOOGLE_FALLBACK_MODEL = "gemini-4-neon-medium";
 /** The `fallbacks:` words that name Antigravity. */
@@ -242,17 +252,6 @@ const CLAUDE_FALLBACKS = Object.freeze(["claude", "claude-code", "claude-haiku"]
 
 const listWords = (value) =>
   (Array.isArray(value) ? value : typeof value === "string" ? value.replace(/^\s*\[|\]\s*$/g, "").split(",") : []).map(word).filter(Boolean);
-
-/**
- * The model a fallback to Claude starts with when `fallback_model:` names none: Haiku when the card's word is
- * `claude-haiku`, else its `claude_model:`, else Opus for a card on a large model and Sonnet for the rest: a smaller one
- * only ever by name (Seyi, 2026-12-24).
- */
-function claudeFallbackModel(p, said, model) {
-  if (said === "claude-haiku") return CLASS_DEFAULTS.anthropic.small;
-  if (modelOf(p.claude_model)?.provider === "anthropic") return word(p.claude_model);
-  return ["large", "ultra"].includes(tierOf(model, modelOf)) ? CLASS_DEFAULTS.anthropic.large : CLASS_DEFAULTS.anthropic.medium;
-}
 
 /** The first model `fallback_model:` names that `provider` runs, or `otherwise`. */
 function fallbackModel(p, provider, otherwise) {
@@ -284,7 +283,7 @@ function fallbackOf(props) {
 /** One fallback harness's settings, from a `fallback:` word, or null for a word that names none. */
 function fallbackSettings(settings, said, p) {
   if (CLAUDE_FALLBACKS.includes(said)) {
-    return { ...settings, harness: "claude-code", model: fallbackModel(p, "anthropic", claudeFallbackModel(p, said, settings.model)), billing: CLAUDE_SIGN_IN, plan: null };
+    return { ...settings, harness: "claude-code", model: fallbackModel(p, "anthropic", DEFAULT_CLAUDE_FALLBACK_MODEL), billing: CLAUDE_SIGN_IN, plan: null };
   }
   if (GOOGLE_FALLBACKS.includes(said)) {
     return { ...settings, harness: "antigravity", model: fallbackModel(p, "google", DEFAULT_GOOGLE_FALLBACK_MODEL), billing: ANTIGRAVITY_SIGN_IN, plan: null };
@@ -359,9 +358,13 @@ function money(amount) {
   return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
 }
 
+/** Made once: making one costs far more than using it, and `dayEnd` (`botState.js`) asks for about 27 days in a row. */
+let easternDay = null;
+
 /** The day a spend counts toward, as `YYYY-MM-DD` in Eastern time, so a limit resets at midnight where its people are. */
 function spendDay(at = Date.now()) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(at));
+  easternDay ??= new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+  const parts = easternDay.formatToParts(new Date(at));
   const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
@@ -371,6 +374,7 @@ module.exports = {
   fallbacksOf,
   sharesAccounts,
   DEFAULT_FALLBACK_MODEL,
+  DEFAULT_CLAUDE_FALLBACK_MODEL,
   DEFAULT_GOOGLE_FALLBACK_MODEL,
   CLAUDE_SIGN_IN,
   CHATGPT_SIGN_IN,
@@ -386,6 +390,7 @@ module.exports = {
   PLANS,
   MODELS,
   DEFAULT_MODEL,
+  isOpenRouterId,
   DEFAULT_DAILY_LIMIT,
   MAX_DAILY_LIMIT,
   RAISE_STEP,

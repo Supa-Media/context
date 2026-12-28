@@ -3,7 +3,7 @@
 **Free your context. Share your context.**
 
 Context.LC is a shared notes workspace for people, groups, and the AI tools
-they use. ChatGPT, Claude, Cursor, and other MCP-compatible clients can read
+they use. ChatGPT, Claude, Grok Build, and other MCP-compatible clients can read
 and write the same plain Markdown notes over MCP
 (`https://mcp.context.lc/mcp`, OAuth). Your information stays in files you
 own and can download as folders, instead of being trapped in one assistant's
@@ -16,7 +16,7 @@ name; others are shared, with several members. Your workspace, the ones people
 share with you, and the ones you belong to are, together, your **context**.
 
 Context gives you one MCP endpoint you add everywhere — ChatGPT, Claude,
-Cursor, whatever comes next — so every tool starts already knowing your
+Grok Build, whatever comes next — so every tool starts already knowing your
 projects, decisions, and history. You stop re-teaching each new assistant from
 scratch.
 

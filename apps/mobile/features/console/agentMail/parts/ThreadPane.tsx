@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../design/components/Button";
+import { FocusReturn } from "../../../design/components/FocusReturn";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
@@ -12,21 +13,29 @@ import { botStateOf, troubleWords, useBotStates } from "../data/botState";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
 import { boxName } from "../data/groups";
-import { namesOf, shownSides } from "../data/names";
+import { askedBy, repliesTo, taggedIn } from "../data/asking";
+import { END_WORDS, endsOfOpen, type Ends } from "../data/ends";
+import { namesOf, shownName, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
-import { BackKey, CloseKey } from "./Bits";
+import { AskTo } from "./AskTo";
+import { BackKey, CloseKey, MutedMark } from "./Bits";
 import { BotLine } from "./BotLine";
 import { Composer, type Draft } from "./Composer";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { ChatFace } from "./Faces";
 import { NoteContext } from "./filesPort";
+import { ThreadPictures } from "./PictureShow";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 import { PagePane } from "./PagePane";
 import { PhoneChatHead } from "./PhoneChatHead";
 import { QuoteLayer } from "./QuoteLayer";
 import { ThreadLog } from "./ThreadLog";
+import { WhyBox } from "./WhyBox";
 import { DROP_AREA } from "./useTakesFiles";
+
+/** Letters of a hint that fit a phone's box. */
+const HINT_FITS = 24;
 
 export function ThreadPane({
   held,
@@ -52,10 +61,15 @@ export function ThreadPane({
   onPage,
   onFull,
   onClose,
+  onCant,
+  grouped = false,
   onSend,
   offline,
   onUnsent,
   back = null,
+  menu = null,
+  chatMuted = false,
+  foot = null,
 }: {
   held: HeldThread | undefined;
   parties: MailParty[];
@@ -82,11 +96,21 @@ export function ThreadPane({
   onRetry: () => void;
   onPage: (page: PageLink | null) => void;
   onFull: (page: PageLink) => void;
-  /** Marks it done, which also leaves it. */
-  onClose: () => void;
-  /** Null for a thread begun offline: it takes a reply once it has gone. */
-  onSend: ((draft: Draft) => Promise<string | null>) | null;
+  /** Ends it as the reader may, which also leaves it. */
+  onClose: (how: Ends) => void;
+  /** Answers that the reader can't do it, and why. Answers the problem in words, or null when it went. */
+  onCant: (why: string) => Promise<string | null>;
+  /** A chat of several, where a reply says who it asks. */
+  grouped?: boolean;
+  /** Null for a thread begun offline: it takes a reply once it has gone. `asked` is who in a group it is for. */
+  onSend: ((draft: Draft, asked: readonly string[] | null) => Promise<string | null>) | null;
   offline: boolean;
+  /** What else can be done to it, in its •••. */
+  menu?: ReactNode;
+  /** The whole chat is muted, which a phone's head says as it does for the topic. */
+  chatMuted?: boolean;
+  /** What was just done in it, with its Undo, over the box to write in. */
+  foot?: ReactNode;
   /** When its ask is back, where the reader put it off. */
   back?: string | null;
   onUnsent: (id: string, what: "retry" | "drop" | "group") => void;
@@ -103,10 +127,23 @@ export function ThreadPane({
   const closed = thread?.state === "closed";
   /** On a computer a topic in focus heads its page with one line: who it is with, then its subject. */
   const inShell = usePhoneShell() !== null && alone;
-  const mayClose = thread !== null && !closed && thread.may_close === true;
+  const ends = endsOfOpen(thread);
+  /** Why the reader can't do what waits on them, being written in place of a reply. */
+  const [cant, setCant] = useState(false);
+  const writing = ends === "cant" && cant;
+  const end = () => (ends === "cant" ? setCant(!cant) : onClose(ends!));
+  const answered = thread !== null && thread.answer !== undefined && thread.waiting_on === me;
+  const sending = draft.words.trim() !== "" || (draft.quotes?.length ?? 0) + (draft.files?.length ?? 0) > 0;
+  /** Said in words wherever it is: none of these but Mark done can be undone. One solid key in view, so Accept is quiet once there is something to send. */
+  const endKey = ends === null ? null : <Button kind={ends === "accept" && !sending ? "primary" : "quiet"} size={look.compact ? "lg" : "sm"} label={END_WORDS[ends].label} expanded={ends === "cant" ? cant : undefined} onPress={end} icon={END_WORDS[ends].icon === null ? undefined : ({ color }) => <Icon name={END_WORDS[ends].icon!} size={look.icon} color={color} />} style={inShell ? styles.endKey : styles.done} testID="agent-mail-close" />;
   const line = alone && !look.compact && width >= ONE_LINE_FROM;
   const trouble = troubleWords(parties);
-  const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${box}` : `Reply to ${box}`;
+  /** In a group, who the reply asks (`data/asking.ts`). */
+  const asked = !grouped ? null : askedBy(draft, parties, { first: repliesTo(thread, held?.rows ?? [], me, parties), one: true });
+  const to = asked === null ? box : asked[0] === undefined ? null : shownName(parties.find((each) => each.id === asked[0])!);
+  const placeholder = closed ? "Reply to reopen" : to === null ? "Write an update" : answered ? `Ask ${to} again` : thread?.waiting_on === me ? `Answer ${to}` : `Reply to ${to}`;
+  /** A phone's box has room for about this much before the hint is cut; the button under it and the head say who. */
+  const hint = !look.compact || placeholder.length <= HINT_FITS ? placeholder : answered ? "Ask again" : thread?.waiting_on === me ? "Answer" : "Reply";
   /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
   const [added, setAdded] = useState(0);
   const latest = useRef(draft);
@@ -124,7 +161,7 @@ export function ThreadPane({
       */}
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
         {inShell ? (
-          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={mayClose ? onClose : undefined} status={status} />
+          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} onDone={ends === "done" ? end : undefined} more={thread !== null && !closed ? menu : null} muted={thread?.muted === true || chatMuted} status={status} />
         ) : (
         <View style={[styles.head, alone && styles.headTouch]}>
           {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
@@ -140,14 +177,18 @@ export function ThreadPane({
             <Text role="heading" aria-level={2} numberOfLines={line ? 1 : undefined} style={[styles.title, alone && styles.titleTouch, line && styles.titleLine, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
-          {!mayClose ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label="Mark done" onPress={onClose} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
+          {thread?.muted === true ? <MutedMark size={look.icon} color={colors.muted} style={styles.done} /> : null}
+          {endKey}
+          {thread !== null && !closed && !look.compact ? menu : null}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         )}
         <NoteContext.Provider value={thread?.note ?? null}>
-          <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
-            <ThreadLog held={held} back={back} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
-          </QuoteLayer>
+          <ThreadPictures rows={held?.rows ?? held?.unsent}>
+            <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
+              <ThreadLog held={held} back={back} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+            </QuoteLayer>
+          </ThreadPictures>
         </NoteContext.Provider>
       </View>
       {page === null ? null : (
@@ -156,9 +197,21 @@ export function ThreadPane({
         </View>
       )}
       </View>
+      {foot}
       {onSend === null ? null : (
         <WriteBox start={!alone}>
-          <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={onSend} />
+          {!inShell || ends === "done" || endKey === null ? null : <View style={styles.end}>{endKey}</View>}
+          {writing ? (
+            <View style={styles.why}>
+              <FocusReturn />
+              <WhyBox words={draft.why ?? ""} onWords={(why) => onDraft({ ...draft, why })} label="Why can’t you do this?" hint={`${to ?? box} reads this, and decides what next.`} action="Send" onClose={onCant} onNotNow={() => setCant(false)} />
+            </View>
+          ) : (
+            <>
+              {asked === null || thread === null ? null : <AskTo parties={parties} asked={asked} several={false} tagged={taggedIn(draft.words, parties)} onAsk={(next) => onDraft({ ...draft, to: next })} />}
+              <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={hint} label={placeholder} note={note} onSend={(sent) => onSend(sent, thread === null ? null : asked)} />
+            </>
+          )}
         </WriteBox>
       )}
     </View>
@@ -196,6 +249,9 @@ const makeStyles = (colors: Colors) =>
     title: { color: colors.text, fontWeight: "600", lineHeight: 24, paddingVertical: space.x1 },
     titleTouch: { paddingVertical: 0 },
     names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 16, borderRadius: radii.sm },
+    why: { gap: space.x3 },
+    end: { flexDirection: "row", paddingBottom: space.x2 },
+    endKey: { flexGrow: 0 },
     write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x3 },
     writeStart: { alignSelf: "flex-start" },
     writeTouch: { paddingHorizontal: space.x3, paddingBottom: space.x3 },

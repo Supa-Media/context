@@ -2,7 +2,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { listVisibleNoteKeys } from "../notes/visibleKeys.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_READ } from "../session.js";
-import { servedListingStore } from "../tree/served.js";
+import { folderEntries } from "../tree/level.js";
 
 const { BOTS_FOLDER, botCardShape } = botFolders;
 
@@ -18,10 +18,10 @@ export async function positionCards({ store, session, positions }) {
   if (!actors.size || !hasScope(session, SCOPE_READ)) return {};
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return {};
-  const served = servedListingStore(store);
-  const listing = { list: (options) => served.list({ ...options, prefix: options.prefix + "/" }) };
+  // Only the `about.md` notes: a bot's folder holds its mail and routines too, thousands of files beside a few dozen cards.
+  const objects = await folderEntries(store, BOTS_FOLDER, { only: "abouts" });
   const keys = await listVisibleNoteKeys(
-    listing,
+    { list: async () => ({ objects, truncated: false }) },
     session.scope ?? "team",
     privacy.rules,
     privacy.overrides,

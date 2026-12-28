@@ -4,14 +4,15 @@
  * - `readForLogins` reads the card and its environment once and answers from those very words: the settings, the
  *   environment, and `version`, the hash the person approves. An edit between two reads can't slip past the approval, and
  *   a yes given before GitHub was offered there doesn't cover it.
- * - `loginsFor` names the websites whose login this person saved for the environment, from the vault's own list. One a
- *   colleague saved is never named, so nothing of theirs can be spent.
+ * - `loginsFor` names the websites whose login the environment's own person saved for it, from the vault's own list: the
+ *   bot's person, or the member whose environment the card names (`workspaceEnvironments.js`). Nobody else's is named.
  *
  * Which path of which website a login may be sent to is `allowedAddress`, asked again on every request (`http/loginOut.js`).
  */
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import { PLAN_MODEL_API_PATHS } from "../../../../packages/shared/src/texContract/planModel.cjs";
+import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
 import { sha256Hex } from "../controlPlane/client.js";
 import { noteProperties } from "../lists/properties.js";
 import { listMeta } from "../vault/entries.js";
@@ -20,6 +21,7 @@ import { GITHUB_HOSTS, githubFor, githubRequest } from "../http/githubOut.js";
 import { contextHostOf } from "./environment.js";
 import { environmentSignInsOn } from "./environmentSignIns.js";
 import { readNoteText } from "./texBotCard.js";
+import { withPayer } from "./workspaceEnvironments.js";
 
 const { cardEnvironment, environmentPathOf, hostOf, parseEnvironment } = botEnvironment;
 
@@ -30,26 +32,35 @@ const GITHUBS = ["github.com", "githubusercontent.com"];
 
 const under = (host, parent) => host === parent || host.endsWith(`.${parent}`);
 
-/** `{version, props, environment}` from one read of each note, or `{skip}` when either isn't there or can't be read. */
-export async function readForLogins(card, { store, session, env, readNote }) {
+/** `{version, parts, props, environment}` from one read of each note, or `{skip}` when either isn't there or can't be read. */
+export async function readForLogins(card, { store, session, env, readNote, callWorkspace }) {
   const note = await readNoteText(store, session, card.path, readNote).catch(() => null);
   if (note === null) return { skip: "no card" };
   const props = { ...noteProperties(note.text) };
   const name = cardEnvironment(props);
   let environment = null;
   let words = null;
+  let place = null;
   if (name !== null) {
     const path = typeof name === "string" ? environmentPathOf(card.path, name) : null;
     if (path === null) return { skip: "bad environment" };
     const read = await readNoteText(store, session, path, readNote).catch(() => null);
     if (read === null) return { skip: "no environment" };
     words = read.text;
+    place = path;
     const parsed = parseEnvironment(words, name);
     if (parsed.error) return { skip: "bad environment" };
-    ({ environment } = parsed);
+    environment = await withPayer(parsed.environment, card.path, name, { env, store, callWorkspace }).catch(() => undefined);
+    if (environment === undefined) return { skip: "unread" };
+    if (environment === null) return { skip: "no environment" };
   }
   const github = await githubFor(env, store.actor?.workspaceId, environment?.repos);
-  return { version: await sha256Hex(JSON.stringify(["context-logins:v2", card.path, name, note.text, words, github])), props, environment };
+  // `parts` only say which of the two changed since a yes; picking another environment is a change of the card.
+  const [version, ofCard, ofEnvironment] = await Promise.all([["context-logins:v2", card.path, name, note.text, words, github], [card.path, note.text], [name, words]].map((each) => sha256Hex(JSON.stringify(each))));
+  // What one approval for all of this person's bots names: the environment alone, by its place and exact words. The card is
+  // named by its note, so the workspace object can tell whether anybody else saved it (`workspaceStore/noteSavers.js`).
+  const wide = environment === null || note.noteId === null ? undefined : { environment: name, version: await sha256Hex(JSON.stringify(["context-logins-all:v1", place, name, words, github])), note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
+  return { version, ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
 }
 
 /** Whether a saved login for `host` may leave through a computer at all: one exact public name, never Context's own. */
@@ -59,9 +70,9 @@ function hostAllowed(host, env) {
   return host !== own && !under(host, "context.lc") && !under(host, CHATGPT_HOST) && !GITHUBS.some((each) => under(host, each));
 }
 
-/** `{hosts, claude?, codex?}` for this person's `environment`, as an assignment says it, or null when there is none. */
+/** `{hosts, claude?, codex?}` for `environment`, from what its own person saved, as an assignment says it, or null when there is none. */
 export async function loginsFor(store, environment, env, { list = listMeta } = {}) {
-  const user = store?.actor?.userId;
+  const user = environment?.payer ?? store?.actor?.userId;
   if (environment === null || typeof user !== "string" || user === "") return null;
   const mine = (await list(store, store.encryptionKey, store.actor.workspaceId)).map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
   const saved = mine.flatMap(({ runnerNetwork: each }) => (each?.environment === environment.name && hostAllowed(each.host, env) ? [each] : []));
@@ -110,6 +121,16 @@ function makesLogins(part) {
   return [...pieces, ...words, ...pieces.slice(1).map((piece, at) => `${pieces[at]}-${piece}`), ...words.slice(1).map((word, at) => `${words[at]}-${word}`)].some((word) => MAKES_LOGINS.test(word.toLowerCase()));
 }
 
+/**
+ * Where a package registry keeps an account, on npm's own or one that copies its addresses under any folder: its sign-in
+ * answers with a new token, and its profile takes a new password. Neither path has a word that says so.
+ */
+function registryAccount(parts, method) {
+  const names = parts.filter((part) => part !== "").map((part) => part.toLowerCase());
+  const profile = names.some((name, at) => name === "user" && names[at - 1] === "v1" && names[at - 2] === "npm");
+  return names.some((name) => name.startsWith("org.couchdb.user")) || (profile && method !== "GET" && method !== "HEAD");
+}
+
 /** The address as it is sent on, when a login for `hosts` may be sent to it with `method`; null otherwise. */
 export function allowedAddress(address, method, hosts, repos = []) {
   let url;
@@ -127,5 +148,5 @@ export function allowedAddress(address, method, hosts, repos = []) {
   if (url.hostname === CHATGPT_HOST) return codexAddress(url, method) ? url : null;
   if (GITHUB_HOSTS.includes(url.hostname)) return githubRequest(url, method, repos) === null ? null : url;
   const parts = partsOf(url.pathname);
-  return parts === null || parts.some((part) => makesLogins(part) || /[\u0000-\u001f]/.test(part)) ? null : url;
+  return parts === null || parts.some((part) => makesLogins(part) || /[\u0000-\u001f]/.test(part)) || registryAccount(parts, method) ? null : url;
 }

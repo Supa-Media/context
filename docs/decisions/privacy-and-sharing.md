@@ -189,3 +189,7 @@ Moved to [A link shows the pictures its note embeds, and no other object](./priv
 ### A new note in a shared workspace takes its folder's default
 
 [A new note in a shared workspace takes its folder's default](./privacy-and-sharing/shared-folder-default.md) (decided by the owner, 2026-11-17): a personal connection's new note with no visibility asked for gets its folder's team tier in a shared workspace; a personal workspace keeps the private default.
+
+### A bot reads its own private folder in its person's personal workspace
+
+[A bot reads its own private folder in its person's personal workspace](./privacy-and-sharing/bots-own-folder.md) (decided by the owner, 2026-12-25): a bot's run, and its helper's, reads and writes `bots/<person>/<bot>/` while it is private, there alone, and never publishes or removes what is in it.

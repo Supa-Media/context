@@ -41,6 +41,9 @@ const SCHEMA = [
     grantees TEXT NOT NULL,
     PRIMARY KEY (token, kind)
   )`,
+  // The rows that grant somebody, for `judgedNaming`: most rows are only a base, and it read them all, 16,000 a person
+  // on every check-in (SUPA-474).
+  `CREATE INDEX IF NOT EXISTS ws_access_granted ON ws_access (token) WHERE grantees <> '[]'`,
 ];
 
 /** How long a private path asked for before its row exists closes it (`lib/nodes/pendingAccess.ts` `PENDING_TTL_MS`). */
@@ -497,8 +500,8 @@ export function workspaceAccess(sql) {
       if (header === null) return null;
       const { accounts } = JSON.parse(header);
       const rows = all(
-        // full-scan-ok: one pass over the access rows, where `judged` read and parsed them all; only the matches are parsed
-        sql.exec("SELECT * FROM ws_access WHERE instr(grantees, ?) > 0 OR instr(grantees, ?) > 0", JSON.stringify(String(userId)), '"members"'),
+        // A row that grants nobody holds neither text, so leaving those out changes nothing.
+        sql.exec("SELECT * FROM ws_access INDEXED BY ws_access_granted WHERE grantees <> '[]' AND (instr(grantees, ?) > 0 OR instr(grantees, ?) > 0)", JSON.stringify(String(userId)), '"members"'),
       ).map(recordOf);
       // Pending paths carry no grantee, so they name nobody.
       return judgedAccessRows({ rows, pending: [], accounts }, rows.length > ONE_BY_ONE ? livePaths() : livePath, now);

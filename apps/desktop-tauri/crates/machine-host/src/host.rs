@@ -1,7 +1,7 @@
 //! The thread that owns the runner.
 
 use crate::computer::{output, Computer};
-use crate::register::{read_key, register, Answer, Connection, Registration};
+use crate::register::{leave, read_key, register, Answer, Connection, Registration};
 use crate::status::{read_line, Line, MachineStatus, RunState};
 use std::ffi::OsString;
 use std::fs;
@@ -25,6 +25,9 @@ const TO_STOP: Duration = Duration::from_secs(10);
 
 const DISCONNECTED_MESSAGE: &str =
     "This computer was disconnected in Context. Turn this on to connect it again.";
+
+const SERVICE_MESSAGE: &str =
+    "This Mac is already set up for Tex and bots, so you can leave this off.";
 
 /// Where the machine's grant is kept: the keychain. Never read by the page.
 pub trait GrantStore: Send + 'static {
@@ -53,6 +56,8 @@ pub struct Config {
     pub refused: Box<dyn Fn(&str) + Send + Sync>,
     /// The PATH to run it with. Asked for once, before the first start; may block.
     pub path: Box<dyn Fn() -> String + Send + Sync>,
+    /// Whether the runner's own system service works for this person here ([`crate::service_works_for_me`]).
+    pub service_here: Box<dyn Fn() -> bool + Send>,
     /// [`restart_after`], unless a test cannot wait that long.
     pub restart_after: fn(u32) -> Duration,
 }
@@ -72,6 +77,8 @@ enum Message {
     Shutdown(Sender<()>),
     Prepared(u64, Prepared),
     Said(u64, Line),
+    /// What was asked of Context after the system service was found: that registration, and whether it is ended.
+    Left(Registration, bool),
     /// The runner closed its output, which is how it ends.
     Closed(u64),
 }
@@ -113,6 +120,7 @@ impl MachineHost {
             data_dir: config.data_dir,
             grants: config.grants,
             computer: config.computer,
+            service_here: config.service_here,
             restart_after: config.restart_after,
             running: None,
             epoch: 0,
@@ -206,6 +214,7 @@ struct Host {
     data_dir: PathBuf,
     grants: Box<dyn GrantStore>,
     computer: Box<dyn Computer>,
+    service_here: Box<dyn Fn() -> bool + Send>,
     restart_after: fn(u32) -> Duration,
     running: Option<Running>,
     /// Which start this is. Anything that arrives about an earlier one is about a runner nobody wants any more.
@@ -248,10 +257,15 @@ impl Host {
                 Ok(Message::Prepared(epoch, prepared)) if epoch == self.epoch => {
                     self.prepared(prepared);
                 }
-                Ok(Message::Said(epoch, line)) if epoch == self.epoch => self.said(line),
+                Ok(Message::Said(epoch, line)) if epoch == self.epoch => {
+                    self.said(line);
+                    self.give_way_when_idle();
+                }
                 Ok(Message::Closed(epoch)) if epoch == self.epoch => self.closed(),
+                Ok(Message::Left(registration, ended)) => self.left(&registration, ended),
                 Ok(_) => {}
                 Err(RecvTimeoutError::Timeout) => {
+                    self.give_way_when_idle();
                     if self.restart_at.is_some_and(|at| at <= Instant::now()) {
                         self.start();
                     }
@@ -320,13 +334,15 @@ impl Host {
                 s.message = Some("This build of the app can't run Tex's jobs.".into());
             });
         };
+        if (self.service_here)() {
+            return self.leave_it_to_the_service();
+        }
         self.set(|s| {
             s.enabled = true;
             s.state = RunState::Starting;
             s.message = None;
         });
-        let stored = self.grants.read();
-        let stored = stored.and_then(|stored| Registration::from_stored(&stored));
+        let stored = self.stored();
         let (tell, epoch) = (self.tell.clone(), self.epoch);
         let (ask, path, data_dir) = (self.ask.clone(), self.path.clone(), self.data_dir.clone());
         let name = self.computer.name();
@@ -336,6 +352,49 @@ impl Host {
             let prepared = prepare(&program, &path, &data_dir, stored, &ask, &name);
             let _ = tell.send(Message::Prepared(epoch, prepared));
         });
+    }
+
+    fn stored(&self) -> Option<Registration> {
+        let stored = self.grants.read()?;
+        Registration::from_stored(&stored)
+    }
+
+    /// Two runners would do one computer's work twice. This one's pairing ends too: its key is in the person's own
+    /// account, where anything the service runs for them could read it.
+    fn leave_it_to_the_service(&mut self) {
+        self.set(|s| s.enabled = true);
+        self.fail(SERVICE_MESSAGE);
+        let Some(registration) = self.stored() else {
+            return;
+        };
+        let tell = self.tell.clone();
+        std::thread::spawn(move || {
+            let ended = leave(&registration);
+            let _ = tell.send(Message::Left(registration, ended));
+        });
+    }
+
+    /// The service was set up while this app's runner was going. A job it has is let finish.
+    fn give_way_when_idle(&mut self) {
+        let idle = self.running.is_some() && self.status().busy == 0;
+        if idle && (self.service_here)() {
+            self.stop();
+            self.leave_it_to_the_service();
+        }
+    }
+
+    fn left(&mut self, registration: &Registration, ended: bool) {
+        // Turned off and on since, with the service gone: another pairing is not this answer's to end.
+        if self.stored().as_ref() != Some(registration) {
+            return;
+        }
+        if ended {
+            self.forget_grant();
+            let _ = fs::remove_file(self.data_dir.join("key"));
+        } else if self.running.is_none() && self.status().enabled {
+            self.restart_at = Some(Instant::now() + (self.restart_after)(self.attempts));
+            self.attempts = self.attempts.saturating_add(1);
+        }
     }
 
     fn prepared(&mut self, prepared: Prepared) {

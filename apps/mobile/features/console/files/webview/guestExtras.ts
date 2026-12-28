@@ -27,6 +27,7 @@ import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
+import { noteTranscript, setMeetingLength } from "../transcript/extension";
 import { commentSheet } from "../comments/sheet";
 import { setBotFaceMap } from "../../faces/botIdentity";
 import { setEditorName } from "../editorName";
@@ -108,6 +109,7 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
       comments({ author: () => author, moderator: () => moderator }),
       commentSheet({ placement: "inline" }),
       noteMail(),
+      noteTranscript(),
       listHost.of(lists),
       threads.extension,
       sidewaysTouch(() => post({ v: PROTOCOL_VERSION, type: "sideways" })),
@@ -130,6 +132,9 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           return true;
         case "note-name":
           view.dispatch({ effects: setEditorName.of(typeof message.name === "string" ? message.name : "") });
+          return true;
+        case "meeting":
+          view.dispatch({ effects: setMeetingLength.of(typeof message.length === "string" ? message.length : null) });
           return true;
         case "thread":
           threads.want(message.thread, view);

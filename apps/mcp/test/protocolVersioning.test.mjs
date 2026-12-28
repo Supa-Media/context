@@ -58,7 +58,7 @@ export async function runProtocolVersioningChecks() {
     "modern tools/list works",
     modernList.status === 200 &&
       JSON.stringify(namesOf(modernList.body.result?.tools)) ===
-        JSON.stringify(["fetch", "manage", "orient", "search", "send", "write"]) &&
+        JSON.stringify(["fetch", "manage", "orient", "search", "send", "send_to_human", "write"]) &&
       (await fullListFor("priv-token")).length === 78
   );
   check(
@@ -292,7 +292,7 @@ export async function runProtocolVersioningChecks() {
   check(
     "a legacy client sending no version header still works",
     JSON.stringify(namesOf((await rpc("priv-token", "tools/list"))?.result?.tools)) ===
-      JSON.stringify(["fetch", "manage", "orient", "search", "send", "write"])
+      JSON.stringify(["fetch", "manage", "orient", "search", "send", "send_to_human", "write"])
   );
   async function legacyWithVersionHeader(version) {
     return worker.fetch(

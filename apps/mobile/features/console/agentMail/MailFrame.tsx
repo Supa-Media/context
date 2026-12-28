@@ -2,8 +2,6 @@
  * Agent Mail's own frame, drawn while the page's code is on its way (SUPA-430): its columns and the bar over each at
  * the places and widths the page will have, and the shared `Loading`, which is quiet for its first second. On a phone
  * the bar of tabs stays under it. Part of the first load, so it reaches nothing the page alone needs.
- *
- * With `app.no-empty-frame` off the slot is left empty, as it was.
  */
 
 import { useContext, useEffect, useState } from "react";
@@ -13,8 +11,6 @@ import { Loading } from "../../design/components/Loading";
 import { Text } from "../../design/components/Text";
 import { layout } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
-import { useFlagOnceKnown } from "../../flags/useFlag";
-import { NO_EMPTY_FRAME_FLAG } from "../files/workspaceViewsNow";
 import type { MailAddress } from "../mailPage/mailAddress";
 import { usePhoneMailList, usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { PhoneTitle } from "../phoneShell/PhoneRow";
@@ -32,8 +28,6 @@ const opensPlain = (address: MailAddress | undefined): boolean =>
   address === undefined || ((address.view === "inbox" || address.view === "team") && address.note === null && address.to === null && address.find === null);
 
 export function MailFrame({ route, onClose }: AgentMailPageProps) {
-  const on = useFlagOnceKnown(NO_EMPTY_FRAME_FLAG) === true;
-  if (!on) return <View style={{ flex: 1, alignSelf: "stretch" }} testID="lazy-view-placeholder" />;
   // Another workspace is another mailbox: a New press kept for the last one is not for it.
   return <Frame key={route.workspaceId} plain={opensPlain(route.address)} onClose={onClose} />;
 }

@@ -192,12 +192,12 @@ test("a bot closing several in a note it shares with another bot saves it once, 
   assert.deepEqual(comments.parseComments(w.textAt(PAGE)).threads.map((each) => each.events.at(-1).text), ["Closed this ask: Not needed now", "Closed this ask: Not needed now"]);
 });
 
-test("a line that cannot go with the others says so, and only a close or an ack rides along", () => {
+test("a line that cannot go with the others says so, and only a close or an ack rides along", async () => {
   const text = mailNote("Founder and Builder", [{ at: ago(9), from: "atlas", to: "role:pos-1", text: "[topic: Budget] Ok?", mailKind: "ask" }]);
   const { events } = mail.parseMail(text);
   const id = threads.threadsOf(events)[0].id;
   const asked = [{ close: id, reason: "Old" }, { close: "t_zzzz", reason: "Old" }, { text: "Hello", to: "atlas" }, { text: "Fine", reply_to: id, kind: "ack" }];
-  const more = moreMail(text, asked, { events, path: PAIR, entry: { kind: "mail", from: "@nora", to: "everyone" }, at: new Date().toISOString(), bot: false, tex: false, subjects: true });
+  const more = await moreMail(text, asked, { events, path: PAIR, entry: { kind: "mail", from: "@nora", to: "everyone" }, at: new Date().toISOString(), bot: false, tex: false, subjects: true });
   assert.deepEqual(more.at.map((at) => at !== null), [true, false, false, true]);
   assert.deepEqual(more.entries.map((each) => each.mailKind), ["close", "ack"]);
 });
