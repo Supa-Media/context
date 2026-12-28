@@ -3,7 +3,7 @@ import type { BotRunIO } from "../areas/useBotRunIO";
 import type { WorkItem } from "../areas/botWork";
 import type { FolderItem } from "../model";
 import { cardSlug } from "../areas/seat";
-import { lifecycleAt } from "./lifecycle";
+import { lifecycleAt, lifecyclePathOf } from "./lifecycle";
 import { assigneeOf } from "../taskProps";
 
 type Thread = Pick<WorkItem, "task" | "state" | "lastProgressAt" | "endedAt">;
@@ -19,13 +19,8 @@ export function activityOf(item: FolderItem, snapshot: Snapshot | undefined, now
   if (!snapshot || now - snapshot.at > POLL * 2 || now < snapshot.at) return "Unknown";
   const prefix = item.path.replace(/\/$/, "");
   const open = snapshot.threads.filter((t) => t.state === "working" && t.endedAt == null);
-  const matched = open.filter(
-    (t) =>
-      t.task === prefix ||
-      (item.kind === "folder"
-        ? t.task === prefix + "/about.md" || t.task === prefix + "/lifecycle.csv"
-        : t.task === prefix.replace(/\.md$/, ".lifecycle.csv")),
-  );
+  const sheet = lifecyclePathOf(prefix, item.kind);
+  const matched = open.filter(t => t.task === prefix || t.task === sheet || (item.kind === "folder" && t.task === prefix + "/about.md"));
   if (matched.some((t) => t.lastProgressAt > 0 && t.lastProgressAt <= now && now - t.lastProgressAt <= RECENT)) return "Working";
   if (matched.length) return matched.some((t) => t.lastProgressAt <= 0 || t.lastProgressAt > now) ? "Unknown" : "Quiet";
   return open.some((t) => !t.task || (item.kind === "folder" && t.task.startsWith(prefix + "/"))) ? "Unknown" : "Idle";
