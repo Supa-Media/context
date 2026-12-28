@@ -553,5 +553,8 @@ test("a card paid with an OpenRouter key runs its own model, with who may serve 
   assert.ok((await (await serveRunnerGate(start({ openRouter: true, step: "claude-code/own" }), env, typed)).json()).run);
   assert.ok(lines.some((line) => line.includes('"event":"start"')));
   assert.equal(lines.join().includes(":tee"), false);
+  // The log says whether a run's hosts are private.
+  await ask({ openRouter: true }, async () => ({ ...OFFER, private: false }));
+  assert.equal(JSON.parse(lines.findLast((line) => line.includes('"event":"start"'))).privateHosts, false);
   assert.throws(() => harnessInjection({ billing: "openrouter-key", token }, "z-ai/glm-5.4"));
 });

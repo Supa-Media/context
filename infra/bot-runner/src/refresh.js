@@ -18,6 +18,7 @@
  * asked for again only at the usual REFRESH_MS. A refusal that was decided (the limit, a paused bot) is not tried again.
  */
 import { egressPlan } from "./egressPlan.js";
+import { OPENROUTER_HOST } from "./openRouter.js";
 
 // Late in the grant's hour on purpose: minting again replaces the grant's token on its one row (`botRunGrants.ts`), so a
 // swap the container did not take would cut Context off at once; this late, that costs at most the hour's last minutes.
@@ -72,10 +73,18 @@ export function refreshedInjects(run, answer, count = null) {
   if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness) return [];
   const hosts = new Set(Array.isArray(run.injectHosts) ? run.injectHosts : []);
   if (hosts.size === 0) return [];
+  // An OpenRouter key names the model, companies and price its run started with, so it is replaced only by one of the same
+  // kind: never by an environment's own secret for that host, which names none and would send the run's notes anywhere.
+  // A picked model's key stays for the whole run. A DeepSeek card's names the same ones every time.
   return egressPlan(fresh, count).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host) &&
-    // An OpenRouter key doesn't expire, and it names the model, companies and price this run started with.
-    each.props?.openRouter === undefined);
+    (each.host !== OPENROUTER_HOST || (keyKind(each) !== "picked" && keyKind(each) === run.openRouterKey)));
 }
+
+/** What an inject for OpenRouter is: a DeepSeek card's key, a picked model's, or null for an environment's own secret. */
+const keyKind = ({ props }) => (props?.openRouter === undefined ? null : props.openRouter === true ? "deepseek" : "picked");
+
+/** The kind of OpenRouter key a run starts with, kept as its `openRouterKey`. */
+export const openRouterKeyIn = (plan) => plan.intercepts.filter((each) => each.kind === "inject" && each.host === OPENROUTER_HOST).map(keyKind)[0] ?? null;
 
 /** Registers `injects` on the running `box` again: registering a host again replaces its handler. */
 export function registerInjects(box, injects) {
