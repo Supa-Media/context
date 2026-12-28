@@ -269,7 +269,7 @@ export async function createTenancyHarness() {
     status: "active",
   });
 
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_A,
     refreshToken: REFRESH_A,
     workspaceId: "ws_a",
@@ -278,7 +278,7 @@ export async function createTenancyHarness() {
     clientId: "mcp_client_alpha",
     userId: "user_a",
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_B,
     workspaceId: "ws_b",
     role: "owner",
@@ -286,7 +286,7 @@ export async function createTenancyHarness() {
     clientId: "mcp_client_beta",
     userId: "user_b",
   });
-  const grantAReadonly = await controlPlane.addGrant({
+  const grantAReadonly = await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_A_READONLY,
     workspaceId: "ws_a",
     role: "owner",
@@ -294,7 +294,7 @@ export async function createTenancyHarness() {
     clientId: "mcp_client_alpha_readonly",
     userId: "user_a",
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_A_SIBLING,
     workspaceId: "ws_a",
     role: "owner",
@@ -303,7 +303,7 @@ export async function createTenancyHarness() {
     userId: "user_a",
   });
 
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_C,
     workspaceId: "ws_c",
     role: "owner",
@@ -311,7 +311,7 @@ export async function createTenancyHarness() {
     clientId: "mcp_client_gamma",
     userId: "user_c",
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_D,
     workspaceId: "ws_d",
     role: "owner",
