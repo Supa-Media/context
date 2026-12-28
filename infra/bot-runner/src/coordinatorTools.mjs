@@ -11,7 +11,6 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { canAdd } from "./coordinatorLedger.mjs";
 import { projectOf } from "./keepBusy.mjs";
-import helperWorktrees from "./helperWorktrees.cjs";
 import { MAX_ROWS, isLoose, mayJoin } from "./threadMore.mjs";
 import { closedFor, currentOf, findRecords, readRecords, recordsOn } from "./threadRecords.mjs";
 import { WAITS_ON, WHICH, overAlready } from "./blockers.mjs";
@@ -49,8 +48,8 @@ const run = (program, args, timeout = 30_000) => new Promise((resolve) => {
 const NOT_KEPT = "Old threads aren't kept for this bot right now. Start a new one with start_thread.";
 
 /** What a thread started again after a memory stop is told, so it does not run the same thing into the same limit. */
-const memoryNote = (thread, env = process.env) => thread?.stopped
-  ? `\n\nThe last attempt was stopped by the box. ${thread.stopped} Don't start with that same command: run what it covers in smaller parts, one at a time (one package, a few test files), stop servers and browsers you no longer need first, and leave the whole of it to the pull request's checks if it can't be split. ${helperWorktrees.worktreesOff(env.HELPER_WORKTREES) ? "What it left uncommitted may still be in its worktree." : "Its worktree and any uncommitted changes were removed; check its branch or pull request."}`
+const memoryNote = (thread) => thread?.stopped
+  ? `\n\nThe last attempt was stopped by the box. ${thread.stopped} Don't start with that same command: run what it covers in smaller parts, one at a time (one package, a few test files), stop servers and browsers you no longer need first, and leave the whole of it to the pull request's checks if it can't be split. Check its branch or pull request; files left uncommitted may be gone.`
   : "";
 
 /** An old thread as a search shows it. */
@@ -169,7 +168,7 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
       }
       const now = await snapshot("--all");
       const open = new Set([...(now?.people ?? []), ...(now?.work ?? [])].map((row) => row.key));
-      const brief = `${thread.brief ?? thread.name}\n\nThe last attempt fell short. ${args.change}${memoryNote(thread, env)}`;
+      const brief = `${thread.brief ?? thread.name}\n\nThe last attempt fell short. ${args.change}${memoryNote(thread)}`;
       return start(args.size ?? thread.size ?? "medium", thread.name, brief, thread.keys.filter((key) => open.has(key)), { description: thread.description });
     }
     case "find_threads": {

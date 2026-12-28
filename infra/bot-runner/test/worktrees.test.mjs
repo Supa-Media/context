@@ -294,7 +294,7 @@ test("a worktree that cannot be removed is quarantined so its group can be reuse
   const space = await createHelperWorktrees({ base: work, group: 5, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work }, fs: customFs });
   assert.equal(space.error, undefined);
   failRemove = true;
-  assert.equal(await space.cleanup(), false);
+  assert.equal(await space.cleanup(), true, "a quarantined root still closes the group path");
   assert.equal(existsSync(space.root), false, "the old root moved out of the group path");
   const quarantined = readdirSync(join(work, WORKTREE_DIR)).filter((name) => name.startsWith("wt-x-5-"));
   assert.equal(quarantined.length, 1);
@@ -327,11 +327,13 @@ test("the helper pool waits for repos-ready, sweeps stale roots at start, starts
   const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
   let snapshots = 0;
   let putStale = false;
+  let earlyStart = false;
   const snapshot = () => {
     snapshots += 1;
-    // The code helper must not start before the runner says repositories are ready.
+    // The code helper must not start before the runner says repositories are ready (recorded, not thrown:
+    // supervise catches snapshot errors and retries).
     if (snapshots === 2) {
-      assert.equal(existsSync(report), false, "the code helper did not start before repos-ready");
+      earlyStart = existsSync(report);
       writeFileSync(join(runDir, "repos-ready"), "");
     }
     if (existsSync(join(runDir, "helper-1.json"))) {
@@ -346,6 +348,7 @@ test("the helper pool waits for repos-ready, sweeps stale roots at start, starts
   };
   await supervise(runDir, snapshot, `${JSON.stringify(process.execPath)} ${JSON.stringify(script)}`, 1, null);
   assert.ok(snapshots >= 2, "the helper waited for repos-ready");
+  assert.equal(earlyStart, false, "the code helper did not start before repos-ready");
   assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-77")), false, "a stale root is swept when the pool ends");
   const seen = JSON.parse(readFileSync(report, "utf8"));
   assert.equal(seen.cwd, join(realpathSync(work), WORKTREE_DIR, "wt-1", "context"));
@@ -423,6 +426,7 @@ test("the prompt wording follows the worktree rollback switch, and the runner fo
   const read = (file) => readFileSync(new URL("../" + file, import.meta.url), "utf8");
   assert.match(read("src/runner.js"), /helperWorktreesOn\(this\.env\.HELPER_WORKTREES\)/);
   assert.match(read("src/texHelpers.js"), /helperWorktreesOn\(worker\.HELPER_WORKTREES\)/);
+  assert.match(read("src/helperPool.mjs"), /placeClaudeSession\(record\.session, space\.cwd \?\? process\.cwd\(\), process\.env\)/);
   assert.equal(outcomeOf({ status: "failed", reason: "worktree" }).retry, true);
 });
 

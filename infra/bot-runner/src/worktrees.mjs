@@ -189,11 +189,10 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   const created = [];
   const cleanup = async () => {
     const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
-    if (!gone && !quarantineRoot({ root, container, group, fs })) {
-      console.log(JSON.stringify({ event: "worktree_cleanup_failed" }));
-      return false;
-    }
-    return gone;
+    if (gone) return true;
+    if (quarantineRoot({ root, container, group, fs })) return true;
+    console.log(JSON.stringify({ event: "worktree_cleanup_failed" }));
+    return false;
   };
   for (const repo of repos) {
     const repoPath = join(baseDir, repo);

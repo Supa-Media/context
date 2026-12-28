@@ -70,7 +70,8 @@ const claudeProject = (cwd) => String(cwd).replace(/[^A-Za-z0-9]/g, "-");
  */
 export function placeClaudeSession(session, cwd, env = process.env) {
   if ((env.HELPER_HARNESS || "claude-code") !== "claude-code") return true;
-  if (typeof cwd !== "string" || cwd === "" || !UUID.test(session ?? "")) return false;
+  if (session === undefined || session === null) return true;
+  if (typeof cwd !== "string" || cwd === "" || !UUID.test(session)) return false;
   const root = rootOf("claude-code", env);
   const target = join(root, claudeProject(cwd), `${session}.jsonl`);
   if (existsSync(target)) return true;

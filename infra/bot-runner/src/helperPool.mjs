@@ -450,7 +450,9 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               : "") + worktreeRule(space);
             const go = (words, extra, before) => {
               // Claude Code looks for --resume sessions under the current cwd's project directory.
-              placeClaudeSession(record.session, space.cwd ?? process.cwd(), process.env);
+              if (!placeClaudeSession(record.session, space.cwd ?? process.cwd(), process.env)) {
+                console.log(JSON.stringify({ event: "claude_session_move_failed" }));
+              }
               return execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd);
             };
             const earlier = [];
@@ -458,7 +460,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             if (stoppedAgain !== null) return stoppedAgain;
             let result = await go(input + rules, record.env, record.before), given = [];
             // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).
-            while (record.next && !stopping() && !late() && (given = takeMore(dir, group)).length > 0 && result.status === "done") {
+            while (record.next && result.status === "done" && (given = takeMore(dir, group)).length > 0) {
               openMore(dir, group);
               earlier.push(result);
               // One given before the thread had started is in its first assignment already.
@@ -475,7 +477,10 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                     return { ...joinResults(earlier, result), ...(left.length ? { left } : {}) };
                   }
                   const made = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks: added, env: process.env });
-                  if (made.error) return { status: "failed", reason: "worktree", detail: made.error };
+                  if (made.error) {
+                    const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
+                    return { ...joinResults(earlier, result), status: "failed", reason: "worktree", detail: made.error, ...(left.length ? { left } : {}) };
+                  }
                   space = made;
                 }
                 moreRule = worktreeRule(space);

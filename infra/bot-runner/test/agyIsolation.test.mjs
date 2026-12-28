@@ -32,6 +32,7 @@ test("Dockerfile isolates Antigravity under locked-down agy user and sudoers wra
   assert.ok(read("src/agy-headless.mjs").includes('"HELPER_WORKTREE"'), "agy-headless forwards HELPER_WORKTREE into agy");
   assert.ok(read("src/agy-headless.mjs").includes('"safe.directory"'), "agy git trusts runner-owned worktrees");
   assert.ok(!read("src/agy-headless.mjs").includes('VALUE_0] = "*"'), "agy trusts only the helper's worktree, never every repository");
+  assert.ok(read("src/agy-headless.mjs").includes("readdirSync(worktree"), "multi-repo helpers trust each child repository too");
   assert.ok(df.includes("umask 002"), "agy creates group-writable files so the bot can sweep its worktree");
 });
 
