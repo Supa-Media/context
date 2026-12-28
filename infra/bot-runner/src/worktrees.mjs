@@ -87,7 +87,7 @@ export async function directoryKiB(path, timeout = DU_TIMEOUT_MS) {
 /** Make a worktree root and everything under it group-writable (Antigravity helpers run as `agy`, in group `bot`). */
 export async function groupWritable(path) {
   try {
-    await execFile("chmod", ["-R", "g+rwX", path], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+    await execFile("chmod", ["-R", "u+rwX,g+rwX", path], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
     return true;
   } catch {
     return false;
@@ -95,13 +95,15 @@ export async function groupWritable(path) {
 }
 
 /** Remove one worktree root: each repo's worktree registration first, then the directory, then prune. Best effort. */
-export async function removeWorktreeRoot({ root, repos, base, run = runGit, fs = { rmSync } }) {
+export async function removeWorktreeRoot({ root, repos, base, run = runGit, fs = { rmSync }, makeWritable = groupWritable }) {
   if (typeof root !== "string" || root === "") return;
   for (const repo of repos) {
     const repoPath = join(base, repo);
     const target = join(root, repo);
     await run(["worktree", "remove", "--force", target], { cwd: repoPath });
   }
+  // Make leftovers group-writable first, so a directory a helper made read-only cannot block its own cleanup.
+  await makeWritable(root);
   try {
     fs.rmSync(root, { recursive: true, force: true });
   } catch {
@@ -172,6 +174,12 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
       return failed("worktree-setup");
     }
     created.push(repo);
+    // The worktree's admin directory and shared git metadata must be group-writable too, or an Antigravity
+    // helper (user agy, group bot) can edit files but cannot stage or commit them.
+    const admin = await run(["rev-parse", "--absolute-git-dir"], { cwd: target, env });
+    const adminDir = admin.ok && admin.stdout.trim() ? admin.stdout.trim() : join(baseDir, repo, ".git", "worktrees", repo);
+    await makeWritable(adminDir);
+    await makeWritable(join(baseDir, repo, ".git"));
   }
   await makeWritable(root);
   const kib = await du(root);

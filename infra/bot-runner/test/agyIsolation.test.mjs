@@ -30,6 +30,8 @@ test("Dockerfile isolates Antigravity under locked-down agy user and sudoers wra
   assert.ok(keepLine.includes("HELPER_WORKTREE"), "Antigravity helpers keep the runner's worktree path through sudo");
   assert.doesNotMatch(keepLine, /PROFILE_KEY|PROFILE_DATA|CONTEXT_TOKEN|CLAUDE_CODE/);
   assert.ok(read("src/agy-headless.mjs").includes('"HELPER_WORKTREE"'), "agy-headless forwards HELPER_WORKTREE into agy");
+  assert.ok(read("src/agy-headless.mjs").includes('"safe.directory"'), "agy git trusts runner-owned worktrees");
+  assert.ok(df.includes("umask 002"), "agy creates group-writable files so the bot can sweep its worktree");
 });
 
 test("agy-box keeps AGY_HOME and AGY_LOGIN_DIR separate and runs every exec as AGY_USER", () => {

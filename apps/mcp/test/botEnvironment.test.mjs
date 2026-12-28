@@ -50,6 +50,7 @@ for (const [why, text, name] of [
   ["a variable the run sets", note("x: y", `## Variables\n${FENCE}\nPATH=/tmp\n${FENCE}`), "x"],
   ["a preload variable", note("x: y", `## Variables\n${FENCE}\nLD_PRELOAD=/tmp/x.so\n${FENCE}`), "x"],
   ["a worktree switch", note("x: y", `## Variables\n${FENCE}\nHELPER_WORKTREE_MAX_MIB=1\n${FENCE}`), "x"],
+  ["a worktree path", note("x: y", `## Variables\n${FENCE}\nHELPER_WORKTREE=/tmp/x\n${FENCE}`), "x"],
   ["a git directory override", note("x: y", `## Variables\n${FENCE}\nGIT_DIR=/tmp/x\n${FENCE}`), "x"],
   ["a setup section with no block", note("x: y", "## Setup\nnpm ci\n"), "x"],
   ["a bad name", "", "Web Env"],

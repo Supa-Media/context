@@ -58,6 +58,10 @@ export async function headless({
   const env = {
     ...(probe ? { PATH: "/usr/local/bin:/usr/bin:/bin", LANG: "C.UTF-8" } : process.env),
     HOME: home,
+    // Helper worktrees are owned by bot, while Antigravity runs commands as agy; let its git trust them.
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "safe.directory",
+    GIT_CONFIG_VALUE_0: "*",
   };
   for (const name of [
     "SSL_CERT_FILE",

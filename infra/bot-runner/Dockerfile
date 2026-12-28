@@ -77,6 +77,7 @@ RUN printf '%s\n' \
       'esac' \
       'if [ "$#" -gt 1 ]; then echo "agy-run: too many arguments" >&2; exit 2; fi' \
       'export HOME="/tmp/agy-private"' \
+      'umask 002' \
       'exec /usr/local/bin/node /usr/local/lib/agy-headless.mjs "$@"' \
       > /usr/local/bin/agy-run \
   && chmod 0755 /usr/local/bin/agy-run \

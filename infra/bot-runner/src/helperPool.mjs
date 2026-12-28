@@ -417,14 +417,20 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         const job = noted.then(async (note) => {
           shown = note;
           let space = { root: null, cwd: undefined, cleanup: async () => {} };
+          const worktreeRule = (each) => each.root
+            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself.\n"
+            : "";
           try {
             space = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks, env: process.env });
-            if (space.error) return { status: "failed", reason: "worktree", detail: space.error };
+            if (space.error) {
+              // Counted as started so helperCounts keeps the failure (a pre-spawn failure is still a failed helper).
+              stats.started += 1;
+              save();
+              return { status: "failed", reason: "worktree", detail: space.error };
+            }
             const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
               ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
-              : "") + (space.root
-              ? "\nYour worktree is " + JSON.stringify(space.root) + " (working directory " + JSON.stringify(space.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself.\n"
-              : "");
+              : "") + worktreeRule(space);
             const go = (words, extra, before) => execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd);
             const earlier = [];
             let result = await go(input + rules, record.env, record.before), given = [];
@@ -437,8 +443,18 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               const added = given.flatMap((each) => each.tasks);
               detail.parts = earlier.length + 1;
               detail.claims.push(...added.map((task) => stderrTail(task.claim, 120)));
+              let moreRule = "";
+              if (isCodeHelper(added)) {
+                if (!space.root && worktreesEnabled(process.env)) {
+                  while (worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !stopping() && !late()) await sleep(500);
+                  const made = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks: added, env: process.env });
+                  if (made.error) return { status: "failed", reason: "worktree", detail: made.error };
+                  space = made;
+                }
+                moreRule = worktreeRule(space);
+              }
               const { env, fresh, before } = record.next(added);
-              result = await go((fresh ? helper + "\n" : "") + morePrompt(given, group, { fresh, report: result.report }) + (fresh ? rules : ""), env, before);
+              result = await go((fresh ? helper + "\n" : "") + morePrompt(given, group, { fresh, report: result.report }) + (fresh ? rules : "") + moreRule, env, before);
             }
             // Rows it was given and never reached go back on the list (`work.mjs` refuses to settle them with this result).
             const left = given.flatMap((each) => each.tasks.map((task) => task.claim));

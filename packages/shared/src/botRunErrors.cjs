@@ -117,6 +117,7 @@ function helperFailures(value, started) {
     if (typeof item.subtype === "string" && /^[a-z0-9_]{1,40}$/.test(item.subtype)) failure.subtype = item.subtype;
     if (Number.isSafeInteger(item.waiting) && item.waiting > 0 && item.waiting <= 100) failure.waiting = item.waiting;
     if (typeof item.stderr === "string" && item.stderr.trim()) failure.stderr = item.stderr.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(-500);
+    if (item.reason === "worktree" && typeof item.detail === "string" && /^worktree-[a-z-]{1,30}$/.test(item.detail)) failure.detail = item.detail;
     out.push(failure);
   }
   return started > 0 ? out.slice(0, started) : [];
@@ -125,6 +126,7 @@ function helperFailures(value, started) {
 /** One line a person can read for a failed helper: how it ended, never what it said. */
 function helperFailureLine(failure) {
   const parts = [failureWords[failure.reason] ?? "failed"];
+  if (failure.detail) parts[0] += ` (${failure.detail})`;
   if (failure.exit !== undefined) parts.push("exit " + failure.exit);
   if (failure.signal) parts.push(failure.signal);
   if (failure.subtype) parts.push(failure.subtype);
