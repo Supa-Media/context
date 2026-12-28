@@ -526,7 +526,7 @@ assert.deepEqual(staleNames(text(orientation)), [], "orient");
 assert.ok(!orientation.isError, text(orientation));
 assert.match(text(orientation), /Workspaces|Folders/);
 assert.match(text(orientation), /orient_mark:/);
-assert.ok(!text(orientation).includes("Six tools:"));
+assert.ok(!text(orientation).includes("Seven tools:"));
 const manual = text(await call("orient", { about: "tools" }));
 assert.match(manual, /save_context/);
 assert.ok(!manual.includes("### send\n"));

@@ -47,3 +47,44 @@ export function checkJson(value, state = { nodes: 0 }, depth = 0) {
   }
   return value;
 }
+
+/** Convert a script value to text within the result budget (bounded, no native array join explosion). */
+export function textOf(value, rt, budget = { chars: 0 }, depth = 0) {
+  rt.checkDeadline();
+  if (depth > 16) throw new ExecuteError("value is nested too deeply");
+  const spend = (length) => {
+    budget.chars += length;
+    if (length > MAX_STRING || budget.chars > MAX_STRING) throw new ExecuteError("text is too large");
+  };
+  if (typeof value === "string") { spend(value.length); return value; }
+  if (value === null) { spend(4); return "null"; }
+  if (value === undefined) { spend(9); return "undefined"; }
+  if (typeof value === "number" || typeof value === "boolean") { const text = String(value); spend(text.length); return text; }
+  if (value && (value.__userFunction === true || value.__host === true)) { spend(10); return "[function]"; }
+  if (Array.isArray(value)) {
+    let out = "";
+    for (let i = 0; i < value.length; i += 1) {
+      if (i > 0) { spend(1); out += ","; }
+      const item = value[i];
+      if (item === null || item === undefined) continue;
+      out += textOf(item, rt, budget, depth + 1);
+    }
+    return out;
+  }
+  if (isPlainObject(value)) { spend(15); return "[object Object]"; }
+  spend(10);
+  return "[function]";
+}
+
+/** Convert a script value to a number without native array/object conversion traps. */
+export function numberOf(value, rt) {
+  rt.checkDeadline();
+  if (typeof value === "number") return value;
+  if (value === null) return 0;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (typeof value === "string") return Number(value);
+  if (value === undefined) return NaN;
+  if (value && (value.__userFunction === true || value.__host === true)) return NaN;
+  if (Array.isArray(value)) return Number(textOf(value, rt));
+  return NaN;
+}

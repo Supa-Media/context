@@ -85,6 +85,7 @@ import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
 import { texMcpWriteRefusal } from "../http/texMcpReadOnly.js";
+import { stagingDeveloperRefusal } from "../http/stagingDevelopers.js";
 import { viewOnlyRefusal, withAskerCanOpen } from "./roomRefusal.js";
 
 /**
@@ -391,6 +392,8 @@ export async function callToolForSession(params, store, session, options = {}) {
   if (options.door) {
     const refused = texMcpWriteRefusal(params, store, session, { legacy: options.legacy, meta: options.door.meta ?? null });
     if (refused !== null) return refused;
+    const developer = stagingDeveloperRefusal(params, store, session, { legacy: options.legacy });
+    if (developer !== null) return developer;
   }
   // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
   {
@@ -565,6 +568,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     // a context naming the caller's own personal workspace changes nothing, so the call runs as if it named none
     // (`ownAccountTarget.js`). Any other context reaches the gate's refusal.
     ({ target, targetStore } = ownAccountRoute(OWN_ACCOUNT_TOOLS.has(canonicalToolName(params?.name)), { session, store, target, targetStore }));
+    // A prefetched sibling was copied before the turn's egress ledger was attached; carry it onto the routed session
+    // so inner reads (including execute's) mark this turn.
+    if (session.egress && target !== session && !target.egress) target.egress = session.egress;
     routed.workspaceId = target.workspaceId;
   }
 
@@ -806,11 +812,13 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   if (options.signal?.aborted) return result;
   // A note the room could not open that the asker alone could (rule A, `roomRefusal.js`): still refused, marked.
   result = await withAskerCanOpen(result, args, { target, targetStore });
+  if (options.signal?.aborted) return result;
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);
   // A project whose note now has its priority, estimate and builder: its planning step closes itself (`planningClose.js`).
   await closePlanningAfterTool(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
+  if (options.signal?.aborted) return result;
   // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
   // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
   // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken
@@ -820,10 +828,13 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   }
   // When the caller joined a note's mail, the news rides on every answer.
   result = await withMailFooter(result, args, params?.name, { store, session, targetStore, target });
+  if (options.signal?.aborted) return result;
   // A bot on a shared or unbound connection that named no mailbox is told how to show as itself (`live/identityHint.js`).
   if (options.appLinks) result = await withIdentityHint(result, params?.name, args, targetStore);
+  if (options.signal?.aborted) return result;
   // What waits for the bot this call names, by its mail name (agent mail v2 change 3, `mail/waiting.js`).
   if (options.appLinks) result = await withWaitingLine(result, params?.name, args, targetStore);
+  if (options.signal?.aborted) return result;
   // Counted after the call, against the context the call was *routed to* —
   // `target`, never `session`. A cross-context call is activity in the workspace it
   // reached, and attributing it to the connection's default context would

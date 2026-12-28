@@ -74,7 +74,7 @@ export const TOOL_NAME_ALIASES = new Map([["archive_chat", "save_context"]]);
 export const UNLISTED_TOOLS = new Set(["create_form", "search_texts", "list_texts", "read_texts", "read_google_chat", "render_page", "move_folders", "project_authority"]);
 
 /**
- * The six tools an MCP client is offered since v2 (decided 2026-10-16,
+ * The v2 tools an MCP client is offered since 2026-10-16 (plus read-only `execute`,
  * docs/decisions/gateway-protocol/six-tools.md). Every other tool is still
  * defined, still validated and still answered by name, for a client holding
  * a copy of the list from before; it is simply no longer offered. The texting

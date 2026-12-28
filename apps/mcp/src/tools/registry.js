@@ -234,7 +234,7 @@ const CONTEXT_ARGUMENT_SENTENCE =
   `search` and `fetch` keep the names and the required `query` / `id` of
   OpenAI's deep-research contract, so ordinary ChatGPT chats can still call
   them, and since v2 (2026-10-16) also take the optional `args`, `context`
-  and `mailbox` every tool takes: they are two of the six tools every client
+  and `mailbox` every tool takes: they are two of the v2 tools every client
   is offered, not a side door for one app.
 */
 

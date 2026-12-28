@@ -174,6 +174,13 @@ test("a write addressed to @context-lc, where the person is an editor, is refuse
   assert.equal(pinned.get(SETUP_PATH)?.body, SETUP);
 });
 
+test("the console grant's orient keeps legacy tool wording and does not receive the MCP seven-tool line", async () => {
+  const result = await call(CONSOLE_TOKEN, "orient", {});
+  assert.equal(result.isError, undefined, words(result));
+  assert.ok(!words(result).includes("Seven tools:"));
+  assert.ok(!words(result).includes("write with action"));
+});
+
 test("execute cannot bypass the console read-only door through a read id that translates to a write", async () => {
   const result = await call(CONSOLE_TOKEN, "execute", { code: 'return await tools.fetch({ id: "chat:" });' });
   assert.equal(result.isError, true, words(result));

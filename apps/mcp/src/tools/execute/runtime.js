@@ -7,7 +7,7 @@
 import { ExecuteSyntaxError, parse } from "./language.js";
 import {
   ExecuteError, MAX_ARRAY, MAX_JSON_NODES, MAX_OBJECT_KEYS, MAX_STRING,
-  checkArrayLength, checkJson, checkString, clampLimit, isPlainObject, safeKey, typeName,
+  checkArrayLength, checkJson, checkString, clampLimit, isPlainObject, numberOf, safeKey, textOf, typeName,
 } from "./values.js";
 
 export { ExecuteError } from "./values.js";
@@ -114,26 +114,34 @@ function createGlobals(rt) {
     Promise: promise,
     JSON: safeJson,
     Math: safeMath,
-    String: hostFunction((v = "") => (v === undefined ? "" : String(v))),
-    Number: hostFunction((v = 0) => Number(v)),
+    String: hostFunction((v = "") => textOf(v, rt)),
+    Number: hostFunction((v = 0) => numberOf(v, rt)),
     Boolean: hostFunction((v) => Boolean(v)),
-    parseInt: hostFunction((v, radix = 10) => Number.parseInt(String(v), radix)),
-    parseFloat: hostFunction((v) => Number.parseFloat(String(v))),
-    isNaN: hostFunction((v) => Number.isNaN(Number(v))),
-    isFinite: hostFunction((v) => Number.isFinite(Number(v))),
+    parseInt: hostFunction((v, radix = 10) => Number.parseInt(textOf(v, rt), radix)),
+    parseFloat: hostFunction((v) => Number.parseFloat(textOf(v, rt))),
+    isNaN: hostFunction((v) => Number.isNaN(numberOf(v, rt))),
+    isFinite: hostFunction((v) => Number.isFinite(numberOf(v, rt))),
     console: Object.freeze({
       log: hostFunction((...args) => {
-        const line = args.map((arg) => (typeof arg === "string" ? arg : rt.stringify(arg))).join(" ");
-        rt.logs.push(line.slice(0, 2000));
-        if (rt.logs.length > 50) rt.logs.shift();
+        rt.checkDeadline();
+        let line = "";
+        for (let i = 0; i < args.length; i += 1) {
+          const part = typeof args[i] === "string" ? args[i] : rt.stringify(args[i]);
+          const separator = i > 0 ? 1 : 0;
+          if (line.length + part.length + separator > 2000) {
+            const room = Math.max(0, 2000 - line.length - separator);
+            line += (i > 0 ? " " : "") + part.slice(0, room) + " \u2026[line truncated]";
+            break;
+          }
+          line += (i > 0 ? " " : "") + part;
+        }
+        if (rt.logs.length >= 50) { rt.logs.shift(); rt.omittedLogs += 1; }
+        rt.logs.push(line);
         return undefined;
       }),
     }),
   };
   for (const [name, value] of Object.entries(globals)) g.declare(name, value, true);
-  for (const name of ["eval", "Function", "AsyncFunction", "GeneratorFunction", "fetch", "process", "require", "importScripts", "WebAssembly", "globalThis", "self", "window", "document", "crypto", "WebSocket", "XMLHttpRequest", "setTimeout", "setInterval", "queueMicrotask", "structuredClone", "Object", "Array", "Reflect", "Proxy"]) {
-    // These names are never declared; naming one is a plain "is not defined" refusal.
-  }
   return g;
 }
 
@@ -337,9 +345,9 @@ async function callValue(fn, args, rt, depth = 0) {
 }
 
 const asText = (value) => (typeof value === "string" ? value : value && value.__userFunction === true ? "[function]" : String(value));
-const addValues = (left, right) => {
+const addValues = (left, right, rt) => {
   if (typeof left === "string" || typeof right === "string") {
-    const a = asText(left), b = asText(right);
+    const a = textOf(left, rt), b = textOf(right, rt);
     if (a.length + b.length > MAX_STRING) throw new ExecuteError("text is too large");
     return a + b;
   }
@@ -363,6 +371,7 @@ export class Runtime {
     this.loopSteps = 0;
     this.steps = 0;
     this.logs = [];
+    this.omittedLogs = 0;
     this.deadline = 0;
     this.expired = false;
   }
@@ -579,7 +588,7 @@ export class Runtime {
         const right = await this.expression(node.right, env, depth);
         if (node.op === "=") { env.set(node.left.name, right); return right; }
         const current = env.get(node.left.name);
-        if (node.op === "+=") { const value = addValues(current, right); env.set(node.left.name, value); return value; }
+        if (node.op === "+=") { const value = addValues(current, right, this); env.set(node.left.name, value); return value; }
         const left = checkNumber(current), num = checkNumber(right);
         const value = node.op === "-=" ? left - num : node.op === "*=" ? left * num : node.op === "/=" ? left / num : left % num;
         env.set(node.left.name, value);
@@ -618,7 +627,7 @@ export class Runtime {
     const left = await this.expression(node.left, env, depth);
     const right = await this.expression(node.right, env, depth);
     switch (node.op) {
-      case "+": return addValues(left, right);
+      case "+": return addValues(left, right, this);
       case "-": return checkNumber(left) - checkNumber(right);
       case "*": return checkNumber(left) * checkNumber(right);
       case "/": return checkNumber(left) / checkNumber(right);
@@ -647,9 +656,12 @@ export class Runtime {
     try { ast = parse(code); }
     catch (error) {
       if (error instanceof ExecuteSyntaxError) throw new ExecuteError(error.message);
+      console.warn(JSON.stringify({ event: "execute_parse_failed", name: String(error?.name ?? "Error").slice(0, 40) }));
       throw new ExecuteError("could not parse script");
     }
     this.expired = false;
+    this.logs = [];
+    this.omittedLogs = 0;
     this.deadline = Date.now() + this.limits.timeoutMs;
     const env = createGlobals(this);
     let timer;
@@ -671,7 +683,8 @@ export class Runtime {
       })();
       const value = await Promise.race([execution, timeout]);
       this.checkDeadline();
-      return { value: value === undefined ? undefined : this.plain(value), logs: [...this.logs], toolCalls: this.toolCalls };
+      const logs = [...(this.omittedLogs > 0 ? [`[${this.omittedLogs} earlier console.log lines omitted]`] : []), ...this.logs];
+      return { value: value === undefined ? undefined : this.plain(value), logs, toolCalls: this.toolCalls };
     } catch (error) {
       if (error instanceof ExecuteError) throw error;
       if (error instanceof Flow) throw new ExecuteError("return or loop control outside a function");

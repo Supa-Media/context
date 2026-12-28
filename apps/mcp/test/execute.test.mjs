@@ -93,6 +93,8 @@ test("values the interpreter creates are capped before allocation", async () => 
   await assert.rejects(() => run('let s = "x".repeat(1000); for (let i = 0; i < 27; i = i + 1) s = s + s; return s;'), /too large/);
   await assert.rejects(() => run('let a = "x".repeat(1000); for (let i = 0; i < 7; i = i + 1) a = a + a; return a.replaceAll("x", "y".repeat(100));'), /too large/);
   await assert.rejects(() => run('let s = "x".repeat(1000); for (let i = 0; i < 7; i = i + 1) s = s + s; return [...s].length;'), /too large/);
+  await assert.rejects(() => run('let s = "x"; for (let i = 0; i < 19; i = i + 1) s = s + s; s = s + s.slice(0, 300000); const a = "x".repeat(400).split("").map(() => s); return String(a).length;'), /too large/);
+  await assert.rejects(() => run('let s = "x"; for (let i = 0; i < 16; i = i + 1) s = s + s; const a = "x".repeat(400).split("").map(() => s); return Number(a);'), /too large/);
   await assert.rejects(() => run('return ({}).hasOwnProperty;'), /not allowed/);
 });
 
@@ -187,6 +189,14 @@ test("a timed-out script aborts in-flight inner calls and stops continuing", asy
   assert.equal(calls, 1);
   const runtime = createRuntime({ tools: { orient: () => new Promise(() => {}) }, limits: { timeoutMs: 10 } });
   await assert.rejects(() => runtime.run('await tools.orient({}); return "late";'), /timed out/);
+});
+
+test("console logs mark truncated lines and omitted lines", async () => {
+  const long = await run('console.log("a".repeat(1000) + "a".repeat(1000) + "a".repeat(500));');
+  assert.match(long.logs[0], /\[line truncated\]/);
+  const many = await run('for (let i = 0; i < 51; i = i + 1) console.log(i);');
+  assert.match(many.logs[0], /1 earlier console\.log lines omitted/);
+  assert.equal(many.logs.at(-1), "50");
 });
 
 test("read-only execute is default-on behind its seven-day flag", () => {

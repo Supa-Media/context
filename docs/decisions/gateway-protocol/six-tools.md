@@ -133,7 +133,7 @@ actions it was granted, plus the read-only `execute` when its flag is on.
 
 The owner chose a separate `/mcp/chatgpt` route for the public directory. Its
 ten individually exposed note and workspace operations have fixed schemas and
-per-operation annotations; the normal `/mcp` contract remains the six tools
+per-operation annotations; the normal `/mcp` contract remains the six action-bearing tools (plus read-only `execute`)
 above. The route uses the same authentication, workspace routing and authority
 gates. Its tool allowlist is enforced on calls as well as listing: legacy
 aliases and action dispatchers cannot be invoked there. Ordinary note writes

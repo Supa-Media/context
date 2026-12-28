@@ -58,6 +58,8 @@ import { armDoorMailChecker } from "../tools/doorMailChecker.js";
 import { createControlPlane } from "../controlPlane.js";
 import { resolveAgentSession } from "./agentSession.js";
 import { armSharingJudge, equip, openOtherContext, storeOrRefusal } from "./mcpRoute.js";
+import { flagOn } from "../flags.js";
+import { EXECUTE_FLAG } from "../tools/execute/tool.js";
 import { namedContextsIn, onceEach, prefetchNamedContexts } from "./contextOpener.js";
 import { publicOrigin } from "../oauth/discovery.js";
 import { callOf, mcpEntry } from "../mcp/mcpEntryPoint.js";
@@ -204,8 +206,8 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
   if (store instanceof Response) return mcp.done(store);
   equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
-  // The Tex door has no MCP tools/list hook, so orient's manual reads the same flag-filtered offered list.
-  store.offeredTools = () => tools.list(session, store, { shape: "v2" });
+  // The Tex door keeps its legacy orient wording; its tools manual still hides execute when the flag is off.
+  store.executeOffered = flagOn(session, EXECUTE_FLAG);
   // Who acts, on every record a call raises (a held ask's `actor`, which only its own person may arm or settle), as
   // `/mcp` names it (`mcp/handlers.js`): a hold raised here with no actor matched nobody's yes.
   store.actor = stampedActor(actorFor(session), deployment);
@@ -284,8 +286,8 @@ async function serveBatch(request, { workerEnv, env, ctx, mcp, session, controlP
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
   if (store instanceof Response) return mcp.done(store);
   equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
-  // The Tex door has no MCP tools/list hook, so orient's manual reads the same flag-filtered offered list.
-  store.offeredTools = () => tools.list(session, store, { shape: "v2" });
+  // The Tex door keeps its legacy orient wording; its tools manual still hides execute when the flag is off.
+  store.executeOffered = flagOn(session, EXECUTE_FLAG);
   store.actor = stampedActor(actorFor(session), deployment);
   store.contexts = contextsFor(session);
   // A group chat's `@context-lc` is its own home in a batch too, whichever entry names it.

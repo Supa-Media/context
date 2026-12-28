@@ -8,7 +8,7 @@
  * homepage's hidden block (`agentFront.ts`) is its short form.
  *
  * Every claim here is one the public site or the gateway already makes. The
- * tool list is the gateway's six tools; `orient` is where an agent reads the
+ * tool list is the gateway's tools; `orient` is where an agent reads the
  * live list, so this stays a summary rather than a second manual.
  */
 

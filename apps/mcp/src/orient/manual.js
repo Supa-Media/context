@@ -72,7 +72,7 @@ export function findAction(name, scope, store) {
 
 /** The connection's tools as tools/list offers them, or null where the listing cannot be read. */
 async function offeredToolsOf(store) {
-  if (typeof store?.offeredTools !== "function") return toolDefinitions().filter((tool) => V2_TOOLS.has(tool.name));
+  if (typeof store?.offeredTools !== "function") return toolDefinitions().filter((tool) => V2_TOOLS.has(tool.name) && (tool.name !== "execute" || store?.executeOffered !== false));
   try {
     return await store.offeredTools();
   } catch {
