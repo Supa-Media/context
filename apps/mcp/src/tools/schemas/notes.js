@@ -6,6 +6,7 @@ import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
  * families in the order the list has always had; moved verbatim.
  */
 
+import { ASK_LEAD } from "./askLead.js";
 import { SEAT_CHECK } from "./seatCheck.js";
 
 export function noteWriteToolDefinitions() {
@@ -361,6 +362,7 @@ export function noteWriteToolDefinitions() {
             additionalProperties: false,
           },
           seat_check: SEAT_CHECK,
+          ask_lead: ASK_LEAD,
           comment: {
             type: "object",
             description:

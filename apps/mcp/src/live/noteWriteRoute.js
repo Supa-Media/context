@@ -51,6 +51,7 @@ import { callToolForSession } from "../tools/session.js";
 import { stampPositionNumberAfterSave } from "../projects/positionNumbering.js";
 import { memoGate, memoWho } from "../mail/memo.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 import { inlineMockRefusal } from "../../../../packages/shared/src/htmlMocks.cjs";
 
 export const NOTE_WRITE_PATH = "/files/write";
@@ -142,6 +143,9 @@ export async function handleNoteWrite(request, store, session) {
 
   const { path, expectedEtag } = asked;
   let { text } = asked;
+  if (touchesBotsTotal(path) && session.role !== "owner") {
+    return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
+  }
   if (isPlumbing(path)) return json({ error: "invalid_path" }, 400);
   // The same refusal `write_note` gives, in the same words, before anything is read (`htmlMocks.cjs`).
   const mockRefusal = isNotePath(path) ? inlineMockRefusal(text) : null;

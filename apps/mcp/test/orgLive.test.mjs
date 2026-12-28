@@ -248,8 +248,14 @@ function store(live = LIVE) {
 test("the app reads the live office for its own workspace", async () => {
   const response = await handleOrgLive(post({ workspaceId: "ws-a" }), store(), session());
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { served: true, at: NOW, chartVersion: "v1", positions: [{ id: "pos-1" }], bots: [], mail: [] });
+  assert.deepEqual(await response.json(), { served: true, at: NOW, chartVersion: "v1", spending: null, positions: [{ id: "pos-1" }], bots: [], mail: [] });
   assert.equal(APP_ROUTES.get(ORG_LIVE_PATH), handleOrgLive);
+});
+
+test("the live office carries today's bots spending when the object serves it", async () => {
+  const response = await handleOrgLive(post({ workspaceId: "ws-a" }), store({ ...LIVE, spending: { totalUsd: 30, paidUsd: 10.89 } }), session());
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).spending, { totalUsd: 30, paidUsd: 10.89 });
 });
 
 test("another workspace's id is refused before any object is asked", async () => {

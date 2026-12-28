@@ -34,6 +34,7 @@ import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
 import { CONFLICT_MESSAGES, handleNoteWrite, NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
+import { SCOPE_WRITE } from "../src/session.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
@@ -487,3 +488,17 @@ test("a cell, MCP and the note editor see the same workspace property in SQLite"
   assert.match(await rpc(edit), /conflict/);
   assert.equal(status(), "paused");
 }));
+test("only an owner saves the bots daily total through the app write route", async () => {
+  const ask = (path, role) =>
+    new Request("https://gateway.test/files/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ workspaceId: PWID, path, text: "---\ndaily_total: 999\n---\n" }) });
+  const sessionOf = (role) => ({ actorClientId: "context_console", workspaceId: PWID, role, scope: "team", scopes: [SCOPE_WRITE], grantedGroups: new Set() });
+  for (const path of ["bots/about.md", "bots//about.md", "/bots/about.md"]) {
+    const refused = await handleNoteWrite(ask(path, "editor"), {}, sessionOf("editor"));
+    assert.equal(refused.status, 403, path);
+    assert.equal((await refused.json()).code, "OWNER_ONLY");
+  }
+  const ordinary = await handleNoteWrite(ask("todo.md", "editor"), {}, sessionOf("editor"));
+  assert.notEqual(ordinary.status, 403, "an editor still saves an ordinary note");
+  const owner = await handleNoteWrite(ask("bots/about.md", "owner"), {}, sessionOf("owner"));
+  assert.notEqual(owner.status, 403, "an owner is not refused by this guard");
+});
