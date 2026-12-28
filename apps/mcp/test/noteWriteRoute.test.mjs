@@ -435,3 +435,28 @@ test("the app's save is held by the delegate seat's guard: another person's seat
   const edited = await save(w, { path: "areas/people/bob.md", text: card.replace("# Bob", "# Bob B."), expectedEtag: first.body.etag });
   assert.equal(edited.status, 200, JSON.stringify(edited.body));
 }));
+
+// A reproduction, not for merge (SUPA-416). A linked note's first save may land with its answer lost, and the app
+// then sends it again. If the note has left its name by then, the second send must not make it a second time. Today
+// the route reads the name alone, so the renamed and deleted cases fail; the control passes.
+for (const [what, act] of [
+  ["left where it was", null],
+  ["renamed", (w) => {
+    const [{ id }] = w.object.store.sql.exec("SELECT id FROM ws_rows WHERE path = 'areas/plan.md' AND gone = 0").toArray();
+    return w.object.store.rows.originate({ id, fields: { path: "areas/other-plan.md" } }, Date.now());
+  }],
+  ["deleted", (w) => workspaceClient(w.env, PWID).write.trash({ path: "areas/plan.md", scope: "private", groups: [], audience: "member", userId: USER })],
+]) {
+  test(`a new note's save sent again, after the note was ${what}, does not make it again`, { skip }, withBucket(async () => {
+    const w = await world();
+    const first = { path: "areas/plan.md", text: "# plan\n\n" };
+    assert.equal((await save(w, first)).status, 200);
+    const here = () => w.object.store.sql.exec("SELECT id FROM ws_rows WHERE path = 'areas/plan.md' AND gone = 0").toArray().length;
+    if (act !== null) {
+      await act(w);
+      assert.equal(here(), 0, "the note left its name");
+    }
+    const again = await save(w, first);
+    assert.equal(here(), act === null ? 1 : 0, `made again (answered ${again.status})`);
+  }));
+}
