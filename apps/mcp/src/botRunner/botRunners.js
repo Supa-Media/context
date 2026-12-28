@@ -84,7 +84,7 @@ export async function botRunners({ store, session, env, bot, card }, { readNote 
   const box = flash ? null : await environmentRunner({ store, session, env, bot, card, picked, settings });
   const machineId = helperComputerOf(card.props);
   if (machineId === null) return flash ? [] : [box];
-  const needs = !picked.skip && (await environmentNeedsSecrets(store, picked.environment, { list: listVault }));
+  const needs = flash || !picked.skip && (await environmentNeedsSecrets(store, picked.environment, { list: listVault }));
   const asked = picked.skip ? {} : await loginsAsked(card, { store, session, env, needs, readNote, listVault, callWorkspace });
   if (flash && !asked.flash) return [];
   const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId, ...asked });
