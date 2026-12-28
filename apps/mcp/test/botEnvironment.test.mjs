@@ -112,3 +112,8 @@ test("an existing note with benign git author variables still parses", () => {
   assert.equal(parsed.error, undefined, parsed.error);
   assert.deepEqual(parsed.environment.variables, { GIT_AUTHOR_NAME: "Bot", GIT_COMMITTER_NAME: "Bot" });
 });
+
+test("existing notes can still disable reading the system Git config", () => {
+  const parsed = parseEnvironment(note("x: y", `## Variables\n${FENCE}\nGIT_CONFIG_NOSYSTEM=1\n${FENCE}`), "x");
+  assert.equal(parsed.environment?.variables.GIT_CONFIG_NOSYSTEM, "1");
+});

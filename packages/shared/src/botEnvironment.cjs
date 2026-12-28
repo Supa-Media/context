@@ -96,7 +96,8 @@ const RESERVED_KEYS = new Set([
 const DANGEROUS_GIT_KEYS = new Set(["GIT_EXEC_PATH", "GIT_TEMPLATE_DIR", "GIT_ASKPASS", "GIT_PROXY_COMMAND", "GIT_EXTERNAL_DIFF"]);
 function reservedVariable(key) {
   if (typeof key !== "string") return false;
-  return RESERVED_KEYS.has(key) || key.startsWith("GIT_CONFIG_") || key.startsWith("GIT_SSH") || DANGEROUS_GIT_KEYS.has(key);
+  // Existing environments use NOSYSTEM to skip machine defaults. It supplies no config path or command.
+  return RESERVED_KEYS.has(key) || (key.startsWith("GIT_CONFIG_") && key !== "GIT_CONFIG_NOSYSTEM") || key.startsWith("GIT_SSH") || DANGEROUS_GIT_KEYS.has(key);
 }
 /** Headers a network secret may not set: they would change where a request goes or how it is framed. */
 const HEADER = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;

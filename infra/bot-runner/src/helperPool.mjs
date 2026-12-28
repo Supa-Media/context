@@ -396,7 +396,8 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         }
         // PREPARE finishes cloning/pulling the repositories before it writes `repos-ready`; a code helper waits for
         // that marker so its worktree is made from a finished checkout (bounded by the pool deadline / stopping).
-        if (isCodeHelper(tasks) && worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready"))) continue;
+        const cancelled = () => stopAsked(dir, group);
+        if (isCodeHelper(tasks) && worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !cancelled()) continue;
         const size = tasks[0]?.size;
         const model = helperModel(size);
         // How many helpers each model started, so a run shows its routing (`progress.js`).
@@ -424,9 +425,10 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           const helperFor = () => (space.root ? helper : helperOwn);
           // A helper that never spawns still counts as started once, so helperCounts keeps its failure.
           const beforeSpawn = () => {
-            if (!stopping() && !late()) return null;
+            if (!cancelled() && !stopping() && !late()) return null;
             stats.started += 1;
             save();
+            if (cancelled()) return { status: "failed", reason: "killed-stopped", killed: "stopped" };
             return { status: "failed", reason: stopping() ? "killed-shutdown" : "killed-deadline" };
           };
           let result;
@@ -457,42 +459,42 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).
               while (record.next && ran.status === "done" && (given = takeMore(dir, group)).length > 0) {
                 openMore(dir, group);
-                earlier.push(ran);
                 // One given before the thread had started is in its first assignment already.
                 given = given.map((each) => ({ ...each, tasks: each.tasks.filter((task) => !detail.claims.includes(task.claim)) }));
                 const added = given.flatMap((each) => each.tasks);
-                detail.parts = earlier.length + 1;
                 detail.claims.push(...added.map((task) => stderrTail(task.claim, 120)));
+                const interrupted = () => cancelled() || stopping() || late();
+                const unfinished = () => {
+                  const left = added.map((task) => task.claim);
+                  const stop = cancelled() ? { status: "failed", reason: "killed-stopped", killed: "stopped" } : {};
+                  return { ...joinResults(earlier, ran), ...stop, ...(left.length ? { left } : {}) };
+                };
                 let moreRule = "";
                 if (isCodeHelper(added)) {
                   if (!space.root && worktreesEnabled(process.env)) {
-                    while (worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !stopping() && !late()) await sleep(500);
-                    if (stopping() || late()) {
-                      const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
-                      return { ...joinResults(earlier, ran), ...(left.length ? { left } : {}) };
-                    }
+                    while (worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !interrupted()) await sleep(500);
+                    if (interrupted()) return unfinished();
                     const made = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks: added, env: process.env });
-                    if (made.error) {
-                      const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
-                      return { ...joinResults(earlier, ran), status: "failed", reason: "worktree", detail: made.error, ...(left.length ? { left } : {}) };
-                    }
+                    if (made.error) return { ...unfinished(), status: "failed", reason: "worktree", detail: made.error };
                     space = made;
                   }
                   moreRule = worktreeRule(space);
                 }
-                if (stopping() || late()) {
-                  const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
-                  return { ...joinResults(earlier, ran), ...(left.length ? { left } : {}) };
-                }
+                if (interrupted()) return unfinished();
+                earlier.push(ran);
+                detail.parts = earlier.length + 1;
                 const { env, fresh, before } = record.next(added);
                 ran = await go((fresh ? helperFor() + "\n" : "") + morePrompt(given, group, { fresh, report: ran.report }) + (fresh ? rules : "") + moreRule, env, before);
               }
-              // Rows it was given and never reached go back on the list (`work.mjs` refuses to settle them with this result).
-              const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
-              return { ...joinResults(earlier, ran), ...(left.length ? { left } : {}) };
+              return joinResults(earlier, ran);
             })();
           } catch {
             result = { status: "failed", reason: "supervisor" };
+          }
+          // Close the inbox even on cancellation during setup or a failed part. These rows never ran.
+          if (record.next) {
+            const pending = takeMore(dir, group).flatMap((each) => each.tasks.map((task) => task.claim));
+            if (pending.length) result.left = [...new Set([...(result.left ?? []), ...pending])];
           }
           if (typeof space.cleanup === "function") {
             let cleaned = false;

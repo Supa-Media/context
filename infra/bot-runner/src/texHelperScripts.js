@@ -127,6 +127,8 @@ export function outcomeOf(result, why = null) {
   if (why === "limit") return { ...failed, outcome: "limit", reason: "killed-deadline" };
   if (result?.sessionGone === true) return { ...failed, outcome: "error", error: "sessionGone" };
   if (reason === "max-turns") return { ...failed, outcome: "limit" };
+  // A helper may already have completed a write. Repeating it cannot repair local cleanup.
+  if (reason === "worktree" && result?.detail === "worktree-cleanup") return { ...failed, outcome: "error", error: reason, retry: false };
   if (LIMITED.test(answer) || LIMITED.test(text(result?.stderr, 500))) return { ...failed, outcome: "error", reason: "usage-limit", error: "usage-limit", retry: true };
   return { ...failed, outcome: "error", error: reason, retry: PASSING.has(reason) };
 }

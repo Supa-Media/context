@@ -6,9 +6,11 @@ and removes it when the helper ends, is stopped, times out or the run ends (`inf
 A code helper waits for `PREPARE` to write `/tmp/botrun/repos-ready` before it starts, so a fresh clone is complete
 before its worktree is made; a worktree is created on a local helper branch so a commit made there stays reachable
 after removal; if `REPOS` is configured and no repository is on disk yet, that helper fails with reason
-`worktree` rather than falling back to the shared checkout. Cleanup succeeds only when the root is actually gone; a
-root that cannot be removed fails the helper with reason `worktree` and detail `worktree-cleanup`, and is left on
-disk for inspection. Git worktree commands on one repository are serialized in the pool process. Roots and files are
+`worktree` rather than falling back to the shared checkout. A stop during preparation or checkout prevents the next helper launch.
+Cleanup leaves a locked checkout intact and reports `worktree-cleanup` if removal or pruning fails. Tex does
+not retry the assignment on that error because work may already be complete. The runner deletes a helper
+branch only if its tip still matches the starting commit. Existing notes may keep `GIT_CONFIG_NOSYSTEM`
+to skip system defaults. The runner strips all Git variables from its worktree commands. Git worktree commands on one repository are serialized in the pool process. Roots and files are
 group-writable (`2775` and `g+rwX`); only git's `objects`, `refs`, `logs` subdirs and the helper's own admin dir are
 made group-writable, never hooks or config (`git` hooks could run as `bot`), and `agy` trusts only its worktree via
 `safe.directory`. The group-writable walk runs cwd-locked: it verifies each directory's dev/ino/uid against its lstat

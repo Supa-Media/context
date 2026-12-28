@@ -17,8 +17,8 @@
  */
 import { execFile as execFileCallback } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, realpathSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import sharedWorktrees from "./helperWorktrees.cjs";
 
@@ -191,14 +191,24 @@ export async function removeWorktreeRoot({ root, repos, base, run = runGit, fs =
   for (const repo of repos) {
     const repoPath = join(base, repo);
     const target = join(root, repo);
-    await withRepoLock(repoPath, () => run(["worktree", "remove", "--force", target], { cwd: repoPath }));
+    const removed = await withRepoLock(repoPath, async () => {
+      const result = await run(["worktree", "remove", "--force", target], { cwd: repoPath });
+      if (result.ok) return true;
+      // Partial setup can leave an unregistered directory. Never recursively delete a locked checkout.
+      const list = await run(["worktree", "list", "--porcelain", "-z"], { cwd: repoPath });
+      if (!list.ok) return false;
+      const canonical = join(realpathSync(base), relative(base, target));
+      return !list.stdout.split("\0").includes("worktree " + canonical);
+    });
+    if (!removed) return false;
   }
   await makeWritable(root);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* reported below */ }
   const gone = !exists(root);
   for (const repo of repos) {
     const repoPath = join(base, repo);
-    await withRepoLock(repoPath, () => run(["worktree", "prune"], { cwd: repoPath }));
+    const pruned = await withRepoLock(repoPath, () => run(["worktree", "prune"], { cwd: repoPath }));
+    if (!pruned.ok) return false;
   }
   return gone;
 }
@@ -235,7 +245,12 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
       await withRepoLock(repoPath, async () => {
         const tip = await run(["rev-parse", `refs/heads/${branch}`], { cwd: repoPath, env });
         if (!tip.ok || tip.stdout.trim() !== baseCommit) return;
-        await run(["branch", "-D", branch], { cwd: repoPath, env });
+        // A second Git process can advance the branch outside this pool's lock.
+        const list = await run(["worktree", "list", "--porcelain", "-z"], { cwd: repoPath, env });
+        const ref = "refs/heads/" + branch;
+        if (!list.ok || list.stdout.split("\0").includes("branch " + ref)) return;
+        const deleted = await run(["update-ref", "--no-deref", "-d", ref, baseCommit], { cwd: repoPath, env });
+        if (!deleted.ok) console.log(JSON.stringify({ event: "worktree_branch_retained" }));
       });
     }
     branches.clear();

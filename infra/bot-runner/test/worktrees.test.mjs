@@ -146,9 +146,12 @@ test("a configured repository that is not on disk fails setup instead of falling
   });
   assert.equal(space.error, "worktree-setup");
   repoAt(work, "context");
+  let attempted = false;
   const partial = await createHelperWorktrees({
+    run: async () => { attempted = true; return { ok: false }; },
     base: work, group: 3, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work, REPOS: "Supa-Media/context\nSupa-Media/tex" },
   });
+  assert.equal(attempted, false);
   assert.equal(partial.error, "worktree-setup", "a missing repository fails setup rather than accepting a partial set");
 });
 
@@ -331,7 +334,7 @@ test("the helper pool waits for repos-ready, starts a code helper in its worktre
     // The code helper must not start before the runner says repositories are ready (recorded, not thrown:
     // supervise catches snapshot errors and retries).
     if (snapshots === 2) {
-      earlyStart = existsSync(report);
+      earlyStart = existsSync(report) || existsSync(join(work, WORKTREE_DIR));
       writeFileSync(join(runDir, "repos-ready"), "");
     }
     if (existsSync(join(runDir, "helper-1.json"))) {
@@ -461,7 +464,7 @@ test("a code helper stopped by the idle timeout has its worktree swept", async (
   assert.doesNotMatch(git(repo, "worktree", "list"), /wt-1/);
 });
 
-test("the runner forwards a validated worktree cap, and environment notes cannot set HELPER_WORKTREE* or GIT_*", () => {
+test("the runner forwards a validated worktree cap, and environment notes cannot override runner Git controls", () => {
   assert.equal(helperWorktreeMaxMiBOf({}), undefined);
   assert.equal(helperWorktreeMaxMiBOf({ HELPER_WORKTREE_MAX_MIB: "bad" }), undefined);
   assert.equal(helperWorktreeMaxMiBOf({ HELPER_WORKTREE_MAX_MIB: "512" }), "512");
@@ -676,4 +679,22 @@ test("a code row added to a running non-code thread gets a worktree before the s
   assert.equal(seen.wt, join(work, WORKTREE_DIR, "wt-1"));
   assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false, "the lazy worktree was swept");
   assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
+});
+
+test("a stop during repository preparation prevents the queued code helper from launching", async (t) => {
+  const { work } = sandbox(t);
+  const { supervise } = await import(pathToFileURL(join(copyPool(work), "helperPool.mjs")).href);
+  const kept = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  t.after(() => { for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+  Object.assign(process.env, { HELPER_WORKTREE_BASE: work, HELPER_WORKTREES: "1", AGENTS: helperAgentsOf("Bot", true, "c.md", true, true) });
+  mkdirSync(join(work, "thread-stop"));
+  let polls = 0;
+  await supervise(work, () => {
+    if (++polls === 2) writeFileSync(join(work, "thread-stop", "1"), "");
+    if (polls === 3) writeFileSync(join(work, "repos-ready"), "");
+    if (existsSync(join(work, "helper-1.json")) || polls > 12) writeFileSync(join(work, "model-exit"), "0");
+    return new Map([[1, [{ claim: "a:v", kind: "task" }]]]);
+  }, "touch " + join(work, "ran"), 1, null);
+  assert.equal(existsSync(join(work, "ran")), false);
+  assert.equal(JSON.parse(readFileSync(join(work, "helper-1.json"))).reason, "killed-stopped");
 });
