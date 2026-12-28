@@ -97,20 +97,24 @@ async function loadForMove(access, path) {
   return { sheet, rows: sheet.rows, etag: obj.etag };
 }
 
-/** Combines two copies of one row, keeping every filled cell (a later overturned answer is not lost on a merge). */
+/** Combines two copies of one row: fills blanks, and reports a conflict when both copies hold different filled cells
+ *  (there is no timestamp to say which edit is newer, so neither is silently dropped). */
 function mergeRow(target, source) {
   const merged = { ...target };
+  const conflicts = [];
   for (const [name, value] of Object.entries(source)) {
-    // A filled source cell replaces an empty or different target cell: the row being moved is the newer copy when
-    // both sheets still hold one (a stop between copy and delete), so an overturn made on either side is kept.
-    if (value !== undefined && value !== "" && value !== merged[name]) merged[name] = value;
+    const held = merged[name] ?? "";
+    if (value === undefined || value === "" || value === held) continue;
+    if (held === "") merged[name] = value;
+    else conflicts.push(`${name} (${JSON.stringify(held)} vs ${JSON.stringify(value)})`);
   }
-  return merged;
+  return { row: merged, conflicts };
 }
 
 function mergeInto(rows, mine) {
   let changed = false;
   let added = false;
+  const conflicts = [];
   const next = rows.map((row) => ({ ...row }));
   for (const row of mine) {
     const id = cellOf(row, "id");
@@ -119,14 +123,15 @@ function mergeInto(rows, mine) {
       next.push({ ...row });
       added = true;
     } else {
-      const merged = mergeRow(next[at], row);
-      if (Object.keys(merged).some((key) => (merged[key] ?? "") !== (next[at][key] ?? ""))) {
-        next[at] = merged;
+      const merge = mergeRow(next[at], row);
+      if (merge.conflicts.length) conflicts.push(`${id}: ${merge.conflicts.join(", ")}`);
+      if (Object.keys(merge.row).some((key) => (merge.row[key] ?? "") !== (next[at][key] ?? ""))) {
+        next[at] = merge.row;
         changed = true;
       }
     }
   }
-  return { rows: next, changed, added };
+  return { rows: next, changed, added, conflicts };
 }
 
 /** Brings a now-shared project's private rows into the organization's sheet, so every project sees the same answer. */
@@ -140,6 +145,7 @@ async function migrateSharedRows(access, place) {
     const shared = await loadForMove(access, DECISIONS);
     if (shared.error) return shared;
     const merged = mergeInto(shared.rows, mine);
+    if (merged.conflicts.length) return { error: `conflicting copies of this project's decisions (${merged.conflicts.join("; ")}). Merge them by hand in ${ownPath} or ${DECISIONS}, then try again.` };
     if (shared.missing || merged.changed || merged.added) {
       const next = { ...shared.sheet, rows: merged.rows };
       const saved = await toolWriteNote(...access, {
@@ -180,6 +186,7 @@ async function migratePrivateRows(access, place) {
     if (own.error) return own;
     if (own.etag !== null && place.tier.mustMake) return { error: `${place.sheet} is seen by more people than the project. Make it private, then try again.` };
     const merged = mergeInto(own.rows, mine);
+    if (merged.conflicts.length) return { error: `conflicting copies of this project's decisions (${merged.conflicts.join("; ")}). Merge them by hand in ${place.sheet} or ${DECISIONS}, then try again.` };
     if (own.missing || merged.changed || merged.added) {
       const next = { ...own.sheet, rows: merged.rows };
       const visibility = own.missing && place.tier.visibility ? { visibility: place.tier.visibility } : {};

@@ -470,7 +470,7 @@ test("when a project turns private its open question moves out of the organizati
   assert.equal(w.rows(OWN).length, 0, "the project sheet no longer duplicates it");
 });
 
-test("a visibility flip merges an overturned copy instead of dropping it, and a hidden own sheet is an error", async () => {
+test("a visibility flip merges filled cells and refuses conflicting copies instead of dropping one", async () => {
   const w = world();
   const brief = briefOf(await w.ask());
   await w.call({ ...ANSWER, ...brief });
@@ -481,24 +481,36 @@ test("a visibility flip merges an overturned copy instead of dropping it, and a 
   const own = w.rows(OWN);
   assert.equal(own.length, 1);
   w.pin(OWN, "private"); // as the migration's save records it
-  // A copy left in the shared sheet with an overturn (as a stop between copy and delete would leave) must win.
+  // A copy left in the shared sheet with an overturn fills the empty cell in the private copy.
   const overturned = { ...own[0], overturned: "Ship them separately." };
   w.put(DECISIONS, serializeSheet({ ...parseSheet(w.objects.get(OWN).text), rows: [overturned] }));
   await w.ask();
   assert.equal(w.rows(DECISIONS).length, 0);
   assert.equal(w.rows(OWN)[0].overturned, "Ship them separately.");
-  // Both copies filled differently: the row being moved (shared, flipped back to private) wins.
-  const conflictShared = { ...w.rows(OWN)[0], overturned: "Ship them together after all." };
-  w.put(OWN, serializeSheet({ ...parseSheet(w.objects.get(OWN).text), rows: [{ ...w.rows(OWN)[0], overturned: "stale own" }] }));
-  w.put(DECISIONS, serializeSheet({ ...parseSheet(w.objects.get(OWN).text), rows: [conflictShared] }));
-  await w.ask();
-  assert.equal(w.rows(OWN)[0].overturned, "Ship them together after all.");
-  // Now a team caller cannot read the still-private own sheet: the call says so instead of asking a fresh question.
+  // Both copies filled differently: neither edit is newer by any clock here, so the call refuses and changes nothing.
+  const left = w.objects.get(OWN).text;
+  w.put(OWN, serializeSheet({ ...parseSheet(left), rows: [{ ...w.rows(OWN)[0], overturned: "private edit" }] }));
+  w.put(DECISIONS, serializeSheet({ ...parseSheet(left), rows: [{ ...overturned, overturned: "shared edit" }] }));
+  const conflict = await w.ask();
+  assert.equal(conflict.isError, true);
+  assert.match(conflict.text, /conflicting copies of this project's decisions/);
+  assert.equal(w.rows(DECISIONS).length, 1);
+  assert.equal(w.rows(OWN)[0].overturned, "private edit");
+});
+
+test("a visibility flip with a still-private own sheet refuses instead of silently skipping its rows", async () => {
+  const w = world();
+  w.pin("projects/gate/about.md", "private");
+  w.access[1] = "private";
+  const OWN = "projects/gate/decisions.csv";
+  briefOf(await w.ask());
+  w.pin(OWN, "private"); // as the private save records it
   w.access[3].delete("projects/gate/about.md");
   w.access[1] = "team";
   const hidden = await w.ask({ question: "Another question?" });
   assert.equal(hidden.isError, true);
   assert.match(hidden.text, /cannot be read here/);
+  assert.equal(w.rows(OWN).length, 1, "its row was not lost");
 });
 
 test("the decisions guard covers custom project roots and case variants", () => {
