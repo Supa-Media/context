@@ -43,3 +43,9 @@ test("an unused import, a comment and a local namesake cannot register a client"
   assert.throws(() => inspectSdk({ bindings: [chart, { ...edit, client: chart.client.slice(0, 1) }] }), /missing SDK client/);
   assert.throws(() => inspectSdk({ bindings: [chart, edit, { id: "fake", path: "/fake", handoff: "ask" }] }), /handoff/);
 });
+
+test("a concurrent success cannot hide a failed SDK guard in the local check", async () => {
+  const { runGuards } = await import("./quick-check.mjs");
+  const status = await runGuards(["setup", "sdk", "other"], {}, async (_, task) => task === "sdk" ? 1 : 0);
+  assert.equal(status, 1);
+});
