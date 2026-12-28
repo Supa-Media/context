@@ -97,8 +97,22 @@ export const append = internalMutation({
     const confirmed = new Set(row.mirrorKeys === undefined ? keys : [...row.keys, ...keys]);
     const candidates = (row.mirrorKeys ?? row.keys).filter((key) => !confirmed.has(key));
     if (done) {
-      const erased = await completedKeys(ctx.db, row, confirmed, candidates);
-      await ctx.db.patch(id, { keys: erased, mirrorKeys: undefined, objectPending: undefined });
+      await ctx.db.patch(id, { keys: [...confirmed], mirrorKeys: undefined, objectPending: undefined });
+      // A lost earlier page and a delayed mirror look just like a missed restore here. Release only the object's
+      // receipts. Keep the rest for settle, even if the bucket finishes this record before the mirror catches up.
+      if (candidates.length > 0) {
+        await ctx.db.insert("trashErasures", {
+          workspaceId: row.workspaceId,
+          folder: row.folder,
+          path: row.path,
+          keys: [],
+          mirrorKeys: candidates,
+          histories: [],
+          claimedAt: row.claimedAt,
+          attempts: 0,
+          objectPending: true,
+        });
+      }
     } else {
       await ctx.db.patch(id, { keys: [...confirmed], mirrorKeys: candidates });
     }

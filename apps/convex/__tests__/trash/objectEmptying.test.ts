@@ -260,6 +260,40 @@ describe("emptying the trash where the notes live in the object", () => {
     expect(await erasures(f)).toEqual([]);
   });
 
+  test("a lost first page is recovered even when the last page arrives before the mirror", async () => {
+    const f = await keyedFixture();
+    const key = await trash(f, "1-projects/launch", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(key)!;
+    const files = await filesUnder(f, folder);
+    seedBytes(f, files);
+    await setHome(f);
+    const [lost, ...received] = files;
+    const delayed: ObjectEraser = {
+      write: { erase: async () => ({ ok: false, code: "MIRROR_PENDING", answer: page(received, false) }) },
+    };
+    // A previous pass started this record, then lost the reply for the first file.
+    await f.t.mutation(internal.functions.trashObject.begin, { workspaceId: f.ws, folder });
+    await eraseInObject(f.ctx, f.ws, delayed, 1);
+    await mirrorErase(f, folder);
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => delayed);
+    expect(f.store.snapshot()[lost.storageKey!]).toBeUndefined();
+    for (const file of received) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
+    expect(await erasures(f)).toEqual([]);
+  });
+
+  test("waiting for 50 mirror updates does not hide a confirmed bucket erasure", async () => {
+    const f = await keyedFixture();
+    const id = await f.t.run(async (ctx) => {
+      const base = { workspaceId: f.ws, keys: [], histories: [], claimedAt: 0, attempts: 0 };
+      for (let i = 0; i < 50; i++) {
+        const folder = `.context/trash/${i}`;
+        await ctx.db.insert("trashErasures", { ...base, folder, path: folder, objectPending: true, mirrorKeys: [`notes/${i}.md`] });
+      }
+      return await ctx.db.insert("trashErasures", { ...base, folder: "ready", path: "ready", keys: ["notes/ready.md"] });
+    });
+    expect(await f.t.query(internal.functions.trash.pendingErasures, { workspaceId: f.ws })).toEqual([{ id, keys: ["notes/ready.md"], histories: [] }]);
+  });
+
   test("a record stays held while anything lives under its folder, even with the folder's own row gone", async () => {
     const f = await keyedFixture();
     const key = await trash(f, "1-projects/keep.md", Date.now() - 31 * DAY);
